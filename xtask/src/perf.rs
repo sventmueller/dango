@@ -1,5 +1,5 @@
 //! The history of the timing and memory budgets: `make perf` and the perf self-tests write one measurement per file
-//! to `target/perf/` (`ide_core::perf`), `perf-compare` holds them against the checked-in `perf/baseline.json` and
+//! to `target/perf/` (`ide_core::perf`), `perf-compare` holds them against the checked-in `xtask/perf/baseline.json` and
 //! `perf-accept` takes them as the new baseline. See docs/development.md, "Timing budgets".
 
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ pub(crate) fn dir() -> PathBuf {
 }
 
 fn baseline_file() -> PathBuf {
-    root().join("perf/baseline.json")
+    root().join("xtask/perf/baseline.json")
 }
 
 /// Empties `target/perf/`, so that a run compares only what it measured.
@@ -117,7 +117,7 @@ pub(crate) fn compare() -> Result<(), String> {
     }
 }
 
-/// Writes the measurements in `target/perf/` as `perf/baseline.json` for this Mac, keeping the accepted values of
+/// Writes the measurements in `target/perf/` as `xtask/perf/baseline.json` for this Mac, keeping the accepted values of
 /// this Mac the run did not measure.
 pub(crate) fn accept() -> Result<(), String> {
     let measured = read_measurements(&dir())?;

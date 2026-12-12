@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Chạy trên máy chủ";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Khi đó Git chạy trên máy chủ, với cấu hình và hook của dự án ở đó. Chỉ cho phép điều này với máy chủ và thư mục bạn tin cậy; máy chủ hoặc thư mục khác sẽ hỏi lại.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Khi đó Git, kiểm thử, Prettier, container và trình gỡ lỗi chạy trên máy chủ, với cấu hình, hook và script của dự án ở đó. Chỉ cho phép điều này với máy chủ và thư mục bạn tin cậy; máy chủ hoặc thư mục khác sẽ hỏi lại.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Máy chủ {} trên {} do người khác cài đặt";
+"{} entfernt ihn deshalb nicht." = "Vì vậy {} không xóa nó.";
+"{} Server auf {} installieren?" = "Cài đặt máy chủ {} trên {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Với máy chủ này, các terminal và tác nhân tiếp tục chạy trên máy tính khi kết nối hoặc ứng dụng kết thúc, và iPhone vẫn kết nối được với nó ngay cả khi không có máy Mac. Chương trình được đặt trong thư mục người dùng của bạn trên máy đó (~/.local/state) và tự khởi động khi cần.";
+"Nicht installieren" = "Không cài đặt";
+"{} Server von {} entfernen?" = "Xóa máy chủ {} khỏi {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Các terminal và tác nhân đang chạy trong máy chủ ở đó sẽ kết thúc. Dữ liệu của nó trên máy tính sẽ bị xóa, kể cả ghép đôi với iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Máy chủ {} kết thúc khi bạn đăng xuất khỏi {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Để máy chủ tiếp tục chạy, hãy chạy “loginctl enable-linger” một lần trên máy đó.";
+"{} Server auf {} nicht installiert" = "Chưa cài đặt máy chủ {} trên {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Máy tính không chạy chương trình từ ~/.local/state; có lẽ thư mục được gắn với “noexec”.";
+"{} Server auf {} nicht entfernt" = "Chưa xóa máy chủ {} khỏi {}";

@@ -1,5 +1,5 @@
 //! The checks that keep the app's AppKit code to the rules CLAUDE.md names and the compiler cannot see: no state in
-//! statics that bypass the app context unless docs/thread-locals.md lists them (E97), state handed along rather than
+//! statics that bypass the app context unless xtask/thread-locals.md lists them (E97), state handed along rather than
 //! looked up (E143), no leaked objects, system callbacks inside `guarded`, sizes from `style.rs`, no thread whose
 //! failure to start goes unnoticed (E142), errors the user reads in their own words (E141), self-test scenarios
 //! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), no more
@@ -31,7 +31,7 @@ const SELFTEST: &str = "src/selftest";
 
 /// The AppKit crates split off the app (E99), which the rules cover like the app's own code. A list rather than the
 /// prefix `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen (F17 in docs/phase-15.md).
-const APP_UI_CRATES: [&str; 22] = [
+const APP_UI_CRATES: [&str; 23] = [
     "ide-ui-activity",
     "ide-ui-agent",
     "ide-ui-browser",
@@ -49,6 +49,7 @@ const APP_UI_CRATES: [&str; 22] = [
     "ide-ui-lsp",
     "ide-ui-preview",
     "ide-ui-remote",
+    "ide-ui-server",
     "ide-ui-settings",
     "ide-ui-terminal",
     "ide-ui-terminal-render",

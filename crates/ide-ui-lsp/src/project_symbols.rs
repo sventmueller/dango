@@ -554,24 +554,4 @@ mod selftest_probe;
 pub use selftest_probe::*;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_server_that_already_runs_for_an_editor_is_taken_instead_of_started() {
-        let planned = |language: Language, root: &str| Planned {
-            language,
-            root: PathBuf::from(root),
-            seeds: vec![],
-        };
-        let plan = [planned(Language::Go, "/p"), planned(Language::TypeScript, "/p/web")];
-        let running = [
-            (7, Language::Go, PathBuf::from("/p")),
-            (8, Language::TypeScript, PathBuf::from("/p")),
-        ];
-        assert_eq!(
-            needed(&plan, &running),
-            (vec![7], vec![(Language::TypeScript, PathBuf::from("/p/web"))])
-        );
-    }
-}
+mod tests;

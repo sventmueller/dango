@@ -353,7 +353,8 @@ Dango는 **시스템 설정 › 일반 › 언어 및 지역**의 언어 순서�
 
 ## 개인정보 보호 및 보안
 
-- **원격 측정 없음.** 분석도 없고, 어디로도 충돌 보고서를 보내지 않습니다. 오류는 시스템 로그(콘솔 앱, 앱 이름 아래)에 기록됩니다.
+- **원격 측정 없음.** 분석도 없고, 어디로도 충돌 보고서를 보내지 않습니다. 오류는 시스템 로그(콘솔 앱, 앱 이름 아래)와 로그 폴더의 `app.log`([데이터 저장 위치](#데이터-저장-위치) 참조)에 기록되며, 이 파일은 버그 보고서에 직접 첨부할 수 있습니다.
+- **에이전트 트래픽 기록**(버그 보고용)은 꺼져 있습니다. `defaults write local.agentide RecordAgentTraffic -bool true`를 실행하면 그 이후에 시작하는 모든 Claude 세션에서 켜지고, `defaults delete local.agentide RecordAgentTraffic`로 다시 꺼집니다. 각 세션이 CLI와 주고받은 내용은 세션마다 별도의 파일에 최대 50 MB까지 저장되며 7일 후 삭제됩니다. 이 파일에는 프롬프트, 코드, 파일 내용이 담기지만 직접 보내지 않는 한 Mac 밖으로 나가지 않습니다.
 - **네트워크는 사용자가 시작한 작업에만 사용합니다.** 사용하는 에이전트(각각 자체 서비스와 통신)와 추가한 구독의 한도, 원격 작업 공간의 SSH 연결, Mac을 iPhone 앱에 연결한 후의 Apple 계정 비공개 iCloud 데이터베이스, Software Factory의 푸시, 풀 리퀘스트 또는 병합 요청, 이슈 댓글을 받는 호스트, 요청할 때의 ACP 레지스트리와 에이전트, 언어 서버, 디버그 어댑터, 받아쓰기 모델의 다운로드, 로그인한 CI 호스트, 선택한 경우 Copilot의 편집 예측, 내장 에이전트의 제공자, 선택한 경우 온라인 전사, 브라우저 탭에서 여는 페이지, 그리고 허용한 후의 업데이트 확인.
 - **코드가 Mac 밖으로 나가는 것은** 그 용도로 서비스를 선택한 경우뿐입니다. 에이전트, Copilot의 예측, AI가 작성하는 커밋 메시지가 그렇습니다. 커밋 메시지를 위한 차이점은 gitleaks가 그 안에서 시크릿을 찾지 못한 후에만 전송됩니다.
 - **키와 토큰**은 설정 파일이 아니라 macOS 키체인에 보관됩니다. Lowspeak 등 다른 앱의 키는 동의한 경우에만, 그리고 한 번만 읽습니다.
@@ -368,7 +369,7 @@ Dango는 **시스템 설정 › 일반 › 언어 및 지역**의 언어 순서�
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite`(터미널의 명령 기록); `threads/`(AI 패널의 목록), `agent-threads/`(내장 에이전트 대화), `layouts/`(프로젝트별 탭), `recovery/`(충돌 후 저장하지 않은 편집기), `checkpoints/`(Git이 없는 폴더용), `worktrees/`, `agents/` 및 `tools/`(설치된 에이전트, 언어 서버, 디버그 어댑터), `task-output/`, `leitstand/`(Software Factory의 작업 주문, 초안, 로그), `claude-accounts/` 및 `codex-accounts/`(추가 구독), `companion/`(iPhone 연결) |
 | `~/Library/Caches/<id>/` | 붙여넣은 이미지, 셸 통합 스크립트, ACP 레지스트리. 삭제해도 됩니다. `remote/`에는 원격 작업 공간의 사본이 있으며, Dango가 다시 가져옵니다 |
-| `~/Library/Logs/<id>/dictation/` | 받아쓰기의 로그 파일 |
+| `~/Library/Logs/<id>/` | `app.log`(시각이 기록된 오류, 1 MB에 이르면 새로 시작하고 이전 파일은 `app.log.1`로 보관), `agent-traffic/`(기록된 에이전트 세션, 기록이 켜져 있는 동안만), `dictation/`(받아쓰기의 로그 파일) |
 | `~/Library/Application Support/Lowspeak` 및 `FluidAudio` | 로컬 받아쓰기 모델. Lowspeak와 공유 |
 | `~/Library/WebKit/<id>/` | 브라우저 탭의 쿠키와 웹 사이트 데이터 |
 | `<project>/.dango/settings.json` | 프로젝트 자체의 설정 |

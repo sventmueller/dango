@@ -1,4 +1,4 @@
-//! Turns the CLI's frames into thread updates, as `docs/claude-mapping.md` lays down.
+//! Turns the CLI's frames into thread updates, as `xtask/claude-mapping.md` lays down.
 #![deny(clippy::indexing_slicing)]
 
 mod assistant;
@@ -432,6 +432,18 @@ mod tests {
         assert_eq!(mapper.prompts(), 2);
         let mut history = Mapper::for_history();
         assert!(echo(&mut history, &replay("p-2", "", "from the phone")).is_empty());
+    }
+
+    #[test]
+    fn a_resumed_session_dequeuing_a_stopped_task_starts_no_turn() {
+        let mut mapper = Mapper::new();
+        mapper.resumed();
+        let frame = r#"{"type":"user","uuid":"q-1","isReplay":true,"origin":{"kind":"task-notification"},"message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n<status>stopped</status>\n<summary>loop stopped</summary>\n</task-notification>"},"session_id":"s"}"#;
+        assert!(
+            statuses(&mut mapper, frame).is_empty(),
+            "the thread stays ready for the user's next prompt"
+        );
+        assert_eq!(mapper.prompts(), 0);
     }
 
     #[test]

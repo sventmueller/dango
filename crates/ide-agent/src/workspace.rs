@@ -73,6 +73,11 @@ impl Workspace {
         self.rules_from.as_deref().unwrap_or(&self.root)
     }
 
+    /// The folder the project's rules files are read from instead of the project, where one was given.
+    pub(crate) fn rules_from_folder(&self) -> Option<&Path> {
+        self.rules_from.as_deref()
+    }
+
     /// Whether a checkpoint keeps the project's state before each turn.
     pub fn is_checkpointed(&self) -> bool {
         self.checkpointed

@@ -1,25 +1,16 @@
 //! Tracks the descendants of a supervised agent across process-group and session boundaries.
 
 use std::collections::HashMap;
-use std::mem::{MaybeUninit, size_of};
 
 use ide_core::system;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Birth(u64, u64);
+struct Birth(u64);
 
-fn process(pid: u32) -> Option<(Birth, libc::proc_bsdinfo)> {
-    let mut info = MaybeUninit::<libc::proc_bsdinfo>::uninit();
-    let size = i32::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
-    let pid = i32::try_from(pid).ok()?;
-    // SAFETY: The kernel writes at most `size` bytes into the buffer. Only a full result is read.
-    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
-    if read != size {
-        return None;
-    }
-    // SAFETY: The full BSD info was written by proc_pidinfo.
-    let info = unsafe { info.assume_init() };
-    (info.pbi_status != libc::SZOMB).then_some((Birth(info.pbi_start_tvsec, info.pbi_start_tvusec), info))
+fn process(pid: u32) -> Option<(Birth, system::Status)> {
+    system::status(pid)
+        .filter(|status| !status.zombie)
+        .map(|status| (Birth(status.started), status))
 }
 
 pub(super) struct AgentTree {
@@ -49,7 +40,7 @@ impl AgentTree {
             }
             for child in system::children(pid) {
                 if let Some((born, info)) = process(child)
-                    && info.pbi_ppid == pid
+                    && info.parent == pid
                     && self.descendants.insert(child, born) != Some(born)
                 {
                     parents.push((child, born));
@@ -72,7 +63,7 @@ impl AgentTree {
         self.descendants.iter().any(|(&pid, &birth)| {
             process(pid).is_some_and(|(seen, info)| {
                 seen == birth
-                    && (info.pbi_pgid != self.root
+                    && (info.group != self.root
                         || i32::try_from(pid)
                             .ok()
                             .and_then(system::name)
@@ -86,7 +77,7 @@ impl AgentTree {
         for (&pid, &birth) in &self.descendants {
             if let Ok(pid) = i32::try_from(pid)
                 && process(pid.unsigned_abs()).is_some_and(|(seen, info)| {
-                    seen == birth && !i32::try_from(info.pbi_pgid).is_ok_and(|group| groups.contains(&group))
+                    seen == birth && !i32::try_from(info.group).is_ok_and(|group| groups.contains(&group))
                 })
             {
                 // SAFETY: A positive, identity-checked PID addresses just this descendant.

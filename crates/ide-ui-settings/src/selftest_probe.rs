@@ -18,9 +18,9 @@ pub mod selftest {
     pub use crate::servers::selftest as servers_selftest;
 
     /// Where the language servers page sits in the sidebar.
-    const SERVERS_TAB: isize = 6;
+    const SERVERS_TAB: isize = 7;
     /// Where the Terminal page sits in the sidebar.
-    pub const TERMINAL_TAB: isize = 1;
+    pub const TERMINAL_TAB: isize = 2;
     /// The tag above which the dictation tab's transcription menu counts the local models.
     #[cfg(feature = "dictation")]
     pub const DICTATION_LOCAL: isize = crate::dictation::LOCAL;

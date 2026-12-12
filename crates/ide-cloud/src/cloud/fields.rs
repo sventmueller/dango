@@ -109,7 +109,115 @@ fn value_of(object: &ProtocolObject<dyn CKRecordValue>) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
+    use objc2_foundation::NSDate;
+
     use super::*;
+    use crate::cloud::tests::record;
+    use crate::take_asset;
+
+    fn private(text: &str, sealed: bool) -> Value {
+        Value::Private {
+            text: text.to_owned(),
+            sealed,
+        }
+    }
+
+    fn keys(keys: &[&str]) -> Vec<String> {
+        keys.iter().map(|key| (*key).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_record_id_names_its_record() {
+        // SAFETY: the id is only read.
+        assert_eq!(unsafe { record_id("n1").recordName() }.to_string(), "n1");
+    }
+
+    #[test]
+    fn numbers_texts_and_assets_read_back_as_written() {
+        let file = std::env::temp_dir().join(format!("ide-cloud-fields-{}.txt", std::process::id()));
+        std::fs::write(&file, b"asset").expect("writes");
+        let record = record(
+            "n1",
+            &[
+                ("count", Value::Number(2.5)),
+                ("title", Value::Text("hello".to_owned())),
+                ("file", Value::Asset(file.clone())),
+            ],
+        );
+        let fields = fields_of(&record, &keys(&["count", "title", "file", "absent"]));
+        assert_eq!(fields.len(), 3, "a field the record lacks is left out");
+        assert_eq!(fields[0], ("count".to_owned(), Value::Number(2.5)));
+        assert_eq!(fields[1], ("title".to_owned(), Value::Text("hello".to_owned())));
+        let Value::Asset(copy) = &fields[2].1 else {
+            panic!("the file reads back as an asset");
+        };
+        assert_ne!(copy, &file, "the asset is read as a copy");
+        assert_eq!(take_asset(copy).expect("reads the copy"), b"asset");
+        std::fs::remove_file(file).expect("removes");
+    }
+
+    #[test]
+    fn an_asset_whose_file_is_gone_is_left_out() {
+        let file = std::env::temp_dir().join(format!("ide-cloud-gone-{}.txt", std::process::id()));
+        std::fs::write(&file, b"asset").expect("writes");
+        let record = record("n1", &[("file", Value::Asset(file.clone()))]);
+        std::fs::remove_file(&file).expect("removes");
+        assert!(fields_of(&record, &keys(&["file"])).is_empty());
+    }
+
+    #[test]
+    fn fields_of_other_types_are_left_out() {
+        let record = record("n1", &[]);
+        let date = NSDate::now();
+        // SAFETY: NSDate is a record value and the record is not shared.
+        unsafe { record.setObject_forKey(Some(ProtocolObject::from_ref(&*date)), &NSString::from_str("when")) };
+        assert!(fields_of(&record, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_sealed_text_goes_to_its_twin_and_reads_back_sealed() {
+        let record = record(
+            "n1",
+            &[
+                ("body", private("secret", true)),
+                ("title", Value::Text("hi".to_owned())),
+            ],
+        );
+        // SAFETY: the record is only read.
+        assert!(unsafe { record.objectForKey(&NSString::from_str("body")) }.is_none());
+        assert_eq!(
+            fields_of(&record, &[]),
+            vec![
+                ("body".to_owned(), private("secret", true)),
+                ("title".to_owned(), Value::Text("hi".to_owned()))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_private_text_goes_plainly_unless_sealed_and_allowed() {
+        let unsealed = record("n1", &[("body", private("open", false))]);
+        assert_eq!(
+            fields_of(&unsealed, &[]),
+            vec![("body".to_owned(), Value::Text("open".to_owned()))]
+        );
+        let refused = record("n2", &[]);
+        set(&refused, "body", &private("plain", true), false);
+        assert_eq!(
+            fields_of(&refused, &keys(&["body"])),
+            vec![("body".to_owned(), Value::Text("plain".to_owned()))]
+        );
+    }
+
+    #[test]
+    fn writing_plainly_clears_the_twin_written_before() {
+        let record = record("n1", &[("body", private("old", true))]);
+        set(&record, "body", &private("new", false), true);
+        assert_eq!(
+            fields_of(&record, &[]),
+            vec![("body".to_owned(), Value::Text("new".to_owned()))]
+        );
+    }
 
     #[test]
     fn saved_bytes_count_texts_and_asset_files() {

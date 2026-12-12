@@ -10,6 +10,7 @@ modalkit = { path = "vendor/modalkit" }
 ide-acp = { path = "crates/ide-acp" }
 ide-agent-core = { path = "crates/ide-agent-core" }
 ide-agent = { path = "crates/ide-agent" }
+ide-agent-host = { path = "crates/ide-agent-host" }
 ide-claude = { path = "crates/ide-claude" }
 ide-ci = { path = "crates/ide-ci" }
 ide-cloud = { path = "crates/ide-cloud" }
@@ -73,6 +74,9 @@ splat-render = { path = "../splat/crates/splat-render" }
 ide-terminal-config = { path = "crates/ide-terminal-config" }
 ide-remote = { path = "crates/ide-remote" }
 ide-mirror = { path = "crates/ide-mirror" }
+ide-wire = { path = "crates/ide-wire" }
+ide-server = { path = "crates/ide-server" }
+ide-ui-server = { path = "crates/ide-ui-server" }
 ide-ui-terminal-render = { path = "crates/ide-ui-terminal-render" }
 ide-terminal = { path = "crates/ide-terminal" }
 ide-suggest = { path = "crates/ide-suggest" }
@@ -88,6 +92,7 @@ dispatch2 = "0.3"
 libc = "0.2"
 objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
+objc2-service-management = "0.3.2"
 objc2-core-foundation = "0.3.2"
 objc2-application-services = "0.3.2"
 objc2-av-foundation = "0.3.2"
@@ -155,12 +160,18 @@ path = "src/main.rs"
 name = "ide-decoder"
 path = "src/decoder_main.rs"
 
+# The server app in Contents/Library/LoginItems (docs/phase-22.md, E288): the hub behind a menu bar item, no window.
+[[bin]]
+name = "ide-server-app"
+path = "src/server_app_main.rs"
+
 [lints]
 workspace = true
 
 [dependencies]
 ide-acp.workspace = true
 ide-cloud.workspace = true
+ide-cloud-web = { path = "crates/ide-cloud-web" }
 ide-companion.workspace = true
 # Work orders bound their Codex sessions (E193, phase 15 G5).
 ide-codex = { workspace = true, features = ["orders"] }
@@ -184,6 +195,11 @@ ide-net.workspace = true
 ide-predict.workspace = true
 ide-process.workspace = true
 ide-product.workspace = true
+ide-server.workspace = true
+ide-agent-host.workspace = true
+ide-wire.workspace = true
+ide-ui-server.workspace = true
+objc2-service-management.workspace = true
 # Project search and Prettier (phase 15 G5).
 ide-project = { workspace = true, features = ["search", "prettier"] }
 ide-session = { workspace = true, features = ["orders", "own-agent"] }
@@ -254,7 +270,7 @@ ide-session = { workspace = true, features = ["selftest"] }
 splat-i18n.workspace = true
 
 [features]
-selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-ci/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
+selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
 # Speech to text through lowspeak (E13), which builds whisper.cpp with cmake; only release bundles turn it on.
 dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine", "ide-ui-editor/dictation", "ide-ui-settings/dictation", "dep:lowspeak"]
 

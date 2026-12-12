@@ -168,8 +168,8 @@ type TextSystem = (
 fn text_view(mtm: MainThreadMarker, frame: NSRect) -> (Retained<NSScrollView>, Retained<NSTextView>, TextSystem) {
     let storage = NSTextStorage::new();
     let layout = NSLayoutManager::new();
-    // Lets TextKit 1 lay out only what is shown; the scroll sync asks for glyph rects, which lay out on demand (SN-S4).
-    layout.setAllowsNonContiguousLayout(true);
+    // Contiguous layout, as the scroll sync reads the places of paragraphs above the top, which non-contiguous layout
+    // only estimates until it laid them out.
     storage.addLayoutManager(&layout);
     let container = NSTextContainer::initWithSize(NSTextContainer::alloc(), NSSize::new(frame.size.width, f64::MAX));
     container.setWidthTracksTextView(true);

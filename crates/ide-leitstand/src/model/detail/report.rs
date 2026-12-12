@@ -11,7 +11,7 @@ use super::super::list::agent;
 use super::super::words;
 
 /// How the reviewer judged a criterion, or that it has not yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Mark {
     /// Met.
     Met,
@@ -46,7 +46,7 @@ impl Mark {
 }
 
 /// A criterion with the reviewer's last judgement.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Criterion {
     text: String,
     mark: Mark,
@@ -71,7 +71,7 @@ impl Criterion {
 }
 
 /// An order's test report as its tab shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Report {
     criteria: Vec<Criterion>,
     /// Checks passed and checks that ran, once any ran.

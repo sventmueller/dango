@@ -10,6 +10,7 @@ mod demo;
 mod fetch;
 mod overview;
 mod preview;
+mod report;
 mod snapshot;
 mod tail;
 
@@ -32,8 +33,9 @@ pub use fetch::{
 };
 pub use overview::{Activity, Attention, activity, attention};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
+pub use report::{Adopt, Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};
 use serde::{Deserialize, Serialize};
-pub use snapshot::{Abilities, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
+pub use snapshot::{Abilities, Device, FIELD, LINUX_KEPT_S, Publication, RECORD_TYPE, Snapshot, Snapshots};
 pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
 
 /// A workspace open on one of the user's Macs.

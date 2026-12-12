@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use dispatch2::MainThreadBound;
 use ide_factory::{OrderId, RequestId, SessionEvent};
-use ide_session::{Driver, Launch, LaunchError, SessionId};
+use ide_session::{Driver, Launch, LaunchError, Reply, SessionId};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::workspace_host::WindowId;
 use objc2::MainThreadMarker;
@@ -30,11 +30,17 @@ use crate::window::WindowController;
 pub(crate) struct Runtime {
     leitstand: Leitstand,
     back: OnceCell<Back>,
+    remote: remote::Remote,
 }
 
 impl Runtime {
     pub(crate) fn leitstand(&self) -> &Leitstand {
         &self.leitstand
+    }
+
+    /// Whether the orders run in the server, and how the app reaches them there.
+    pub(crate) fn remote(&self) -> &remote::Remote {
+        &self.remote
     }
 
     /// The way back to the app context for work that starts now.
@@ -80,6 +86,17 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
         }),
         mtm,
     );
+    if runtime.remote.served() {
+        let back = runtime.back();
+        ide_core::settings::on_change(move |_, names| {
+            if names.iter().any(|name| name == DEFAULTS.declared().name) {
+                let back = back.clone();
+                crate::util::main_soon(move || {
+                    back.with(|cx| remote::send_settings(cx));
+                });
+            }
+        });
+    }
 }
 
 /// A window shows `controller`'s folder now; a trusted folder's factory starts, or hears that it has a window.
@@ -87,7 +104,21 @@ pub(crate) fn attached(cx: &AppContext, controller: &WindowController) {
     if let Some(root) = controller.project_root()
         && controller.is_trusted()
     {
-        cx.leitstand().attached(cx, &root);
+        if !remote::served(cx) {
+            cx.leitstand().attached(cx, &root);
+        } else if cx.server().client().is_some() {
+            // Without a connection the folder attaches once the server answers (`remote::connected`).
+            remote::tell(cx, &ide_leitstand::wire::Call::Attach(root));
+        }
+    }
+}
+
+/// The user trusts `root` now (E22): its factory starts where a window shows it.
+pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
+    if remote::served(cx) {
+        remote::tell(cx, &ide_leitstand::wire::Call::TrustChanged(root.to_path_buf()));
+    } else {
+        cx.leitstand().trust_changed(cx, root);
     }
 }
 
@@ -95,6 +126,10 @@ pub(crate) fn attached(cx: &AppContext, controller: &WindowController) {
 /// orders pause (E166).
 pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
     let Some(root) = controller.project_root() else { return };
+    // In the server the orders run on without a window (E289).
+    if remote::served(cx) {
+        return;
+    }
     cx.leitstand()
         .folder_closed(cx, &root, shown_elsewhere(cx, controller, &root));
 }
@@ -102,7 +137,7 @@ pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
 /// The names of the running orders of `controller`'s folder, which would pause if it lost this window: none when
 /// another window shows the folder.
 pub(crate) fn would_pause(cx: &AppContext, controller: &WindowController) -> Vec<String> {
-    let Some(root) = controller.project_root() else {
+    let Some(root) = controller.project_root().filter(|_| !remote::served(cx)) else {
         return Vec::new();
     };
     cx.leitstand()
@@ -141,6 +176,9 @@ pub(crate) fn open_tab(cx: &AppContext, window: WindowId, root: &Path, order: &O
     let Some(controller) = cx.windows().get(window.get()) else {
         return false;
     };
+    if remote::served(cx) {
+        return attach_server_tab(cx, &controller, root, order);
+    }
     let Some(found) = cx.leitstand().order_session(root, order) else {
         return false;
     };
@@ -155,6 +193,61 @@ fn attach_tab(cx: &AppContext, controller: &WindowController, found: Found) -> b
         sessions: tab_sessions(cx.back()),
     };
     ide_ui_agent::attach(controller, cx.agent(), attach).is_some()
+}
+
+/// Opens the AI tab on the session of `order` in the server's factory.
+fn attach_server_tab(cx: &AppContext, controller: &WindowController, root: &Path, order: &OrderId) -> bool {
+    let call = ide_leitstand::wire::Call::OrderSession(root.to_path_buf(), order.clone());
+    let Some(found) = remote::ask::<Option<ide_leitstand::wire::FoundSession>>(cx, &call).flatten() else {
+        return false;
+    };
+    let attach = ide_ui_agent::Attach {
+        session: SessionId::new(found.id + remote::FACTORY_SESSIONS),
+        badge: found.badge,
+        title: found.title,
+        sessions: remote::factory_sessions(cx.back()),
+    };
+    ide_ui_agent::attach(controller, cx.agent(), attach).is_some()
+}
+
+/// The panel's list of `root`'s orders, from the runtime that runs them.
+pub(crate) fn panel(cx: &AppContext, root: &Path) -> Option<ide_factory::panel::Panel> {
+    if remote::served(cx) {
+        return remote::ask::<Option<_>>(cx, &ide_leitstand::wire::Call::Panel(root.to_path_buf())).flatten();
+    }
+    cx.leitstand().panel(root)
+}
+
+/// Whether the factory of `root` read its logs, in the runtime that runs its orders.
+pub(crate) fn has(cx: &AppContext, root: &Path) -> bool {
+    if remote::served(cx) {
+        return remote::ask(cx, &ide_leitstand::wire::Call::Has(root.to_path_buf())).unwrap_or(false);
+    }
+    cx.leitstand().has(root)
+}
+
+/// Whether a session of an order works in `folder` or below it.
+pub(crate) fn working_in(cx: &AppContext, folder: &Path) -> bool {
+    if remote::served(cx) {
+        return remote::ask(cx, &ide_leitstand::wire::Call::WorkingIn(folder.to_path_buf())).unwrap_or(false);
+    }
+    ide_leitstand::SessionAccess(cx.leitstand()).working_in(folder)
+}
+
+/// The sessions of `root`'s orders that work now, for the activity view.
+pub(crate) fn activity(cx: &AppContext, root: &Path) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
+    if remote::served(cx) {
+        return remote::ask(cx, &ide_leitstand::wire::Call::Activity(root.to_path_buf())).unwrap_or_default();
+    }
+    ide_leitstand::SessionAccess(cx.leitstand()).activity(root)
+}
+
+/// Stops the turn of the order's session `key`, from the activity view.
+pub(crate) fn stop_turn(cx: &AppContext, key: &ide_factory::SessionKey) {
+    if remote::served(cx) {
+        return remote::tell(cx, &ide_leitstand::wire::Call::StopTurn(key.clone()));
+    }
+    ide_leitstand::SessionAccess(cx.leitstand()).stop_turn(key);
 }
 
 /// The registry of the orders' sessions as the AI tabs reach it: for the sessions of orders and for their own Claude
@@ -177,21 +270,29 @@ impl TabSessions {
 }
 
 impl ide_ui_agent::Sessions for TabSessions {
-    fn with_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool {
+    fn command(&self, session: SessionId, command: ide_session::Command) -> Option<Reply> {
         (self.0)
-            .with(|cx| cx.leitstand().with_session(session, |driver| f(driver)))
+            .with(|cx| {
+                ide_leitstand::SessionAccess(cx.leitstand()).with_session(session, |driver| driver.apply(command))
+            })
+            .flatten()
+    }
+
+    fn with_local_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool {
+        (self.0)
+            .with(|cx| ide_leitstand::SessionAccess(cx.leitstand()).with_session(session, |driver| f(driver)))
             .flatten()
             .is_some()
     }
 
     fn start(&self, launch: Launch) -> Result<SessionId, LaunchError> {
         (self.0)
-            .with(|cx| cx.leitstand().start_user_session(launch))
+            .with(|cx| ide_leitstand::SessionAccess(cx.leitstand()).start_user_session(launch))
             .unwrap_or_else(|| Err(LaunchError::Start(String::new())))
     }
 
     fn end(&self, session: SessionId) {
-        (self.0).with(|cx| cx.leitstand().end_user_session(session));
+        (self.0).with(|cx| ide_leitstand::SessionAccess(cx.leitstand()).end_user_session(session));
     }
 
     fn intervened(&self, session: SessionId) {
@@ -218,9 +319,16 @@ pub(crate) mod models {
 
     /// What `agent` offers for a role's entry, with the project at `root` where its settings count.
     pub(crate) fn of(agent: &Agent, root: Option<&Path>) -> Catalog {
-        ide_leitstand::models::of(agent, root, crate::environment::get())
+        ide_leitstand::models::of(
+            agent,
+            root,
+            crate::environment::get(),
+            ide_leitstand::models::told_here(),
+        )
     }
 }
+
+pub(crate) mod remote;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

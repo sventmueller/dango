@@ -353,7 +353,8 @@ Uygulamanın veri klasöründeki `keybindings.json` (bkz. [Verilerin bulunduğu 
 
 ## Gizlilik ve güvenlik
 
-- **Telemetri yok;** analiz yok, hiçbir yere çökme raporu gönderilmez. Hatalar sistem günlüğüne gider (Console.app, uygulamanın adı altında).
+- **Telemetri yok;** analiz yok, hiçbir yere çökme raporu gönderilmez. Hatalar sistem günlüğüne (Console.app, uygulamanın adı altında) ve günlük klasöründeki `app.log` dosyasına gider (bkz. [Verilerin bulunduğu yerler](#verilerin-bulunduğu-yerler)); bu dosyayı bir hata raporuna kendiniz ekleyebilirsiniz.
+- **Bir ajanın trafiğinin kaydedilmesi** hata raporu için kapalıdır. `defaults write local.agentide RecordAgentTraffic -bool true` bundan sonra başlatılan her Claude oturumu için açar, `defaults delete local.agentide RecordAgentTraffic` yeniden kapatır. Her oturumun CLI ile alışverişi kendi dosyasına yazılır; dosya en fazla 50 MB olur ve 7 gün sonra silinir. İstemlerinizi, kodunuzu ve dosya içeriklerinizi barındırır ve siz göndermedikçe Mac’ten asla çıkmaz.
 - **Ağ yalnızca sizin başlattıklarınız için:** kullandığınız ajanlar, her biri kendi hizmetiyle konuşur ve eklediğiniz aboneliklerin sınırları; uzak çalışma alanlarının SSH bağlantıları; bir Mac’i iPhone uygulamasına bağladıktan sonra Apple Hesabınızın özel iCloud veritabanı; Software Factory’nin push’larının, pull ya da merge request’lerinin ve issue yorumlarının sunucuları; istediğinizde ACP kayıt defteri ve ajanların, dil sunucularının, hata ayıklama bağdaştırıcılarının ve dikte modellerinin indirmeleri; giriş yaptığınız CI sunucuları; seçtiyseniz Copilot’tan düzenleme tahminleri; yerleşik ajanın sağlayıcıları; seçtiyseniz çevrimiçi yazıya dökme; tarayıcı sekmesinde açtığınız sayfalar; ve izin verdikten sonra güncelleme denetimi.
 - **Kod Mac’ten** yalnızca sizin bir hizmet seçtiğiniz yerde çıkar: bir ajan, Copilot’un tahminleri, AI ile yazılan bir commit iletisi. Commit iletisi için diff ancak gitleaks içinde gizli bilgi bulamadıktan sonra gönderilir.
 - **Anahtarlar ve token’lar** macOS Anahtar Zinciri’nde kalır, asla bir ayar dosyasında değil. Lowspeak’inki gibi başka uygulamaların anahtarları yalnızca siz kabul ettiğinizde ve yalnızca bir kez okunur.
@@ -368,7 +369,7 @@ Uygulamanın veri klasöründeki `keybindings.json` (bkz. [Verilerin bulunduğu 
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminallerin komut geçmişi); `threads/` (AI panelinin listesi), `agent-threads/` (yerleşik ajan konuşmaları), `layouts/` (proje başına sekmeler), `recovery/` (çökme sonrasında kaydedilmemiş düzenleyiciler), `checkpoints/` (Git kullanmayan klasörler için), `worktrees/`, `agents/` ve `tools/` (kurulu ajanlar, dil sunucuları ve hata ayıklama bağdaştırıcıları), `task-output/`, `leitstand/` (Software Factory’nin iş emirleri, taslakları ve günlükleri), `claude-accounts/` ve `codex-accounts/` (ek abonelikler), `companion/` (iPhone bağlantısı) |
 | `~/Library/Caches/<id>/` | yapıştırılan görüntüler, kabuk entegrasyonu betikleri, ACP kayıt defteri; silinebilir. `remote/`, Dango’nun yeniden getirdiği uzak çalışma alanı kopyalarını tutar |
-| `~/Library/Logs/<id>/dictation/` | diktenin günlük dosyaları |
+| `~/Library/Logs/<id>/` | `app.log` (zamanlarıyla birlikte hatalar; 1 MB’ta yeniden başlar, öncekisi `app.log.1` olarak saklanır), `agent-traffic/` (kaydedilen ajan oturumları, yalnızca kayıt açıkken) ve `dictation/` (diktenin günlük dosyaları) |
 | `~/Library/Application Support/Lowspeak` ve `FluidAudio` | Lowspeak ile paylaşılan yerel dikte modelleri |
 | `~/Library/WebKit/<id>/` | tarayıcı sekmesinin çerezleri ve web sitesi verileri |
 | `<project>/.dango/settings.json` | projenin kendi ayarları |

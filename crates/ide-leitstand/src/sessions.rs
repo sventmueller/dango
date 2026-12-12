@@ -26,7 +26,7 @@ use super::{Back, Delivery, Leitstand};
 use crate::Host;
 
 mod attach;
-pub use attach::Found;
+pub use attach::{Found, SessionAccess};
 mod pace;
 
 /// How long the git of a session's checkpoints may take altogether; a session lives that long at most.

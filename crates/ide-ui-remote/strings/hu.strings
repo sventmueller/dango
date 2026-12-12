@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Futtatás a szerveren";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "A Git ekkor a szerveren fut, a projekt ottani konfigurációjával és hookjaival. Csak olyan szerver és mappa esetén engedélyezze, amelyben megbízik; bármely más újra rákérdez.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "A Git, a tesztek, a Prettier, a konténerek és a hibakereső ekkor a szerveren futnak, a projekt ottani konfigurációjával, hookjaival és szkriptjeivel. Csak olyan szerver és mappa esetén engedélyezze, amelyben megbízik; bármely más újra rákérdez.";
+"Den {} Server auf {} hat jemand anderes installiert" = "A(z) {} szervert a(z) {} gépen valaki más telepítette";
+"{} entfernt ihn deshalb nicht." = "Ezért a(z) {} nem távolítja el.";
+"{} Server auf {} installieren?" = "Telepíti a(z) {} szervert ide: {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Vele a terminálok és az ügynökök tovább futnak a gépen, ha a kapcsolat vagy az app véget ér, és az iPhone Mac nélkül is eléri. A program az ottani saját mappájába kerül (~/.local/state), és szükség esetén magától elindul.";
+"Nicht installieren" = "Ne telepítse";
+"{} Server von {} entfernen?" = "Eltávolítja a(z) {} szervert innen: {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Az ott a szerverben futó terminálok és ügynökök leállnak. Az adatai törlődnek a gépről, az iCloud-párosítással együtt.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "A(z) {} szerver leáll, amikor kijelentkezik innen: {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Hogy tovább fusson, futtassa ott egyszer a „loginctl enable-linger” parancsot.";
+"{} Server auf {} nicht installiert" = "A(z) {} szerver nincs telepítve ide: {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "A gép nem futtat programokat a ~/.local/state mappából; a mappa valószínűleg „noexec” beállítással van csatolva.";
+"{} Server auf {} nicht entfernt" = "A(z) {} szerver nem lett eltávolítva innen: {}";

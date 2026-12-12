@@ -8,6 +8,8 @@ use ide_product::{BUNDLE_ID, NAME, URL_SCHEME};
 
 use crate::*;
 
+pub(crate) mod server_app;
+
 pub(crate) const MINIMUM_SYSTEM: &str = "14.0";
 
 const PLIST_HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -413,6 +415,7 @@ pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>
     files::create_dir_all(contents.join("MacOS"))?;
     files::create_dir_all(&resources)?;
     files::copy(&programs[0], executable(&app))?;
+    server_app::assemble(&app, build, version, programs.last().ok_or("no server program")?)?;
     for (service, program) in SERVICES.iter().zip(&programs[1..]) {
         files::create_dir_all(service.executable(&app).parent().ok_or("no MacOS folder")?)?;
         files::copy(program, service.executable(&app))?;
@@ -425,6 +428,7 @@ pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>
         copy_dir(&source, &resources)?;
     }
     copy_render_page(&root.join("../splat/resources"), &resources)?;
+    linux_server::carry(&mut System, build, &resources)?;
     copy_icon(&resources)?;
     let plist = contents.join("Info.plist");
     files::write(&plist, info_plist(build, version, &languages(&source)?, feed))?;
@@ -446,6 +450,7 @@ pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>
 fn programs(build: Build) -> Result<Vec<PathBuf>, String> {
     let names: Vec<&str> = std::iter::once(PROGRAM)
         .chain(SERVICES.iter().map(|service| service.program))
+        .chain(std::iter::once(server_app::PROGRAM))
         .collect();
     let features = build.features();
     if build == Build::Distribution {
@@ -469,10 +474,10 @@ fn programs(build: Build) -> Result<Vec<PathBuf>, String> {
         .collect())
 }
 
-/// Signs with the hardened runtime, inside out as Sparkle's documentation prescribes instead of `--deep`: the services
-/// and Sparkle's helpers with their own entitlements first, the app with the build's last; then has codesign check the
-/// result. Notarization needs the secure timestamp, a request to Apple that local builds skip; `cloud` embeds a profile
-/// that lets the app use iCloud.
+/// Signs with the hardened runtime, inside out as Sparkle's documentation prescribes instead of `--deep`: the services,
+/// Sparkle's helpers and the server app with their own entitlements first, the app with the build's last; then has
+/// codesign check the result. Notarization needs the secure timestamp, a request to Apple that local builds skip;
+/// `cloud` embeds the profiles that let the app and its server app use iCloud.
 pub(crate) fn sign(
     sh: &mut dyn Shell,
     app: &Path,
@@ -485,30 +490,30 @@ pub(crate) fn sign(
         Some(grant) => grant.embed(app, entitlements(build), &build.bundle_id())?,
         None => entitlements_plist(entitlements(build)),
     };
-    let mut parts: Vec<(PathBuf, &[&str])> = SERVICES
+    let plist = |keys: &[&str]| (!keys.is_empty()).then(|| entitlements_plist(keys));
+    let mut parts: Vec<(PathBuf, Option<String>)> = SERVICES
         .iter()
-        .map(|service| (service.bundle(app), service.entitlements))
+        .map(|service| (service.bundle(app), plist(service.entitlements)))
         .collect();
     if updates::framework(app).exists() {
         let code = updates::framework(app).join("Versions/B");
         parts.extend([
-            (code.join("Autoupdate"), &[] as &[&str]),
-            (code.join("Updater.app"), &[]),
-            (updates::framework(app), &[]),
+            (code.join("Autoupdate"), None),
+            (code.join("Updater.app"), None),
+            (updates::framework(app), None),
         ]);
     }
-    parts.push((app.to_path_buf(), entitlements(build)));
-    for (index, (part, keys)) in parts.iter().enumerate() {
+    let server = server_app::bundle(app, build);
+    parts.push((server.clone(), Some(server_app::entitlements(&server, build, cloud)?)));
+    parts.push((app.to_path_buf(), Some(own)));
+    for (index, (part, plist)) in parts.iter().enumerate() {
         let file = target_dir().join(format!("{}-{index}.entitlements", build.bundle_id()));
         let mut codesign = Command::new("codesign");
         codesign
             .args(["--force", "--sign", identity, "--options", "runtime"])
             .arg(if timestamp { "--timestamp" } else { "--timestamp=none" });
-        if part.as_path() == app {
-            files::write(&file, &own)?;
-            codesign.arg("--entitlements").arg(&file);
-        } else if !keys.is_empty() {
-            files::write(&file, entitlements_plist(keys))?;
+        if let Some(plist) = plist {
+            files::write(&file, plist)?;
             codesign.arg("--entitlements").arg(&file);
         }
         sh.run(codesign.arg(part))?;

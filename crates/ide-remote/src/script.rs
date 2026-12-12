@@ -9,6 +9,25 @@ pub(crate) fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
+/// Shell code that sets `$_ide_server` to the Dango server's program there, empty where the host has none: from the
+/// `PATH`, else where the app installs it (E119), since a command over ssh gets no login files to extend the `PATH`.
+pub const FIND_SERVER: &str = r#"_ide_server=$(command -v ide-server 2>/dev/null)||{ _ide_server="$HOME/.local/bin/ide-server";[ -x "$_ide_server" ]||_ide_server=;};"#;
+
+/// `then` where the host has a Dango server, which it calls as `"$_ide_server"`; else the script ends with 127.
+pub fn with_server(then: &str) -> String {
+    format!(r#"{FIND_SERVER}[ -n "$_ide_server" ]||exit 127;{then}"#)
+}
+
+/// The shell command `command` for a terminal on the host, run in the terminal named `name` of the Dango server there
+/// when the host has one, so the shell outlives the connection and the next one joins it (E296); else as it is.
+pub fn through_server(command: &str, name: &str) -> String {
+    format!(
+        r#"{FIND_SERVER}if [ -n "$_ide_server" ]; then exec "$_ide_server" run --name {} -- /bin/sh -c {}; else {command}; fi"#,
+        quote(name),
+        quote(command),
+    )
+}
+
 /// A command for ssh that runs `script` in `/bin/sh` on the other machine, whatever the user's login shell there is:
 /// on the way it holds only base64 and characters every shell takes literally inside single quotes.
 pub fn through_any_shell(script: &str) -> String {
@@ -51,6 +70,49 @@ pub fn agent_script(folder: &str, program: &str, args: &[String], env: &[(String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_goes_through_the_server_only_where_the_host_has_one() {
+        let script = through_server("cd '/w' && exec zsh -l", "t'1");
+        assert!(script.starts_with(FIND_SERVER));
+        assert!(script.ends_with(
+            "then exec \"$_ide_server\" run --name 't'\\''1' -- /bin/sh -c 'cd '\\''/w'\\'' && exec zsh -l'; else cd '/w' \
+             && exec zsh -l; fi"
+        ));
+    }
+
+    #[test]
+    fn the_server_is_found_in_the_path_or_where_the_app_installs_it() {
+        let dir = ide_core::testing::scratch("remote-find-server");
+        let home = dir.join("home");
+        let path = dir.join("path");
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        std::fs::create_dir_all(&path).unwrap();
+        let find = |home: &std::path::Path| {
+            let output = std::process::Command::new("/bin/sh")
+                .args(["-c", &with_server(r#"printf %s "$_ide_server""#)])
+                .env("HOME", home)
+                .env("PATH", format!("{}:/usr/bin:/bin", path.display()))
+                .output()
+                .unwrap();
+            (
+                output.status.code(),
+                String::from_utf8_lossy(&output.stdout).into_owned(),
+            )
+        };
+        assert_eq!(find(&home), (Some(127), String::new()), "none there");
+        let installed = home.join(".local/bin/ide-server");
+        std::fs::write(&installed, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&installed, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        assert_eq!(find(&home), (Some(0), installed.to_string_lossy().into_owned()));
+        let in_path = path.join("ide-server");
+        std::fs::copy(&installed, &in_path).unwrap();
+        assert_eq!(
+            find(&home),
+            (Some(0), in_path.to_string_lossy().into_owned()),
+            "the PATH first"
+        );
+    }
 
     #[test]
     fn quoting_keeps_every_character_as_it_is() {

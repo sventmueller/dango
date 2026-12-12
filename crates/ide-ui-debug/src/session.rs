@@ -595,13 +595,7 @@ impl DebugPanel {
     }
 
     fn ended(&self, id: u64, end: &ide_dap::End) {
-        let problem = match &end.reason {
-            ide_dap::EndReason::Failed(why) => Some(why.clone()),
-            ide_dap::EndReason::AdapterCrashed { stderr, .. } => {
-                Some(tf("Der Debug-Adapter ist abgestürzt. {}", &[stderr.trim()]))
-            }
-            ide_dap::EndReason::Finished | ide_dap::EndReason::Stopped => None,
-        };
+        let problem = end_problem(&end.reason);
         self.model().ended(id, end.exit_code, problem.clone());
         let console = self.console_for(id);
         let parent = self
@@ -632,20 +626,10 @@ impl DebugPanel {
         let Some(controller) = self.controller() else {
             return answer.failed(ide_dap::Refusal::WindowClosed);
         };
-        let mut line = String::new();
-        for (name, value) in &request.env {
-            match value {
-                Some(value) => line.push_str(&format!("export {name}={}; ", quote(value))),
-                None => line.push_str(&format!("unset {name}; ")),
-            }
-        }
-        line.push_str("exec ");
-        line.push_str(&request.args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" "));
-        line.push('\n');
         crate::host::host().open_running(
             controller.id(),
             &request.cwd,
-            line,
+            terminal_line(&request.env, &request.args),
             Box::new(move |shell| match shell {
                 Some(pid) => answer.started(None, Some(pid)),
                 None => answer.failed(ide_dap::Refusal::TerminalNotStarted),
@@ -738,6 +722,32 @@ fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
+/// The shell line that runs `args` with the variables `env` set, or removed where `None`, in place of the shell.
+fn terminal_line(env: &[(String, Option<String>)], args: &[String]) -> String {
+    let mut line = String::new();
+    for (name, value) in env {
+        match value {
+            Some(value) => line.push_str(&format!("export {name}={}; ", quote(value))),
+            None => line.push_str(&format!("unset {name}; ")),
+        }
+    }
+    line.push_str("exec ");
+    line.push_str(&args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" "));
+    line.push('\n');
+    line
+}
+
+/// What went wrong when a session ended for `reason`, for the console and the window's notice.
+fn end_problem(reason: &ide_dap::EndReason) -> Option<String> {
+    match reason {
+        ide_dap::EndReason::Failed(why) => Some(why.clone()),
+        ide_dap::EndReason::AdapterCrashed { stderr, .. } => {
+            Some(tf("Der Debug-Adapter ist abgestürzt. {}", &[stderr.trim()]))
+        }
+        ide_dap::EndReason::Finished | ide_dap::EndReason::Stopped => None,
+    }
+}
+
 /// What the model keeps of the capabilities of an adapter of `kind`, with the exception filters for `languages`.
 fn caps_of(caps: &ide_dap::Capabilities, kind: Option<ide_dap::AdapterKind>, languages: ide_dap::Languages) -> Caps {
     let filters = match kind {
@@ -778,73 +788,4 @@ fn stop_reason(reason: &ide_dap::StopReason) -> &str {
 }
 
 #[cfg(test)]
-mod tests {
-    use ide_dap::StopReason;
-
-    use super::*;
-
-    #[test]
-    fn a_shell_word_keeps_its_quotes() {
-        assert_eq!(quote("it's here"), r"'it'\''s here'");
-        assert_eq!(quote(""), "''");
-    }
-
-    #[test]
-    fn the_model_keeps_what_the_panel_needs_of_the_capabilities() {
-        let caps = ide_dap::Capabilities {
-            restart: true,
-            conditional_breakpoints: true,
-            log_points: true,
-            evaluate_for_hovers: true,
-            exception_filters: vec![ide_dap::ExceptionFilter {
-                filter: "panic".into(),
-                label: "Panics".into(),
-                description: None,
-                default: true,
-                supports_condition: false,
-            }],
-            ..ide_dap::Capabilities::default()
-        };
-        let unknown = ide_dap::Languages {
-            rust: false,
-            apple: false,
-            c_family: false,
-        };
-        assert_eq!(
-            caps_of(&caps, None, unknown),
-            Caps {
-                restart: true,
-                terminate: false,
-                conditions: true,
-                hit_conditions: false,
-                log_points: true,
-                hover_values: true,
-                exception_filters: vec![("panic".into(), "Panics".into(), true)],
-            }
-        );
-        let reasons = [
-            StopReason::Step,
-            StopReason::Breakpoint,
-            StopReason::Exception,
-            StopReason::Pause,
-            StopReason::Entry,
-            StopReason::FunctionBreakpoint,
-            StopReason::DataBreakpoint,
-            StopReason::Other("goto".into()),
-        ];
-        let words: Vec<&str> = reasons.iter().map(stop_reason).collect();
-        assert_eq!(
-            words,
-            [
-                "step",
-                "breakpoint",
-                "exception",
-                "pause",
-                "entry",
-                "function breakpoint",
-                "data breakpoint",
-                "goto"
-            ]
-        );
-    }
-}
+mod tests;

@@ -1,16 +1,16 @@
-## Verzoeken
-- Een vraag of plan dat de agent alleen toonde en nooit stelde, is niet langer een kaart die je niet kunt beantwoorden of sluiten; die wordt ingetrokken wanneer de beurt eindigt, en een verzoek dat je al hebt beantwoord, komt niet meer terug als wachtend. Dit geldt voor Claude Code, Codex, OpenCode en ACP-agents, op de Mac en op de iPhone.
-- De sluitknop van een vraag, toestemming of plan weigert alleen dat verzoek en stopt nooit de beurt van de agent; waar een agent niet kan weigeren zonder te stoppen, is de knop verborgen. ACP-agents en OpenCode beëindigen hun stap niet meer wanneer je weigert.
-- 'Weiger altijd' is een eigen keuze en wordt nooit gekozen voor een eenmalige weigering.
-- Codex: MCP-formulieren met verplichte velden kun je als vragen invullen, vragen met dezelfde tekst overschrijven elkaar niet meer, en vroege verzoeken van subagents wachten niet meer eeuwig. OpenCode: verzoeken van subagents verschijnen en worden beantwoord in de sessie van de subagent, ook na hervatten, en een antwoord dat niet verstuurd kan worden, laat het verzoek beantwoordbaar.
+## Dango Server
+- Terminals, agentsessies, de Software Factory en de koppeling met de iPhone draaien nu in Dango Server, een achtergrondapp met een eigen symbool in de menubalk. Dango sluiten beëindigt ze niet meer: open Dango opnieuw en dezelfde terminals en threads gaan verder. Je stopt de server via zijn symbool in de menubalk, en hij vraagt het eerst zolang er agents, terminals met agents of werkorders actief zijn.
+- De nieuwe instellingenpagina 'Server' toont sinds wanneer de server draait, zijn versie en de verbonden Macs en iPhones, en biedt starten bij inloggen, herstarten, stoppen en het log.
+- Andere apparaten maken rechtstreeks verbinding via het netwerk, bijvoorbeeld via Tailscale of een ssh-tunnel, nadat je ze één keer hebt gekoppeld met een zescijferige code; elke verbinding is versleuteld, en elk gekoppeld apparaat kan worden verwijderd.
+- Programma's in de terminal draaien nu onder 'Dango Server', dus vraagt macOS opnieuw om toestemmingen die je aan Dango had gegeven.
+
+## Externe werkruimtes
+- Op een host met de server van Dango geïnstalleerd draaien terminals en agents op de host zelf: ze gaan door als de verbinding wegvalt en zijn er weer als je opnieuw verbinding maakt. Dango maakt rechtstreeks verbinding via het netwerk als dat kan, en anders via ssh.
+- Een Linux-server verschijnt via iCloud op de iPhone, ook terwijl je Mac uit staat; de Mac koppelt hem vanzelf de volgende keer dat hij verbinding maakt.
 
 ## iPhone
-- Elk antwoord is gebonden aan precies zijn verzoek, zodat een oude melding geen nieuwer verzoek meer kan beantwoorden; de Mac bevestigt of het antwoord de agent heeft bereikt, en zo niet, dan krijg je de kaart en je concept terug met de reden. Gesproken antwoorden wachten ook op deze bevestiging.
-- Meldingen van verzoeken die je elders hebt beantwoord, verdwijnen, en een getypt bericht beantwoordt een verzoek alleen als er precies één wacht.
-- 'De agent is klaar' komt pas wanneer de agent, zijn subagents en zijn achtergrondwerk tot rust zijn gekomen, niet telkens wanneer een subagent eindigt.
-
-## Compacteren
-- Terwijl een agent zijn context compacteert, telt hij op de Mac en de iPhone als bezig, wachten berichten die je stuurt tot hij klaar is, en toont de chat 'Context compacteren…'.
+- Agents en terminals blijven zichtbaar en beantwoordbaar terwijl Dango op de Mac gesloten is, en 'Nieuwe AI-thread' start de sessie op de server.
 
 ## Mac
-- De melding 'is klaar' wacht 20 seconden na subagents of achtergrondwerk, zodat ze niet meer verschijnt terwijl Claude hun resultaten oppakt.
+- Het instellingenvenster groeit en krimpt mee met de tekstgrootte van de interface, en de rij heet nu 'Interface'.
+- Updates downloaden alleen wat er sinds een van de laatste drie versies is veranderd, en de schijfkopie is kleiner.

@@ -53,6 +53,8 @@ const CATCH_UP: Duration = Duration::from_secs(20);
 pub(crate) struct Ivars {
     session: String,
     demo: bool,
+    /// The name of the workspace the thread belongs to, empty when it is not known.
+    workspace: String,
     /// The agent's name until the thread has been read.
     agent: RefCell<Option<String>>,
     feed: RefCell<Feed>,
@@ -271,11 +273,12 @@ fn tappable(row: &Row) -> bool {
 }
 
 impl ThreadController {
-    /// The thread of session `session`, titled `title` and named after `agent` until it has been read; `demo` shows
-    /// the demo's thread instead of the Mac's.
+    /// The thread of session `session` in workspace `workspace`, titled `title` and named after `agent` until it has
+    /// been read; `demo` shows the demo's thread instead of the Mac's.
     pub(crate) fn new(
         mtm: MainThreadMarker,
         session: &str,
+        workspace: &str,
         title: &str,
         agent: Option<&str>,
         demo: bool,
@@ -283,6 +286,7 @@ impl ThreadController {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             session: session.to_owned(),
             demo,
+            workspace: workspace.to_owned(),
             agent: RefCell::new(agent.map(agent_name)),
             feed: RefCell::new(Feed::default()),
             rows: RefCell::new(Vec::new()),
@@ -481,10 +485,12 @@ impl ThreadController {
             Status::Running => lowercase_first(t("Arbeitet")),
             other => status_word(other),
         };
-        let subtitle = if agent.is_empty() {
+        let workspace = &self.ivars().workspace;
+        let place = if workspace.is_empty() { &agent } else { workspace };
+        let subtitle = if place.is_empty() {
             status.to_owned()
         } else {
-            format!("{agent} · {status}")
+            format!("{place} · {status}")
         };
         *self.ivars().agent.borrow_mut() = Some(agent).filter(|a| !a.is_empty());
         let item = self.navigationItem();
@@ -663,6 +669,7 @@ impl ThreadController {
                     name,
                     media_type: "image/jpeg".into(),
                     field: image_field(at),
+                    data: None,
                 })
                 .collect(),
         };

@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Rulați pe server";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git va rula atunci pe server, cu configurația și hookurile proiectului de acolo. Permiteți acest lucru doar pentru un server și un dosar în care aveți încredere; oricare altul va întreba din nou.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testele, Prettier, containerele și depanatorul vor rula atunci pe server, cu configurația, hookurile și scripturile proiectului de acolo. Permiteți acest lucru doar pentru un server și un dosar în care aveți încredere; oricare altul va întreba din nou.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Serverul {} de pe {} a fost instalat de altcineva";
+"{} entfernt ihn deshalb nicht." = "De aceea, {} nu îl elimină.";
+"{} Server auf {} installieren?" = "Instalați serverul {} pe {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Cu el, terminalele și agenții continuă să ruleze pe computer când conexiunea sau aplicația se încheie, iar iPhone-ul ajunge la el chiar și fără Mac. Programul este pus în dosarul dvs. de utilizator de acolo (~/.local/state) și pornește singur când este nevoie.";
+"Nicht installieren" = "Nu instalați";
+"{} Server von {} entfernen?" = "Eliminați serverul {} de pe {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminalele și agenții care rulează acolo în server se încheie. Datele sale de pe computer sunt șterse, inclusiv asocierea cu iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Serverul {} se încheie când ieșiți din sesiune pe {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Pentru ca acesta să continue să ruleze, executați acolo o dată „loginctl enable-linger”.";
+"{} Server auf {} nicht installiert" = "Serverul {} nu a fost instalat pe {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Computerul nu rulează programe din ~/.local/state; probabil dosarul este montat cu „noexec”.";
+"{} Server auf {} nicht entfernt" = "Serverul {} nu a fost eliminat de pe {}";

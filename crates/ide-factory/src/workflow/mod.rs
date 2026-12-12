@@ -38,7 +38,7 @@ pub const VERSION: u32 = 1;
 const MIGRATIONS: &[fn(&mut DocumentMut)] = &[];
 
 /// What is wrong with the workflow file, with the key and place, for a sentence in the user's language (E141).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct WorkflowError {
     /// The dotted key, such as `limits.turn_minutes`; empty for the file as a whole.
     pub key: String,
@@ -51,7 +51,7 @@ pub struct WorkflowError {
 }
 
 /// The kinds of errors in the workflow file.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum WorkflowErrorKind {
     /// The file is no valid TOML; `message` is the parser's own words, for the details.
@@ -491,7 +491,7 @@ fn read_gates(r: &mut Reader<'_>, gates: &dyn TableLike, workflow: &mut Workflow
                         &join(path, "classes"),
                         table.get("classes").and_then(Item::span),
                         WorkflowErrorKind::WrongKind {
-                            expected: Expected::OneOf(&["low", "medium", "high"]),
+                            expected: Expected::OneOf(["low", "medium", "high"].map(String::from).to_vec()),
                         },
                     );
                 }
@@ -662,7 +662,7 @@ fn read_relevance(r: &mut Reader<'_>, top: &dyn TableLike) -> RelevancePatterns 
                         "relevant.tools",
                         span,
                         WorkflowErrorKind::WrongKind {
-                            expected: Expected::OneOf(TOOLS),
+                            expected: Expected::OneOf(TOOLS.iter().map(|t| (*t).to_string()).collect()),
                         },
                     );
                 }

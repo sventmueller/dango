@@ -2,10 +2,13 @@
 
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use super::RateLimit;
 
 /// A status line in the timeline.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Notice {
     /// The conversation was compacted.
     Compaction {
@@ -90,7 +93,8 @@ impl Notice {
 }
 
 /// What sort of failure an error notice reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ErrorKind {
     /// The agent is not signed in or its sign-in was refused; the user signs in with the agent's own command.
     Auth,
@@ -109,7 +113,8 @@ pub enum ErrorKind {
 }
 
 /// Where a hook run stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum HookOutcome {
     /// It runs.
     Running,
@@ -122,7 +127,8 @@ pub enum HookOutcome {
 }
 
 /// How prominent an informational notice is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InfoLevel {
     /// Only for those who look closely.
     Info,
@@ -136,7 +142,7 @@ pub enum InfoLevel {
 
 /// Rewinding the conversation to just before a prompt: the agent resumes at `fork_at` as a new branch and checks
 /// that this drops only the turn the prompt `drops_turn` started.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rewind {
     /// The agent's id for the last frame of the turn that is kept.
     pub fork_at: String,

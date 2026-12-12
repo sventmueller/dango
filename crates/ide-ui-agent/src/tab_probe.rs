@@ -522,6 +522,16 @@ impl Probe<'_> {
         self.tab().header.badge()
     }
 
+    /// The registry's session the tab started for itself.
+    pub fn own_session(&self) -> Option<ide_session::SessionId> {
+        self.tab()
+            .state
+            .borrow()
+            .source()
+            .tab_session()
+            .map(crate::driven::Driven::id)
+    }
+
     /// The registry's session the tab follows without having started it.
     pub fn followed_session(&self) -> Option<ide_session::SessionId> {
         self.tab().driven_session()

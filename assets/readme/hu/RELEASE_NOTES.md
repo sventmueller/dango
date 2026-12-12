@@ -1,16 +1,16 @@
-## Kérések
-- Az a kérdés vagy terv, amelyet az ügynök csak megjelenített, de sosem tett fel, már nem olyan kártya, amelyre nem lehet válaszolni és amelyet nem lehet bezárni; a kör végén visszavonódik, és az a kérés, amelyre már válaszoltál, nem tér vissza várakozóként. Ez a Claude Code, a Codex, az OpenCode és az ACP-ügynökök esetén is érvényes, a Macen és az iPhone-on.
-- Egy kérdés, engedély vagy terv bezárógombja csak azt a kérést utasítja el, és sosem állítja le az ügynök körét; ahol az ügynök nem tud leállás nélkül elutasítani, ott a gomb rejtve marad. Az ACP-ügynökök és az OpenCode már nem fejezik be a lépésüket, amikor elutasítasz.
-- Az „Elutasítás mindig” külön választás, és sosem ez kerül kiválasztásra egyszeri elutasításnál.
-- Codex: a kötelező mezőket tartalmazó MCP-űrlapok kérdésként kitölthetők, az azonos szövegű kérdések már nem írják felül egymást, és az alügynökök korai kérései már nem várnak örökké. OpenCode: az alügynökök kérései az alügynök munkamenetében jelennek meg, és ott válaszolhatók meg, folytatás után is, és ha egy választ nem sikerül elküldeni, a kérés továbbra is megválaszolható marad.
+## Dango Server
+- A terminálok, az ügynökök munkamenetei, a Software Factory és az iPhone-kapcsolat mostantól a Dango Serverben futnak, egy háttéralkalmazásban, amelynek saját ikonja van a menüsoron. A Dango bezárása már nem állítja le őket: nyisd meg újra a Dangót, és ugyanazok a terminálok és szálak folytatódnak. A szervert a menüsoron lévő ikonjáról lépteted ki, és előbb rákérdez, ha ügynökök, ügynököket futtató terminálok vagy munkarendelések futnak.
+- Az új „Szerver” beállításoldal mutatja, mióta fut a szerver, a verzióját és a csatlakoztatott Maceket és iPhone-okat, és felkínálja az indítást bejelentkezéskor, az újraindítást, a kilépést és a naplót.
+- Más eszközök közvetlenül a hálózaton keresztül csatlakoznak, például Tailscale-en vagy ssh-alagúton át, miután egyszer párosítottad őket egy hatjegyű kóddal; minden kapcsolat titkosított, és minden párosított eszköz eltávolítható.
+- A terminálban futó programok mostantól a „Dango Server” alatt futnak, ezért a macOS újra elkéri azokat az engedélyeket, amelyeket a Dangónak megadtál.
+
+## Távoli munkaterületek
+- Olyan hoszton, amelyre a Dango szervere telepítve van, a terminálok és az ügynökök magán a hoszton futnak: tovább futnak, ha a kapcsolat megszakad, és újra ott vannak, amikor újracsatlakozol. A Dango közvetlenül a hálózaton csatlakozik, ha lehet, egyébként ssh-n keresztül.
+- Egy Linux-szerver az iCloudon keresztül akkor is megjelenik az iPhone-on, amikor a Maced ki van kapcsolva; a Mac a következő csatlakozáskor magától párosítja.
 
 ## iPhone
-- Minden válasz pontosan a saját kéréséhez kötődik, így egy régi értesítés már nem válaszolhat egy újabb kérésre; a Mac megerősíti, hogy a válasz eljutott-e az ügynökhöz, és ha nem, visszakapod a kártyát és a piszkozatodat az okkal együtt. A hangalapú válaszok is megvárják ezt a megerősítést.
-- Eltűnnek azoknak a kéréseknek az értesítései, amelyekre máshol már válaszoltál, és a begépelt üzenet csak akkor válaszol egy kérésre, ha pontosan egy vár.
-- „Az ügynök végzett” csak akkor érkezik, amikor az ügynök, az alügynökei és a háttérben futó munkája elcsendesedtek, nem pedig minden alkalommal, amikor egy alügynök befejeződik.
-
-## Tömörítés
-- Amíg egy ügynök tömöríti a kontextusát, a Macen és az iPhone-on dolgozónak számít, az elküldött üzeneteid megvárják, amíg végez, és a szál a „Kontextus tömörítése…” feliratot mutatja.
+- Az ügynökök és a terminálok láthatók maradnak és válaszolni lehet nekik, amíg a Dango be van zárva a Macen, az „Új AI-szál” pedig a szerveren indítja el a munkamenetet.
 
 ## Mac
-- Az „A(z) … elkészült” értesítés 20 másodpercet vár alügynökök vagy háttérmunka után, így már nem jelenik meg, miközben a Claude átveszi az eredményeiket.
+- A beállítások ablaka a felület szövegméretével együtt nő és zsugorodik, a sora pedig mostantól „Felület” nevet visel.
+- A frissítések csak azt töltik le, ami a legutóbbi három verzió valamelyike óta megváltozott, és a lemezkép kisebb.

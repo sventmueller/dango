@@ -102,3 +102,30 @@ pub trait OwnAgentHost {
         diagnostics: std::sync::Arc<dyn Diagnostics>,
     ) -> Result<Config, Explained>;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoLogin;
+
+    impl LoginHost for NoLogin {
+        fn login(&self) -> Option<&'static [(String, String)]> {
+            None
+        }
+
+        fn wait_login(&self, _: Duration) -> Option<&'static [(String, String)]> {
+            None
+        }
+
+        fn git(&self) -> Option<ide_git::Git> {
+            None
+        }
+    }
+
+    #[test]
+    fn an_app_that_chooses_no_account_leaves_it_to_the_agent() {
+        assert!(NoLogin.agent_account(ide_session::accounts::Harness::Claude).is_none());
+        assert!(NoLogin.login().is_none() && NoLogin.wait_login(Duration::ZERO).is_none() && NoLogin.git().is_none());
+    }
+}

@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "サーバで実行";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Gitはサーバ上で、そこにあるプロジェクトの設定とフックを使って実行されます。信頼できるサーバとフォルダの場合にのみ許可してください。ほかのサーバやフォルダでは改めて確認されます。";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git、テスト、Prettier、コンテナ、デバッガはサーバ上で、そこにあるプロジェクトの設定、フック、スクリプトを使って実行されます。信頼できるサーバとフォルダの場合にのみ許可してください。ほかのサーバやフォルダでは改めて確認されます。";
+"Den {} Server auf {} hat jemand anderes installiert" = "{}サーバは{}に別のユーザがインストールしたものです";
+"{} entfernt ihn deshalb nicht." = "そのため、{}はこのサーバを削除しません。";
+"{} Server auf {} installieren?" = "{}サーバを{}にインストールしますか?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "サーバがあれば、接続やアプリが終了してもターミナルとエージェントはそのコンピュータ上で実行し続け、iPhoneはMacがなくてもサーバに接続できます。プログラムはそのコンピュータのホームフォルダ（~/.local/state）に置かれ、必要に応じて自動的に起動します。";
+"Nicht installieren" = "インストールしない";
+"{} Server von {} entfernen?" = "{}サーバを{}から削除しますか?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "そのサーバで実行中のターミナルとエージェントは終了します。コンピュータ上のサーバのデータは、iCloudとのペアリングも含めて削除されます。";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "{}サーバは{}からログアウトすると終了します";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "実行し続けるには、そのコンピュータで“loginctl enable-linger”を一度実行してください。";
+"{} Server auf {} nicht installiert" = "{}サーバを{}にインストールできませんでした";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "このコンピュータは~/.local/stateからプログラムを実行しません。フォルダが“noexec”でマウントされている可能性があります。";
+"{} Server auf {} nicht entfernt" = "{}サーバを{}から削除できませんでした";

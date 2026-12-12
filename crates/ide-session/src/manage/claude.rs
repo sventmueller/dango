@@ -24,15 +24,18 @@ pub(super) struct Claude {
     cwd: PathBuf,
     /// The output style in effect and the ones to choose from, as the CLI announced them.
     styles: Option<(String, Vec<String>)>,
-    environment: crate::Environment,
+    environment: Env,
 }
+
+/// The login shell's environment the CLI's writers run with, waiting up to the given time for it.
+pub(super) type Env = std::sync::Arc<dyn Fn(Duration) -> Vec<(String, String)> + Send + Sync>;
 
 impl Claude {
     pub(super) fn new(
         session: Option<Session>,
         cwd: PathBuf,
         styles: Option<(String, Vec<String>)>,
-        environment: crate::Environment,
+        environment: Env,
     ) -> Claude {
         Claude {
             session,
@@ -54,7 +57,7 @@ impl Claude {
         work: impl FnOnce(&Cli) -> Result<T, CliError> + Send + 'static,
         done: Done<T>,
     ) {
-        let (cwd, environment) = (self.cwd.clone(), self.environment);
+        let (cwd, environment) = (self.cwd.clone(), self.environment.clone());
         super::on_work(
             move || {
                 let env = environment(ENVIRONMENT);
@@ -355,7 +358,7 @@ impl Manage for Claude {
     fn settings(&self, done: Done<Settings>) {
         let styles = self.styles.clone();
         let project = self.cwd.clone();
-        let environment = self.environment;
+        let environment = self.environment.clone();
         match self.session() {
             Ok(session) => session.settings().then(move |report| {
                 let environment = move || environment(ENVIRONMENT);

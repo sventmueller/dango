@@ -512,6 +512,13 @@ define_class!(
     }
 );
 
+/// The server terminals a view is joined to, as [`TerminalView::joined`] reports them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Joined {
+    pub server: Option<u64>,
+    pub remote: Option<u64>,
+}
+
 impl TerminalView {
     /// A session view in window `window` that starts in `cwd`, and what its pane shows: the view under its notices.
     pub fn new(mtm: MainThreadMarker, window: WindowId, cwd: PathBuf) -> (Retained<TerminalView>, Retained<NSView>) {
@@ -647,6 +654,26 @@ impl TerminalView {
     /// Runs `program` instead of the login shell; before `spawn`.
     pub fn set_program(&self, program: Program) {
         self.ivars().process.set_program(program);
+    }
+
+    /// Joins terminal `id` of the app's server when the view starts, as a restored view does; before `spawn`.
+    pub fn rejoin(&self, id: u64) {
+        self.ivars().process.rejoin(id);
+    }
+
+    /// Names the terminal in the server of a remote workspace's host that the view runs in; before `spawn`.
+    pub fn set_remote_name(&self, name: u64) {
+        self.ivars().process.set_remote_name(name);
+    }
+
+    /// Which server terminal the view shows: the app's server's id while its program runs there, and the name in
+    /// the server of a remote workspace's host, for joining it again.
+    pub fn joined(&self) -> Joined {
+        let process = &self.ivars().process;
+        Joined {
+            server: process.server_terminal(),
+            remote: process.remote_name(),
+        }
     }
 
     /// The working directory the shell last reported, else the one it started in.

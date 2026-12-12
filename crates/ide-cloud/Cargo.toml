@@ -19,4 +19,4 @@ ide-workspace-hack.workspace = true
 block2.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true
-objc2-cloud-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKAsset", "CKRecordID", "CKSubscription"] }
+objc2-cloud-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKAsset", "CKRecordID", "CKSubscription"] }

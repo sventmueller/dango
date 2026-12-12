@@ -218,7 +218,11 @@ struct Offer {
 
 /// What the model pill of `tab` offers, read from the menu the Mac shows, so both list the same.
 pub fn settings(tab: &AgentTab) -> Settings {
-    let offers = offers(tab);
+    settings_of(&offers(tab), || tab.state.borrow().thread().model().map(str::to_owned))
+}
+
+/// The settings `offers` stand for, with the model the session runs, read by `running`, when no offer is checked.
+fn settings_of(offers: &[Offer], running: impl FnOnce() -> Option<String>) -> Settings {
     let current = |effort: bool| {
         offers
             .iter()
@@ -226,7 +230,7 @@ pub fn settings(tab: &AgentTab) -> Settings {
             .map(|o| o.setting.clone())
     };
     let model = current(false).or_else(|| {
-        let id = tab.state.borrow().thread().model().map(str::to_owned)?;
+        let id = running()?;
         let label = super::model::model_name(&id);
         // The running model's id is the full one, an offer's often its alias, so its name finds it among them.
         let offered = offers.iter().find(|o| !o.effort && o.setting.label == label);
@@ -247,19 +251,30 @@ pub fn settings(tab: &AgentTab) -> Settings {
 pub fn configure(tab: &AgentTab, model: Option<&str>, effort: Option<&str>) {
     for (wanted, effort) in [(model, false), (effort, true)] {
         let Some(wanted) = wanted else { continue };
-        let Some(offer) = offers(tab)
-            .into_iter()
-            .find(|o| o.effort == effort && o.setting.id == wanted)
-        else {
+        let Some(offer) = offered(offers(tab), wanted, effort) else {
             continue;
         };
-        if offer.effort && !offer.via_model {
+        if offer.picks_effort() {
             tab.menus.pick_effort(tab, offer.tag);
         } else {
             tab.menus.pick_model(tab, offer.tag);
         }
     }
     crate::host::host().thread_changed(tab);
+}
+
+/// The offer among `offers` that chooses `wanted`, a model or with `effort` an effort.
+fn offered(offers: Vec<Offer>, wanted: &str, effort: bool) -> Option<Offer> {
+    offers
+        .into_iter()
+        .find(|o| o.effort == effort && o.setting.id == wanted)
+}
+
+impl Offer {
+    /// Whether the menus' effort action picks it rather than their model action.
+    fn picks_effort(&self) -> bool {
+        self.effort && !self.via_model
+    }
 }
 
 /// The entries of the model pill's menu that choose something, built afresh so the menus' offer matches them.
@@ -298,58 +313,4 @@ fn offers(tab: &AgentTab) -> Vec<Offer> {
 }
 
 #[cfg(test)]
-mod tests {
-    use ide_thread::{PermissionRequest, PlanApproval, Question, RequestState};
-
-    use super::*;
-
-    fn permission(options: Vec<PermissionOption>) -> EntryKind {
-        EntryKind::PermissionRequest(PermissionRequest {
-            request_id: "r".into(),
-            tool_call: None,
-            tool_name: "Bash".into(),
-            title: None,
-            description: None,
-            reason: None,
-            blocked_path: None,
-            input: serde_json::Value::Null,
-            options,
-            default_to_no: false,
-            state: RequestState::Pending,
-        })
-    }
-
-    #[test]
-    fn only_what_the_agent_declines_with_the_turn_going_on_is_declinable() {
-        let question = EntryKind::Question(Question {
-            request_id: Some("q".into()),
-            tool_call: "t".into(),
-            items: Vec::new(),
-            state: RequestState::Pending,
-        });
-        assert!(declines(&question, false));
-        assert!(declines(
-            &permission(vec![PermissionOption::AllowOnce, PermissionOption::Deny]),
-            false
-        ));
-        assert!(
-            !declines(&permission(vec![PermissionOption::AllowOnce]), false),
-            "without a refusing option the agent would hear a cancellation"
-        );
-        assert!(
-            !declines(
-                &permission(vec![PermissionOption::AllowOnce, PermissionOption::DenyAlways]),
-                false
-            ),
-            "refusing always keeps a rule nobody asked for"
-        );
-        let plan = EntryKind::PlanApproval(PlanApproval {
-            request_id: Some("p".into()),
-            tool_call: "t".into(),
-            plan: "1. a".into(),
-            state: RequestState::Pending,
-        });
-        assert!(declines(&plan, true), "Claude goes on planning");
-        assert!(!declines(&plan, false));
-    }
-}
+mod tests;

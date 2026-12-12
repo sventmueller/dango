@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Kör på servern";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git körs då på servern, med projektets konfiguration och hooks där. Tillåt detta bara för en server och mapp du litar på; en annan frågar igen.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, tester, Prettier, containrar och felsökaren körs då på servern, med projektets konfiguration, hooks och skript där. Tillåt detta bara för en server och mapp du litar på; en annan frågar igen.";
+"Den {} Server auf {} hat jemand anderes installiert" = "{}-servern på {} installerades av någon annan";
+"{} entfernt ihn deshalb nicht." = "Därför tar {} inte bort den.";
+"{} Server auf {} installieren?" = "Vill du installera {}-server på {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Med den fortsätter terminaler och agenter att köras på datorn när anslutningen eller appen avslutas, och iPhone når den även utan Mac. Programmet hamnar i din hemmapp där (~/.local/state) och startar av sig självt vid behov.";
+"Nicht installieren" = "Installera inte";
+"{} Server von {} entfernen?" = "Vill du ta bort {}-server från {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminaler och agenter som körs i servern där avslutas. Dess data på datorn raderas, även parkopplingen med iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "{}-servern avslutas när du loggar ut från {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Kör ”loginctl enable-linger” där en gång så att den fortsätter att köras.";
+"{} Server auf {} nicht installiert" = "{}-server installerades inte på {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Datorn kör inte program från ~/.local/state; mappen är troligen monterad med ”noexec”.";
+"{} Server auf {} nicht entfernt" = "{}-server togs inte bort från {}";

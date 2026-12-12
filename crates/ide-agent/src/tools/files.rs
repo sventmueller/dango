@@ -3,6 +3,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{Read, Write};
+#[cfg(target_vendor = "apple")]
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -58,11 +59,24 @@ fn folder_of<'a>(path: &'a Path, shown: &str) -> Result<(fs::File, &'a OsStr), T
         return Err(moved());
     };
     let folder = fs::File::open(parent).map_err(io(shown))?;
-    let real = rustix::fs::getpath(&folder).map(|real| PathBuf::from(OsString::from_vec(real.into_bytes())));
-    if real.ok().as_deref() != Some(parent) {
+    if real_path(&folder).as_deref() != Some(parent) {
         return Err(moved());
     }
     Ok((folder, name))
+}
+
+/// The path the system knows the open `file` by now.
+#[cfg(target_vendor = "apple")]
+fn real_path(file: &fs::File) -> Option<PathBuf> {
+    let real = rustix::fs::getpath(file).ok()?;
+    Some(PathBuf::from(OsString::from_vec(real.into_bytes())))
+}
+
+/// The path the system knows the open `file` by now.
+#[cfg(target_os = "linux")]
+fn real_path(file: &fs::File) -> Option<PathBuf> {
+    use std::os::fd::AsRawFd;
+    fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()
 }
 
 /// The file `name` in `folder`, opened with `flags` but never through a link.

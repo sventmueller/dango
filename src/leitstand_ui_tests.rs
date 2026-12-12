@@ -3,7 +3,7 @@
 
 use ide_factory::options::OptionChange;
 use ide_factory::publish::Outgoing;
-use ide_factory::{HunkId, RequestId};
+use ide_factory::{HunkId, Refused, RequestId};
 
 use super::*;
 
@@ -118,11 +118,11 @@ fn continue_stays_itself_unless_its_order_waits_for_changed_gate_commands() {
     let leitstand = crate::leitstand::Leitstand::default();
     let root = Path::new("/no/such/folder");
     assert_eq!(
-        gates_confirmed(&leitstand, root, Command::Continue(id())),
+        leitstand.confirming_gates(root, Command::Continue(id())),
         Command::Continue(id())
     );
     assert_eq!(
-        gates_confirmed(&leitstand, root, Command::Abort(id())),
+        leitstand.confirming_gates(root, Command::Abort(id())),
         Command::Abort(id())
     );
 }

@@ -52,6 +52,7 @@ pub(super) fn exchange(shown: &WindowController, target: &WindowController) {
             hide(&tab.window());
         }
         let mut last = first.clone();
+        let mut emptied = Vec::new();
         for (index, shell) in shells.iter().enumerate() {
             let own = leaving.iter().find(|tab| std::ptr::eq(&*tab.window(), &**shell));
             match (own, together.get(index)) {
@@ -60,7 +61,7 @@ pub(super) fn exchange(shown: &WindowController, target: &WindowController) {
                     let spare = crate::window::tabs::shell::window(shown, &shown.tabbing_identifier(), shell.frame());
                     own.move_to(&spare);
                     hide(&spare);
-                    discard(shell);
+                    emptied.push(shell.clone());
                     continue;
                 }
                 _ => {}
@@ -82,6 +83,10 @@ pub(super) fn exchange(shown: &WindowController, target: &WindowController) {
         }
         if let Some(group) = front.window().tabGroup() {
             group.setSelectedWindow(Some(&front.window()));
+        }
+        // Only once another tab is selected does an emptied window close as a tab, not as a Space of its own.
+        for shell in &emptied {
+            discard(shell);
         }
     });
     comes_forward(target, &front, Some(&look), true);

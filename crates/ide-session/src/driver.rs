@@ -20,6 +20,7 @@ use std::time::Duration;
 use ide_agent_core::AgentError;
 use ide_process::Supervisor;
 use ide_thread::{EntryId, Thread, UserMessage};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::backend::{Backend, GRACE};
@@ -34,7 +35,7 @@ use crate::turn::{self, Outcome, TurnEnd};
 pub use requests::AnswerError;
 
 /// A prompt for the agent.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Prompt {
     /// The message.
     pub message: UserMessage,
@@ -59,7 +60,8 @@ impl Prompt {
 }
 
 /// Why a prompt was not taken.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SendError {
     /// The session has ended or is being stopped.
     Ended,
@@ -160,6 +162,8 @@ pub struct Driver {
     id: SessionId,
     kind: PathKind,
     folder: PathBuf,
+    /// The environment the agent was started with, which the overlays' writers run with in the server.
+    env: Vec<(String, String)>,
     backend: Backend,
     inbox: Arc<Inbox>,
     thread: Arc<Thread>,
@@ -200,6 +204,7 @@ impl Driver {
         let inbox = Inbox::new(id, wake);
         let kind = launch.path.kind();
         let folder = launch.folder.clone();
+        let env = launch.env.clone();
         #[cfg(feature = "orders")]
         let order = launch.order.clone();
         #[cfg(feature = "checkpoints")]
@@ -219,6 +224,7 @@ impl Driver {
             id,
             kind,
             folder,
+            env,
             backend,
             inbox,
             thread,
@@ -261,6 +267,14 @@ impl Driver {
     /// The thread as of the last flush.
     pub fn thread(&self) -> &Thread {
         &self.thread
+    }
+
+    pub(crate) fn shared_thread(&self) -> Arc<Thread> {
+        Arc::clone(&self.thread)
+    }
+
+    pub(crate) fn env(&self) -> &[(String, String)] {
+        &self.env
     }
 
     /// The agent's id of the conversation, which resuming names, once it has one.

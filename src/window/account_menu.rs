@@ -153,10 +153,10 @@ impl AccountMenu {
             &ns(agent_accounts::agent_name(harness)),
             mtm,
         ));
-        for account in &all {
-            let item = self.item(&account.name, sel!(ideUseClaudeAccount:), Some(&represent(account)));
-            item.setSubtitle(Some(&ns(&usage_line(self.ivars().cx.agent(), account))));
-            item.setState(if account.id == active.id {
+        for row in rows(self.ivars().cx.agent(), &all, &active) {
+            let item = self.item(&row.title, sel!(ideUseClaudeAccount:), Some(&row.represented));
+            item.setSubtitle(Some(&ns(&row.subtitle)));
+            item.setState(if row.on {
                 NSControlStateValueOn
             } else {
                 NSControlStateValueOff
@@ -168,7 +168,7 @@ impl AccountMenu {
         menu.addItem(&self.item(key, sel!(ideAddClaudeKey:), Some(harness.id())));
         let everyone: Vec<&Account> = all.iter().collect();
         menu.addItem(&self.submenu(t("Umbenennen"), &everyone, sel!(ideRenameClaudeAccount:)));
-        let others: Vec<&Account> = all.iter().filter(|a| !a.is_own()).collect();
+        let others = removable(&all);
         if !others.is_empty() {
             menu.addItem(&self.submenu(t("Entfernen"), &others, sel!(ideRemoveClaudeAccount:)));
         }
@@ -238,14 +238,43 @@ impl AccountMenu {
 /// The agents whose accounts the menu lists: Claude, and Codex once it is installed or has accounts of its own.
 fn shown(cx: &AppContext) -> Vec<Harness> {
     let choices = super::agent_choices::now(cx);
-    let codex = choices
+    let installed = choices
         .installed_presets
         .iter()
-        .any(|(_, name)| name == Agent::Codex.name())
-        || agent_accounts::all(Harness::Codex).len() > 1;
+        .any(|(_, name)| name == Agent::Codex.name());
+    listed(installed, || agent_accounts::all(Harness::Codex).len())
+}
+
+/// The agents the menu lists given whether Codex is `installed` and how many accounts it has, the own one included.
+fn listed(installed: bool, codex_accounts: impl FnOnce() -> usize) -> Vec<Harness> {
     let mut shown = vec![Harness::Claude];
-    shown.extend(codex.then_some(Harness::Codex));
+    shown.extend((installed || codex_accounts() > 1).then_some(Harness::Codex));
     shown
+}
+
+/// An account's entry in the menu.
+struct Row {
+    title: String,
+    subtitle: String,
+    on: bool,
+    represented: String,
+}
+
+/// The entries of the accounts `all` of an agent, `active` the one new sessions run with.
+fn rows(agents: &ide_ui_agent::State, all: &[Account], active: &Account) -> Vec<Row> {
+    all.iter()
+        .map(|account| Row {
+            title: account.name.clone(),
+            subtitle: usage_line(agents, account),
+            on: account.id == active.id,
+            represented: represent(account),
+        })
+        .collect()
+}
+
+/// The accounts of `all` the user can remove: every one but the agent's own.
+fn removable(all: &[Account]) -> Vec<&Account> {
+    all.iter().filter(|a| !a.is_own()).collect()
 }
 
 /// What adds a subscription of `harness`.
@@ -320,19 +349,26 @@ pub(crate) fn toolbar_item(target: &AccountMenu, mtm: MainThreadMarker) -> Retai
 
 /// Gives `item` the person symbol and a tooltip naming each agent's active account with its usage.
 fn show(cx: &AppContext, item: &NSToolbarItem) {
-    let mut lines = Vec::new();
-    for harness in shown(cx) {
-        let account = agent_accounts::active(harness);
-        lines.push(format!(
-            "{}: {} – {}",
-            agent_accounts::agent_name(harness),
-            account.name,
-            usage_line(cx.agent(), &account)
-        ));
-    }
-    let tip = lines.join("\n");
+    let active: Vec<Account> = shown(cx).into_iter().map(agent_accounts::active).collect();
+    let tip = summary(cx.agent(), &active);
     item.setImage(crate::util::symbol("person.crop.circle", &tip).as_deref());
     item.setToolTip(Some(&ns(&tip)));
+}
+
+/// A line per `active` account, one per agent, naming it with its usage.
+fn summary(agents: &ide_ui_agent::State, active: &[Account]) -> String {
+    active
+        .iter()
+        .map(|account| {
+            format!(
+                "{}: {} – {}",
+                agent_accounts::agent_name(account.harness),
+                account.name,
+                usage_line(agents, account)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Redraws the account item in the toolbar of every window, after a switch or a new usage report.
@@ -355,20 +391,37 @@ pub(crate) fn sync_toolbars(cx: &AppContext) {
     for window in NSApplication::sharedApplication(mtm).windows().iter() {
         let Some(toolbar) = window.toolbar() else { continue };
         let ids: Vec<String> = toolbar.items().iter().map(|i| i.itemIdentifier().to_string()).collect();
-        let at = ids.iter().position(|id| id == ACCOUNT);
-        match (on, at) {
-            (true, None) => {
-                let after = ids
-                    .iter()
-                    .position(|id| id == super::toolbar::ACTIVITY)
-                    .map_or(ids.len(), |a| a + 1);
-                toolbar.insertItemWithItemIdentifier_atIndex(&ns(ACCOUNT), isize::try_from(after).unwrap_or(0));
+        match change(on, &ids) {
+            Some(Change::Insert(at)) => {
+                toolbar.insertItemWithItemIdentifier_atIndex(&ns(ACCOUNT), isize::try_from(at).unwrap_or(0));
             }
-            (false, Some(at)) => toolbar.removeItemAtIndex(isize::try_from(at).unwrap_or(0)),
-            _ => {}
+            Some(Change::Remove(at)) => toolbar.removeItemAtIndex(isize::try_from(at).unwrap_or(0)),
+            None => {}
         }
     }
     refresh_items(cx);
+}
+
+/// What a toolbar does with the account item.
+#[derive(Debug, PartialEq, Eq)]
+enum Change {
+    Insert(usize),
+    Remove(usize),
+}
+
+/// What brings a toolbar of the items `ids` to the setting `on`: the account item after the activity, or out.
+fn change(on: bool, ids: &[String]) -> Option<Change> {
+    match (on, ids.iter().position(|id| id == ACCOUNT)) {
+        (true, None) => {
+            let after = ids
+                .iter()
+                .position(|id| id == super::toolbar::ACTIVITY)
+                .map_or(ids.len(), |a| a + 1);
+            Some(Change::Insert(after))
+        }
+        (false, Some(at)) => Some(Change::Remove(at)),
+        _ => None,
+    }
 }
 
 /// Asks for a name in an alert with `title`, showing `current`.
@@ -381,19 +434,20 @@ fn ask_text(mtm: MainThreadMarker, title: &str, current: &str) -> Option<String>
         .accessory(&field)
         .focus(&field)
         .run_modal();
-    let text = field.stringValue().to_string().trim().to_string();
-    (first(answer) && !text.is_empty()).then_some(text)
+    entered(first(answer), &field.stringValue().to_string())
+}
+
+/// The name typed into a dialog the user `confirmed`, without the spaces around it; none when cancelled or empty.
+fn entered(confirmed: bool, text: &str) -> Option<String> {
+    let text = text.trim();
+    (confirmed && !text.is_empty()).then(|| text.to_string())
 }
 
 /// Adds a subscription of `harness`: asks for a name, then has the agent sign in in a terminal tab of the window in
 /// front, with the new account's configuration folder; the app never sees the login (E21).
 fn add_login(cx: &Rc<AppContext>, harness: Harness) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let title = match harness {
-        Harness::Claude => t("Name des Claude-Abos"),
-        Harness::Codex => t("Name des ChatGPT-Abos"),
-    };
-    let Some(name) = ask_text(mtm, title, "") else {
+    let Some(name) = ask_text(mtm, login_name_title(harness), "") else {
         return;
     };
     let account = match agent_accounts::add(cx, harness, &name, Kind::Login, None) {
@@ -422,6 +476,14 @@ fn add_login(cx: &Rc<AppContext>, harness: Harness) {
     }
 }
 
+/// What asks for the name of a new subscription of `harness`.
+fn login_name_title(harness: Harness) -> &'static str {
+    match harness {
+        Harness::Claude => t("Name des Claude-Abos"),
+        Harness::Codex => t("Name des ChatGPT-Abos"),
+    }
+}
+
 /// Shares the agent's settings with the new login `account`, whose configuration folder is `folder`, and has it sign
 /// in in a terminal tab of the window in front, with the login shell's environment `env`.
 fn sign_in(cx: &Rc<AppContext>, mtm: MainThreadMarker, account: &Account, folder: &Path, env: &[(String, String)]) {
@@ -435,17 +497,21 @@ fn sign_in(cx: &Rc<AppContext>, mtm: MainThreadMarker, account: &Account, folder
     let Some(controller) = crate::window::frontmost_in(cx, mtm) else {
         return;
     };
-    let folder = quoted(&folder.to_string_lossy());
-    let line = match harness {
-        Harness::Claude => format!("CLAUDE_CONFIG_DIR={folder} claude auth login --claudeai"),
-        Harness::Codex => format!("CODEX_HOME={folder} codex login"),
-    };
     crate::terminal::open_passing(
         &controller,
         &ide_core::home(),
         &tf("Anmeldung: {}", &[&account.name]),
-        line,
+        login_line(harness, folder),
     );
+}
+
+/// The shell line that signs `harness` in with its configuration in `folder`.
+fn login_line(harness: Harness, folder: &Path) -> String {
+    let folder = quoted(&folder.to_string_lossy());
+    match harness {
+        Harness::Claude => format!("CLAUDE_CONFIG_DIR={folder} claude auth login --claudeai"),
+        Harness::Codex => format!("CODEX_HOME={folder} codex login"),
+    }
 }
 
 /// Adds an API key account of `harness`: asks for a name and the key, which goes to the keychain.
@@ -463,33 +529,44 @@ fn add_key(cx: &Rc<AppContext>, harness: Harness) {
     fields.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 56.0)));
     name.setFrameSize(NSSize::new(300.0, 24.0));
     key.setFrameSize(NSSize::new(300.0, 24.0));
-    let note = match harness {
-        Harness::Claude => t("Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs."),
-        Harness::Codex => t(
-            "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos.",
-        ),
-    };
     let answer = Alert::new(mtm, t("API-Schlüssel hinzufügen"))
-        .informative(note)
+        .informative(key_note(harness))
         .button(t("Hinzufügen"), Role::Plain)
         .button(t("Abbrechen"), Role::CancelOnEscape)
         .accessory(&fields)
         .focus(&name)
         .run_modal();
     let (name, key) = (name.stringValue().to_string(), key.stringValue().to_string());
-    if !first(answer) || key.trim().is_empty() {
+    let Some(name) = key_account_name(first(answer), name, &key) else {
         return;
-    }
-    let name = if name.trim().is_empty() {
-        t("API-Schlüssel").to_string()
-    } else {
-        name
     };
     match agent_accounts::add(cx, harness, &name, Kind::ApiKey, Some(&key)) {
         Ok(account) => agent_accounts::activate(harness, &account.id),
         Err(why) => failed(mtm, &why.0),
     }
     refresh_items(cx);
+}
+
+/// Where the key of an API key account of `harness` goes.
+fn key_note(harness: Harness) -> &'static str {
+    match harness {
+        Harness::Claude => t("Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs."),
+        Harness::Codex => t(
+            "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos.",
+        ),
+    }
+}
+
+/// The name of the API key account a dialog the user `confirmed` with `name` and `key` adds; none when it adds none.
+fn key_account_name(confirmed: bool, name: String, key: &str) -> Option<String> {
+    if !confirmed || key.trim().is_empty() {
+        return None;
+    }
+    Some(if name.trim().is_empty() {
+        t("API-Schlüssel").to_string()
+    } else {
+        name
+    })
 }
 
 fn failed(mtm: MainThreadMarker, why: &str) {
@@ -505,44 +582,9 @@ fn quoted(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod tests;
 
-    fn account(kind: Kind, harness: Harness) -> Account {
-        Account {
-            id: "k".into(),
-            name: "Work".into(),
-            kind,
-            harness,
-        }
-    }
-
-    #[test]
-    fn a_folder_with_a_quote_stays_one_word_for_the_shell() {
-        assert_eq!(quoted("/a b/c"), "'/a b/c'");
-        assert_eq!(quoted("/it's"), r"'/it'\''s'");
-    }
-
-    #[test]
-    fn an_api_key_account_says_it_bills_by_token() {
-        let agents = ide_ui_agent::State::default();
-        assert_eq!(
-            usage_line(&agents, &account(Kind::ApiKey, Harness::Claude)),
-            t("API-Schlüssel, Abrechnung nach Tokens")
-        );
-        assert_eq!(
-            usage_line(&agents, &account(Kind::Login, Harness::Codex)),
-            t("Verbrauch wird gelesen …")
-        );
-    }
-
-    #[test]
-    fn an_entry_names_its_agent_and_account() {
-        let codex = account(Kind::Login, Harness::Codex);
-        assert_eq!(represent(&codex), "codex:k");
-        assert_eq!(split("codex:k"), Some((Harness::Codex, "k".to_string())));
-        assert_eq!(split("claude:own"), Some((Harness::Claude, "own".to_string())));
-        assert_eq!(split("gemini:k"), None);
-        assert_eq!(split("own"), None);
-    }
-}
+#[cfg(feature = "selftest")]
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::*;

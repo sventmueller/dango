@@ -132,7 +132,7 @@ pub enum Reason {
 }
 
 /// The thread's settings that decide.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Policy {
     /// The tools offered.
     pub profile: Profile,

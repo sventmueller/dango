@@ -42,19 +42,20 @@ impl Identity {
         &self.bundle_id
     }
 
-    /// Settings, sessions and anything else that must survive: `<home>/Library/Application Support/<bundle id>`.
+    /// Settings, sessions and anything else that must survive: `<home>/Library/Application Support/<bundle id>`, on
+    /// Linux `<home>/.local/share/<bundle id>`.
     pub fn data_dir(&self, home: &Path) -> PathBuf {
-        home.join("Library/Application Support").join(&self.bundle_id)
+        home.join(platform::DATA).join(&self.bundle_id)
     }
 
-    /// What can be rebuilt: `<home>/Library/Caches/<bundle id>`.
+    /// What can be rebuilt: `<home>/Library/Caches/<bundle id>`, on Linux `<home>/.cache/<bundle id>`.
     pub fn cache_dir(&self, home: &Path) -> PathBuf {
-        home.join("Library/Caches").join(&self.bundle_id)
+        home.join(platform::CACHES).join(&self.bundle_id)
     }
 
-    /// Logs that stay on this Mac: `<home>/Library/Logs/<bundle id>`.
+    /// Logs that stay on this machine: `<home>/Library/Logs/<bundle id>`, on Linux `<home>/.local/state/<bundle id>`.
     pub fn logs_dir(&self, home: &Path) -> PathBuf {
-        home.join("Library/Logs").join(&self.bundle_id)
+        home.join(platform::LOGS).join(&self.bundle_id)
     }
 
     /// The folder of the project at `root` with its own settings, at its current name or, if only that exists, an
@@ -82,6 +83,20 @@ pub fn set_identity(identity: Identity) {
 /// The product of this process, or a neutral one in tests and tools that set none.
 pub fn identity() -> &'static Identity {
     IDENTITY.get_or_init(Identity::fallback)
+}
+
+#[cfg(target_vendor = "apple")]
+mod platform {
+    pub(super) const DATA: &str = "Library/Application Support";
+    pub(super) const CACHES: &str = "Library/Caches";
+    pub(super) const LOGS: &str = "Library/Logs";
+}
+
+#[cfg(not(target_vendor = "apple"))]
+mod platform {
+    pub(super) const DATA: &str = ".local/share";
+    pub(super) const CACHES: &str = ".cache";
+    pub(super) const LOGS: &str = ".local/state";
 }
 
 #[cfg(test)]

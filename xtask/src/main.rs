@@ -26,6 +26,7 @@ mod icloud;
 mod icon;
 mod integration;
 mod licenses;
+mod linux_server;
 #[expect(
     unsafe_code,
     reason = "Apple's Compression framework, which packs the renderer's scripts"
@@ -82,16 +83,16 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    take the pictures of the last run of <scenario> as its accepted ones (all it already
                                    has if none are named)
   perf-clear                       empty target/perf/, where make perf and the perf self-tests write their measurements
-  perf-compare                     compare the measurements in target/perf/ with perf/baseline.json: fail for one more
+  perf-compare                     compare the measurements in target/perf/ with xtask/perf/baseline.json: fail for one more
                                    than 20 % worse than its baseline, report only for one without a baseline or when
                                    the baseline is of another Mac model (sysctl hw.model)
-  perf-accept                      take the measurements in target/perf/ as perf/baseline.json for this Mac model
+  perf-accept                      take the measurements in target/perf/ as xtask/perf/baseline.json for this Mac model
   size [--app <bundle>] [--dsyms <folder>]
                                    measure the distribution bundle (target/distribution) and the code of each crate
                                    from its dSYMs' relocation maps (target/universal, or a release's dSYM folder) into
-                                   target/size/size.json and compare it with perf/size.json: fail for a part of the
+                                   target/size/size.json and compare it with xtask/perf/size.json: fail for a part of the
                                    bundle more than 3 % or a crate more than 100 KB larger; the release runs it
-  size-accept                      take target/size/size.json as perf/size.json
+  size-accept                      take target/size/size.json as xtask/perf/size.json
   integration [--list] [--paid] [--only <group>[,<group>…]]
                                    the checks against real servers, CLIs and services with this Mac's sign-ins;
                                    --list only says what would run and why the rest is skipped; the groups that use
@@ -102,6 +103,9 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    image window, which opens it on screen. With --notarize: Developer ID, notarized and
                                    stapled, into dist/; the version unchanged
   universal                        target/universal/ide with dictation for Apple Silicon and Intel; needs rustup
+  linux-server                     the static ide-server for Linux x86_64 and aarch64 that the app installs on remote
+                                   hosts; a release carries it, a debug bundle the last one built; needs rustup, zig and
+                                   cargo-zigbuild
   acknowledgements                 target/Acknowledgements.txt, the license texts the distribution carries
   companion [--check] [--demo] [--device] [--testflight] [--screenshot] [--show] [--open <workspace>[/<session>]]
                                    build the iPhone companion app for the simulator into target/companion/, install
@@ -141,7 +145,7 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    the release and put its Cask into ../homebrew-tap
   tap                              put the published Cask of the version in Cargo.toml into ../homebrew-tap after brew
                                    style, commit and push it
-  thread-locals                    fail for a thread-local that docs/thread-locals.md does not allow to stay
+  thread-locals                    fail for a thread-local that xtask/thread-locals.md does not allow to stay
   versions                         fail unless every member inherits the version of [workspace.package] but the shared
                                    crates and the workspace-hack, which keep a fixed one (A5), the lock files lock them
                                    at it, no other manifest or crate names one of its own and its tag exists
@@ -269,6 +273,7 @@ fn task(args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        "linux-server" => flags(rest, []).and_then(|_| linux_server::announce(&mut System)),
         "acknowledgements" => {
             flags(rest, [])?;
             let file = target_dir().join(ACKNOWLEDGEMENTS);
@@ -517,6 +522,7 @@ mod tests {
             &["release", "--upload"],
             &["universal", "--release"],
             &["acknowledgements", "x"],
+            &["linux-server", "x"],
             &["icon", "x"],
             &["thread-locals", "x"],
             &["structure", "x"],

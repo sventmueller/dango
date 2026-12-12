@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 dispatch2.workspace = true
 ide-agent = { workspace = true, optional = true }
+ide-agent-host = { path = "../ide-agent-host" }
 ide-core.workspace = true
 ide-git = { workspace = true, optional = true }
 ide-process.workspace = true
@@ -51,7 +52,7 @@ ide-session = { workspace = true, features = ["selftest"] }
 [features]
 # The checkpoint of the folder before each prompt, which rewinding brings back (I6); only Dango takes them (phase 15
 # G5).
-checkpoints = ["dep:ide-git", "ide-git/checkpoints", "ide-session/checkpoints"]
+checkpoints = ["dep:ide-git", "ide-git/checkpoints", "ide-session/checkpoints", "ide-agent-host/checkpoints"]
 # The app's own agent (E6), which only Dango has (phase 15 G5); its sessions take checkpoints.
 own-agent = ["dep:ide-agent", "ide-session/own-agent", "checkpoints"]
 # What the self-test reads of a tab and the panel and does with them, and the recordings and stand-ins it plays.

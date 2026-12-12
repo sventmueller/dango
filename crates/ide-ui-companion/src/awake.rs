@@ -33,3 +33,26 @@ impl Awake {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_activity_is_held_once_and_let_go_once() {
+        let awake = Awake::default();
+        awake.set(false, "");
+        assert!(awake.0.borrow().is_none());
+        awake.set(true, "Testing");
+        let held = awake.0.borrow().as_ref().map(Retained::as_ptr);
+        assert!(held.is_some());
+        awake.set(true, "Testing again");
+        assert_eq!(
+            awake.0.borrow().as_ref().map(Retained::as_ptr),
+            held,
+            "a second hold keeps the first activity"
+        );
+        awake.set(false, "");
+        assert!(awake.0.borrow().is_none());
+    }
+}

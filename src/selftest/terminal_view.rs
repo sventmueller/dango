@@ -274,6 +274,24 @@ fn select_copy_clear(id: u64, root: PathBuf) {
             && told.is_some_and(|told| told.to_string() == selected),
         format!("{selected:?}"),
     );
+    // Clear spares the screen of a program in front; a server's terminal says a moment later that the shell is back.
+    wait(
+        id,
+        5,
+        |view| {
+            matches!(
+                view.with_session(ide_terminal::Session::foreground),
+                Some(ide_terminal::Foreground::Shell(_))
+            )
+        },
+        move |_| clear(id, root),
+    );
+}
+
+fn clear(id: u64, root: PathBuf) {
+    let Some(view) = inspect::view(id) else {
+        return give_up(NAME, "the terminal is open");
+    };
     perform(&view, sel!(termClear:));
     wait(
         id,

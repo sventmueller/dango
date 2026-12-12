@@ -133,3 +133,16 @@
 "Die Antwort passt nicht zur Anfrage." = "Die Antwort passt nicht zur Anfrage.";
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten.";
 "Der Agent hat die Antwort nicht angenommen." = "Der Agent hat die Antwort nicht angenommen.";
+"{} Server …" = "{} Server …";
+"Den {} Server auf {} hat jemand anderes installiert" = "Den {} Server auf {} hat jemand anderes installiert";
+"{} entfernt ihn deshalb nicht." = "{} entfernt ihn deshalb nicht.";
+"{} Server auf {} installieren?" = "{} Server auf {} installieren?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst.";
+"Nicht installieren" = "Nicht installieren";
+"{} Server von {} entfernen?" = "{} Server von {} entfernen?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Der {} Server endet, wenn du dich von {} abmeldest";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus.";
+"{} Server auf {} nicht installiert" = "{} Server auf {} nicht installiert";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden.";
+"{} Server auf {} nicht entfernt" = "{} Server auf {} nicht entfernt";

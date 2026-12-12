@@ -3,11 +3,13 @@
 //! process, or a turn the agent's server stopped for another reason than the user, such as its shutdown.
 
 use ide_thread::{EntryId, EntryKind, ErrorKind, Lane, Notice, Thread};
+use serde::{Deserialize, Serialize};
 
 use crate::id::TurnId;
 
 /// How a turn ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     /// The agent finished its answer.
     Succeeded,
@@ -20,7 +22,7 @@ pub enum Outcome {
 }
 
 /// The end of one turn.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnEnd {
     /// The turn.
     pub turn: TurnId,

@@ -14,7 +14,7 @@ const EVERYTHING: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
-    "clippy.toml",
+    ".clippy.toml",
     ".cargo/",
     ".config/",
 ];

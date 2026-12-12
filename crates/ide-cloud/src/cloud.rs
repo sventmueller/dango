@@ -16,6 +16,9 @@ use crate::{Account, Counts, Fields, Once, PARTIAL_FAILURE, Priority, Record, St
 mod fields;
 mod run;
 mod subscription;
+#[cfg(test)]
+mod tests;
+mod web_token;
 
 use fields::{fields_of, record_id, saved_bytes, set};
 use run::{Held, Shared, is_missing, partial_errors, promptly, text_of};
@@ -114,8 +117,7 @@ impl Cloud {
                 done(result);
             }
         });
-        // SAFETY: the block is Send, as the method requires, since `done` is Send.
-        unsafe { self.shared.container.accountStatusWithCompletionHandler(&block) };
+        self.shared.account_status(&block);
     }
 
     /// Saves record `name` of type `kind` with `fields` in the default zone, creating it or overwriting the keys given

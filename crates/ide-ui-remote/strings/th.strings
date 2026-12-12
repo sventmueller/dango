@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "เรียกใช้บนเซิร์ฟเวอร์";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "จากนั้น Git จะทำงานบนเซิร์ฟเวอร์ ด้วยการกำหนดค่าและ Hook ของโปรเจกต์ที่อยู่ที่นั่น อนุญาตเฉพาะเซิร์ฟเวอร์และโฟลเดอร์ที่คุณเชื่อถือเท่านั้น เซิร์ฟเวอร์หรือโฟลเดอร์อื่นจะถามอีกครั้ง";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "จากนั้น Git การทดสอบ Prettier คอนเทนเนอร์ และตัวดีบักจะทำงานบนเซิร์ฟเวอร์ ด้วยการกำหนดค่า Hook และสคริปต์ของโปรเจกต์ที่อยู่ที่นั่น อนุญาตเฉพาะเซิร์ฟเวอร์และโฟลเดอร์ที่คุณเชื่อถือเท่านั้น เซิร์ฟเวอร์หรือโฟลเดอร์อื่นจะถามอีกครั้ง";
+"Den {} Server auf {} hat jemand anderes installiert" = "เซิร์ฟเวอร์ {} บน {} ถูกติดตั้งโดยผู้อื่น";
+"{} entfernt ihn deshalb nicht." = "ดังนั้น {} จะไม่เอาออก";
+"{} Server auf {} installieren?" = "ติดตั้งเซิร์ฟเวอร์ {} บน {} หรือไม่";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "เมื่อมีเซิร์ฟเวอร์ เทอร์มินัลและเอเจนต์จะทำงานต่อบนคอมพิวเตอร์แม้การเชื่อมต่อหรือแอปสิ้นสุดลง และ iPhone จะเข้าถึงได้แม้ไม่มี Mac โปรแกรมจะอยู่ในโฟลเดอร์บ้านของคุณบนเครื่องนั้น (~/.local/state) และเริ่มทำงานเองเมื่อจำเป็น";
+"Nicht installieren" = "ไม่ติดตั้ง";
+"{} Server von {} entfernen?" = "เอาเซิร์ฟเวอร์ {} ออกจาก {} หรือไม่";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "เทอร์มินัลและเอเจนต์ที่ทำงานอยู่ในเซิร์ฟเวอร์บนเครื่องนั้นจะสิ้นสุด ข้อมูลของเซิร์ฟเวอร์บนคอมพิวเตอร์จะถูกลบ รวมถึงการจับคู่กับ iCloud";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "เซิร์ฟเวอร์ {} จะสิ้นสุดเมื่อคุณออกจากระบบ {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "หากต้องการให้ทำงานต่อ ให้เรียกใช้ “loginctl enable-linger” บนเครื่องนั้นหนึ่งครั้ง";
+"{} Server auf {} nicht installiert" = "ไม่ได้ติดตั้งเซิร์ฟเวอร์ {} บน {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "คอมพิวเตอร์ไม่เรียกใช้โปรแกรมจาก ~/.local/state โฟลเดอร์อาจถูกเมานท์ด้วย “noexec”";
+"{} Server auf {} nicht entfernt" = "ไม่ได้เอาเซิร์ฟเวอร์ {} ออกจาก {}";

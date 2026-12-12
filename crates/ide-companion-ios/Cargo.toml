@@ -12,7 +12,9 @@ workspace = true
 
 [dependencies]
 ide-companion = { path = "../ide-companion" }
+ide-wire-net = { path = "../ide-wire-net" }
 ide-workspace-hack.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
@@ -31,3 +33,7 @@ objc2-security = { workspace = true, features = ["SecItem"] }
 objc2-ui-kit = "0.3.2"
 objc2-user-notifications.workspace = true
 splat-i18n.workspace = true
+
+# The direct way speaks `ide-wire` by hand; on the Mac a test holds it to the crate, which does not build for iOS.
+[target.'cfg(not(target_os = "ios"))'.dev-dependencies]
+ide-wire.workspace = true

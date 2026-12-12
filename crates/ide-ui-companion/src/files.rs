@@ -87,13 +87,16 @@ pub(super) fn folder(cx: &State, prefix: &str, workspace: &str, path: &str, answ
         Ok(place) => place,
         Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(Off::Lane(&ide_core::lane::DISK), move || {
-        let (root, dir) = inside(&root, &path).ok_or_else(|| Explained(outside()))?;
-        let entries = listed(&root, &dir).map_err(|e| Explained(e.to_string()))?;
-        let entries = entries_of(&entries);
-        let reason = entries.is_empty().then(|| t("Der Ordner ist leer.").to_owned());
-        Ok(Detail::Folder(Listing { path, entries, reason }))
-    });
+    answer.detail_after(Off::Lane(&ide_core::lane::DISK), move || listing(&root, path));
+}
+
+/// The entries of folder `path` of the project at `root`; blocks.
+fn listing(root: &Path, path: String) -> Result<Detail, Explained> {
+    let (root, dir) = inside(root, &path).ok_or_else(|| Explained(outside()))?;
+    let entries = listed(&root, &dir).map_err(|e| Explained(e.to_string()))?;
+    let entries = entries_of(&entries);
+    let reason = entries.is_empty().then(|| t("Der Ordner ist leer.").to_owned());
+    Ok(Detail::Folder(Listing { path, entries, reason }))
 }
 
 pub(super) fn file(cx: &State, prefix: &str, workspace: &str, path: &str, answer: Answer) {
@@ -103,12 +106,17 @@ pub(super) fn file(cx: &State, prefix: &str, workspace: &str, path: &str, answer
         Err(why) => return answer.done(Err(why)),
     };
     answer.detail_after(Off::Lane(&ide_core::lane::DISK), move || {
-        let mut text = read(&root, &path)?;
-        if !writable {
-            text.revision = None;
-        }
-        Ok(Detail::File(text))
+        file_text(&root, &path, writable)
     });
+}
+
+/// The text of file `path` of the project at `root`, with the revision a save names only when it is `writable`; blocks.
+fn file_text(root: &Path, path: &str, writable: bool) -> Result<Detail, Explained> {
+    let mut text = read(root, path)?;
+    if !writable {
+        text.revision = None;
+    }
+    Ok(Detail::File(text))
 }
 
 /// Why the iPhone may not write into workspace `workspace`: one the user does not trust, or a remote one, whose copy
@@ -453,5 +461,140 @@ mod tests {
         let (preview, file) = prepared(&root, "notes.txt").unwrap();
         assert!(preview.reason.is_some() && file.is_none());
         std::fs::remove_dir_all(scratch).unwrap();
+    }
+
+    #[test]
+    fn a_folder_lists_its_entries_folders_first_and_says_when_it_is_empty() {
+        let root = crate::testing::scratch("files-listing");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        std::fs::write(root.join("B.md"), "b").unwrap();
+        std::fs::write(root.join("a.txt"), "aa").unwrap();
+        let Detail::Folder(top) = listing(&root, String::new()).unwrap() else {
+            panic!("a listing")
+        };
+        let names: Vec<(&str, bool, Option<u64>)> = (top.entries.iter())
+            .map(|e| (e.name.as_str(), e.folder, e.size))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("empty", true, None),
+                ("src", true, None),
+                ("a.txt", false, Some(2)),
+                ("B.md", false, Some(1))
+            ]
+        );
+        assert_eq!((top.path.as_str(), top.reason), ("", None));
+        let Detail::Folder(empty) = listing(&root, "empty".into()).unwrap() else {
+            panic!("a listing")
+        };
+        assert!(empty.entries.is_empty() && empty.reason.is_some());
+        assert_eq!(listing(&root, "missing".into()), Err(Explained(outside())));
+    }
+
+    #[test]
+    fn a_file_names_its_revision_only_where_the_iphone_may_save_it() {
+        let root = crate::testing::scratch("files-text");
+        std::fs::write(root.join("a.txt"), "text\n").unwrap();
+        let Detail::File(writable) = file_text(&root, "a.txt", true).unwrap() else {
+            panic!("a file")
+        };
+        assert_eq!(writable.text, "text\n");
+        assert_eq!(writable.revision, Some(revision_of(b"text\n")));
+        let Detail::File(read_only) = file_text(&root, "a.txt", false).unwrap() else {
+            panic!("a file")
+        };
+        assert_eq!((read_only.text, read_only.revision), ("text\n".to_owned(), None));
+        assert!(file_text(&root, "", true).is_err());
+        std::fs::write(root.join("blob.bin"), [1, 0, 2]).unwrap();
+        let Detail::File(binary) = file_text(&root, "blob.bin", true).unwrap() else {
+            panic!("a file")
+        };
+        assert!(binary.text.is_empty() && binary.reason.is_some());
+    }
+
+    #[test]
+    fn a_revision_changes_with_the_content_and_its_length() {
+        assert_eq!(revision_of(b""), "0-cbf29ce484222325");
+        assert_ne!(revision_of(b"a"), revision_of(b"b"));
+        assert!(revision_of(b"abc").starts_with("3-"));
+    }
+
+    #[test]
+    fn the_iphone_writes_only_into_a_trusted_local_workspace() {
+        use crate::testing::{Room, id_of, stage};
+        let root = crate::testing::scratch("files-writable");
+        let stage = stage(vec![
+            Room::new(1, Some(&root)),
+            Room::new(2, Some(&root)).untrusted(),
+            Room::new(3, Some(&root)).remote(),
+        ]);
+        let (cx, _) = stage.linked("mac");
+        let writable = |room: u64| writable(&cx, "mac", &id_of(&cx, "mac", room));
+        assert_eq!(writable(1), Ok(()));
+        assert_eq!(writable(2), Err(not_trusted()));
+        assert!(writable(3).is_err());
+        assert_eq!(writable(4), Err(no_workspace()));
+        assert_eq!(
+            place(&cx, "mac", &id_of(&cx, "mac", 1), "src/a.rs"),
+            Ok((root.clone(), "src/a.rs".to_owned()))
+        );
+        assert_eq!(
+            place(&cx, "mac", &id_of(&cx, "mac", 1), ".git/config"),
+            Err(Explained(outside()))
+        );
+        assert_eq!(
+            place(&cx, "mac", "mac-missing", "a.txt"),
+            Err(Explained(no_workspace().to_owned()))
+        );
+    }
+
+    #[test]
+    fn commands_on_files_are_refused_before_they_touch_the_disk() {
+        use crate::testing::{Room, answer, id_of, stage};
+        use ide_companion::Forwarded;
+        let root = crate::testing::scratch("files-refused");
+        std::fs::write(root.join("open.txt"), "x").unwrap();
+        let stage = stage(vec![
+            Room::new(1, Some(&root)).unsaved(&root.join("open.txt")),
+            Room::new(2, Some(&root)).untrusted(),
+        ]);
+        let (cx, _) = stage.linked("mac");
+        let (trusted, untrusted) = (id_of(&cx, "mac", 1), id_of(&cx, "mac", 2));
+        let long = "x".repeat(MAX_FILE_BYTES + 1);
+        let refusal = |run: &dyn Fn(Answer)| {
+            let (sent, got) = answer();
+            run(sent);
+            got.try_recv().ok()
+        };
+        let refused = |why: &str| Some(Forwarded::refused(why));
+        let gone = refused(no_workspace());
+        assert_eq!(refusal(&|a| folder(&cx, "mac", "mac-missing", "", a)), gone);
+        assert_eq!(refusal(&|a| file(&cx, "mac", "mac-missing", "a.txt", a)), gone);
+        assert_eq!(refusal(&|a| preview(&cx, "mac", "mac-missing", "a.png", a)), gone);
+        let outside = refused(&outside());
+        assert_eq!(refusal(&|a| folder(&cx, "mac", &trusted, "../", a)), outside);
+        assert_eq!(refusal(&|a| file(&cx, "mac", &trusted, ".git/config", a)), outside);
+        assert_eq!(refusal(&|a| preview(&cx, "mac", &trusted, "../a.png", a)), outside);
+        assert_eq!(
+            refusal(&|a| create(&cx, "mac", &untrusted, "b.txt", "b", a)),
+            refused(not_trusted())
+        );
+        assert_eq!(refusal(&|a| create(&cx, "mac", &trusted, "../b.txt", "b", a)), outside);
+        let too_long = refused(t("Der Text ist zu lang für eine Datei vom iPhone."));
+        assert_eq!(refusal(&|a| create(&cx, "mac", &trusted, "b.txt", &long, a)), too_long);
+        let saved = |path: &str, text: &str| refusal(&|a| save(&cx, "mac", &trusted, path, (text, "0-0"), a));
+        assert_eq!(
+            refusal(&|a| save(&cx, "mac", &untrusted, "open.txt", ("y", "0-0"), a)),
+            refused(not_trusted())
+        );
+        assert_eq!(saved("../open.txt", "y"), outside);
+        assert_eq!(saved("open.txt", &long), too_long);
+        assert_eq!(
+            saved("open.txt", "y"),
+            refused(t("Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet."))
+        );
+        assert_eq!(std::fs::read(root.join("open.txt")).unwrap(), b"x");
     }
 }

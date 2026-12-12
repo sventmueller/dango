@@ -50,6 +50,10 @@ pub const GITHUB_OAUTH_CLIENT_ID: &str = "";
 /// The bundle id of the companion app on the iPhone.
 pub const COMPANION_BUNDLE_ID: &str = "app.dango.companion";
 
+/// The bundle id of the server app inside the Mac app's bundle (docs/phase-22.md, E288); debug and selftest builds add
+/// their variant.
+pub const SERVER_BUNDLE_ID: &str = "app.dango.server";
+
 /// The owner's team at Apple, whose App IDs carry the iCloud container.
 pub const TEAM_ID: &str = "R5F5FUKVSD";
 

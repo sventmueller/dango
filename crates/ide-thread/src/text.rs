@@ -6,6 +6,8 @@ use std::fmt;
 use std::ops::Deref;
 use std::sync::{Arc, OnceLock};
 
+use serde::{Deserialize, Serialize};
+
 #[derive(Clone)]
 struct Piece {
     text: Arc<str>,
@@ -28,7 +30,8 @@ impl Piece {
 }
 
 /// Text that grows at its end, shared between copies.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(into = "String", from = "String")]
 pub struct Text {
     /// In order; a piece is joined with the one before while that one is less than twice as long, so a text has a
     /// few dozen at most.

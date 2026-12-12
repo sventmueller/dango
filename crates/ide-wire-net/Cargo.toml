@@ -1,0 +1,25 @@
+[package]
+name = "ide-wire-net"
+version.workspace = true
+description = "The network leg of Dango's server protocol: TLS with a pinned certificate, pairing a device by a short code, and the device key every connection proves"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The server's side: its certificate, made once and kept, and the admission of devices.
+server = ["dep:rcgen"]
+
+[dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "ring"], optional = true }
+ring = "0.17.14"
+rustix = { version = "1.1.6", features = ["event"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std"] }
+serde.workspace = true
+serde_json.workspace = true
+spake2 = "0.4.0"
+ide-workspace-hack.workspace = true

@@ -408,7 +408,13 @@ impl BoardTab {
             .loosenings
             .iter()
             .flat_map(|loosening| [crate::model::words::loosening(loosening), loosening.hash()]);
-        let said: Vec<String> = errors.chain(problems).chain(loosenings).collect();
+        let unreachable = notices.unreachable.then(unreachable_words);
+        let said: Vec<String> = unreachable
+            .into_iter()
+            .chain(errors)
+            .chain(problems)
+            .chain(loosenings)
+            .collect();
         if self.ivars().notices.borrow().as_ref() == Some(&said) {
             return;
         }
@@ -417,6 +423,10 @@ impl BoardTab {
         let me: &AnyObject = self.as_ref();
         let ui = self.ui();
         ui::clear(&ui.notices);
+        if notices.unreachable {
+            ui.notices
+                .addArrangedSubview(&ui::note(mtm, &unreachable_words(), 640.0));
+        }
         for error in &notices.errors {
             let line = tf("Workflow-Datei: {}", &[&crate::model::words::workflow_error(error)]);
             ui.notices.addArrangedSubview(&ui::note(mtm, &line, 640.0));
@@ -435,8 +445,12 @@ impl BoardTab {
             ui.notices.addArrangedSubview(&row);
         }
         *self.ivars().loosenings.borrow_mut() = notices.loosenings.iter().map(Loosening::hash).collect();
-        ui.notices
-            .setHidden(notices.errors.is_empty() && notices.problems.is_empty() && notices.loosenings.is_empty());
+        ui.notices.setHidden(
+            !notices.unreachable
+                && notices.errors.is_empty()
+                && notices.problems.is_empty()
+                && notices.loosenings.is_empty(),
+        );
     }
 
     /// Confirms the loosening the button at `index` stood beside, if the folder still asks for it.
@@ -589,3 +603,9 @@ fn intro(mtm: MainThreadMarker, me: &AnyObject) -> Retained<NSStackView> {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+/// What the board says while the server that runs the folder's orders cannot be reached.
+fn unreachable_words() -> String {
+    t("Der Server ist nicht erreichbar. Die Aufträge laufen dort weiter und erscheinen, sobald er wieder antwortet.")
+        .into()
+}

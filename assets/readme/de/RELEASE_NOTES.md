@@ -1,16 +1,16 @@
-## Anfragen
-- Eine Rückfrage oder ein Plan, den der Agent nur gezeigt und nie gestellt hat, ist keine Karte mehr, die sich weder beantworten noch schließen lässt; sie wird zurückgezogen, wenn der Zug endet, und eine Anfrage, die du schon beantwortet hast, kommt nicht mehr als wartend zurück. Das gilt für Claude Code, Codex, OpenCode und ACP-Agenten, auf dem Mac und auf dem iPhone.
-- Der Schließen-Knopf einer Rückfrage, einer Freigabe oder eines Plans lehnt nur diese Anfrage ab und stoppt nie den Zug des Agenten; wo ein Agent nicht ablehnen kann, ohne zu stoppen, ist der Knopf ausgeblendet. ACP-Agenten und OpenCode beenden ihren Schritt nicht mehr, wenn du ablehnst.
-- „Immer ablehnen“ ist eine eigene Wahl und wird nie für eine einmalige Ablehnung genommen.
-- Codex: MCP-Formulare mit Pflichtfeldern lassen sich als Rückfragen ausfüllen, Rückfragen mit demselben Text überschreiben einander nicht mehr, und frühe Anfragen von Subagenten warten nicht mehr ewig. OpenCode: Anfragen von Subagenten erscheinen in der Sitzung des Subagenten und werden dort beantwortet, auch nach dem Fortsetzen, und eine Antwort, die sich nicht senden lässt, lässt die Anfrage beantwortbar.
+## Dango Server
+- Terminals, Agent-Sitzungen, die Software Factory und die iPhone-Verbindung laufen jetzt in Dango Server, einer Hintergrund-App mit eigenem Symbol in der Menüleiste. Das Schließen von Dango beendet sie nicht mehr: Öffnest du Dango wieder, laufen dieselben Terminals und Threads weiter. Beendet wird der Server über sein Symbol in der Menüleiste, und er fragt vorher nach, solange Agenten, Terminals mit Agenten oder Aufträge laufen.
+- Die neue Einstellungsseite „Server“ zeigt, seit wann der Server läuft, seine Version und die verbundenen Macs und iPhones, und bietet Start beim Anmelden, Neustart, Beenden und das Protokoll.
+- Andere Geräte verbinden sich direkt über das Netzwerk, etwa über Tailscale oder einen ssh-Tunnel, nachdem du sie einmal mit einem sechsstelligen Code gekoppelt hast; jede Verbindung ist verschlüsselt, und jedes gekoppelte Gerät lässt sich entfernen.
+- Terminal-Programme laufen jetzt unter „Dango Server“, deshalb fragt macOS Berechtigungen, die du Dango erteilt hast, noch einmal ab.
+
+## Entfernte Arbeitsbereiche
+- Auf einem Host mit installiertem Dango-Server laufen Terminals und Agenten auf dem Host selbst: Sie laufen weiter, wenn die Verbindung abreißt, und sind wieder da, wenn du dich neu verbindest. Dango verbindet sich direkt über das Netzwerk, wenn es geht, und sonst über ssh.
+- Ein Linux-Server erscheint über iCloud auf dem iPhone, auch während dein Mac aus ist; der Mac koppelt ihn von selbst, wenn er sich das nächste Mal verbindet.
 
 ## iPhone
-- Jede Antwort ist an genau ihre Anfrage gebunden, sodass eine alte Mitteilung keine neuere Anfrage mehr beantworten kann; der Mac bestätigt, ob die Antwort den Agenten erreicht hat, und falls nicht, bekommst du die Karte und deinen Entwurf mit dem Grund zurück. Gesprochene Antworten warten ebenfalls auf diese Bestätigung.
-- Mitteilungen zu Anfragen, die du anderswo beantwortet hast, verschwinden, und eine getippte Nachricht beantwortet eine Anfrage nur, wenn genau eine wartet.
-- „Der Agent ist fertig“ kommt erst, wenn der Agent, seine Subagenten und seine Arbeit im Hintergrund ruhen, nicht jedes Mal, wenn ein Subagent endet.
-
-## Verdichtung
-- Während ein Agent seinen Kontext verdichtet, gilt er auf dem Mac und dem iPhone als arbeitend, Nachrichten, die du schickst, warten, bis er fertig ist, und der Thread zeigt „Verdichtet den Kontext …“.
+- Agenten und Terminals bleiben sichtbar und beantwortbar, während Dango auf dem Mac geschlossen ist, und „Neuer AI-Thread“ startet die Sitzung im Server.
 
 ## Mac
-- Die Mitteilung „… ist fertig“ wartet nach Subagenten oder Arbeit im Hintergrund 20 Sekunden, sodass sie nicht mehr kommt, während Claude deren Ergebnisse aufnimmt.
+- Das Einstellungsfenster wächst und schrumpft mit der Textgröße der Oberfläche, und seine Zeile heißt jetzt „Oberfläche“.
+- Updates laden nur, was sich seit einer der letzten drei Versionen geändert hat, und das Disk-Image ist kleiner.

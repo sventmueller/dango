@@ -75,7 +75,7 @@ fn codex_order(order: &Order) -> Result<ide_codex::Confinement, LaunchError> {
     if !order.allowed_domains.is_empty() {
         return Err(LaunchError::Unsupported {
             path: PathKind::Codex,
-            missing: ALLOW_LIST,
+            missing: ALLOW_LIST.to_owned(),
         });
     }
     let mut untrusted = vec![order.worktree.clone()];
@@ -99,7 +99,7 @@ pub(crate) fn own(config: &mut ide_agent::Config, common: &Common) -> Result<(),
     if !order.allowed_domains.is_empty() {
         return Err(LaunchError::Unsupported {
             path: PathKind::Own,
-            missing: ALLOW_LIST,
+            missing: ALLOW_LIST.to_owned(),
         });
     }
     if !same_folder(config.workspace.root(), &order.worktree) {

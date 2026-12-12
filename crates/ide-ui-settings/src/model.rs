@@ -8,6 +8,7 @@ pub mod general;
 pub mod orders;
 pub mod own_agent;
 pub mod predict;
+pub mod server;
 pub mod servers;
 pub mod stored_rules;
 pub mod sync;

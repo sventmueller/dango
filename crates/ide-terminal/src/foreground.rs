@@ -34,6 +34,21 @@ pub enum Foreground {
     Unknown,
 }
 
+impl Agent {
+    /// The name of its executable.
+    pub fn binary(self) -> &'static str {
+        AGENT_BINARIES
+            .iter()
+            .find(|(_, agent)| *agent == self)
+            .map_or("", |(binary, _)| binary)
+    }
+
+    /// The agent whose executable is called `name`.
+    pub fn from_binary(name: &str) -> Option<Agent> {
+        agent_named(name)
+    }
+}
+
 /// Agents by the name of their executable.
 const AGENT_BINARIES: &[(&str, Agent)] = &[
     ("claude", Agent::Claude),
@@ -152,6 +167,7 @@ fn contains_package(arg: &str, package: &str) -> bool {
 }
 
 /// The arguments in a `KERN_PROCARGS2` buffer: the argument count, the executable path, padding, then the arguments.
+#[cfg(any(target_vendor = "apple", test, feature = "fuzzing"))]
 pub(crate) fn parse_procargs(buffer: &[u8]) -> Option<Vec<String>> {
     let count_bytes: [u8; 4] = buffer.get(..4)?.try_into().ok()?;
     let count = usize::try_from(i32::from_ne_bytes(count_bytes)).ok()?;

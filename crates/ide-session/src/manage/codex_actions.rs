@@ -29,6 +29,8 @@ pub(super) struct CodexActions {
     thread_id: ThreadId,
     cwd: PathBuf,
     forget: fn(&ThreadId, bool),
+    /// Whether this process keeps the folder's Codex threads for the session list, which only the app does (E294).
+    keeps_threads: bool,
 }
 
 impl CodexActions {
@@ -39,6 +41,15 @@ impl CodexActions {
             thread_id: place.thread_id,
             cwd: place.cwd,
             forget: place.forget,
+            keeps_threads: true,
+        }
+    }
+
+    /// The actions of `session` in the server, which leaves the session list to the app that asked.
+    pub(super) fn serving(session: Session, place: ActionPlace) -> CodexActions {
+        CodexActions {
+            keeps_threads: false,
+            ..CodexActions::new(Some(session), place)
         }
     }
 
@@ -73,7 +84,11 @@ impl CodexActions {
         archived: bool,
         done: Done<()>,
     ) {
-        let codex_id = self.session.as_ref().and_then(Session::session_id);
+        let codex_id = self
+            .session
+            .as_ref()
+            .and_then(Session::session_id)
+            .filter(|_| self.keeps_threads);
         let (cwd, thread_id, forget) = (self.cwd.clone(), self.thread_id.clone(), self.forget);
         let then = move || {
             if let Some(id) = codex_id {

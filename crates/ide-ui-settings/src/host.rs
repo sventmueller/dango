@@ -13,6 +13,7 @@ use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
 
 use crate::State;
+use crate::model::server::ServerView;
 use crate::model::sync::Status;
 
 /// The settings window's state in the running app.
@@ -34,6 +35,30 @@ pub trait GeneralHost {
     fn set_terminal_font_size(&self, size: f64);
     /// The open terminals send Option as Meta, or stop doing so.
     fn set_option_as_meta(&self, on: bool);
+}
+
+/// The app's server (E295), which the Server page shows and steers.
+pub trait ServerHost {
+    /// The server's state as it reported it last, while the app is connected to it.
+    fn server(&self) -> Option<ServerView>;
+    /// Asks the server to restart.
+    fn restart_server(&self);
+    /// Asks the server to quit; running work ends with it.
+    fn quit_server(&self);
+    /// Shows the folder of the logs, the server's among them.
+    fn show_server_log(&self);
+    /// Whether the server starts when the user logs in.
+    fn server_starts_at_login(&self) -> bool;
+    /// Lets the server start when the user logs in, or no longer, which ends a running server; why it failed.
+    fn set_server_starts_at_login(&self, on: bool) -> Result<(), ide_core::explain::Explained>;
+    /// The server's network listener and its paired devices as the server reported them last, while connected.
+    fn server_network(&self) -> Option<crate::model::server::NetworkView>;
+    /// Asks the server for a new pairing code; the page hears of it with the next change.
+    fn open_pairing(&self);
+    /// Asks the server to forget the paired device `id`, which loses its connection.
+    fn revoke_device(&self, id: &str);
+    /// Allows the network listener, or turns it off for good.
+    fn allow_network(&self, allowed: bool);
 }
 
 /// The settings sync between the user's Macs (E113), which the General tab switches.
@@ -110,17 +135,23 @@ pub trait DictationHost {
 
 /// What the settings window needs of the app (E99).
 #[cfg(feature = "dictation")]
-pub trait Host: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost {}
+pub trait Host:
+    StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost
+{
+}
 
 #[cfg(feature = "dictation")]
-impl<T> Host for T where T: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost {}
+impl<T> Host for T where
+    T: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost
+{
+}
 
 /// What the settings window needs of the app (E99).
 #[cfg(not(feature = "dictation"))]
-pub trait Host: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
+pub trait Host: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
 
 #[cfg(not(feature = "dictation"))]
-impl<T> Host for T where T: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
+impl<T> Host for T where T: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
 

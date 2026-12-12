@@ -17,7 +17,7 @@ pub use report::{Criterion, Mark, Report};
 pub use split::{Child, PartChoice, PartView};
 
 /// A section of the order's diff, which G2 can reject (C55).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Section {
     id: HunkId,
     file: String,
@@ -46,7 +46,7 @@ impl Section {
 }
 
 /// Where a station stands on the order's timeline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Passage {
     /// The order went through it.
     Passed,
@@ -60,7 +60,7 @@ pub enum Passage {
 
 /// The wall clock a model was read at; two readings of the same order count as equal whatever their time, so a tick
 /// alone rebuilds no tab.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 struct ReadAt(u64);
 
 impl PartialEq for ReadAt {
@@ -72,7 +72,7 @@ impl PartialEq for ReadAt {
 impl Eq for ReadAt {}
 
 /// A station on the timeline.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Stage {
     station: Station,
     passage: Passage,
@@ -127,7 +127,7 @@ impl Stage {
 }
 
 /// A command of an order, from its tab, the panel's and the table's menus and "Ablage ▸ Auftrag".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     /// G1.
     Approve,
@@ -234,7 +234,7 @@ impl Command {
 }
 
 /// What G2 waits for at class high before it can be given (R70).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AcceptBlock {
     /// The evidence is missing or no longer valid.
     NoValidEvidence,
@@ -243,7 +243,7 @@ pub enum AcceptBlock {
 }
 
 /// Whether the folder can publish to GitHub or GitLab, as the app last found it (E177).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ForgeAccess {
     /// Not looked at yet.
     #[default]
@@ -275,7 +275,7 @@ impl ForgeAccess {
 }
 
 /// An order as its tab shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Detail {
     plan: split::Plan,
     now: now::Now,

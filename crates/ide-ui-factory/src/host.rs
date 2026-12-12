@@ -237,6 +237,8 @@ pub struct FolderNotices {
     pub loosenings: Vec<Loosening>,
     /// Logs that could not be read in full at the start.
     pub problems: Vec<RestoreProblem>,
+    /// The server that runs the folder's orders cannot be reached, so the views show none (docs/phase-22.md, E289).
+    pub unreachable: bool,
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();

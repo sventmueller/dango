@@ -24,6 +24,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
+
 use crate::diff::FileDiff;
 use crate::error::{Error, Result};
 use crate::id::CommitId;
@@ -55,7 +57,8 @@ pub struct Checkpoints {
 }
 
 /// The name of the thread checkpoints belong to, which is one part of their ref names.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct CheckpointThread(String);
 
 impl CheckpointThread {
@@ -89,7 +92,7 @@ impl std::fmt::Display for CheckpointThread {
 }
 
 /// A checkpoint as listed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checkpoint {
     /// The thread it belongs to.
     pub thread: CheckpointThread,
@@ -110,7 +113,8 @@ pub struct Checkpoint {
 }
 
 /// Why a checkpoint was taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CheckpointKind {
     /// Before an agent's turn.
     Turn,

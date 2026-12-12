@@ -6,8 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_cloud::Value;
 use ide_companion::{
-    DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, Outcome,
-    RECEIPT_FIELD, RECEIPT_TYPE, Receipt, detail_record, receipt_record, to_json,
+    DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, Forwarded,
+    Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, detail_record, receipt_record, to_json,
 };
 use ide_core::explain::Explained;
 use ide_core::lane::Lane;
@@ -25,12 +25,32 @@ const SWEEP_AFTER: Duration = Duration::from_secs(11 * 60);
 #[must_use = "the iPhone waits for every command's answer"]
 pub struct Answer {
     command: String,
+    /// Where the answer goes instead of iCloud, for a command the app's server handed on.
+    to: Option<Sink>,
+}
+
+/// What takes the answer to a command the app's server handed on.
+pub(crate) struct Sink(Box<dyn FnOnce(Forwarded) + Send>);
+
+impl std::fmt::Debug for Sink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Sink")
+    }
 }
 
 impl Answer {
     pub(super) fn new(command: &str) -> Answer {
         Answer {
             command: command.to_owned(),
+            to: None,
+        }
+    }
+
+    /// The answer to a command the app's server handed on, which goes to `to` instead of iCloud.
+    pub(super) fn forwarded(to: impl FnOnce(Forwarded) + Send + 'static) -> Answer {
+        Answer {
+            command: "forwarded".to_owned(),
+            to: Some(Sink(Box::new(to))),
         }
     }
 
@@ -41,7 +61,26 @@ impl Answer {
             Ok(()) => "done".to_owned(),
             Err(why) => format!("refused: {}", why.0),
         });
+        if let Some(to) = self.to {
+            return (to.0)(Forwarded {
+                outcome: match result {
+                    Ok(()) => Outcome::Done,
+                    Err(why) => Outcome::Refused(why.0),
+                },
+                detail: None,
+                asset: None,
+            });
+        }
         receipt(&crate::state(), &self.command, result);
+    }
+
+    /// Hands the detail `json` and the file `asset` that goes with it to the server that asked.
+    fn forward_detail(to: Sink, json: String, asset: Option<PathBuf>) {
+        (to.0)(Forwarded {
+            outcome: Outcome::Done,
+            detail: Some(json),
+            asset,
+        });
     }
 
     /// Refuses the command with why in one sentence.
@@ -55,16 +94,19 @@ impl Answer {
         if let Ok(detail) = &detail {
             heard(format!("detail: {}", to_json(detail)));
         }
-        let cx = crate::state();
-        let cx = &*cx;
-        if cx.link().is_none() {
-            return;
-        }
         let detail = match detail {
             Ok(detail) => detail,
             Err(why) => return self.done(Err(why)),
         };
         let json = to_json(&detail);
+        if let Some(to) = self.to {
+            return Answer::forward_detail(to, json, None);
+        }
+        let cx = crate::state();
+        let cx = &*cx;
+        if cx.link().is_none() {
+            return;
+        }
         if json.len() <= DETAIL_INLINE_BYTES {
             let detail = vec![(DETAIL_FIELD, crate::commands::private(cx, json))];
             return save_detail(cx, self.command, detail, None);
@@ -74,7 +116,7 @@ impl Answer {
         self.after(
             Off::Lane(&ide_core::lane::DISK),
             write,
-            |cx, written, answer| match written {
+            |cx, written, answer: Answer| match written {
                 Ok(path) => save_detail(
                     cx,
                     answer.command,
@@ -153,11 +195,12 @@ impl Answer {
         then: impl FnOnce(&State, T, Answer) + Send + 'static,
     ) {
         let back = crate::Back;
-        let command = self.command.clone();
+        let Answer { command, to } = self;
+        let failed = command.clone();
         let deliver = move |result: Option<T>| {
             main_soon(move || {
                 back.with(|cx| {
-                    let answer = Answer { command };
+                    let answer = Answer { command, to };
                     match result {
                         Some(value) => then(cx, value, answer),
                         None => answer.refuse(t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
@@ -170,7 +213,8 @@ impl Answer {
             Off::Thread(name) => crate::spawn(name, move || deliver(ide_core::lane::contained(work))).is_ok(),
         };
         if !started {
-            self.refuse(t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
+            // The answer went with the work that did not start, and its sink with it.
+            Answer::new(&failed).refuse(t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
         }
     }
 
@@ -184,6 +228,11 @@ impl Answer {
             Off::Lane(&ide_core::lane::DISK),
             work,
             |cx, found, answer| match found {
+                Ok((detail, file)) if answer.to.is_some() => {
+                    if let Some(to) = answer.to {
+                        Answer::forward_detail(to, to_json(&detail), file);
+                    }
+                }
                 Ok((detail, file)) => {
                     let mut values = vec![(DETAIL_FIELD, crate::commands::private(cx, to_json(&detail)))];
                     values.extend(file.map(|file| (DETAIL_ASSET, Value::Asset(file))));
@@ -257,17 +306,7 @@ pub(crate) fn sweep(cx: &State) {
         let back = crate::Back;
         link.cloud.query(kind, &[DETAIL_AT], move |found| {
             let Ok(records) = found else { return };
-            let old: Vec<String> = records
-                .into_iter()
-                .filter(|(_, fields)| {
-                    let at = fields.iter().find_map(|(key, value)| match value {
-                        Value::Number(at) if key == DETAIL_AT => Some(*at),
-                        _ => None,
-                    });
-                    at.is_none_or(|at| now() - at > DETAIL_LIFETIME_MS)
-                })
-                .map(|(name, _)| name)
-                .collect();
+            let old = expired(records, now());
             ide_core::main_thread::main_soon(move || {
                 back.with(|cx| {
                     let Some(link) = cx.link() else { return };
@@ -283,3 +322,21 @@ pub(crate) fn sweep(cx: &State) {
         });
     }
 }
+
+/// The names of `records` older than their lifetime at `now`, or without the time they were written.
+fn expired(records: Vec<(String, ide_cloud::Fields)>, now: f64) -> Vec<String> {
+    records
+        .into_iter()
+        .filter(|(_, fields)| {
+            let at = fields.iter().find_map(|(key, value)| match value {
+                Value::Number(at) if key == DETAIL_AT => Some(*at),
+                _ => None,
+            });
+            at.is_none_or(|at| now - at > DETAIL_LIFETIME_MS)
+        })
+        .map(|(name, _)| name)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,58 @@
+[package]
+name = "ide-server"
+version.workspace = true
+description = "Dango's server without a window: the hub that keeps running work alive when the app quits, its socket and its command line"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ide-server"
+path = "src/main.rs"
+
+# An ACP agent that plays `ide_acp::test_agent`, for the tests of the server's agent sessions; not shipped.
+[[bin]]
+name = "server-agent-stand-in"
+path = "src/bin/server-agent-stand-in.rs"
+test = false
+required-features = ["stand-ins"]
+
+[features]
+# The stand-in agent above.
+stand-ins = ["dep:ide-acp", "ide-acp/testing"]
+
+[dependencies]
+ide-core.workspace = true
+ide-product.workspace = true
+ide-rpc = { path = "../ide-rpc" }
+ide-wire.workspace = true
+ide-wire-net = { path = "../ide-wire-net", features = ["server"] }
+ide-secrets.workspace = true
+ide-process.workspace = true
+ide-terminal.workspace = true
+ide-session = { workspace = true, features = ["checkpoints", "own-agent"] }
+ide-agent-core.workspace = true
+ide-agent-host = { workspace = true, features = ["checkpoints", "companion"] }
+ide-git = { workspace = true, features = ["checkpoints"] }
+base64.workspace = true
+ide-acp = { workspace = true, optional = true }
+rustix = { version = "1.1.6", features = ["event", "termios"] }
+serde_json.workspace = true
+ide-cloud = { path = "../ide-cloud" }
+ide-cloud-web = { path = "../ide-cloud-web" }
+ide-companion.workspace = true
+ide-thread.workspace = true
+serde.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+# Itself with the stand-in agent, for the tests of ACP sessions.
+ide-server = { path = ".", features = ["stand-ins"] }
+ide-acp = { workspace = true, features = ["testing"] }
+serde = { version = "1", features = ["derive"] }
+ide-core = { workspace = true, features = ["testing"] }

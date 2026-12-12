@@ -43,6 +43,8 @@ ide-net = { path = "../ide-net" }
 ide-opencode = { path = "../ide-opencode" }
 ide-process = { path = "../ide-process" }
 ide-thread = { path = "../ide-thread" }
+# `rc` for the thread a batch shares as `Arc`, which crosses the socket to the server (docs/phase-22.md).
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.157"
 splat-i18n.workspace = true
 ide-remote = { path = "../ide-remote" }

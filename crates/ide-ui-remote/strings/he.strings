@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "‏הרצה בשרת";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "‏Git ירוץ אז בשרת, עם התצורה וה-hooks של הפרויקט שם. אפשר/י זאת רק לשרת ולתיקיה שאת/ה סומך/ת עליהם; כל שרת או תיקיה אחרים ישאלו שוב.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "‏Git, הבדיקות, Prettier, הקונטיינרים ומנפה השגיאות ירוצו אז בשרת, עם התצורה, ה-hooks והסקריפטים של הפרויקט שם. אפשר/י זאת רק לשרת ולתיקיה שאת/ה סומך/ת עליהם; כל שרת או תיקיה אחרים ישאלו שוב.";
+"Den {} Server auf {} hat jemand anderes installiert" = "את שרת {} ב-{} התקין מישהו אחר";
+"{} entfernt ihn deshalb nicht." = "לכן {} לא מסיר אותו.";
+"{} Server auf {} installieren?" = "להתקין את שרת {} ב-{}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "בזכותו מסופים וסוכנים ממשיכים לפעול במחשב כשהחיבור או האפליקציה מסתיימים, וה-iPhone מגיע אליו גם בלי Mac. התוכנה נשמרת שם בתיקיית הבית שלך (~/.local/state) ומופעלת מעצמה לפי הצורך.";
+"Nicht installieren" = "לא להתקין";
+"{} Server von {} entfernen?" = "להסיר את שרת {} מ-{}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "מסופים וסוכנים שפועלים שם בשרת יסתיימו. הנתונים שלו במחשב יימחקו, כולל הצימוד עם iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "שרת {} מסתיים כשמתנתקים מ-{}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "כדי שימשיך לפעול, יש להריץ שם פעם אחת את ״loginctl enable-linger״.";
+"{} Server auf {} nicht installiert" = "שרת {} לא הותקן ב-{}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "המחשב לא מריץ תוכנות מתוך ~/.local/state; כנראה שהתיקייה מחוברת עם ״noexec״.";
+"{} Server auf {} nicht entfernt" = "שרת {} לא הוסר מ-{}";

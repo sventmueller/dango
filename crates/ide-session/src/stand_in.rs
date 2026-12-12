@@ -3,25 +3,82 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ide_core::LockIgnoringPoison;
 
 /// The program the self-test starts as `claude`.
-pub(crate) static TEST_PROGRAM: Mutex<Option<PathBuf>> = Mutex::new(None);
+static TEST_PROGRAM: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// The file in the self-test's data folder that hands the stand-ins to the server app, a process of its own that
+/// runs sessions and their overlays' CLI calls (E289) and must never reach an agent installed on the Mac either.
+const MIRROR: &str = "selftest-stand-ins.json";
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Mirror {
+    claude: Option<PathBuf>,
+}
+
+/// Whether this process is the self-test's app, which keeps to its own stand-ins and leaves the mirror to its server.
+static APP: AtomicBool = AtomicBool::new(false);
+
+/// Hands the server of this self-test an empty set of stand-ins before it starts, so it finds no agent on the Mac; a
+/// later launch in the same home keeps the ones the first set.
+pub fn begin_selftest() {
+    APP.store(true, Ordering::Relaxed);
+    if !ide_core::paths::data_dir().join(MIRROR).exists() {
+        write_mirror(&Mirror::default());
+    }
+}
+
+fn write_mirror(mirror: &Mirror) {
+    let folder = ide_core::paths::data_dir();
+    let _ = std::fs::create_dir_all(&folder);
+    if let Ok(text) = serde_json::to_vec(mirror) {
+        let _ = std::fs::write(folder.join(MIRROR), text);
+    }
+}
 
 /// Starts every Claude tab with `program` instead of the `claude` on the Mac, as the self-test runs a stand-in.
 pub fn set_test_program(program: PathBuf) {
-    *TEST_PROGRAM.lock_ignoring_poison() = Some(program);
+    *TEST_PROGRAM.lock_ignoring_poison() = Some(program.clone());
+    write_mirror(&Mirror { claude: Some(program) });
+}
+
+/// The program the self-test starts as `claude`: this process's, else the one the app handed the server.
+pub(crate) fn test_program() -> Option<PathBuf> {
+    let own = TEST_PROGRAM.lock_ignoring_poison().clone();
+    own.or_else(|| mirrored().and_then(|mirror| mirror.claude))
+}
+
+/// What the app of this self-test handed the server; `None` outside a self-test and in the app itself.
+fn mirrored() -> Option<Mirror> {
+    if APP.load(Ordering::Relaxed) {
+        return None;
+    }
+    let bytes = std::fs::read(ide_core::paths::data_dir().join(MIRROR)).ok()?;
+    Some(serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
+/// Whether this process runs for a self-test whose app set its stand-ins, so no agent on the Mac may be found here.
+pub(crate) fn in_selftest() -> bool {
+    TEST_PROGRAM.lock_ignoring_poison().is_some() || mirrored().is_some()
 }
 
 /// Whether `program` is the self-test's stand-in for `claude`, which lives in the self-test's home and so may lie in
 /// the folder an agent is looked for from.
 pub(crate) fn is_test_program(program: &Path) -> bool {
-    TEST_PROGRAM.lock_ignoring_poison().as_deref() == Some(program)
+    test_program().as_deref() == Some(program)
 }
 
 /// The launch every ACP tab gets in the self-test.
-pub(crate) static TEST_LAUNCH: Mutex<Option<Option<ide_acp::Launch>>> = Mutex::new(None);
+static TEST_LAUNCH: Mutex<Option<Option<ide_acp::Launch>>> = Mutex::new(None);
+
+/// The launch every ACP tab gets in the self-test; in the server of a self-test that set none here, no agent at all.
+pub(crate) fn test_launch() -> Option<Option<ide_acp::Launch>> {
+    let own = TEST_LAUNCH.lock_ignoring_poison().clone();
+    own.or_else(|| mirrored().map(|_| None))
+}
 
 /// Starts every ACP tab with `launch`, as the self-test runs its test agent; with `None` no agent is found at all,
 /// so the self-test never starts an agent installed on the Mac.

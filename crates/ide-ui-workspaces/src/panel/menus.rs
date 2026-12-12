@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSMenu, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypeString, NSTextField, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSURL};
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use super::{Row, WorkspacesPanel};
 
@@ -60,6 +60,10 @@ impl WorkspacesPanel {
                 (t("Neu verbinden"), sel!(ideWorkspaceReconnect:)),
                 (t("Trennen"), sel!(ideWorkspaceDisconnect:)),
                 (t("Verbindung bearbeiten …"), sel!(ideWorkspaceEditConnection:)),
+                (
+                    &*tf("{} Server …", &[&ide_core::identity().name]),
+                    sel!(ideWorkspaceServer:),
+                ),
             ] {
                 let entry = tagged(mtm, title, action, "", row);
                 set_target(&entry, self);

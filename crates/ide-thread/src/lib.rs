@@ -22,7 +22,7 @@ pub use text::Text;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub use thread::fuzzing;
-pub use thread::{Thread, title_from};
+pub use thread::{Thread, ThreadPatch, title_from};
 pub use update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Update, UsagePatch};
 
 #[cfg(test)]

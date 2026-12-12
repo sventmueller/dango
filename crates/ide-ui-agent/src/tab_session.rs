@@ -18,6 +18,10 @@ use super::source::{Problem, Source};
 use super::tab::AgentTab;
 use ide_ui_common::util::main_soon;
 
+/// The user default that records a Claude session's traffic with the CLI in the log folder (E300), off unless set
+/// with `defaults write`.
+const RECORD_TRAFFIC: &str = "RecordAgentTraffic";
+
 /// How the tab starts its session: in the app's registry, on its agent's path, with the line of the overlay that says
 /// how an installation of the agent goes.
 pub(crate) struct Launcher {
@@ -224,6 +228,8 @@ impl Launcher {
         launch.resume = resume;
         launch.thread = Some(thread);
         launch.trusted = super::tab_trust::trusted(tab);
+        launch.record_traffic = objc2_foundation::NSUserDefaults::standardUserDefaults()
+            .boolForKey(&ide_ui_common::util::ns(RECORD_TRAFFIC));
         launch
     }
 

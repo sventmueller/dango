@@ -353,7 +353,8 @@ Dango se řídí pořadím jazyků v **Nastavení systému › Obecné › Jazyk
 
 ## Soukromí a zabezpečení
 
-- **Bez telemetrie,** bez analytiky, bez hlášení o pádech odesílaných kamkoli. Chyby jdou do systémového protokolu (Konzole, pod názvem aplikace).
+- **Bez telemetrie,** bez analytiky, bez hlášení o pádech odesílaných kamkoli. Chyby jdou do systémového protokolu (Konzole, pod názvem aplikace) a do `app.log` ve složce protokolů (viz [Kde jsou data](#kde-jsou-data)), který můžete sami přiložit k hlášení chyby.
+- **Záznam provozu agenta** pro hlášení chyby je vypnutý. `defaults write local.agentide RecordAgentTraffic -bool true` ho zapne pro každou relaci Claude spuštěnou od té chvíle, `defaults delete local.agentide RecordAgentTraffic` ho opět vypne. Komunikace každé relace s CLI se ukládá do vlastního souboru o velikosti až 50 MB, který se po 7 dnech smaže. Obsahuje vaše prompty, kód a obsah souborů a nikdy neopustí Mac, pokud ho sami neodešlete.
 - **Síť jen pro to, co spustíte:** agenti, které používáte, každý se svou službou, a limity předplatných, která jste přidali; spojení SSH vzdálených pracovních prostorů; soukromá databáze iCloudu vašeho Apple účtu, jakmile připojíte Mac k aplikaci pro iPhone; hostitelé, kam Software Factory odesílá pushe, pull requesty nebo merge requesty a komentáře k issues; registr ACP a stahování agentů, jazykových serverů, ladicích adaptérů a modelů diktování, když o ně požádáte; hostitelé CI, ke kterým se přihlásíte; předpovědi z Copilotu, pokud jste ho zvolili; poskytovatelé vlastního agenta; online přepis, pokud jste ho zvolili; stránky, které otevřete v panelu prohlížeče; a vyhledávání aktualizací, jakmile ho povolíte.
 - **Kód opouští Mac** jen tam, kde jste k tomu zvolili službu: agenta, předpovědi z Copilotu, zprávu commitu napsanou pomocí AI. Rozdíl pro zprávu commitu odejde až poté, co v něm gitleaks nenašel žádný tajný údaj.
 - **Klíče a tokeny** zůstávají v klíčence macOS, nikdy v souboru nastavení. Klíče jiných aplikací, například Lowspeaku, se čtou jen s vaším souhlasem a jen jednou.
@@ -368,7 +369,7 @@ Dango se řídí pořadím jazyků v **Nastavení systému › Obecné › Jazyk
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (historie příkazů terminálů); `threads/` (seznam podokna AI), `agent-threads/` (konverzace vlastního agenta), `layouts/` (panely pro každý projekt), `recovery/` (neuložené editory po pádu), `checkpoints/` (pro složky bez Gitu), `worktrees/`, `agents/` a `tools/` (nainstalovaní agenti, jazykové servery a ladicí adaptéry), `task-output/`, `leitstand/` (zakázky, koncepty a logy Software Factory), `claude-accounts/` a `codex-accounts/` (další předplatná), `companion/` (spojení s iPhonem) |
 | `~/Library/Caches/<id>/` | vložené obrázky, skripty integrace se shellem, registr ACP; lze smazat. `remote/` obsahuje kopie vzdálených pracovních prostorů, které Dango znovu stáhne |
-| `~/Library/Logs/<id>/dictation/` | soubory protokolu diktování |
+| `~/Library/Logs/<id>/` | `app.log` (chyby s časem, při 1 MB se začíná znovu a předchozí se uchová jako `app.log.1`), `agent-traffic/` (zaznamenané relace agentů, jen dokud je záznam zapnutý) a `dictation/` (soubory protokolu diktování) |
 | `~/Library/Application Support/Lowspeak` a `FluidAudio` | lokální modely diktování, sdílené s Lowspeakem |
 | `~/Library/WebKit/<id>/` | cookies a data webů z panelu prohlížeče |
 | `<project>/.dango/settings.json` | vlastní nastavení projektu |

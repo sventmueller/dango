@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "서버에서 실행";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "그러면 Git이 서버에서 그곳에 있는 프로젝트의 설정과 훅으로 실행됩니다. 신뢰하는 서버와 폴더에만 허용하십시오. 다른 서버나 폴더에서는 다시 묻습니다.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "그러면 Git, 테스트, Prettier, 컨테이너, 디버거가 서버에서 그곳에 있는 프로젝트의 설정, 훅, 스크립트로 실행됩니다. 신뢰하는 서버와 폴더에만 허용하십시오. 다른 서버나 폴더에서는 다시 묻습니다.";
+"Den {} Server auf {} hat jemand anderes installiert" = "{} 서버는 다른 사람이 {}에 설치했습니다";
+"{} entfernt ihn deshalb nicht." = "따라서 {}은(는) 서버를 제거하지 않습니다.";
+"{} Server auf {} installieren?" = "{} 서버를 {}에 설치하겠습니까?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "서버가 있으면 연결이나 앱이 종료되어도 터미널과 에이전트가 해당 컴퓨터에서 계속 실행되며, iPhone은 Mac 없이도 서버에 연결할 수 있습니다. 프로그램은 해당 컴퓨터의 홈 폴더(~/.local/state)에 설치되며 필요할 때 자동으로 시작됩니다.";
+"Nicht installieren" = "설치 안 함";
+"{} Server von {} entfernen?" = "{} 서버를 {}에서 제거하겠습니까?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "해당 서버에서 실행 중인 터미널과 에이전트가 종료됩니다. 컴퓨터에 있는 서버의 데이터는 iCloud와의 페어링을 포함하여 삭제됩니다.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "{} 서버는 {}에서 로그아웃하면 종료됩니다";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "계속 실행되게 하려면 해당 컴퓨터에서 ‘loginctl enable-linger’를 한 번 실행하십시오.";
+"{} Server auf {} nicht installiert" = "{} 서버를 {}에 설치하지 못함";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "컴퓨터가 ~/.local/state에서 프로그램을 실행하지 않습니다. 폴더가 ‘noexec’로 마운트된 것으로 보입니다.";
+"{} Server auf {} nicht entfernt" = "{} 서버를 {}에서 제거하지 못함";

@@ -14,7 +14,7 @@ const WAIT_MOST: Duration = Duration::from_secs(300);
 
 /// What a failed request means for the next ones.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Failure {
+pub enum Failure {
     /// The server is busy or limits the rate, and asks to wait this many seconds, if it says.
     Busy(Option<f64>),
     /// There is no network, or it failed; the seconds the error asks to wait, if it says.
@@ -25,7 +25,7 @@ pub(crate) enum Failure {
 
 impl Failure {
     /// The failure that CloudKit error code `code` with the retry-after time `after` in seconds is.
-    pub(crate) fn of(code: isize, after: Option<f64>) -> Failure {
+    pub fn of(code: isize, after: Option<f64>) -> Failure {
         match code {
             // CKErrorServiceUnavailable, CKErrorRequestRateLimited, CKErrorZoneBusy
             6 | 7 | 23 => Failure::Busy(after),
@@ -37,7 +37,7 @@ impl Failure {
     }
 
     /// The more pressing of two failures of one request, such as those of the items of a partial failure.
-    pub(crate) fn or(self, other: Failure) -> Failure {
+    pub fn or(self, other: Failure) -> Failure {
         let wait = |failure: Failure| match failure {
             Failure::Busy(after) | Failure::Offline(after) => Some(after.unwrap_or(0.0)),
             Failure::Other => None,
@@ -48,7 +48,7 @@ impl Failure {
 
 /// The time before which requests wait.
 #[derive(Debug, Default)]
-pub(crate) struct Gate {
+pub struct Gate {
     until: Option<Instant>,
     /// Failures for want of a network since the last request that went through.
     offline: u32,
@@ -56,13 +56,13 @@ pub(crate) struct Gate {
 
 impl Gate {
     /// How long a request made at `now` waits.
-    pub(crate) fn wait(&self, now: Instant) -> Duration {
+    pub fn wait(&self, now: Instant) -> Duration {
         self.until
             .map_or(Duration::ZERO, |until| until.saturating_duration_since(now))
     }
 
     /// Notes how a request ended at `now`: `None` when it went through.
-    pub(crate) fn ended(&mut self, failure: Option<Failure>, now: Instant) {
+    pub fn ended(&mut self, failure: Option<Failure>, now: Instant) {
         let seconds = |after: f64| Duration::try_from_secs_f64(after).unwrap_or(WAIT_MOST);
         let wait = match failure {
             None => {

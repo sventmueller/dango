@@ -154,9 +154,10 @@ fn remove_app() {
     finish(SCENARIO);
 }
 
-/// Whether a list's buttons touch its border or overlap it, and the first ones show AppKit's add and remove pictures.
+/// Whether a list's buttons sit the settings' small room under its border (`list_bar::UNDER` less the bezel's point),
+/// and the first ones show AppKit's add and remove pictures.
 pub(crate) fn native_bar(gap: f64, names: &[String]) -> bool {
-    (-2.5..=0.5).contains(&gap)
+    (4.0..=6.5).contains(&gap)
         && !names.is_empty()
         && names
             .iter()

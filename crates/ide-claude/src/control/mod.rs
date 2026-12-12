@@ -69,7 +69,7 @@ pub(crate) enum Request {
         /// Only report what would change.
         dry_run: bool,
     },
-    /// Connects the session to Remote Control on claude.ai, or ends that; internal in the CLI (`docs/claude-mapping.md`).
+    /// Connects the session to Remote Control on claude.ai, or ends that; internal in the CLI (`xtask/claude-mapping.md`).
     RemoteControl(bool),
     /// A request of an overlay (E146).
     Dialog(DialogRequest),

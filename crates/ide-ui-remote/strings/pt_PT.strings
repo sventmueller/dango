@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Executar no servidor";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "O Git passa então a ser executado no servidor, com a configuração e os hooks do projeto que lá estão. Permita isto apenas para um servidor e uma pasta em que confia; qualquer outro voltará a perguntar.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "O Git, os testes, o Prettier, os contentores e o depurador passam então a ser executados no servidor, com a configuração, os hooks e os scripts do projeto que lá estão. Permita isto apenas para um servidor e uma pasta em que confia; qualquer outro voltará a perguntar.";
+"Den {} Server auf {} hat jemand anderes installiert" = "O servidor do {} em {} foi instalado por outra pessoa";
+"{} entfernt ihn deshalb nicht." = "Por isso, o {} não o remove.";
+"{} Server auf {} installieren?" = "Instalar o servidor do {} em {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Com ele, os terminais e agentes continuam em execução no computador quando a ligação ou a app termina, e o iPhone chega a ele mesmo sem um Mac. O programa fica na sua pasta pessoal nesse computador (~/.local/state) e inicia sozinho quando necessário.";
+"Nicht installieren" = "Não instalar";
+"{} Server von {} entfernen?" = "Remover o servidor do {} de {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Os terminais e agentes em execução no servidor nesse computador terminam. Os dados dele no computador são apagados, incluindo o emparelhamento com o iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "O servidor do {} termina quando termina a sessão em {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Para que continue em execução, execute “loginctl enable-linger” nesse computador uma vez.";
+"{} Server auf {} nicht installiert" = "Servidor do {} não instalado em {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "O computador não executa programas de ~/.local/state; a pasta está provavelmente montada com “noexec”.";
+"{} Server auf {} nicht entfernt" = "Servidor do {} não removido de {}";

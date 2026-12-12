@@ -250,24 +250,38 @@ fn crashed(root: PathBuf, key: AgentKey) {
             tab.probe().type_and_send("list the files again");
             let queued = tab.probe().queued();
             tab.retry();
-            soon(
-                "the prompt typed after the crash goes out once the agent runs again",
-                move || {
-                    tab_of(key).is_some_and(|t| {
-                        t.probe().is_live()
-                            && t.probe().queued().is_empty()
-                            && t.snapshot().pending_requests().len() == 1
-                    })
-                },
-                move || {
+            let after = move || {
+                tab_of(key).is_some_and(|t| {
+                    t.probe().is_live() && t.probe().queued().is_empty() && t.snapshot().pending_requests().len() == 1
+                })
+            };
+            helpers::wait_within(Duration::from_secs(15), after, move |ok| {
+                if !ok {
+                    let state = tab_of(key).map(|t| {
+                        (
+                            t.probe().is_live(),
+                            t.probe().queued(),
+                            t.snapshot().pending_requests().len(),
+                            t.probe().problem_texts(),
+                            t.status(),
+                            t.snapshot().busy(),
+                        )
+                    });
+                    return give_up_saying(
+                        NAME,
+                        "the prompt typed after the crash goes out once the agent runs again",
+                        format!("live, queued, requests, problems, status, busy: {state:?}"),
+                    );
+                }
+                {
                     check(
                         "a prompt typed after the crash waits and goes out when the agent is started again",
                         queued == ["list the files again"],
                         format!("{queued:?}"),
                     );
                     quit(root, key);
-                },
-            );
+                }
+            });
         },
     );
 }

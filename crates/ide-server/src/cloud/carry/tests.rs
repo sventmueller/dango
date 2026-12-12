@@ -1,0 +1,294 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use ide_companion::{Backing, Device, Kind};
+
+use super::*;
+use crate::cloud::snapshot::tests::{agent, identity, open_terminal, report, start_claude, tab};
+
+fn gone_text() -> Handled {
+    gone()
+}
+
+fn mac() -> Identity {
+    identity(Device::Mac)
+}
+
+/// A hub whose client shows `/w/app` with a terminal and an agent tab.
+fn shown_hub() -> Arc<Hub> {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().report(
+        1,
+        report(vec![
+            tab("t-1", Kind::Terminal, Backing::Terminal(999)),
+            tab("a-1", Kind::Agent, Backing::Agent("conv-1".into())),
+        ]),
+    );
+    hub
+}
+
+fn carry(hub: &Hub, identity: &Identity, agents: &[Agent], action: &Action) -> Handled {
+    carry_out(hub, identity, agents, action, Vec::new())
+}
+
+#[test]
+fn what_a_client_has_open_goes_to_that_client_under_its_own_ids() {
+    let hub = shown_hub();
+    let ids = mac().ids();
+    let agents = vec![agent(5, "claude", "/w/app", Some("conv-1"), "Fix")];
+    let push = Action::Push {
+        workspace: ids.workspace(Path::new("/w/app")),
+        head: "h".into(),
+    };
+    assert_eq!(
+        carry(&hub, &mac(), &agents, &push),
+        Handled::Forward {
+            connection: 1,
+            action: Action::Push {
+                workspace: "local-app".into(),
+                head: "h".into()
+            }
+        }
+    );
+    let close = Action::Close {
+        session: ids.terminal(999),
+    };
+    assert_eq!(
+        carry(&hub, &mac(), &agents, &close),
+        Handled::Forward {
+            connection: 1,
+            action: Action::Close { session: "t-1".into() }
+        },
+        "a shown terminal is closed by its client"
+    );
+    let configure = Action::Configure {
+        session: ids.agent(5),
+        model: Some("opus".into()),
+        effort: None,
+    };
+    let Handled::Forward { action, .. } = carry(&hub, &mac(), &agents, &configure) else {
+        panic!("a shown session's picker is its client's");
+    };
+    assert_eq!(action.target(), "a-1");
+    let new_thread = Action::NewThread {
+        workspace: ids.workspace(Path::new("/w/app")),
+        agent: "claude".into(),
+        prompt: None,
+    };
+    assert!(matches!(
+        carry(&hub, &mac(), &agents, &new_thread),
+        Handled::Forward { connection: 1, .. }
+    ));
+}
+
+#[test]
+fn without_a_client_the_server_says_why_it_cannot() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let ids = mac().ids();
+    let push = Action::Push {
+        workspace: ids.workspace(Path::new("/w/app")),
+        head: "h".into(),
+    };
+    assert_eq!(
+        carry(&hub, &identity(Device::Linux), &[], &push),
+        refused(t("Das kann der Linux-Server nicht."))
+    );
+    assert_eq!(
+        carry(&hub, &mac(), &[], &push),
+        refused(t("Dafür muss Dango auf dem Mac geöffnet sein."))
+    );
+    let commit = Action::Commit {
+        workspace: ids.agent(4),
+        message: "m".into(),
+        head: "h".into(),
+    };
+    assert_eq!(carry(&hub, &mac(), &[], &commit), gone_text());
+    let watch = Action::Watch {
+        sessions: vec![ids.terminal(1)],
+    };
+    assert_eq!(carry(&hub, &mac(), &[], &watch), Handled::Silent);
+}
+
+#[test]
+fn sessions_and_terminals_the_server_no_longer_runs_are_gone() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let ids = mac().ids();
+    let (agent, terminal) = (ids.agent(4), ids.terminal(4));
+    let actions = [
+        Action::Prompt {
+            session: agent.clone(),
+            text: "hi".into(),
+            images: Vec::new(),
+        },
+        Action::Stop { session: agent.clone() },
+        Action::StopTask {
+            session: agent.clone(),
+            task: "t".into(),
+        },
+        Action::Answer {
+            session: agent.clone(),
+            entry: 1,
+            choice: "p0".into(),
+            text: None,
+            answers: Vec::new(),
+            token: "x".into(),
+        },
+        Action::Configure {
+            session: agent.clone(),
+            model: None,
+            effort: None,
+        },
+        Action::Fetch(Want::Changes { session: agent.clone() }),
+        Action::Fetch(Want::CheckpointDiff {
+            session: agent.clone(),
+            checkpoint: "1".into(),
+            file: "a.rs".into(),
+        }),
+        Action::Restore {
+            session: agent.clone(),
+            checkpoint: "1".into(),
+            head: String::new(),
+        },
+        Action::TypeLine {
+            session: terminal.clone(),
+            text: "ls".into(),
+            running: None,
+        },
+        Action::Interrupt {
+            session: terminal.clone(),
+        },
+        Action::Fetch(Want::Terminal {
+            session: terminal.clone(),
+        }),
+    ];
+    for action in &actions {
+        assert_eq!(carry(&hub, &mac(), &[], action), gone_text(), "{action:?}");
+    }
+    for session in [terminal, agent] {
+        assert_eq!(
+            carry(&hub, &mac(), &[], &Action::Close { session }),
+            Handled::Done,
+            "one already gone counts as closed"
+        );
+    }
+}
+
+/// Types `text` into terminal `session` as the iPhone does, saying what runs in front as the server sees it now.
+fn type_line_in(hub: &Hub, session: &str, text: &str) -> Handled {
+    let ids = mac().ids();
+    let mut handled = gone_text();
+    for _ in 0..20 {
+        let running = tail(hub, &ids, session).and_then(|tail| tail.running);
+        let action = Action::TypeLine {
+            session: session.to_owned(),
+            text: text.into(),
+            running,
+        };
+        handled = carry(hub, &mac(), &[], &action);
+        if handled == Handled::Done {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    handled
+}
+
+#[test]
+fn the_servers_own_terminal_takes_lines_and_ctrl_c_and_shows_its_tail() {
+    let dir = ide_core::testing::Scratch::new("carry-terminal");
+    let hub = Hub::new("9.9.9", |_| {});
+    let id = open_terminal(&hub, dir.path(), "exec cat");
+    let ids = mac().ids();
+    let session = ids.terminal(id);
+    assert_eq!(type_line_in(&hub, &session, "hello"), Handled::Done);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let lines = loop {
+        let lines = tail(&hub, &ids, &session).map(|tail| tail.lines).unwrap_or_default();
+        if lines.iter().any(|line| line.contains("hello")) || Instant::now() > deadline {
+            break lines;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(lines.iter().any(|line| line.contains("hello")), "{lines:?}");
+    assert!(
+        !lines.last().is_some_and(|line| line.trim().is_empty()),
+        "no blank lines at the end"
+    );
+    let elsewhere = Action::TypeLine {
+        session: session.clone(),
+        text: "ls".into(),
+        running: Some("no-such-program-runs".into()),
+    };
+    assert_eq!(
+        carry(&hub, &mac(), &[], &elsewhere),
+        refused(t("Im Terminal läuft inzwischen etwas anderes."))
+    );
+    let fetched = carry(
+        &hub,
+        &mac(),
+        &[],
+        &Action::Fetch(Want::Terminal {
+            session: session.clone(),
+        }),
+    );
+    assert!(matches!(fetched, Handled::Detail(Detail::Text(_))), "{fetched:?}");
+    let interrupt = Action::Interrupt {
+        session: session.clone(),
+    };
+    assert_eq!(carry(&hub, &mac(), &[], &interrupt), Handled::Done);
+    hub.tabs().opened(
+        dir.path(),
+        crate::tabs::Tab::pending(Kind::Terminal, "sh", Backing::Terminal(id), None, None),
+    );
+    let close = Action::Close {
+        session: session.clone(),
+    };
+    assert_eq!(carry(&hub, &mac(), &[], &close), Handled::Done);
+    assert!(tail(&hub, &ids, &session).is_none(), "closed");
+    assert!(hub.tabs().kept().workspaces.is_empty(), "its tab went with it");
+}
+
+#[test]
+fn the_servers_own_session_takes_stops_and_refuses_answers_nothing_waits_for() {
+    let dir = ide_core::testing::Scratch::new("carry-session");
+    let hub = Hub::new("9.9.9", |_| {});
+    let id = start_claude(&hub, dir.path());
+    let ids = mac().ids();
+    let session = ids.agent(id);
+    let agents = state::agents(&hub);
+    assert_eq!(agents.iter().map(|agent| agent.id).collect::<Vec<_>>(), [id]);
+    let stop = Action::Stop {
+        session: session.clone(),
+    };
+    assert_eq!(carry(&hub, &mac(), &agents, &stop), Handled::Done);
+    let answer = Action::Answer {
+        session: session.clone(),
+        entry: 1,
+        choice: "p0".into(),
+        text: None,
+        answers: Vec::new(),
+        token: "x".into(),
+    };
+    assert_eq!(
+        carry(&hub, &mac(), &agents, &answer),
+        refused(t("Die Anfrage wartet nicht mehr."))
+    );
+    let configure = Action::Configure {
+        session: session.clone(),
+        model: Some("no-such-model".into()),
+        effort: None,
+    };
+    assert_eq!(
+        carry(&hub, &mac(), &agents, &configure),
+        refused(t("Der Agent bietet diese Wahl nicht mehr an."))
+    );
+    hub.tabs().opened(
+        dir.path(),
+        crate::tabs::Tab::pending(Kind::Agent, "Claude", Backing::Agent(String::new()), None, Some(id)),
+    );
+    let close = Action::Close { session };
+    assert_eq!(carry(&hub, &mac(), &agents, &close), Handled::Done);
+    assert!(state::agents(&hub).is_empty(), "the session ended");
+    assert!(hub.tabs().kept().workspaces.is_empty(), "its tab went with it");
+}

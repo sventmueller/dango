@@ -1,5 +1,5 @@
 //! The size of the distribution as a ratchet: `cargo xtask size` measures a universal bundle and the dSYMs of its
-//! programs into `target/size/size.json` and holds it against the checked-in `perf/size.json`, the release does so
+//! programs into `target/size/size.json` and holds it against the checked-in `xtask/perf/size.json`, the release does so
 //! right after building the bundle, and `size-accept` takes the last measurement as the new baseline. See
 //! docs/development.md, "Size budget".
 
@@ -53,7 +53,7 @@ fn measured_file() -> PathBuf {
 }
 
 fn baseline_file() -> PathBuf {
-    root().join("perf/size.json")
+    root().join("xtask/perf/size.json")
 }
 
 /// `cargo xtask size [--app <bundle>] [--dsyms <folder>]`: the distribution bundle and the dSYMs of the last universal
@@ -78,11 +78,16 @@ pub(crate) fn size(args: &[String]) -> Result<(), String> {
 /// Measures `app` with the dSYMs in `dsyms` (else the universal build's), writes the measurement to `target/size/` and
 /// fails for a part or crate that grew past its tolerance.
 pub(crate) fn check(app: &Path, dsyms: Option<&Path>) -> Result<(), String> {
-    let sizes = measure(app, dsyms)?;
-    files::create_dir_all(dir())?;
-    write(&measured_file(), &sizes)?;
-    let file = baseline_file();
-    let baseline = if file.exists() { read(&file)? } else { Sizes::default() };
+    check_against(&mut System, app, dsyms, &dir(), &baseline_file())
+}
+
+/// `check` with the measurement written into `dir` and held against the baseline `file`.
+fn check_against(sh: &mut dyn Shell, app: &Path, dsyms: Option<&Path>, dir: &Path, file: &Path) -> Result<(), String> {
+    let sizes = measure(sh, app, dsyms)?;
+    files::create_dir_all(dir)?;
+    let measured = dir.join("size.json");
+    write(&measured, &sizes)?;
+    let baseline = if file.exists() { read(file)? } else { Sizes::default() };
     let (lines, grown) = comparison(&sizes, &baseline);
     for line in lines {
         println!("{line}");
@@ -94,16 +99,20 @@ pub(crate) fn check(app: &Path, dsyms: Option<&Path>) -> Result<(), String> {
             "larger than {} allows: {}; if that is meant, cargo xtask size-accept takes {} as the new baseline",
             file.display(),
             grown.join(", "),
-            measured_file().display()
+            measured.display()
         ))
     }
 }
 
-/// Takes the last measurement in `target/size/` as `perf/size.json`.
+/// Takes the last measurement in `target/size/` as `xtask/perf/size.json`.
 pub(crate) fn accept() -> Result<(), String> {
-    let sizes = read(&measured_file()).map_err(|e| format!("{e}; cargo xtask size or a release measures it"))?;
-    let file = baseline_file();
-    write(&file, &sizes)?;
+    accept_into(&measured_file(), &baseline_file())
+}
+
+/// `accept` of the measurement `measured` as the baseline `file`.
+fn accept_into(measured: &Path, file: &Path) -> Result<(), String> {
+    let sizes = read(measured).map_err(|e| format!("{e}; cargo xtask size or a release measures it"))?;
+    write(file, &sizes)?;
     println!(
         "{}: {} parts and {} crates of {}",
         file.display(),
@@ -124,7 +133,7 @@ fn write(file: &Path, sizes: &Sizes) -> Result<(), String> {
     files::write(file, text)
 }
 
-fn measure(app: &Path, dsyms: Option<&Path>) -> Result<Sizes, String> {
+fn measure(sh: &mut dyn Shell, app: &Path, dsyms: Option<&Path>) -> Result<Sizes, String> {
     if !app.is_dir() {
         return Err(format!(
             "no bundle at {}; cargo xtask release builds one",
@@ -132,13 +141,14 @@ fn measure(app: &Path, dsyms: Option<&Path>) -> Result<Sizes, String> {
         ));
     }
     let contents = app.join("Contents");
-    let version = stdout(
-        Command::new("plutil")
-            .args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"])
-            .arg(contents.join("Info.plist")),
-    )
-    .ok()
-    .map(|v| v.trim().to_string());
+    let version = sh
+        .stdout(
+            Command::new("plutil")
+                .args(["-extract", "CFBundleShortVersionString", "raw", "-o", "-"])
+                .arg(contents.join("Info.plist")),
+        )
+        .ok()
+        .map(|v| v.trim().to_string());
     let mut parts = vec![Entry {
         name: "bundle".into(),
         bytes: folder_bytes(app)?,

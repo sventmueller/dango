@@ -3,10 +3,10 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use block2::RcBlock;
+use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2_cloud_kit::{
-    CKContainer, CKDatabase, CKDatabaseOperation, CKErrorDomain, CKErrorRetryAfterKey, CKOperation,
+    CKAccountStatus, CKContainer, CKDatabase, CKDatabaseOperation, CKErrorDomain, CKErrorRetryAfterKey, CKOperation,
     CKOperationConfiguration, CKPartialErrorsByItemIDKey, CKSubscription,
 };
 use objc2_foundation::{NSDictionary, NSError, NSNumber, NSQualityOfService, NSString};
@@ -18,12 +18,22 @@ use crate::{Counts, PARTIAL_FAILURE, Priority, Stats, UNKNOWN_ITEM, describe};
 
 /// What the handles of one database share.
 pub(super) struct Shared {
-    pub(super) container: Retained<CKContainer>,
-    pub(super) database: Retained<CKDatabase>,
+    target: Target,
     pub(super) sealing: Sealing,
     lanes: Mutex<Lanes>,
     /// Wakes the timer thread when a request came that may go sooner than it planned.
     wake: Condvar,
+}
+
+/// Where the requests the scheduler lets go start.
+enum Target {
+    CloudKit {
+        container: Retained<CKContainer>,
+        database: Retained<CKDatabase>,
+    },
+    /// Requests kept for a test to answer by hand, since a test binary has no entitlements to open a container with.
+    #[cfg(test)]
+    Kept(Mutex<Vec<Held>>),
 }
 
 struct Lanes {
@@ -65,24 +75,65 @@ impl Held {
 
 impl std::fmt::Debug for Shared {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Shared")
-            .field("container", &self.container)
-            .field("database", &self.database)
-            .finish_non_exhaustive()
+        let mut f = f.debug_struct("Shared");
+        match &self.target {
+            Target::CloudKit { container, database } => {
+                f.field("container", container).field("database", database);
+            }
+            #[cfg(test)]
+            Target::Kept(_) => {}
+        }
+        f.finish_non_exhaustive()
     }
 }
 
 impl Shared {
     pub(super) fn new(container: Retained<CKContainer>, database: Retained<CKDatabase>) -> Shared {
+        Shared::with(Target::CloudKit { container, database })
+    }
+
+    /// A database whose requests wait in [`Shared::take_kept`] instead of going to CloudKit.
+    #[cfg(test)]
+    pub(super) fn kept() -> Shared {
+        Shared::with(Target::Kept(Mutex::new(Vec::new())))
+    }
+
+    /// The requests the scheduler let go so far, in the order they went.
+    #[cfg(test)]
+    pub(super) fn take_kept(&self) -> Vec<Held> {
+        match &self.target {
+            Target::Kept(kept) => std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner)),
+            Target::CloudKit { .. } => Vec::new(),
+        }
+    }
+
+    fn with(target: Target) -> Shared {
         Shared {
-            container,
-            database,
+            target,
             sealing: Sealing::default(),
             lanes: Mutex::new(Lanes {
                 scheduler: Scheduler::new(Instant::now()),
                 timer: false,
             }),
             wake: Condvar::new(),
+        }
+    }
+
+    /// Asks for the state of the iCloud account; without a container, in tests, it cannot be determined.
+    pub(super) fn account_status(&self, block: &DynBlock<dyn Fn(CKAccountStatus, *mut NSError)>) {
+        match &self.target {
+            // SAFETY: the block only captures what is Send, as the method requires.
+            Target::CloudKit { container, .. } => unsafe { container.accountStatusWithCompletionHandler(block) },
+            #[cfg(test)]
+            Target::Kept(_) => block.call((CKAccountStatus::CouldNotDetermine, std::ptr::null_mut())),
+        }
+    }
+
+    fn start(&self, request: Held) {
+        match &self.target {
+            Target::CloudKit { database, .. } => request.start(database),
+            #[cfg(test)]
+            Target::Kept(kept) => kept.lock().unwrap_or_else(PoisonError::into_inner).push(request),
         }
     }
 
@@ -134,7 +185,7 @@ impl Shared {
         }
         drop(lanes);
         for request in ready {
-            request.start(&self.database);
+            self.start(request);
         }
     }
 
@@ -146,7 +197,7 @@ impl Shared {
             if !ready.is_empty() {
                 drop(lanes);
                 for request in ready {
-                    request.start(&self.database);
+                    self.start(request);
                 }
                 lanes = self.lock();
                 continue;
@@ -217,4 +268,67 @@ pub(super) fn is_missing(error: &NSError) -> bool {
 
 pub(super) fn text_of(error: &NSError) -> String {
     describe(&error.localizedDescription().to_string(), error.code())
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2::AnyThread;
+    use objc2_cloud_kit::CKFetchRecordsOperation;
+    use objc2_foundation::NSArray;
+
+    use super::*;
+    use crate::cloud::fields::record_id;
+    use crate::cloud::tests::{busy, error, partial};
+
+    #[test]
+    fn only_cloudkit_errors_hold_requests_back() {
+        let foreign = NSError::new(7, &NSString::from_str("NSURLErrorDomain"));
+        assert_eq!(failure_of(&foreign), Failure::Other);
+        assert_eq!(failure_of(&busy(3.0)), Failure::Busy(Some(3.0)));
+        assert_eq!(failure_of(&error(3, "offline")), Failure::Offline(None));
+        assert_eq!(failure_of(&error(14, "changed")), Failure::Other);
+    }
+
+    #[test]
+    fn a_partial_failure_waits_as_long_as_its_worst_item() {
+        let (short, long, other) = (busy(2.0), busy(5.0), error(14, "changed"));
+        let failure = partial(&[("a", &short), ("b", &long), ("c", &other)]);
+        assert_eq!(failure_of(&failure), Failure::Busy(Some(5.0)));
+    }
+
+    #[test]
+    fn only_a_partial_failure_has_errors_of_its_items() {
+        let item = error(UNKNOWN_ITEM, "missing");
+        assert_eq!(partial_errors(&partial(&[("a", &item), ("b", &item)])).len(), 2);
+        assert!(
+            partial_errors(&error(PARTIAL_FAILURE, "partial")).is_empty(),
+            "no items given"
+        );
+        assert!(partial_errors(&item).is_empty());
+    }
+
+    #[test]
+    fn a_record_is_missing_only_by_cloudkits_word() {
+        assert!(is_missing(&error(UNKNOWN_ITEM, "missing")));
+        assert!(!is_missing(&error(12, "invalid")));
+        assert!(!is_missing(&NSError::new(
+            UNKNOWN_ITEM,
+            &NSString::from_str("NSURLErrorDomain")
+        )));
+        assert_eq!(
+            text_of(&error(UNKNOWN_ITEM, "Record not found")),
+            "Record not found (code 11)"
+        );
+    }
+
+    #[test]
+    fn requests_go_at_the_quality_a_user_waits_for() {
+        let ids = NSArray::from_retained_slice(&[record_id("a")]);
+        // SAFETY: the array holds a valid id; the operation is freshly allocated.
+        let operation = unsafe { CKFetchRecordsOperation::initWithRecordIDs(CKFetchRecordsOperation::alloc(), &ids) };
+        promptly(&operation);
+        // SAFETY: the operation is only read.
+        let quality = unsafe { operation.configuration().qualityOfService() };
+        assert_eq!(quality, NSQualityOfService::UserInitiated);
+    }
 }

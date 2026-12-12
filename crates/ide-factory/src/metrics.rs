@@ -18,7 +18,7 @@ use crate::station::{RiskClass, Role, Station};
 pub const MIN_ORDERS: u32 = 5;
 
 /// What the figures are grouped by.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, serde::Deserialize)]
 pub struct Key {
     role: Role,
     agent: Agent,
@@ -59,7 +59,7 @@ impl Key {
 }
 
 /// The figures of one key.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Figures {
     orders: u32,
     eligible: u32,
@@ -102,7 +102,7 @@ impl Figures {
 }
 
 /// A first-pass rate with the number of orders it rests on.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 pub struct Rate {
     /// The share from 0 to 1.
     pub rate: f64,
@@ -118,7 +118,7 @@ impl Rate {
 }
 
 /// The figures of a set of orders.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Metrics {
     figures: BTreeMap<Key, Figures>,
     median_wait_ms: Option<u64>,

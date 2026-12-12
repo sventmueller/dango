@@ -87,6 +87,7 @@ impl Host for RemoteHost {
             }
         });
         ide_ui_agent::resume_in(&remote.base);
+        crate::companion::cloud_pairing::connected(remote.connection());
     }
 
     fn copy_changed(&self, remote: &Rc<Remote>, _files: &[std::path::PathBuf], rescan: bool) {
@@ -229,10 +230,23 @@ pub(crate) fn open_via_copy(
 
 /// The program of a terminal of `remote`'s workspace: the login shell there with the shell integration, started
 /// through the connection once it is open.
-pub(crate) fn terminal_program(remote: &Remote) -> Program {
+pub(crate) fn terminal_program(remote: &Remote, name: u64) -> Program {
     let shell = ide_terminal::integration::remote_shell(&remote.target().folder);
-    let (program, args) = remote.terminal_program(&shell);
+    let (program, args) = remote.terminal_program(&ide_remote::through_server(&shell, &format!("dango-{name:x}")));
     Program::Command { program, args }
+}
+
+/// Ends the terminal named `name` in the server of `remote`'s host, as closing its tab does; nothing without one.
+pub(crate) fn close_terminal(remote: &Remote, name: u64) {
+    let script = ide_remote::with_server(&format!(r#""$_ide_server" close --name dango-{name:x}"#));
+    let mut command = remote.connection().command(&script);
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if let Err(error) = ide_process::Supervisor::global().spawn(command, ide_process::Kind::Tool, "ide-server close") {
+        ide_core::diag::report("closing a remote terminal", &error);
+    }
 }
 
 /// The row's view of `remote` in a workspaces panel.
@@ -325,7 +339,7 @@ mod tests {
     fn a_terminal_waits_for_the_connection_and_starts_the_shell_in_the_folder_there() {
         let dir = ide_core::testing::scratch("remote-terminal");
         let workspace = testing::Workspace::new(&dir, "/srv/app");
-        let Program::Command { program, args } = terminal_program(&workspace.remote) else {
+        let Program::Command { program, args } = terminal_program(&workspace.remote, 0x1f) else {
             panic!("a remote terminal is a command");
         };
         assert_eq!(program, Path::new("/bin/sh"));
@@ -335,5 +349,10 @@ mod tests {
         assert!(script.contains("check"), "{script}");
         // The folder goes as base64 of `/srv/app`.
         assert!(script.contains("L3Nydi9hcHA="), "{script}");
+        assert!(
+            script.contains("\"$_ide_server\" run --name"),
+            "the host's server keeps the shell: {script}"
+        );
+        assert!(script.contains("dango-1f"), "{script}");
     }
 }

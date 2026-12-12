@@ -122,7 +122,7 @@ impl Source {
 
     /// The own agent's session, when the tab runs one.
     #[cfg(feature = "own-agent")]
-    pub(crate) fn own_agent(&self) -> Option<ide_agent::Session> {
+    pub(crate) fn own_agent(&self) -> Option<crate::driven::OwnAgent> {
         self.tab_session().and_then(Driven::own_agent)
     }
 

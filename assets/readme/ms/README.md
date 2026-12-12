@@ -353,7 +353,8 @@ Dango mengikut susunan bahasa dalam **Seting Sistem › Umum › Bahasa & Rantau
 
 ## Privasi dan keselamatan
 
-- **Tiada telemetri,** tiada analitik, tiada laporan ranap yang dihantar ke mana-mana. Ralat pergi ke log sistem (Console.app, di bawah nama apl).
+- **Tiada telemetri,** tiada analitik, tiada laporan ranap yang dihantar ke mana-mana. Ralat pergi ke log sistem (Console.app, di bawah nama apl) dan ke `app.log` dalam folder log (lihat [Lokasi data](#lokasi-data)), yang boleh anda lampirkan sendiri pada laporan pepijat.
+- **Rakaman trafik ejen** untuk laporan pepijat dimatikan. `defaults write local.agentide RecordAgentTraffic -bool true` menghidupkannya bagi setiap sesi Claude yang dimulakan selepas itu, `defaults delete local.agentide RecordAgentTraffic` mematikannya semula. Pertukaran setiap sesi dengan CLI pergi ke failnya sendiri, sehingga 50 MB, dan dipadam selepas 7 hari. Ia mengandungi gesaan, kod dan kandungan fail anda dan tidak pernah meninggalkan Mac melainkan anda menghantarnya.
 - **Rangkaian hanya untuk perkara yang anda mulakan:** ejen yang anda gunakan, setiap satu bercakap dengan perkhidmatannya sendiri, dan had langganan yang anda tambah; sambungan SSH ruang kerja jauh; pangkalan data iCloud peribadi Akaun Apple anda sebaik sahaja anda menyambungkan Mac ke apl iPhone; hos bagi push, pull request atau merge request dan ulasan issue Software Factory; registry ACP dan muat turun ejen, pelayan bahasa, penyesuai nyahpepijat dan model perencanaan apabila anda memintanya; hos CI yang anda daftar masuk; ramalan semasa menaip daripada Copilot jika anda memilihnya; penyedia ejen terbina dalam; transkripsi dalam talian jika anda memilihnya; halaman yang anda buka dalam tab pelayar; dan semakan kemas kini sebaik sahaja anda membenarkannya.
 - **Kod yang meninggalkan Mac** hanya berbuat demikian ke tempat anda memilih perkhidmatan untuknya: ejen, ramalan Copilot, mesej commit yang ditulis oleh AI. Diff untuk mesej commit hanya dihantar selepas gitleaks tidak menemui sebarang rahsia di dalamnya.
 - **Kunci dan token** kekal dalam Rantai Kunci macOS, tidak pernah dalam fail seting. Kunci apl lain, seperti kunci Lowspeak, hanya dibaca apabila anda bersetuju, dan hanya sekali.
@@ -368,7 +369,7 @@ Dango mengikut susunan bahasa dalam **Seting Sistem › Umum › Bahasa & Rantau
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (sejarah perintah terminal); `threads/` (senarai panel AI), `agent-threads/` (perbualan ejen terbina dalam), `layouts/` (tab bagi setiap projek), `recovery/` (editor yang belum disimpan selepas ranap), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (ejen, pelayan bahasa dan penyesuai nyahpepijat yang dipasang), `task-output/`, `leitstand/` (pesanan kerja, draf dan log Software Factory), `claude-accounts/` dan `codex-accounts/` (langganan tambahan), `companion/` (sambungan iPhone) |
 | `~/Library/Caches/<id>/` | imej yang ditampal, skrip integrasi shell, registry ACP; boleh dipadam. `remote/` memuatkan salinan ruang kerja jauh, yang diambil semula oleh Dango |
-| `~/Library/Logs/<id>/dictation/` | fail log perencanaan |
+| `~/Library/Logs/<id>/` | `app.log` (ralat beserta masanya, dimulakan semula pada 1 MB, yang sebelumnya disimpan sebagai `app.log.1`), `agent-traffic/` (sesi ejen yang dirakam, hanya semasa rakaman dihidupkan) dan `dictation/` (fail log perencanaan) |
 | `~/Library/Application Support/Lowspeak` dan `FluidAudio` | model perencanaan setempat, dikongsi dengan Lowspeak |
 | `~/Library/WebKit/<id>/` | kuki dan data laman web tab pelayar |
 | `<project>/.dango/settings.json` | seting projek itu sendiri |

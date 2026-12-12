@@ -5,6 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[cfg(target_vendor = "apple")]
 unsafe extern "C" {
     /// libmalloc: hands the free pages of `zone`, or of every zone when null, back to the system, up to `goal` bytes
     /// or all of them when 0.
@@ -22,16 +23,27 @@ pub fn give_back_soon() {
     }
     crate::timer::after(SETTLE, || {
         PENDING.store(false, Ordering::Release);
-        // SAFETY: A null zone stands for every zone; the call returns only pages that no allocation uses.
-        unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+        give_back_now();
     });
 }
 
 /// Hands the free pages back at once, after a release whose size the next reading of the footprint should not hold.
+#[cfg(target_vendor = "apple")]
 pub fn give_back_now() {
     // SAFETY: A null zone stands for every zone; the call returns only pages that no allocation uses.
     unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
 }
+
+/// Hands the free pages back at once, after a release whose size the next reading of the footprint should not hold.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn give_back_now() {
+    // SAFETY: malloc_trim only releases memory that no allocation uses.
+    unsafe { libc::malloc_trim(0) };
+}
+
+/// Hands the free pages back at once, which this allocator offers no call for.
+#[cfg(not(any(target_vendor = "apple", all(target_os = "linux", target_env = "gnu"))))]
+pub fn give_back_now() {}
 
 /// The system allocator, except that blocks of `DIRECT` bytes and more come from the kernel and go back to it when
 /// freed: libmalloc keeps freed large blocks in a cache that counts toward the footprint and that

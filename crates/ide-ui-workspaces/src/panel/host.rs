@@ -39,4 +39,6 @@ pub enum RemoteAction {
     Disconnect,
     /// Asks where it connects to from now on.
     Edit,
+    /// Offers to install the app's server on the machine, or to remove the one it installed.
+    Server,
 }

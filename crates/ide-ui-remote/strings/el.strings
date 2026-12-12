@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Εκτέλεση στον διακομιστή";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Το Git θα εκτελείται τότε στον διακομιστή, με τη διαμόρφωση και τα hooks του έργου εκεί. Επιτρέψτε το μόνο για διακομιστή και φάκελο που εμπιστεύεστε· κάθε άλλος θα ρωτήσει ξανά.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Το Git, οι δοκιμές, το Prettier, τα containers και ο αποσφαλματωτής θα εκτελούνται τότε στον διακομιστή, με τη διαμόρφωση, τα hooks και τα σενάρια του έργου εκεί. Επιτρέψτε το μόνο για διακομιστή και φάκελο που εμπιστεύεστε· κάθε άλλος θα ρωτήσει ξανά.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Τον διακομιστή {} στο {} τον εγκατέστησε κάποιος άλλος";
+"{} entfernt ihn deshalb nicht." = "Γι’ αυτό το {} δεν τον αφαιρεί.";
+"{} Server auf {} installieren?" = "Εγκατάσταση του διακομιστή {} στο {};";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Με αυτόν, τα τερματικά και οι πράκτορες συνεχίζουν να εκτελούνται στον υπολογιστή όταν τερματιστεί η σύνδεση ή η εφαρμογή, και το iPhone τον φτάνει ακόμη και χωρίς Mac. Το πρόγραμμα τοποθετείται στον φάκελο αφετηρίας σας εκεί (~/.local/state) και ξεκινά μόνο του όταν χρειάζεται.";
+"Nicht installieren" = "Να μην εγκατασταθεί";
+"{} Server von {} entfernen?" = "Αφαίρεση του διακομιστή {} από το {};";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Τα τερματικά και οι πράκτορες που εκτελούνται εκεί στον διακομιστή τερματίζονται. Τα δεδομένα του στον υπολογιστή διαγράφονται, μαζί και η σύζευξη με το iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Ο διακομιστής {} τερματίζεται όταν αποσυνδέεστε από το {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Για να συνεχίσει να εκτελείται, εκτελέστε εκεί μία φορά «loginctl enable-linger».";
+"{} Server auf {} nicht installiert" = "Ο διακομιστής {} δεν εγκαταστάθηκε στο {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Ο υπολογιστής δεν εκτελεί προγράμματα από το ~/.local/state· ο φάκελος είναι μάλλον προσαρτημένος με «noexec».";
+"{} Server auf {} nicht entfernt" = "Ο διακομιστής {} δεν αφαιρέθηκε από το {}";

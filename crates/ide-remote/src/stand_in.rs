@@ -45,6 +45,11 @@ impl Forward {
         std::fs::rename(new, bin.join(FORWARD))
     }
 
+    /// The forward written into `bin`, the stand-ins' folder of a remote workspace whose connection was opened.
+    pub fn of(bin: &Path) -> Option<Forward> {
+        Forward::read(&bin.join(FORWARD).to_string_lossy()).ok()
+    }
+
     fn read(spec: &str) -> Result<Forward, String> {
         let bytes = std::fs::read(spec).map_err(|e| e.to_string())?;
         serde_json::from_slice(&bytes).map_err(|e| e.to_string())

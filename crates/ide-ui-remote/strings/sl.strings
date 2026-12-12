@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Zaženi na strežniku";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git se nato izvaja na strežniku, s konfiguracijo in hooki projekta tam. To dovolite le za strežnik in mapo, ki jima zaupate; vsak drug bo vprašal znova.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testi, Prettier, vsebniki in razhroščevalnik se nato izvajajo na strežniku, s konfiguracijo, hooki in skripti projekta tam. To dovolite le za strežnik in mapo, ki jima zaupate; vsak drug bo vprašal znova.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Strežnik {} na {} je namestil nekdo drug";
+"{} entfernt ihn deshalb nicht." = "Zato ga {} ne odstrani.";
+"{} Server auf {} installieren?" = "Želite namestiti strežnik {} na {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Z njim terminali in agenti na računalniku delujejo naprej, ko se povezava ali aplikacija konča, iPhone pa ga doseže tudi brez Maca. Program se shrani v vašo domačo mapo tam (~/.local/state) in se po potrebi zažene sam.";
+"Nicht installieren" = "Ne namesti";
+"{} Server von {} entfernen?" = "Želite odstraniti strežnik {} z {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminali in agenti, ki tam delujejo v strežniku, se končajo. Njegovi podatki na računalniku se izbrišejo, tudi seznanitev z iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Strežnik {} se konča, ko se odjavite z {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Da bo deloval naprej, tam enkrat zaženite »loginctl enable-linger«.";
+"{} Server auf {} nicht installiert" = "Strežnik {} ni nameščen na {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Računalnik ne zaganja programov iz ~/.local/state; mapa je verjetno vpeta z »noexec«.";
+"{} Server auf {} nicht entfernt" = "Strežnik {} ni odstranjen z {}";

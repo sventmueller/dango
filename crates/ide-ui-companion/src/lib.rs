@@ -16,9 +16,13 @@ mod git;
 mod host;
 mod live;
 mod notices;
+mod report;
 mod settle;
 mod snapshot;
+mod store;
 mod terminal;
+#[cfg(test)]
+mod testing;
 mod threads;
 mod view;
 mod viewers;
@@ -29,6 +33,7 @@ pub use commands::carry_out_here;
 pub use commands::{find_tab, find_workspace, latency, no_workspace, not_trusted, pushed};
 pub use git::{At, outside, stale};
 pub use host::{Host, Remote, Terminal, host, install};
+pub use report::{LOCAL, carry_out_forwarded, report};
 pub use snapshot::{agent_status, shown, snapshot, workspace_id};
 
 use std::cell::{Cell, OnceCell, RefCell};
@@ -46,6 +51,7 @@ use ide_core::main_thread::{main_after, main_soon};
 use objc2::MainThreadMarker;
 use objc2::runtime::AnyObject;
 use objc2_foundation::{NSDictionary, NSMutableDictionary, NSObjectNSKeyValueCoding, NSString};
+use store::Store;
 
 /// How often the Mac writes the record at most; the first change after a quiet second goes at once, the ones after it
 /// gather, so a burst of tab dots becomes one record.
@@ -77,10 +83,19 @@ pub struct State {
     alerts: RefCell<alerts::Alerts>,
     live: live::Live,
     notices: notices::Notices,
+    /// What the user set, whether or not this build may use iCloud, which the app's server follows.
+    wanted: Cell<bool>,
+    /// The app's server writes to iCloud in this app's place, which then writes nothing there itself.
+    bridged: Cell<bool>,
+    /// Takes what the app tells its server about its windows, while one is connected.
+    reporter: RefCell<Option<Reporter>>,
 }
 
+/// What takes this app's reports for its server.
+pub type Reporter = Rc<dyn Fn(ide_companion::Report)>;
+
 struct Link {
-    cloud: Cloud,
+    cloud: Store,
     /// Keeps the instance number reserved until the process exits.
     _slot: InstanceSlot,
     /// This instance's record.
@@ -100,7 +115,7 @@ impl State {
     }
 
     fn link(&self) -> Option<&Link> {
-        if !self.enabled.get() {
+        if !writes(self.enabled.get(), self.bridged.get()) {
             return None;
         }
         self.link.get()
@@ -109,6 +124,41 @@ impl State {
     /// What this Mac's workspace ids start with, once the link is open.
     pub fn prefix(&self) -> Option<String> {
         self.link().map(|link| link.prefix.clone())
+    }
+}
+
+/// Whether this app writes to iCloud itself: only with the link on and while its server does not write in its place,
+/// so there is exactly one writer.
+fn writes(enabled: bool, bridged: bool) -> bool {
+    enabled && !bridged
+}
+
+/// The app's server connected with `reporter` taking the reports of the windows, or went away with `None`; with
+/// `bridged` it writes to iCloud from now on and this app stops, without it this app writes as before.
+pub fn serve_through(cx: &State, reporter: Option<Reporter>, bridged: bool) {
+    let bridged = bridged && reporter.is_some();
+    cx.reporter.replace(reporter);
+    let was = cx.bridged.replace(bridged);
+    if bridged && !was && cx.link.get().is_some() && cx.enabled.get() {
+        // The server writes under an instance prefix of its own, so this app's record goes.
+        cx.last.borrow_mut().clear();
+        cx.remove.set(true);
+        publish(cx);
+    } else if !bridged && was {
+        cx.last.borrow_mut().clear();
+        cx.due.set(None);
+        if let Some(mtm) = MainThreadMarker::new() {
+            start(cx, mtm);
+        }
+    }
+    report_now(cx);
+}
+
+/// Tells the server about the windows, when one is connected.
+pub fn report_now(cx: &State) {
+    let reporter = cx.reporter.borrow().clone();
+    if let Some(reporter) = reporter {
+        reporter(report::report(cx));
     }
 }
 
@@ -134,6 +184,7 @@ pub fn entitled() -> bool {
 /// Starts the link as the app launched, if the user turned it on (`enabled`).
 pub fn launched(enabled: bool, mtm: MainThreadMarker) {
     let cx = state();
+    cx.wanted.set(enabled);
     cx.enabled.set(entitled() && enabled);
     start(&cx, mtm);
 }
@@ -143,6 +194,8 @@ pub fn set_enabled(enabled: bool) {
     let Some(cx) = host::installed().map(|host| host.state()) else {
         return;
     };
+    cx.wanted.set(enabled);
+    report_now(&cx);
     let on = entitled() && enabled;
     if cx.enabled.get() == on {
         return;
@@ -234,7 +287,7 @@ impl Instance {
 
     fn open(self, container: &str) -> Link {
         Link {
-            cloud: Cloud::new(container),
+            cloud: Store::Cloud(Cloud::new(container)),
             _slot: self.slot,
             record: format!("mac-{}", self.prefix),
             mac: self.mac,
@@ -244,7 +297,7 @@ impl Instance {
 }
 
 /// The name the Mac's sharing settings give it; Foundation's own way to it is deprecated.
-fn computer_name() -> Option<String> {
+pub fn computer_name() -> Option<String> {
     let file = NSString::from_str("/Library/Preferences/SystemConfiguration/preferences.plist");
     // SAFETY: the file is a property list whose root is a dictionary with string keys, or it yields nil.
     let preferences = unsafe { NSMutableDictionary::<NSString, AnyObject>::dictionaryWithContentsOfFile(&file) }?;
@@ -253,7 +306,7 @@ fn computer_name() -> Option<String> {
 }
 
 /// This Mac's hardware UUID in hex, which stays when the Mac is renamed.
-fn host_id() -> Option<String> {
+pub fn host_id() -> Option<String> {
     let mut id = [0u8; 16];
     let wait = libc::timespec { tv_sec: 1, tv_nsec: 0 };
     // SAFETY: `id` has the 16 bytes of a uuid_t and `wait` lives for the call.
@@ -276,7 +329,7 @@ pub fn changed() {
     let Some(cx) = host::installed().map(|host| host.state()) else {
         return;
     };
-    if cx.link().is_none() {
+    if cx.link().is_none() && cx.reporter.borrow().is_none() {
         return;
     }
     let window = if commands::in_front(&cx) { SETTLE } else { SETTLE_AWAY };
@@ -310,6 +363,7 @@ fn heartbeat(cx: &State) {
 
 fn publish(cx: &State) {
     cx.settle.fired(Instant::now());
+    report_now(cx);
     if cx.writing.get() {
         cx.dirty.set(true);
         return;
@@ -385,3 +439,6 @@ impl State {
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> io::Result<()> {
     std::thread::Builder::new().name(name.to_owned()).spawn(work).map(drop)
 }
+
+#[cfg(test)]
+mod tests;

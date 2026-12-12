@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_process::Supervisor;
-use ide_session::{Driver, Launch, LaunchError, Registry, SessionId, UserRule};
+use ide_session::{Command, Driver, Launch, LaunchError, Registry, Reply, SessionId, UserRule};
 
 use ide_ui_common::util::main_soon;
 
@@ -40,7 +40,12 @@ fn flush(session: SessionId) {
 }
 
 impl crate::Sessions for Local {
-    fn with_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool {
+    fn command(&self, session: SessionId, command: Command) -> Option<Reply> {
+        let mut registry = self.registry.borrow_mut();
+        registry.get_mut(session).map(|driver| driver.apply(command))
+    }
+
+    fn with_local_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool {
         let mut registry = self.registry.borrow_mut();
         match registry.get_mut(session) {
             Some(driver) => {
@@ -82,12 +87,17 @@ mod tests {
         let local = Local::new();
         let session = local.start(scripted()).expect("the scripted session");
         let mut reached = false;
-        assert!(local.with_driver(session, &mut |_| reached = true));
+        assert!(local.with_local_driver(session, &mut |_| reached = true));
         assert!(reached, "the driver of a running session is at hand");
+        assert!(matches!(local.command(session, Command::State), Some(Reply::State(_))));
         local.end(session);
         assert!(
-            !local.with_driver(session, &mut |_| panic!("the session ended")),
+            !local.with_local_driver(session, &mut |_| panic!("the session ended")),
             "an ended session has no driver"
+        );
+        assert!(
+            local.command(session, Command::State).is_none(),
+            "an ended session answers nothing"
         );
     }
 

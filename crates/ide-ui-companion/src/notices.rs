@@ -316,4 +316,27 @@ mod tests {
         let unread = snapshot(None, Vec::new());
         assert!(between(Some(&unread), &after, &mut running, 4).is_empty());
     }
+
+    #[test]
+    fn a_pipeline_that_failed_is_written_as_a_notice_for_the_iphone() {
+        let stage = crate::testing::stage(Vec::new());
+        let (cx, fake) = stage.linked("mac");
+        let link = cx.link().unwrap();
+        publish(&cx, link, &snapshot(Some(Status::Running), Vec::new()));
+        assert!(fake.calls().is_empty(), "the first snapshot only sets what was");
+        publish(&cx, link, &snapshot(Some(Status::Failed), Vec::new()));
+        let calls = fake.calls();
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].name.starts_with("ci-m-1-"), "{}", calls[0].name);
+        assert_eq!(calls[0].kind, WAIT_TYPE);
+        let text = |key: &str| {
+            (calls[0].fields.iter())
+                .find(|(name, _)| name == key)
+                .and_then(|(_, value)| value.text().map(str::to_owned))
+        };
+        assert_eq!(text(WAIT_TITLE).as_deref(), Some("app · CI"));
+        assert_eq!(text(WAIT_SESSION).as_deref(), Some("m-1"));
+        publish(&cx, link, &snapshot(Some(Status::Failed), Vec::new()));
+        assert_eq!(fake.calls().len(), 1, "a pipeline that stays failed is told once");
+    }
 }

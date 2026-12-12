@@ -79,7 +79,7 @@ fn collect(controller: &WindowController) {
 fn orders(controller: &WindowController) -> Vec<(OrderId, String, Station)> {
     let Some(panel) = controller
         .project_root()
-        .and_then(|root| controller.context().leitstand().panel(&root))
+        .and_then(|root| crate::leitstand::panel(controller.context(), &root))
     else {
         return Vec::new();
     };

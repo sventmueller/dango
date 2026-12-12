@@ -83,8 +83,12 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
             }),
         },
         TabKind::Welcome => Tab::new(&Welcome {}),
-        TabKind::Terminal => crate::terminal::folder_of_tab(controller, id)
-            .and_then(|folder| Tab::new(&crate::terminal::KeptTerminal { folder })),
+        TabKind::Terminal => crate::terminal::folder_of_tab(controller, id).and_then(|folder| {
+            Tab::new(&crate::terminal::KeptTerminal {
+                folder,
+                server: crate::terminal::server_terminal_of_tab(controller, id),
+            })
+        }),
         TabKind::Browser => {
             crate::browser::url_of_tab(controller, id).and_then(|url| {
                 match crate::site_preview::page_of(controller.context(), &url) {
@@ -310,8 +314,8 @@ impl Documents<'_, '_> {
 
     /// Opens `tab` of a kind that runs what the folder configures; whether it opened.
     fn open_trusted(&self, controller: &WindowController, root: &Path, tab: &Tab) -> bool {
-        if let Some(crate::terminal::KeptTerminal { folder }) = tab.read() {
-            crate::terminal::open_tab(controller, Some(folder.as_path()).filter(|f| f.is_dir()));
+        if let Some(crate::terminal::KeptTerminal { folder, server }) = tab.read() {
+            crate::terminal::reopen_tab(controller, Some(folder.as_path()).filter(|f| f.is_dir()), server);
             return true;
         }
         if let Some(crate::site_preview::KeptSite { path }) = tab.read()
@@ -335,7 +339,7 @@ impl Documents<'_, '_> {
 /// front or gets a prompt; a self-test plays a recording instead, since it runs no agent.
 fn resume_agent(controller: &WindowController, root: &Path, session: &str) -> bool {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if std::env::var_os("IDE_SELFTEST").is_some_and(|name| name != "server-detach") {
         return crate::selftest::replay_agent(controller, session);
     }
     let open = ide_ui_agent::of_workspace(controller)

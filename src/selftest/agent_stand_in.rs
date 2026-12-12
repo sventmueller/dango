@@ -406,6 +406,12 @@ pub(crate) fn rewind_rejected() -> Value {
            "errors": ["Resume rejected by --resume-drops-turn: resuming here would discard entries not attributable to the turn"]})
 }
 
+/// The two turns of the `server-detach` scenario's session, one before the app quits and one after it came back.
+pub(crate) fn detach_turns(stand_in: &StandIn, cwd: &Path, before: &str, after: &str) -> std::io::Result<()> {
+    stand_in.frames("turn-1.ndjson", &[init(cwd), text(40, before), result(41)])?;
+    stand_in.frames("turn-2.ndjson", &[text(42, after), result(43)])
+}
+
 /// A short answer that ends the turn.
 pub(crate) fn short_answer() -> Vec<Value> {
     vec![text(31, "Erledigt: [README.md](README.md)."), result(32)]

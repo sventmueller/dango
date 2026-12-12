@@ -1,16 +1,16 @@
-## Permintaan
-- Soalan atau pelan yang hanya ditunjukkan oleh ejen tetapi tidak pernah ditanya bukan lagi kad yang tidak boleh dijawab atau ditutup; ia ditarik balik apabila giliran tamat, dan permintaan yang sudah anda jawab tidak lagi kembali sebagai menunggu. Ini meliputi ejen Claude Code, Codex, OpenCode dan ACP, pada Mac dan pada iPhone.
-- Butang tutup pada soalan, kebenaran atau pelan hanya menolak permintaan itu dan tidak pernah menghentikan giliran ejen; jika ejen tidak dapat menolak tanpa berhenti, butang itu disembunyikan. Ejen ACP dan OpenCode tidak lagi menamatkan langkah mereka apabila anda menolak.
-- “Sentiasa Tolak” ialah pilihan tersendiri dan tidak pernah dipilih untuk penolakan sekali sahaja.
-- Codex: borang MCP dengan medan wajib boleh diisi sebagai soalan, soalan dengan teks yang sama tidak lagi menimpa satu sama lain, dan permintaan awal subejen tidak lagi menunggu selama-lamanya. OpenCode: permintaan subejen dipaparkan dan dijawab dalam sesi subejen, juga selepas disambung semula, dan jawapan yang gagal dihantar membiarkan permintaan itu masih boleh dijawab.
+## Dango Server
+- Terminal, sesi ejen, Software Factory dan sambungan iPhone kini berjalan dalam Dango Server, apl latar belakang dengan ikonnya sendiri dalam bar menu. Menutup Dango tidak lagi menamatkannya: buka Dango semula dan terminal serta thread yang sama terus berjalan. Anda keluar daripada pelayan melalui ikonnya dalam bar menu, dan ia bertanya dahulu selagi ejen, terminal dengan ejen atau pesanan kerja sedang berjalan.
+- Halaman tetapan baharu “Pelayan” menunjukkan sejak bila pelayan berjalan, versinya serta Mac dan iPhone yang disambungkan, dan menawarkan mula semasa log masuk, mula semula, keluar dan log.
+- Peranti lain bersambung terus melalui rangkaian, contohnya melalui Tailscale atau terowong ssh, selepas anda memasangkannya sekali dengan kod enam digit; setiap sambungan disulitkan, dan setiap peranti yang dipasangkan boleh dialih keluar.
+- Program terminal kini berjalan di bawah “Dango Server”, jadi macOS meminta sekali lagi kebenaran yang telah anda berikan kepada Dango.
+
+## Ruang Kerja Jauh
+- Pada hos yang dipasang dengan pelayan Dango, terminal dan ejen berjalan pada hos itu sendiri: ia terus berjalan apabila sambungan terputus dan ada semula apabila anda bersambung semula. Dango bersambung terus melalui rangkaian apabila boleh, dan jika tidak, melalui ssh.
+- Pelayan Linux muncul pada iPhone melalui iCloud walaupun semasa Mac anda dimatikan; Mac memasangkannya sendiri pada kali seterusnya ia bersambung.
 
 ## iPhone
-- Setiap jawapan terikat tepat pada permintaannya, jadi pemberitahuan lama tidak lagi boleh menjawab permintaan yang lebih baharu; Mac mengesahkan sama ada jawapan sampai kepada ejen, dan jika tidak, anda mendapat semula kad dan draf anda beserta sebabnya. Jawapan suara juga menunggu pengesahan ini.
-- Pemberitahuan bagi permintaan yang anda jawab di tempat lain akan hilang, dan mesej yang ditaip menjawab permintaan hanya apabila tepat satu sedang menunggu.
-- “Ejen telah selesai” hanya muncul apabila ejen, subejennya dan kerja latar belakangnya telah reda, bukan setiap kali subejen tamat.
-
-## Pemadatan
-- Semasa ejen memadatkan konteksnya, ia dikira sebagai sedang bekerja pada Mac dan iPhone, mesej yang anda hantar menunggu sehingga ia selesai, dan sembang menunjukkan “Memadatkan konteks…”.
+- Ejen dan terminal kekal kelihatan dan boleh dijawab semasa Dango ditutup pada Mac, dan “Thread AI Baharu” memulakan sesi pada pelayan.
 
 ## Mac
-- Pemberitahuan “sudah selesai” menunggu 20 saat selepas subejen atau kerja latar belakang, jadi ia tidak lagi muncul semasa Claude mengambil hasilnya.
+- Tetingkap tetapan membesar dan mengecil mengikut saiz teks antara muka, dan barisnya kini dinamakan “Antara muka”.
+- Kemas kini hanya memuat turun apa yang berubah sejak salah satu daripada tiga versi terakhir, dan imej cakera lebih kecil.

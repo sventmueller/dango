@@ -77,6 +77,7 @@ pub(super) fn act(controller: &WindowController, action: RemoteAction) {
         RemoteAction::Reconnect => remote.connect(),
         RemoteAction::Disconnect => remote.disconnect(),
         RemoteAction::Edit => edit(controller, &remote),
+        RemoteAction::Server => remote.manage_server(),
     }
 }
 

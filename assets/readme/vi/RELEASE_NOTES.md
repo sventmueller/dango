@@ -1,16 +1,16 @@
-## Yêu cầu
-- Một câu hỏi hoặc kế hoạch mà tác nhân chỉ hiển thị chứ chưa từng hỏi không còn là một thẻ không thể trả lời hay đóng; nó được rút lại khi lượt kết thúc, và một yêu cầu bạn đã trả lời không còn quay lại dưới dạng đang chờ. Điều này áp dụng cho các tác nhân Claude Code, Codex, OpenCode và ACP, trên Mac và trên iPhone.
-- Nút đóng của một câu hỏi, quyền hoặc kế hoạch chỉ từ chối yêu cầu đó và không bao giờ dừng lượt của tác nhân; ở nơi tác nhân không thể từ chối mà không dừng, nút sẽ bị ẩn. Các tác nhân ACP và OpenCode không còn kết thúc bước của mình khi bạn từ chối.
-- “Luôn từ chối” là một lựa chọn riêng và không bao giờ được chọn cho một lần từ chối duy nhất.
-- Codex: các biểu mẫu MCP có trường bắt buộc có thể được điền dưới dạng câu hỏi, các câu hỏi có cùng nội dung không còn ghi đè lên nhau, và các yêu cầu sớm của tác nhân phụ không còn chờ mãi. OpenCode: yêu cầu của tác nhân phụ hiển thị và được trả lời trong phiên của tác nhân phụ, kể cả sau khi tiếp tục, và một câu trả lời gửi không thành công sẽ để yêu cầu vẫn có thể trả lời.
+## Dango Server
+- Terminal, phiên tác nhân, Software Factory và kết nối iPhone giờ chạy trong Dango Server, một ứng dụng nền có biểu tượng riêng trên thanh menu. Đóng Dango không còn kết thúc chúng: mở lại Dango và cùng các terminal và luồng đó tiếp tục chạy. Bạn thoát máy chủ từ biểu tượng của nó trên thanh menu, và nó hỏi trước khi vẫn còn tác nhân, terminal có tác nhân hoặc phiếu công việc đang chạy.
+- Trang cài đặt mới “Máy chủ” cho biết máy chủ chạy từ khi nào, phiên bản của nó và các máy Mac và iPhone đang kết nối, đồng thời cung cấp khởi động khi đăng nhập, khởi động lại, thoát và nhật ký.
+- Các thiết bị khác kết nối trực tiếp qua mạng, chẳng hạn qua Tailscale hoặc một đường hầm ssh, sau khi bạn đã ghép đôi chúng một lần bằng mã sáu chữ số; mọi kết nối đều được mã hóa, và có thể xóa từng thiết bị đã ghép đôi.
+- Các chương trình trong terminal giờ chạy dưới “Dango Server”, vì vậy macOS hỏi lại một lần nữa các quyền bạn đã cấp cho Dango.
+
+## Không gian làm việc từ xa
+- Trên một máy chủ đã cài máy chủ của Dango, terminal và tác nhân chạy ngay trên máy chủ đó: chúng tiếp tục khi kết nối bị ngắt và vẫn còn đó khi bạn kết nối lại. Dango kết nối trực tiếp qua mạng khi có thể, nếu không thì qua ssh.
+- Một máy chủ Linux hiển thị trên iPhone qua iCloud ngay cả khi Mac của bạn đang tắt; Mac tự ghép đôi với nó vào lần kết nối tiếp theo.
 
 ## iPhone
-- Mỗi câu trả lời được gắn đúng với yêu cầu của nó, nên một thông báo cũ không còn có thể trả lời một yêu cầu mới hơn; Mac xác nhận câu trả lời đã đến tác nhân hay chưa, và nếu chưa, bạn nhận lại thẻ và bản nháp của mình kèm lý do. Câu trả lời bằng giọng nói cũng chờ xác nhận này.
-- Thông báo của những yêu cầu bạn đã trả lời ở nơi khác sẽ biến mất, và một tin nhắn đã gõ chỉ trả lời một yêu cầu khi có đúng một yêu cầu đang chờ.
-- “Tác nhân đã xong” chỉ xuất hiện khi tác nhân, các tác nhân phụ và công việc nền của nó đã lắng xuống, không phải mỗi lần một tác nhân phụ kết thúc.
-
-## Thu gọn
-- Trong khi tác nhân thu gọn ngữ cảnh của nó, nó được tính là đang làm việc trên Mac và iPhone, tin nhắn bạn gửi sẽ chờ đến khi nó xong, và cuộc trò chuyện hiển thị “Đang thu gọn ngữ cảnh…”.
+- Tác nhân và terminal vẫn hiển thị và có thể trả lời khi Dango đã đóng trên Mac, và “Luồng AI mới” bắt đầu phiên trên máy chủ.
 
 ## Mac
-- Thông báo “đã xong” chờ 20 giây sau các tác nhân phụ hoặc công việc nền, nên nó không còn hiện ra trong lúc Claude nhận kết quả của chúng.
+- Cửa sổ cài đặt lớn lên và thu nhỏ theo cỡ chữ của giao diện, và hàng của nó giờ có tên “Giao diện”.
+- Các bản cập nhật chỉ tải về những gì đã thay đổi kể từ một trong ba phiên bản gần nhất, và ảnh đĩa nhỏ hơn.

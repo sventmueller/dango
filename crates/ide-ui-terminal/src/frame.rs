@@ -265,17 +265,7 @@ impl Screen {
     fn overlay_state(&self, view: &TerminalView) -> ide_ui_terminal_render::thread::OverlayState {
         let mut state = ide_ui_terminal_render::thread::OverlayState::default();
         self.with_frame(view, |_, _, overlay| {
-            state = ide_ui_terminal_render::thread::OverlayState {
-                focused: overlay.focused,
-                cursor_on: overlay.cursor_on,
-                hide_cursor: overlay.hide_cursor,
-                marked: overlay.marked.to_string(),
-                ghost: overlay.ghost.map(|(point, text)| (point, text.to_string())),
-                tint: overlay.tint.cloned(),
-                final_line: overlay.final_line.map(|(line, text)| (line, text.to_string())),
-                flash: overlay.flash,
-                view: view.ivars().view3d.camera().map(ide_terminal::snapshot::Viewpoint),
-            };
+            state = overlay_state_of(overlay, view.ivars().view3d.camera());
         });
         state
     }
@@ -308,20 +298,17 @@ impl Screen {
         {
             let screen = self.shown.borrow();
             let Some(now) = screen.as_ref() else { return };
-            let same_shape = previous
-                .as_ref()
-                .is_some_and(|before| before.lines == now.lines && before.columns == now.columns);
-            let previous = previous.as_deref();
-            match &now.damage {
-                Damage::Lines(lines) if same_shape && !all => {
-                    let before = previous.map_or(now.cursor.point.line, |b| b.cursor.point.line);
-                    let changed = lines.iter().map(|line| line.line);
-                    let selected = model::selection_lines(previous.and_then(|b| b.selection), now.selection);
-                    for line in changed.chain([before, now.cursor.point.line]).chain(selected) {
+            let changed = match &now.damage {
+                Damage::Lines(lines) if !all => Some(lines.iter().map(|line| line.line).collect()),
+                _ => None,
+            };
+            match redrawn_lines(previous.as_deref(), now, changed) {
+                Some(lines) => {
+                    for line in lines {
                         view.setNeedsDisplayInRect(m.line_rect(line, width));
                     }
                 }
-                _ => view.setNeedsDisplay(true),
+                None => view.setNeedsDisplay(true),
             }
         }
         self.update_blink(view);
@@ -365,10 +352,7 @@ impl Screen {
         let marked = ivars.keys.marked();
         let ghost = ivars.raw.ghost();
         let tint = ivars.raw.tint();
-        let final_line = screen.and_then(|screen| {
-            (state.exited.get() && screen.display_offset == 0)
-                .then(|| (model::final_line(screen), t("[Prozess beendet]")))
-        });
+        let final_line = screen.and_then(|screen| ended_line(screen, state.exited.get()));
         let overlay = Overlay {
             focused: state.focused.get(),
             cursor_on: !state.cursor_off.get(),
@@ -483,6 +467,45 @@ impl Screen {
     }
 }
 
+/// The lines to draw again as `previous` gives way to `now`, whose `changed` lines differ: those, the lines of both
+/// cursors and those the selection changed on; none where the whole view draws again, as without changed lines or once
+/// the screen changed its shape.
+fn redrawn_lines(previous: Option<&Snapshot>, now: &Snapshot, changed: Option<Vec<usize>>) -> Option<Vec<usize>> {
+    let changed = changed?;
+    let before = previous.filter(|before| before.lines == now.lines && before.columns == now.columns)?;
+    let selected = model::selection_lines(before.selection, now.selection);
+    Some(
+        changed
+            .into_iter()
+            .chain([before.cursor.point.line, now.cursor.point.line])
+            .chain(selected)
+            .collect(),
+    )
+}
+
+/// The line written after the program ended and where, once it `exited`, unless the screen is scrolled back.
+fn ended_line(screen: &Snapshot, exited: bool) -> Option<(usize, &'static str)> {
+    (exited && screen.display_offset == 0).then(|| (model::final_line(screen), t("[Prozess beendet]")))
+}
+
+/// What lies over the frame as the render thread keeps it, with the window's `camera` where it overrides the program's.
+fn overlay_state_of(
+    overlay: &Overlay,
+    camera: Option<ide_terminal::ratty::Camera>,
+) -> ide_ui_terminal_render::thread::OverlayState {
+    ide_ui_terminal_render::thread::OverlayState {
+        focused: overlay.focused,
+        cursor_on: overlay.cursor_on,
+        hide_cursor: overlay.hide_cursor,
+        marked: overlay.marked.to_string(),
+        ghost: overlay.ghost.map(|(point, text)| (point, text.to_string())),
+        tint: overlay.tint.cloned(),
+        final_line: overlay.final_line.map(|(line, text)| (line, text.to_string())),
+        flash: overlay.flash,
+        view: camera.map(ide_terminal::snapshot::Viewpoint),
+    }
+}
+
 impl TerminalView {
     /// Takes a new snapshot and draws it, after the app scrolled the session.
     pub fn refresh_now(&self) {
@@ -495,3 +518,6 @@ impl TerminalView {
         self.ivars().screen.occlusion_changed(self);
     }
 }
+
+#[cfg(test)]
+mod tests;

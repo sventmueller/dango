@@ -8,6 +8,8 @@
 
 #![deny(unsafe_code)]
 
+#[expect(unsafe_code, reason = "reads the local time zone through libc")]
+pub mod app_log;
 pub mod atomic_write;
 mod cancel;
 pub mod copy_mark;
@@ -20,6 +22,10 @@ pub mod lane;
 pub mod layout;
 pub mod log_file;
 pub mod main_guard;
+#[cfg(not(target_vendor = "apple"))]
+#[path = "main_lane.rs"]
+pub mod main_thread;
+#[cfg(target_vendor = "apple")]
 #[expect(unsafe_code, reason = "dispatch and the run loop take blocks")]
 pub mod main_thread;
 pub mod mcp_servers;
@@ -32,7 +38,10 @@ pub mod paths;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;
 pub mod prewarm;
-#[expect(unsafe_code, reason = "sets a thread's QoS class through libc")]
+#[cfg_attr(
+    target_vendor = "apple",
+    expect(unsafe_code, reason = "sets a thread's QoS class through libc")
+)]
 pub mod priority;
 pub mod redact;
 pub mod search_engine;

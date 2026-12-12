@@ -45,3 +45,9 @@ selftest = ["ide-git/selftest"]
 [[test]]
 name = "host_defaults"
 harness = false
+
+# The review and the panel are views as well, driven by the messages AppKit sends them.
+[[test]]
+name = "views"
+path = "tests/views/main.rs"
+harness = false

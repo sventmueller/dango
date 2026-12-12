@@ -6,6 +6,8 @@
 //! owner may do them away from the screen (`term/loads.rs`).
 
 mod animation;
+#[cfg(test)]
+mod tests;
 
 use std::sync::Arc;
 

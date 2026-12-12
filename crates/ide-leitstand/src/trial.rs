@@ -292,7 +292,7 @@ pub fn confirm_setup(leitstand: &Leitstand, root: &Path) {
         return;
     };
     let (root, back) = (root.to_path_buf(), leitstand.back());
-    let defaults = super::rules::defaults();
+    let defaults = leitstand.defaults();
     leitstand.with_environment(move |login| {
         let path = login.iter().find(|(name, _)| name == "PATH").map(|(_, v)| v.as_str());
         let queued = ide_core::lane::DISK.try_run(move || {

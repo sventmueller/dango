@@ -393,6 +393,11 @@ impl Reader {
     /// for the marks, which the frame need not wait for.
     fn consume(&mut self, bytes: &[u8], settled: bool) {
         let shared = Arc::clone(&self.shared);
+        if let Some(tap) = &shared.tap
+            && !bytes.is_empty()
+        {
+            tap.hear(bytes);
+        }
         parse_locked(&shared.own, bytes);
         if !bytes.is_empty() {
             self.quiet_since = Some(Instant::now());
@@ -522,7 +527,7 @@ impl Reader {
 
     /// Queues the emulator's answer to the program.
     fn answer(&mut self, bytes: Vec<u8>) {
-        if self.pending.len() < MAX_QUEUED_WRITES {
+        if self.shared.answers.load(std::sync::atomic::Ordering::Acquire) && self.pending.len() < MAX_QUEUED_WRITES {
             self.pending.push_back(bytes);
         }
     }

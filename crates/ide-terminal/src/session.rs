@@ -135,6 +135,10 @@ pub struct Options {
     pub close_grace: Duration,
     /// The text of an earlier session in this place, shown above the program's first output (F71).
     pub restored: Vec<String>,
+    /// Hears the program's raw output.
+    pub tap: Option<crate::tap::Tap>,
+    /// Where the program runs in the server, what is known of it there.
+    pub relayed: Option<crate::tap::Relayed>,
 }
 
 impl Options {
@@ -152,6 +156,8 @@ impl Options {
             kitty_keyboard: true,
             close_grace: Duration::from_secs(2),
             restored: Vec::new(),
+            tap: None,
+            relayed: None,
         }
     }
 }
@@ -231,6 +237,9 @@ pub(crate) struct Shared {
     modes: AtomicU32,
     pub(crate) running: AtomicBool,
     closed: AtomicBool,
+    /// The emulator answers the program's queries; off while an attached client's emulator answers them instead.
+    pub(crate) answers: AtomicBool,
+    pub(crate) tap: Option<crate::tap::Tap>,
     listener: Listener,
     pub(crate) publisher: crate::frames::Publisher,
 }
@@ -329,6 +338,7 @@ pub struct Session {
     close_grace: Duration,
     closed: AtomicBool,
     lock_times: LockClock,
+    relayed: Option<crate::tap::Relayed>,
 }
 
 /// The longest `Session::snapshot` waited for the screen's lock and then held it, since they were last taken.
@@ -391,6 +401,7 @@ impl Session {
         listener: impl Fn(Event) + Send + Sync + 'static,
     ) -> io::Result<Session> {
         let poller = Arc::new(Poller::new()?);
+        let relayed = options.relayed.clone();
         let pty = pty::spawn(&launch(&options, env), &options.size.winsize())?;
         let pid = pty.pid();
         let master = pty.file().try_clone()?;
@@ -414,13 +425,26 @@ impl Session {
             modes: AtomicU32::new(0),
             running: AtomicBool::new(true),
             closed: AtomicBool::new(false),
+            answers: AtomicBool::new(true),
+            tap: options.tap.clone(),
             listener: Box::new(listener),
             publisher: crate::frames::Publisher::default(),
         });
-        let process = spawner.register(pid, &label(&options.program));
+        let relayed_front = options.relayed.clone();
+        let name =
+            (relayed_front.as_ref().and_then(|front| front.0.label())).unwrap_or_else(|| label(&options.program));
+        let process = spawner.register(pid, &name);
         let shell = i32::try_from(pid).unwrap_or(0);
         let grace = options.close_grace;
-        spawner.on_stop(process, Box::new(move || hang_up(&hang_up_master, shell, grace)));
+        spawner.on_stop(
+            process,
+            Box::new(move || {
+                if let Some(front) = &relayed_front {
+                    front.0.stop();
+                }
+                hang_up(&hang_up_master, shell, grace);
+            }),
+        );
         let (input, inbox) = channel();
         let reader = reader::Reader::new(pty, Arc::clone(&shared), inbox, Arc::clone(&poller));
         restored::replay(&shared.own, &options.restored);
@@ -441,6 +465,7 @@ impl Session {
             close_grace: grace,
             closed: AtomicBool::new(false),
             lock_times: LockClock::default(),
+            relayed,
         })
     }
 
@@ -449,9 +474,23 @@ impl Session {
         self.pid
     }
 
+    /// The process number of the program the user works in: the server's for a session whose program runs there,
+    /// else the one this session started.
+    pub fn leader(&self) -> u32 {
+        self.relayed
+            .as_ref()
+            .and_then(|relayed| relayed.0.pid())
+            .unwrap_or(self.pid)
+    }
+
     /// Whether the program still runs.
     pub fn is_running(&self) -> bool {
         self.shared.running.load(Ordering::Acquire)
+    }
+
+    /// Whether the emulator answers the program's queries, such as for the cursor position.
+    pub fn set_answers(&self, on: bool) {
+        self.shared.answers.store(on, Ordering::Release);
     }
 
     /// Sends `bytes` to the program's input, leaving the view where it is.
@@ -717,11 +756,17 @@ impl Session {
 
     /// What runs in front: an agent, a remote session, the shell or another program.
     pub fn foreground(&self) -> Foreground {
-        foreground::of_terminal(&self.master)
+        match &self.relayed {
+            Some(relayed) => relayed.0.foreground(),
+            None => foreground::of_terminal(&self.master),
+        }
     }
 
     /// Whether the program waits for a line it does not echo, such as a password.
     pub fn reads_password(&self) -> bool {
+        if let Some(relayed) = &self.relayed {
+            return relayed.0.reads_password();
+        }
         sys::reads_hidden_line(&self.master)
     }
 

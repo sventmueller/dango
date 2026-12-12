@@ -425,6 +425,10 @@ pub struct Image {
     pub media_type: String,
     /// The asset field of the command's record that holds it, one of [`image_field`].
     pub field: String,
+    /// Its bytes in standard base64, where the command carries them itself, as on the direct way to a server; `None`
+    /// over iCloud, where they are the record's asset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
 }
 
 /// What a command asks.
@@ -628,6 +632,34 @@ impl Action {
             | Action::NewTerminal { workspace, .. } => workspace,
             Action::Fetch(want) => want.target(),
             Action::Watch { sessions } => sessions.first().map_or("", String::as_str),
+        }
+    }
+
+    /// The id [`Action::target`] reads, to readdress the command, as the server does for what a Mac client carries out;
+    /// `None` for a `Watch`, which names many.
+    pub fn target_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Action::Prompt { session, .. }
+            | Action::Answer { session, .. }
+            | Action::Stop { session }
+            | Action::StopTask { session, .. }
+            | Action::Configure { session, .. }
+            | Action::Restore { session, .. }
+            | Action::Interrupt { session }
+            | Action::Close { session }
+            | Action::TypeLine { session, .. }
+            | Action::Order { session, .. } => Some(session),
+            Action::NewThread { workspace, .. }
+            | Action::Commit { workspace, .. }
+            | Action::Push { workspace, .. }
+            | Action::RerunCi { workspace, .. }
+            | Action::FixCi { workspace, .. }
+            | Action::NewOrder { workspace, .. }
+            | Action::CreateFile { workspace, .. }
+            | Action::SaveFile { workspace, .. }
+            | Action::NewTerminal { workspace, .. } => Some(workspace),
+            Action::Fetch(want) => Some(want.target_mut()),
+            Action::Watch { .. } => None,
         }
     }
 }

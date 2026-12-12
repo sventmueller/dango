@@ -13,6 +13,7 @@ pub enum Qos {
 }
 
 /// Gives the calling thread `qos`.
+#[cfg(target_vendor = "apple")]
 pub fn set_qos(qos: Qos) {
     let class = match qos {
         Qos::UserInitiated => libc::qos_class_t::QOS_CLASS_USER_INITIATED,
@@ -21,6 +22,13 @@ pub fn set_qos(qos: Qos) {
     };
     // SAFETY: Changes only the calling thread's class; a refusal leaves it as it was.
     unsafe { libc::pthread_set_qos_class_self_np(class, 0) };
+}
+
+/// Gives the calling thread `qos`, which Linux has no counterpart for: a raised nice value could not be lowered again
+/// without privileges when a thread moves on to work that matters more.
+#[cfg(not(target_vendor = "apple"))]
+pub fn set_qos(qos: Qos) {
+    let _ = qos;
 }
 
 /// `set_qos(Qos::UserInitiated)`, as a lane's start.
@@ -38,7 +46,7 @@ pub fn background() {
     set_qos(Qos::Background);
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_vendor = "apple"))]
 mod tests {
     use super::*;
 

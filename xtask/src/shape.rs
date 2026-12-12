@@ -26,7 +26,7 @@ const KNOWN: &[(&str, &str, Kind, usize)] = &[
     ("ide-factory", "Order", Kind::Fields, 70),
     ("ide-factory", "Order", Kind::Methods, 105),
     ("ide-git", "Repository", Kind::Methods, 101),
-    ("ide-leitstand", "Leitstand", Kind::Methods, 134),
+    ("ide-leitstand", "Leitstand", Kind::Methods, 132),
     ("ide-ui-debug", "DebugPanel", Kind::Methods, 107),
     ("src", "WindowController", Kind::Methods, 306),
 ];

@@ -193,6 +193,10 @@ fn publication_of(record: DatedRecord) -> Option<Publication> {
 /// Reads the live record of terminal `session` (E269); `done` gets when the Mac wrote it, in milliseconds since 1970,
 /// with the lines, or `None` when there is none or it could not be read.
 pub(crate) fn live(cloud: &Cloud, session: &str, done: impl FnOnce(Option<(f64, Detail)>) + Send + 'static) {
+    if let Some(server) = crate::direct::route(ide_companion::mac_prefix(session)) {
+        let session = session.to_owned();
+        return in_background(move || done(crate::direct::live(&server, ide_product::VERSION, &session, now())));
+    }
     cloud.fetch(&live_record(session), &[DETAIL_FIELD, DETAIL_AT], move |found| {
         let fields = match found {
             Ok(fields) => fields.unwrap_or_default(),
@@ -256,6 +260,51 @@ pub(crate) fn send(
         sent,
         action,
     };
+    if let Some(server) = crate::direct::route(ide_companion::mac_prefix(command.action.target())) {
+        let cloud = cloud.clone();
+        return in_background(move || {
+            let answered = carried(&command, &assets)
+                .and_then(|carried| crate::direct::command(&server, ide_product::VERSION, &carried));
+            match answered {
+                Ok(answered) => done(match answered.outcome {
+                    ide_companion::Outcome::Done => Ok(id),
+                    ide_companion::Outcome::Refused(why) => Err(why),
+                }),
+                Err(why) => {
+                    eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
+                    send_icloud(&cloud, from, command, assets, sealed, done);
+                }
+            }
+        });
+    }
+    send_icloud(cloud, from, command, assets, sealed, done);
+}
+
+/// `command` with the files of `assets` in the images that name their fields, as the direct way carries them.
+fn carried(command: &Command, assets: &[(String, PathBuf)]) -> std::io::Result<Command> {
+    use base64::Engine;
+    let mut carried = command.clone();
+    if let Action::Prompt { images, .. } = &mut carried.action {
+        for image in images.iter_mut() {
+            if let Some((_, path)) = assets.iter().find(|(field, _)| *field == image.field) {
+                let bytes = std::fs::read(path)?;
+                image.data = Some(base64::engine::general_purpose::STANDARD.encode(bytes));
+            }
+        }
+    }
+    Ok(carried)
+}
+
+/// Writes `command` with `assets` as its record, and its hint into the presence record of the device `from` names.
+fn send_icloud(
+    cloud: &Cloud,
+    from: Sender,
+    command: Command,
+    assets: Vec<(String, PathBuf)>,
+    sealed: bool,
+    done: impl FnOnce(Result<String, String>) + Send + 'static,
+) {
+    let id = command.id.clone();
     let text = to_json(&command);
     let json = (COMMAND_FIELD.to_owned(), Value::Private { text, sealed });
     let fields: Vec<(String, Value)> = std::iter::once(json)
@@ -284,6 +333,13 @@ pub(crate) fn send(
         Ok(()) => done(Ok(id)),
         Err(why) => stored_after_all(id, why, done),
     });
+}
+
+/// Runs `work` on a thread of its own, as a request over the network waits for the server.
+fn in_background(work: impl FnOnce() + Send + 'static) {
+    if let Err(error) = std::thread::Builder::new().name("companion-direct".into()).spawn(work) {
+        eprintln!("companion: cannot reach the server directly: {error}");
+    }
 }
 
 /// Writes into the presence record of the device `from` names that the app is in front and shows the threads of
@@ -374,6 +430,17 @@ pub(crate) fn thread_read(
     whole: bool,
     done: impl FnOnce(Option<ThreadRead>) + Send + 'static,
 ) {
+    if let Some(server) = crate::direct::route(ide_companion::mac_prefix(session)) {
+        let session = session.to_owned();
+        return in_background(move || {
+            let read = crate::direct::thread(&server, ide_product::VERSION, &session).ok();
+            done(read.map(|thread| ThreadRead {
+                tail: None,
+                thread: Some(thread),
+                whole: true,
+            }));
+        });
+    }
     let (tail, thread) = (tail_record(session), thread_record(session));
     let mut names = vec![tail.clone()];
     if whole {

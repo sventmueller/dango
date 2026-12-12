@@ -229,6 +229,11 @@ define_class!(
             guarded((), || self.act_on_connection(sender, RemoteAction::Edit));
         }
 
+        #[unsafe(method(ideWorkspaceServer:))]
+        fn server_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.act_on_connection(sender, RemoteAction::Server));
+        }
+
         #[unsafe(method(ideWorkspaceChooseFolder:))]
         fn choose_folder_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {

@@ -13,7 +13,7 @@ use crate::time::Stamp;
 use crate::workflow::rules::Rules;
 
 /// What went wrong with one log while restoring.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RestoreProblem {
     /// The log's index in the list handed in.
     pub log: usize,

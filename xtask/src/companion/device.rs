@@ -1,7 +1,7 @@
 //! The companion app on the user's own iPhone: built for `aarch64-apple-ios`, signed with the team's Apple Development
 //! certificate and the development profile that names the phone, then installed and started over `devicectl`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ide_product::COMPANION_BUNDLE_ID;
@@ -13,23 +13,27 @@ const TARGET: &str = "aarch64-apple-ios";
 const PROFILE: &str = "assets/provisioning/companion-development.mobileprovision";
 
 /// Builds, signs, installs and starts the app on the first paired iPhone; `demo` starts it on the sample data.
-pub(crate) fn install(demo: bool) -> Result<(), String> {
-    let mut cargo = cargo()?;
+pub(super) fn install(sh: &mut dyn Shell, target: &Path, demo: bool) -> Result<(), String> {
+    let mut cargo = cargo(sh, target)?;
     cargo.args(["build", "--package", PACKAGE, "--target", TARGET]);
-    run(&mut cargo)?;
-    let app = assemble(&target_dir().join(TARGET).join("debug").join(PACKAGE))?;
+    sh.run(&mut cargo)?;
+    let app = assemble(target, &target.join(TARGET).join("debug").join(PACKAGE))?;
     files::copy(root().join(PROFILE), app.join("embedded.mobileprovision"))?;
-    let entitlements = dir().join("device.entitlements");
+    let entitlements = dir(target).join("device.entitlements");
     files::write(&entitlements, with_debugging(&entitlements_plist(true, "development")))?;
-    let identity = crate::icloud::development_identity(&mut System)?;
-    run(Command::new("codesign")
-        .args(["--force", "--sign", &identity, "--entitlements"])
-        .arg(&entitlements)
-        .arg(&app))?;
-    let phone = phone()?;
-    run(devicectl()
-        .args(["device", "install", "app", "--device", &phone])
-        .arg(&app))?;
+    let identity = crate::icloud::development_identity(sh)?;
+    sh.run(
+        Command::new("codesign")
+            .args(["--force", "--sign", &identity, "--entitlements"])
+            .arg(&entitlements)
+            .arg(&app),
+    )?;
+    let phone = phone(sh, target)?;
+    sh.run(
+        devicectl()
+            .args(["device", "install", "app", "--device", &phone])
+            .arg(&app),
+    )?;
     let mut launch = devicectl();
     launch.args([
         "device",
@@ -43,7 +47,7 @@ pub(crate) fn install(demo: bool) -> Result<(), String> {
     if demo {
         launch.arg("-demo");
     }
-    run(&mut launch)?;
+    sh.run(&mut launch)?;
     println!("{}", app.display());
     Ok(())
 }
@@ -60,9 +64,9 @@ fn with_debugging(plist: &str) -> String {
 }
 
 /// The CoreDevice id of the first paired physical iPhone.
-fn phone() -> Result<String, String> {
-    let listing: PathBuf = dir().join("devices.json");
-    stdout(devicectl().args(["list", "devices", "--json-output"]).arg(&listing))?;
+fn phone(sh: &mut dyn Shell, target: &Path) -> Result<String, String> {
+    let listing: PathBuf = dir(target).join("devices.json");
+    sh.stdout(devicectl().args(["list", "devices", "--json-output"]).arg(&listing))?;
     let text = files::read_to_string(&listing)?;
     first_phone(&text).ok_or("no paired iPhone: connect it once by cable and trust this Mac".into())
 }

@@ -854,6 +854,7 @@ fn terminal(root: PathBuf, first: AgentKey) {
         tab.is_some(),
         format!("{shells:?} → {tab:?}"),
     );
+    super::agent_steer::from_outside(&controller, first);
     let (lines, _) = ide_ui_activity::inspect(controller.handle().id());
     ide_ui_activity::close();
     check(

@@ -62,6 +62,8 @@ fn assembled(test: &str) -> (PathBuf, PathBuf) {
     let dir = scratch(test);
     let app = dir.join(format!("{NAME}.app"));
     std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+    let server = crate::bundle::server_app::bundle(&app, crate::bundle::Build::Distribution);
+    std::fs::create_dir_all(server.join("Contents")).unwrap();
     (dir, app)
 }
 
@@ -112,7 +114,7 @@ fn a_dry_run_packs_the_signed_app_into_a_checked_image_without_asking_apple() {
         mount.join(format!("{NAME}.app")).display()
     );
     assert!(sh.commands.contains(&verified), "{:?}", sh.commands);
-    let checked_twice = 2 * (1 + SERVICES.len());
+    let checked_twice = 2 * (2 + SERVICES.len());
     assert_eq!(sh.of("lipo").len(), checked_twice);
     assert!(!dir.join("dmg-staging").exists() && !dir.join(format!("{NAME}-writable.dmg")).exists());
     assert!(

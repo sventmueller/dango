@@ -1,16 +1,16 @@
-## Zahteve
-- Vprašanje ali načrt, ki ga je agent le prikazal in ga nikoli ni zastavil, ni več kartica, na katero ni mogoče odgovoriti in je ni mogoče zapreti; ob koncu kroga se umakne, zahteva, na katero ste že odgovorili, pa se ne vrne več kot čakajoča. To velja za agente Claude Code, Codex, OpenCode in ACP, na Macu in na iPhonu.
-- Gumb za zapiranje vprašanja, dovoljenja ali načrta le zavrne to zahtevo in nikoli ne ustavi agentovega kroga; kjer agent ne more zavrniti, ne da bi se ustavil, je gumb skrit. Agenti ACP in OpenCode ob zavrnitvi ne končajo več svojega koraka.
-- »Vedno zavrni« je samostojna izbira in se nikoli ne izbere za enkratno zavrnitev.
-- Codex: obrazce MCP z obveznimi polji lahko izpolnite kot vprašanja, vprašanja z enakim besedilom se ne prepisujejo več med seboj, zgodnje zahteve podagentov pa ne čakajo več v nedogled. OpenCode: zahteve podagentov se prikažejo in odgovorijo v seji podagenta, tudi po nadaljevanju, odgovor, ki ga ni bilo mogoče poslati, pa pusti zahtevo odprto za odgovor.
+## Dango Server
+- Terminali, seje agentov, Software Factory in povezava z iPhonom zdaj tečejo v Dango Server, aplikaciji v ozadju z lastno ikono v menijski vrstici. Zapiranje Danga jih ne konča več: znova odprite Dango in isti terminali in niti tečejo naprej. Strežnik zaprete prek njegove ikone v menijski vrstici, ta pa najprej vpraša, dokler tečejo agenti, terminali z agenti ali delovni nalogi.
+- Nova stran nastavitev »Strežnik« prikaže, od kdaj strežnik teče, njegovo različico ter povezane Mace in iPhone, in ponuja zagon ob prijavi, ponovni zagon, zapiranje in dnevnik.
+- Druge naprave se povežejo neposredno prek omrežja, na primer prek Tailscale ali tunela ssh, potem ko ste jih enkrat seznanili s šestmestno kodo; vsaka povezava je šifrirana, vsako seznanjeno napravo pa je mogoče odstraniti.
+- Programi v terminalu zdaj tečejo pod »Dango Server«, zato macOS znova vpraša za dovoljenja, ki ste jih dali Dangu.
+
+## Oddaljeni delovni prostori
+- Na gostitelju z nameščenim Dangovim strežnikom terminali in agenti tečejo na samem gostitelju: tečejo naprej, ko se povezava prekine, in so spet tam, ko se znova povežete. Dango se poveže neposredno prek omrežja, kadar lahko, sicer pa prek ssh.
+- Strežnik z Linuxom se prek iClouda prikaže na iPhonu, tudi ko je vaš Mac izklopljen; Mac ga sam seznani, ko se naslednjič poveže.
 
 ## iPhone
-- Vsak odgovor je vezan natanko na svojo zahtevo, zato staro obvestilo ne more več odgovoriti na novejšo zahtevo; Mac potrdi, ali je odgovor prispel do agenta, in če ni, dobite nazaj kartico in svoj osnutek z razlogom. Tudi glasovni odgovori počakajo na to potrditev.
-- Obvestila o zahtevah, na katere ste odgovorili drugje, izginejo, natipkano sporočilo pa odgovori na zahtevo le, ko čaka natanko ena.
-- »Agent je končal« pride šele, ko se agent, njegovi podagenti in njegovo delo v ozadju umirijo, ne vsakič, ko se podagent konča.
-
-## Zgoščevanje
-- Med zgoščevanjem konteksta agent na Macu in iPhonu velja za zaposlenega, sporočila, ki jih pošljete, počakajo, da konča, klepet pa prikazuje »Zgoščevanje konteksta …«.
+- Agenti in terminali ostanejo vidni in nanje je mogoče odgovarjati, medtem ko je Dango na Macu zaprt, »Nova nit AI« pa zažene sejo na strežniku.
 
 ## Mac
-- Obvestilo »je končal« počaka 20 sekund po podagentih ali delu v ozadju, zato se ne prikaže več, medtem ko Claude prevzema njihove rezultate.
+- Okno nastavitev raste in se krči z velikostjo besedila vmesnika, njegova vrstica pa se zdaj imenuje »Vmesnik«.
+- Posodobitve prenesejo samo tisto, kar se je spremenilo od ene od zadnjih treh različic, slika diska pa je manjša.

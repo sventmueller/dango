@@ -167,6 +167,8 @@ pub struct Probe {
     pub home: Option<String>,
     /// The programs asked about that are installed there.
     pub installed: Vec<String>,
+    /// The host's processor and Dango server.
+    pub server: crate::server::Found,
 }
 
 impl Probe {
@@ -174,6 +176,9 @@ impl Probe {
     fn read(output: &str, programs: &[&str]) -> Probe {
         let mut probe = Probe::default();
         for line in output.lines() {
+            if probe.server.read_line(line) {
+                continue;
+            }
             match line.strip_prefix("HOME=") {
                 Some(home) if home.starts_with('/') => probe.home = Some(home.to_string()),
                 Some(_) => {}
@@ -403,7 +408,8 @@ impl Connection {
             script.push(' ');
             script.push_str(&crate::script::quote(program));
         }
-        script.push_str(";do command -v \"$p\" >/dev/null 2>&1&&echo \"$p\";done");
+        script.push_str(";do command -v \"$p\" >/dev/null 2>&1&&echo \"$p\";done;");
+        script.push_str(crate::server::Found::PROBE);
         let probe = agent_script("", "/bin/sh", &["-c".into(), script], &[]);
         let Ok(output) = self.command(&probe).stdin(Stdio::null()).output() else {
             return Probe::default();

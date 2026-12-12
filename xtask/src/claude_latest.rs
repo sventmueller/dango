@@ -13,7 +13,7 @@ use crate::*;
 /// What npm installs.
 const CLI_PACKAGE: &str = "@anthropic-ai/claude-code@latest";
 
-/// The CLI version the `recorded_*` fixtures come from (docs/claude-mapping.md, "Recordings").
+/// The CLI version the `recorded_*` fixtures come from (xtask/claude-mapping.md, "Recordings").
 const RECORDED: &str = "2.1.319";
 
 /// The test in `crates/ide-claude/tests/session.rs` that needs no sign-in.
@@ -141,7 +141,7 @@ mod tests {
         for test in tests(true) {
             assert!(source.contains(&format!("fn {test}()")), "{test}");
         }
-        let mapping = files::read_to_string(root().join("docs/claude-mapping.md")).unwrap();
+        let mapping = files::read_to_string(root().join("xtask/claude-mapping.md")).unwrap();
         assert!(mapping.contains(&format!("come from CLI {RECORDED}")), "{RECORDED}");
     }
 

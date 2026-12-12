@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Jalankan pada Pelayan";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git kemudian berjalan pada pelayan, dengan konfigurasi dan hook projek di sana. Benarkan ini hanya untuk pelayan dan folder yang anda percayai; yang lain akan bertanya semula.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, ujian, Prettier, bekas dan penyahpepijat kemudian berjalan pada pelayan, dengan konfigurasi, hook dan skrip projek di sana. Benarkan ini hanya untuk pelayan dan folder yang anda percayai; yang lain akan bertanya semula.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Pelayan {} pada {} Dipasang oleh Orang Lain";
+"{} entfernt ihn deshalb nicht." = "Oleh itu {} tidak mengeluarkannya.";
+"{} Server auf {} installieren?" = "Pasang Pelayan {} pada {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Dengannya, terminal dan ejen terus berjalan pada komputer apabila sambungan atau app berakhir, dan iPhone dapat mencapainya walaupun tanpa Mac. Program diletakkan dalam folder pengguna anda di sana (~/.local/state) dan bermula sendiri apabila perlu.";
+"Nicht installieren" = "Jangan Pasang";
+"{} Server von {} entfernen?" = "Keluarkan Pelayan {} daripada {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminal dan ejen yang berjalan dalam pelayan di sana akan berakhir. Datanya pada komputer dipadam, termasuk pemasangan dengan iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Pelayan {} berakhir apabila anda log keluar daripada {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Untuk memastikan ia terus berjalan, jalankan “loginctl enable-linger” di sana sekali.";
+"{} Server auf {} nicht installiert" = "Pelayan {} Tidak Dipasang pada {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Komputer tidak menjalankan program daripada ~/.local/state; folder itu mungkin dilekapkan dengan “noexec”.";
+"{} Server auf {} nicht entfernt" = "Pelayan {} Tidak Dikeluarkan daripada {}";

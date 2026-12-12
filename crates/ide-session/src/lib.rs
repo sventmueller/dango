@@ -49,6 +49,10 @@
 //! [`Driver::answer_option`] answers with any option a request offers, such as allowing for the whole session. A gap in OpenCode's stream holds neither prompts nor the end of a turn: the session goes on and is
 //! reconciled once the stream is back.
 //!
+//! A view reaches the same operations as data: [`Driver::apply`] runs a [`Command`] and answers with a [`Reply`], which
+//! the server of phase 22 will carry across its socket (E291); what hands out objects of this process, such as the
+//! [`Handle`], stays a call on the driver.
+//!
 //! # Events
 //!
 //! Sessions report on their own threads into the driver's inbox, which asks [`Wake`] once for a hop to the main
@@ -85,6 +89,7 @@ pub mod agents;
 mod backend;
 #[cfg(feature = "checkpoints")]
 mod checkpoint;
+mod command;
 mod driver;
 mod feed;
 mod handle;
@@ -109,14 +114,20 @@ mod start;
 pub mod turn;
 pub mod words;
 
+pub use command::{Command, Delta, Reply, SessionState};
 pub use driver::{AnswerError, Driver, Prompt, SendError, StreamState};
 pub use feed::{Batch, Signal};
-pub use handle::{Handle, ModelChoice, Offer, Pairing, RemoteControl, UsageWindow, no_session_to_sign_in};
+pub use handle::{
+    Handle, HandleCall, HandleLink, HandleReply, ModelChoice, Offer, Pairing, RemoteControl, UsageWindow,
+    no_session_to_sign_in,
+};
 pub use id::{SessionId, SubscriberId, TurnId};
 pub use ide_agent_core::{AgentSession, Choice, FailureKind, PermissionAnswer, PlanAnswer};
-pub use launch::{AgentPath, Launch, LaunchError, PathKind, UserChoices};
+pub use launch::{AgentPath, Launch, LaunchError, PathKind, PortableLaunch, PortablePath, UserChoices};
 #[cfg(feature = "orders")]
 pub use order::{Order, OrderRule, Role};
+#[cfg(feature = "own-agent")]
+pub use own::OwnCommand;
 pub use registry::{Registry, Wake};
 pub use rule::{Request, RequestKind, RequestRule, UserRule, Verdict};
 #[cfg(any(test, feature = "selftest"))]

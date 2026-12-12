@@ -110,11 +110,13 @@ fn popover(root: PathBuf, key: AgentKey, terminal: Option<TabId>) {
     click_activity_item(&controller);
     check("the activity item opens its popover", popover_shown(), "");
     let pid = SHELL.load(Ordering::SeqCst);
+    // A shell in the server is not among this app's processes; its terminal is named after its program all the same.
     let shell = ide_process::Supervisor::global()
         .running()
         .into_iter()
         .find(|p| p.pid == pid)
         .map(|p| p.label)
+        .or_else(|| ide_core::system::name(i32::try_from(pid).unwrap_or(0)))
         .unwrap_or_default();
     let session = tab_of(key).map(|tab| tab.title()).unwrap_or_default();
     let labels: Vec<String> = buttons().into_iter().map(|(label, _)| label).collect();
@@ -168,7 +170,7 @@ fn stop(root: PathBuf, shell: String) {
     let pid = SHELL.load(Ordering::SeqCst);
     let stop = splat_i18n::t("Stopp");
     let pressed = press(&controller, |label| label == format!("{stop}: {shell}"));
-    let running = move || ide_process::Supervisor::global().running().iter().any(|p| p.pid == pid);
+    let running = move || ide_core::system::exists(pid);
     helpers::wait_until(
         move || !running(),
         move |ok| {

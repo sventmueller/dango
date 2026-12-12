@@ -168,9 +168,20 @@ fn send(
     done: impl FnOnce(MainThreadMarker, Result<Option<Detail>, String>) + 'static,
 ) {
     let done: Done<Option<Detail>> = Box::new(done);
+    let prefix = mac_prefix(action.target()).to_owned();
+    // A preview's file comes as an asset, which only iCloud carries.
+    let direct = crate::direct::route(&prefix).filter(|_| !matches!(action, Action::Fetch(Want::Preview { .. })));
+    if let Some(server) = direct {
+        return send_direct(mtm, server, action, (detail, alive), done);
+    }
+    send_icloud(mtm, action, (detail, alive), done);
+}
+
+/// Writes `action` as a command to iCloud and waits for its receipt.
+fn send_icloud(mtm: MainThreadMarker, action: Action, (detail, alive): (bool, Alive), done: Done<Option<Detail>>) {
+    let prefix = mac_prefix(action.target()).to_owned();
     let back = MainThreadBound::new((done, alive), mtm);
     let here = crate::app::sender(mtm);
-    let prefix = mac_prefix(action.target()).to_owned();
     let mut sent = false;
     with_cloud(mtm, |cloud| {
         sent = true;
@@ -192,6 +203,51 @@ fn send(
     });
     if !sent {
         eprintln!("companion: no iCloud yet");
+    }
+}
+
+/// Sends `action` to `server` over the network and hands its answer to `done`; iCloud takes it when the server does
+/// not answer.
+fn send_direct(
+    mtm: MainThreadMarker,
+    server: crate::direct::Server,
+    action: Action,
+    (detail, alive): (bool, Alive),
+    done: Done<Option<Detail>>,
+) {
+    let back = MainThreadBound::new((done, alive), mtm);
+    let sent = link::now();
+    let command = ide_companion::Command {
+        id: format!("direct-{:016x}", sent.to_bits()),
+        sent,
+        action,
+    };
+    let spawned = std::thread::Builder::new()
+        .name("companion-direct".into())
+        .spawn(move || {
+            let answered = crate::direct::command(&server, ide_product::VERSION, &command);
+            DispatchQueue::main().exec_async(move || {
+                let Some(mtm) = MainThreadMarker::new() else { return };
+                let (done, alive) = back.into_inner(mtm);
+                let answered = match answered {
+                    Ok(answered) => answered,
+                    Err(why) => {
+                        eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
+                        return send_icloud(mtm, command.action, (detail, alive), done);
+                    }
+                };
+                if !alive() {
+                    return;
+                }
+                let answer = match answered.outcome {
+                    Outcome::Done => Ok(answered.detail),
+                    Outcome::Refused(why) => Err(why),
+                };
+                guarded((), || done(mtm, answer));
+            });
+        });
+    if let Err(error) = spawned {
+        eprintln!("companion: cannot reach the server directly: {error}");
     }
 }
 

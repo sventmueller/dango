@@ -587,7 +587,25 @@ fn attachments(images: &[Image], mut files: Vec<(String, Vec<u8>)>) -> Vec<Attac
         .collect()
 }
 
-fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
+/// The images a prompt the server handed on carries itself, as attachments.
+pub(crate) fn carried(action: &Action) -> Vec<Attachment> {
+    use base64::Engine;
+    let Action::Prompt { images, .. } = action else {
+        return Vec::new();
+    };
+    let images: Vec<Image> = images.iter().take(MAX_IMAGES).cloned().collect();
+    let files = (images.iter())
+        .filter_map(|image| {
+            let data = base64::engine::general_purpose::STANDARD
+                .decode(image.data.as_deref()?)
+                .ok()?;
+            Some((image.field.clone(), data))
+        })
+        .collect();
+    attachments(&images, files)
+}
+
+pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
     let gone = || Explained(t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned());
     match action {
         Action::Prompt { session, text, .. } => {

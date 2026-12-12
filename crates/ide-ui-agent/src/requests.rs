@@ -496,17 +496,9 @@ impl RequestCard<'_> {
     /// always (the rule `rule`, when given), refusing once or always.
     pub(super) fn acp_permission(&self, what: u8, rule: Option<usize>) -> Result<(), Refused> {
         let (_, request) = waiting_permission(self.tab, self.id)?;
-        let index = match (what, rule) {
-            (_, Some(rule)) => Some(rule),
-            (ALLOW_ALWAYS, None) => request
-                .options
-                .iter()
-                .position(|o| matches!(o, PermissionOption::AllowAlways { .. })),
-            (what, None) => option_of(&request.options, what),
-        };
         // An ACP agent takes no answer but one of its options; without one it would hear a cancellation, which stops
         // its turn (E284).
-        let index = index.ok_or(Refused::Unfit)?;
+        let index = acp_option(&request.options, what, rule).ok_or(Refused::Unfit)?;
         let result = self
             .tab
             .state
@@ -514,6 +506,18 @@ impl RequestCard<'_> {
             .source()
             .answer_option(&request.request_id, Some(index));
         sent(result, "answering a permission request")
+    }
+}
+
+/// The option of `options` an ACP agent hears for the button tagged `what`: the rule `rule` when given, else the first
+/// that allows always or the one the button stands for.
+fn acp_option(options: &[PermissionOption], what: u8, rule: Option<usize>) -> Option<usize> {
+    match (what, rule) {
+        (_, Some(rule)) => Some(rule),
+        (ALLOW_ALWAYS, None) => options
+            .iter()
+            .position(|o| matches!(o, PermissionOption::AllowAlways { .. })),
+        (what, None) => option_of(options, what),
     }
 }
 
@@ -535,32 +539,4 @@ pub fn hears_reasons(tab: &AgentTab) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_options_that_store_a_rule_are_offered_as_rules() {
-        let options = [
-            PermissionOption::AllowOnce,
-            PermissionOption::AllowAlways {
-                suggestion: 2,
-                rule: "Bash(cargo test:*)".into(),
-                scope: RuleScope::Project,
-            },
-            PermissionOption::Deny,
-            PermissionOption::AllowAlways {
-                suggestion: 0,
-                rule: "Read".into(),
-                scope: RuleScope::Session,
-            },
-        ];
-        assert_eq!(
-            always_rules(&options),
-            [
-                (2, "Bash(cargo test:*)".to_string(), RuleScope::Project),
-                (0, "Read".to_string(), RuleScope::Session),
-            ]
-        );
-        assert!(always_rules(&[PermissionOption::AllowOnce, PermissionOption::Deny]).is_empty());
-    }
-}
+mod tests;

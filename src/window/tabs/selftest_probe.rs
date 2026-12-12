@@ -125,3 +125,21 @@ impl TabWindow {
         !self.picture.isHidden()
     }
 }
+
+/// Has the first two tabs of `controller` trade windows and back, then moves the first into a spare window and back,
+/// as a switch in full screen does; whether each step took the tab where it was sent and each ended in its own window.
+pub(crate) fn trade_and_return(controller: &WindowController) -> Option<bool> {
+    let tabs = controller.open_tabs();
+    let (a, b) = (tabs.first()?, tabs.get(1)?);
+    let (window_a, window_b) = (a.window(), b.window());
+    shell::trade(a, b);
+    let traded = std::ptr::eq(&*a.window(), &*window_b) && std::ptr::eq(&*b.window(), &*window_a);
+    shell::trade(a, b);
+    let spare = shell::window(controller, &controller.tabbing_identifier(), window_a.frame());
+    a.move_to(&spare);
+    let moved = std::ptr::eq(&*a.window(), &*spare);
+    a.move_to(&window_a);
+    shell::discard(&spare);
+    let back = std::ptr::eq(&*a.window(), &*window_a) && std::ptr::eq(&*b.window(), &*window_b);
+    Some(traded && moved && back)
+}

@@ -262,3 +262,87 @@ fn a_compaction_outside_a_turn_is_work() {
     thread.apply(Update::Activity(Some(crate::Activity::Requesting)));
     assert!(!thread.busy(), "a request alone is no work");
 }
+
+#[test]
+fn a_thread_its_changes_and_capabilities_cross_json_unchanged() {
+    use crate::{Attachment, Capabilities, UserMessage};
+
+    let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
+    let message = UserMessage {
+        text: "look at this".into(),
+        attachments: vec![Attachment::Image {
+            name: Some("shot.png".into()),
+            media_type: "image/png".into(),
+            data: Arc::from(&b"\x89PNG"[..]),
+        }],
+        message_id: Some("m1".into()),
+    };
+    let mut changes = thread.apply(Update::Put {
+        lane: Lane::Main,
+        key: Some("m1".into()),
+        at: SystemTime::now(),
+        entry: EntryKind::UserMessage(message),
+    });
+    put(&mut thread, Lane::Main, "answer");
+    let aside = put(&mut thread, Lane::Subagent("helper".into()), "aside");
+    changes.push(Change::Header(Field::Title));
+
+    let copy: Thread = serde_json::from_str(&serde_json::to_string(&thread).unwrap()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&copy).unwrap(),
+        serde_json::to_value(&thread).unwrap()
+    );
+    assert_eq!(copy.entries(&Lane::Main), thread.entries(&Lane::Main));
+    assert_eq!(copy.entry_by_key("answer"), thread.entry_by_key("answer"));
+    assert_eq!(
+        copy.place(aside),
+        Some((&Lane::Subagent("helper".into()), 0)),
+        "the lookup indexes cross with the entries"
+    );
+    let back: Vec<Change> = serde_json::from_str(&serde_json::to_string(&changes).unwrap()).unwrap();
+    assert_eq!(back, changes);
+    let offered = Capabilities {
+        images: true,
+        agent: Some(("gemini".into(), None, "1.0".into())),
+        ..Capabilities::default()
+    };
+    let back: Capabilities = serde_json::from_value(serde_json::to_value(&offered).unwrap()).unwrap();
+    assert_eq!(back, offered);
+}
+
+#[test]
+fn a_copy_that_takes_the_patches_matches_the_thread() {
+    let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
+    put(&mut thread, Lane::Main, "first");
+    let mut copy = thread.clone();
+    let mut changes = Vec::new();
+    changes.extend(thread.apply(Update::Append {
+        key: "first".into(),
+        text: " more".into(),
+    }));
+    put(&mut thread, Lane::Subagent("helper".into()), "aside");
+    changes.push(Change::Inserted {
+        lane: Lane::Subagent("helper".into()),
+        id: thread.entry_by_key("aside").map(|e| e.id).unwrap(),
+        index: 0,
+    });
+    let second = put(&mut thread, Lane::Main, "second");
+    changes.push(Change::Inserted {
+        lane: Lane::Main,
+        id: second,
+        index: 1,
+    });
+    changes.extend(thread.apply(Update::Remove { key: "first".into() }));
+
+    let patch = thread.patch(&changes).expect("no clearing");
+    let text = serde_json::to_string(&patch).unwrap();
+    copy.apply_patch(serde_json::from_str(&text).unwrap());
+
+    let entries = |t: &Thread, lane: &Lane| t.entries(lane).iter().map(|e| (**e).clone()).collect::<Vec<_>>();
+    assert_eq!(entries(&copy, &Lane::Main), entries(&thread, &Lane::Main));
+    let helper = Lane::Subagent("helper".into());
+    assert_eq!(entries(&copy, &helper), entries(&thread, &helper));
+    assert_eq!(copy.entry_by_key("second").map(|e| e.id), Some(second));
+    assert_eq!(copy.place(second), thread.place(second));
+    assert!(thread.patch(&[Change::Cleared]).is_none());
+}

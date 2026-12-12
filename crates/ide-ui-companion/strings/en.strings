@@ -61,3 +61,4 @@
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "The agent can't decline the request without stopping.";
 "Der Agent hat die Antwort nicht angenommen." = "The agent did not accept the answer.";
 "Immer ablehnen" = "Always Deny";
+"Die App auf dem Mac kennt diesen Befehl nicht." = "The app on the Mac does not know this command.";

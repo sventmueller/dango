@@ -22,6 +22,11 @@ pub(crate) const MINIMUM_IOS: &str = "18.0";
 /// starts on that workspace's sessions or that session; `--check` only runs clippy for the simulator, `--demo` shows fixed sample data instead of iCloud's, `--device` puts the app on the first paired iPhone instead and `--testflight` uploads it to App Store Connect for TestFlight.
 /// What the app prints goes to `target/companion/app.log`.
 pub(crate) fn companion(args: &[String]) -> Result<(), String> {
+    companion_with(&mut System, &target_dir(), args)
+}
+
+/// `companion` with the programs started by `sh` and cargo building into `target`.
+fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<(), String> {
     let (open, args) = match args.iter().position(|a| a == "--open") {
         Some(at) => {
             let path = args
@@ -49,33 +54,32 @@ pub(crate) fn companion(args: &[String]) -> Result<(), String> {
         ],
     )?;
     if upload {
-        return testflight::upload();
+        return testflight::upload(sh, target);
     }
     if on_device {
-        return device::install(demo);
+        return device::install(sh, target, demo);
     }
     if check {
-        return lint();
+        return lint(sh, target);
     }
-    let program = build()?;
-    let app = assemble(&program)?;
+    let program = build(sh, target)?;
+    let app = assemble(target, &program)?;
     // The simulator runs as a Mac process, whose signature may not carry iCloud entitlements without a profile.
-    run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
-    let device = device()?;
+    sh.run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
+    let device = device(sh)?;
     if show {
         // Xcode 27 replaced the Simulator app with DeviceHub; older ones still have it.
         let opened = ["com.apple.dt.Devices", "com.apple.iphonesimulator"].iter().any(|id| {
-            System
-                .output(Command::new("open").args(["-b", id]))
+            sh.output(Command::new("open").args(["-b", id]))
                 .is_ok_and(|out| out.status.success())
         });
         if !opened {
             return Err("neither DeviceHub nor the Simulator app is installed with Xcode".into());
         }
     }
-    run(simctl().args(["install", &device]).arg(&app))?;
+    sh.run(simctl().args(["install", &device]).arg(&app))?;
     let mut launch = simctl();
-    let log = dir().join("app.log");
+    let log = dir(target).join("app.log");
     launch.args(["launch", "--terminate-running-process"]);
     launch.arg(format!("--stderr={}", log.display()));
     launch.args([&device, COMPANION_BUNDLE_ID]);
@@ -85,20 +89,20 @@ pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     if let Some(path) = &open {
         launch.args(["-open", path]);
     }
-    run(&mut launch)?;
+    sh.run(&mut launch)?;
     println!("{}", app.display());
     if screenshot {
         // The first screen needs a moment after launch before it has drawn.
         std::thread::sleep(Duration::from_secs(3));
-        let picture = dir().join("screen.png");
-        run(simctl().args(["io", &device, "screenshot"]).arg(&picture))?;
+        let picture = dir(target).join("screen.png");
+        sh.run(simctl().args(["io", &device, "screenshot"]).arg(&picture))?;
         println!("{}", picture.display());
     }
     Ok(())
 }
 
-fn dir() -> PathBuf {
-    target_dir().join("companion")
+fn dir(target: &Path) -> PathBuf {
+    target.join("companion")
 }
 
 fn simctl() -> Command {
@@ -108,13 +112,13 @@ fn simctl() -> Command {
 }
 
 /// Cargo from rustup's toolchain, which has the simulator's standard library, configured as every run here needs it.
-fn cargo() -> Result<Command, String> {
-    files::create_dir_all(dir())?;
+fn cargo(sh: &mut dyn Shell, target: &Path) -> Result<Command, String> {
+    files::create_dir_all(dir(target))?;
     let plist = entitlements_plist(false, "development");
     // Cargo relinks only when the flags change, not the file they name, so the file is named after its content.
-    let entitlements = dir().join(format!("companion-{:016x}.entitlements", hash(&plist)));
+    let entitlements = dir(target).join(format!("companion-{:016x}.entitlements", hash(&plist)));
     files::write(&entitlements, plist)?;
-    let mut cargo = rustup_cargo(&mut System)?;
+    let mut cargo = rustup_cargo(sh)?;
     // The simulator reads an app's entitlements from this section of its program, where Xcode puts them too.
     let section = format!(
         "-C link-arg=-Wl,-sectcreate,__TEXT,__entitlements,{}",
@@ -127,8 +131,8 @@ fn cargo() -> Result<Command, String> {
 
 /// Clippy for the simulator, the only place it sees the app's code: on the Mac nearly all of it is compiled out, and
 /// Homebrew's Rust has no iOS standard library.
-fn lint() -> Result<(), String> {
-    let mut cargo = cargo()?;
+fn lint(sh: &mut dyn Shell, target: &Path) -> Result<(), String> {
+    let mut cargo = cargo(sh, target)?;
     // `cargo clippy` runs the clippy-driver first on the PATH, which may be Homebrew's beside rustup's rustc.
     let toolchain = Path::new(cargo.get_program())
         .parent()
@@ -147,14 +151,14 @@ fn lint() -> Result<(), String> {
         "-D",
         "warnings",
     ]);
-    run(&mut cargo)
+    sh.run(&mut cargo)
 }
 
-fn build() -> Result<PathBuf, String> {
-    let mut cargo = cargo()?;
+fn build(sh: &mut dyn Shell, target: &Path) -> Result<PathBuf, String> {
+    let mut cargo = cargo(sh, target)?;
     cargo.args(["build", "--package", PACKAGE, "--target", TARGET]);
-    run(&mut cargo)?;
-    Ok(target_dir().join(TARGET).join("debug").join(PACKAGE))
+    sh.run(&mut cargo)?;
+    Ok(target.join(TARGET).join("debug").join(PACKAGE))
 }
 
 fn hash(text: &str) -> u64 {
@@ -163,8 +167,8 @@ fn hash(text: &str) -> u64 {
     hasher.finish()
 }
 
-fn assemble(program: &Path) -> Result<PathBuf, String> {
-    let app = dir().join(format!("{NAME}.app"));
+fn assemble(target: &Path, program: &Path) -> Result<PathBuf, String> {
+    let app = dir(target).join(format!("{NAME}.app"));
     if app.exists() {
         files::remove_dir_all(&app)?;
     }
@@ -196,8 +200,8 @@ fn assemble(program: &Path) -> Result<PathBuf, String> {
 
 /// An iPhone simulator with one display that runs: the first booted one, else the first available one, which this
 /// boots.
-fn device() -> Result<String, String> {
-    let list = stdout(simctl().args(["list", "devices", "available", "--json"]))?;
+fn device(sh: &mut dyn Shell) -> Result<String, String> {
+    let list = sh.stdout(simctl().args(["list", "devices", "available", "--json"]))?;
     let json: serde_json::Value = serde_json::from_str(&list).map_err(|e| format!("simctl list: {e}"))?;
     let phones: Vec<(String, bool)> = json["devices"]
         .as_object()
@@ -219,8 +223,8 @@ fn device() -> Result<String, String> {
     let (udid, _) = phones
         .first()
         .ok_or("no iPhone simulator: install the iOS platform with `xcodebuild -downloadPlatform iOS`")?;
-    run(simctl().args(["boot", udid]))?;
-    run(simctl().args(["bootstatus", udid, "-b"]))?;
+    sh.run(simctl().args(["boot", udid]))?;
+    sh.run(simctl().args(["bootstatus", udid, "-b"]))?;
     Ok(udid.clone())
 }
 
@@ -373,20 +377,4 @@ fn info_plist(languages: &[String]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_property_list_names_the_scene_delegate_and_every_language() {
-        let plist = info_plist(&["de".into(), "en".into()]);
-        assert!(plist.contains("<string>IDECompanionSceneDelegate</string>"));
-        assert!(plist.contains("<string>de</string>") && plist.contains("<string>en</string>"));
-        assert!(plist.contains(COMPANION_BUNDLE_ID));
-        assert!(plist.contains("<key>NSMicrophoneUsageDescription</key>"));
-        assert!(plist.contains("<key>NSCameraUsageDescription</key>"));
-        let strings = "\"Sprechen\" = \"Talk\";\n\"{} hört zu, wenn du mit deinen Arbeitsbereichen sprichst.\" = \"{} listens.\";";
-        assert_eq!(translated(strings, MICROPHONE).as_deref(), Some("{} listens."));
-        assert_eq!(translated(strings, "fehlt"), None);
-        assert!(plist.contains("<string>audio</string>") && plist.contains("<string>remote-notification</string>"));
-    }
-}
+mod tests;

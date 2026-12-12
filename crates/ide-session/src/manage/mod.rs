@@ -5,6 +5,7 @@
 
 mod acp;
 pub mod acp_mcp;
+mod acp_there;
 pub mod actions;
 mod claude;
 mod claude_map;
@@ -17,6 +18,8 @@ pub mod model;
 mod opencode;
 mod opencode_actions;
 mod opencode_lists;
+mod remote;
+pub(crate) mod remote_actions;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,6 +29,9 @@ pub use actions::{ActionPlace, ActionTab, Actions, actions};
 pub use claude::remove_allow_rule;
 use ide_core::explain::Explained;
 use ide_thread::{Capabilities, Thread};
+pub(crate) use remote::serve;
+pub use remote::{Facts, ManageCall, ManageReply, PlaceSpec};
+pub use remote_actions::{ActCall, Acted};
 
 use crate::agents::Agent;
 use crate::handle::{Handle, Inner, Offer};
@@ -331,13 +337,26 @@ pub struct Place {
 
 /// The management of the agent `place` names, through its running session `handle` where there is one.
 pub fn open(handle: Option<&Handle>, place: Place) -> Box<dyn Manage> {
+    if let Some(Inner::Remote(remote)) = handle.map(Handle::inner) {
+        let there = remote::open(remote.clone(), &place);
+        if remote.kind != crate::PathKind::Acp {
+            return there;
+        }
+        let here = acp::Acp::new(None, place);
+        return Box::new(acp_there::AcpThere { here, there });
+    }
     if matches!(place.agent, Agent::Claude) {
         let session = handle.and_then(|handle| match handle.inner() {
             Inner::Claude(session) if !handle.is_ended() => Some(session.clone()),
             _ => None,
         });
         let styles = place.offer.as_ref().and_then(Offer::styles);
-        return Box::new(claude::Claude::new(session, place.cwd, styles, place.environment));
+        return Box::new(claude::Claude::new(
+            session,
+            place.cwd,
+            styles,
+            Arc::new(place.environment),
+        ));
     }
     match handle.map(Handle::inner) {
         Some(Inner::Codex(session)) => Box::new(codex::Codex::new(session.clone(), place.thread, place.cwd)),

@@ -1,10 +1,11 @@
 //! The program's PTY: started as the leader of a new session with the terminal as its controlling one, and its end
-//! watched through the poller.
+//! watched through the poller: a kqueue process filter on macOS, a pidfd on Linux.
 
 use std::collections::HashMap;
 use std::ffi::CString;
 use std::fs::File;
 use std::io;
+#[cfg(target_vendor = "apple")]
 use std::num::NonZeroI32;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
@@ -13,6 +14,7 @@ use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
 
+#[cfg(target_vendor = "apple")]
 use polling::os::kqueue::{PollerKqueueExt, Process, ProcessOps};
 use polling::{Event, PollMode, Poller};
 
@@ -33,6 +35,9 @@ pub(crate) struct Pty {
     /// The terminal's side, held until its output is read: macOS drops what the master has not read once the last
     /// descriptor of that side closes, as when the program ends.
     slave: Option<OwnedFd>,
+    /// The program's pidfd, which the poller hears its end through; `None` where the kernel gave none.
+    #[cfg(target_os = "linux")]
+    exit: Option<OwnedFd>,
 }
 
 /// The program, which only its `Pty` waits for.
@@ -65,6 +70,8 @@ pub(crate) fn spawn(launch: &Launch, size: &libc::winsize) -> io::Result<Pty> {
         child: Child { pid, status: None },
         file: File::from(master),
         slave: Some(slave),
+        #[cfg(target_os = "linux")]
+        exit: ide_core::system::pidfd(pid).ok(),
     };
     set_nonblocking(pty.file.as_raw_fd())?;
     Ok(pty)
@@ -97,7 +104,7 @@ fn start(launch: &Launch, slave: &OwnedFd) -> io::Result<libc::pid_t> {
             for signal in DEFAULT_SIGNALS {
                 libc::signal(signal, libc::SIG_DFL);
             }
-            let mut none: libc::sigset_t = 0;
+            let mut none: libc::sigset_t = std::mem::zeroed();
             libc::sigemptyset(&raw mut none);
             libc::sigprocmask(libc::SIG_SETMASK, &raw const none, std::ptr::null_mut());
             for &fd in &inherited {
@@ -114,6 +121,18 @@ fn start(launch: &Launch, slave: &OwnedFd) -> io::Result<libc::pid_t> {
 
 /// The descriptors this process has open; libraries that open files without close-on-exec would hand theirs to the
 /// program.
+#[cfg(target_os = "linux")]
+fn open_descriptors() -> Vec<RawFd> {
+    std::fs::read_dir("/proc/self/fd")
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+        .collect()
+}
+
+/// The descriptors this process has open; libraries that open files without close-on-exec would hand theirs to the
+/// program.
+#[cfg(target_vendor = "apple")]
 fn open_descriptors() -> Vec<RawFd> {
     let size = std::mem::size_of::<libc::proc_fdinfo>();
     // SAFETY: getpid has no preconditions; with a null buffer proc_pidinfo only says how many bytes the list takes.
@@ -234,7 +253,22 @@ impl Pty {
     }
 
     /// Adds the master side with `interest` and the program's end under `exit_key` to `poller`; `Ok(false)` when the
+    /// program's end cannot be watched.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn register(&self, poller: &Arc<Poller>, interest: Event, exit_key: usize) -> io::Result<bool> {
+        // SAFETY: the reader thread owns both the PTY and the poller and calls `deregister` before either is dropped.
+        unsafe { poller.add_with_mode(&self.file, interest, PollMode::Level)? };
+        let Some(exit) = &self.exit else {
+            return Ok(false);
+        };
+        // SAFETY: `self` owns the pidfd and, as above, outlives its registration.
+        unsafe { poller.add_with_mode(exit, Event::readable(exit_key), PollMode::Oneshot)? };
+        Ok(true)
+    }
+
+    /// Adds the master side with `interest` and the program's end under `exit_key` to `poller`; `Ok(false)` when the
     /// program ended before it could be watched.
+    #[cfg(target_vendor = "apple")]
     pub(crate) fn register(&self, poller: &Arc<Poller>, interest: Event, exit_key: usize) -> io::Result<bool> {
         // SAFETY: the reader thread owns both the PTY and the poller and calls `deregister` before either is dropped.
         unsafe { poller.add_with_mode(&self.file, interest, PollMode::Level)? };
@@ -256,6 +290,16 @@ impl Pty {
     }
 
     /// Takes the PTY and the program's end out of `poller`.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn deregister(&self, poller: &Arc<Poller>) {
+        let _ = poller.delete(&self.file);
+        if let Some(exit) = &self.exit {
+            let _ = poller.delete(exit);
+        }
+    }
+
+    /// Takes the PTY and the program's end out of `poller`.
+    #[cfg(target_vendor = "apple")]
     pub(crate) fn deregister(&self, poller: &Arc<Poller>) {
         let _ = poller.delete(&self.file);
         let Some(pid) = NonZeroI32::new(self.child.pid) else {

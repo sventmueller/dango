@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Виконувати на сервері";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Тоді Git виконуватиметься на сервері з конфігурацією та хуками проєкту, що там є. Дозволяйте це лише для сервера й папки, яким довіряєте; будь-який інший запитає знову.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Тоді Git, тести, Prettier, контейнери й налагоджувач виконуватимуться на сервері з конфігурацією, хуками та скриптами проєкту, що там є. Дозволяйте це лише для сервера й папки, яким довіряєте; будь-який інший запитає знову.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Сервер {} на {} інсталював хтось інший";
+"{} entfernt ihn deshalb nicht." = "Тому {} його не вилучає.";
+"{} Server auf {} installieren?" = "Інсталювати сервер {} на {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "З ним термінали й агенти продовжують працювати на компʼютері, коли зʼєднання або програма завершується, а iPhone досягає його навіть без Mac. Програма розміщується у вашій домашній папці на тому компʼютері (~/.local/state) і за потреби запускається сама.";
+"Nicht installieren" = "Не інсталювати";
+"{} Server von {} entfernen?" = "Вилучити сервер {} з {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Термінали й агенти, що працюють там на сервері, завершаться. Його дані на компʼютері буде видалено, зокрема пару з iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Сервер {} завершується, коли ви виходите з системи на {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Щоб він працював далі, виконайте там один раз «loginctl enable-linger».";
+"{} Server auf {} nicht installiert" = "Сервер {} не інстальовано на {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Компʼютер не запускає програми з ~/.local/state; імовірно, папку підключено з параметром «noexec».";
+"{} Server auf {} nicht entfernt" = "Сервер {} не вилучено з {}";

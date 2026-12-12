@@ -25,6 +25,7 @@ use ide_core::LockIgnoringPoison;
 pub use bounded::{Bounded, Read, keychain_lane};
 
 /// errSecItemNotFound.
+#[cfg(target_vendor = "apple")]
 const NOT_FOUND: i32 = -25300;
 
 /// Why the keychain refused.
@@ -50,6 +51,7 @@ impl ide_core::explain::Explain for SecretError {
 
 impl std::error::Error for SecretError {}
 
+#[cfg(target_vendor = "apple")]
 impl From<security_framework::base::Error> for SecretError {
     fn from(error: security_framework::base::Error) -> SecretError {
         SecretError {
@@ -88,6 +90,7 @@ impl Keychain {
     }
 }
 
+#[cfg(target_vendor = "apple")]
 impl SecretStore for Keychain {
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
         match security_framework::passwords::get_generic_password(&self.service, account) {
@@ -109,6 +112,32 @@ impl SecretStore for Keychain {
         match security_framework::passwords::delete_generic_password(&self.service, account) {
             Err(e) if e.code() != NOT_FOUND => Err(e.into()),
             _ => Ok(()),
+        }
+    }
+}
+
+/// Linux has no login keychain; until the server keeps secrets of its own, every call refuses in words.
+#[cfg(not(target_vendor = "apple"))]
+impl SecretStore for Keychain {
+    fn get(&self, _account: &str) -> Result<Option<String>, SecretError> {
+        Err(self.missing())
+    }
+
+    fn set(&self, _account: &str, _secret: &str) -> Result<(), SecretError> {
+        Err(self.missing())
+    }
+
+    fn delete(&self, _account: &str) -> Result<(), SecretError> {
+        Err(self.missing())
+    }
+}
+
+#[cfg(not(target_vendor = "apple"))]
+impl Keychain {
+    fn missing(&self) -> SecretError {
+        SecretError {
+            status: 0,
+            message: format!("there is no keychain for {} on this system", self.service),
         }
     }
 }
@@ -298,6 +327,7 @@ mod tests {
         assert!(words.contains("denied") && !words.contains("-25293"), "{words}");
     }
 
+    #[cfg(target_vendor = "apple")]
     #[test]
     fn a_keychain_error_keeps_its_status_and_the_systems_message() {
         let error = SecretError::from(security_framework::base::Error::from_code(NOT_FOUND));

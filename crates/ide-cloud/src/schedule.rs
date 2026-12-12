@@ -98,17 +98,17 @@ struct Lane<T> {
 
 /// What [`Scheduler::pump`] lets go now, and how long until it may let the next one go.
 #[derive(Debug)]
-pub(crate) struct Pump<T> {
+pub struct Pump<T> {
     /// The requests to start now, in the order they go.
-    pub(crate) ready: Vec<T>,
+    pub ready: Vec<T>,
     /// The time until a request waiting for a token or the end of a wait may go; `None` when nothing waits for time,
     /// either because the queues are empty or because the requests wait for a slot, which a completion frees.
-    pub(crate) wait: Option<Duration>,
+    pub wait: Option<Duration>,
 }
 
 /// The queues of the requests of one database.
 #[derive(Debug)]
-pub(crate) struct Scheduler<T> {
+pub struct Scheduler<T> {
     lanes: [Lane<T>; 4],
     gate: Gate,
     in_flight: usize,
@@ -117,7 +117,8 @@ pub(crate) struct Scheduler<T> {
 }
 
 impl<T> Scheduler<T> {
-    pub(crate) fn new(now: Instant) -> Scheduler<T> {
+    /// Empty queues with full buckets as of `now`.
+    pub fn new(now: Instant) -> Scheduler<T> {
         Scheduler {
             lanes: Priority::ALL.map(|priority| Lane {
                 queue: VecDeque::new(),
@@ -132,12 +133,12 @@ impl<T> Scheduler<T> {
     }
 
     /// Queues `request` of `priority`, made at `now`.
-    pub(crate) fn push(&mut self, priority: Priority, request: T, now: Instant) {
+    pub fn push(&mut self, priority: Priority, request: T, now: Instant) {
         self.lanes[priority.index()].queue.push_back((request, now));
     }
 
     /// The requests that may go at `now`, each taking a slot until [`Scheduler::finished`] frees it.
-    pub(crate) fn pump(&mut self, now: Instant) -> Pump<T> {
+    pub fn pump(&mut self, now: Instant) -> Pump<T> {
         let mut ready = Vec::new();
         loop {
             let gate = self.gate.wait(now);
@@ -189,7 +190,7 @@ impl<T> Scheduler<T> {
     }
 
     /// Every queued request at once, each taking a slot, for when no timer can be had to pace them.
-    pub(crate) fn release_all(&mut self, now: Instant) -> Vec<T> {
+    pub fn release_all(&mut self, now: Instant) -> Vec<T> {
         let mut all = Vec::new();
         for priority in Priority::ALL {
             while let Some(request) = self.start(priority, now) {
@@ -200,7 +201,7 @@ impl<T> Scheduler<T> {
     }
 
     /// Frees the slot of a request of `priority` that ended at `now` with `failure`, or went through with `None`.
-    pub(crate) fn finished(&mut self, priority: Priority, failure: Option<Failure>, now: Instant) {
+    pub fn finished(&mut self, priority: Priority, failure: Option<Failure>, now: Instant) {
         self.in_flight = self.in_flight.saturating_sub(1);
         if priority != Priority::Control {
             self.others = self.others.saturating_sub(1);
@@ -223,12 +224,13 @@ impl<T> Scheduler<T> {
         }
     }
 
-    pub(crate) fn stats(&self) -> Stats {
+    /// What the requests did so far, by priority.
+    pub fn stats(&self) -> Stats {
         self.stats.clone()
     }
 
     /// The counts of `priority`, for what only the request's callback knows, such as the records it saved.
-    pub(crate) fn counts(&mut self, priority: Priority) -> &mut Counts {
+    pub fn counts(&mut self, priority: Priority) -> &mut Counts {
         self.stats.of_mut(priority)
     }
 }

@@ -14,6 +14,8 @@ mod testing;
 
 pub use host::{Host, Passwords, Read, install};
 pub use ide_mirror::{Mirror, Platform, Start, Started, Trigger};
+#[cfg(feature = "selftest")]
+pub use remote::ServerStep;
 pub use remote::{PathsHere, Remote, Remotes, WatcherHook};
 
 /// What writes the file or folder `path` of a remote workspace's copy on its server (E211); `None` for a path of this

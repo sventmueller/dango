@@ -279,3 +279,399 @@ fn a_waiting_permission_names_its_tool_and_command_and_a_question_its_text() {
         serde_json::to_string_pretty(&input).unwrap()
     );
 }
+
+/// A link to a session no registry holds, for the mapping alone.
+fn bare_link(agent: Agent) -> Link {
+    Link {
+        root: "/w".into(),
+        order: OrderId("o-1".into()),
+        title: "CSV".into(),
+        key: SessionKey("k-1".into()),
+        role: ide_factory::Role::Builder,
+        index: Some(1),
+        agent,
+        subscriber: serde_json::from_value(serde_json::json!(1)).unwrap(),
+        prompts: BTreeMap::new(),
+        requests: BTreeMap::new(),
+        started: false,
+        resume: Some("kept".into()),
+        activity: None,
+        usage: None,
+        limits: Vec::new(),
+        now: Vec::new(),
+    }
+}
+
+fn bare_thread() -> Thread {
+    Thread::new(ide_thread::ThreadId::from("t"), "claude", "/w")
+}
+
+fn view_of<'a>(thread: &'a Thread, queued: usize, session_id: Option<&'a str>) -> View<'a> {
+    View {
+        thread,
+        queued,
+        session_id,
+        now: Stamp::new(1_000, 1_700_000_000_000),
+    }
+}
+
+fn events(mapped: &Mapped) -> Vec<&SessionEvent> {
+    mapped.inputs.iter().filter_map(session_event).collect()
+}
+
+fn put_question(thread: &mut Thread, request: &str, question: &str) {
+    use ide_thread::{Question, QuestionItem, RequestState, Update};
+    thread.apply(Update::Put {
+        lane: Lane::Main,
+        key: Some(request.into()),
+        at: std::time::SystemTime::now(),
+        entry: EntryKind::Question(Question {
+            request_id: Some(request.into()),
+            tool_call: "tc".into(),
+            items: vec![QuestionItem {
+                header: None,
+                question: question.into(),
+                options: Vec::new(),
+                multi_select: false,
+            }],
+            state: RequestState::Pending,
+        }),
+    });
+}
+
+#[test]
+fn a_session_that_fails_before_its_start_ends_with_the_reason_in_the_users_words() {
+    let thread = bare_thread();
+    let failed = Signal::Failed {
+        message: "  no sign-in ".into(),
+        kind: ide_session::FailureKind::NotFound,
+    };
+    let mut link = bare_link(Agent::Claude);
+    let mapped = map(&mut link, &[Signal::Resynced, failed], &view_of(&thread, 0, None));
+    assert!(mapped.ended);
+    assert_eq!(
+        mapped.inputs,
+        [InputKind::SessionFailed {
+            order: OrderId("o-1".into()),
+            role: ide_factory::Role::Builder,
+            readiness: Readiness::StartFailed(tf("Die Sitzung ist nicht gestartet: {}", &["no sign-in"])),
+        }],
+        "the gap before the start never reaches the factory"
+    );
+    let mut link = bare_link(Agent::Claude);
+    let ended = map(
+        &mut link,
+        &[Signal::Ended { stderr: " ".into() }],
+        &view_of(&thread, 0, None),
+    );
+    assert!(matches!(
+        &ended.inputs[..],
+        [InputKind::SessionFailed { readiness: Readiness::StartFailed(why), .. }]
+            if *why == t("Die Sitzung hat sich vor dem Start beendet.")
+    ));
+}
+
+#[test]
+fn a_started_session_reports_its_activity_requests_gaps_and_end_in_order() {
+    let mut thread = bare_thread();
+    put_question(&mut thread, "q-1", "Which separator?");
+    thread.apply(ide_thread::Update::Status(Status::Running));
+    let mut link = bare_link(Agent::Codex);
+    let signals = [
+        Signal::Ready,
+        Signal::Waiting {
+            request: "q-1".into(),
+            kind: ide_session::RequestKind::Question,
+        },
+        Signal::Waiting {
+            request: "p-1".into(),
+            kind: ide_session::RequestKind::Permission,
+        },
+        Signal::Waiting {
+            request: "plan-1".into(),
+            kind: ide_session::RequestKind::Plan,
+        },
+        Signal::Resynced,
+        Signal::NeedsPause("lagging".into()),
+        Signal::Capabilities,
+        Signal::Ended { stderr: String::new() },
+    ];
+    let mapped = map(&mut link, &signals, &view_of(&thread, 2, Some("sid")));
+    assert!(mapped.ended && link.started);
+    assert!(matches!(
+        &mapped.inputs[0],
+        InputKind::SessionStarted { resume: Some(resume), .. } if resume == "sid"
+    ));
+    // Usage reports come with the batch and are not this test's subject.
+    let events: Vec<_> = events(&mapped)
+        .into_iter()
+        .filter(|event| !matches!(event, SessionEvent::Usage { .. }))
+        .collect();
+    assert_eq!(
+        events[0],
+        &SessionEvent::Activity {
+            running: true,
+            tool_since: None,
+            subagents: 0,
+            background: 0,
+            queued: 2,
+        }
+    );
+    assert_eq!(
+        events[1],
+        &SessionEvent::Request {
+            request: RequestId("q-1".into()),
+            kind: RequestKind::Question,
+            asked: Asked {
+                text: "Which separator?".into(),
+                tool: None,
+            },
+        }
+    );
+    assert!(matches!(
+        events[2],
+        SessionEvent::Request { kind: RequestKind::OutsideBounds, asked, .. } if *asked == Asked::default()
+    ));
+    assert!(matches!(
+        events[3],
+        SessionEvent::Request {
+            kind: RequestKind::Plan,
+            ..
+        }
+    ));
+    assert_eq!(
+        &events[4..],
+        [
+            &SessionEvent::Gap { reconciled: true },
+            &SessionEvent::Gap { reconciled: false },
+            &SessionEvent::Exited,
+        ]
+    );
+    assert_eq!(link.requests.len(), 3);
+    assert_eq!(questions(&thread, "q-1"), ["Which separator?"]);
+    assert!(questions(&thread, "p-1").is_empty());
+}
+
+#[test]
+fn a_session_started_without_an_id_of_its_own_resumes_the_one_it_was_given() {
+    let thread = bare_thread();
+    let mut link = bare_link(Agent::Claude);
+    let mapped = map(&mut link, &[Signal::Ready, Signal::Ready], &view_of(&thread, 0, None));
+    let starts: Vec<_> = mapped
+        .inputs
+        .iter()
+        .filter_map(|input| match input {
+            InputKind::SessionStarted { resume, .. } => Some(resume.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(starts, [Some("kept".to_string())], "a second ready is no second start");
+    let again = map(&mut link, &[], &view_of(&thread, 0, None));
+    assert!(events(&again).is_empty(), "an unchanged activity is not reported again");
+}
+
+#[test]
+fn usage_and_quota_windows_reach_the_factory_once_each_time_they_change() {
+    use ide_thread::{RateLimit, Update, UsagePatch};
+    let mut thread = bare_thread();
+    let mut link = bare_link(Agent::Claude);
+    link.started = true;
+    thread.apply(Update::Usage(UsagePatch {
+        input_tokens: Some(10),
+        output_tokens: Some(5),
+        cost_usd: Some(0.5),
+        ..UsagePatch::default()
+    }));
+    thread.apply(Update::RateLimit(RateLimit {
+        window: "five_hour".into(),
+        status: LimitStatus::Warning,
+        utilization: Some(0.3),
+        resets_at: Some(std::time::UNIX_EPOCH + Duration::from_secs(1_000)),
+    }));
+    let mapped = map(&mut link, &[], &view_of(&thread, 0, None));
+    let report = UsageReport {
+        dollars: Some(0.5),
+        tokens: Some(15),
+        tokens_reliable: true,
+    };
+    assert!(events(&mapped).contains(&&SessionEvent::Usage { report }));
+    assert_eq!(
+        mapped.quotas,
+        [QuotaObservation {
+            key: QuotaKey {
+                account: "claude".into(),
+                service: "claude-api".into(),
+                window: "five_hour".into(),
+            },
+            utilization: Some(0.3),
+            status: QuotaStatus::Warning,
+            window_seconds: 5 * 60 * 60,
+            resets_at: Some(1_000_000),
+            observed_at: 1_700_000_000_000,
+        }]
+    );
+    let again = map(&mut link, &[], &view_of(&thread, 0, None));
+    assert!(again.quotas.is_empty() && events(&again).is_empty());
+
+    thread.apply(Update::Usage(UsagePatch {
+        subscription: Some(true),
+        ..UsagePatch::default()
+    }));
+    let mut other = bare_link(Agent::Acp("gemini".into()));
+    other.started = true;
+    let subscribed = map(&mut other, &[], &view_of(&thread, 0, None));
+    let unpaid = UsageReport {
+        dollars: None,
+        tokens: Some(15),
+        tokens_reliable: false,
+    };
+    assert!(events(&subscribed).contains(&&SessionEvent::Usage { report: unpaid }));
+    assert_eq!(subscribed.quotas[0].key.service, "gemini-subscription");
+}
+
+#[test]
+fn the_last_agent_message_is_the_answer_of_a_turn() {
+    use ide_thread::{AgentMessage, Update};
+    let mut thread = bare_thread();
+    assert_eq!(last_answer(&thread), None);
+    thread.apply(Update::Put {
+        lane: Lane::Main,
+        key: Some("m".into()),
+        at: std::time::SystemTime::now(),
+        entry: EntryKind::AgentMessage(AgentMessage {
+            markdown: "Done.".into(),
+            streaming: false,
+        }),
+    });
+    assert_eq!(last_answer(&thread).as_deref(), Some("Done."));
+    let mut link = bare_link(Agent::Claude);
+    link.started = true;
+    let end: ide_session::TurnEnd =
+        serde_json::from_value(serde_json::json!({"turn": 3, "outcome": "cancelled", "running_work": 0})).unwrap();
+    link.prompts.insert(end.turn, PromptId(9));
+    let mapped = map(&mut link, &[Signal::TurnEnded(end)], &view_of(&thread, 0, None));
+    assert!(events(&mapped).contains(&&SessionEvent::TurnEnded {
+        prompt: Some(PromptId(9)),
+        outcome: TurnOutcome::Cancelled,
+        answer: Some("Done.".into()),
+    }));
+    assert!(link.prompts.is_empty());
+}
+
+#[test]
+fn every_launch_error_outcome_role_and_window_has_its_factory_term() {
+    let kind = ide_session::PathKind::Codex;
+    assert!(matches!(
+        readiness_of(&LaunchError::Unsupported {
+            path: kind,
+            missing: "bounds".into()
+        }),
+        Readiness::StartFailed(why) if why == t("Dieser Agent kann die Grenzen des Auftrags nicht einhalten.")
+    ));
+    assert!(matches!(
+        readiness_of(&LaunchError::Folder {
+            folder: "/a".into(),
+            worktree: "/b".into()
+        }),
+        Readiness::StartFailed(why) if why == t("Die Sitzung eines Auftrags arbeitet nur in seinem Worktree.")
+    ));
+    assert_eq!(
+        readiness_of(&LaunchError::Start("spawn".into())),
+        Readiness::StartFailed(tf("Die Sitzung ist nicht gestartet: {}", &["spawn"]))
+    );
+    assert_eq!(
+        readiness_of(&LaunchError::Untrusted("not trusted".into())),
+        Readiness::StartFailed("not trusted".into())
+    );
+    assert_eq!(outcome_of(&Outcome::Succeeded), TurnOutcome::Succeeded);
+    assert_eq!(
+        outcome_of(&Outcome::Failed("x".into())),
+        TurnOutcome::Failed("x".into())
+    );
+    assert_eq!(outcome_of(&Outcome::Cancelled), TurnOutcome::Cancelled);
+    assert_eq!(outcome_of(&Outcome::ConnectionLost), TurnOutcome::ConnectionLost);
+    use ide_factory::Role;
+    assert_eq!(role_of(Role::Planner), ide_session::Role::Planner);
+    assert_eq!(role_of(Role::Builder), ide_session::Role::Builder);
+    assert_eq!(role_of(Role::Reviewer), ide_session::Role::Reviewer);
+    assert_eq!(role_of(Role::Scout), ide_session::Role::Scout);
+    assert_eq!(
+        starting(
+            &Phase::Starting {
+                role: Role::Scout,
+                index: 2
+            },
+            Role::Scout
+        ),
+        Some(2)
+    );
+    assert_eq!(
+        starting(
+            &Phase::Starting {
+                role: Role::Scout,
+                index: 2
+            },
+            Role::Planner
+        ),
+        None
+    );
+    assert_eq!(window_seconds("5h"), 5 * 60 * 60);
+    assert_eq!(window_seconds("weekly"), 7 * 24 * 60 * 60);
+    assert_eq!(window_seconds("one_hour"), 60 * 60);
+    assert_eq!(window_seconds("daily"), 24 * 60 * 60);
+    assert_eq!(service(&Agent::Own, false), "own-api");
+    assert_eq!(permission_subject(&serde_json::json!({"file_path": "/a.rs"})), "/a.rs");
+    assert_eq!(
+        permission_subject(&serde_json::json!({"url": "https://x"})),
+        "https://x"
+    );
+}
+
+#[test]
+fn a_permission_with_a_title_names_it_instead_of_the_tool() {
+    use ide_thread::{PermissionOption, PermissionRequest, RequestState, ThreadId, Update};
+    let mut thread = Thread::new(ThreadId::from("t"), "claude", "/work");
+    thread.apply(Update::Put {
+        lane: Lane::Main,
+        key: Some("p".into()),
+        at: std::time::SystemTime::now(),
+        entry: EntryKind::PermissionRequest(PermissionRequest {
+            request_id: "p".into(),
+            tool_call: None,
+            tool_name: "Edit".into(),
+            title: Some("Edit a.rs".into()),
+            description: None,
+            reason: None,
+            blocked_path: None,
+            input: serde_json::json!({"path": "a.rs"}),
+            options: vec![PermissionOption::AllowOnce],
+            default_to_no: false,
+            state: RequestState::Pending,
+        }),
+    });
+    assert_eq!(
+        asked(&thread, "p"),
+        Asked {
+            text: "a.rs".into(),
+            tool: Some("Edit a.rs".into()),
+        }
+    );
+}
+
+#[test]
+fn without_a_registry_nothing_works_and_nothing_is_answered_or_stopped() {
+    let leitstand = Leitstand::default();
+    let key = SessionKey("k-1".into());
+    for stop in [Stop::Turn, Stop::Background, Stop::Session] {
+        leitstand.stop_session(&key, stop);
+    }
+    let answer = ide_factory::effect::Answer::Text("yes".into());
+    assert!(!leitstand.answer(&key, &RequestId("q".into()), &answer));
+    assert!(!leitstand.decide(&key, "p", true));
+    leitstand.end_unwanted_starts(Path::new("/w"));
+    let mut sessions = leitstand.sessions.borrow_mut();
+    assert!(sessions.working().is_empty());
+    assert!(!sessions.works_in(Path::new("/w")));
+    assert!(sessions.driver(&key).is_none());
+    sessions.stop_all();
+}

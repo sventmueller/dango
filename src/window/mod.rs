@@ -32,6 +32,8 @@ mod sidebar;
 mod stale_press;
 mod tab_titles;
 mod tabs;
+#[cfg(feature = "selftest")]
+pub(crate) use tabs::trade_and_return;
 mod ticks;
 pub(crate) mod toolbar;
 mod validate;

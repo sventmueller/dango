@@ -1,16 +1,16 @@
-## Zapytania
-- Pytanie lub plan, które agent tylko pokazał, a nigdy nie zadał, nie są już kartą, na którą nie da się odpowiedzieć ani jej zamknąć; zostają wycofane po zakończeniu tury, a zapytanie, na które już odpowiedziałeś, nie wraca jako oczekujące. Dotyczy to agentów Claude Code, Codex, OpenCode i ACP, na Macu i na iPhonie.
-- Przycisk zamykania pytania, zgody lub planu tylko odrzuca to zapytanie i nigdy nie zatrzymuje tury agenta; tam, gdzie agent nie może odrzucić bez zatrzymania, przycisk jest ukryty. Agenci ACP i OpenCode nie kończą już swojego kroku, gdy odrzucasz.
-- „Nigdy nie pozwalaj” to osobny wybór i nigdy nie jest wybierany przy jednorazowym odrzuceniu.
-- Codex: formularze MCP z wymaganymi polami można wypełnić jako pytania, pytania o tym samym tekście już się nie nadpisują, a wczesne zapytania subagentów nie czekają już w nieskończoność. OpenCode: zapytania subagentów pojawiają się i otrzymują odpowiedź w sesji subagenta, także po wznowieniu, a odpowiedź, której nie udało się wysłać, pozostawia zapytanie otwarte na odpowiedź.
+## Dango Server
+- Terminale, sesje agentów, Software Factory i połączenie z iPhone’em działają teraz w Dango Server, aplikacji w tle z własną ikoną na pasku menu. Zamknięcie Dango już ich nie kończy: otwórz Dango ponownie, a te same terminale i wątki działają dalej. Serwer zamykasz z jego ikony na pasku menu, a on najpierw pyta, dopóki działają agenty, terminale z agentami lub zlecenia.
+- Nowa strona ustawień „Serwer” pokazuje, od kiedy działa serwer, jego wersję oraz połączone Maki i iPhone’y, i oferuje uruchamianie przy logowaniu, ponowne uruchomienie, zamknięcie i log.
+- Inne urządzenia łączą się bezpośrednio przez sieć, na przykład przez Tailscale lub tunel ssh, po tym jak raz sparujesz je sześciocyfrowym kodem; każde połączenie jest szyfrowane, a każde sparowane urządzenie można usunąć.
+- Programy w terminalu działają teraz pod „Dango Server”, więc macOS ponownie pyta o uprawnienia, które przyznałeś Dango.
+
+## Zdalne obszary robocze
+- Na hoście z zainstalowanym serwerem Dango terminale i agenty działają na samym hoście: działają dalej, gdy połączenie zostanie zerwane, i są znowu dostępne, gdy połączysz się ponownie. Dango łączy się bezpośrednio przez sieć, gdy to możliwe, a w przeciwnym razie przez ssh.
+- Serwer z Linuksem pojawia się na iPhonie przez iCloud, nawet gdy Twój Mac jest wyłączony; Mac sam go sparuje przy następnym połączeniu.
 
 ## iPhone
-- Każda odpowiedź jest powiązana dokładnie ze swoim zapytaniem, więc stare powiadomienie nie może już odpowiedzieć na nowsze zapytanie; Mac potwierdza, czy odpowiedź dotarła do agenta, a jeśli nie, dostajesz z powrotem kartę i swój szkic wraz z powodem. Odpowiedzi głosowe także czekają na to potwierdzenie.
-- Powiadomienia o zapytaniach, na które odpowiedziałeś gdzie indziej, znikają, a wpisana wiadomość odpowiada na zapytanie tylko wtedy, gdy czeka dokładnie jedno.
-- „Agent skończył” pojawia się dopiero, gdy agent, jego subagenci i jego praca w tle ucichną, a nie za każdym razem, gdy kończy się subagent.
-
-## Kompaktowanie
-- Gdy agent kompaktuje swój kontekst, na Macu i iPhonie liczy się jako pracujący, wysłane wiadomości czekają, aż skończy, a czat pokazuje „Kompaktowanie kontekstu…”.
+- Agenty i terminale pozostają widoczne i można na nie odpowiadać, gdy Dango jest zamknięte na Macu, a „Nowy wątek AI” uruchamia sesję na serwerze.
 
 ## Mac
-- Powiadomienie „gotowe” czeka 20 sekund po subagentach lub pracy w tle, więc nie pojawia się już, gdy Claude odbiera ich wyniki.
+- Okno ustawień rośnie i maleje wraz z rozmiarem tekstu interfejsu, a jego wiersz nazywa się teraz „Interfejs”.
+- Uaktualnienia pobierają tylko to, co zmieniło się od jednej z trzech ostatnich wersji, a obraz dysku jest mniejszy.

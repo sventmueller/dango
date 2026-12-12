@@ -353,7 +353,8 @@ Dango theo thứ tự ngôn ngữ trong **Cài đặt hệ thống › Cài đ�
 
 ## Quyền riêng tư và bảo mật
 
-- **Không có dữ liệu đo từ xa,** không phân tích, không gửi báo cáo sự cố đi bất cứ đâu. Lỗi được ghi vào nhật ký hệ thống (Console.app, dưới tên của ứng dụng).
+- **Không có dữ liệu đo từ xa,** không phân tích, không gửi báo cáo sự cố đi bất cứ đâu. Lỗi được ghi vào nhật ký hệ thống (Console.app, dưới tên của ứng dụng) và vào `app.log` trong thư mục nhật ký (xem [Nơi lưu dữ liệu](#nơi-lưu-dữ-liệu)), tệp bạn có thể tự đính kèm vào báo cáo lỗi.
+- **Ghi lại lưu lượng của tác nhân** cho báo cáo lỗi được tắt. `defaults write local.agentide RecordAgentTraffic -bool true` bật tính năng này cho mọi phiên Claude bắt đầu từ lúc đó, `defaults delete local.agentide RecordAgentTraffic` tắt lại. Trao đổi của mỗi phiên với CLI được ghi vào một tệp riêng, tối đa 50 MB, và bị xóa sau 7 ngày. Tệp chứa lời nhắc, mã và nội dung tệp của bạn và không bao giờ rời khỏi máy Mac trừ khi bạn gửi nó đi.
 - **Chỉ dùng mạng cho những gì bạn khởi động:** các tác nhân bạn dùng, mỗi tác nhân giao tiếp với dịch vụ riêng của nó, và giới hạn của các gói đăng ký bạn đã thêm; các kết nối SSH của không gian làm việc từ xa; cơ sở dữ liệu iCloud riêng tư trong Tài khoản Apple của bạn khi bạn đã kết nối một máy Mac với ứng dụng iPhone; các máy chủ nhận lần push, pull request hoặc merge request và bình luận issue của Software Factory; sổ đăng ký ACP và việc tải xuống tác nhân, máy chủ ngôn ngữ, bộ chuyển đổi gỡ lỗi và mô hình đọc chính tả khi bạn yêu cầu; các máy chủ CI bạn đăng nhập; dự đoán chỉnh sửa từ Copilot nếu bạn đã chọn; các nhà cung cấp của tác nhân tích hợp; chép lời trực tuyến nếu bạn đã chọn; các trang bạn mở trong tab trình duyệt; và việc kiểm tra bản cập nhật khi bạn đã cho phép.
 - **Mã rời khỏi máy Mac** chỉ đến nơi bạn đã chọn một dịch vụ cho việc đó: một tác nhân, dự đoán của Copilot, một thông điệp commit do AI viết. Diff cho thông điệp commit chỉ được gửi đi sau khi gitleaks không tìm thấy thông tin bí mật nào trong đó.
 - **Khóa và token** được giữ trong Chuỗi khóa của macOS, không bao giờ nằm trong tệp cài đặt. Khóa của các ứng dụng khác, chẳng hạn khóa của Lowspeak, chỉ được đọc khi bạn đồng ý, và chỉ một lần.
@@ -368,7 +369,7 @@ Dango theo thứ tự ngôn ngữ trong **Cài đặt hệ thống › Cài đ�
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (lịch sử lệnh của các terminal); `threads/` (danh sách của khung AI), `agent-threads/` (cuộc hội thoại của tác nhân tích hợp), `layouts/` (các tab theo từng dự án), `recovery/` (trình soạn thảo chưa lưu sau sự cố), `checkpoints/` (cho thư mục không dùng Git), `worktrees/`, `agents/` và `tools/` (tác nhân, máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi đã cài), `task-output/`, `leitstand/` (phiếu công việc, bản nháp và nhật ký của Software Factory), `claude-accounts/` và `codex-accounts/` (các gói đăng ký khác), `companion/` (kết nối iPhone) |
 | `~/Library/Caches/<id>/` | hình ảnh đã dán, tập lệnh tích hợp shell, sổ đăng ký ACP; có thể xóa. `remote/` chứa bản sao của các không gian làm việc từ xa, được Dango tải lại |
-| `~/Library/Logs/<id>/dictation/` | tệp nhật ký của tính năng đọc chính tả |
+| `~/Library/Logs/<id>/` | `app.log` (các lỗi kèm thời gian, bắt đầu lại khi đạt 1 MB, tệp trước được giữ lại là `app.log.1`), `agent-traffic/` (các phiên tác nhân đã ghi, chỉ khi tính năng ghi đang bật) và `dictation/` (tệp nhật ký của tính năng đọc chính tả) |
 | `~/Library/Application Support/Lowspeak` và `FluidAudio` | mô hình đọc chính tả cục bộ, dùng chung với Lowspeak |
 | `~/Library/WebKit/<id>/` | cookie và dữ liệu trang web của tab trình duyệt |
 | `<project>/.dango/settings.json` | cài đặt riêng của dự án |

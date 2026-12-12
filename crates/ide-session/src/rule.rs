@@ -2,6 +2,7 @@
 //! as it comes, or leaves it to the user.
 
 use ide_thread::{PermissionRequest, PlanApproval, Question};
+use serde::{Deserialize, Serialize};
 
 /// A request of the agent that waits for an answer.
 #[derive(Debug, Clone, Copy)]
@@ -15,7 +16,8 @@ pub enum Request<'a> {
 }
 
 /// What sort of request waits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RequestKind {
     /// A permission request.
     Permission,
@@ -37,7 +39,8 @@ impl Request<'_> {
 }
 
 /// What the rule says to a request.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Verdict {
     /// Allow the tool once, approve the plan; for questions the same as `User`.
     Allow,

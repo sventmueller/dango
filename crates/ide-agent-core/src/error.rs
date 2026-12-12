@@ -2,11 +2,13 @@
 //! driver, and the words the user reads.
 
 use ide_core::explain::Explain;
+use serde::{Deserialize, Serialize};
 
 use crate::event::Failure;
 
 /// What kind of failure an [`AgentError`] is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ErrorKind {
     /// The session still starts the turn before; the same call goes through a moment later.
     Busy,
@@ -23,7 +25,7 @@ pub enum ErrorKind {
 }
 
 /// Why a call of a session did not go through.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentError {
     /// What kind of failure it is.
     pub kind: ErrorKind,

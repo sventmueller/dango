@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Voer uit op server";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git draait dan op de server, met de configuratie en hooks van het project daar. Sta dit alleen toe voor een server en map die je vertrouwt; een andere vraagt het opnieuw.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, tests, Prettier, containers en de debugger draaien dan op de server, met de configuratie, hooks en scripts van het project daar. Sta dit alleen toe voor een server en map die je vertrouwt; een andere vraagt het opnieuw.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Iemand anders heeft de {}-server op {} geïnstalleerd";
+"{} entfernt ihn deshalb nicht." = "Daarom verwijdert {} hem niet.";
+"{} Server auf {} installieren?" = "{}-server op {} installeren?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Hiermee blijven terminals en agents op de computer draaien als de verbinding of de app stopt, en bereikt de iPhone hem ook zonder Mac. Het programma komt daar in je thuismap (~/.local/state) en start vanzelf wanneer nodig.";
+"Nicht installieren" = "Installeer niet";
+"{} Server von {} entfernen?" = "{}-server van {} verwijderen?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminals en agents die daar in de server draaien, stoppen. De gegevens ervan op de computer worden verwijderd, ook de koppeling met iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "De {}-server stopt als je uitlogt van {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Voer daar eenmaal 'loginctl enable-linger' uit om hem actief te houden.";
+"{} Server auf {} nicht installiert" = "{}-server niet geïnstalleerd op {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "De computer voert geen programma's uit vanuit ~/.local/state; de map is waarschijnlijk met 'noexec' aangekoppeld.";
+"{} Server auf {} nicht entfernt" = "{}-server niet verwijderd van {}";

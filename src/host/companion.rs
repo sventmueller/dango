@@ -77,9 +77,15 @@ impl ide_ui_companion::Host for AppHost {
         let controller = self.window(workspace.id())?;
         let view = crate::terminal::of_document(&controller, tab)?;
         if controller.is_trusted() {
-            crate::terminal::wake(&view);
+            crate::terminal::wake(controller.context(), &view);
         }
         Some(view)
+    }
+
+    fn server_terminal(&self, workspace: Workspace, tab: TabId) -> Option<u64> {
+        crate::terminal::of_document(&*self.window(workspace.id())?, tab)?
+            .joined()
+            .server
     }
 
     fn running(&self, _workspace: Workspace, tab: TabId) -> Option<String> {

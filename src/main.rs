@@ -34,6 +34,9 @@ mod quit;
 mod remote;
 #[cfg(feature = "selftest")]
 mod selftest;
+mod server_agents;
+mod server_link;
+mod server_terminal;
 mod session;
 mod settings;
 mod settings_sync;
@@ -63,6 +66,7 @@ fn main() {
     match args.get(1).map(String::as_str) {
         Some(ide_remote::stand_in::MODE) => std::process::exit(ide_remote::stand_in::run(&args[2..])),
         Some(ide_remote::stand_in::TERMINAL_MODE) => std::process::exit(ide_remote::stand_in::run_terminal(&args[2..])),
+        Some(server_terminal::ATTACH_MODE) => std::process::exit(server_terminal::attach(&args[2..])),
         Some(prompt) if std::env::var_os(ide_remote::askpass::SOCKET_VAR).is_some() => {
             std::process::exit(ide_remote::askpass::helper(prompt))
         }

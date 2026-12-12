@@ -96,6 +96,17 @@ impl ide_ui_terminal::Host for TerminalHost {
         std::sync::Arc::new(ide_process::Supervisor::global().clone())
     }
 
+    fn relay(
+        &self,
+        options: &ide_terminal::Options,
+        env: &[(String, String)],
+        known: Option<u64>,
+    ) -> Option<ide_ui_terminal::Relay> {
+        self.0
+            .with(|cx| crate::server_terminal::relay(cx, options, env, known))
+            .flatten()
+    }
+
     fn config(&self) -> Rc<ide_terminal_config::Config> {
         self.0.with(|cx| cx.terminals().config()).unwrap_or_default()
     }
@@ -606,7 +617,7 @@ impl ide_ui_git::Host for AppHost {
         ide_ui_agent::working_in(folder)
             || self
                 .window(window)
-                .is_some_and(|c| c.context().leitstand().working_in(folder))
+                .is_some_and(|c| crate::leitstand::working_in(c.context(), folder))
     }
 
     fn open_thread(&self, window: WorkspaceId, tree: &ide_git::ThreadTree) {

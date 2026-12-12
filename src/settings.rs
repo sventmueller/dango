@@ -9,12 +9,17 @@ use ide_core::settings::Key;
 use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
+use ide_ui_settings::model::server::{DeviceView, NetworkView, ServerView};
 use ide_ui_settings::model::sync::Status;
+use ide_wire::{ClientInfo, ClientKind};
 use objc2::MainThreadMarker;
+use objc2_app_kit::NSWorkspace;
+use objc2_foundation::{NSString, NSURL};
+use splat_i18n::t;
 
 use crate::context::AppContext;
 use crate::host::AppHost;
-use crate::settings_sync;
+use crate::{server_link, settings_sync};
 
 /// Brings the settings window to the front on its CI tab.
 pub(crate) fn show_ci(cx: &AppContext, mtm: MainThreadMarker) {
@@ -52,6 +57,73 @@ impl ide_ui_settings::GeneralHost for AppHost {
     fn set_option_as_meta(&self, on: bool) {
         crate::terminal::set_option_as_meta(on);
     }
+}
+
+impl ide_ui_settings::ServerHost for AppHost {
+    fn server(&self) -> Option<ServerView> {
+        let status = self.context().server().status()?;
+        let clients = status.clients.iter().map(client_name).collect();
+        Some(ServerView::new(status.version, status.started, clients))
+    }
+
+    fn restart_server(&self) {
+        server_link::restart(&self.context());
+    }
+
+    fn quit_server(&self) {
+        server_link::quit(&self.context());
+    }
+
+    fn show_server_log(&self) {
+        let logs = ide_core::paths::logs_dir();
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&logs.to_string_lossy()));
+        NSWorkspace::sharedWorkspace().openURL(&url);
+    }
+
+    fn server_starts_at_login(&self) -> bool {
+        server_link::starts_at_login()
+    }
+
+    fn set_server_starts_at_login(&self, on: bool) -> Result<(), ide_core::explain::Explained> {
+        server_link::set_starts_at_login(on)
+    }
+
+    fn server_network(&self) -> Option<NetworkView> {
+        let network = self.context().server().network()?;
+        Some(NetworkView::new(
+            network.state.settings.listen == ide_wire::Listen::Automatic,
+            network.state.listening,
+            network.state.pairing.map(|pairing| (pairing.code, pairing.until)),
+            network
+                .devices
+                .into_iter()
+                .map(|device| DeviceView::new(device.id, device.name))
+                .collect(),
+        ))
+    }
+
+    fn open_pairing(&self) {
+        server_link::network::open_pairing(&self.context());
+    }
+
+    fn revoke_device(&self, id: &str) {
+        server_link::network::revoke(&self.context(), id);
+    }
+
+    fn allow_network(&self, allowed: bool) {
+        server_link::network::allow(&self.context(), allowed);
+    }
+}
+
+/// A client of the server as the settings' Server page lists it, with its version.
+fn client_name(client: &ClientInfo) -> String {
+    let kind = match client.kind {
+        ClientKind::Mac => "Mac",
+        ClientKind::Cli => t("Kommandozeile"),
+        ClientKind::Bridge => t("ssh-Brücke"),
+        ClientKind::Phone => "iPhone",
+    };
+    format!("{kind} {}", client.version)
 }
 
 impl ide_ui_settings::SyncHost for AppHost {

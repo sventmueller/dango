@@ -1,16 +1,16 @@
-## Requests
-- A question or plan the agent only showed and never asked is no longer a card that cannot be answered or closed; it is withdrawn when the turn ends, and a request you already answered no longer comes back as waiting. This covers Claude Code, Codex, OpenCode and ACP agents, on the Mac and on the iPhone.
-- The close button of a question, permission or plan only declines that request and never stops the agent's turn; where an agent cannot decline without stopping, the button is hidden. ACP agents and OpenCode no longer end their step when you decline.
-- "Always Deny" is its own choice and is never picked for a one-time denial.
-- Codex: MCP forms with required fields can be filled in as questions, questions with the same text no longer overwrite each other, and early requests of subagents no longer wait forever. OpenCode: requests of subagents show and are answered in the subagent's session, also after resuming, and an answer that fails to send leaves the request answerable.
+## Dango Server
+- Terminals, agent sessions, the Software Factory and the iPhone link now run in Dango Server, a background app with its own menu bar icon. Closing Dango no longer ends them: open Dango again and the same terminals and threads go on. You quit the server from its menu bar icon, and it asks first while agents, terminals with agents or orders are running.
+- The new "Server" settings page shows since when the server runs, its version and the connected Macs and iPhones, and offers start at login, restart, quit and the log.
+- Other devices connect directly over the network, for example through Tailscale or an ssh tunnel, after you paired them once with a six-digit code; every connection is encrypted, and each paired device can be removed.
+- Terminal programs now run under "Dango Server", so macOS asks once more for permissions you granted Dango.
+
+## Remote workspaces
+- On a host with Dango's server installed, terminals and agents run on the host itself: they go on when the connection drops and are there again when you reconnect. Dango connects directly over the network when it can and over ssh otherwise.
+- A Linux server shows on the iPhone through iCloud even while your Mac is off; the Mac pairs it on its own the next time it connects.
 
 ## iPhone
-- Every answer is bound to exactly its request, so an old notification can no longer answer a newer request; the Mac confirms whether the answer reached the agent, and if not you get the card and your draft back with the reason. Voice answers wait for this confirmation too.
-- Notifications of requests you answered elsewhere disappear, and a typed message answers a request only when exactly one is waiting.
-- "The agent is done" comes only when the agent, its subagents and its background work have rested, not each time a subagent ends.
-
-## Compaction
-- While an agent compacts its context it counts as working on the Mac and the iPhone, messages you send wait until it ends, and the chat shows "Compacting the context…".
+- Agents and terminals stay visible and answerable while Dango is closed on the Mac, and "New AI Thread" starts the session on the server.
 
 ## Mac
-- The "is done" notification waits 20 seconds after subagents or background work, so it no longer fires while Claude picks up their results.
+- The settings window grows and shrinks with the interface text size, and its row is now called "Interface".
+- Updates download only what changed since one of the last three versions, and the disk image is smaller.

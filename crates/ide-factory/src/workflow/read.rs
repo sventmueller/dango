@@ -6,7 +6,7 @@ use toml_edit::{Item, TableLike, Value};
 use super::{WorkflowError, WorkflowErrorKind};
 
 /// What a key holds, for an error about the wrong kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Expected {
     /// A string.
@@ -24,7 +24,7 @@ pub enum Expected {
     /// A list of tables.
     Tables,
     /// One of the words given.
-    OneOf(&'static [&'static str]),
+    OneOf(Vec<String>),
 }
 
 pub(super) struct Reader<'t> {
@@ -148,7 +148,11 @@ impl<'t> Reader<'t> {
         let item = parent.get(key)?;
         let word = item.as_str().and_then(|s| words.iter().copied().find(|w| *w == s));
         if word.is_none() {
-            self.wrong(&join(path, key), item, Expected::OneOf(words));
+            self.wrong(
+                &join(path, key),
+                item,
+                Expected::OneOf(words.iter().map(|w| (*w).to_string()).collect()),
+            );
         }
         word
     }

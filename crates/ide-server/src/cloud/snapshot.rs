@@ -1,0 +1,313 @@
+//! The server as the iPhone sees it (stage 5): the workspaces and tabs Mac clients reported, which the server keeps when
+//! the app is gone, with the state of its own terminals and agent sessions laid over them; what it runs that no tab
+//! names joins the workspace of its folder. The same snapshot goes to iCloud and over the direct way.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use ide_companion::{AgentOffer, Backing, Device, Kind, Session, Snapshot, Status, Workspace as Shown};
+use ide_wire::TerminalInfo;
+
+use super::state::{Agent, Ids, folder_name, shown};
+use super::view;
+use crate::bridge::Identity;
+use crate::hub::Hub;
+use crate::tabs::{Tab, Workspace};
+
+/// The agents the server starts itself for the iPhone, by id and name.
+pub(crate) const SERVER_AGENTS: [(&str, &str); 3] =
+    [("claude", "Claude Code"), ("codex", "Codex"), ("opencode", "OpenCode")];
+
+/// What the snapshot reads: the server's terminals and sessions.
+struct Running<'a> {
+    terminals: HashMap<u64, TerminalInfo>,
+    agents: &'a [Agent],
+    used_terminals: HashSet<u64>,
+    used_agents: HashSet<u64>,
+}
+
+impl Running<'_> {
+    /// The server's session behind `tab`, by the number it keeps or the agent's id for it.
+    fn agent(&self, tab: &Tab) -> Option<&Agent> {
+        if let Some(found) = tab
+            .session
+            .and_then(|id| self.agents.iter().find(|agent| agent.id == id))
+        {
+            return Some(found);
+        }
+        let Backing::Agent(conversation) = &tab.backing else {
+            return None;
+        };
+        (self.agents.iter()).find(|agent| !conversation.is_empty() && agent.thread.session() == Some(conversation))
+    }
+}
+
+/// The server's snapshot under `identity`.
+pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snapshot {
+    let ids = identity.ids();
+    let mut running = Running {
+        terminals: hub.terminals().list().into_iter().map(|t| (t.id, t)).collect(),
+        agents,
+        used_terminals: HashSet::new(),
+        used_agents: HashSet::new(),
+    };
+    let mut snapshot = Snapshot {
+        mac: identity.name.clone(),
+        app: ide_product::NAME.to_owned(),
+        sealed: true,
+        device: identity.device,
+        ..Snapshot::default()
+    };
+    let kept = hub.tabs().kept();
+    for workspace in &kept.workspaces {
+        let id = ids.workspace(&workspace.folder);
+        let mut shown = shown_workspace(workspace, &id, identity);
+        let sessions = (workspace.tabs.iter()).filter_map(|tab| session(tab, workspace, &id, &ids, &mut running));
+        let sessions: Vec<Session> = sessions.collect();
+        snapshot.sessions.extend(sessions);
+        if let Some(orders) = super::orders::sessions(hub, workspace, &id) {
+            shown.orders = true;
+            snapshot.sessions.extend(orders);
+        }
+        snapshot.workspaces.push(shown);
+    }
+    for (folder, sessions) in orphans(&running, &ids) {
+        let id = ids.workspace(&folder);
+        if !snapshot.workspaces.iter().any(|shown| shown.id == id) {
+            snapshot.workspaces.push(orphan_workspace(&folder, &id, identity));
+        }
+        snapshot.sessions.extend(sessions);
+    }
+    snapshot
+}
+
+fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut Running<'_>) -> Option<Session> {
+    let client = tab.client.as_ref();
+    let mut session = Session {
+        id: String::new(),
+        workspace: id.to_owned(),
+        kind: tab.kind,
+        title: tab.title.clone(),
+        detail: client.map(|c| c.detail.clone()).unwrap_or_default(),
+        status: client.map_or(Status::Idle, |c| c.status),
+        agent: tab.agent.clone(),
+        finished: client.map_or(0, |c| c.finished),
+    };
+    match &tab.backing {
+        Backing::Terminal(number) if running.terminals.contains_key(number) => {
+            running.used_terminals.insert(*number);
+            let info = running.terminals.get(number)?;
+            session.id = ids.terminal(*number);
+            if client.is_none() {
+                session.title = terminal_title(info);
+                session.detail = info.foreground.clone().unwrap_or_default();
+                session.status = if info.running { Status::Running } else { Status::Idle };
+            }
+            Some(session)
+        }
+        Backing::Agent(_) if running.agent(tab).is_some() => {
+            let agent = running.agent(tab)?;
+            let number = agent.id;
+            session.id = ids.agent(number);
+            session.status = view::status(&agent.thread);
+            session.agent = Some(agent.thread.agent().to_owned());
+            if !agent.thread.title().is_empty() {
+                session.title = agent.thread.title().to_owned();
+            }
+            running.used_agents.insert(number);
+            Some(session)
+        }
+        _ => {
+            // Only the client that shows it has it, so it lasts as long as that client.
+            let client = client.filter(|_| workspace.live.is_some())?;
+            session.id = ids.client(&client.client);
+            Some(session)
+        }
+    }
+}
+
+/// The server's terminals and sessions no tab names, by folder.
+fn orphans(running: &Running<'_>, ids: &Ids) -> BTreeMap<PathBuf, Vec<Session>> {
+    let mut folders: BTreeMap<PathBuf, Vec<Session>> = BTreeMap::new();
+    let mut terminals: Vec<&TerminalInfo> = running.terminals.values().collect();
+    terminals.sort_by_key(|terminal| terminal.id);
+    for terminal in terminals
+        .into_iter()
+        .filter(|t| !running.used_terminals.contains(&t.id))
+    {
+        folders.entry(terminal.cwd.clone()).or_default().push(Session {
+            id: ids.terminal(terminal.id),
+            workspace: ids.workspace(&terminal.cwd),
+            kind: Kind::Terminal,
+            title: terminal_title(terminal),
+            detail: terminal.foreground.clone().unwrap_or_default(),
+            status: if terminal.running {
+                Status::Running
+            } else {
+                Status::Idle
+            },
+            agent: None,
+            finished: 0,
+        });
+    }
+    for agent in running.agents.iter().filter(|a| !running.used_agents.contains(&a.id)) {
+        let cwd = agent.thread.cwd().to_path_buf();
+        folders.entry(cwd.clone()).or_default().push(Session {
+            id: ids.agent(agent.id),
+            workspace: ids.workspace(&cwd),
+            kind: Kind::Agent,
+            title: agent.thread.title().to_owned(),
+            detail: String::new(),
+            status: view::status(&agent.thread),
+            agent: Some(agent.thread.agent().to_owned()),
+            finished: 0,
+        });
+    }
+    folders
+}
+
+fn terminal_title(terminal: &TerminalInfo) -> String {
+    if terminal.title.is_empty() {
+        terminal.name.clone().unwrap_or_else(|| folder_name(&terminal.cwd))
+    } else {
+        terminal.title.clone()
+    }
+}
+
+/// The agents the server starts itself, offered where nothing more is known.
+fn server_agents() -> Vec<AgentOffer> {
+    (SERVER_AGENTS.iter())
+        .map(|(id, name)| AgentOffer {
+            id: (*id).to_owned(),
+            name: (*name).to_owned(),
+        })
+        .collect()
+}
+
+fn shown_workspace(workspace: &Workspace, id: &str, identity: &Identity) -> Shown {
+    let live = workspace.live.as_ref();
+    let runs = workspace.trusted || workspace.runs_untrusted;
+    Shown {
+        id: id.to_owned(),
+        name: workspace.name.clone(),
+        path: workspace.path.clone(),
+        mac: identity.name.clone(),
+        remote: workspace.remote.clone(),
+        agents: match live {
+            Some(live) => live.agents.clone(),
+            None if runs && workspace.remote.is_none() => server_agents(),
+            None => Vec::new(),
+        },
+        trusted: workspace.trusted,
+        runs_untrusted: workspace.runs_untrusted,
+        orders: live.is_some_and(|live| live.orders),
+        git: live.and_then(|live| live.git.clone()),
+        ci: live.and_then(|live| live.ci.clone()),
+    }
+}
+
+/// The workspace of a folder no client reported: on Linux it runs untrusted, as it always did; on a Mac nothing starts
+/// there before a client said the user trusts it (E22).
+fn orphan_workspace(folder: &Path, id: &str, identity: &Identity) -> Shown {
+    let linux = identity.device == Device::Linux;
+    Shown {
+        id: id.to_owned(),
+        name: folder_name(folder),
+        path: shown(folder),
+        mac: identity.name.clone(),
+        remote: linux.then(|| identity.name.clone()),
+        agents: if linux { server_agents() } else { Vec::new() },
+        trusted: false,
+        runs_untrusted: linux,
+        orders: false,
+        git: None,
+        ci: None,
+    }
+}
+
+/// The client and its id of what the iPhone knows as `target`, if a connected client has it open.
+pub(crate) fn client_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str) -> Option<(u64, String)> {
+    let kept = hub.tabs().kept();
+    for workspace in &kept.workspaces {
+        let Some(live) = &workspace.live else { continue };
+        if ids.workspace(&workspace.folder) == target {
+            return Some((live.connection, live.client.clone()));
+        }
+        for tab in &workspace.tabs {
+            let Some(client) = &tab.client else { continue };
+            let found = match &tab.backing {
+                Backing::Terminal(number) => ids.terminal_of(target) == Some(*number),
+                Backing::Agent(conversation) => ids.agent_of(target).is_some_and(|number| {
+                    tab.session == Some(number)
+                        || agents
+                            .iter()
+                            .any(|a| a.id == number && a.thread.session() == Some(conversation))
+                }),
+                Backing::Client => false,
+            };
+            if found || ids.is_client(target, &client.client) {
+                return Some((live.connection, client.client.clone()));
+            }
+        }
+    }
+    None
+}
+
+/// The id the iPhone knows the tab by that a client knows as `client`.
+pub(crate) fn shown_id(hub: &Hub, agents: &[Agent], ids: &Ids, client: &str) -> Option<String> {
+    let kept = hub.tabs().kept();
+    let tab = (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
+        .find(|tab| tab.client.as_ref().is_some_and(|c| c.client == client))?;
+    let running = Running {
+        terminals: HashMap::new(),
+        agents,
+        used_terminals: HashSet::new(),
+        used_agents: HashSet::new(),
+    };
+    Some(match &tab.backing {
+        Backing::Terminal(number) => ids.terminal(*number),
+        Backing::Agent(_) => running
+            .agent(tab)
+            .map_or_else(|| ids.client(client), |agent| ids.agent(agent.id)),
+        Backing::Client => ids.client(client),
+    })
+}
+
+/// The kept workspace the iPhone knows as `id`, with whether it is reported by a client.
+pub(crate) fn workspace_of(hub: &Hub, ids: &Ids, id: &str) -> Option<Workspace> {
+    (hub.tabs().kept().workspaces.into_iter()).find(|workspace| ids.workspace(&workspace.folder) == id)
+}
+
+/// Drops the kept tabs whose terminal or session ended.
+pub(crate) fn prune(hub: &Hub, agents: &[Agent]) {
+    let terminals: HashSet<u64> = hub.terminals().list().into_iter().map(|t| t.id).collect();
+    let running = Running {
+        terminals: HashMap::new(),
+        agents,
+        used_terminals: HashSet::new(),
+        used_agents: HashSet::new(),
+    };
+    hub.tabs().prune(|tab| match &tab.backing {
+        Backing::Terminal(number) => terminals.contains(number),
+        // No sessions at all may be an answer that did not come in time, which must not cost the tabs.
+        Backing::Agent(_) => agents.is_empty() || running.agent(tab).is_some(),
+        Backing::Client => false,
+    });
+}
+
+/// Learns the agent's id of each pending session that has one by now, which a client needs to open it.
+pub(crate) fn name_pending(hub: &Hub, agents: &[Agent]) {
+    let kept = hub.tabs().kept();
+    let unnamed = (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
+        .filter(|tab| tab.pending && tab.backing == Backing::Agent(String::new()))
+        .filter_map(|tab| tab.session);
+    for session in unnamed.collect::<Vec<u64>>() {
+        let named = (agents.iter().find(|agent| agent.id == session)).and_then(|agent| agent.thread.session());
+        if let Some(named) = named {
+            hub.tabs().named(session, named);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests;
