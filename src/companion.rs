@@ -3,7 +3,7 @@
 
 mod ci;
 pub(crate) mod cloud_pairing;
-pub(crate) mod order_core;
+pub(crate) use ide_server::factory::order_core;
 mod orders;
 pub(crate) mod server;
 

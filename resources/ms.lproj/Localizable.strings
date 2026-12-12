@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Repositori tidak mempunyai remote.";
 "Das Repository hat noch keinen Commit." = "Repositori belum mempunyai commit.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal tidak lagi dibuka pada Mac.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Pesanan kerja itu tidak lagi wujud pada Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Larian CI itu tidak lagi wujud. Sila muat semula.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Titik semak itu tidak lagi wujud pada Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Ejen masih bekerja. Pulihkan setelah ia selesai.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "App pelayan tiada dalam pakej aplikasi.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Sesi itu tidak lagi wujud pada pelayan.";
 "Diese Sitzung kann nicht im Server laufen." = "Sesi ini tidak boleh berjalan dalam pelayan.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Pelayan hanya memulakan ejen ini apabila Dango dibuka pada Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Ruang kerja jauh hanya memulakannya semasa Dango dibuka pada Mac.";
 "Erreichbar unter" = "Boleh Dicapai Di";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Untuk iPhone dan Mac lain, melalui Tailscale atau terowong ssh. Disulitkan dan hanya untuk peranti yang dipasangkan; tanpanya port kekal tertutup.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Pelayan {} Tidak Dipasang pada {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Komputer tidak menjalankan program daripada ~/.local/state; folder itu mungkin dilekapkan dengan “noexec”.";
 "{} Server auf {} nicht entfernt" = "Pelayan {} Tidak Dikeluarkan daripada {}";
+"Den Auftrag gibt es nicht mehr." = "Pesanan kerja itu tidak lagi wujud.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Ejen terbina dalam hanya berjalan pada Mac, dan kuncinya kekal di sana.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Fail telah berubah pada pelayan. Muat semula, kemudian ubah.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Fail dikecualikan dan kekal pada pelayan.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Fail lebih besar daripada 20 MB dan kekal di pelayan.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Sandbox (bwrap) tidak berjalan pada pelayan ini, jadi Software Factory kekal dimatikan.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Semakan rahsia menemui {} kemungkinan rahsia. Sila lihat dalam repositori.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory memerlukan bubblewrap (bwrap) pada pelayan; pasangkannya dan mulakan semula pelayan.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Ejen ini belum dipasang pada pelayan.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Perubahan sudah di-stage dalam repositori. Sila buat commit dahulu.";

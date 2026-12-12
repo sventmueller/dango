@@ -146,11 +146,17 @@ impl Workspace {
         }
     }
 
-    /// The `sandbox-exec` profile of a command: writes only in the project, the allowed folders and the terminal
-    /// devices, no network beyond local sockets; reading stays open.
-    pub(crate) fn sandbox_profile(&self) -> String {
+    /// The sandbox of a command: writes only in the project, the allowed folders and the terminal devices, no
+    /// network beyond local sockets; reading stays open. Under Linux it runs in the `bwrap` the environment's `PATH`
+    /// finds.
+    pub(crate) fn sandbox_profile(&self) -> ide_process::sandbox::Profile {
         let folders: Vec<PathBuf> = std::iter::once(&self.root).chain(&self.allowed).cloned().collect();
-        ide_process::sandbox::Profile::writes_only(&folders).render()
+        let profile = ide_process::sandbox::Profile::writes_only(&folders);
+        let path = ide_process::tool::var(self.environment(), "PATH").map(std::ffi::OsStr::new);
+        match ide_process::sandbox::launcher(path) {
+            Some(launcher) if cfg!(target_os = "linux") => profile.launcher(&launcher),
+            _ => profile,
+        }
     }
 }
 
@@ -270,7 +276,7 @@ mod tests {
     #[test]
     fn the_sandbox_profile_names_the_project_and_quotes_its_path() {
         let (dir, ws) = workspace("profile");
-        let profile = ws.sandbox_profile();
+        let profile = ws.sandbox_profile().render();
         assert!(profile.contains(&format!("(subpath \"{}\")", ws.root().display())));
         assert!(profile.contains("(deny network*)"));
         let _ = std::fs::remove_dir_all(dir);

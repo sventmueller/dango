@@ -6,7 +6,12 @@
 
 pub(crate) mod bridge;
 pub(crate) mod carry;
+pub(crate) mod catalogue;
 mod changes;
+pub(crate) mod ci;
+mod files;
+pub(crate) mod fresh;
+mod git;
 pub(crate) mod images;
 mod open;
 pub(crate) mod orders;
@@ -79,6 +84,14 @@ fn pair_from(input: &mut impl std::io::Read, tokens: &TokenFile) -> Result<(), S
     let mut text = String::new();
     input.read_to_string(&mut text).map_err(|error| error.to_string())?;
     pair_into(tokens, &text)
+}
+
+/// The id the iPhone knows the workspace in `folder`, relative to the home folder, by on this server.
+pub fn held_id(folder: &std::path::Path) -> String {
+    let ids = state::Ids {
+        prefix: state::prefix(),
+    };
+    ids.workspace(&ide_core::home().join(folder))
 }
 
 /// `ide-server cloud-status`: prints where the pairing stands.

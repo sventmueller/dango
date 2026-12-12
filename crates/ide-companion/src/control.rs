@@ -332,6 +332,19 @@ pub struct Request {
     pub declinable: bool,
 }
 
+impl Request {
+    /// The choices of a permission request that allow it once and refuse it once, when it has both, which an `Ask`
+    /// record's buttons send.
+    pub fn allow_and_deny(&self) -> Option<(String, String)> {
+        if self.kind != RequestKind::Permission {
+            return None;
+        }
+        let allow = self.choices.iter().find(|c| c.allows && !c.always)?;
+        let deny = self.choices.iter().find(|c| !c.allows && !c.always)?;
+        Some((allow.id.clone(), deny.id.clone()))
+    }
+}
+
 /// The [`Request::token`] of the request in entry `entry` of thread `thread`, asked by the agent as `request_id` at
 /// `at_ms`; a new thread or an agent's new request under the same entry id gets another one.
 pub fn request_token(thread: &str, entry: u64, request_id: &str, at_ms: u64) -> String {

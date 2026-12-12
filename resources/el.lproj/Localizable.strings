@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Το αποθετήριο δεν έχει remote.";
 "Das Repository hat noch keinen Commit." = "Το αποθετήριο δεν έχει ακόμη commit.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Το τερματικό δεν είναι πια ανοιχτό στο Mac.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Το δελτίο εργασίας δεν υπάρχει πια στο Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Η εκτέλεση CI δεν υπάρχει πια. Φορτώστε ξανά.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Το σημείο ελέγχου δεν υπάρχει πια στο Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Ο πράκτορας εργάζεται ακόμη. Κάντε επαναφορά όταν τελειώσει.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "Η εφαρμογή διακομιστή λείπει από το πακέτο της εφαρμογής.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Η συνεδρία δεν υπάρχει πια στον διακομιστή.";
 "Diese Sitzung kann nicht im Server laufen." = "Αυτή η συνεδρία δεν μπορεί να εκτελεστεί στον διακομιστή.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Ο διακομιστής ξεκινά αυτόν τον πράκτορα μόνο όταν το Dango είναι ανοιχτό στο Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Ένας απομακρυσμένος χώρος εργασίας το ξεκινά μόνο όσο το Dango είναι ανοιχτό στο Mac.";
 "Erreichbar unter" = "Προσβάσιμο στη διεύθυνση";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Για το iPhone και άλλα Mac, μέσω Tailscale ή ενός tunnel ssh. Κρυπτογραφημένο και μόνο για συζευγμένες συσκευές· χωρίς αυτές η θύρα μένει κλειστή.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Ο διακομιστής {} δεν εγκαταστάθηκε στο {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Ο υπολογιστής δεν εκτελεί προγράμματα από το ~/.local/state· ο φάκελος είναι μάλλον προσαρτημένος με «noexec».";
 "{} Server auf {} nicht entfernt" = "Ο διακομιστής {} δεν αφαιρέθηκε από το {}";
+"Den Auftrag gibt es nicht mehr." = "Το δελτίο εργασίας δεν υπάρχει πια.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Ο ενσωματωμένος πράκτορας εκτελείται μόνο στο Mac και τα κλειδιά του μένουν εκεί.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Το αρχείο άλλαξε στον διακομιστή. Φορτώστε το ξανά και μετά αλλάξτε το.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Το αρχείο εξαιρείται και παραμένει στον διακομιστή.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Το αρχείο είναι μεγαλύτερο από 20 MB και μένει στον διακομιστή.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Το sandbox (bwrap) δεν εκτελείται σε αυτόν τον διακομιστή, γι’ αυτό το Software Factory μένει ανενεργό.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Ο έλεγχος μυστικών βρήκε {} πιθανά μυστικά. Δείτε τα στο αποθετήριο.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Το Software Factory χρειάζεται το bubblewrap (bwrap) στον διακομιστή· εγκαταστήστε το και επανεκκινήστε τον διακομιστή.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Αυτός ο πράκτορας δεν είναι εγκατεστημένος στον διακομιστή.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Στο αποθετήριο υπάρχουν ήδη αλλαγές σε stage. Κάντε πρώτα commit.";

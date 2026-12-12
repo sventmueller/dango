@@ -17,11 +17,16 @@ workspace = true
 checkpoints = ["dep:ide-git", "ide-git/checkpoints"]
 # Git's diffs as the iPhone shows them, for the app's and the server's bridge.
 companion = ["dep:ide-git", "dep:ide-companion"]
+# A workspace's folders and files for the iPhone.
+files = ["companion", "dep:ide-project"]
+# The secrets check before a commit or a push from the iPhone (phase 15 G5).
+secrets = ["companion", "ide-git/secrets"]
 
 [dependencies]
 ide-companion = { path = "../ide-companion", optional = true }
 ide-core = { path = "../ide-core" }
 ide-git = { path = "../ide-git", optional = true }
+ide-project = { path = "../ide-project", optional = true }
 ide-session = { path = "../ide-session" }
 ide-thread = { path = "../ide-thread" }
 splat-i18n.workspace = true

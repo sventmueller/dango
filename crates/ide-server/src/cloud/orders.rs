@@ -1,6 +1,7 @@
 //! Orders of the Software Factory for the iPhone (E254) in a server whose app runs the factory (E289): the orders of
 //! each trusted local folder join its workspace in the snapshot, and the iPhone's order commands go to the factory,
-//! whether a Mac client is connected or not. A server without a factory, as under Linux (E296), leaves both alone.
+//! whether a Mac client is connected or not. A server without a factory leaves both alone, and where it said why, as a
+//! Linux server without a working sandbox (E303), a new order hears that.
 
 use std::path::PathBuf;
 
@@ -32,6 +33,12 @@ fn takes_orders(workspace: &Workspace) -> bool {
     workspace.trusted && workspace.remote.is_none()
 }
 
+/// Whether the iPhone offers new orders in `workspace` without a client: where the factory runs, or where the server
+/// says why it does not.
+pub(crate) fn offered(hub: &Hub, workspace: &Workspace) -> bool {
+    takes_orders(workspace) && (hub.has_factory() || hub.factory_off_why().is_some())
+}
+
 /// The folder and workspace id of the order the iPhone knows as `session`.
 fn folder_of(hub: &Hub, ids: &Ids, session: &str) -> Option<(PathBuf, String)> {
     (hub.tabs().kept().workspaces.into_iter())
@@ -44,13 +51,21 @@ fn folder_of(hub: &Hub, ids: &Ids, session: &str) -> Option<(PathBuf, String)> {
 }
 
 fn gone() -> Handled {
-    refused(t("Den Auftrag gibt es auf dem Mac nicht mehr."))
+    refused(t("Den Auftrag gibt es nicht mehr."))
 }
 
 /// Carries out `action` when it is about orders and the server runs the factory.
 pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled> {
     if !hub.has_factory() {
-        return None;
+        let why = hub.factory_off_why()?;
+        return match action {
+            Action::NewOrder { workspace, .. }
+                if workspace_of(hub, ids, workspace).is_some_and(|w| takes_orders(&w)) =>
+            {
+                Some(refused(why))
+            }
+            _ => None,
+        };
     }
     let (root, call) = match action {
         Action::Order { session, act } => match folder_of(hub, ids, session) {

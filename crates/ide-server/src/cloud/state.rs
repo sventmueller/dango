@@ -21,6 +21,8 @@ const CLIENT: u64 = u64::MAX;
 pub(crate) struct Agent {
     pub(crate) id: u64,
     pub(crate) thread: Thread,
+    /// How often it finished (E285).
+    pub(crate) finished: u64,
 }
 
 /// The ids the iPhone knows the server's things by, all starting with the server's prefix (`mac_prefix`).
@@ -110,7 +112,11 @@ pub(crate) fn checkpoints(hub: &Hub, id: u64) -> Option<crate::agents::Kept> {
 /// Agent session `id` with its thread, while the server runs it.
 pub(crate) fn agent(hub: &Hub, id: u64) -> Option<Agent> {
     match command(hub, id, &Command::Thread)? {
-        SessionReply::Thread(thread) => Some(Agent { id, thread: *thread }),
+        SessionReply::Thread(thread) => Some(Agent {
+            id,
+            thread: *thread,
+            finished: hub.agents().finished(id),
+        }),
         _ => None,
     }
 }

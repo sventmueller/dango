@@ -10,11 +10,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ide_cloud::{Priority, Value};
 use ide_cloud_web::{Cadence, Error, Found, Save};
 use ide_companion::{
-    ALIVE_EVERY_MS, ALIVE_PREFIX, Action, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Command,
-    DETAIL_AT, DETAIL_FIELD, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, FIELD, HERE_LIFETIME_MS, HERE_PREFIX,
-    LIVE_WATCH_MS, Outcome, RECEIPT_FIELD, RECEIPT_TYPE, RECORD_TYPE, Receipt, SEEN_FIELD, THREAD_BYTES, THREAD_FIELD,
-    THREAD_TYPE, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, Want, detail_record, fit, from_json, live_record,
-    receipt_record, thread_record, to_json, wait_record,
+    ALIVE_EVERY_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TOKEN, ASK_TYPE, Action, COMMAND_AHEAD_MS,
+    COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Command, DETAIL_AT, DETAIL_FIELD, DETAIL_LIFETIME_MS,
+    DETAIL_TYPE, Detail, FIELD, HERE_LIFETIME_MS, HERE_PREFIX, LIVE_WATCH_MS, Outcome, RECEIPT_FIELD, RECEIPT_TYPE,
+    RECORD_TYPE, Receipt, SEEN_FIELD, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE,
+    WAIT_TYPE, Want, detail_record, fit, from_json, live_record, receipt_record, thread_record, to_json, wait_record,
 };
 
 use super::carry::{self, Handled};
@@ -32,6 +32,8 @@ const FAILED_WAIT: Duration = Duration::from_secs(15);
 const HEARTBEAT_MS: f64 = 50_000.0;
 /// The command field with its encrypted twin, as the iPhone writes either.
 const COMMAND_KEYS: [&str; 3] = [COMMAND_FIELD, "commandSealed", SEEN_FIELD];
+
+mod notices;
 
 /// How long changes gather before the round they wake.
 const GATHER: Duration = Duration::from_millis(500);
@@ -59,6 +61,26 @@ pub(super) struct Bridge<S: Store> {
     live: HashMap<String, (f64, String)>,
     /// The details, receipts and notices written, with when, to delete once their lifetime ended.
     written: Vec<(String, f64)>,
+    /// The snapshot before and how long each agent works, for the notices beyond a waiting request.
+    notices: notices::Notices,
+}
+
+/// The `Wait` record `name` of `request` in session `session`, an `Ask` with its buttons for a permission (E251).
+fn wait_save(name: String, title: String, session: &str, request: &ide_companion::Request) -> Save {
+    let mut fields = vec![
+        (WAIT_TITLE.to_owned(), Value::Text(title)),
+        (WAIT_TEXT.to_owned(), Value::Text(request.title.clone())),
+        (WAIT_SESSION.to_owned(), Value::Text(session.to_owned())),
+    ];
+    let Some((allow, deny)) = request.allow_and_deny() else {
+        return (WAIT_TYPE.to_owned(), name, fields);
+    };
+    #[expect(clippy::cast_precision_loss, reason = "entry ids stay far below 2^53")]
+    fields.push((ASK_ENTRY.to_owned(), Value::Number(request.entry as f64)));
+    fields.push((ASK_ALLOW.to_owned(), Value::Text(allow)));
+    fields.push((ASK_DENY.to_owned(), Value::Text(deny)));
+    fields.push((ASK_TOKEN.to_owned(), Value::Text(request.token.clone())));
+    (ASK_TYPE.to_owned(), name, fields)
 }
 
 pub(super) fn now_ms() -> f64 {
@@ -118,6 +140,7 @@ impl<S: Store> Bridge<S> {
             waits: HashSet::new(),
             live: HashMap::new(),
             written: Vec::new(),
+            notices: notices::Notices::default(),
         }
     }
 
@@ -331,7 +354,9 @@ impl<S: Store> Bridge<S> {
 
     /// Writes the state record when it changed or its heartbeat is due.
     fn publish(&mut self, hub: &Hub, agents: &[state::Agent], now: f64) -> Result<(), Error> {
-        let json = snapshot::snapshot(hub, agents, &self.identity).to_json();
+        let shown = snapshot::snapshot(hub, agents, &self.identity);
+        self.tell(hub, &shown, now)?;
+        let json = shown.to_json();
         if json == self.last_snapshot && now - self.published < HEARTBEAT_MS {
             return Ok(());
         }
@@ -355,19 +380,13 @@ impl<S: Store> Bridge<S> {
         for agent in agents {
             let session = self.ids.agent(agent.id);
             let mut shown = crate::bridge::thread_view(hub, &self.ids, agent);
-            for request in &shown.requests {
+            // A question still streaming in has no answers yet, and its notice would stay without its text.
+            for request in shown.requests.iter().filter(|request| !request.choices.is_empty()) {
                 let name = wait_record(&session, &request.token);
                 if self.waits.insert(name.clone()) {
                     self.written.push((name.clone(), now_ms()));
-                    let fields = vec![
-                        (
-                            WAIT_TITLE.to_owned(),
-                            Value::Text(format!("{} · {}", self.identity.name, shown.title)),
-                        ),
-                        (WAIT_TEXT.to_owned(), Value::Text(request.title.clone())),
-                        (WAIT_SESSION.to_owned(), Value::Text(session.clone())),
-                    ];
-                    saves.push((WAIT_TYPE.to_owned(), name, fields));
+                    let title = format!("{} · {}", self.identity.name, shown.title);
+                    saves.push(wait_save(name, title, &session, request));
                 }
             }
             let json = fit(&mut shown, THREAD_BYTES);

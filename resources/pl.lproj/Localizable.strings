@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Repozytorium nie ma repozytorium zdalnego.";
 "Das Repository hat noch keinen Commit." = "Repozytorium nie ma jeszcze żadnego commitu.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal nie jest już otwarty na Macu.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Zlecenie już nie istnieje na Macu.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Uruchomienie CI już nie istnieje. Wczytaj ponownie.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Punkt kontrolny już nie istnieje na Macu.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Agent nadal pracuje. Przywróć, gdy skończy.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "W pakiecie aplikacji brakuje aplikacji serwera.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Sesja już nie istnieje na serwerze.";
 "Diese Sitzung kann nicht im Server laufen." = "Ta sesja nie może działać na serwerze.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Serwer uruchomi tego agenta dopiero wtedy, gdy Dango będzie otwarte na Macu.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Zdalny obszar roboczy uruchamia to tylko wtedy, gdy Dango jest otwarte na Macu.";
 "Erreichbar unter" = "Dostępny pod adresem";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Dla iPhone’a i innych Maców, przez Tailscale lub tunel ssh. Szyfrowane i tylko dla sparowanych urządzeń; bez nich port pozostaje zamknięty.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Serwer {} nie został zainstalowany na {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Komputer nie uruchamia programów z ~/.local/state; folder jest prawdopodobnie zamontowany z opcją „noexec”.";
 "{} Server auf {} nicht entfernt" = "Serwer {} nie został usunięty z {}";
+"Den Auftrag gibt es nicht mehr." = "Zlecenie już nie istnieje.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Wbudowany agent działa tylko na Macu, a jego klucze tam pozostają.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Plik zmienił się na serwerze. Wczytaj go ponownie, a potem zmień.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Plik jest wykluczony i pozostaje na serwerze.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Plik jest większy niż 20 MB i pozostaje na serwerze.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Piaskownica (bwrap) nie działa na tym serwerze, dlatego Software Factory pozostaje wyłączona.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Sprawdzanie sekretów znalazło możliwe sekrety: {}. Obejrzyj je w repozytorium.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory potrzebuje na serwerze bubblewrap (bwrap); zainstaluj go i uruchom ponownie serwer.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Ten agent nie jest zainstalowany na serwerze.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "W repozytorium zmiany są już przygotowane. Najpierw je zacommituj.";

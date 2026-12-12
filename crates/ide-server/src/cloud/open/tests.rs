@@ -91,9 +91,7 @@ fn the_folder_of_running_work_takes_new_work_only_on_linux() {
             "gemini",
             None
         ),
-        refused(t(
-            "Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist."
-        ))
+        refused(t("Dieser Agent ist auf dem Server nicht installiert."))
     );
     let dir = ide_core::testing::Scratch::new("open-terminal-folder");
     let id = open_terminal(&hub, dir.path(), "exec cat");
@@ -118,18 +116,26 @@ fn the_server_launches_claude_codex_and_opencode_in_the_folder() {
         trusted: true,
         runs: true,
     };
-    let claude = launch("claude", &place).expect("claude");
+    let hub = Hub::new("9.9.9", |_| {});
+    let claude = launch(&hub, "claude", &place).expect("claude");
     assert!(matches!(claude.path, PortablePath::Claude { .. }));
     assert_eq!(claude.session_id.as_deref().map(str::len), Some(36));
     assert_eq!(claude.folder, Path::new("/w/app"));
     assert!(claude.trusted);
     assert_eq!(claude.there, Some(("/w/app".into(), "/w/app".into())));
-    let codex = launch("codex", &place).expect("codex");
+    let codex = launch(&hub, "codex", &place).expect("codex");
     assert!(matches!(codex.path, PortablePath::Codex { shared: false, .. }));
+    assert!(
+        launch(&hub, "codex-acp", &place).is_some(),
+        "the id the Mac offers Codex by"
+    );
     assert_eq!(codex.session_id, None);
-    let opencode = launch("opencode", &place).expect("opencode");
+    let opencode = launch(&hub, "opencode", &place).expect("opencode");
     assert!(matches!(opencode.path, PortablePath::OpenCode { .. }));
-    assert!(launch("gemini", &place).is_none());
+    assert!(
+        launch(&hub, "gemini", &place).is_none(),
+        "an agent new tabs do not offer"
+    );
 }
 
 #[test]

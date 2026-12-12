@@ -391,6 +391,7 @@ mod tests {
             clients: Vec::new(),
             build: "other".into(),
             icloud: None,
+            factory_off: None,
         };
         assert!(!is_stale(&status), "without a server app no server is stale");
         start_server();

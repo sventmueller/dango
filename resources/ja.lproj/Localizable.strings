@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "リポジトリにリモートがありません。";
 "Das Repository hat noch keinen Commit." = "リポジトリにはまだコミットがありません。";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "ターミナルはMacで開かれていません。";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "作業指示はMacにもう存在しません。";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "CIの実行はもう存在しません。再読み込みしてください。";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "チェックポイントはMacにもう存在しません。";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "エージェントはまだ作業中です。完了してから戻してください。";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "アプリケーションバンドルにサーバアプリがありません。";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "セッションはサーバにもう存在しません。";
 "Diese Sitzung kann nicht im Server laufen." = "このセッションはサーバ内で実行できません。";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "サーバは、MacでDangoが開いているときにのみこのエージェントを起動します。";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "リモートのワークスペースは、MacでDangoが開いている間のみこれを起動します。";
 "Erreichbar unter" = "接続先";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "iPhoneやほかのMac向けに、Tailscaleまたはsshトンネル経由で接続できます。暗号化され、ペアリング済みのデバイスのみが使用できます。デバイスがない場合、ポートは閉じたままです。";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "{}サーバを{}にインストールできませんでした";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "このコンピュータは~/.local/stateからプログラムを実行しません。フォルダが“noexec”でマウントされている可能性があります。";
 "{} Server auf {} nicht entfernt" = "{}サーバを{}から削除できませんでした";
+"Den Auftrag gibt es nicht mehr." = "作業指示はもう存在しません。";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "内蔵エージェントはMacでのみ動作し、そのキーはMacに残ります。";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "サーバ上でファイルが変更されました。再読み込みしてから変更してください。";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "ファイルは除外されており、サーバに残ります。";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "ファイルが20 MBを超えているため、サーバに残ります。";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "このサーバではサンドボックス (bwrap) が動作しないため、Software Factoryはオフのままです。";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "シークレットのチェックで、シークレットの可能性があるものが {} 件見つかりました。リポジトリで確認してください。";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factoryにはサーバ上のbubblewrap (bwrap) が必要です。インストールしてサーバを再起動してください。";
+"Dieser Agent ist auf dem Server nicht installiert." = "このエージェントはサーバにインストールされていません。";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "リポジトリにはすでに変更がステージされています。先にコミットしてください。";

@@ -1,21 +1,9 @@
-## Dango Server
-- Terminal, sesi agen, Software Factory, dan koneksi iPhone kini berjalan di Dango Server, aplikasi latar belakang dengan ikonnya sendiri di bar menu. Menutup Dango tidak lagi menghentikannya: buka Dango lagi dan terminal serta thread yang sama terus berjalan. Anda keluar dari server melalui ikonnya di bar menu, dan server bertanya dulu selama agen, terminal dengan agen, atau order kerja sedang berjalan.
-- Halaman pengaturan baru “Server” menampilkan sejak kapan server berjalan, versinya, serta Mac dan iPhone yang terhubung, dan menawarkan mulai saat masuk, mulai ulang, keluar, dan log.
-- Perangkat lain terhubung langsung melalui jaringan, misalnya lewat Tailscale atau terowongan ssh, setelah Anda memasangkannya sekali dengan kode enam digit; setiap koneksi dienkripsi, dan setiap perangkat yang dipasangkan dapat dihapus.
-- Program terminal kini berjalan di bawah “Dango Server”, sehingga macOS meminta sekali lagi izin yang telah Anda berikan kepada Dango.
-
-## Ruang Kerja Jarak Jauh
-- Di host yang memasang server Dango, terminal dan agen berjalan di host itu sendiri: keduanya terus berjalan saat koneksi terputus dan ada lagi saat Anda terhubung kembali. Dango terhubung langsung melalui jaringan bila bisa, dan jika tidak, melalui ssh.
-- Server Linux muncul di iPhone melalui iCloud bahkan saat Mac Anda mati; Mac memasangkannya sendiri saat berikutnya terhubung.
-- Di host Linux tanpa server, Dango menawarkan untuk memasangnya dengan sekali klik: Dango membawa server untuk x86_64 dan arm64, menjalankannya dengan systemd saat masuk, dan menjaganya pada versi Dango. “Server Dango…” di menu ruang kerja memasang atau menghapusnya.
+## Server Linux
+- Server Linux kini menyediakan untuk iPhone semua yang disediakan Mac, juga saat Mac Anda mati: status Git, diff, commit dan push, menelusuri, melihat pratinjau, membuat, dan menyimpan file, run CI beserta log-nya, mulai ulang dan perbaikan, setiap agen yang terpasang di host alih-alih tiga agen tetap, dan Software Factory.
+- iPhone memberi tahu Anda saat agen di server Linux selesai, order kerja menunggu Anda, atau pipeline gagal, dan meminta izin agen dari Anda di sana.
+- Git, CI, dan Software Factory di server Linux menggunakan kredensial milik host itu sendiri (gh, glab, atau variabel lingkungan); tidak ada yang diambil dari Mac Anda.
+- Software Factory di server Linux menjalankan langkah pemeriksaan dan perintah agen dalam sandbox bubblewrap. Tanpa bubblewrap yang berfungsi, Software Factory tetap nonaktif, dan iPhone memberi tahu alasannya.
+- Di Linux 6.12 dan yang lebih baru, sandbox juga memblokir koneksi ke soket abstrak dan sinyal ke proses di luarnya, serta menyembunyikan file kredensial yang baru dibuat setelah dimulai.
 
 ## iPhone
-- Agen dan terminal tetap terlihat dan dapat dijawab selama Dango ditutup di Mac, dan “Thread AI Baru” memulai sesi di server.
-- Server langsung kini diatur di pengaturan aplikasi, bukan lewat tombol tersendiri di daftar.
-
-## Mac
-- Jendela pengaturan membesar dan mengecil mengikuti ukuran teks antarmuka, dan barisnya kini bernama “Antarmuka”.
-- Pembaruan hanya mengunduh apa yang berubah sejak salah satu dari tiga versi terakhir, dan image disk lebih kecil.
-- Berpindah ruang kerja dalam layar penuh tidak lagi membuat jendela membeku di balik gambar diam.
-- Item akun di bar alat menampilkan sosok orang, bukan pengukur lima jam.
-- Folder log menyimpan setiap laporan diagnostik di app.log.
+- Ruang kerja server Linux tidak lagi muncul dua kali saat Mac Anda membukanya.

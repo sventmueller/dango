@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Depozitul nu are remote.";
 "Das Repository hat noch keinen Commit." = "Depozitul nu are încă niciun commit.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminalul nu mai este deschis pe Mac.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Ordinul de lucru nu mai există pe Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Rularea CI nu mai există. Reîncărcați.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Punctul de control nu mai există pe Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Agentul încă lucrează. Restabiliți când termină.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "Aplicația server lipsește din pachetul aplicației.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Sesiunea nu mai există pe server.";
 "Diese Sitzung kann nicht im Server laufen." = "Această sesiune nu poate rula în server.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Serverul pornește acest agent doar după ce Dango este deschis pe Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Un spațiu de lucru la distanță pornește acest lucru doar cât timp Dango este deschis pe Mac.";
 "Erreichbar unter" = "Accesibil la";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Pentru iPhone și alte Mac-uri, prin Tailscale sau un tunel ssh. Criptat și doar pentru dispozitive asociate; fără ele, portul rămâne închis.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Serverul {} nu a fost instalat pe {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Computerul nu rulează programe din ~/.local/state; probabil dosarul este montat cu „noexec”.";
 "{} Server auf {} nicht entfernt" = "Serverul {} nu a fost eliminat de pe {}";
+"Den Auftrag gibt es nicht mehr." = "Ordinul de lucru nu mai există.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Agentul propriu rulează doar pe Mac, iar cheile lui rămân acolo.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Fișierul s-a schimbat pe server. Reîncărcați-l, apoi modificați-l.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Fișierul este exclus și rămâne pe server.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Fișierul are peste 20 MB și rămâne pe server.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Sandboxul (bwrap) nu rulează pe acest server, de aceea Software Factory rămâne oprit.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Verificarea secretelor a găsit {} posibile secrete. Vedeți-le în depozit.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory are nevoie de bubblewrap (bwrap) pe server; instalați-l și reporniți serverul.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Acest agent nu este instalat pe server.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "În depozit există deja modificări pregătite pentru commit. Faceți mai întâi commit.";

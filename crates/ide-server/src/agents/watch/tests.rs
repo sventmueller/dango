@@ -33,6 +33,7 @@ fn book(hub: Weak<Hub>, told: &Arc<Told>) -> (Book, mpsc::Receiver<Job>) {
         hub,
         jobs,
         notifier: Arc::new(Mutex::new(notifier)),
+        finishes: Arc::default(),
         login: None,
     };
     (book, inbox)

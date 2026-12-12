@@ -38,7 +38,9 @@ fn pairing(client: &ide_server::Client) -> Result<String, String> {
 }
 
 /// The server `connect` reaches within [`STARTUP`].
-fn wait_for_server(connect: impl Fn() -> Result<ide_server::Client, String>) -> Result<ide_server::Client, String> {
+pub(crate) fn wait_for_server(
+    connect: impl Fn() -> Result<ide_server::Client, String>,
+) -> Result<ide_server::Client, String> {
     let deadline = std::time::Instant::now() + STARTUP;
     loop {
         std::thread::sleep(Duration::from_millis(200));

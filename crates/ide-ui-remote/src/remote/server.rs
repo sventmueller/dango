@@ -56,6 +56,26 @@ impl Remote {
         self.server.borrow().server.is_some()
     }
 
+    /// Whether the server there writes its own state to iCloud, as the last pairing check found.
+    pub fn published(&self) -> bool {
+        self.published.get()
+    }
+
+    /// The pairing check found whether the server there writes its own state to iCloud.
+    pub fn set_published(&self, published: bool) {
+        self.published.set(published);
+    }
+
+    /// The id the server there shows this workspace to the iPhone by, once it kept the workspace.
+    pub fn served(&self) -> Option<String> {
+        self.served.borrow().clone()
+    }
+
+    /// The server there kept this workspace under `id`.
+    pub fn set_served(&self, id: Option<String>) {
+        self.served.replace(id);
+    }
+
     /// The look at the host found `found`: updates the server the app installed, or offers one where none is.
     pub(super) fn found_server(self: &Rc<Self>, found: Found) {
         self.server.replace(found.clone());

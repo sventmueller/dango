@@ -1,5 +1,6 @@
 //! Running a command line in the user's shell, in the project, under the supervisor with the login shell's
-//! environment; with the thread's sandbox on, inside `sandbox-exec` with writes limited to the project and no network.
+//! environment; with the thread's sandbox on, inside the sandbox (`sandbox-exec`, under Linux `bwrap`) with writes
+//! limited to the project and no network.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -37,9 +38,7 @@ fn command(context: &Context<'_>, line: &str) -> Command {
         .find(|(name, _)| name == "SHELL")
         .map_or_else(ide_process::shell_env::user_shell, |(_, value)| PathBuf::from(value));
     let mut command = if context.sandbox {
-        let mut command = Command::new("/usr/bin/sandbox-exec");
-        command.arg("-p").arg(context.workspace.sandbox_profile()).arg(&shell);
-        command
+        context.workspace.sandbox_profile().command(&shell)
     } else {
         Command::new(&shell)
     };

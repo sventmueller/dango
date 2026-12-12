@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "रिपॉज़िटरी में कोई रिमोट नहीं है।";
 "Das Repository hat noch keinen Commit." = "रिपॉज़िटरी में अभी कोई कमिट नहीं है।";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "टर्मिनल अब Mac पर खुला नहीं है।";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "वर्क ऑर्डर अब Mac पर मौजूद नहीं है।";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "CI रन अब मौजूद नहीं है। कृपया फिर से लोड करें।";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "चेकपॉइंट अब Mac पर मौजूद नहीं है।";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "एजेंट अभी काम कर रहा है। उसके पूरा होने पर लौटें।";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "ऐप बंडल में सर्वर ऐप नहीं है।";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "सेशन अब सर्वर पर मौजूद नहीं है।";
 "Diese Sitzung kann nicht im Server laufen." = "यह सेशन सर्वर में नहीं चल सकता।";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "सर्वर इस एजेंट को तभी शुरू करता है जब Mac पर Dango खुला हो।";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "रिमोट वर्कस्पेस इसे केवल तभी शुरू करता है जब Mac पर Dango खुला हो।";
 "Erreichbar unter" = "यहाँ उपलब्ध";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "iPhone और दूसरे Mac के लिए, Tailscale या ssh टनल के ज़रिए। एन्क्रिप्टेड और केवल पेयर किए गए डिवाइस के लिए; उनके बिना पोर्ट बंद रहता है।";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "{} सर्वर {} पर इंस्टॉल नहीं हुआ";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "कंप्यूटर ~/.local/state से प्रोग्राम नहीं चलाता; फ़ोल्डर शायद “noexec” के साथ माउंट है।";
 "{} Server auf {} nicht entfernt" = "{} सर्वर {} से नहीं हटाया गया";
+"Den Auftrag gibt es nicht mehr." = "वर्क ऑर्डर अब मौजूद नहीं है।";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "बिल्ट-इन एजेंट केवल Mac पर चलता है, उसकी कुंजियाँ वहीं रहती हैं।";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "फ़ाइल सर्वर पर बदल गई है। उसे फिर से लोड करें, फिर बदलें।";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "फ़ाइल बाहर रखी गई है और सर्वर पर ही रहती है।";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "फ़ाइल 20 MB से बड़ी है और सर्वर पर ही रहती है।";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "सैंडबॉक्स (bwrap) इस सर्वर पर नहीं चलता, इसलिए Software Factory बंद रहती है।";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "सीक्रेट जाँच में {} संभावित सीक्रेट मिले। कृपया रिपॉज़िटरी में देखें।";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory को सर्वर पर bubblewrap (bwrap) चाहिए; उसे इंस्टॉल करें और सर्वर रीस्टार्ट करें।";
+"Dieser Agent ist auf dem Server nicht installiert." = "यह एजेंट सर्वर पर इंस्टॉल नहीं है।";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "रिपॉज़िटरी में बदलाव पहले से स्टेज किए गए हैं। कृपया पहले उन्हें कमिट करें।";

@@ -31,12 +31,17 @@ ide-product.workspace = true
 ide-rpc = { path = "../ide-rpc" }
 ide-wire.workspace = true
 ide-wire-net = { path = "../ide-wire-net", features = ["server"] }
+ide-ci.workspace = true
+ide-factory.workspace = true
+ide-leitstand.workspace = true
+ide-project.workspace = true
 ide-secrets.workspace = true
 ide-process.workspace = true
 ide-terminal.workspace = true
 ide-session = { workspace = true, features = ["checkpoints", "own-agent"] }
+ide-agent.workspace = true
 ide-agent-core.workspace = true
-ide-agent-host = { workspace = true, features = ["checkpoints", "companion"] }
+ide-agent-host = { workspace = true, features = ["checkpoints", "companion", "files", "secrets"] }
 ide-git = { workspace = true, features = ["checkpoints"] }
 base64.workspace = true
 ide-acp = { workspace = true, optional = true }

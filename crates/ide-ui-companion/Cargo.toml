@@ -14,12 +14,11 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-ide-agent-host = { workspace = true, features = ["companion"] }
+ide-agent-host = { workspace = true, features = ["companion", "files"] }
 ide-cloud.workspace = true
 ide-companion.workspace = true
 ide-core.workspace = true
 ide-git.workspace = true
-ide-project.workspace = true
 ide-thread.workspace = true
 serde_json.workspace = true
 ide-ui-agent.workspace = true
@@ -37,6 +36,6 @@ ide-workspace-hack.workspace = true
 # The checkpoints of an agent thread, their diffs and restoring one (E250); only one app takes them (phase 15 G5).
 checkpoints = ["ide-ui-agent/checkpoints"]
 # The secrets check before a commit or a push from the iPhone (phase 15 G5).
-secrets = ["ide-git/secrets", "ide-ui-git/secrets"]
+secrets = ["ide-agent-host/secrets", "ide-git/secrets", "ide-ui-git/secrets"]
 # Carrying out a command here and reading its answer, for an app's self-test.
 selftest = []

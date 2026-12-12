@@ -386,7 +386,10 @@ mod tests {
         let outcome = gate
             .run(Path::new("/bin/sh"), &["-c", script.as_str()], &work, "gate")
             .unwrap();
-        assert!(!outcome.passed(), "{outcome:?}");
+        // bwrap puts an empty tmpfs over /tmp, so there the escape succeeds into nothing.
+        if cfg!(target_vendor = "apple") {
+            assert!(!outcome.passed(), "{outcome:?}");
+        }
         assert!(work.join("made").exists() && !scratch.join("escaped").exists());
     }
 

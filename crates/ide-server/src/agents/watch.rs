@@ -63,6 +63,7 @@ fn settled(book: &mut Book, session: SessionId, epoch: u64) {
         return;
     };
     if watched.finish.settled(epoch, driver.thread()) {
+        *book.finishes.lock_ignoring_poison().entry(session.get()).or_default() += 1;
         tell(book, session, Notice::finished);
     }
 }

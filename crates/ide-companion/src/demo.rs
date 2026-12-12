@@ -13,6 +13,7 @@ pub struct Demo;
 
 fn workspace(id: &str, name: &str, path: &str, mac: &str, remote: Option<&str>) -> Workspace {
     Workspace {
+        served: None,
         id: id.into(),
         name: name.into(),
         path: path.into(),

@@ -1,21 +1,9 @@
-## Dango Server
-- Terminaler, agentsessioner, Software Factory og forbindelsen til iPhone kører nu i Dango Server, en baggrundsapp med sit eget symbol i menulinjen. Når du lukker Dango, stopper de ikke længere: Åbn Dango igen, så fortsætter de samme terminaler og tråde. Du afslutter serveren fra dens symbol i menulinjen, og den spørger først, mens agenter, terminaler med agenter eller arbejdsordrer kører.
-- Den nye indstillingsside “Server” viser, siden hvornår serveren har kørt, dens version og de forbundne Mac’er og iPhones, og tilbyder start ved login, genstart, afslutning og loggen.
-- Andre enheder forbinder direkte over netværket, for eksempel via Tailscale eller en ssh-tunnel, efter at du har parret dem én gang med en sekscifret kode; alle forbindelser er krypterede, og hver parret enhed kan fjernes.
-- Terminalprogrammer kører nu under “Dango Server”, så macOS spørger igen om tilladelser, du har givet Dango.
-
-## Fjernarbejdsområder
-- På en vært med Dangos server installeret kører terminaler og agenter på selve værten: De fortsætter, når forbindelsen afbrydes, og er der igen, når du forbinder igen. Dango forbinder direkte over netværket, når det kan, og ellers over ssh.
-- En Linux-server vises på iPhone via iCloud, selv mens din Mac er slukket; Mac’en parrer den selv, næste gang den forbinder.
-- På en Linux-vært uden serveren tilbyder Dango at installere den med ét klik: Den medbringer serveren til x86_64 og arm64, starter den med systemd ved login og holder den på Dangos version. “Dango-server…” i arbejdsområdets menu installerer eller fjerner den.
+## Linux-server
+- En Linux-server tilbyder nu iPhone alt, hvad en Mac gør, også mens din Mac er slukket: Git-status, diffs, commit og push, gennemse, få vist, oprette og gemme filer, CI-kørsler med deres logs, genstart og rettelse, alle agenter installeret på værten i stedet for tre faste, og Software Factory.
+- iPhone giver dig besked, når en agent på en Linux-server er færdig, en arbejdsordre venter på dig, eller en pipeline er mislykkedes, og beder dig der om en agents tilladelser.
+- Git, CI og Software Factory på en Linux-server bruger værtens egne loginoplysninger (gh, glab eller miljøvariabler); intet hentes fra din Mac.
+- Software Factory på en Linux-server kører sine kontroller og agenternes kommandoer i en bubblewrap-sandbox. Uden en fungerende bubblewrap forbliver den slået fra, og iPhone fortæller hvorfor.
+- På Linux 6.12 og nyere blokerer sandboxen også forbindelser til abstrakte sockets og signaler til processer uden for den og holder loginfiler skjult, som først oprettes efter starten.
 
 ## iPhone
-- Agenter og terminaler forbliver synlige og kan besvares, mens Dango er lukket på Mac’en, og “Ny AI-tråd” starter sessionen på serveren.
-- Direkte servere sætter du nu op i appens indstillinger i stedet for med en separat knap i listen.
-
-## Mac
-- Indstillingsvinduet vokser og krymper med brugerfladens tekststørrelse, og dets række hedder nu “Brugerflade”.
-- Opdateringer henter kun det, der er ændret siden en af de seneste tre versioner, og diskbilledet er mindre.
-- Skift af arbejdsområde i fuld skærm efterlader ikke længere vinduet frosset bag et stillbillede.
-- Kontoelementet på værktøjslinjen viser en person i stedet for femtimersmåleren.
-- Logmappen gemmer hver diagnoserapport i app.log.
+- Arbejdsområder på en Linux-server vises ikke længere to gange, mens din Mac har dem åbne.

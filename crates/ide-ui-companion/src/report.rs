@@ -14,7 +14,7 @@ pub const LOCAL: &str = "local";
 
 /// This app's windows as its server keeps them.
 pub fn report(cx: &State) -> Report {
-    let workspaces = (host().workspaces().into_iter()).map(|workspace| reported(cx, workspace));
+    let workspaces = (crate::snapshot::shown_here().into_iter()).map(|workspace| reported(cx, workspace));
     Report {
         workspaces: workspaces.collect(),
         companion: cx.wanted.get(),

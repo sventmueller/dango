@@ -227,6 +227,7 @@ impl Snapshots {
                 snapshots.push(snapshot);
             }
         }
+        leave_out_served(&mut snapshots);
         Self(snapshots)
     }
 
@@ -239,6 +240,21 @@ impl Snapshots {
     /// renewing.
     pub fn devices(&self) -> Vec<(Device, bool)> {
         self.0.iter().map(|s| (s.device, s.repair)).collect()
+    }
+}
+
+/// Drops a Mac's entry of a remote workspace, and its sessions, where its own server's fresh entry is shown too.
+fn leave_out_served(snapshots: &mut [Snapshot]) {
+    let shown: std::collections::HashSet<String> = (snapshots.iter())
+        .flat_map(|snapshot| snapshot.workspaces.iter().map(|workspace| workspace.id.clone()))
+        .collect();
+    for snapshot in snapshots {
+        let gone: Vec<String> = (snapshot.workspaces.iter())
+            .filter(|workspace| workspace.served.as_ref().is_some_and(|id| shown.contains(id)))
+            .map(|workspace| workspace.id.clone())
+            .collect();
+        snapshot.workspaces.retain(|workspace| !gone.contains(&workspace.id));
+        snapshot.sessions.retain(|session| !gone.contains(&session.workspace));
     }
 }
 
@@ -478,5 +494,49 @@ mod tests {
         }
         .to_json();
         assert!(json.contains("Linux") && !Snapshot::default().to_json().contains("device"));
+    }
+
+    #[test]
+    fn a_remote_workspace_its_server_shows_itself_is_listed_once() {
+        let linux_id = "srv.0-w1".to_owned();
+        let from = |record: &str, device, workspace: Workspace, modified| Publication {
+            record: record.to_owned(),
+            modified,
+            snapshot: Snapshot {
+                mac: record.to_owned(),
+                device,
+                sessions: Demo
+                    .sessions("app")
+                    .into_iter()
+                    .map(|session| Session {
+                        workspace: workspace.id.clone(),
+                        ..session
+                    })
+                    .collect(),
+                workspaces: vec![workspace],
+                ..Snapshot::default()
+            },
+        };
+        let base = Demo.workspaces().remove(0);
+        let on_mac = Workspace {
+            id: "mac.0-w9".into(),
+            served: Some(linux_id.clone()),
+            ..base.clone()
+        };
+        let on_linux = Workspace { id: linux_id, ..base };
+        let mac = || from("mac", Device::Mac, on_mac.clone(), 990.0);
+        let now = 1_000.0;
+        let ids = |shown: &Snapshots| shown.workspaces().into_iter().map(|w| w.id).collect::<Vec<_>>();
+        let both = [mac(), from("linux", Device::Linux, on_linux.clone(), 995.0)];
+        let shown = Snapshots::active(&both, now, "");
+        assert_eq!(ids(&shown), ["srv.0-w1"]);
+        assert!(shown.sessions("mac.0-w9").is_empty(), "the Mac's sessions of it go too");
+        let quiet = [mac(), from("linux", Device::Linux, on_linux, 0.0)];
+        assert_eq!(
+            ids(&Snapshots::active(&quiet, now, "")),
+            ["mac.0-w9"],
+            "a quiet server's entry does not count"
+        );
+        assert_eq!(ids(&Snapshots::active(&[mac()], now, "")), ["mac.0-w9"]);
     }
 }

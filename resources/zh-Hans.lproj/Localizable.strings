@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "仓库没有远程仓库。";
 "Das Repository hat noch keinen Commit." = "仓库还没有提交。";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "终端在 Mac 上已不再打开。";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "该工单在 Mac 上已不存在。";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "该 CI 运行已不存在。请重新加载。";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "该检查点在 Mac 上已不存在。";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "智能体仍在工作。请在它完成后再还原。";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "应用程序包中缺少服务器 App。";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "该会话在服务器上已不存在。";
 "Diese Sitzung kann nicht im Server laufen." = "此会话无法在服务器中运行。";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "只有在 Mac 上打开 Dango 后，服务器才会启动此智能体。";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "远程工作区只有在 Mac 上打开 Dango 时才会启动它。";
 "Erreichbar unter" = "访问地址";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "供 iPhone 和其他 Mac 通过 Tailscale 或 ssh 隧道使用。已加密，且仅限已配对的设备；没有已配对设备时端口保持关闭。";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "{} 服务器未能安装到 {} 上";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "这台电脑不运行 ~/.local/state 中的程序；该文件夹可能以“noexec”方式挂载。";
 "{} Server auf {} nicht entfernt" = "{} 服务器未能从 {} 移除";
+"Den Auftrag gibt es nicht mehr." = "该工单已不存在。";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "内置智能体只在 Mac 上运行，其密钥也保留在 Mac 上。";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "该文件已在服务器上更改。请重新载入后再修改。";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "文件已被排除，保留在服务器上。";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "文件大于 20 MB，保留在服务器上。";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "沙盒 (bwrap) 无法在此服务器上运行，因此 Software Factory 保持关闭。";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "机密信息检查发现 {} 处可能的机密信息。请在仓库中查看。";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory 需要服务器上的 bubblewrap (bwrap)；请安装后重新启动服务器。";
+"Dieser Agent ist auf dem Server nicht installiert." = "此智能体未安装在服务器上。";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "仓库中已暂存了更改。请先提交。";

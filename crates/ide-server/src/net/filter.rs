@@ -41,6 +41,7 @@ fn screen(body: Vec<u8>) -> Vec<u8> {
         Call::RevokeDevice { .. } => "revoking a device",
         Call::Network | Call::SetNetwork(_) => "the network settings",
         Call::PairDevice { .. } => "pairing",
+        Call::HoldWorkspaces { .. } => "holding workspaces",
         _ => return body,
     };
     Message::Call {

@@ -15,7 +15,7 @@ mod net_cli;
 mod run;
 mod service;
 
-const USAGE: &str = "usage: ide-server serve | status | terminals | stop | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | devices | revoke <device> | network [on|off] [--port <port>] | cloud-token | cloud-status | setup | uninstall | version";
+const USAGE: &str = "usage: ide-server serve | status | terminals | stop | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | devices | revoke <device> | network [on|off] [--port <port>] | cloud-token | cloud-status | hold | setup | uninstall | version";
 const ASK: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
@@ -53,6 +53,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "network" => net_cli::network(endpoint, rest),
         "cloud-token" => ide_server::cloud::pair_from_stdin(),
         "cloud-status" => ide_server::cloud::print_status(),
+        "hold" => hold(endpoint),
         "setup" => service::setup(),
         "uninstall" => service::uninstall(),
         "version" => {
@@ -87,7 +88,13 @@ fn serve(endpoint: &Endpoint) -> Result<(), String> {
     });
     ide_server::end_when_idle_in_selftests(&hub);
     ide_server::cloud::start(&hub);
-    match serve_until_ended(listening, &hub, &end)? {
+    // The Mac's server app runs the factory itself; this program serves alone only off the Mac (E303).
+    let factory = cfg!(not(target_vendor = "apple")).then(|| ide_server::factory::here::start(&hub));
+    let ending = serve_until_ended(listening, &hub, &end);
+    if let Some(factory) = factory {
+        factory.quit();
+    }
+    match ending? {
         Ending::Restart => restart(),
         Ending::Quit => Ok(()),
     }
@@ -131,6 +138,44 @@ fn detached(program: std::path::PathBuf) -> std::process::Command {
 fn connect(endpoint: &Endpoint) -> Result<Client, String> {
     Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION)
         .map_err(|error| format!("no server answers: {error}"))
+}
+
+/// `ide-server hold`: keeps the remote workspaces a Mac writes to standard input as
+/// `{"by": …, "workspaces": [{"folder": …, "name": …, "trusted": …}]}`, starting the server where none runs.
+fn hold(endpoint: &Endpoint) -> Result<(), String> {
+    let mut input = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).map_err(|error| error.to_string())?;
+    let held: Held = serde_json::from_str(&input).map_err(|error| format!("not a list of workspaces: {error}"))?;
+    let client = match connect(endpoint) {
+        Ok(client) => client,
+        Err(_) => {
+            service::start()?;
+            net_cli::wait_for_server(|| connect(endpoint))?
+        }
+    };
+    let ids: Vec<String> = (held.workspaces.iter())
+        .map(|workspace| ide_server::cloud::held_id(&workspace.folder))
+        .collect();
+    let call = Call::HoldWorkspaces {
+        by: held.by,
+        workspaces: held.workspaces,
+    };
+    match client.call(call, ASK).map_err(|error| error.to_string())? {
+        Reply::Done => {
+            for id in ids {
+                println!("{id}");
+            }
+            Ok(())
+        }
+        Reply::Refused { reason } => Err(reason),
+        _ => Err("unexpected answer".to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Held {
+    by: String,
+    workspaces: Vec<ide_wire::HeldWorkspace>,
 }
 
 fn status(endpoint: &Endpoint) -> Result<(), String> {

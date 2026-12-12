@@ -14,8 +14,8 @@ fn name(pid: u32) -> Option<String> {
     ide_core::system::name(libc::c_int::try_from(pid).ok()?)
 }
 
-/// The nice value of the commands agents run: the lowest there is.
-pub(crate) const AGENT_COMMAND_NICE: i32 = 20;
+/// The nice value of the commands agents run: the lowest there is, which Linux caps at 19.
+pub(crate) const AGENT_COMMAND_NICE: i32 = if cfg!(target_vendor = "apple") { 20 } else { 19 };
 
 /// The nice value of the agents, and of the agent programs an adapter starts, whose subagents run inside them.
 pub(crate) const AGENT_NICE: i32 = 10;

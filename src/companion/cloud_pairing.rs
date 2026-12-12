@@ -4,6 +4,7 @@
 //! iPhone link turned on pairs, as only then the user wants the iPhone to see the server.
 
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,8 +17,18 @@ use ide_remote::Connection;
 /// How long a command on the server may take before the Mac gives up on it.
 const ON_SERVER: Duration = Duration::from_secs(20);
 
-/// The connection of a remote workspace was made: pairs its server in the background when it needs a token.
-pub(crate) fn connected(connection: Arc<Connection>) {
+/// The remote workspace whose connection was made, as its server there keeps it for the iPhone.
+pub(crate) struct Held {
+    /// Its copy on this Mac, by which the app finds the workspace again.
+    pub base: PathBuf,
+    /// This Mac's name, which the server keeps the workspace for.
+    pub by: String,
+    pub workspace: ide_wire::HeldWorkspace,
+}
+
+/// The connection of a remote workspace was made: has its server there keep the workspace, notes whether that server
+/// shows it to the iPhone itself, and pairs the server in the background when it needs a token (stage 6d).
+pub(crate) fn connected(connection: Arc<Connection>, held: Held) {
     if !super::entitled() || !Settings::load_user().get(&super::ENABLED) {
         return;
     }
@@ -28,12 +39,17 @@ pub(crate) fn connected(connection: Arc<Connection>) {
             None,
         );
         let status = status.unwrap_or_default();
+        if !status.is_empty() {
+            served(&held.base, hold(&connection, &held.by, &held.workspace));
+        }
+        published(&held.base, is_paired(&status));
         if web_access_off(&status) {
             tell_web_access_off();
         }
         if !wants_pairing(&status) {
             return;
         }
+        let base = held.base;
         let environment = environment();
         let cloud = ide_cloud::Cloud::new(&ide_cloud_web::container()).at(ide_cloud::Priority::Control);
         cloud.fetch_web_auth_token(&ide_cloud_web::api_token(environment), move |fetched| {
@@ -44,11 +60,63 @@ pub(crate) fn connected(connection: Arc<Connection>) {
             ide_core::thread::detach_or_run("handing a server its web auth token", move || {
                 let handed = handed(environment, &token);
                 let script = ide_remote::with_server(r#""$_ide_server" cloud-token"#);
-                if let Err(why) = run(&connection, &script, Some(&handed)) {
-                    ide_core::diag::report("handing a server its web auth token", why.0);
+                match run(&connection, &script, Some(&handed)) {
+                    Ok(_) => published(&base, true),
+                    Err(why) => ide_core::diag::report("handing a server its web auth token", why.0),
                 }
             });
         });
+    });
+}
+
+/// Whether the server's answer to `cloud-status` says it writes to iCloud with a token CloudKit takes.
+fn is_paired(status: &str) -> bool {
+    status.split_whitespace().next() == Some("paired")
+}
+
+/// Has the server through `connection` keep `workspace` for the iPhone in Mac `by`'s name, and the id it shows it by;
+/// a server too old for `hold` keeps nothing, and one too old to print the id gives none.
+fn hold(connection: &Connection, by: &str, workspace: &ide_wire::HeldWorkspace) -> Option<String> {
+    let held = serde_json::json!({ "by": by, "workspaces": [workspace] }).to_string();
+    let script = ide_remote::with_server(r#""$_ide_server" hold"#);
+    match run(connection, &script, Some(&held)) {
+        Ok(printed) => first_id(&printed),
+        Err(why) => {
+            ide_core::diag::report("having a server keep a remote workspace", why.0);
+            None
+        }
+    }
+}
+
+/// The first id `hold` printed.
+fn first_id(printed: &str) -> Option<String> {
+    let id = printed.lines().next()?.trim();
+    (!id.is_empty() && !id.contains(char::is_whitespace)).then(|| id.to_owned())
+}
+
+/// Notes on the main thread the id the server of the remote workspace with copy `base` shows it to the iPhone by.
+fn served(base: &std::path::Path, id: Option<String>) {
+    let base = base.to_path_buf();
+    ide_core::main_thread::main_soon(move || {
+        if let Some(remote) = ide_ui_remote::remote_of(&base)
+            && remote.served() != id
+        {
+            remote.set_served(id);
+            ide_ui_companion::changed();
+        }
+    });
+}
+
+/// Notes on the main thread whether the server of the remote workspace with copy `base` shows it to the iPhone.
+fn published(base: &std::path::Path, published: bool) {
+    let base = base.to_path_buf();
+    ide_core::main_thread::main_soon(move || {
+        if let Some(remote) = ide_ui_remote::remote_of(&base)
+            && remote.published() != published
+        {
+            remote.set_published(published);
+            ide_ui_companion::changed();
+        }
     });
 }
 
@@ -161,6 +229,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_id_a_server_keeps_a_workspace_by_is_its_first_line() {
+        assert_eq!(first_id("abc.0-w12\n").as_deref(), Some("abc.0-w12"));
+        assert_eq!(first_id(""), None, "a server too old to print it");
+        assert_eq!(first_id("not an id\n"), None);
+    }
+
+    #[test]
     fn only_a_server_without_a_token_it_can_use_is_paired() {
         assert!(wants_pairing("unpaired\n"));
         assert!(wants_pairing(
@@ -168,6 +243,8 @@ mod tests {
         ));
         assert!(!wants_pairing("paired production"));
         assert!(!wants_pairing(""), "no server there");
+        assert!(is_paired("paired production\n"));
+        assert!(!is_paired("unpaired") && !is_paired("stale web-access-off") && !is_paired(""));
         assert!(web_access_off("stale web-access-off"));
         assert!(!web_access_off(
             "stale request needs authorization (AUTHENTICATION_REQUIRED)"
@@ -216,7 +293,16 @@ mod tests {
             "a test binary carries no provisioning profile"
         );
         let dir = ide_core::testing::Scratch::new("pairing-unentitled");
-        connected(unreachable(dir.path()));
+        let held = Held {
+            base: dir.path().join("copy"),
+            by: "Mac".to_owned(),
+            workspace: ide_wire::HeldWorkspace {
+                folder: "work".into(),
+                name: "work".to_owned(),
+                trusted: true,
+            },
+        };
+        connected(unreachable(dir.path()), held);
     }
 
     #[test]

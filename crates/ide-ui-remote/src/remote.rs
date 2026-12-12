@@ -185,6 +185,10 @@ pub struct Remote {
     forwards: RefCell<Vec<(u16, u16)>>,
     /// The host's processor and Dango server, as the last look at it found them.
     server: RefCell<ide_remote::server::Found>,
+    /// The server there writes its own state to iCloud, so the iPhone lists this workspace under it, not this Mac.
+    published: Cell<bool>,
+    /// The id the server there shows this workspace to the iPhone by, once it kept the workspace.
+    served: RefCell<Option<String>>,
 }
 
 type Opening = Box<dyn FnOnce(PathBuf)>;
@@ -219,6 +223,8 @@ impl Remote {
             next_wait: Cell::new(0),
             forwards: RefCell::new(Vec::new()),
             server: RefCell::default(),
+            published: Cell::new(false),
+            served: RefCell::new(None),
         })
     }
 

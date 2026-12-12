@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "A tárolónak nincs távoli tárolója.";
 "Das Repository hat noch keinen Commit." = "A tárolóban még nincs commit.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "A terminál már nincs megnyitva a Mac gépen.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "A munkarendelés már nem létezik a Mac gépen.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "A CI-futás már nem létezik. Kérjük, töltse újra.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "A visszaállítási pont már nem létezik a Mac gépen.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Az ügynök még dolgozik. Állítsa vissza, ha végzett.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "A szerverapp hiányzik az alkalmazáscsomagból.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "A munkamenet már nem létezik a szerveren.";
 "Diese Sitzung kann nicht im Server laufen." = "Ez a munkamenet nem futhat a szerveren.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "A szerver csak akkor indítja el ezt az ügynököt, ha a Dango nyitva van a Mac gépen.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Egy távoli munkaterület ezt csak akkor indítja el, ha a Dango nyitva van a Mac gépen.";
 "Erreichbar unter" = "Elérhető itt";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Az iPhone és más Mac gépek számára, Tailscale-en vagy ssh-alagúton keresztül. Titkosított, és csak párosított eszközöknek szól; nélkülük a port zárva marad.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "A(z) {} szerver nincs telepítve ide: {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "A gép nem futtat programokat a ~/.local/state mappából; a mappa valószínűleg „noexec” beállítással van csatolva.";
 "{} Server auf {} nicht entfernt" = "A(z) {} szerver nem lett eltávolítva innen: {}";
+"Den Auftrag gibt es nicht mehr." = "A munkarendelés már nem létezik.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "A beépített ügynök csak a Macen fut, a kulcsai ott maradnak.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "A fájl megváltozott a szerveren. Töltsd be újra, majd módosítsd.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "A fájl ki van zárva, és a szerveren marad.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "A fájl nagyobb 20 MB-nál, és a szerveren marad.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "A homokozó (bwrap) nem fut ezen a szerveren, ezért a Software Factory kikapcsolva marad.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "A titkosadat-ellenőrzés {} lehetséges titkos adatot talált. Kérjük, nézze meg őket a tárolóban.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "A Software Factorynak bubblewrap (bwrap) kell a szerveren; telepítse, és indítsa újra a szervert.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Ez az ügynök nincs telepítve a szerveren.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "A tárolóban már vannak előkészített módosítások. Kérjük, előbb commitolja őket.";

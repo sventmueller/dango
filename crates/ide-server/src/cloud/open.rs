@@ -12,7 +12,7 @@ use ide_wire::{Event, Reply, TerminalProgram, TerminalSpec};
 use splat_i18n::t;
 
 use super::carry::{Handled, refused, tail};
-use super::snapshot::{SERVER_AGENTS, workspace_of};
+use super::snapshot::workspace_of;
 use super::state::{self, Agent};
 use crate::bridge::Identity;
 use crate::hub::Hub;
@@ -22,22 +22,26 @@ use crate::tabs::Tab;
 const START: Duration = Duration::from_secs(30);
 
 /// The folder of the workspace the iPhone knows as `workspace` and whether new work may start there.
-struct Place {
-    folder: PathBuf,
-    trusted: bool,
+pub(crate) struct Place {
+    pub(crate) folder: PathBuf,
+    pub(crate) trusted: bool,
     runs: bool,
 }
 
-fn place(hub: &Hub, identity: &Identity, agents: &[Agent], workspace: &str) -> Result<Place, &'static str> {
+/// Why the server leaves a remote workspace's copy alone: only `ide-mirror` in the app writes it (E207), and its
+/// Git runs on its own machine.
+pub(crate) fn remote_alone() -> &'static str {
+    t("Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist.")
+}
+
+pub(crate) fn place(hub: &Hub, identity: &Identity, agents: &[Agent], workspace: &str) -> Result<Place, &'static str> {
     let ids = identity.ids();
     if let Some(kept) = workspace_of(hub, &ids, workspace) {
         if kept.remote.is_some() {
-            return Err(t(
-                "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist.",
-            ));
+            return Err(remote_alone());
         }
         return Ok(Place {
-            runs: kept.trusted || kept.runs_untrusted,
+            runs: kept.trusted || kept.runs_untrusted || identity.device == Device::Linux,
             trusted: kept.trusted,
             folder: kept.folder,
         });
@@ -65,6 +69,19 @@ pub(crate) fn agent(
     agent: &str,
     prompt: Option<&str>,
 ) -> Handled {
+    agent_with(hub, identity, agents, workspace, agent, prompt, Vec::new())
+}
+
+/// Starts a session of `agent` in `workspace`, sending it `prompt` with `attachments` if there is a prompt.
+pub(crate) fn agent_with(
+    hub: &Hub,
+    identity: &Identity,
+    agents: &[Agent],
+    workspace: &str,
+    agent: &str,
+    prompt: Option<&str>,
+    attachments: Vec<ide_thread::Attachment>,
+) -> Handled {
     let place = match place(hub, identity, agents, workspace) {
         Ok(place) => place,
         Err(why) => return refused(why),
@@ -72,21 +89,17 @@ pub(crate) fn agent(
     if !place.runs {
         return refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut."));
     }
-    let Some(launch) = launch(agent, &place) else {
-        return refused(t(
-            "Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist.",
-        ));
+    let Some(launch) = launch(hub, agent, &place) else {
+        return refused(t("Dieser Agent ist auf dem Server nicht installiert."));
     };
     let conversation = launch.session_id.clone().unwrap_or_default();
     let Some(session) = start(hub, &launch) else {
         return refused(t("Der Agent ist auf dem Server nicht gestartet."));
     };
-    let title = (SERVER_AGENTS.iter())
-        .find(|(id, _)| *id == agent)
-        .map_or(agent, |(_, name)| *name);
+    let title = super::catalogue::name(agent);
     let tab = Tab::pending(
         Kind::Agent,
-        title,
+        &title,
         Backing::Agent(conversation),
         Some(agent.to_owned()),
         Some(session),
@@ -94,7 +107,9 @@ pub(crate) fn agent(
     hub.tabs().opened(&place.folder, tab);
     hub.broadcast(&Event::TabsPending);
     if let Some(prompt) = prompt.filter(|prompt| !prompt.trim().is_empty()) {
-        let sent = state::command(hub, session, &Command::Send(Prompt::new(prompt.to_owned())));
+        let mut prompt = Prompt::new(prompt.to_owned());
+        prompt.message.attachments = attachments;
+        let sent = state::command(hub, session, &Command::Send(prompt));
         if !matches!(sent, Some(ide_session::Reply::Sent(Ok(_)))) {
             return refused(t("Der Agent ist gestartet, hat die Nachricht aber nicht angenommen."));
         }
@@ -103,10 +118,10 @@ pub(crate) fn agent(
 }
 
 /// The launch of `agent` in `place`; the server's login shell gives the environment and finds the program, as for a
-/// remote workspace's session (`PortableLaunch::settle`).
-fn launch(agent: &str, place: &Place) -> Option<PortableLaunch> {
-    let (path, session_id) = match agent {
-        "claude" => (
+/// remote workspace's session (`PortableLaunch::settle`). An agent over ACP starts as its register entry says.
+fn launch(hub: &Hub, agent: &str, place: &Place) -> Option<PortableLaunch> {
+    let (path, session_id) = match super::catalogue::agent(agent)? {
+        ide_session::agents::Agent::Claude => (
             PortablePath::Claude {
                 program: "claude".into(),
                 remote_control: None,
@@ -114,19 +129,24 @@ fn launch(agent: &str, place: &Place) -> Option<PortableLaunch> {
             },
             Some(new_uuid()),
         ),
-        "codex" => (
+        ide_session::agents::Agent::Codex => (
             PortablePath::Codex {
                 program: "codex".into(),
                 shared: false,
             },
             None,
         ),
-        "opencode" => (
+        ide_session::agents::Agent::OpenCode => (
             PortablePath::OpenCode {
                 program: "opencode".into(),
             },
             None,
         ),
+        ide_session::agents::Agent::Acp(acp) => {
+            let env = hub.agents().login_environment();
+            let found = ide_session::prepare::launch_of(&acp, &env, &place.folder, place.trusted)?;
+            (PortablePath::Acp(Box::new(found.portable()?)), None)
+        }
         _ => return None,
     };
     Some(PortableLaunch {
@@ -140,7 +160,8 @@ fn launch(agent: &str, place: &Place) -> Option<PortableLaunch> {
         thread: None,
         trusted: place.trusted,
         choices: UserChoices::default(),
-        checkpoints: false,
+        // A checkpoint writes into the repository, which only a trusted folder allows (E22).
+        checkpoints: place.trusted,
         there: Some((place.folder.clone(), place.folder.clone())),
         record_traffic: false,
     })

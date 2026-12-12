@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "لا يحتوي المستودع على مستودع بعيد.";
 "Das Repository hat noch keinen Commit." = "لا يحتوي المستودع على أي Commit بعد.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "لم تعد الوحدة الطرفية مفتوحة على Mac.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "لم يعد أمر العمل موجودًا على Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "لم يعد تشغيل CI موجودًا. أعد التحميل.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "لم تعد نقطة الاستعادة موجودة على Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "الوكيل لا يزال يعمل. ارجع إلى الحالة السابقة بعد أن ينتهي.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "تطبيق الخادم مفقود من حزمة التطبيق.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "لم تعد الجلسة موجودة على الخادم.";
 "Diese Sitzung kann nicht im Server laufen." = "لا يمكن تشغيل هذه الجلسة في الخادم.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "لا يبدأ الخادم هذا الوكيل إلا عندما يكون Dango مفتوحًا على Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "لا تبدأ مساحة العمل البعيدة ذلك إلا عندما يكون Dango مفتوحًا على Mac.";
 "Erreichbar unter" = "متاح على";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "لـ iPhone وأجهزة Mac الأخرى، عبر Tailscale أو نفق ssh. مشفّر ومخصص للأجهزة المقترنة فقط؛ وبدونها يبقى المنفذ مغلقًا.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "لم يتم تثبيت خادم {} على {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "لا يشغّل الكمبيوتر البرامج من ~/.local/state؛ ربما رُكّب المجلد بخيار “noexec”.";
 "{} Server auf {} nicht entfernt" = "لم تتم إزالة خادم {} من {}";
+"Den Auftrag gibt es nicht mehr." = "لم يعد أمر العمل موجودًا.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "الوكيل المدمج يعمل على Mac فقط، ومفاتيحه تبقى هناك.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "تغيّر الملف على الخادم. أعد تحميله ثم غيّره.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "الملف مستبعَد ويبقى على الخادم.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "الملف أكبر من 20 ميغابايت ويبقى على الخادم.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "البيئة المعزولة (bwrap) لا تعمل على هذا الخادم، لذلك يبقى Software Factory متوقفًا.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "عثر فحص البيانات السرية على {} بيانات سرية محتملة. اطّلع عليها في المستودع.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "يحتاج Software Factory إلى bubblewrap (bwrap) على الخادم؛ ثبّته وأعد تشغيل الخادم.";
+"Dieser Agent ist auf dem Server nicht installiert." = "هذا الوكيل غير مثبّت على الخادم.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "توجد تغييرات مجهَّزة بالفعل في المستودع. أنشئ Commit لها أولًا.";

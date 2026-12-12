@@ -90,14 +90,9 @@ fn without_a_client_the_server_says_why_it_cannot() {
         workspace: ids.workspace(Path::new("/w/app")),
         head: "h".into(),
     };
-    assert_eq!(
-        carry(&hub, &identity(Device::Linux), &[], &push),
-        refused(t("Das kann der Linux-Server nicht."))
-    );
-    assert_eq!(
-        carry(&hub, &mac(), &[], &push),
-        refused(t("Dafür muss Dango auf dem Mac geöffnet sein."))
-    );
+    let closed = refused(t("Der Arbeitsbereich ist auf dem Server nicht mehr offen."));
+    assert_eq!(carry(&hub, &identity(Device::Linux), &[], &push), closed);
+    assert_eq!(carry(&hub, &mac(), &[], &push), closed);
     let commit = Action::Commit {
         workspace: ids.agent(4),
         message: "m".into(),

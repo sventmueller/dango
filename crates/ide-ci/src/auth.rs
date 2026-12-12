@@ -393,6 +393,53 @@ pub fn is_public_host(forge: &Forge) -> bool {
     matches!(forge.host.as_str(), "github.com" | "gitlab.com")
 }
 
+/// How a host without a keychain, such as a Linux server, gets a token for `forge`: the tool to log in with there, or
+/// the variables of the login shell's environment `Auth::find` reads for its host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignIn {
+    /// The host the token is for.
+    pub host: String,
+    /// The command to run on the host, such as `gh auth login --hostname github.com`.
+    pub command: String,
+    /// The variables that carry a token for it, with any that must name the host first, such as `GH_HOST=…`.
+    pub variables: Vec<String>,
+}
+
+impl SignIn {
+    /// What `forge` needs to be signed in to without the app's keychain.
+    pub fn of(forge: &Forge) -> SignIn {
+        let host = forge.host.clone();
+        let (command, variables) = match forge.kind {
+            Kind::GitHub if host == "github.com" => ("gh", vec!["GH_TOKEN".into(), "GITHUB_TOKEN".into()]),
+            Kind::GitHub => (
+                "gh",
+                vec![format!(
+                    "GH_HOST={host} with GH_ENTERPRISE_TOKEN or GITHUB_ENTERPRISE_TOKEN"
+                )],
+            ),
+            Kind::GitLab if host == "gitlab.com" => ("glab", vec!["GITLAB_TOKEN".into()]),
+            Kind::GitLab => ("glab", vec![format!("GITLAB_HOST={host} with GITLAB_TOKEN")]),
+        };
+        SignIn {
+            command: format!("{command} auth login --hostname {host}"),
+            variables,
+            host,
+        }
+    }
+}
+
+impl std::fmt::Display for SignIn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "no token for {}: run `{}` on this host, or set {} in its login shell",
+            self.host,
+            self.command,
+            self.variables.join(" or ")
+        )
+    }
+}
+
 /// The keychain account that names which account of the host of `forge` the app signed in with.
 fn host_account(forge: &Forge) -> String {
     format!("ci:{}:{}", forge.kind.word(), forge.host)
@@ -441,6 +488,7 @@ mod tests {
     use std::collections::HashMap;
 
     use crate::forge::candidates;
+    use crate::http::Recorded;
 
     /// Answers each program with what it printed, and keeps what ran.
     #[derive(Default)]
@@ -501,6 +549,46 @@ mod tests {
         let quiet = Auth::new(store, Arc::new(Tools::default()), env(&[("GH_TOKEN", "from_env")]));
         assert_eq!(quiet.find(&github).unwrap().source, Source::Environment("GH_TOKEN"));
         assert!(format!("{:?}", quiet.find(&github).unwrap()).find("from_env").is_none());
+    }
+
+    #[test]
+    fn a_store_that_refuses_every_call_falls_through_to_the_tool_and_the_environment() {
+        let github = forge("git@github.com:acme/widget.git");
+        let tools = Arc::new(Tools {
+            answers: HashMap::from([(
+                "gh",
+                Printed {
+                    stdout: "gho_tool\n".into(),
+                    stderr: String::new(),
+                },
+            )]),
+            ..Tools::default()
+        });
+        let auth = Auth::new(Arc::new(ide_secrets::NotReady), tools, Vec::new());
+        assert_eq!(auth.find(&github).unwrap().source, Source::Gh);
+        let quiet = Auth::new(
+            Arc::new(ide_secrets::NotReady),
+            Arc::new(Tools::default()),
+            env(&[("GITHUB_TOKEN", "from_env")]),
+        );
+        let found = quiet.fresh(&github, &Recorded::default()).unwrap();
+        assert_eq!(found.source, Source::Environment("GITHUB_TOKEN"));
+        let none = Auth::new(Arc::new(ide_secrets::NotReady), Arc::new(Tools::default()), Vec::new());
+        assert_eq!(none.find(&github), None);
+    }
+
+    #[test]
+    fn signing_in_without_a_keychain_names_the_tool_and_the_variables_of_the_host() {
+        let said = |url: &str| SignIn::of(&forge(url)).to_string();
+        assert_eq!(
+            said("git@github.com:a/b.git"),
+            "no token for github.com: run `gh auth login --hostname github.com` on this host, or set GH_TOKEN or \
+             GITHUB_TOKEN in its login shell"
+        );
+        assert!(said("https://gitlab.com/a/b.git").contains("`glab auth login --hostname gitlab.com`"));
+        assert!(said("https://gitlab.com/a/b.git").ends_with("set GITLAB_TOKEN in its login shell"));
+        assert!(said("git@gitlab.example.com:g/p.git").contains("GITLAB_HOST=gitlab.example.com with GITLAB_TOKEN"));
+        assert!(said("https://github.corp.example/a/b.git").contains("GH_HOST=github.corp.example"));
     }
 
     #[test]

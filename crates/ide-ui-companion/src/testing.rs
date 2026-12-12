@@ -26,6 +26,7 @@ pub(crate) struct Room {
     root: Option<PathBuf>,
     trusted: bool,
     remote: bool,
+    published: bool,
     terminals: Vec<(u64, String, Option<String>)>,
     unsaved: Vec<PathBuf>,
 }
@@ -38,6 +39,7 @@ impl Room {
             root: root.map(Path::to_path_buf),
             trusted: true,
             remote: false,
+            published: false,
             terminals: Vec::new(),
             unsaved: Vec::new(),
         }
@@ -50,6 +52,13 @@ impl Room {
 
     pub(crate) fn remote(mut self) -> Room {
         self.remote = true;
+        self
+    }
+
+    /// Remote, with a server there that shows it to the iPhone itself.
+    pub(crate) fn published(mut self) -> Room {
+        self.remote = true;
+        self.published = true;
         self
     }
 
@@ -245,6 +254,9 @@ impl crate::Host for App {
             host: "server".to_owned(),
             folder: String::new(),
         })
+    }
+    fn published(&self, workspace: Workspace) -> bool {
+        with_room(workspace.id(), |room| room.remote && room.published).unwrap_or(false)
     }
     fn git(&self, _: Workspace) -> Option<GitSummary> {
         None

@@ -1,21 +1,9 @@
-## Dango Server
-- Terminaller, ajan oturumları, Software Factory ve iPhone bağlantısı artık menü çubuğunda kendi simgesi olan bir arka plan uygulaması olan Dango Server’da çalışıyor. Dango’yu kapatmak artık onları sonlandırmaz: Dango’yu yeniden açtığınızda aynı terminaller ve sohbetler devam eder. Sunucudan menü çubuğundaki simgesiyle çıkarsınız; ajanlar, ajan çalışan terminaller veya iş emirleri çalıştığı sürece önce sorar.
-- Yeni “Sunucu” ayarlar sayfası sunucunun ne zamandan beri çalıştığını, sürümünü ve bağlı Mac ve iPhone’ları gösterir; girişte başlatma, yeniden başlatma, çıkma ve günlüğü sunar.
-- Diğer aygıtlar, onları bir kez altı haneli bir kodla eşledikten sonra ağ üzerinden doğrudan bağlanır, örneğin Tailscale veya bir ssh tüneli üzerinden; her bağlantı şifrelidir ve eşlenmiş her aygıt kaldırılabilir.
-- Terminal programları artık “Dango Server” altında çalışıyor, bu yüzden macOS, Dango’ya verdiğiniz izinleri bir kez daha sorar.
-
-## Uzak Çalışma Alanları
-- Dango’nun sunucusunun kurulu olduğu bir sunucuda terminaller ve ajanlar doğrudan o sunucuda çalışır: bağlantı koptuğunda çalışmaya devam eder ve yeniden bağlandığınızda yine oradadır. Dango mümkün olduğunda ağ üzerinden doğrudan, aksi halde ssh üzerinden bağlanır.
-- Bir Linux sunucusu, Mac’iniz kapalıyken bile iCloud üzerinden iPhone’da görünür; Mac bir sonraki bağlandığında onu kendiliğinden eşler.
-- Dango’nun sunucusu kurulu olmayan bir Linux sunucusunda Dango, onu tek tıklamayla kurmayı önerir: sunucuyu x86_64 ve arm64 için yanında getirir, girişte systemd ile başlatır ve Dango’nun sürümünde tutar. Çalışma alanının menüsündeki “Dango Sunucusu…” onu kurar veya kaldırır.
+## Linux Sunucusu
+- Bir Linux sunucusu artık iPhone’a bir Mac’in sunduğu her şeyi sunuyor, Mac’iniz kapalıyken de: Git durumu, diff’ler, commit ve push, dosyalara göz atma, önizleme, dosya oluşturma ve kaydetme, günlükleriyle birlikte CI çalıştırmaları, yeniden başlatma ve düzeltme, üç sabit ajan yerine sunucuda kurulu her ajan ve Software Factory.
+- iPhone, Linux sunucusundaki bir ajan işini bitirdiğinde, bir iş emri sizi beklediğinde veya bir pipeline başarısız olduğunda size haber verir ve orada bir ajanın izinlerini size sorar.
+- Linux sunucusundaki Git, CI ve Software Factory sunucunun kendi kimlik bilgilerini (gh, glab veya ortam değişkenleri) kullanır; Mac’inizden hiçbir şey alınmaz.
+- Linux sunucusundaki Software Factory, denetim adımlarını ve ajan komutlarını bir bubblewrap korumalı alanında çalıştırır. Çalışan bir bubblewrap yoksa kapalı kalır ve iPhone nedenini söyler.
+- Linux 6.12 ve sonrasında korumalı alan ayrıca soyut soketlere bağlantıları ve dışındaki süreçlere gönderilen sinyalleri engeller, yalnızca başlatmadan sonra oluşturulan kimlik bilgisi dosyalarını da gizli tutar.
 
 ## iPhone
-- Dango Mac’te kapalıyken ajanlar ve terminaller görünür ve yanıtlanabilir kalır, “Yeni AI Sohbeti” ise oturumu sunucuda başlatır.
-- Doğrudan sunucular artık listedeki ayrı bir düğme yerine uygulamanın ayarlarında kurulur.
-
-## Mac
-- Ayarlar penceresi arayüzün metin boyutuyla birlikte büyür ve küçülür, satırının adı artık “Arayüz”.
-- Güncellemeler yalnızca son üç sürümden biri ile arasındaki değişiklikleri indirir ve disk görüntüsü daha küçük.
-- Tam ekranda çalışma alanları arasında geçiş yapmak artık pencereyi durağan bir görüntünün arkasında donmuş bırakmaz.
-- Araç çubuğundaki hesaplar öğesi beş saatlik gösterge yerine bir kişi gösterir.
-- Günlük klasörü her tanılama raporunu app.log içinde saklar.
+- Bir Linux sunucusunun çalışma alanları, Mac’iniz onları açık tutarken artık iki kez görünmez.

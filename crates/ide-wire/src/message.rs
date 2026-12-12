@@ -94,6 +94,10 @@ pub enum Call {
     /// A Mac client's windows as an `ide_companion::Report` in JSON text, which the server keeps (stage 5); answered
     /// with [`Reply::Companion`] carrying the `ide_companion::Adopt` list of what the client opens as tabs.
     ReportWorkspaces(String),
+    /// The remote workspaces a Mac has open on this machine, which the server keeps for the iPhone while no client is
+    /// connected, with the trust the user gave each on that Mac (docs/phase-22.md, stage 6d); `by` names the Mac, and
+    /// the list replaces what it held before. Answered with [`Reply::Done`].
+    HoldWorkspaces { by: String, workspaces: Vec<HeldWorkspace> },
     /// The workspaces and tabs the server keeps; answered with [`Reply::Companion`].
     Workspaces,
     /// The snapshot of this server the iPhone shows; answered with [`Reply::Companion`] carrying an
@@ -111,6 +115,15 @@ pub enum Call {
     /// Asks the Software Factory in the server an `ide_leitstand::wire::Call` in JSON text (stage 4); answered with
     /// [`Reply::Answer`] carrying the call's JSON value, `None` where the server runs no factory, as under Linux.
     Factory(String),
+}
+
+/// A remote workspace a Mac has open on the server's machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldWorkspace {
+    /// The folder on the server's machine; empty for the home folder, relative ones below it.
+    pub folder: std::path::PathBuf,
+    pub name: String,
+    pub trusted: bool,
 }
 
 /// What a server answers.
@@ -325,6 +338,9 @@ pub struct Status {
     /// The server's iCloud, `None` where it may not use iCloud.
     #[serde(default)]
     pub icloud: Option<CloudInfo>,
+    /// Why the server's Software Factory stays off, in the user's words.
+    #[serde(default)]
+    pub factory_off: Option<String>,
 }
 
 /// How the server's iCloud is doing.
@@ -385,6 +401,7 @@ mod tests {
                     }],
                     build: "7-8".into(),
                     icloud: None,
+                    factory_off: None,
                 }),
             },
             Message::Reply {

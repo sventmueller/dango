@@ -14,6 +14,14 @@ pub(crate) struct LoginGit {
     env: Mutex<Option<Vec<(String, String)>>>,
 }
 
+impl LoginGit {
+    /// The login shell's environment, captured on the first call.
+    pub(crate) fn environment(&self) -> Vec<(String, String)> {
+        let mut env = self.env.lock_ignoring_poison();
+        super::asking::login(&mut env).to_vec()
+    }
+}
+
 impl GitSource for LoginGit {
     fn git(&self) -> Option<Git> {
         let mut env = self.env.lock_ignoring_poison();

@@ -87,7 +87,21 @@ impl Host for RemoteHost {
             }
         });
         ide_ui_agent::resume_in(&remote.base);
-        crate::companion::cloud_pairing::connected(remote.connection());
+        let target = remote.target();
+        let folder = std::path::PathBuf::from(&target.folder);
+        let name = folder
+            .file_name()
+            .map_or_else(|| target.host.clone(), |name| name.to_string_lossy().into_owned());
+        let held = crate::companion::cloud_pairing::Held {
+            base: remote.base.clone(),
+            by: objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned()),
+            workspace: ide_wire::HeldWorkspace {
+                folder,
+                name,
+                trusted: crate::project::is_trusted(&remote.base),
+            },
+        };
+        crate::companion::cloud_pairing::connected(remote.connection(), held);
     }
 
     fn copy_changed(&self, remote: &Rc<Remote>, _files: &[std::path::PathBuf], rescan: bool) {

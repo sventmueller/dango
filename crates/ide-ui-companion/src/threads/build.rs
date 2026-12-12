@@ -4,9 +4,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Weak};
 
-use ide_companion::{
-    Request, RequestKind, TAIL_BYTES, THREAD_BYTES, ThreadTail, ThreadView, fit, to_json, wait_record, whole_json,
-};
+use ide_companion::{TAIL_BYTES, THREAD_BYTES, ThreadTail, ThreadView, fit, to_json, wait_record, whole_json};
 use ide_thread::Thread;
 
 use super::mask::{Masks, mask};
@@ -160,25 +158,17 @@ fn waits(thread: &ThreadView, session: &str, name: &str) -> Vec<Wait> {
             title: format!("{name} · {}", thread.title),
             text: request.title.clone(),
             session: session.to_owned(),
-            ask: ask_of(request).map(|(allow, deny)| (request.entry, allow, deny)),
+            ask: request
+                .allow_and_deny()
+                .map(|(allow, deny)| (request.entry, allow, deny)),
             token: request.token.clone(),
         })
         .collect()
 }
 
-/// The choices of permission request `request` that allow it once and refuse it once, when it has both.
-fn ask_of(request: &Request) -> Option<(String, String)> {
-    if request.kind != RequestKind::Permission {
-        return None;
-    }
-    let allow = request.choices.iter().find(|c| c.allows && !c.always)?;
-    let deny = request.choices.iter().find(|c| !c.allows && !c.always)?;
-    Some((allow.id.clone(), deny.id.clone()))
-}
-
 #[cfg(test)]
 mod tests {
-    use ide_companion::{Choice, Line, Role, from_json};
+    use ide_companion::{Choice, Line, Request, RequestKind, Role, from_json};
 
     use super::*;
 
@@ -213,24 +203,24 @@ mod tests {
             choice("deny", false, false),
         ];
         assert_eq!(
-            ask_of(&request(RequestKind::Permission, choices.clone())),
+            request(RequestKind::Permission, choices.clone()).allow_and_deny(),
             Some(("once".to_owned(), "deny".to_owned()))
         );
-        assert_eq!(ask_of(&request(RequestKind::Question, choices)), None);
+        assert_eq!(request(RequestKind::Question, choices).allow_and_deny(), None);
         let deny_always_first = vec![
             choice("once", true, false),
             choice("never", false, true),
             choice("deny", false, false),
         ];
         assert_eq!(
-            ask_of(&request(RequestKind::Permission, deny_always_first)),
+            request(RequestKind::Permission, deny_always_first).allow_and_deny(),
             Some(("once".to_owned(), "deny".to_owned())),
             "a notification never refuses for good"
         );
         let only_always = vec![choice("always", true, true), choice("deny", false, false)];
-        assert_eq!(ask_of(&request(RequestKind::Permission, only_always)), None);
+        assert_eq!(request(RequestKind::Permission, only_always).allow_and_deny(), None);
         assert_eq!(
-            ask_of(&request(RequestKind::Permission, vec![choice("once", true, false)])),
+            request(RequestKind::Permission, vec![choice("once", true, false)]).allow_and_deny(),
             None
         );
     }

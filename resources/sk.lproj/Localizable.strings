@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Repozitár nemá vzdialený repozitár.";
 "Das Repository hat noch keinen Commit." = "Repozitár ešte nemá žiadny commit.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminál už nie je na Macu otvorený.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Zákazka už na Macu neexistuje.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Spustenie CI už neexistuje. Načítajte ho znova.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Kontrolný bod už na Macu neexistuje.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Agent ešte pracuje. Obnovte, keď skončí.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "V balíku aplikácie chýba serverová aplikácia.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Relácia už na serveri neexistuje.";
 "Diese Sitzung kann nicht im Server laufen." = "Táto relácia nemôže bežať na serveri.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Tohto agenta server spustí, až keď bude Dango na Macu otvorené.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Vzdialený pracovný priestor to spustí, len keď je Dango na Macu otvorené.";
 "Erreichbar unter" = "Dostupný na adrese";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Pre iPhone a ďalšie Macy, cez Tailscale alebo ssh tunel. Šifrované a len pre spárované zariadenia; bez nich zostane port zatvorený.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Server {} na {} nebol nainštalovaný";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Počítač nespúšťa programy z ~/.local/state; priečinok je zrejme pripojený s voľbou „noexec“.";
 "{} Server auf {} nicht entfernt" = "Server {} nebol z {} odstránený";
+"Den Auftrag gibt es nicht mehr." = "Zákazka už neexistuje.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Vlastný agent beží len na Macu a jeho kľúče zostávajú tam.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Súbor sa na serveri zmenil. Načítajte ho znova a potom ho upravte.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Súbor je vylúčený a zostáva na serveri.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Súbor je väčší ako 20 MB a zostáva na serveri.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Sandbox (bwrap) na tomto serveri nebeží, preto Software Factory zostáva vypnutá.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Kontrola tajných údajov našla možné tajné údaje ({}). Pozrite si ich v repozitári.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory potrebuje na serveri bubblewrap (bwrap); nainštalujte ho a reštartujte server.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Tento agent nie je na serveri nainštalovaný.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "V repozitári sú už pripravené zmeny. Najprv ich commitnite.";

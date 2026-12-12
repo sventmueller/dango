@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Repositoryet har ingen remote.";
 "Das Repository hat noch keinen Commit." = "Repositoryet har ingen commit ennå.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminalen er ikke lenger åpen på Macen.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Arbeidsordren finnes ikke lenger på Macen.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "CI-kjøringen finnes ikke lenger. Last inn på nytt.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Sjekkpunktet finnes ikke lenger på Macen.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Agenten jobber fortsatt. Tilbakestill når den er ferdig.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "Tjenerappen mangler i programpakken.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Økten finnes ikke lenger på tjeneren.";
 "Diese Sitzung kann nicht im Server laufen." = "Denne økten kan ikke kjøre i tjeneren.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Tjeneren starter denne agenten først når Dango er åpen på Macen.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Et eksternt arbeidsområde starter dette bare når Dango er åpen på Macen.";
 "Erreichbar unter" = "Kan nås på";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "For iPhone og andre Macer, via Tailscale eller en ssh-tunnel. Kryptert og bare for parede enheter; uten dem forblir porten lukket.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "{}-tjener ble ikke installert på {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Datamaskinen kjører ikke programmer fra ~/.local/state; mappen er trolig montert med «noexec».";
 "{} Server auf {} nicht entfernt" = "{}-tjener ble ikke fjernet fra {}";
+"Den Auftrag gibt es nicht mehr." = "Arbeidsordren finnes ikke lenger.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Den innebygde agenten kjører bare på Macen, og nøklene blir værende der.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Filen er endret på tjeneren. Last den inn på nytt, og endre den deretter.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Filen er utelukket og blir værende på tjeneren.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Filen er større enn 20 MB og blir værende på tjeneren.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Sandkassen (bwrap) kjører ikke på denne tjeneren, så Software Factory forblir av.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Kontrollen av hemmeligheter fant {} mulige hemmeligheter. Se på dem i repositoryet.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory trenger bubblewrap (bwrap) på tjeneren; installer det og start tjeneren på nytt.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Denne agenten er ikke installert på tjeneren.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Det er allerede stagede endringer i repositoryet. Commit dem først.";

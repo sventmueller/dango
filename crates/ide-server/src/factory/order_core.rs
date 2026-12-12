@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use ide_agent_host::diff;
 use ide_companion::{
     Detail, Kind, OrderAct, OrderAction, OrderCheck, OrderRequest, OrderView, Session, Status, relative_path,
 };
@@ -14,24 +15,23 @@ use ide_leitstand::model::detail::{AcceptBlock, Command as Can, Detail as Tab};
 use ide_leitstand::model::draft::Draft;
 use ide_leitstand::model::words;
 use ide_leitstand::{Command, Host, Leitstand};
-use ide_ui_companion::diff;
 use splat_i18n::t;
 
 /// The request id of the planner's questions, which one answer covers (E221).
 const QUESTIONS: &str = "questions";
 
-pub(crate) fn gone() -> String {
-    t("Den Auftrag gibt es auf dem Mac nicht mehr.").to_owned()
+pub fn gone() -> String {
+    t("Den Auftrag gibt es nicht mehr.").to_owned()
 }
 
 /// The order of `root` the iPhone knows as `session` in workspace `workspace`, while the folder's runtime has it.
-pub(crate) fn order_of(leitstand: &Leitstand, root: &Path, workspace: &str, session: &str) -> Option<OrderId> {
+pub fn order_of(leitstand: &Leitstand, root: &Path, workspace: &str, session: &str) -> Option<OrderId> {
     let id = OrderId(session.strip_prefix(&format!("{workspace}-order-"))?.to_owned());
     leitstand.with_order(root, &id, |_| ()).map(|()| id)
 }
 
 /// Where an order stands, as the iPhone shows it; a finished order keeps the condition it ran under.
-pub(crate) fn status_of(station: Station, condition: &Condition) -> Status {
+pub fn status_of(station: Station, condition: &Condition) -> Status {
     match condition {
         _ if station == Station::Done => Status::Idle,
         Condition::Running => Status::Running,
@@ -42,7 +42,7 @@ pub(crate) fn status_of(station: Station, condition: &Condition) -> Status {
 }
 
 /// The orders of the folder `root`, as sessions of workspace `workspace`.
-pub(crate) fn sessions(leitstand: &Leitstand, root: &Path, workspace: &str) -> Vec<Session> {
+pub fn sessions(leitstand: &Leitstand, root: &Path, workspace: &str) -> Vec<Session> {
     let Some(panel) = leitstand.panel(root) else {
         return Vec::new();
     };
@@ -109,7 +109,7 @@ fn actions_of(tab: &Tab) -> Vec<OrderAction> {
 }
 
 /// The order as the iPhone shows it; reading it starts reading its diff when that is not read yet.
-pub(crate) fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, Explained> {
+pub fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, Explained> {
     let tab = leitstand.detail(root, id).ok_or_else(|| Explained(gone()))?;
     let state = leitstand
         .panel(root)
@@ -149,9 +149,9 @@ pub(crate) fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<D
 }
 
 /// The diff of file `file` of the order's branch.
-pub(crate) fn diff(leitstand: &Leitstand, root: &Path, id: &OrderId, file: &str) -> Result<Detail, Explained> {
+pub fn diff(leitstand: &Leitstand, root: &Path, id: &OrderId, file: &str) -> Result<Detail, Explained> {
     let Some(path) = relative_path(file).filter(|p| !p.is_empty()) else {
-        return Err(Explained(ide_ui_companion::outside()));
+        return Err(Explained(ide_agent_host::files::outside()));
     };
     let files = ide_leitstand::review_files(leitstand, root, id);
     if files.is_empty() {
@@ -166,7 +166,7 @@ pub(crate) fn diff(leitstand: &Leitstand, root: &Path, id: &OrderId, file: &str)
 }
 
 /// Does `act` with order `id` of `root`, refused with the runtime's words when its step refused it.
-pub(crate) fn act(cx: &dyn Host, root: &Path, id: &OrderId, act: &OrderAct) -> Result<(), Explained> {
+pub fn act(cx: &dyn Host, root: &Path, id: &OrderId, act: &OrderAct) -> Result<(), Explained> {
     let leitstand = cx.leitstand();
     let command = leitstand
         .with_order(root, id, |o| command_of(o, act, leitstand.gates(root)))
@@ -258,7 +258,7 @@ fn texts_of(text: &str) -> (String, String) {
 }
 
 /// Starts an order in the trusted folder `root` from the iPhone's `text`.
-pub(crate) fn new_order(cx: &dyn Host, root: &Path, text: &str) -> Result<(), Explained> {
+pub fn new_order(cx: &dyn Host, root: &Path, text: &str) -> Result<(), Explained> {
     let leitstand = cx.leitstand();
     if !leitstand.has(root) {
         return Err(Explained(
