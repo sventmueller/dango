@@ -138,7 +138,7 @@ Pred vsakim pozivom Dango shrani kontrolno točko, kot commit pod `refs/ide-chec
 
 ### Računi
 
-**Nastavitve › Agenti › Uporabi več računov** doda v orodno vrstico meni računov. Ta preklaplja med vašim lastnim vpisom v `claude` ali `codex`, dodatnimi naročninami, vsaka vpisana z `claude auth login` ali `codex login` v lastni konfiguracijski mapi, in ključi API, ki ostanejo v verigi ključev. Meni prikaže peturne in tedenske omejitve vsake naročnine, simbol v orodni vrstici prikaže omejitve aktivne kot merilnik, nove seje in delovni nalogi pa uporabljajo račun, ki ste ga izbrali.
+**Nastavitve › Agenti › Uporabi več računov** doda v orodno vrstico meni računov. Ta preklaplja med vašim lastnim vpisom v `claude` ali `codex`, dodatnimi naročninami, vsaka vpisana z `claude auth login` ali `codex login` v lastni konfiguracijski mapi, in ključi API, ki ostanejo v verigi ključev. Meni prikaže peturne in tedenske omejitve vsake naročnine, nove seje in delovni nalogi pa uporabljajo račun, ki ste ga izbrali.
 
 ## Software Factory
 

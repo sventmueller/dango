@@ -138,7 +138,7 @@ Prima di ogni prompt, Dango conserva un punto di ripristino, come commit sotto `
 
 ### Account
 
-**Impostazioni › Agenti › Usa più account** aggiunge un menu degli account alla barra degli strumenti. Passa tra il tuo accesso a `claude` o `codex`, altri abbonamenti, ciascuno con accesso effettuato tramite `claude auth login` o `codex login` in una propria cartella di configurazione, e chiavi API, che restano nel portachiavi. Il menu mostra i limiti di cinque ore e settimanali di ogni abbonamento, il simbolo nella barra degli strumenti mostra quelli dell’account attivo come indicatore, e le nuove sessioni e gli ordini di lavoro usano l’account che hai scelto.
+**Impostazioni › Agenti › Usa più account** aggiunge un menu degli account alla barra degli strumenti. Passa tra il tuo accesso a `claude` o `codex`, altri abbonamenti, ciascuno con accesso effettuato tramite `claude auth login` o `codex login` in una propria cartella di configurazione, e chiavi API, che restano nel portachiavi. Il menu mostra i limiti di cinque ore e settimanali di ogni abbonamento, e le nuove sessioni e gli ordini di lavoro usano l’account che hai scelto.
 
 ## Software Factory
 

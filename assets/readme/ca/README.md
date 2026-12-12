@@ -138,7 +138,7 @@ Abans de cada prompt, el Dango desa un punt de control, com a commit sota `refs/
 
 ### Comptes
 
-**Configuració › Agents › Utilitza diversos comptes** afegeix un menú de comptes a la barra d’eines. Canvia entre la teva pròpia sessió de `claude` o `codex`, altres subscripcions, cadascuna amb la sessió iniciada amb `claude auth login` o `codex login` en una carpeta de configuració pròpia, i claus d’API, que es queden al clauer. El menú mostra els límits de cinc hores i setmanals de cada subscripció, el símbol de la barra d’eines mostra els de l’activa com a indicador, i les sessions i ordres de treball noves fan servir el compte que has triat.
+**Configuració › Agents › Utilitza diversos comptes** afegeix un menú de comptes a la barra d’eines. Canvia entre la teva pròpia sessió de `claude` o `codex`, altres subscripcions, cadascuna amb la sessió iniciada amb `claude auth login` o `codex login` en una carpeta de configuració pròpia, i claus d’API, que es queden al clauer. El menú mostra els límits de cinc hores i setmanals de cada subscripció, i les sessions i ordres de treball noves fan servir el compte que has triat.
 
 ## Software Factory
 

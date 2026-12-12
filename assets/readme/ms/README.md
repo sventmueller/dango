@@ -138,7 +138,7 @@ Sebelum setiap prompt, Dango menyimpan titik semak, sebagai commit di bawah `ref
 
 ### Akaun
 
-**Seting › Ejen › Gunakan Beberapa Akaun** menambah menu akaun pada bar alat. Ia bertukar antara daftar masuk `claude` atau `codex` anda sendiri, langganan tambahan, setiap satu didaftar masuk dengan `claude auth login` atau `codex login` dalam folder konfigurasi tersendiri, dan kunci API, yang kekal dalam Rantai Kunci. Menu menunjukkan had lima jam dan had mingguan setiap langganan, simbol bar alat menunjukkan had langganan yang aktif sebagai tolok, dan sesi serta pesanan kerja baharu menggunakan akaun yang anda pilih.
+**Seting › Ejen › Gunakan Beberapa Akaun** menambah menu akaun pada bar alat. Ia bertukar antara daftar masuk `claude` atau `codex` anda sendiri, langganan tambahan, setiap satu didaftar masuk dengan `claude auth login` atau `codex login` dalam folder konfigurasi tersendiri, dan kunci API, yang kekal dalam Rantai Kunci. Menu menunjukkan had lima jam dan had mingguan setiap langganan, dan sesi serta pesanan kerja baharu menggunakan akaun yang anda pilih.
 
 ## Software Factory
 

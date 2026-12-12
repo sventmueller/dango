@@ -138,7 +138,7 @@ Antes de cada prompt, Dango guarda un punto de control, como commit bajo `refs/i
 
 ### Cuentas
 
-**Ajustes › Agentes › Usar varias cuentas** añade un menú de cuentas a la barra de herramientas. Cambia entre tu propio inicio de sesión de `claude` o `codex`, otras suscripciones, cada una con la sesión iniciada mediante `claude auth login` o `codex login` en su propia carpeta de configuración, y claves de API, que se quedan en el llavero. El menú muestra los límites de cinco horas y semanales de cada suscripción, el símbolo de la barra de herramientas muestra los de la activa como indicador, y las sesiones y órdenes de trabajo nuevas usan la cuenta que has elegido.
+**Ajustes › Agentes › Usar varias cuentas** añade un menú de cuentas a la barra de herramientas. Cambia entre tu propio inicio de sesión de `claude` o `codex`, otras suscripciones, cada una con la sesión iniciada mediante `claude auth login` o `codex login` en su propia carpeta de configuración, y claves de API, que se quedan en el llavero. El menú muestra los límites de cinco horas y semanales de cada suscripción, y las sesiones y órdenes de trabajo nuevas usan la cuenta que has elegido.
 
 ## Software Factory
 

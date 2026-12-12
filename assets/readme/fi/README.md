@@ -138,7 +138,7 @@ Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen commitina polkuun `ref
 
 ### Tilit
 
-**Asetukset › Agentit › Käytä useita tilejä** lisää työkalupalkkiin tilivalikon. Se vaihtaa oman `claude`- tai `codex`-kirjautumisesi, lisätilausten, joista kukin on kirjautunut komennolla `claude auth login` tai `codex login` omaan määrityskansioonsa, ja Avainnippuun jäävien API-avainten välillä. Valikko näyttää kunkin tilauksen viiden tunnin ja viikon rajat, työkalupalkin symboli näyttää aktiivisen tilauksen rajat mittarina, ja uudet istunnot ja työtilaukset käyttävät valitsemaasi tiliä.
+**Asetukset › Agentit › Käytä useita tilejä** lisää työkalupalkkiin tilivalikon. Se vaihtaa oman `claude`- tai `codex`-kirjautumisesi, lisätilausten, joista kukin on kirjautunut komennolla `claude auth login` tai `codex login` omaan määrityskansioonsa, ja Avainnippuun jäävien API-avainten välillä. Valikko näyttää kunkin tilauksen viiden tunnin ja viikon rajat, ja uudet istunnot ja työtilaukset käyttävät valitsemaasi tiliä.
 
 ## Software Factory
 

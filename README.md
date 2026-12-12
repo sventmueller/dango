@@ -138,7 +138,7 @@ Before each prompt Dango keeps a checkpoint, as a commit under `refs/ide-checkpo
 
 ### Accounts
 
-**Settings › Agents › Use Several Accounts** adds an account menu to the toolbar. It switches between your own `claude` or `codex` sign-in, further subscriptions, each signed in with `claude auth login` or `codex login` in a configuration folder of its own, and API keys, which stay in the keychain. The menu shows each subscription's five-hour and weekly limits, the toolbar symbol shows the active one's as a gauge, and new sessions and work orders use the account you chose.
+**Settings › Agents › Use Several Accounts** adds an account menu to the toolbar. It switches between your own `claude` or `codex` sign-in, further subscriptions, each signed in with `claude auth login` or `codex login` in a configuration folder of its own, and API keys, which stay in the keychain. The menu shows each subscription's five-hour and weekly limits, and new sessions and work orders use the account you chose.
 
 ## Software Factory
 

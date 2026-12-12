@@ -138,7 +138,7 @@ Sebelum setiap prompt, Dango menyimpan checkpoint, sebagai commit di bawah `refs
 
 ### Akun
 
-**Pengaturan › Agen › Gunakan Beberapa Akun** menambahkan menu akun ke bar alat. Menu ini beralih antara login `claude` atau `codex` milik Anda sendiri, langganan tambahan, masing-masing masuk dengan `claude auth login` atau `codex login` di folder konfigurasi tersendiri, dan kunci API, yang tetap di rantai kunci. Menu menampilkan batas lima jam dan mingguan setiap langganan, simbol di bar alat menampilkan batas langganan yang aktif sebagai pengukur, dan sesi serta order kerja baru menggunakan akun yang Anda pilih.
+**Pengaturan › Agen › Gunakan Beberapa Akun** menambahkan menu akun ke bar alat. Menu ini beralih antara login `claude` atau `codex` milik Anda sendiri, langganan tambahan, masing-masing masuk dengan `claude auth login` atau `codex login` di folder konfigurasi tersendiri, dan kunci API, yang tetap di rantai kunci. Menu menampilkan batas lima jam dan mingguan setiap langganan, dan sesi serta order kerja baru menggunakan akun yang Anda pilih.
 
 ## Software Factory
 

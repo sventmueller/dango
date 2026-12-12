@@ -138,7 +138,7 @@ Antes de cada prompt, o Dango guarda um ponto de restauro, como commit em `refs/
 
 ### Contas
 
-**Definições › Agentes › Usar várias contas** acrescenta um menu de contas à barra de ferramentas. Alterna entre a sua própria sessão do `claude` ou do `codex`, outras subscrições, cada uma com sessão iniciada com `claude auth login` ou `codex login` numa pasta de configuração própria, e chaves de API, que ficam no Porta-chaves. O menu mostra os limites de cinco horas e semanais de cada subscrição, o símbolo na barra de ferramentas mostra os da ativa como indicador, e as novas sessões e ordens de trabalho utilizam a conta que escolheu.
+**Definições › Agentes › Usar várias contas** acrescenta um menu de contas à barra de ferramentas. Alterna entre a sua própria sessão do `claude` ou do `codex`, outras subscrições, cada uma com sessão iniciada com `claude auth login` ou `codex login` numa pasta de configuração própria, e chaves de API, que ficam no Porta-chaves. O menu mostra os limites de cinco horas e semanais de cada subscrição, e as novas sessões e ordens de trabalho utilizam a conta que escolheu.
 
 ## Software Factory
 

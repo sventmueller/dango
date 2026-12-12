@@ -138,7 +138,7 @@ Vor jedem Prompt legt Dango einen Sicherungspunkt an, als Commit unter `refs/ide
 
 ### Konten
 
-**Einstellungen › Agenten › Mehrere Konten verwenden** fügt der Symbolleiste ein Kontomenü hinzu. Es wechselt zwischen deiner eigenen Anmeldung bei `claude` oder `codex`, weiteren Abos, jedes mit `claude auth login` oder `codex login` in einem eigenen Konfigurationsordner angemeldet, und API-Schlüsseln, die im Schlüsselbund bleiben. Das Menü zeigt die Fünf-Stunden- und Wochenlimits jedes Abos, das Symbol in der Symbolleiste die des aktiven als Anzeige, und neue Sitzungen und Aufträge nutzen das Konto, das du gewählt hast.
+**Einstellungen › Agenten › Mehrere Konten verwenden** fügt der Symbolleiste ein Kontomenü hinzu. Es wechselt zwischen deiner eigenen Anmeldung bei `claude` oder `codex`, weiteren Abos, jedes mit `claude auth login` oder `codex login` in einem eigenen Konfigurationsordner angemeldet, und API-Schlüsseln, die im Schlüsselbund bleiben. Das Menü zeigt die Fünf-Stunden- und Wochenlimits jedes Abos, und neue Sitzungen und Aufträge nutzen das Konto, das du gewählt hast.
 
 ## Software Factory
 

@@ -138,7 +138,7 @@ Avant chaque prompt, Dango conserve un point de contrôle, sous forme de commit 
 
 ### Comptes
 
-**Réglages › Agents › Utiliser plusieurs comptes** ajoute un menu de comptes à la barre d’outils. Il passe de votre propre connexion `claude` ou `codex` à d’autres abonnements, chacun connecté avec `claude auth login` ou `codex login` dans son propre dossier de configuration, et à des clés d’API, qui restent dans le trousseau. Le menu affiche les limites sur cinq heures et hebdomadaires de chaque abonnement, le symbole de la barre d’outils affiche celles de l’abonnement actif sous forme de jauge, et les nouvelles sessions et les nouveaux ordres de travail utilisent le compte que vous avez choisi.
+**Réglages › Agents › Utiliser plusieurs comptes** ajoute un menu de comptes à la barre d’outils. Il passe de votre propre connexion `claude` ou `codex` à d’autres abonnements, chacun connecté avec `claude auth login` ou `codex login` dans son propre dossier de configuration, et à des clés d’API, qui restent dans le trousseau. Le menu affiche les limites sur cinq heures et hebdomadaires de chaque abonnement, et les nouvelles sessions et les nouveaux ordres de travail utilisent le compte que vous avez choisi.
 
 ## Software Factory
 

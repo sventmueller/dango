@@ -138,7 +138,7 @@ Prije svakog prompta Dango sprema kontrolnu točku, kao commit pod `refs/ide-che
 
 ### Računi
 
-**Postavke › Agenti › Koristi više računa** dodaje izbornik računa na alatnu traku. On prebacuje između vaše vlastite prijave u `claude` ili `codex`, dodatnih pretplata, svake prijavljene naredbom `claude auth login` ili `codex login` u vlastitoj konfiguracijskoj mapi, i API ključeva, koji ostaju u privjesku ključeva. Izbornik prikazuje petosatna i tjedna ograničenja svake pretplate, simbol na alatnoj traci prikazuje ograničenja aktivne kao mjerač, a nove sesije i radni nalozi koriste račun koji ste odabrali.
+**Postavke › Agenti › Koristi više računa** dodaje izbornik računa na alatnu traku. On prebacuje između vaše vlastite prijave u `claude` ili `codex`, dodatnih pretplata, svake prijavljene naredbom `claude auth login` ili `codex login` u vlastitoj konfiguracijskoj mapi, i API ključeva, koji ostaju u privjesku ključeva. Izbornik prikazuje petosatna i tjedna ograničenja svake pretplate, a nove sesije i radni nalozi koriste račun koji ste odabrali.
 
 ## Software Factory
 

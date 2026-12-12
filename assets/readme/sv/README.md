@@ -138,7 +138,7 @@ Före varje prompt sparar Dango en kontrollpunkt, som en commit under `refs/ide-
 
 ### Konton
 
-**Inställningar › Agenter › Använd flera konton** lägger till en kontomeny i verktygsfältet. Den växlar mellan din egen inloggning i `claude` eller `codex`, ytterligare abonnemang, vart och ett inloggat med `claude auth login` eller `codex login` i en egen konfigurationsmapp, och API-nycklar, som stannar i nyckelringen. Menyn visar varje abonnemangs femtimmars- och veckogränser, symbolen i verktygsfältet visar det aktivas som en mätare, och nya sessioner och arbetsordrar använder kontot du har valt.
+**Inställningar › Agenter › Använd flera konton** lägger till en kontomeny i verktygsfältet. Den växlar mellan din egen inloggning i `claude` eller `codex`, ytterligare abonnemang, vart och ett inloggat med `claude auth login` eller `codex login` i en egen konfigurationsmapp, och API-nycklar, som stannar i nyckelringen. Menyn visar varje abonnemangs femtimmars- och veckogränser, och nya sessioner och arbetsordrar använder kontot du har valt.
 
 ## Software Factory
 
