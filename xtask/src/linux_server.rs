@@ -24,15 +24,20 @@ fn dir() -> PathBuf {
     target_dir().join("linux-server")
 }
 
-/// The program built for `target`.
-pub(crate) fn program(target: &str) -> PathBuf {
-    dir().join("target").join(target).join("release/ide-server")
+/// The program built for `target` with the copy and its build in `dir`.
+fn program_in(dir: &Path, target: &str) -> PathBuf {
+    dir.join("target").join(target).join("release/ide-server")
 }
 
 /// Builds the servers for both processors and gives each with the bundle's folder for it.
 pub(crate) fn build(sh: &mut dyn Shell) -> Result<Vec<(PathBuf, &'static str)>, String> {
-    let copy = dir().join("src");
-    let root = root();
+    build_in(sh, &dir(), &root())
+}
+
+/// `build` with the copy and its build in `dir`, of the repository at `root` and its siblings.
+fn build_in(sh: &mut dyn Shell, dir: &Path, root: &Path) -> Result<Vec<(PathBuf, &'static str)>, String> {
+    let copy = dir.join("src");
+    let root = root.to_path_buf();
     let parent = root.parent().ok_or("the repository has no parent folder")?;
     for (index, name) in REPOSITORIES.iter().enumerate() {
         let from = if index == 0 { root.clone() } else { parent.join(name) };
@@ -59,7 +64,7 @@ pub(crate) fn build(sh: &mut dyn Shell) -> Result<Vec<(PathBuf, &'static str)>, 
         build
             .current_dir(copy.join("dango"))
             .env("PATH", std::env::join_paths(paths).map_err(|error| error.to_string())?)
-            .env("CARGO_TARGET_DIR", dir().join("target"))
+            .env("CARGO_TARGET_DIR", dir.join("target"))
             // The emptied workspace-hack drops entries from the copy's lock file, so it cannot be `--locked`.
             .args([
                 "zigbuild",
@@ -73,7 +78,10 @@ pub(crate) fn build(sh: &mut dyn Shell) -> Result<Vec<(PathBuf, &'static str)>, 
         sh.run(&mut build)
             .map_err(|error| format!("{error}; the Linux servers need `brew install zig cargo-zigbuild`"))?;
     }
-    Ok(LINUX.iter().map(|(target, arch)| (program(target), *arch)).collect())
+    Ok(LINUX
+        .iter()
+        .map(|(target, arch)| (program_in(dir, target), *arch))
+        .collect())
 }
 
 /// `cargo xtask linux-server`: builds the servers and prints where they are.
@@ -106,11 +114,15 @@ fn without_unified(text: &str) -> String {
 /// Puts the servers into `resources` of the bundle: built here for a build that ships, else the ones an earlier
 /// `cargo xtask linux-server` left, if any.
 pub(crate) fn carry(sh: &mut dyn Shell, bundle: Build, resources: &Path) -> Result<(), String> {
+    carry_from(sh, bundle, resources, &dir())
+}
+
+fn carry_from(sh: &mut dyn Shell, bundle: Build, resources: &Path, dir: &Path) -> Result<(), String> {
     let built = match bundle {
-        Build::Release | Build::Distribution => build(sh)?,
+        Build::Release | Build::Distribution => build_in(sh, dir, &root())?,
         Build::Debug => LINUX
             .iter()
-            .map(|(target, arch)| (program(target), *arch))
+            .map(|(target, arch)| (program_in(dir, target), *arch))
             .filter(|(program, _)| program.exists())
             .collect(),
         Build::Selftest { .. } => Vec::new(),
@@ -147,9 +159,81 @@ mod tests {
         assert!(!resources.join(RESOURCES).exists());
     }
 
+    /// A shell whose rsync leaves the workspace-hack's manifest in the copy, whose rustup names a toolchain and whose
+    /// cargo leaves each program where it builds it, or fails without zig when `zig` is false.
+    fn building(dir: &Path, zig: bool) -> crate::shell::fake::Fake<impl FnMut(&Command, &str) -> (i32, String)> {
+        let dir = dir.to_path_buf();
+        crate::shell::fake::Fake::new(move |_: &Command, line: &str| {
+            if line.starts_with("rsync") && line.ends_with("src/dango") {
+                let hack = dir.join("src/dango/crates/ide-workspace-hack/Cargo.toml");
+                std::fs::create_dir_all(hack.parent().unwrap()).unwrap();
+                std::fs::write(hack, "a\n### BEGIN HAKARI SECTION\nobjc2 = 1\n### END HAKARI SECTION\n").unwrap();
+            }
+            if line.contains("which cargo") {
+                return (0, "/rt/bin/cargo\n".into());
+            }
+            if line.contains("which rustc") {
+                return (0, "/rt/bin/rustc\n".into());
+            }
+            if line.contains("zigbuild") {
+                if !zig {
+                    return (1, String::new());
+                }
+                let target = line.rsplit(' ').next().unwrap_or_default();
+                let program = program_in(&dir, target);
+                std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+                std::fs::write(program, target).unwrap();
+            }
+            (0, String::new())
+        })
+    }
+
+    #[test]
+    fn a_release_builds_both_servers_from_a_copy_without_the_unified_section_and_carries_them() {
+        let dir = crate::shell::fake::scratch("linux-server-build");
+        let resources = dir.join("Resources");
+        let mut sh = building(&dir, true);
+        carry_from(&mut sh, Build::Release, &resources, &dir).unwrap();
+        assert_eq!(sh.of("rsync").len(), REPOSITORIES.len());
+        let builds = sh.of("/rt/bin/cargo");
+        assert_eq!(builds.len(), LINUX.len(), "{builds:?}");
+        assert!(
+            builds
+                .iter()
+                .all(|line| line.contains("zigbuild --release --package ide-server"))
+        );
+        let hack = std::fs::read_to_string(dir.join("src/dango/crates/ide-workspace-hack/Cargo.toml")).unwrap();
+        assert!(!hack.contains("objc2"), "{hack}");
+        for (target, arch) in LINUX {
+            let carried = resources.join(RESOURCES).join(arch).join("ide-server");
+            assert_eq!(std::fs::read_to_string(carried).unwrap(), target);
+        }
+    }
+
+    #[test]
+    fn a_debug_bundle_carries_what_an_earlier_build_left_and_builds_nothing() {
+        let dir = crate::shell::fake::scratch("linux-server-debug");
+        let resources = dir.join("Resources");
+        let left = program_in(&dir, LINUX[1].0);
+        std::fs::create_dir_all(left.parent().unwrap()).unwrap();
+        std::fs::write(&left, "built").unwrap();
+        let mut sh = building(&dir, true);
+        carry_from(&mut sh, Build::of(false, false), &resources, &dir).unwrap();
+        assert!(sh.commands.is_empty());
+        assert!(resources.join(RESOURCES).join(LINUX[1].1).join("ide-server").exists());
+        assert!(!resources.join(RESOURCES).join(LINUX[0].1).exists());
+    }
+
+    #[test]
+    fn a_missing_zig_says_what_to_install() {
+        let dir = crate::shell::fake::scratch("linux-server-no-zig");
+        let failed = build_in(&mut building(&dir, false), &dir, &dir).unwrap_err();
+        assert!(failed.contains("brew install zig cargo-zigbuild"), "{failed}");
+    }
+
     #[test]
     fn the_programs_land_in_the_linux_servers_own_target_folder() {
-        let program = program("x86_64-unknown-linux-musl");
+        let program = program_in(&dir(), "x86_64-unknown-linux-musl");
         assert!(program.ends_with("linux-server/target/x86_64-unknown-linux-musl/release/ide-server"));
     }
 }

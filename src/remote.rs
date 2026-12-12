@@ -355,4 +355,16 @@ mod tests {
         );
         assert!(script.contains("dango-1f"), "{script}");
     }
+
+    #[test]
+    fn closing_a_terminal_asks_the_server_there_without_opening_a_connection() {
+        let dir = ide_core::testing::scratch("remote-close");
+        let workspace = testing::Workspace::new(&dir, "/srv/app");
+        close_terminal(&workspace.remote, 0x1f);
+        assert_eq!(
+            workspace.remote.state(),
+            State::Closed,
+            "it opens no connection of its own"
+        );
+    }
 }
