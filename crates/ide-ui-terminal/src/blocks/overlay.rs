@@ -338,8 +338,7 @@ impl BlockOverlay {
     }
 
     fn line_at(&self, y: f64) -> Option<usize> {
-        let line = (y - INSET_Y) / self.ivars().cell_height.get();
-        (line >= 0.0).then(|| ide_ui_terminal_render::render::clamp_to(line.floor(), usize::MAX))
+        line_at(y, self.ivars().cell_height.get())
     }
 
     fn place_header(&self, look: &Look) {
@@ -354,10 +353,7 @@ impl BlockOverlay {
             return;
         };
         let parts = model::status_parts(&sticky.block, std::time::SystemTime::now(), &ide_core::home());
-        let mut text = sticky.heading.clone();
-        if !parts.is_empty() {
-            text = format!("{text}   {}", parts.join(" · "));
-        }
+        let text = heading_text(&sticky.heading, &parts);
         if *ivars.heading.borrow() != text {
             header.setStringValue(&ns(&text));
             *ivars.heading.borrow_mut() = text;
@@ -368,19 +364,14 @@ impl BlockOverlay {
             header.setBackgroundColor(Some(&super::colour(look.background).colorWithAlphaComponent(0.96)));
             *ivars.look.borrow_mut() = Some(look.clone());
         }
-        let width = self.bounds().size.width;
-        let height = INSET_Y + ivars.cell_height.get();
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new((width - RIGHT).max(0.0), height));
+        let (frame, rule) = header_frames(self.bounds().size.width, ivars.cell_height.get());
         if header.frame() != frame {
             header.setFrame(frame);
         }
         if header.isHidden() {
             header.setHidden(false);
         }
-        ivars.rule.place(Some(NSRect::new(
-            NSPoint::new(0.0, height),
-            NSSize::new(frame.size.width, 1.0),
-        )));
+        ivars.rule.place(Some(rule));
     }
 
     /// The line `n Zeilen ausgeblendet` at the end of each collapsed block's prompt.
@@ -403,18 +394,13 @@ impl BlockOverlay {
                 }
                 continue;
             };
-            let text = format!(
-                " {} ",
-                tf("⋯ {} Zeilen ausgeblendet", &[&block.output_lines.to_string()])
-            );
+            let text = chip_text(block.output_lines);
             if chip.stringValue().to_string() != text {
                 chip.setStringValue(&ns(&text));
                 chip.sizeToFit();
             }
-            let size = chip.frame().size;
             let line = block.prompt_line.unwrap_or(block.lines.0);
-            let y = self.line_top(line) + (ivars.cell_height.get() - size.height) / 2.0;
-            let origin = NSPoint::new((width - RIGHT - size.width - 4.0).max(0.0), y);
+            let origin = chip_origin(width, chip.frame().size, self.line_top(line), ivars.cell_height.get());
             if chip.frame().origin != origin {
                 chip.setFrameOrigin(origin);
             }
@@ -438,11 +424,8 @@ impl BlockOverlay {
             }
             return;
         };
-        let mut parts = model::status_parts(&block.block, std::time::SystemTime::now(), &ide_core::home());
-        if let Some(started) = block.block.started {
-            parts.insert(parts.len().min(2), super::clock(started));
-        }
-        let status = parts.join(" · ");
+        let parts = model::status_parts(&block.block, std::time::SystemTime::now(), &ide_core::home());
+        let status = bar_status(parts, block.block.started.map(super::clock));
         if ivars.status.stringValue().to_string() != status {
             ivars.status.setStringValue(&ns(&status));
         }
@@ -450,11 +433,7 @@ impl BlockOverlay {
         ivars.copy.setEnabled(has_output);
         ivars.save.setEnabled(has_output);
         if ivars.folded.replace(Some(block.folded)) != Some(block.folded) {
-            let (symbol, tip) = if block.folded {
-                ("chevron.down", t("Ausgabe ausklappen"))
-            } else {
-                ("chevron.up", t("Ausgabe einklappen"))
-            };
+            let (symbol, tip) = fold_look(block.folded);
             if let Some(image) = ide_ui_common::util::symbol(symbol, tip) {
                 ivars.fold.setImage(Some(&image));
             }
@@ -471,8 +450,7 @@ impl BlockOverlay {
             0.0
         };
         let line = block.prompt_line.unwrap_or(block.lines.0);
-        let y = self.line_top(line).max(header + 2.0);
-        let frame = NSRect::new(NSPoint::new((width - RIGHT - size.width).max(0.0), y), size);
+        let frame = bar_frame(width, size, self.line_top(line), header);
         if ivars.bar.frame() != frame {
             ivars.bar.setFrame(frame);
         }
@@ -490,13 +468,7 @@ impl BlockOverlay {
             ivars.status.setHidden(false);
         }
         let whole = ivars.bar.fittingSize();
-        let room = match block.prompt_line {
-            Some(_) => {
-                let text = INSET_X + block.heading.chars().count() as f64 * ivars.cell_width.get();
-                width - RIGHT - text - ivars.cell_width.get()
-            }
-            None => width,
-        };
+        let room = status_room(block.prompt_line, &block.heading, ivars.cell_width.get(), width);
         match status_fit(room, whole.width, ivars.status.fittingSize().width) {
             StatusFit::Whole => return whole,
             StatusFit::Cut(status) => ivars.status_room.setConstant(status),
@@ -590,6 +562,76 @@ impl BlockOverlay {
     }
 }
 
+/// The line at `y` in cells `cell_height` tall; none above the first.
+fn line_at(y: f64, cell_height: f64) -> Option<usize> {
+    let line = (y - INSET_Y) / cell_height;
+    (line >= 0.0).then(|| ide_ui_terminal_render::render::clamp_to(line.floor(), usize::MAX))
+}
+
+/// What the header shows: the command's heading, then its status `parts`.
+fn heading_text(heading: &str, parts: &[String]) -> String {
+    if parts.is_empty() {
+        return heading.to_string();
+    }
+    format!("{heading}   {}", parts.join(" · "))
+}
+
+/// The header's frame in an overlay `width` wide over cells `cell_height` tall, and the rule under it.
+fn header_frames(width: f64, cell_height: f64) -> (NSRect, NSRect) {
+    let height = INSET_Y + cell_height;
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new((width - RIGHT).max(0.0), height));
+    let rule = NSRect::new(NSPoint::new(0.0, height), NSSize::new(frame.size.width, 1.0));
+    (frame, rule)
+}
+
+/// The line of a folded block's `lines` hidden lines.
+fn chip_text(lines: u64) -> String {
+    format!(" {} ", tf("⋯ {} Zeilen ausgeblendet", &[&lines.to_string()]))
+}
+
+/// Where a chip of `size` goes at the right of the line whose top is `top`, in an overlay `width` wide.
+fn chip_origin(width: f64, size: NSSize, top: f64, cell_height: f64) -> NSPoint {
+    NSPoint::new(
+        (width - RIGHT - size.width - 4.0).max(0.0),
+        top + (cell_height - size.height) / 2.0,
+    )
+}
+
+/// The bar's status: its `parts` with the time the command `started` at third place.
+fn bar_status(mut parts: Vec<String>, started: Option<String>) -> String {
+    if let Some(started) = started {
+        parts.insert(parts.len().min(2), started);
+    }
+    parts.join(" · ")
+}
+
+/// The fold button's symbol and tooltip for a block that is `folded` or not.
+fn fold_look(folded: bool) -> (&'static str, &'static str) {
+    if folded {
+        ("chevron.down", t("Ausgabe ausklappen"))
+    } else {
+        ("chevron.up", t("Ausgabe einklappen"))
+    }
+}
+
+/// The room the bar has at the right of a block's `prompt_line` in an overlay `width` wide, past the `heading` typed
+/// there in cells `cell_width` wide; the whole width where the prompt line is out of sight.
+fn status_room(prompt_line: Option<usize>, heading: &str, cell_width: f64, width: f64) -> f64 {
+    if prompt_line.is_none() {
+        return width;
+    }
+    let text = INSET_X + heading.chars().count() as f64 * cell_width;
+    width - RIGHT - text - cell_width
+}
+
+/// The bar's frame for `size` at the right of the line whose top is `top`, below a header reaching to `header`.
+fn bar_frame(width: f64, size: NSSize, top: f64, header: f64) -> NSRect {
+    NSRect::new(
+        NSPoint::new((width - RIGHT - size.width).max(0.0), top.max(header + 2.0)),
+        size,
+    )
+}
+
 /// How the bar's status fits beside the text of a prompt line.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum StatusFit {
@@ -614,17 +656,7 @@ fn status_fit(room: f64, bar: f64, status: f64) -> StatusFit {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_status_gives_way_to_the_prompt_lines_text() {
-        assert_eq!(status_fit(400.0, 300.0, 200.0), StatusFit::Whole);
-        assert_eq!(status_fit(250.0, 300.0, 200.0), StatusFit::Cut(150.0));
-        assert_eq!(status_fit(150.0, 300.0, 200.0), StatusFit::Left);
-        assert_eq!(status_fit(-40.0, 300.0, 200.0), StatusFit::Left);
-    }
-}
+mod tests;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

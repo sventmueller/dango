@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use ide_agent_core::FailureKind;
 use ide_thread::{Change, Thread};
+use serde::{Deserialize, Serialize};
 
 use crate::id::{SubscriberId, TurnId};
 use crate::inbox::Coalesced;
@@ -14,7 +15,8 @@ use crate::rule::{RequestKind, Verdict};
 use crate::turn::TurnEnd;
 
 /// A control event of a session, which every subscriber gets in order.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Signal {
     /// The session is open and takes prompts.
     Ready,
@@ -108,7 +110,7 @@ pub enum Signal {
 
 /// What a subscriber gets: the thread as it is, the invalidations since its last batch and the control events in
 /// order. `[Change::Cleared]` means redraw everything from `thread`, as the first batch and one after a backlog do.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Batch {
     /// The thread as of the driver's last flush, shared with the driver and the other subscribers.
     pub thread: Arc<Thread>,

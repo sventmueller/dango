@@ -61,3 +61,4 @@
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "เอเจนต์ปฏิเสธคำขอไม่ได้หากไม่หยุดทำงาน";
 "Der Agent hat die Antwort nicht angenommen." = "เอเจนต์ไม่รับคำตอบ";
 "Immer ablehnen" = "ปฏิเสธเสมอ";
+"Die App auf dem Mac kennt diesen Befehl nicht." = "แอปบน Mac ไม่รู้จักคำสั่งนี้";

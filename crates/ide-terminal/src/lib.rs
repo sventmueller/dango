@@ -34,6 +34,7 @@ pub mod session;
 pub mod snapshot;
 #[expect(unsafe_code, reason = "libc calls and the poller registration on the PTY")]
 mod sys;
+mod tap;
 
 pub use event::{Clipboard, Event, Mark, ShellReport, WorkingDirectory};
 pub use foreground::{Agent, Foreground};
@@ -42,3 +43,4 @@ pub use input::{InputModes, Key, KeyAction, KeyCode, Modifiers, MouseAction, Mou
 pub use paste::{PasteAction, Refusal};
 pub use session::{CellSide, Found, LockTimes, Options, Program, Scroll, SelectionKind, Session, Size, TypedLine};
 pub use snapshot::{Cell, CellFlags, Cursor, CursorShape, Damage, Highlight, Palette, Point, Rgb, Snapshot};
+pub use tap::{Front, Relayed, Tap};

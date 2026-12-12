@@ -83,6 +83,9 @@ pub struct Launch {
     /// Whether the workspace is trusted (E22); an untrusted one loads only the user's settings and no MCP server, so
     /// nothing from the project folder configures or runs.
     pub trusted: bool,
+    /// The folder where the session's traffic with the CLI is recorded, one file per session (E300); none records
+    /// nothing.
+    pub record_traffic: Option<PathBuf>,
     /// The bounds of a work order's session; they take the place of the permission mode, the sandbox switch and
     /// `allow_bypass`, and leave out MCP servers and Claude in Chrome.
     #[cfg(feature = "orders")]
@@ -146,6 +149,7 @@ impl Launch {
             control_timeout: None,
             background_after: None,
             trusted: false,
+            record_traffic: None,
             #[cfg(feature = "orders")]
             order: None,
         }

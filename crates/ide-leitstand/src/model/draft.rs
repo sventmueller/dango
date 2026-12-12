@@ -19,7 +19,7 @@ use super::settings::agent_name;
 use super::words;
 
 /// A file a draft keeps a copy of (E219).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KeptFile {
     /// A file from outside the project.
     File(PathBuf),
@@ -28,7 +28,7 @@ pub enum KeptFile {
 }
 
 /// What a draft checks against, as the app knows it for the folder.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DraftContext {
     stage: Stage,
     rules: Rules,

@@ -18,19 +18,31 @@ fn release_profile() -> PathBuf {
     root().join("assets/provisioning/release.provisionprofile")
 }
 
-/// What a signature grants the app of iCloud: the profile the bundle embeds and the CloudKit environment, which must be
-/// the iPhone app's for the two to see each other's records.
+/// The development profile of the debug build's server app (E288), an App ID of its own under `app.dango`.
+fn server_profile() -> PathBuf {
+    root().join("assets/provisioning/server-debug.provisionprofile")
+}
+
+/// The Developer ID profile of the distributed server app.
+fn server_release_profile() -> PathBuf {
+    root().join("assets/provisioning/server-release.provisionprofile")
+}
+
+/// What a signature grants the app and its server app of iCloud: the profile each bundle embeds and the CloudKit
+/// environment, which must be the iPhone app's for them to see each other's records.
 pub(crate) struct Grant {
     profile: PathBuf,
+    server_profile: PathBuf,
     production: bool,
     production_push: bool,
 }
 
 impl Grant {
-    /// The debug profile grants either CloudKit environment and development push notifications.
+    /// The debug profiles grant either CloudKit environment and development push notifications.
     pub(crate) fn debug(production: bool) -> Grant {
         Grant {
             profile: profile(),
+            server_profile: server_profile(),
             production,
             production_push: false,
         }
@@ -40,6 +52,7 @@ impl Grant {
     pub(crate) fn release() -> Grant {
         Grant {
             profile: release_profile(),
+            server_profile: server_release_profile(),
             production: true,
             production_push: true,
         }
@@ -47,7 +60,16 @@ impl Grant {
 
     /// Puts the profile into `app`, which must happen before it is signed, and returns the app's entitlements.
     pub(crate) fn embed(&self, app: &Path, keys: &[&str], bundle_id: &str) -> Result<String, String> {
-        files::copy(&self.profile, app.join("Contents/embedded.provisionprofile"))?;
+        self.embed_in(&self.profile, app, keys, bundle_id)
+    }
+
+    /// `embed` for the server app at `server`, with its own profile.
+    pub(crate) fn embed_server(&self, server: &Path, keys: &[&str], bundle_id: &str) -> Result<String, String> {
+        self.embed_in(&self.server_profile, server, keys, bundle_id)
+    }
+
+    fn embed_in(&self, profile: &Path, bundle: &Path, keys: &[&str], bundle_id: &str) -> Result<String, String> {
+        files::copy(profile, bundle.join("Contents/embedded.provisionprofile"))?;
         Ok(entitlements_plist_with_icloud(
             keys,
             bundle_id,
@@ -159,6 +181,43 @@ mod tests {
     fn the_profiles_grant_the_container_to_their_app() {
         assert!(grants(&profile(), "local.agentide.debug"));
         assert!(grants(&release_profile(), "local.agentide"));
+        assert!(grants(&server_profile(), "app.dango.server.debug"));
+        assert!(grants(&server_release_profile(), "app.dango.server"));
+    }
+
+    #[test]
+    fn each_server_profile_grants_the_push_environment_its_build_signs_for() {
+        let push = |path: PathBuf| {
+            let text = String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).into_owned();
+            let after = text.split("<key>com.apple.developer.aps-environment</key>").nth(1)?;
+            Some(after.split("<string>").nth(1)?.split('<').next()?.to_string())
+        };
+        assert_eq!(push(server_profile()).as_deref(), Some("development"));
+        assert_eq!(push(server_release_profile()).as_deref(), Some("production"));
+    }
+
+    #[test]
+    fn the_server_embeds_its_own_profile_beside_the_app_s() {
+        let dir = std::env::temp_dir().join(format!("xtask-server-grant-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (app, server) = (dir.join("A.app"), dir.join("A.app/Contents/Library/LoginItems/S.app"));
+        std::fs::create_dir_all(server.join("Contents")).unwrap();
+        let grant = Grant::debug(false);
+        let outer = grant.embed(&app, &[], "local.agentide.debug");
+        let inner = grant.embed_server(&server, &[], "app.dango.server.debug");
+        let read = |bundle: &Path| std::fs::read(bundle.join("Contents/embedded.provisionprofile")).unwrap_or_default();
+        let (outer_profile, inner_profile) = (read(&app), read(&server));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            outer
+                .unwrap()
+                .contains("<string>R5F5FUKVSD.local.agentide.debug</string>")
+        );
+        let inner = inner.unwrap();
+        assert!(inner.contains("<string>R5F5FUKVSD.app.dango.server.debug</string>"));
+        assert!(inner.contains("<string>Development</string>") && inner.contains("<string>development</string>"));
+        assert_eq!(outer_profile, std::fs::read(profile()).unwrap());
+        assert_eq!(inner_profile, std::fs::read(server_profile()).unwrap());
     }
 
     #[test]

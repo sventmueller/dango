@@ -500,32 +500,12 @@ impl OrdersSettings {
     fn value_typed(&self, field: &NSTextField) {
         let text = field.stringValue().to_string();
         let tag = field.tag();
-        let ui = self.ui();
-        ui.problem.setHidden(true);
-        let Some(field) = Field::of_tag(tag) else { return };
-        if field.is_budget() {
-            let Ok(dollars) = read_dollars(&text) else {
-                return self.problem(t("Ein Budget ist ein Betrag in Dollar, etwa 4,50."));
-            };
-            let (order, day) = self.ivars().form.borrow().budgets();
-            match field {
-                Field::ProviderBudget(index) => {
-                    if let Some(agent) = PROVIDERS.get(index) {
-                        self.change(|form| form.set_provider_budget(&api_service(agent), dollars));
-                    }
-                }
-                Field::OrderBudget => self.change(|form| form.set_budgets(dollars, day)),
-                _ => self.change(|form| form.set_budgets(order, dollars)),
-            }
-            return;
-        }
-        let Field::Limit(index) = field else { return };
-        let Some(limit) = LIMITS.get(index).copied() else {
-            return;
-        };
-        match limit_value(&text) {
-            Some(value) => self.change(|form| form.set_limit(limit, value)),
-            None => self.problem(t("Eine Grenze ist eine ganze Zahl ab 1.")),
+        self.ui().problem.setHidden(true);
+        let typed = typed(&self.ivars().form.borrow(), tag, &text);
+        match typed {
+            Ok(Some(changed)) => self.change(|form| *form = changed),
+            Ok(None) => {}
+            Err(words) => self.problem(words),
         }
     }
 
@@ -536,6 +516,39 @@ impl OrdersSettings {
         form::show(problem, true);
         self.show();
     }
+}
+
+/// `form` with `text` typed into the field tagged `tag`; `None` where the tag names no field of the tab, and the
+/// problem's words where the text is no value of the field.
+fn typed(form: &DefaultsForm, tag: isize, text: &str) -> Result<Option<DefaultsForm>, &'static str> {
+    let Some(field) = Field::of_tag(tag) else {
+        return Ok(None);
+    };
+    let mut changed = form.clone();
+    if field.is_budget() {
+        let dollars = read_dollars(text).map_err(|_| t("Ein Budget ist ein Betrag in Dollar, etwa 4,50."))?;
+        let (order, day) = form.budgets();
+        match field {
+            Field::ProviderBudget(index) => {
+                let Some(agent) = PROVIDERS.get(index) else {
+                    return Ok(None);
+                };
+                changed.set_provider_budget(&api_service(agent), dollars);
+            }
+            Field::OrderBudget => changed.set_budgets(dollars, day),
+            _ => changed.set_budgets(order, dollars),
+        }
+        return Ok(Some(changed));
+    }
+    let Field::Limit(index) = field else {
+        return Ok(None);
+    };
+    let Some(limit) = LIMITS.get(index).copied() else {
+        return Ok(None);
+    };
+    let value = limit_value(text).ok_or(t("Eine Grenze ist eine ganze Zahl ab 1."))?;
+    changed.set_limit(limit, value);
+    Ok(Some(changed))
 }
 
 fn number_field(mtm: MainThreadMarker, target: &AnyObject, tag: isize) -> Retained<NSTextField> {
@@ -579,3 +592,6 @@ fn button(
     button.setTag(tag);
     button
 }
+
+#[cfg(test)]
+mod tests;

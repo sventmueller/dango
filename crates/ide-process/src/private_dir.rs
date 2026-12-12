@@ -1,8 +1,10 @@
 //! Fresh folders for the files a program started outside the agent's sandbox reads or writes, such as git's trace or
 //! a scratch index: a random name no one can lay a link at beforehand, and only the user may enter it.
 
+#[cfg(target_vendor = "apple")]
 use std::ffi::OsStr;
 use std::io;
+#[cfg(target_vendor = "apple")]
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -64,12 +66,27 @@ impl Drop for PrivateDir {
 /// 16 random lowercase hexadecimal digits.
 fn random_name() -> String {
     let mut bytes = [0u8; 8];
+    #[cfg(target_vendor = "apple")]
     // SAFETY: arc4random_buf fills exactly `bytes.len()` bytes of the buffer it is handed, which lives until it returns.
-    unsafe { libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len()) };
+    unsafe {
+        libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len())
+    };
+    #[cfg(target_os = "linux")]
+    // SAFETY: getrandom writes at most `bytes.len()` bytes into the buffer it is handed, which lives until it returns.
+    unsafe {
+        libc::getrandom(bytes.as_mut_ptr().cast(), bytes.len(), 0)
+    };
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The user's cache folder below `/var/folders`, which Linux has no counterpart for.
+#[cfg(not(target_vendor = "apple"))]
+fn user_cache() -> Option<PathBuf> {
+    None
+}
+
 /// The user's cache folder below `/var/folders`.
+#[cfg(target_vendor = "apple")]
 fn user_cache() -> Option<PathBuf> {
     let mut buffer = [0u8; 1024];
     // SAFETY: confstr writes at most `buffer.len()` bytes, the terminating NUL included, into the buffer it is handed,

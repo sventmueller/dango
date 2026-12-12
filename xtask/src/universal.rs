@@ -152,6 +152,7 @@ pub(crate) fn missing_architectures(listed: &str) -> Vec<&'static str> {
 pub(crate) fn check_universal(sh: &mut dyn Shell, app: &Path) -> Result<(), String> {
     let mut programs = vec![executable(app)];
     programs.extend(SERVICES.iter().map(|service| service.executable(app)));
+    programs.push(bundle::server_app::executable(app, Build::Distribution));
     if updates::framework(app).exists() {
         programs.extend(updates::sparkle_programs(app));
     }

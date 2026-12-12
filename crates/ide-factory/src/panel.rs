@@ -12,7 +12,7 @@ use crate::station::{Condition, Station};
 use crate::time::Stamp;
 
 /// Why an order that runs makes no progress for now, which the views show beside its condition (E168, E174, R68).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case", tag = "hold")]
 pub enum Hold {
     /// As many orders run as may run at once.
@@ -83,7 +83,7 @@ impl Hold {
 }
 
 /// One order as a row of the panel or the table.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Row {
     id: crate::OrderId,
     title: String,
@@ -186,7 +186,7 @@ fn done_at(order: &Order) -> Option<u64> {
 }
 
 /// The panel's list: orders grouped by station (E175).
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Panel {
     groups: Vec<(Station, Vec<Row>)>,
 }
@@ -231,7 +231,7 @@ impl Panel {
 }
 
 /// A column of the Leitstand table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum Column {
     /// Title.
     Title,
@@ -248,7 +248,7 @@ pub enum Column {
 }
 
 /// The Leitstand tab's station strip and table (E175).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Board {
     rows: Vec<Row>,
     filter: Option<Station>,
@@ -340,7 +340,7 @@ impl Board {
 }
 
 /// One quota in the fleet line.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct QuotaLine {
     account: String,
     service: String,
@@ -383,7 +383,7 @@ impl QuotaLine {
 }
 
 /// The fleet line above the table (E175).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Fleet {
     running: usize,
     waiting: usize,

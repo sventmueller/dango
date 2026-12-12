@@ -148,6 +148,24 @@ impl Want {
             | Want::Preview { workspace, .. } => workspace,
         }
     }
+
+    /// The id [`Want::target`] reads, to readdress the fetch.
+    pub fn target_mut(&mut self) -> &mut String {
+        match self {
+            Want::Changes { session }
+            | Want::CheckpointDiff { session, .. }
+            | Want::Terminal { session }
+            | Want::Order { session }
+            | Want::OrderDiff { session, .. } => session,
+            Want::Git { workspace }
+            | Want::WorkingDiff { workspace, .. }
+            | Want::Ci { workspace }
+            | Want::JobLog { workspace, .. }
+            | Want::Folder { workspace, .. }
+            | Want::File { workspace, .. }
+            | Want::Preview { workspace, .. } => workspace,
+        }
+    }
 }
 
 /// What a Mac fetched.

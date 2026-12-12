@@ -541,3 +541,6 @@ fn git_inside_a_gate_reads_a_repository_without_credentials_itself_and_a_tests_o
     assert!(!scratch.join("run/git").exists(), "no private git folder was made");
     assert_eq!(outcome.left_behind, ["a.txt"]);
 }
+
+#[path = "git_ops_tests.rs"]
+mod ops;

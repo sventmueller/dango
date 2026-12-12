@@ -353,7 +353,8 @@ Dango mengikuti urutan bahasa di **Pengaturan Sistem › Umum › Bahasa & Wilay
 
 ## Privasi dan keamanan
 
-- **Tanpa telemetri,** tanpa analitik, tanpa laporan crash yang dikirim ke mana pun. Kesalahan masuk ke log sistem (Konsol, di bawah nama app).
+- **Tanpa telemetri,** tanpa analitik, tanpa laporan crash yang dikirim ke mana pun. Kesalahan masuk ke log sistem (Konsol, di bawah nama app) dan ke `app.log` di folder log (lihat [Lokasi data](#lokasi-data)), yang dapat Anda lampirkan sendiri ke laporan bug.
+- **Perekaman lalu lintas agen** untuk laporan bug dinonaktifkan. `defaults write local.agentide RecordAgentTraffic -bool true` mengaktifkannya untuk setiap sesi Claude yang dimulai setelah itu, `defaults delete local.agentide RecordAgentTraffic` menonaktifkannya kembali. Pertukaran setiap sesi dengan CLI masuk ke file tersendiri, hingga 50 MB, yang dihapus setelah 7 hari. File ini berisi prompt, kode, dan isi file Anda, dan tidak pernah meninggalkan Mac kecuali Anda sendiri yang mengirimkannya.
 - **Jaringan hanya untuk yang Anda mulai:** agen yang Anda gunakan, masing-masing ke layanannya sendiri, dan batas langganan yang Anda tambahkan; koneksi SSH ruang kerja jarak jauh; database iCloud pribadi Akun Apple Anda setelah Anda menghubungkan Mac ke app iPhone; host untuk push, pull request atau merge request, dan komentar issue dari Software Factory; registri ACP dan unduhan agen, server bahasa, adaptor debug, serta model dikte saat Anda memintanya; host CI tempat Anda masuk; prediksi dari Copilot jika Anda memilihnya; penyedia agen bawaan; transkripsi online jika Anda memilihnya; halaman yang Anda buka di tab browser; dan pemeriksaan pembaruan setelah Anda mengizinkannya.
 - **Kode meninggalkan Mac** hanya ke tempat Anda memilih layanan untuknya: agen, prediksi Copilot, pesan commit yang ditulis dengan AI. Diff untuk pesan commit hanya dikirim setelah gitleaks tidak menemukan rahasia di dalamnya.
 - **Kunci dan token** tetap di rantai kunci macOS, tidak pernah di file pengaturan. Kunci app lain, seperti milik Lowspeak, hanya dibaca jika Anda setuju, dan hanya sekali.
@@ -368,7 +369,7 @@ Dango mengikuti urutan bahasa di **Pengaturan Sistem › Umum › Bahasa & Wilay
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (riwayat perintah terminal); `threads/` (daftar panel AI), `agent-threads/` (percakapan agen bawaan), `layouts/` (tab per proyek), `recovery/` (editor yang belum disimpan setelah crash), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (agen, server bahasa, dan adaptor debug yang terinstal), `task-output/`, `leitstand/` (order kerja, draf, dan log Software Factory), `claude-accounts/` dan `codex-accounts/` (langganan tambahan), `companion/` (koneksi iPhone) |
 | `~/Library/Caches/<id>/` | gambar yang ditempel, skrip integrasi shell, registri ACP; boleh dihapus. `remote/` berisi salinan ruang kerja jarak jauh, yang diambil ulang oleh Dango |
-| `~/Library/Logs/<id>/dictation/` | file log dikte |
+| `~/Library/Logs/<id>/` | `app.log` (kesalahan beserta waktunya, dimulai ulang pada 1 MB, yang sebelumnya disimpan sebagai `app.log.1`), `agent-traffic/` (sesi agen yang direkam, hanya selama perekaman aktif) dan `dictation/` (file log dikte) |
 | `~/Library/Application Support/Lowspeak` dan `FluidAudio` | model dikte lokal, dibagikan dengan Lowspeak |
 | `~/Library/WebKit/<id>/` | cookie dan data situs web tab browser |
 | `<project>/.dango/settings.json` | pengaturan milik proyek |

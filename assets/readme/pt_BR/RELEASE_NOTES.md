@@ -1,16 +1,16 @@
-## Solicitações
-- Uma pergunta ou um plano que o agente apenas mostrou e nunca fez deixa de ser um cartão que não pode ser respondido nem fechado; ele é retirado quando o turno termina, e uma solicitação que você já respondeu não volta mais como pendente. Isso vale para agentes Claude Code, Codex, OpenCode e ACP, no Mac e no iPhone.
-- O botão de fechar de uma pergunta, permissão ou plano apenas recusa essa solicitação e nunca interrompe o turno do agente; onde um agente não consegue recusar sem parar, o botão fica oculto. Agentes ACP e o OpenCode não encerram mais a etapa quando você recusa.
-- “Negar Sempre” é uma escolha própria e nunca é selecionada para uma recusa única.
-- Codex: formulários MCP com campos obrigatórios podem ser preenchidos como perguntas, perguntas com o mesmo texto não se sobrescrevem mais, e solicitações iniciais de subagentes não esperam mais para sempre. OpenCode: solicitações de subagentes aparecem e são respondidas na sessão do subagente, também após retomar, e uma resposta que não é enviada deixa a solicitação ainda respondível.
+## Dango Server
+- Terminais, sessões de agente, a Software Factory e a conexão com o iPhone agora rodam no Dango Server, um app em segundo plano com seu próprio ícone na barra de menus. Fechar o Dango não os encerra mais: abra o Dango de novo e os mesmos terminais e threads continuam. Você encerra o servidor pelo ícone dele na barra de menus, e ele pergunta antes enquanto houver agentes, terminais com agentes ou ordens de serviço em execução.
+- A nova página de ajustes “Servidor” mostra desde quando o servidor está rodando, sua versão e os Macs e iPhones conectados, e oferece iniciar no login, reiniciar, encerrar e o log.
+- Outros dispositivos se conectam diretamente pela rede, por exemplo via Tailscale ou um túnel ssh, depois que você os emparelhou uma vez com um código de seis dígitos; toda conexão é criptografada, e cada dispositivo emparelhado pode ser removido.
+- Os programas do terminal agora rodam sob o “Dango Server”, então o macOS pede mais uma vez as permissões que você concedeu ao Dango.
+
+## Espaços de Trabalho Remotos
+- Em um host com o servidor do Dango instalado, terminais e agentes rodam no próprio host: eles continuam quando a conexão cai e estão lá de novo quando você se reconecta. O Dango se conecta diretamente pela rede quando pode e, se não, por ssh.
+- Um servidor Linux aparece no iPhone pelo iCloud mesmo enquanto seu Mac está desligado; o Mac o emparelha sozinho na próxima vez que se conectar.
 
 ## iPhone
-- Cada resposta fica vinculada exatamente à sua solicitação, então uma notificação antiga não pode mais responder a uma solicitação mais nova; o Mac confirma se a resposta chegou ao agente e, se não chegou, você recebe de volta o cartão e o seu rascunho com o motivo. Respostas por voz também aguardam essa confirmação.
-- Notificações de solicitações que você respondeu em outro lugar desaparecem, e uma mensagem digitada responde a uma solicitação somente quando exatamente uma está pendente.
-- “O agente terminou” só aparece quando o agente, seus subagentes e seu trabalho em segundo plano sossegaram, e não a cada vez que um subagente termina.
-
-## Compactação
-- Enquanto um agente compacta seu contexto, ele conta como trabalhando no Mac e no iPhone, as mensagens que você envia aguardam até ele terminar, e o chat mostra “Compactando o contexto…”.
+- Agentes e terminais continuam visíveis e podem ser respondidos enquanto o Dango está fechado no Mac, e “Nova Thread de IA” inicia a sessão no servidor.
 
 ## Mac
-- A notificação de “terminou” aguarda 20 segundos depois de subagentes ou trabalho em segundo plano, então não dispara mais enquanto o Claude recolhe os resultados deles.
+- A janela de ajustes cresce e diminui com o tamanho do texto da interface, e sua linha agora se chama “Interface”.
+- As atualizações baixam apenas o que mudou desde uma das três últimas versões, e a imagem de disco ficou menor.

@@ -61,3 +61,4 @@
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "智能体无法在不停止的情况下拒绝该请求。";
 "Der Agent hat die Antwort nicht angenommen." = "智能体没有接受回答。";
 "Immer ablehnen" = "始终拒绝";
+"Die App auf dem Mac kennt diesen Befehl nicht." = "Mac 上的 App 不认识此命令。";

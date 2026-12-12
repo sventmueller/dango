@@ -15,7 +15,9 @@ use crate::source::rust_files;
 use crate::*;
 
 mod dep_info;
+mod excluded;
 use dep_info::compiled;
+use excluded::*;
 
 /// The least line coverage of all counted files together, in percent, that `--check` accepts.
 const TOTAL_GOAL: f64 = 90.0;
@@ -26,7 +28,7 @@ const FILE_GOAL: f64 = 50.0;
 /// The line coverage, in percent to one decimal, that `cargo test` alone reaches in the app crate's `src/` outside its
 /// self-test, whose logic otherwise only the window self-tests run. A ratchet held like the others: `--check` fails
 /// below it and names the value to raise it to above it.
-const APP_UNIT_FLOOR: f64 = 11.9;
+const APP_UNIT_FLOOR: f64 = 18.5;
 
 /// Where the profiles of `cargo test` wait while the self-test alone is reported.
 const UNIT_PROFILES: &str = "unit-profiles";
@@ -129,7 +131,9 @@ impl Instrumented {
 
     /// The release programs of the selftest bundle, which cargo-llvm-cov's report does not look for by itself.
     fn bundle_objects(&self) -> Result<String, String> {
-        let programs = std::iter::once(PROGRAM).chain(SERVICES.iter().map(|service| service.program));
+        let programs = std::iter::once(PROGRAM)
+            .chain(SERVICES.iter().map(|service| service.program))
+            .chain(std::iter::once(bundle::server_app::PROGRAM));
         let mut flags = Vec::new();
         for program in programs {
             let object = self.target.join("release").join(program);
@@ -431,6 +435,7 @@ fn counted(
                 lines: 0,
                 built: true,
             },
+            None if is_ios_only(&file) || LINUX_ONLY.contains(&file.as_str()) => continue,
             None => FileCoverage {
                 file,
                 covered: 0,
@@ -451,44 +456,6 @@ fn is_counted(folder: &Path, file: &Path) -> bool {
         .parent()
         .is_some_and(|parent| parent.iter().any(|part| NOT_COUNTED.iter().any(|skip| part == *skip)));
     !in_folder_not_counted && !is_not_counted(&name)
-}
-
-/// A build script, a file of unit tests by cargo-llvm-cov's convention (`tests.rs`, `*_tests.rs`, `*-tests.rs`),
-/// which its report leaves out, or a crate's entry points for its fuzz targets, built only with the feature `fuzzing`.
-fn is_not_counted(name: &str) -> bool {
-    matches!(name, "build.rs" | "tests.rs" | "fuzzing.rs") || name.ends_with("_tests.rs") || name.ends_with("-tests.rs")
-}
-
-/// Entry points no instrumented run can record: launchd starts the decoding service in an App Sandbox that cannot
-/// write profile data. The `preview` scenario exercises it through the app.
-const UNMEASURABLE: &[&str] = &["src/decoder_main.rs"];
-
-/// Code no test run can reach: `cargo xtask compare` drives other apps with the owner's screen-capture and
-/// accessibility permissions, which a test run never holds.
-fn is_unmeasurable(file: &str) -> bool {
-    UNMEASURABLE.contains(&file) || file == "xtask/src/compare.rs" || file.starts_with("xtask/src/compare/")
-}
-
-/// Code that exists only to test the rest, at `file` from the workspace root: the window self-test scenarios and their
-/// hooks, the ACP test agent with its recorder, the stand-ins of the Codex and OpenCode servers, and the host the app's
-/// unit tests of remote workspaces share. xtask's self-test runner is tooling and counts.
-fn is_test_only(file: &str) -> bool {
-    file == "src/selftest.rs"
-        || file.starts_with("src/selftest/")
-        || (file.ends_with("/selftest.rs") && !file.starts_with("xtask/"))
-        || file.contains("/selftest/")
-        || file.ends_with("/selftest_probe.rs")
-        || file.contains("/selftest_probe/")
-        || file == "crates/ide-acp/src/test_agent.rs"
-        || file == "src/remote/testing.rs"
-        || file.starts_with("crates/ide-acp/src/bin/")
-        || ["ide-codex", "ide-opencode"].iter().any(|c| {
-            file == format!("crates/{c}/src/test_server.rs")
-                || file.starts_with(&format!("crates/{c}/src/test_server/"))
-        })
-        || ["ide-codex", "ide-opencode", "ide-session"]
-            .iter()
-            .any(|c| file.starts_with(&format!("crates/{c}/src/bin/")))
 }
 
 /// The lines of a file that are neither blank nor only a comment.
@@ -841,6 +808,13 @@ mod tests {
         assert!(!is_counted(src, &src.join("tests/a.rs")));
         assert!(is_counted(src, &src.join("lsp.rs")));
         assert!(is_counted(src, &src.join("offset/a.rs")));
+    }
+
+    #[test]
+    fn only_the_iphone_apps_files_count_as_unbuilt_without_counting() {
+        assert!(is_ios_only("crates/ide-companion-ios/src/app.rs"));
+        assert!(!is_ios_only("crates/ide-companion/src/lib.rs"));
+        assert!(!is_ios_only("src/companion.rs"));
     }
 
     #[test]

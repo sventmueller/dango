@@ -1,16 +1,16 @@
-## Permintaan
-- Pertanyaan atau rencana yang hanya ditampilkan agen dan tidak pernah diajukan tidak lagi menjadi kartu yang tidak bisa dijawab maupun ditutup; itu ditarik saat giliran berakhir, dan permintaan yang sudah Anda jawab tidak lagi kembali sebagai menunggu. Ini berlaku untuk Claude Code, Codex, OpenCode, dan agen ACP, di Mac dan di iPhone.
-- Tombol tutup pada pertanyaan, izin, atau rencana hanya menolak permintaan itu dan tidak pernah menghentikan giliran agen; jika agen tidak bisa menolak tanpa berhenti, tombol disembunyikan. Agen ACP dan OpenCode tidak lagi mengakhiri langkahnya saat Anda menolak.
-- “Selalu Tolak” adalah pilihan tersendiri dan tidak pernah dipilih untuk penolakan sekali saja.
-- Codex: formulir MCP dengan kolom wajib dapat diisi sebagai pertanyaan, pertanyaan dengan teks yang sama tidak lagi saling menimpa, dan permintaan awal dari subagen tidak lagi menunggu selamanya. OpenCode: permintaan dari subagen ditampilkan dan dijawab di sesi subagen, juga setelah dilanjutkan, dan jawaban yang gagal dikirim membuat permintaan tetap bisa dijawab.
+## Dango Server
+- Terminal, sesi agen, Software Factory, dan koneksi iPhone kini berjalan di Dango Server, aplikasi latar belakang dengan ikonnya sendiri di bar menu. Menutup Dango tidak lagi menghentikannya: buka Dango lagi dan terminal serta thread yang sama terus berjalan. Anda keluar dari server melalui ikonnya di bar menu, dan server bertanya dulu selama agen, terminal dengan agen, atau order kerja sedang berjalan.
+- Halaman pengaturan baru “Server” menampilkan sejak kapan server berjalan, versinya, serta Mac dan iPhone yang terhubung, dan menawarkan mulai saat masuk, mulai ulang, keluar, dan log.
+- Perangkat lain terhubung langsung melalui jaringan, misalnya lewat Tailscale atau terowongan ssh, setelah Anda memasangkannya sekali dengan kode enam digit; setiap koneksi dienkripsi, dan setiap perangkat yang dipasangkan dapat dihapus.
+- Program terminal kini berjalan di bawah “Dango Server”, sehingga macOS meminta sekali lagi izin yang telah Anda berikan kepada Dango.
+
+## Ruang Kerja Jarak Jauh
+- Di host yang memasang server Dango, terminal dan agen berjalan di host itu sendiri: keduanya terus berjalan saat koneksi terputus dan ada lagi saat Anda terhubung kembali. Dango terhubung langsung melalui jaringan bila bisa, dan jika tidak, melalui ssh.
+- Server Linux muncul di iPhone melalui iCloud bahkan saat Mac Anda mati; Mac memasangkannya sendiri saat berikutnya terhubung.
 
 ## iPhone
-- Setiap jawaban terikat tepat pada permintaannya, sehingga notifikasi lama tidak lagi bisa menjawab permintaan yang lebih baru; Mac mengonfirmasi apakah jawaban sampai ke agen, dan jika tidak, Anda mendapatkan kembali kartu dan draf Anda beserta alasannya. Jawaban suara juga menunggu konfirmasi ini.
-- Notifikasi permintaan yang sudah Anda jawab di tempat lain menghilang, dan pesan yang diketik hanya menjawab permintaan jika tepat satu yang menunggu.
-- “Agen sudah selesai” baru muncul saat agen, subagennya, dan pekerjaannya di latar belakang sudah tenang, bukan setiap kali subagen selesai.
-
-## Pemadatan
-- Selama agen memadatkan konteksnya, agen dianggap sedang bekerja di Mac dan iPhone, pesan yang Anda kirim menunggu hingga selesai, dan thread menampilkan “Memadatkan konteks…”.
+- Agen dan terminal tetap terlihat dan dapat dijawab selama Dango ditutup di Mac, dan “Thread AI Baru” memulai sesi di server.
 
 ## Mac
-- Notifikasi “… selesai” menunggu 20 detik setelah subagen atau pekerjaan di latar belakang, sehingga tidak lagi muncul saat Claude mengambil hasilnya.
+- Jendela pengaturan membesar dan mengecil mengikuti ukuran teks antarmuka, dan barisnya kini bernama “Antarmuka”.
+- Pembaruan hanya mengunduh apa yang berubah sejak salah satu dari tiga versi terakhir, dan image disk lebih kecil.

@@ -2,8 +2,11 @@
 
 use std::time::{Duration, SystemTime};
 
+use serde::{Deserialize, Serialize};
+
 /// Where a subagent or background task stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
     /// Not yet running.
     Pending,
@@ -27,7 +30,7 @@ impl TaskStatus {
 }
 
 /// An agent the thread's agent started for part of the work, with a timeline of its own.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Subagent {
     /// The tool call that started it, or its task id when no call is known; its lane is named after this.
     pub key: String,
@@ -62,7 +65,8 @@ pub struct Subagent {
 }
 
 /// The sort of work a background item does.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum BackgroundKind {
     /// A shell command.
     Shell,
@@ -80,7 +84,7 @@ pub enum BackgroundKind {
 pub const STREAMED_OUTPUT: usize = 512 * 1024;
 
 /// The latest output of a background item, as far as the app has it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct OutputTail {
     /// The file the agent writes the whole output to.
     pub path: Option<String>,
@@ -93,7 +97,7 @@ pub struct OutputTail {
 }
 
 /// Work the agent keeps running beside its turn.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BackgroundItem {
     /// The agent's task id.
     pub id: String,

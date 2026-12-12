@@ -611,3 +611,6 @@ fn swept(cx: &State, names: Vec<String>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

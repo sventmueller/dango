@@ -4,6 +4,7 @@
 use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
+#[cfg(target_vendor = "apple")]
 use std::sync::OnceLock;
 
 /// The foreground process group of the terminal whose master side is `master`.
@@ -13,13 +14,33 @@ pub(crate) fn foreground_group(master: &File) -> Option<i32> {
     (group > 0).then_some(group)
 }
 
+#[cfg(target_vendor = "apple")]
 thread_local! {
     /// The room `arguments` has the system write into, kept for the thread's next call: a megabyte made and touched
     /// anew for each process would cost more than the call.
     static ARGUMENTS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The arguments `pid` was started with, `None` when the system does not tell (a kernel thread, a zombie).
+#[cfg(target_os = "linux")]
+pub(crate) fn arguments(pid: i32) -> Option<Vec<String>> {
+    split_arguments(&std::fs::read(format!("/proc/{pid}/cmdline")).ok()?)
+}
+
+/// The arguments in a `/proc/<pid>/cmdline`, each ended by a zero byte.
+#[cfg(target_os = "linux")]
+fn split_arguments(bytes: &[u8]) -> Option<Vec<String>> {
+    let bytes = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+    (!bytes.is_empty()).then(|| {
+        bytes
+            .split(|&byte| byte == 0)
+            .map(|argument| String::from_utf8_lossy(argument).into_owned())
+            .collect()
+    })
+}
+
 /// The arguments `pid` was started with, `None` when the system does not tell (another user's process, a zombie).
+#[cfg(target_vendor = "apple")]
 pub(crate) fn arguments(pid: i32) -> Option<Vec<String>> {
     let space = argument_space()?;
     ARGUMENTS.with(|buffer| {
@@ -47,6 +68,7 @@ pub(crate) fn arguments(pid: i32) -> Option<Vec<String>> {
     })
 }
 
+#[cfg(target_vendor = "apple")]
 /// The most bytes a process's arguments and environment take, which is what `KERN_PROCARGS2` needs room for.
 fn argument_space() -> Option<usize> {
     static SPACE: OnceLock<Option<usize>> = OnceLock::new();
@@ -114,6 +136,16 @@ pub(crate) fn reads_hidden_line(master: &File) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_arguments_split_at_zero_bytes() {
+        assert_eq!(
+            split_arguments(b"/bin/sh\0-c\0\0echo hi\0"),
+            Some(vec!["/bin/sh".into(), "-c".into(), String::new(), "echo hi".into()])
+        );
+        assert_eq!(split_arguments(b""), None);
+    }
 
     #[test]
     fn the_kept_room_holds_only_what_the_process_asked_about_started_with() {

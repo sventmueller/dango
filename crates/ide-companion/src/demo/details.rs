@@ -373,4 +373,119 @@ mod tests {
         };
         assert!(diff.lines.iter().any(|l| l.kind == crate::DiffKind::Added));
     }
+
+    #[test]
+    fn each_demo_order_waits_for_what_its_stage_asks() {
+        let order = |session: &str| match Demo.detail(&Want::Order {
+            session: session.into(),
+        }) {
+            Some(Detail::Order(order)) => order,
+            other => panic!("{other:?}"),
+        };
+        let review = order("app-1");
+        assert_eq!(review.status, Status::Waiting);
+        assert!(review.needs_diff);
+        assert_eq!(
+            review.actions,
+            vec![OrderAction::Accept, OrderAction::Back, OrderAction::Abort]
+        );
+        assert!(review.checks.iter().all(|c| c.passed));
+        let failed = order("api-1");
+        assert_eq!(failed.status, Status::Failed);
+        assert!(failed.requests[0].permission);
+        assert!(failed.checks.iter().any(|c| !c.passed));
+        assert_eq!(failed.actions[0], OrderAction::Resume);
+        let specification = order("site-1");
+        assert!(!specification.requests[0].permission);
+        assert!(specification.files.is_empty());
+        assert_eq!(specification.actions[0], OrderAction::Approve);
+    }
+
+    #[test]
+    fn the_demo_workspaces_differ_in_branch_files_and_lead() {
+        let git = |workspace: &str| match Demo.detail(&Want::Git {
+            workspace: workspace.into(),
+        }) {
+            Some(Detail::Git(git)) => git,
+            other => panic!("{other:?}"),
+        };
+        let app = git("app");
+        assert_eq!(app.ahead, 2);
+        assert_eq!(app.files.len(), 3);
+        let site = git("site");
+        assert_eq!(site.ahead, 0);
+        assert_eq!(site.files[0].path, "pricing.html");
+        let api = git("api");
+        assert_eq!(api.branch.as_deref(), Some("rate-limits"));
+        assert!(api.files.is_empty());
+    }
+
+    #[test]
+    fn the_demo_lists_its_folders_and_shows_its_files_and_logs() {
+        let listing = |path: &str| match Demo.detail(&Want::Folder {
+            workspace: "app".into(),
+            path: path.into(),
+        }) {
+            Some(Detail::Folder(listing)) => listing,
+            other => panic!("{other:?}"),
+        };
+        let root = listing("");
+        assert!(root.entries.iter().filter(|e| e.folder).all(|e| e.size.is_none()));
+        assert_eq!(root.entries.len(), 5);
+        let src = listing("src");
+        assert_eq!(src.path, "src");
+        assert!(src.entries.iter().all(|e| !e.folder && e.size.is_some()));
+        assert!(listing("docs").entries.is_empty());
+        let Some(Detail::File(file)) = Demo.detail(&Want::File {
+            workspace: "app".into(),
+            path: "README.md".into(),
+        }) else {
+            panic!("a file");
+        };
+        assert_eq!(file.path, "README.md");
+        assert!(file.text.starts_with("# App"));
+        assert!(!file.truncated);
+        let Some(Detail::Text(log)) = Demo.detail(&Want::JobLog {
+            workspace: "api".into(),
+            job: "4403".into(),
+        }) else {
+            panic!("a log");
+        };
+        assert_eq!(log.title, "test");
+        assert!(log.lines.iter().any(|l| l.contains("FAILED")));
+        let Some(Detail::Text(terminal)) = Demo.detail(&Want::Terminal {
+            session: "app-0".into(),
+        }) else {
+            panic!("a terminal");
+        };
+        assert_eq!(terminal.running.as_deref(), Some("cargo test"));
+        assert!(
+            Demo.detail(&Want::Preview {
+                workspace: "app".into(),
+                path: "index.html".into(),
+            })
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn the_demo_checkpoints_are_recent_newest_first_and_its_ci_has_a_failed_run() {
+        let Some(Detail::Changes(changes)) = Demo.detail(&Want::Changes {
+            session: "app-3".into(),
+        }) else {
+            panic!("changes");
+        };
+        let times: Vec<u64> = changes.checkpoints.iter().filter_map(|c| c.at).collect();
+        assert_eq!(times.len(), 2);
+        assert!(times[0] > times[1]);
+        assert_eq!(changes.head, HEAD);
+        let Some(Detail::Ci(ci)) = Demo.detail(&Want::Ci {
+            workspace: "api".into(),
+        }) else {
+            panic!("ci");
+        };
+        assert_eq!(ci.runs[0].status, Status::Failed);
+        assert_eq!(ci.runs[0].jobs.len(), 3);
+        assert!(ago(0) >= ago(1));
+    }
 }

@@ -1,0 +1,19 @@
+[package]
+name = "ide-ui-server"
+version.workspace = true
+description = "The server app's menu bar item: its state, opening the app and its settings, restarting and quitting the server"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-ui-common.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true

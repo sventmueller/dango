@@ -1,5 +1,5 @@
 //! The app context (E97): the open objects, the work that runs and the app's state, which the app delegate creates and
-//! hands to the window controllers by `Rc`. docs/thread-locals.md lists what stays outside it and why.
+//! hands to the window controllers by `Rc`. xtask/thread-locals.md lists what stays outside it and why.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -35,6 +35,7 @@ struct Records {
 struct Access {
     secrets: Secrets,
     remotes: ide_ui_remote::Remotes,
+    server: crate::server_link::Link,
 }
 
 /// The panels of a folder's tests, containers and CI runs, with the CI's log tabs.
@@ -241,6 +242,10 @@ impl AppContext {
     /// The Leitstand's runtime with the way back to this context, for binding them as the app starts.
     pub(crate) fn leitstand_runtime(&self) -> &crate::leitstand::Runtime {
         &self.leitstand
+    }
+
+    pub(crate) fn server(&self) -> &crate::server_link::Link {
+        &self.access.server
     }
 
     /// The way back to this context for work that starts now (E143).

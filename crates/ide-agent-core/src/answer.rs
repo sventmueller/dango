@@ -1,6 +1,7 @@
 //! The user's answers to what an agent asks: a permission, a choice among a request's options, a plan.
 
 use ide_thread::{PermissionOption, PermissionRequest};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{AgentError, ErrorKind};
@@ -15,7 +16,8 @@ pub enum Choice {
 }
 
 /// The user's answer to a permission request, with what Claude takes beyond allowing or refusing.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PermissionAnswer {
     /// The tool may run.
     Allow {
@@ -81,7 +83,8 @@ pub fn can_decline(request: &PermissionRequest) -> bool {
 }
 
 /// The answer to a plan.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PlanAnswer {
     /// Carry it out.
     Approve,
@@ -157,5 +160,33 @@ mod tests {
         let always_only = request(vec![PermissionOption::AllowOnce, PermissionOption::DenyAlways]);
         assert!(deny.choice(&always_only).is_err());
         assert!(!can_decline(&always_only), "refusing from now on is no decline");
+    }
+
+    #[test]
+    fn answers_and_errors_cross_json_unchanged() {
+        fn round_trip<T: Serialize + serde::de::DeserializeOwned>(value: &T) -> T {
+            serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
+        }
+        let edited = PermissionAnswer::Allow {
+            updated_input: Some(json!({"command": "ls -la"})),
+            always: vec![0, 2],
+        };
+        let deny = PermissionAnswer::Deny {
+            message: "not now".into(),
+            interrupt: true,
+        };
+        assert_eq!(round_trip(&edited), edited);
+        assert_eq!(round_trip(&deny), deny);
+        for plan in [
+            PlanAnswer::Approve,
+            PlanAnswer::Revise(Some("smaller".into())),
+            PlanAnswer::Reject,
+        ] {
+            assert_eq!(round_trip(&plan), plan);
+        }
+        let error = AgentError::new(ErrorKind::Busy, "still starting");
+        assert_eq!(round_trip(&error), error);
+        let failure = crate::FailureKind::SignIn(Some("log in first".into()));
+        assert_eq!(round_trip(&failure), failure);
     }
 }

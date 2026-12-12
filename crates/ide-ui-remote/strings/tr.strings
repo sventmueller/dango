@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Sunucuda Çalıştır";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git bu durumda sunucuda, oradaki projenin yapılandırması ve hook’larıyla çalışır. Buna yalnızca güvendiğiniz bir sunucu ve klasör için izin verin; başka biri yeniden sorar.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testler, Prettier, konteynerler ve hata ayıklayıcı bu durumda sunucuda, oradaki projenin yapılandırması, hook’ları ve betikleriyle çalışır. Buna yalnızca güvendiğiniz bir sunucu ve klasör için izin verin; başka biri yeniden sorar.";
+"Den {} Server auf {} hat jemand anderes installiert" = "{} Sunucusu Başkası Tarafından Yüklendi: {}";
+"{} entfernt ihn deshalb nicht." = "Bu nedenle {} onu kaldırmaz.";
+"{} Server auf {} installieren?" = "{} Sunucusu Şuraya Yüklensin mi: {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Bu sayede bağlantı veya uygulama sona erdiğinde terminaller ve ajanlar bilgisayarda çalışmaya devam eder ve iPhone, Mac olmadan da ona ulaşır. Program oradaki kullanıcı klasörünüze (~/.local/state) yerleştirilir ve gerektiğinde kendiliğinden başlar.";
+"Nicht installieren" = "Yükleme";
+"{} Server von {} entfernen?" = "{} Sunucusu Şuradan Kaldırılsın mı: {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Oradaki sunucuda çalışan terminaller ve ajanlar sona erer. Sunucunun bilgisayardaki verileri, iCloud ile eşleme dahil silinir.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "{} Sunucusu, Şu Hesaptan Çıkış Yaptığınızda Sona Erer: {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Çalışmaya devam etmesi için orada bir kez “loginctl enable-linger” komutunu çalıştırın.";
+"{} Server auf {} nicht installiert" = "{} Sunucusu Şuraya Yüklenemedi: {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Bilgisayar ~/.local/state içinden program çalıştırmıyor; klasör büyük olasılıkla “noexec” ile bağlanmış.";
+"{} Server auf {} nicht entfernt" = "{} Sunucusu Şuradan Kaldırılamadı: {}";

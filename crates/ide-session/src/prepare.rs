@@ -6,8 +6,6 @@
 use std::path::{Path, PathBuf};
 
 use ide_acp::register;
-#[cfg(feature = "selftest")]
-use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
 #[cfg(not(feature = "selftest"))]
 use ide_process::Supervisor;
@@ -22,11 +20,11 @@ use crate::launch::{AgentPath, Launch, LaunchError, PathKind, UserChoices};
 /// The `claude` executable on the login shell's PATH, else in the places its installers use.
 pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
     #[cfg(feature = "selftest")]
-    if let Some(program) = crate::stand_in::TEST_PROGRAM.lock_ignoring_poison().clone() {
+    if crate::stand_in::in_selftest() {
         // A remote workspace's stand-in starts the stand-in the self-test puts on the machine there.
         let remote =
             tool::which("claude", tool::var(env, "PATH")).filter(|found| ide_remote::registry::is_stand_in(found));
-        return Some(remote.unwrap_or(program));
+        return remote.or_else(crate::stand_in::test_program);
     }
     tool::which("claude", tool::var(env, "PATH")).or_else(|| {
         let home = ide_core::home();
@@ -88,7 +86,7 @@ fn opencode_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_opencode:
 pub fn launch_of(agent: &AcpAgent, env: &[(String, String)], cwd: &Path, trusted: bool) -> Option<ide_acp::Launch> {
     let preset = register::preset(agent.id());
     #[cfg(feature = "selftest")]
-    if let Some(test) = crate::stand_in::TEST_LAUNCH.lock_ignoring_poison().clone() {
+    if let Some(test) = crate::stand_in::test_launch() {
         // The self-test's installs live in its own folder, so an entry it installed there may start.
         if test.is_none() && preset.is_none() && crate::stand_in::test_installs().is_some() {
             return ide_acp::Launch::installed(

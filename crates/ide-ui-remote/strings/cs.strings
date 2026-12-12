@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Spustit na serveru";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git pak poběží na serveru s konfigurací a hooky projektu tam. Povolte to jen pro server a složku, kterým důvěřujete; jiný se zeptá znovu.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testy, Prettier, kontejnery a ladicí program pak poběží na serveru s konfigurací, hooky a skripty projektu tam. Povolte to jen pro server a složku, kterým důvěřujete; jiný se zeptá znovu.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Server {} na {} nainstaloval někdo jiný";
+"{} entfernt ihn deshalb nicht." = "{} ho proto neodstraní.";
+"{} Server auf {} installieren?" = "Instalovat server {} na {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Díky němu terminály a agenti na počítači běží dál, i když skončí připojení nebo aplikace, a iPhone se k němu dostane i bez Macu. Program se uloží do vaší domovské složky na tomto počítači (~/.local/state) a v případě potřeby se spustí sám.";
+"Nicht installieren" = "Neinstalovat";
+"{} Server von {} entfernen?" = "Odstranit server {} z {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminály a agenti, kteří tam běží na serveru, skončí. Jeho data na počítači se smažou, včetně spárování s iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Server {} skončí, když se odhlásíte z {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Aby běžel dál, spusťte tam jednou „loginctl enable-linger“.";
+"{} Server auf {} nicht installiert" = "Server {} na {} nebyl nainstalován";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Počítač nespouští programy z ~/.local/state; složka je nejspíš připojena s volbou „noexec“.";
+"{} Server auf {} nicht entfernt" = "Server {} nebyl z {} odstraněn";

@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "التشغيل على الخادم";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "سيعمل Git عندها على الخادم بإعدادات المشروع وخطافاته هناك. اسمح بذلك فقط لخادم ومجلد تثق بهما؛ وأي خادم أو مجلد آخر سيسأل مرة أخرى.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "ستعمل عندها Git والاختبارات وPrettier والحاويات ومصحح الأخطاء على الخادم بإعدادات المشروع وخطافاته ونصوصه البرمجية هناك. اسمح بذلك فقط لخادم ومجلد تثق بهما؛ وأي خادم أو مجلد آخر سيسأل مرة أخرى.";
+"Den {} Server auf {} hat jemand anderes installiert" = "ثبّت شخص آخر خادم {} على {}";
+"{} entfernt ihn deshalb nicht." = "لذلك لا يزيله {}.";
+"{} Server auf {} installieren?" = "هل تريد تثبيت خادم {} على {}؟";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "بفضله تواصل الوحدات الطرفية والوكلاء العمل على الكمبيوتر عند انتهاء الاتصال أو التطبيق، ويصل إليه iPhone حتى من دون Mac. يوضع البرنامج في مجلد المستخدم الرئيسي الخاص بك هناك (~/.local/state) ويبدأ تلقائيًا عند الحاجة.";
+"Nicht installieren" = "عدم التثبيت";
+"{} Server von {} entfernen?" = "هل تريد إزالة خادم {} من {}؟";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "تنتهي الوحدات الطرفية والوكلاء التي تعمل هناك في الخادم. وتُحذف بياناته على الكمبيوتر، بما فيها الإقران مع iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "ينتهي خادم {} عند تسجيل خروجك من {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "لكي يستمر في العمل، نفّذ هناك مرة واحدة “loginctl enable-linger”.";
+"{} Server auf {} nicht installiert" = "لم يتم تثبيت خادم {} على {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "لا يشغّل الكمبيوتر البرامج من ~/.local/state؛ ربما رُكّب المجلد بخيار “noexec”.";
+"{} Server auf {} nicht entfernt" = "لم تتم إزالة خادم {} من {}";

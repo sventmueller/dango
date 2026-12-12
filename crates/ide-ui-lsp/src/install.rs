@@ -350,6 +350,35 @@ mod tests {
         assert_eq!(failed, ("no disk".to_string(), status::Action::Retry));
     }
 
+    #[test]
+    fn only_a_missing_server_the_app_can_install_is_installed() {
+        let missing = NotFound {
+            language: ide_lsp::Language::Go,
+            program: "gopls".into(),
+            install: None,
+            missing: None,
+            hint: Some("brew install gopls"),
+            in_copy: false,
+        };
+        let uninstallable = slot(State::Missing(missing));
+        assert_eq!(
+            slot_status(&uninstallable),
+            (
+                tf("{} fehlt – installieren mit „{}“", &["gopls", "brew install gopls"]),
+                status::Action::None
+            )
+        );
+        let state = LspState::default();
+        install(&state, &std::env::temp_dir(), &uninstallable);
+        assert!(
+            matches!(&*uninstallable.state.borrow(), State::Missing(_)),
+            "nothing to install"
+        );
+        let failed = slot(State::Failed("no disk".into()));
+        install(&state, &std::env::temp_dir(), &failed);
+        assert!(matches!(&*failed.state.borrow(), State::Failed(_)));
+    }
+
     fn server(program: &str, args: &[&str]) -> Server {
         let mut config = ide_lsp::ServerConfig::new("stub", Path::new(program), &std::env::temp_dir(), vec![]);
         config.args = args.iter().map(ToString::to_string).collect();

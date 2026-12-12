@@ -110,12 +110,22 @@ fn templates(root: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The user's defaults as the settings hold them.
-pub(super) fn defaults() -> UserDefaults {
-    ide_core::settings::Settings::load_user().get(&super::DEFAULTS)
-}
-
 impl Leitstand {
+    /// The user's defaults: as the client sent them last where it sends them (E294), else as the settings hold them.
+    pub(super) fn defaults(&self) -> UserDefaults {
+        if let Some(sent) = self.sent_defaults.borrow().as_ref() {
+            return sent.clone();
+        }
+        ide_core::settings::Settings::load_user().get(&super::DEFAULTS)
+    }
+
+    /// Takes `defaults` as the user's from now on, as a client sent them, and reads every folder's rules again with
+    /// them; the settings file is no longer read.
+    pub fn take_defaults(&self, defaults: UserDefaults) {
+        *self.sent_defaults.borrow_mut() = Some(defaults);
+        self.reload_all_rules();
+    }
+
     /// Reads the rules of `root` again and hands them to its factory when they differ from what it holds.
     pub fn reload_rules(&self, root: &Path) {
         let Some(confirmed) = self.folders.borrow().get(root).map(|f| f.confirmations.clone()) else {
@@ -125,7 +135,7 @@ impl Leitstand {
             return;
         }
         let root = root.to_path_buf();
-        let defaults = defaults();
+        let defaults = self.defaults();
         let back = self.back();
         self.with_environment(move |login| {
             let queued = ide_core::lane::DISK.try_run(move || {

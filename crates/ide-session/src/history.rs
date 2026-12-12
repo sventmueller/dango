@@ -216,9 +216,37 @@ fn history_file() -> PathBuf {
     ide_core::data_dir().join("codex-threads.json")
 }
 
-/// Asks the running Codex of `handle` for the stored threads of `cwd`, also those begun outside the app, and keeps
-/// them for the session list, which lists them as sessions to continue; nothing on the other paths.
+/// Asks the running Codex of `handle`, in this process or the server's, for the stored threads of `cwd`, also those
+/// begun outside the app, and keeps them for the session list, which lists them as sessions to continue; nothing on
+/// the other paths.
 pub fn remember_threads(handle: &Handle, cwd: &Path) {
+    let folder = cwd.to_string_lossy().into_owned();
+    let keep = move |threads: Option<Vec<serde_json::Value>>| {
+        let Some(threads) = threads else { return };
+        if let Err(error) = keep_threads(&history_file(), folder, threads) {
+            ide_core::diag::report("keeping the Codex threads", error);
+        }
+    };
+    match handle.inner() {
+        Inner::Remote(remote) if remote.kind == crate::launch::PathKind::Codex => remote.then(
+            crate::handle::HandleCall::CodexThreads(cwd.to_path_buf()),
+            |reply| match reply {
+                Some(crate::handle::HandleReply::Threads(threads)) => threads,
+                _ => None,
+            },
+            keep,
+        ),
+        _ => listed_threads(handle, cwd, keep),
+    }
+}
+
+/// The stored threads of `cwd` that the running Codex of `handle` names, for `done`; `None` when it could not list
+/// them, and no call at all on the other paths.
+pub(crate) fn listed_threads(
+    handle: &Handle,
+    cwd: &Path,
+    done: impl FnOnce(Option<Vec<serde_json::Value>>) + Send + 'static,
+) {
     let Inner::Codex(session) = handle.inner() else {
         return;
     };
@@ -227,9 +255,8 @@ pub fn remember_threads(handle: &Handle, cwd: &Path) {
         limit: Some(50),
         ..ide_codex::ThreadQuery::default()
     };
-    let folder = cwd.to_string_lossy().into_owned();
     session.threads(&query).then(move |page| {
-        let Ok(page) = page else { return };
+        let Ok(page) = page else { return done(None) };
         let threads: Vec<serde_json::Value> = page
             .threads
             .iter()
@@ -242,9 +269,7 @@ pub fn remember_threads(handle: &Handle, cwd: &Path) {
                 serde_json::json!({"id": t.id, "title": title, "updated": t.updated_at})
             })
             .collect();
-        if let Err(error) = keep_threads(&history_file(), folder, threads) {
-            ide_core::diag::report("keeping the Codex threads", error);
-        }
+        done(Some(threads));
     });
 }
 

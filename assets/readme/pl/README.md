@@ -353,7 +353,8 @@ Dango podąża za kolejnością języków w **Ustawienia systemowe › Ogólne �
 
 ## Prywatność i bezpieczeństwo
 
-- **Bez telemetrii,** bez analityki, bez raportów o awariach wysyłanych gdziekolwiek. Błędy trafiają do dziennika systemowego (Konsola, pod nazwą aplikacji).
+- **Bez telemetrii,** bez analityki, bez raportów o awariach wysyłanych gdziekolwiek. Błędy trafiają do dziennika systemowego (Konsola, pod nazwą aplikacji) oraz do `app.log` w folderze dzienników (zobacz [Gdzie są dane](#gdzie-są-dane)), który możesz sam dołączyć do zgłoszenia błędu.
+- **Nagrywanie ruchu agenta** na potrzeby zgłoszenia błędu jest wyłączone. `defaults write local.agentide RecordAgentTraffic -bool true` włącza je dla każdej sesji Claude uruchomionej od tej chwili, `defaults delete local.agentide RecordAgentTraffic` wyłącza je z powrotem. Wymiana każdej sesji z CLI trafia do osobnego pliku, do 50 MB, usuwanego po 7 dniach. Zawiera Twoje prompty, kod i zawartość plików i nigdy nie opuszcza Maca, chyba że sam go wyślesz.
 - **Sieć tylko dla tego, co uruchomisz:** agenty, których używasz, każdy z własną usługą, oraz limity dodanych subskrypcji; połączenia SSH zdalnych obszarów roboczych; prywatna baza danych iCloud Twojego konta Apple, gdy połączysz Maca z aplikacją na iPhone’a; hosty, do których Software Factory wypycha, otwiera pull requesty lub merge requesty i komentuje zgłoszenia; rejestr ACP i pobieranie agentów, serwerów języka, adapterów debugowania i modeli dyktowania, gdy o nie poprosisz; hosty CI, do których się logujesz; przewidywanie z Copilota, jeśli je wybrałeś; dostawcy wbudowanego agenta; transkrypcja online, jeśli ją wybrałeś; strony otwierane w karcie przeglądarki; i sprawdzanie uaktualnień, gdy już na nie pozwolisz.
 - **Kod opuszcza Maca** tylko tam, gdzie wybrałeś do tego usługę: agenta, przewidywanie z Copilota, opis commitu napisany przez AI. Różnice dla opisu commitu wychodzą dopiero wtedy, gdy gitleaks nie znalazł w nich żadnego sekretu.
 - **Klucze i tokeny** pozostają w pęku kluczy macOS, nigdy w pliku ustawień. Klucze innych aplikacji, takich jak Lowspeak, są odczytywane tylko za Twoją zgodą i tylko raz.
@@ -368,7 +369,7 @@ Dango podąża za kolejnością języków w **Ustawienia systemowe › Ogólne �
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (historia poleceń terminali); `threads/` (lista panelu AI), `agent-threads/` (rozmowy wbudowanego agenta), `layouts/` (karty dla każdego projektu), `recovery/` (niezachowane edytory po awarii), `checkpoints/` (dla folderów bez Git), `worktrees/`, `agents/` i `tools/` (zainstalowane agenty, serwery języka i adaptery debugowania), `task-output/`, `leitstand/` (zlecenia, szkice i logi Software Factory), `claude-accounts/` i `codex-accounts/` (kolejne subskrypcje), `companion/` (połączenie z iPhone’em) |
 | `~/Library/Caches/<id>/` | wklejone obrazki, skrypty integracji z powłoką, rejestr ACP; można usunąć. `remote/` zawiera kopie zdalnych obszarów roboczych, które Dango pobiera ponownie |
-| `~/Library/Logs/<id>/dictation/` | pliki dziennika dyktowania |
+| `~/Library/Logs/<id>/` | `app.log` (błędy wraz z czasem, zaczynany od nowa przy 1 MB, poprzedni zachowany jako `app.log.1`), `agent-traffic/` (nagrane sesje agentów, tylko gdy nagrywanie jest włączone) i `dictation/` (pliki dziennika dyktowania) |
 | `~/Library/Application Support/Lowspeak` i `FluidAudio` | lokalne modele dyktowania, współdzielone z Lowspeak |
 | `~/Library/WebKit/<id>/` | ciasteczka i dane witryn z karty przeglądarki |
 | `<project>/.dango/settings.json` | własne ustawienia projektu |

@@ -2,10 +2,12 @@
 
 use std::time::{Duration, SystemTime};
 
+use serde::{Deserialize, Serialize};
+
 use super::EntryId;
 
 /// Tokens, cost and how full the context window is.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Usage {
     /// Input tokens so far.
     pub input_tokens: u64,
@@ -51,7 +53,7 @@ impl Usage {
 }
 
 /// A cost reported by an agent, without currency conversion.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportedCost {
     /// The cumulative session amount.
     pub amount: f64,
@@ -61,7 +63,7 @@ pub struct ReportedCost {
 
 /// Token counts exactly as the latest agent response reports them. Categories can overlap; `total` is the
 /// reported total rather than a sum of the breakdown.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenReport {
     /// The reported total.
     pub total: u64,
@@ -78,7 +80,7 @@ pub struct TokenReport {
 }
 
 /// What one finished turn took.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TurnUsage {
     /// The user message that started it.
     pub message: Option<EntryId>,
@@ -91,7 +93,7 @@ pub struct TurnUsage {
 }
 
 /// Token counts of a turn or a model.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tokens {
     /// Input tokens.
     pub input: u64,
@@ -111,7 +113,7 @@ impl Tokens {
 }
 
 /// One model's share of a session.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModelCost {
     /// The model.
     pub model: String,
@@ -123,7 +125,7 @@ pub struct ModelCost {
 }
 
 /// What fills the context window, row by row as the agent's own context view shows it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextBreakdown {
     /// The rows, in the agent's order.
     pub rows: Vec<ContextRow>,
@@ -144,7 +146,7 @@ pub struct ContextBreakdown {
 }
 
 /// One row of the context breakdown.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContextRow {
     /// The agent's stable name for the row, such as `system_prompt`, `messages` or `free_space`, when it sends one.
     pub id: Option<String>,
@@ -155,7 +157,8 @@ pub struct ContextRow {
 }
 
 /// What a row of the context breakdown is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ContextKind {
     /// Content in the window.
     Used,
@@ -168,7 +171,7 @@ pub enum ContextKind {
 }
 
 /// One part of a context row.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContextPart {
     /// Which sort of part.
     pub group: ContextGroup,
@@ -178,7 +181,8 @@ pub struct ContextPart {
 }
 
 /// The sort of a context part.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ContextGroup {
     /// A memory file such as `CLAUDE.md`.
     MemoryFile,
@@ -195,7 +199,8 @@ pub enum ContextGroup {
 }
 
 /// Whether a plan limit still lets requests through.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LimitStatus {
     /// Requests go through.
     Allowed,
@@ -206,7 +211,7 @@ pub enum LimitStatus {
 }
 
 /// One usage window of the user's plan, such as five hours or seven days.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RateLimit {
     /// The agent's name for the window, such as `five_hour`.
     pub window: String,

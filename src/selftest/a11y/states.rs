@@ -356,7 +356,7 @@ fn settings_general(root: PathBuf) {
 
 fn settings_terminal(root: PathBuf) {
     walk("the terminal settings miss nothing");
-    select_settings_tab(2);
+    select_settings_tab(3);
     settled(root, settings_ci);
 }
 

@@ -20,8 +20,21 @@ const KEY_ID: &str = "APP_STORE_CONNECT_KEY_ID";
 const ISSUER_ID: &str = "APP_STORE_CONNECT_ISSUER_ID";
 
 /// Builds, signs and uploads the app; App Store Connect hands it to TestFlight once it processed it.
-pub(crate) fn upload() -> Result<(), String> {
-    let (key, issuer) = credentials().ok_or_else(missing_key)?;
+pub(super) fn upload(sh: &mut dyn Shell, target: &Path) -> Result<(), String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let named = (std::env::var(KEY_ID).ok(), std::env::var(ISSUER_ID).ok());
+    let credentials = home.and_then(|home| credentials(&home, named));
+    upload_with(sh, target, credentials, &build_number())
+}
+
+/// `upload` signed in with `credentials`, the key id and issuer, as `build`.
+fn upload_with(
+    sh: &mut dyn Shell,
+    target: &Path,
+    credentials: Option<(String, String)>,
+    build: &str,
+) -> Result<(), String> {
+    let (key, issuer) = credentials.ok_or_else(missing_key)?;
     let profile = root().join(PROFILE);
     if !profile.exists() {
         return Err(format!(
@@ -29,31 +42,34 @@ pub(crate) fn upload() -> Result<(), String> {
              certificate in the developer account and save it there"
         ));
     }
-    let identity = distribution_identity(&stdout(Command::new("security").args([
+    let identity = distribution_identity(&sh.stdout(Command::new("security").args([
         "find-identity",
         "-v",
         "-p",
         "codesigning",
     ]))?)?;
-    let ipa = package(&profile, &identity)?;
-    run(Command::new("xcrun")
-        .args(["altool", "--upload-app", "--type", "ios", "--file"])
-        .arg(&ipa)
-        .args(["--apiKey", &key, "--apiIssuer", &issuer]))?;
+    let ipa = package(sh, target, &profile, &identity, build)?;
+    sh.run(
+        Command::new("xcrun")
+            .args(["altool", "--upload-app", "--type", "ios", "--file"])
+            .arg(&ipa)
+            .args(["--apiKey", &key, "--apiIssuer", &issuer]),
+    )?;
     println!("{}", ipa.display());
     Ok(())
 }
 
-fn credentials() -> Option<(String, String)> {
-    let folder = Path::new(&std::env::var_os("HOME")?).join(".appstoreconnect");
-    let key = std::env::var(KEY_ID).ok().or_else(|| {
+/// The key id and issuer: those `named` by the variables, else what `home`'s `.appstoreconnect` holds.
+fn credentials(home: &Path, named: (Option<String>, Option<String>)) -> Option<(String, String)> {
+    let folder = home.join(".appstoreconnect");
+    let key = named.0.or_else(|| {
         let keys: Vec<String> = std::fs::read_dir(folder.join("private_keys"))
             .ok()?
             .filter_map(|entry| key_id(&entry.ok()?.file_name().to_string_lossy()))
             .collect();
         (keys.len() == 1).then(|| keys[0].clone())
     })?;
-    let issuer = std::env::var(ISSUER_ID).ok().or_else(|| {
+    let issuer = named.1.or_else(|| {
         Some(
             std::fs::read_to_string(folder.join("issuer_id"))
                 .ok()?
@@ -75,39 +91,42 @@ fn missing_key() -> String {
     )
 }
 
-fn package(profile: &Path, identity: &str) -> Result<PathBuf, String> {
-    let mut cargo = cargo()?;
+fn package(sh: &mut dyn Shell, target: &Path, profile: &Path, identity: &str, build: &str) -> Result<PathBuf, String> {
+    let mut cargo = cargo(sh, target)?;
     cargo.args(["build", "--release", "--package", PACKAGE, "--target", TARGET]);
-    run(&mut cargo)?;
-    let app = assemble(&target_dir().join(TARGET).join("release").join(PACKAGE))?;
+    sh.run(&mut cargo)?;
+    let app = assemble(target, &target.join(TARGET).join("release").join(PACKAGE))?;
     files::copy(profile, app.join("embedded.mobileprovision"))?;
     files::write(app.join("PrivacyInfo.xcprivacy"), PRIVACY)?;
     let plist = app.join("Info.plist");
-    let toolchain = Toolchain::of_this_mac()?;
-    files::write(
-        &plist,
-        for_store(&files::read_to_string(&plist)?, &toolchain, &build_number()),
-    )?;
-    let entitlements = dir().join("appstore.entitlements");
+    let toolchain = Toolchain::of_this_mac(sh)?;
+    files::write(&plist, for_store(&files::read_to_string(&plist)?, &toolchain, build))?;
+    let entitlements = dir(target).join("appstore.entitlements");
     files::write(&entitlements, entitlements_plist(true, "production"))?;
-    run(Command::new("codesign")
-        .args(["--force", "--sign", identity, "--entitlements"])
-        .arg(&entitlements)
-        .arg(&app))?;
-    let staging = dir().join("ipa");
+    sh.run(
+        Command::new("codesign")
+            .args(["--force", "--sign", identity, "--entitlements"])
+            .arg(&entitlements)
+            .arg(&app),
+    )?;
+    let staging = dir(target).join("ipa");
     if staging.exists() {
         files::remove_dir_all(&staging)?;
     }
     let payload = staging.join("Payload");
     files::create_dir_all(&payload)?;
-    run(Command::new("ditto")
-        .arg(&app)
-        .arg(payload.join(app.file_name().ok_or("no app name")?)))?;
-    let ipa = dir().join(format!("{PACKAGE}.ipa"));
-    run(Command::new("ditto")
-        .args(["-c", "-k", "--sequesterRsrc", "--keepParent"])
-        .arg(&payload)
-        .arg(&ipa))?;
+    sh.run(
+        Command::new("ditto")
+            .arg(&app)
+            .arg(payload.join(app.file_name().ok_or("no app name")?)),
+    )?;
+    let ipa = dir(target).join(format!("{PACKAGE}.ipa"));
+    sh.run(
+        Command::new("ditto")
+            .args(["-c", "-k", "--sequesterRsrc", "--keepParent"])
+            .arg(&payload)
+            .arg(&ipa),
+    )?;
     Ok(ipa)
 }
 
@@ -129,16 +148,21 @@ struct Toolchain {
 }
 
 impl Toolchain {
-    fn of_this_mac() -> Result<Toolchain, String> {
-        let sdk = |flag: &str| stdout(Command::new("xcrun").args(["--sdk", "iphoneos", flag]));
-        let version = stdout(Command::new("xcodebuild").arg("-version"))?;
+    fn of_this_mac(sh: &mut dyn Shell) -> Result<Toolchain, String> {
+        let version = sh.stdout(Command::new("xcodebuild").arg("-version"))?;
         let (xcode, xcode_build) = xcode_version(&version).ok_or(format!("xcodebuild -version: {version}"))?;
+        let mut sdk = |flag: &str| sh.stdout(Command::new("xcrun").args(["--sdk", "iphoneos", flag]));
+        let sdk_version = sdk("--show-sdk-version")?.trim().to_owned();
+        let sdk_build = sdk("--show-sdk-build-version")?.trim().to_owned();
         Ok(Toolchain {
-            sdk_version: sdk("--show-sdk-version")?.trim().to_owned(),
-            sdk_build: sdk("--show-sdk-build-version")?.trim().to_owned(),
+            sdk_version,
+            sdk_build,
             xcode,
             xcode_build,
-            mac_build: stdout(Command::new("sw_vers").arg("-buildVersion"))?.trim().to_owned(),
+            mac_build: sh
+                .stdout(Command::new("sw_vers").arg("-buildVersion"))?
+                .trim()
+                .to_owned(),
         })
     }
 }
@@ -249,7 +273,150 @@ fn distribution_identity(listed: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::{built, rustup};
     use super::*;
+    use crate::shell::fake::{Answer, Fake, scratch};
+
+    const DISTRIBUTION: &str = "  1) DIST \"Apple Distribution: Sven Mueller (TEAM)\"\n";
+
+    /// A shell for the upload whose keychain lists `identities`.
+    fn store(target: &Path, identities: String) -> Fake<impl FnMut(&Command, &str) -> Answer> {
+        let program = target.join(TARGET).join("release").join(PACKAGE);
+        Fake::new(move |_: &Command, line: &str| {
+            if let Some(answer) = rustup(line) {
+                return answer;
+            }
+            match line {
+                l if l.starts_with("/tc/bin/cargo build") => built(&program),
+                "security find-identity -v -p codesigning" => (0, identities.clone()),
+                "xcodebuild -version" => (0, "Xcode 27.2\nBuild version 27B52\n".into()),
+                "xcrun --sdk iphoneos --show-sdk-version" => (0, "27.2\n".into()),
+                "xcrun --sdk iphoneos --show-sdk-build-version" => (0, "24B8118\n".into()),
+                "sw_vers -buildVersion" => (0, "26B131\n".into()),
+                _ => (0, String::new()),
+            }
+        })
+    }
+
+    #[test]
+    fn the_upload_signs_for_the_store_packs_an_ipa_and_hands_it_to_altool() {
+        let target = scratch("companion-testflight");
+        let stale = target.join("companion/ipa/Payload/old.app");
+        std::fs::create_dir_all(&stale).unwrap();
+        let mut sh = store(&target, DISTRIBUTION.replace("TEAM", TEAM_ID));
+        let credentials = Some(("KEY".into(), "ISSUER".into()));
+        upload_with(&mut sh, &target, credentials, "29999999").unwrap();
+        assert!(!stale.exists(), "the staging folder starts empty");
+        let dir = target.join("companion");
+        let app = dir.join(format!("{}.app", ide_product::NAME));
+        let ipa = dir.join(format!("{PACKAGE}.ipa"));
+        let tail: Vec<&str> = sh
+            .commands
+            .iter()
+            .map(String::as_str)
+            .skip_while(|l| !l.starts_with("codesign"))
+            .collect();
+        assert_eq!(
+            tail,
+            [
+                format!(
+                    "codesign --force --sign DIST --entitlements {} {}",
+                    dir.join("appstore.entitlements").display(),
+                    app.display()
+                ),
+                format!(
+                    "ditto {} {}",
+                    app.display(),
+                    dir.join("ipa/Payload").join(app.file_name().unwrap()).display()
+                ),
+                format!(
+                    "ditto -c -k --sequesterRsrc --keepParent {} {}",
+                    dir.join("ipa/Payload").display(),
+                    ipa.display()
+                ),
+                format!(
+                    "xcrun altool --upload-app --type ios --file {} --apiKey KEY --apiIssuer ISSUER",
+                    ipa.display()
+                ),
+            ]
+        );
+        assert!(sh.commands.contains(&format!(
+            "/tc/bin/cargo build --release --package {PACKAGE} --target {TARGET}"
+        )));
+        let plist = std::fs::read_to_string(app.join("Info.plist")).unwrap();
+        assert!(plist.contains("<key>CFBundleVersion</key>\n\t<string>29999999</string>"));
+        assert!(plist.contains("<string>2720</string>") && plist.contains("<string>26B131</string>"));
+        assert!(plist.contains("<string>iphoneos27.2</string>") && plist.contains("<string>24B8118</string>"));
+        assert_eq!(
+            std::fs::read_to_string(app.join("PrivacyInfo.xcprivacy")).unwrap(),
+            PRIVACY
+        );
+        assert!(app.join("embedded.mobileprovision").exists());
+        let entitlements = std::fs::read_to_string(dir.join("appstore.entitlements")).unwrap();
+        assert!(entitlements.contains("<string>production</string>") && !entitlements.contains("get-task-allow"));
+    }
+
+    #[test]
+    fn the_upload_needs_a_key_and_the_teams_distribution_identity() {
+        let target = scratch("companion-testflight-missing");
+        let mut sh = store(&target, DISTRIBUTION.replace("TEAM", TEAM_ID));
+        let error = upload_with(&mut sh, &target, None, "1").unwrap_err();
+        assert_eq!(error, missing_key());
+        assert!(sh.commands.is_empty());
+        let mut sh = store(&target, DISTRIBUTION.repeat(2).replace("TEAM", TEAM_ID));
+        let error = upload_with(&mut sh, &target, Some(("K".into(), "I".into())), "1").unwrap_err();
+        assert!(error.starts_with("several \"Apple Distribution"), "{error}");
+        assert_eq!(sh.commands, ["security find-identity -v -p codesigning"]);
+    }
+
+    #[test]
+    fn a_broken_xcode_version_stops_the_upload_before_signing() {
+        let target = scratch("companion-testflight-xcode");
+        let program = target.join(TARGET).join("release").join(PACKAGE);
+        let identities = DISTRIBUTION.replace("TEAM", TEAM_ID);
+        let mut sh = Fake::new(move |_: &Command, line: &str| {
+            rustup(line).unwrap_or_else(|| match line {
+                l if l.starts_with("/tc/bin/cargo build") => built(&program),
+                "security find-identity -v -p codesigning" => (0, identities.clone()),
+                _ => (0, "odd\n".into()),
+            })
+        });
+        let error = upload_with(&mut sh, &target, Some(("K".into(), "I".into())), "1").unwrap_err();
+        assert_eq!(error, "xcodebuild -version: odd\n");
+        assert!(sh.of("codesign").is_empty());
+    }
+
+    #[test]
+    fn credentials_come_from_the_variables_or_the_one_key_in_the_home_folder() {
+        let home = scratch("companion-credentials");
+        let named = (Some("K".to_string()), Some("I".to_string()));
+        assert_eq!(credentials(&home, named), Some(("K".into(), "I".into())));
+        assert_eq!(credentials(&home, (None, Some("I".into()))), None);
+        let folder = home.join(".appstoreconnect");
+        std::fs::create_dir_all(folder.join("private_keys")).unwrap();
+        std::fs::write(folder.join("private_keys/AuthKey_ABC123.p8"), "").unwrap();
+        std::fs::write(folder.join("private_keys/.DS_Store"), "").unwrap();
+        assert_eq!(credentials(&home, (None, None)), None, "no issuer yet");
+        std::fs::write(folder.join("issuer_id"), "  issuer-uuid\n").unwrap();
+        assert_eq!(
+            credentials(&home, (None, None)),
+            Some(("ABC123".into(), "issuer-uuid".into()))
+        );
+        assert_eq!(
+            credentials(&home, (None, Some("I".into()))),
+            Some(("ABC123".into(), "I".into()))
+        );
+        std::fs::write(folder.join("private_keys/AuthKey_DEF456.p8"), "").unwrap();
+        assert_eq!(credentials(&home, (None, None)), None, "two keys leave the choice open");
+        assert!(missing_key().contains(KEY_ID) && missing_key().contains(ISSUER_ID));
+    }
+
+    #[test]
+    fn build_numbers_count_minutes_and_grow() {
+        let first: u64 = build_number().parse().unwrap();
+        assert!(first > 29_000_000, "{first}");
+        assert!(build_number().parse::<u64>().unwrap() >= first);
+    }
 
     #[test]
     fn the_store_build_names_the_device_its_toolchain_and_a_new_build_number() {

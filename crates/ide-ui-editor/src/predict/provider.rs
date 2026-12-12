@@ -616,6 +616,110 @@ mod tests {
         assert_eq!(name(Choice::LmStudio), "LM Studio");
         assert_eq!(name(Choice::Off), t("Aus"));
     }
+
+    fn with_chosen(chosen: Chosen) -> State {
+        let cx = State::default();
+        *cx.predictions().chosen.borrow_mut() = Some(chosen);
+        cx
+    }
+
+    #[test]
+    fn an_editor_gets_no_provider_while_prediction_is_off_or_lacks_consent() {
+        let root = Path::new("/project");
+        let off = with_chosen(chosen(Choice::Off, "qwen"));
+        assert_eq!(provider(&off, root).err(), Some(Blocked::Off));
+        let unconsented = with_chosen(chosen(Choice::Copilot, ""));
+        assert_eq!(provider(&unconsented, root).err(), Some(Blocked::Consent));
+        let mut remote = chosen(Choice::Ollama, "qwen");
+        remote.ollama = Some(Local {
+            url: "http://gpu.example:11434".into(),
+            model: "qwen".into(),
+        });
+        let remote = with_chosen(remote);
+        assert_eq!(provider(&remote, root).err(), Some(Blocked::Consent));
+    }
+
+    #[test]
+    fn an_editor_gets_the_local_model_once_and_the_self_tests_provider_before_any() {
+        let root = Path::new("/project");
+        let cx = with_chosen(chosen(Choice::LmStudio, "llama"));
+        let first = provider(&cx, root).ok().unwrap();
+        let again = provider(&cx, root).ok().unwrap();
+        assert!(Arc::ptr_eq(&first, &again));
+        let forced: Arc<dyn Provider> = Arc::new(ide_predict::fim::Ollama::new("http://127.0.0.1:1", "forced"));
+        *cx.predictions().forced.borrow_mut() = Some(forced.clone());
+        assert!(cx.predictions().forced());
+        assert!(Arc::ptr_eq(&provider(&cx, root).ok().unwrap(), &forced));
+    }
+
+    #[test]
+    fn copilot_that_is_known_to_be_missing_is_not_started_again() {
+        let root = Path::new("/project");
+        let mut copilot = chosen(Choice::Copilot, "");
+        copilot.consent = vec!["copilot".into()];
+        let cx = with_chosen(copilot);
+        set_slot(&cx, root, Slot::Missing);
+        assert_eq!(provider(&cx, root).err(), Some(Blocked::Missing));
+        assert_eq!(cx.predictions().copilot_roots(), vec![root.to_path_buf()]);
+        assert!(cx.predictions().copilot(root).is_none());
+    }
+
+    #[test]
+    fn requests_reach_outside_the_mac_only_for_a_provider_that_needs_consent() {
+        let local = with_chosen(chosen(Choice::Ollama, "qwen"));
+        assert_eq!(local.predictions().reach(), ide_predict::guard::Reach::Here);
+        let mut copilot = chosen(Choice::Copilot, "");
+        copilot.unchecked = true;
+        let outside = with_chosen(copilot);
+        assert_eq!(
+            outside.predictions().reach(),
+            ide_predict::guard::Reach::Outside { unchecked: true }
+        );
+        let forced: Arc<dyn Provider> = Arc::new(ide_predict::fim::Ollama::new("http://127.0.0.1:1", "forced"));
+        *outside.predictions().forced.borrow_mut() = Some(forced.clone());
+        assert_eq!(
+            outside.predictions().reach(),
+            ide_predict::guard::Reach::Here,
+            "the self-test's provider is here"
+        );
+        *local.predictions().forced.borrow_mut() = Some(forced);
+        local.predictions().forced_outside.set(true);
+        assert_eq!(
+            local.predictions().reach(),
+            ide_predict::guard::Reach::Outside { unchecked: false }
+        );
+    }
+
+    #[test]
+    fn every_question_gets_a_newer_id() {
+        let predictions = Predictions::default();
+        assert_eq!(predictions.next_question(), 1);
+        assert_eq!(predictions.next_question(), 2);
+        let _ = predictions.scans();
+    }
+
+    #[test]
+    fn a_replaced_or_removed_slot_comes_back() {
+        let predictions = Predictions::default();
+        let root = Path::new("/project");
+        assert!(predictions.insert_slot(root, Slot::Starting).is_none());
+        let old = predictions.insert_slot(root, Slot::Failed("gone".into()));
+        assert!(matches!(old, Some(Slot::Starting)));
+        assert!(matches!(predictions.remove_slot(root), Some(Slot::Failed(why)) if why == "gone"));
+        assert!(predictions.remove_slot(root).is_none());
+        assert!(predictions.copilot_roots().is_empty());
+    }
+
+    #[test]
+    fn changed_settings_are_read_again_and_the_local_model_made_anew() {
+        let cx = with_chosen(chosen(Choice::Ollama, "qwen"));
+        let chosen = cx.predictions().chosen();
+        assert!(cx.predictions().local_for(&chosen).is_ok());
+        assert!(cx.predictions().local.borrow().is_some());
+        settings_changed_in(&cx);
+        assert!(cx.predictions().chosen.borrow().is_none());
+        assert!(cx.predictions().local.borrow().is_none());
+    }
 }
 
 #[cfg(feature = "selftest")]

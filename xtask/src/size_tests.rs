@@ -1,5 +1,5 @@
 use super::*;
-use crate::shell::fake::scratch;
+use crate::shell::fake::{Fake, scratch};
 
 fn entry(name: &str, bytes: u64) -> Entry {
     Entry {
@@ -203,4 +203,170 @@ fn the_size_task_takes_only_its_options_with_their_paths() {
             .unwrap_err()
             .starts_with("unknown argument --fast")
     );
+}
+
+/// A universal bundle of a fat program, the decoder service and resources, with the dSYM of the app's program only.
+fn bundle(test: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let dir = scratch(test);
+    let app = dir.join("Dango.app");
+    let contents = app.join("Contents");
+    files::create_dir_all(contents.join("MacOS")).unwrap();
+    files::create_dir_all(contents.join("Resources/js")).unwrap();
+    files::create_dir_all(contents.join("_CodeSignature")).unwrap();
+    files::write(contents.join("Info.plist"), vec![0; 100]).unwrap();
+    let arm = macho(0x0100_000C, 2000, Some(1500));
+    let intel = macho(0x0100_0007, 1000, None);
+    files::write(executable(&app), fat(&[(0x0100_000C, &arm), (0x0100_0007, &intel)])).unwrap();
+    files::write(contents.join("_CodeSignature/CodeResources"), vec![0; 700]).unwrap();
+    let decoder = SERVICES[0].executable(&app);
+    files::create_dir_all(decoder.parent().unwrap()).unwrap();
+    files::write(&decoder, macho(0x0100_000C, 800, None)).unwrap();
+    files::write(contents.join("Resources/js/app.js"), vec![0; 300]).unwrap();
+    files::write(contents.join("Resources/strings"), vec![0; 200]).unwrap();
+    let dsyms = dir.join("dSYMs");
+    let map = relocations(&dsyms.join(format!("{PROGRAM}.dSYM")), PROGRAM);
+    files::create_dir_all(map.parent().unwrap()).unwrap();
+    let text = [
+        relocation("__RNvCs1_10serde_json4from", 0x1000, 0x3000),
+        relocation("__RNvCs1_7similar4diff", 0x5000, 0x2400),
+        relocation("__RNvCs1_5small4tiny", 0x8000, 0x100),
+    ]
+    .concat();
+    files::write(&map, text).unwrap();
+    (dir, app, dsyms)
+}
+
+fn plutil() -> Fake<impl FnMut(&Command, &str) -> crate::shell::fake::Answer> {
+    Fake::new(|_: &Command, line: &str| {
+        if line.starts_with("plutil -extract CFBundleShortVersionString raw -o - ") {
+            (0, "1.2.3\n".into())
+        } else {
+            (1, String::new())
+        }
+    })
+}
+
+#[test]
+fn a_bundle_is_measured_by_its_parts_and_the_crates_its_dsyms_record() {
+    let (dir, app, dsyms) = bundle("size-measure");
+    let mut sh = plutil();
+    let sizes = measure(&mut sh, &app, Some(&dsyms)).unwrap();
+    assert_eq!(sizes.version.as_deref(), Some("1.2.3"));
+    let parts: Vec<(&str, u64)> = sizes.parts.iter().map(|p| (p.name.as_str(), p.bytes)).collect();
+    assert_eq!(
+        parts,
+        [
+            ("bundle", 100 + 1500 + 1000 + 800 + 300 + 200),
+            ("program arm64", 1500),
+            ("program x86_64", 1000),
+            ("service Decoder", 800),
+            ("resources", 500),
+            ("resources/js", 300),
+            ("frameworks", 0),
+        ]
+    );
+    assert_eq!(
+        sizes.crates,
+        [
+            entry(&format!("{PROGRAM}: serde_json"), 0x3000),
+            entry(&format!("{PROGRAM}: similar"), 0x2400)
+        ],
+        "the small crate stays out, the decoder has no dSYM"
+    );
+    assert!(relocations(Path::new("/d"), "ide-decoder").ends_with("Relocations/aarch64/ide_decoder.yml"));
+    files::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn measuring_needs_a_bundle_and_reads_the_version_only_if_plutil_can() {
+    let (dir, app, dsyms) = bundle("size-measure-odd");
+    let mut sh = Fake::new(|_: &Command, _: &str| (1, String::new()));
+    let error = measure(&mut sh, &dir.join("missing.app"), None).unwrap_err();
+    assert!(
+        error.starts_with("no bundle at ") && error.ends_with("cargo xtask release builds one"),
+        "{error}"
+    );
+    assert!(sh.commands.is_empty());
+    assert_eq!(measure(&mut sh, &app, Some(&dsyms)).unwrap().version, None);
+    files::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_check_writes_the_measurement_and_fails_only_beyond_the_baseline() {
+    let (dir, app, dsyms) = bundle("size-check");
+    let out = dir.join("out");
+    let baseline = dir.join("baseline.json");
+    let mut sh = plutil();
+    check_against(&mut sh, &app, Some(&dsyms), &out, &baseline).unwrap();
+    let measured = read(&out.join("size.json")).unwrap();
+    assert_eq!(measured.version.as_deref(), Some("1.2.3"));
+    assert_eq!(measured.crates.len(), 2);
+
+    accept_into(&out.join("size.json"), &baseline).unwrap();
+    assert_eq!(read(&baseline).unwrap(), measured);
+    check_against(&mut sh, &app, Some(&dsyms), &out, &baseline).unwrap();
+
+    let mut smaller = measured;
+    smaller.parts[0].bytes = 1000;
+    write(&baseline, &smaller).unwrap();
+    let error = check_against(&mut sh, &app, Some(&dsyms), &out, &baseline).unwrap_err();
+    assert!(error.contains("allows: bundle; if that is meant"), "{error}");
+    assert!(
+        error.ends_with(&format!("{} as the new baseline", out.join("size.json").display())),
+        "{error}"
+    );
+    files::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn accepting_needs_a_measurement_and_a_baseline_must_be_valid() {
+    let dir = scratch("size-accept");
+    let error = accept_into(&dir.join("size.json"), &dir.join("baseline.json")).unwrap_err();
+    assert!(
+        error.ends_with("; cargo xtask size or a release measures it"),
+        "{error}"
+    );
+    assert!(!dir.join("baseline.json").exists());
+    files::write(dir.join("broken.json"), "{").unwrap();
+    assert!(
+        read(&dir.join("broken.json"))
+            .unwrap_err()
+            .starts_with(&dir.join("broken.json").display().to_string())
+    );
+    files::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn crates_without_a_relocation_map_are_reported_as_unmeasured() {
+    let baseline = sizes(&[("bundle", 10)], &[("ide: serde_json", 1_000_000)]);
+    let (lines, grown) = comparison(&sizes(&[("bundle", 10)], &[]), &baseline);
+    assert!(grown.is_empty());
+    assert_eq!(
+        lines.last().unwrap(),
+        "  crates unmeasured: no relocation map in the dSYMs"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("  changed") && l.contains("ide: serde_json")),
+        "{lines:?}"
+    );
+    assert_eq!(change(20_000, 0), "+20 KB");
+    assert_eq!(change(1_000, 2_000), "-1 KB, -50.0 %");
+    assert_eq!(megabytes(1_234_567), "1.23 MB");
+}
+
+#[test]
+fn c_libraries_are_named_by_their_symbols() {
+    assert_eq!(c_library("_ring_core_0_17_sha256").as_deref(), Some("ring (C)"));
+    assert_eq!(c_library("_ggml_add").as_deref(), Some("whisper.cpp (C)"));
+    assert_eq!(c_library("_whisper_full").as_deref(), Some("whisper.cpp (C)"));
+    assert_eq!(c_library("_ts_parser_new").as_deref(), Some("tree-sitter (C)"));
+    assert_eq!(
+        c_library("_tree_sitter_python").as_deref(),
+        Some("tree-sitter-python (C)")
+    );
+    assert_eq!(c_library("_memcpy"), None);
+    assert_eq!(field("symName: _a, symSize: 0x10 }", "symSize: 0x"), Some("10"));
+    assert_eq!(field("nothing", "symName: "), None);
 }

@@ -3,8 +3,10 @@
 //! is assumed, and extension fields the app does not read are kept as text to be shown. Each connection fills it from
 //! its own protocol.
 
+use serde::{Deserialize, Serialize};
+
 /// How the agent signs in in a terminal: its arguments and variables for its environment.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalSignIn {
     /// The arguments the agent runs with.
     pub args: Vec<String>,
@@ -12,7 +14,7 @@ pub struct TerminalSignIn {
 }
 
 /// A way to sign in to the agent.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthMethod {
     /// The agent's id for it.
     pub id: String,
@@ -26,7 +28,7 @@ pub struct AuthMethod {
 }
 
 /// A mode of the session, such as one asking before each edit.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mode {
     /// The agent's id for it.
     pub id: String,
@@ -37,7 +39,8 @@ pub struct Mode {
 }
 
 /// What a configuration option is about, as the agent classes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Category {
     /// The session mode.
     Mode,
@@ -54,7 +57,7 @@ pub enum Category {
 }
 
 /// One value a select option can take.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OptionChoice {
     /// The agent's id for it.
     pub value: String,
@@ -67,7 +70,8 @@ pub struct OptionChoice {
 }
 
 /// The value of a configuration option.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum OptionValue {
     /// One of a list.
     Select {
@@ -81,7 +85,7 @@ pub enum OptionValue {
 }
 
 /// A setting of the session the agent lets the user change.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfigOption {
     /// The agent's id for it.
     pub id: String,
@@ -116,7 +120,7 @@ impl ConfigOption {
 }
 
 /// A command the agent offers, typed as `/name`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlashCommand {
     /// Its name without the slash.
     pub name: String,
@@ -127,7 +131,7 @@ pub struct SlashCommand {
 }
 
 /// What the agent and its session offer.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Capabilities {
     /// The protocol version agreed on.
     pub protocol_version: Option<u16>,

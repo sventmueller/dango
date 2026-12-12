@@ -65,31 +65,92 @@ impl Ci {
     /// The runs of the branch, newest first; blocks on the network.
     fn runs(&self, client: &Client) -> Result<(Option<String>, Vec<Run>), Explained> {
         let (branch, sha) = self.head()?;
-        let mut runs = client
-            .runs(branch.as_deref(), &sha)
-            .map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
-        runs.sort_by(|a, b| b.created.cmp(&a.created).then(b.id.cmp(&a.id)));
-        runs.truncate(RUNS);
+        let runs = newest(client, branch.as_deref(), &sha)?;
         Ok((branch, runs))
     }
 
     /// Run `run` of the branch and its job `job`, when one is named; blocks on the network.
     fn find(&self, client: &Client, run: u64, job: Option<u64>) -> Result<(Run, Option<Job>), Explained> {
         let (_, runs) = self.runs(client)?;
-        let run = runs
-            .into_iter()
-            .find(|r| r.id == run)
-            .ok_or_else(|| Explained(gone()))?;
-        let Some(job) = job else {
-            return Ok((run, None));
-        };
-        let jobs = client.jobs(&run).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
-        let job = jobs
-            .into_iter()
-            .find(|j| j.id == job)
-            .ok_or_else(|| Explained(gone()))?;
-        Ok((run, Some(job)))
+        pick(client, runs, run, job)
     }
+}
+
+/// The newest runs of commit `sha` or `branch`, newest first; blocks on the network.
+fn newest(client: &Client, branch: Option<&str>, sha: &str) -> Result<Vec<Run>, Explained> {
+    let mut runs = client
+        .runs(branch, sha)
+        .map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+    runs.sort_by(|a, b| b.created.cmp(&a.created).then(b.id.cmp(&a.id)));
+    runs.truncate(RUNS);
+    Ok(runs)
+}
+
+/// Run `run` among `runs` and its job `job`, when one is named; blocks on the network.
+fn pick(client: &Client, runs: Vec<Run>, run: u64, job: Option<u64>) -> Result<(Run, Option<Job>), Explained> {
+    let run = runs
+        .into_iter()
+        .find(|r| r.id == run)
+        .ok_or_else(|| Explained(gone()))?;
+    let Some(job) = job else {
+        return Ok((run, None));
+    };
+    let jobs = client.jobs(&run).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+    let job = jobs
+        .into_iter()
+        .find(|j| j.id == job)
+        .ok_or_else(|| Explained(gone()))?;
+    Ok((run, Some(job)))
+}
+
+/// The iPhone's view of `runs` of `branch`, each with its jobs; blocks on the network.
+fn ci_view(client: &Client, branch: Option<String>, runs: &[Run]) -> Detail {
+    let runs: Vec<CiRun> = runs
+        .iter()
+        .map(|run| run_view(run, &client.jobs(run).unwrap_or_default()))
+        .collect();
+    let reason = runs
+        .is_empty()
+        .then(|| t("Für diesen Branch gibt es keine CI-Läufe.").to_owned());
+    Detail::Ci(CiView {
+        branch: branch.unwrap_or_default(),
+        runs,
+        reason,
+    })
+}
+
+/// The end of `job`'s log as the iPhone shows it, with secrets masked; blocks on the network.
+fn log_tail(client: &Client, job: &Job) -> Result<Detail, Explained> {
+    let raw = client.log(job).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+    let all = ide_ci::log::lines(&raw);
+    let mut lines = ide_ci::log::excerpt(&all, LOG_LINES)
+        .lines()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    ide_core::redact::redact_lines(&mut lines);
+    let mut tail = TextTail::of(&job.name, lines, LOG_LINES);
+    tail.truncated |= all.len() > LOG_LINES;
+    Ok(Detail::Text(tail))
+}
+
+/// What an agent gets about failed `job` of `run`: the job, the run's title, the forge and the log's failing part;
+/// blocks on the network.
+fn fix_material(client: &Client, run: &Run, job: Job) -> Result<(Job, String, String, String), Explained> {
+    let raw = client.log(&job).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+    let excerpt = ide_ci::log::excerpt(&ide_ci::log::lines(&raw), EXCERPT_LINES);
+    Ok((
+        job,
+        format!("{} #{}", run.name, run.number),
+        client.forge().to_string(),
+        excerpt,
+    ))
+}
+
+/// Starts the failed jobs of `run` again; blocks on the network.
+fn rerun_failed(client: &Client, run: &Run) -> Result<(), Explained> {
+    client
+        .rerun_failed(run)
+        .map_err(|e| Explained(crate::ci_panel::problem(&e)))
 }
 
 fn gone() -> String {
@@ -134,18 +195,7 @@ pub(super) fn runs(cx: &AppContext, prefix: &str, workspace: &str, answer: Answe
     answer.detail_after(Off::Thread("companion-ci"), move || {
         let client = ci.client()?;
         let (branch, runs) = ci.runs(&client)?;
-        let runs: Vec<CiRun> = runs
-            .iter()
-            .map(|run| run_view(run, &client.jobs(run).unwrap_or_default()))
-            .collect();
-        let reason = runs
-            .is_empty()
-            .then(|| t("Für diesen Branch gibt es keine CI-Läufe.").to_owned());
-        Ok(Detail::Ci(CiView {
-            branch: branch.unwrap_or_default(),
-            runs,
-            reason,
-        }))
+        Ok(ci_view(&client, branch, &runs))
     });
 }
 
@@ -161,16 +211,7 @@ pub(super) fn log(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
         let client = ci.client()?;
         let (_, job) = ci.find(&client, run, Some(job))?;
         let job = job.ok_or_else(|| Explained(gone()))?;
-        let raw = client.log(&job).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
-        let all = ide_ci::log::lines(&raw);
-        let mut lines = ide_ci::log::excerpt(&all, LOG_LINES)
-            .lines()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        ide_core::redact::redact_lines(&mut lines);
-        let mut tail = TextTail::of(&job.name, lines, LOG_LINES);
-        tail.truncated |= all.len() > LOG_LINES;
-        Ok(Detail::Text(tail))
+        log_tail(&client, &job)
     });
 }
 
@@ -185,9 +226,7 @@ pub(super) fn rerun(cx: &AppContext, prefix: &str, workspace: &str, run: &str, a
     let work = move || {
         let client = ci.client()?;
         let (run, _) = ci.find(&client, run, None)?;
-        client
-            .rerun_failed(&run)
-            .map_err(|e| Explained(crate::ci_panel::problem(&e)))
+        rerun_failed(&client, &run)
     };
     answer.after(Off::Thread("companion-ci"), work, |_, result, answer| {
         answer.done(result)
@@ -206,14 +245,7 @@ pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
         let client = ci.client()?;
         let (run, job) = ci.find(&client, run, Some(job))?;
         let job = job.ok_or_else(|| Explained(gone()))?;
-        let raw = client.log(&job).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
-        let excerpt = ide_ci::log::excerpt(&ide_ci::log::lines(&raw), EXCERPT_LINES);
-        Ok((
-            job,
-            format!("{} #{}", run.name, run.number),
-            client.forge().to_string(),
-            excerpt,
-        ))
+        fix_material(&client, &run, job)
     };
     let (prefix, workspace) = (prefix.to_owned(), workspace.to_owned());
     let back = cx.back();
@@ -236,24 +268,4 @@ pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_job_id_names_its_run() {
-        let job = Job {
-            id: 42,
-            run: 7,
-            name: "test".into(),
-            stage: None,
-            state: ide_ci::State::Failed,
-            url: String::new(),
-            started: None,
-            finished: None,
-            steps: Vec::new(),
-        };
-        assert_eq!(parse_job(&job_id(&job)), Some((7, 42)));
-        assert_eq!(parse_job("7"), None);
-        assert_eq!(parse_job("a-1"), None);
-    }
-}
+mod tests;

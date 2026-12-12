@@ -3,6 +3,7 @@
 
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use ide_thread::{BackgroundItem, EntryKind, Thread, ToolView};
 
@@ -40,14 +41,21 @@ pub(crate) fn change(shown: &str, text: &str) -> Change {
 }
 
 /// Reads the output of a task from the first source that has some: the file the agent writes it to, `text` the agent
-/// handed over, the last of `logs` the command redirects its output to that is there. `file` is the file shown and how
-/// far it is read, so a file read again adds only its new end. It reads the disk.
-pub(crate) fn find(agent_file: Option<&Path>, text: String, logs: &[PathBuf], file: Option<(&Path, u64)>) -> Found {
+/// handed over, the one of `logs` the command redirects its output to that was written last since the task started at
+/// `since`. `file` is the file shown and how far it is read, so a file read again adds only its new end. It reads the
+/// disk.
+pub(crate) fn find(
+    agent_file: Option<&Path>,
+    text: String,
+    logs: &[PathBuf],
+    since: Option<SystemTime>,
+    file: Option<(&Path, u64)>,
+) -> Found {
     let filled = agent_file.filter(|path| std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0));
     let path = match filled {
         Some(path) => path,
         None if !text.is_empty() => return Found::Text(text),
-        None => match logs.iter().rev().find(|path| path.is_file()) {
+        None => match written_last(logs, since) {
             Some(path) => path,
             None => return Found::Nothing,
         },
@@ -62,6 +70,24 @@ pub(crate) fn find(agent_file: Option<&Path>, text: String, logs: &[PathBuf], fi
         Err(_) => Found::Nothing,
     }
 }
+
+/// The one of `logs` written last, the later in the command on a tie, leaving out those last written before `since`:
+/// a command that writes several logs one after the other finds the earlier ones of its last run there still.
+fn written_last(logs: &[PathBuf], since: Option<SystemTime>) -> Option<&PathBuf> {
+    let since = since.map(|since| since.checked_sub(SLACK).unwrap_or(since));
+    logs.iter()
+        .filter_map(|path| {
+            let meta = path.metadata().ok().filter(|meta| meta.is_file())?;
+            Some((meta.modified().ok()?, path))
+        })
+        .filter(|(modified, _)| since.is_none_or(|since| *modified >= since))
+        .max_by_key(|(modified, _)| *modified)
+        .map(|(_, path)| path)
+}
+
+/// How much earlier than the task's start a log may have been written and still count as its own, for clocks of file
+/// systems that round.
+const SLACK: Duration = Duration::from_secs(2);
 
 /// Reads `path` on from byte `from`, where an earlier read ended; the end of the file from scratch without one, after
 /// the file shrank, or when more came than a tab shows. How far it read and what it adds, without a character cut in
@@ -153,19 +179,19 @@ mod tests {
     }
 
     #[test]
-    fn the_agents_file_comes_first_then_its_text_then_the_last_log_the_command_wrote() {
+    fn the_agents_file_comes_first_then_its_text_then_the_log_the_command_wrote() {
         let dir = folder("find");
         let agent = dir.join("task.out");
         let log = dir.join("batch.log");
         let missing = dir.join("missing.log");
         let logs = [log.clone(), missing.clone()];
-        assert_eq!(find(Some(&agent), String::new(), &logs, None), Found::Nothing);
+        assert_eq!(find(Some(&agent), String::new(), &logs, None, None), Found::Nothing);
         std::fs::write(&log, "tick\n").unwrap();
         assert_eq!(
-            find(Some(&agent), "text".into(), &logs, None),
+            find(Some(&agent), "text".into(), &logs, None, None),
             Found::Text("text".into())
         );
-        let from_log = find(None, String::new(), &logs, None);
+        let from_log = find(None, String::new(), &logs, None, None);
         assert_eq!(
             from_log,
             Found::File {
@@ -175,7 +201,7 @@ mod tests {
             }
         );
         assert!(matches!(
-            find(None, String::new(), &logs, Some((&log, 5))),
+            find(None, String::new(), &logs, None, Some((&log, 5))),
             Found::File {
                 change: Change::Same,
                 ..
@@ -183,13 +209,43 @@ mod tests {
         ));
         std::fs::write(&agent, "all\n").unwrap();
         assert!(matches!(
-            find(Some(&agent), "text".into(), &logs, Some((&log, 5))),
+            find(Some(&agent), "text".into(), &logs, None, Some((&log, 5))),
             Found::File {
                 read: 4,
                 change: Change::Replace(_),
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn of_several_logs_the_one_the_running_command_writes_shows_not_one_left_from_an_earlier_run() {
+        let dir = folder("several");
+        let (build, report) = (dir.join("build.log"), dir.join("report.txt"));
+        let start = SystemTime::now();
+        let stamp = |path: &Path, text: &str, at: SystemTime| {
+            std::fs::write(path, text).unwrap();
+            std::fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+        };
+        let hour = Duration::from_secs(3600);
+        stamp(&report, "old report\n", start - hour);
+        let logs = [build.clone(), report.clone()];
+        assert_eq!(find(None, String::new(), &logs, Some(start), None), Found::Nothing);
+        stamp(&build, "compiling\n", start + Duration::from_secs(1));
+        let Found::File { path, .. } = find(None, String::new(), &logs, Some(start), None) else {
+            panic!("the build log shows")
+        };
+        assert_eq!(path, build);
+        stamp(&report, "new report\n", start + Duration::from_secs(5));
+        let Found::File { path, .. } = find(None, String::new(), &logs, Some(start), None) else {
+            panic!("the report shows")
+        };
+        assert_eq!(path, report);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use crate::*;
 /// The file in Contents/Resources.
 pub(crate) const ACKNOWLEDGEMENTS: &str = "Acknowledgements.txt";
 
-/// The licenses the distribution may carry, the allow-list of `deny.toml`.
+/// The licenses the distribution may carry, the allow-list of `.config/deny.toml`.
 const ALLOWED: [&str; 13] = [
     "0BSD",
     "Apache-2.0",
@@ -527,7 +527,7 @@ mod tests {
 
     #[test]
     fn the_allow_list_is_the_one_of_deny_toml() {
-        let deny = files::read_to_string(root().join("deny.toml")).unwrap();
+        let deny = files::read_to_string(root().join(".config/deny.toml")).unwrap();
         let (_, licenses) = deny.split_once("\n[licenses]\n").expect("deny.toml has [licenses]");
         let (_, list) = licenses.split_once("allow = [").expect("[licenses] has allow");
         let (list, _) = list.split_once(']').unwrap();

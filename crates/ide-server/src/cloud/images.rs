@@ -1,0 +1,145 @@
+//! The images of a prompt from the iPhone as attachments for a server session: over iCloud the files of its command
+//! record's asset fields, on the direct way the bytes the command carries itself.
+
+use std::sync::Arc;
+
+use base64::Engine;
+use ide_cloud::{Fields, Value};
+use ide_companion::{Action, Image, MAX_IMAGES};
+use ide_thread::Attachment;
+
+/// Files by the field of the image they belong to.
+pub(crate) type Files = Vec<(String, Vec<u8>)>;
+
+/// The images `action` attaches, at most [`MAX_IMAGES`]; none for another action.
+fn images_of(action: &Action) -> &[Image] {
+    match action {
+        Action::Prompt { images, .. } => images.get(..MAX_IMAGES.min(images.len())).unwrap_or_default(),
+        _ => &[],
+    }
+}
+
+/// The asset fields of the command record that hold the images of `action`.
+pub(crate) fn fields(action: &Action) -> Vec<String> {
+    images_of(action).iter().map(|image| image.field.clone()).collect()
+}
+
+/// The files of the record's `found` fields by field, whose asset copies it deletes.
+pub(crate) fn from_record(found: Fields) -> Files {
+    (found.into_iter())
+        .filter_map(|(key, value)| match value {
+            Value::Asset(path) => ide_cloud::take_asset(&path).ok().map(|data| (key, data)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The files of the images `action` carries itself, by field.
+pub(crate) fn inline(action: &Action) -> Files {
+    (images_of(action).iter())
+        .filter_map(|image| {
+            let data = base64::engine::general_purpose::STANDARD
+                .decode(image.data.as_deref()?)
+                .ok()?;
+            Some((image.field.clone(), data))
+        })
+        .collect()
+}
+
+/// `action` with the bytes of its images from `files` carried in the command, as a Mac client takes them.
+pub(crate) fn carry(action: &mut Action, files: &Files) {
+    let Action::Prompt { images, .. } = action else {
+        return;
+    };
+    for image in images.iter_mut() {
+        if let Some((_, data)) = files.iter().find(|(field, _)| *field == image.field) {
+            image.data = Some(base64::engine::general_purpose::STANDARD.encode(data));
+        }
+    }
+}
+
+/// The images of `action` as attachments, their bytes taken from `files` by field.
+pub(crate) fn attachments(action: &Action, files: Files) -> Vec<Attachment> {
+    of_files(images_of(action), files)
+}
+
+/// `images` as attachments, their bytes taken from `files` by field; one of another media type or without bytes is
+/// left out.
+fn of_files(images: &[Image], mut files: Files) -> Vec<Attachment> {
+    (images.iter())
+        .filter(|image| image.media_type.starts_with("image/"))
+        .filter_map(|image| {
+            let at = files.iter().position(|(field, _)| *field == image.field)?;
+            let (_, data) = files.swap_remove(at);
+            Some(Attachment::Image {
+                name: image.name.clone(),
+                media_type: image.media_type.clone(),
+                data: Arc::from(data),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image(field: &str, media_type: &str, data: Option<&[u8]>) -> Image {
+        Image {
+            name: None,
+            media_type: media_type.into(),
+            field: field.into(),
+            data: data.map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)),
+        }
+    }
+
+    fn prompt(images: Vec<Image>) -> Action {
+        Action::Prompt {
+            session: "p-a1".into(),
+            text: "look".into(),
+            images,
+        }
+    }
+
+    fn bytes(attachment: &Attachment) -> &[u8] {
+        match attachment {
+            Attachment::Image { data, .. } => data,
+            _ => &[],
+        }
+    }
+
+    #[test]
+    fn a_prompt_s_images_come_from_its_record_or_from_the_command_itself() {
+        let scratch = ide_core::testing::Scratch::new("server-prompt-images");
+        let asset = scratch.path().join("asset");
+        std::fs::write(&asset, b"jpeg").unwrap();
+        let action = prompt(vec![
+            image("image0", "image/jpeg", None),
+            image("image1", "text/html", None),
+            image("image2", "image/jpeg", None),
+        ]);
+        assert_eq!(fields(&action), ["image0", "image1", "image2"]);
+        let found = vec![
+            ("image0".to_owned(), Value::Asset(asset.clone())),
+            ("image1".to_owned(), Value::Text("not a file".into())),
+        ];
+        let files = from_record(found);
+        assert!(!asset.exists(), "the asset's copy is gone");
+        let read = attachments(&action, files.clone());
+        assert_eq!(read.len(), 1, "the HTML and the missing file are left out");
+        assert_eq!(bytes(&read[0]), b"jpeg");
+
+        let mut forwarded = action.clone();
+        carry(&mut forwarded, &files);
+        assert_eq!(inline(&forwarded), files, "a Mac client reads them from the command");
+
+        let carried = prompt(vec![
+            image("image0", "image/jpeg", Some(b"inline")),
+            image("image1", "image/jpeg", None),
+        ]);
+        let read = attachments(&carried, inline(&carried));
+        assert_eq!(read.len(), 1);
+        assert_eq!(bytes(&read[0]), b"inline");
+        assert!(inline(&Action::Stop { session: "p-a1".into() }).is_empty());
+    }
+}

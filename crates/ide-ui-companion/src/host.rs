@@ -60,6 +60,11 @@ pub trait Host {
     /// The files below `root` with changes an editor has not saved.
     fn unsaved_below(&self, root: &Path) -> Vec<PathBuf>;
 
+    /// The id of terminal `tab` in the app's server, while its program runs there.
+    fn server_terminal(&self, workspace: Workspace, tab: TabId) -> Option<u64> {
+        let _ = (workspace, tab);
+        None
+    }
     /// Whether the user trusts `folder`, where an agent tab of the workspace works.
     fn folder_trusted(&self, workspace: Workspace, folder: &Path) -> bool {
         let _ = folder;
@@ -122,4 +127,46 @@ pub fn host() -> &'static (dyn Host + Sync) {
     *HOST
         .get()
         .expect("the app installs its host before the companion starts")
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_companion::{Forwarded, Want};
+    use ide_ui_common::workspace_host::TabId;
+
+    use super::*;
+    use crate::testing::{Room, answer, stage};
+
+    #[test]
+    fn an_app_without_the_extras_of_one_app_does_without_them() {
+        let _stage = stage(vec![Room::new(1, None), Room::new(2, None).untrusted()]);
+        let app = installed().expect("the test's app");
+        let (trusted, untrusted) = (Room::new(1, None).workspace(), Room::new(2, None).workspace());
+        assert_eq!(app.server_terminal(trusted, TabId::new(3)), None);
+        assert!(app.folder_trusted(trusted, Path::new("/elsewhere")));
+        assert!(!app.folder_trusted(untrusted, Path::new("/elsewhere")));
+        assert!(!app.orders());
+        assert!(app.ci(trusted).is_none());
+        assert!(app.more_sessions(trusted, "mac-1").is_empty());
+        let (sent, got) = answer();
+        app.act(
+            "mac",
+            &Action::RerunCi {
+                workspace: "mac-1".into(),
+                run: "r".into(),
+            },
+            sent,
+        );
+        assert_eq!(got.try_recv().ok(), Some(Forwarded::refused(unsupported())));
+        let (sent, got) = answer();
+        app.fetch(
+            "mac",
+            &Want::Ci {
+                workspace: "mac-1".into(),
+            },
+            sent,
+        );
+        assert_eq!(got.try_recv().ok(), Some(Forwarded::refused(unsupported())));
+        assert_eq!(host().container(), app.container());
+    }
 }

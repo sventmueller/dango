@@ -41,6 +41,11 @@ impl Client {
         &self.forge
     }
 
+    /// The token it sends, for a process that talks to the forge in its place.
+    pub fn token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+
     /// The runs of the commit `sha`, newest first; when it has none, the latest runs of `branch`.
     ///
     /// ```

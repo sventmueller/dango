@@ -353,7 +353,8 @@ Dango sledi vrstnemu redu jezikov v **Nastavitve sistema › Splošno › Jezik 
 
 ## Zasebnost in varnost
 
-- **Brez telemetrije,** brez analitike, brez poročil o sesutjih, poslanih kamor koli. Napake gredo v sistemski dnevnik (aplikacija Konzola, pod imenom aplikacije).
+- **Brez telemetrije,** brez analitike, brez poročil o sesutjih, poslanih kamor koli. Napake gredo v sistemski dnevnik (aplikacija Konzola, pod imenom aplikacije) in v `app.log` v mapi z dnevniki (glejte [Kje so shranjeni podatki](#kje-so-shranjeni-podatki)), ki ga lahko sami priložite poročilu o napaki.
+- **Snemanje prometa agenta** za poročilo o napaki je izklopljeno. `defaults write local.agentide RecordAgentTraffic -bool true` ga vklopi za vsako sejo Claude, zagnano od takrat naprej, `defaults delete local.agentide RecordAgentTraffic` ga spet izklopi. Izmenjava vsake seje s CLI gre v lastno datoteko, do 50 MB, ki se po 7 dneh izbriše. Vsebuje vaše pozive, kodo in vsebino datotek in nikoli ne zapusti Maca, razen če jo pošljete sami.
 - **Omrežje le za tisto, kar zaženete:** agenti, ki jih uporabljate, vsak s svojo storitvijo, in omejitve naročnin, ki ste jih dodali; povezave SSH oddaljenih delovnih prostorov; zasebna zbirka podatkov iCloud vašega Apple Accounta, ko ste Mac povezali z aplikacijo za iPhone; gostitelji pushev, pull requestov ali merge requestov in komentarjev issuejev v Software Factory; register ACP in prenosi agentov, jezikovnih strežnikov, adapterjev za razhroščevanje in modelov za narekovanje, ko jih zahtevate; gostitelji CI, v katere se vpišete; napovedovanje med tipkanjem iz Copilota, če ste ga izbrali; ponudniki lastnega agenta; spletni prepis, če ste ga izbrali; strani, ki jih odprete v zavihku brskalnika; in preverjanje posodobitev, ko ste ga dovolili.
 - **Koda zapusti Mac** le tam, kjer ste za to izbrali storitev: agent, napovedi Copilota, sporočilo commita, ki ga je napisala AI. Diff za sporočilo commita gre ven šele, ko gitleaks v njem ne najde nobene skrivnosti.
 - **Ključi in žetoni** ostanejo v verigi ključev macOS, nikoli v datoteki z nastavitvami. Ključi drugih aplikacij, kot so Lowspeakovi, se preberejo le, če se strinjate, in le enkrat.
@@ -368,7 +369,7 @@ Dango sledi vrstnemu redu jezikov v **Nastavitve sistema › Splošno › Jezik 
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (zgodovina ukazov terminalov); `threads/` (seznam podokna AI), `agent-threads/` (pogovori lastnega agenta), `layouts/` (zavihki po projektih), `recovery/` (neshranjeni urejevalniki po sesutju), `checkpoints/` (za mape brez Gita), `worktrees/`, `agents/` in `tools/` (nameščeni agenti, jezikovni strežniki in adapterji za razhroščevanje), `task-output/`, `leitstand/` (delovni nalogi, osnutki in dnevniki Software Factory), `claude-accounts/` in `codex-accounts/` (dodatne naročnine), `companion/` (povezava z iPhonom) |
 | `~/Library/Caches/<id>/` | prilepljene slike, skripti za integracijo z lupino, register ACP; lahko se izbriše. `remote/` vsebuje kopije oddaljenih delovnih prostorov, ki jih Dango znova prenese |
-| `~/Library/Logs/<id>/dictation/` | dnevniške datoteke narekovanja |
+| `~/Library/Logs/<id>/` | `app.log` (napake s časom, pri 1 MB začet znova, prejšnji shranjen kot `app.log.1`), `agent-traffic/` (posnete seje agentov, le dokler je snemanje vklopljeno) in `dictation/` (dnevniške datoteke narekovanja) |
 | `~/Library/Application Support/Lowspeak` in `FluidAudio` | lokalni modeli za narekovanje, v skupni rabi z Lowspeakom |
 | `~/Library/WebKit/<id>/` | piškotki in podatki spletnih mest zavihka brskalnika |
 | `<project>/.dango/settings.json` | lastne nastavitve projekta |

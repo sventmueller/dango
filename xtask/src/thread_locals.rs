@@ -1,4 +1,4 @@
-//! The check that keeps thread-locals to those docs/thread-locals.md allows to stay (E97): open objects, running work
+//! The check that keeps thread-locals to those xtask/thread-locals.md allows to stay (E97): open objects, running work
 //! and app state belong in the app context. The inventory's reader lives here too, for both of its tables.
 
 use std::collections::BTreeSet;
@@ -9,7 +9,7 @@ use crate::root;
 use crate::source::{Cx, Hooks, Workspace, walk};
 
 /// The inventory of thread-locals and stateful statics.
-pub(crate) const INVENTORY: &str = "docs/thread-locals.md";
+pub(crate) const INVENTORY: &str = "xtask/thread-locals.md";
 
 /// The heading in the inventory above the table of statics; the thread-locals' table is above it.
 pub(crate) const STATICS_HEADING: &str = "## Statics";

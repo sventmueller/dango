@@ -819,7 +819,7 @@ impl AgentTab {
 /// Whether work of `thread` runs on beside its turn: a subagent, a workflow or a background command, but not the
 /// agent's own housekeeping.
 pub(crate) fn delegates(thread: &Thread) -> bool {
-    ide_session::turn::running_work(thread) > 0
+    ide_agent_host::finish::delegates(thread)
 }
 
 /// The composer and what stands above and below it at the foot of `column`: as wide as the column but for its inset,

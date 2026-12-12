@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Pokreni na poslužitelju";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git se tada izvodi na poslužitelju, s konfiguracijom i hookovima projekta ondje. Dopustite to samo za poslužitelj i mapu kojima vjerujete; svaki drugi ponovno pita.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testovi, Prettier, kontejneri i program za ispravljanje pogrešaka tada se izvode na poslužitelju, s konfiguracijom, hookovima i skriptama projekta ondje. Dopustite to samo za poslužitelj i mapu kojima vjerujete; svaki drugi ponovno pita.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Poslužitelj {} na {} instalirao je netko drugi";
+"{} entfernt ihn deshalb nicht." = "Zato ga {} ne uklanja.";
+"{} Server auf {} installieren?" = "Instalirati poslužitelj {} na {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "S njim terminali i agenti nastavljaju raditi na računalu kad veza ili aplikacija završi, a iPhone ga doseže i bez Maca. Program se sprema u vašu početnu mapu ondje (~/.local/state) i po potrebi se sam pokreće.";
+"Nicht installieren" = "Nemoj instalirati";
+"{} Server von {} entfernen?" = "Ukloniti poslužitelj {} s {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminali i agenti koji ondje rade u poslužitelju završavaju. Njegovi podaci na računalu brišu se, uključujući uparivanje s iCloudom.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Poslužitelj {} završava kad se odjavite s {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Da bi nastavio raditi, ondje jednom izvršite “loginctl enable-linger”.";
+"{} Server auf {} nicht installiert" = "Poslužitelj {} nije instaliran na {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Računalo ne pokreće programe iz ~/.local/state; mapa je vjerojatno montirana s “noexec”.";
+"{} Server auf {} nicht entfernt" = "Poslužitelj {} nije uklonjen s {}";

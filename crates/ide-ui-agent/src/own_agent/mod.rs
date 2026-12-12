@@ -4,8 +4,6 @@
 //! Rules live in the user's settings, keyed by project, never in the project folder: a repository must not be able
 //! to allow its own commands.
 
-mod words;
-
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::{Explain, Explained};
 use std::collections::{BTreeMap, HashMap};
@@ -23,8 +21,8 @@ use ide_thread::ThreadId;
 
 use ide_ui_common::util::main_soon;
 
-pub(crate) use words::load_error;
-pub use words::{provider_error, rule_text};
+pub(crate) use ide_agent::words::load_error;
+pub use ide_agent::words::{provider_error, rule_text};
 
 /// The settings of the own agent, for the app's registry of every setting.
 pub const SETTINGS: &[ide_core::settings::Declared] = &[
@@ -310,7 +308,7 @@ pub fn config(
         listed_price: listed.as_ref().and_then(|m| m.price),
         context_size: listed.as_ref().and_then(|m| m.context),
         max_tokens: None,
-        wording: Arc::new(words::Words),
+        wording: Arc::new(ide_agent::words::Words),
     })
 }
 

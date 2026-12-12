@@ -108,6 +108,7 @@ struct Look {
     agent_file: Option<PathBuf>,
     streamed: String,
     logs: Vec<PathBuf>,
+    started: Option<std::time::SystemTime>,
     session: Option<ide_session::Handle>,
 }
 
@@ -182,6 +183,7 @@ impl OutputTab {
                 .and_then(|b| task_output::command_line(thread, b))
                 .map(|command| ide_thread::shell::output_files(&command, agent.cwd()))
                 .unwrap_or_default(),
+            started: item.and_then(|b| b.started),
             session: None,
         }
     }
@@ -206,7 +208,7 @@ impl OutputTab {
         let found = move |text: String, look: Look| {
             let _ = ide_core::lane::DISK.try_run(move || {
                 let at = file.as_ref().map(|(path, read)| (path.as_path(), *read));
-                let found = task_output::find(look.agent_file.as_deref(), text, &look.logs, at);
+                let found = task_output::find(look.agent_file.as_deref(), text, &look.logs, look.started, at);
                 main_soon(move || {
                     if let Some(tab) = MainThreadMarker::new().and_then(|mtm| me.get(mtm).load()) {
                         guarded((), || tab.take(read, found, &notice));
@@ -350,6 +352,11 @@ impl OutputUi {
         let name = label(mtm, title);
         name.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
         name.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+        // The title is often the task's whole command; holding out against compression it would widen the window.
+        name.setContentCompressionResistancePriority_forOrientation(
+            objc2_app_kit::NSLayoutPriorityDefaultLow,
+            objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
+        );
         let state = label(mtm, "");
         state.setTextColor(Some(&NSColor::secondaryLabelColor()));
         // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.

@@ -30,6 +30,7 @@ pub mod models;
 pub mod notes;
 mod openai;
 pub mod policy;
+pub mod portable;
 pub mod prices;
 pub mod prompt;
 pub mod provider;
@@ -41,6 +42,7 @@ pub mod store;
 pub mod stub;
 mod tools;
 mod turn;
+pub mod words;
 pub mod workspace;
 
 pub use chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, ToolSpec, TurnUsage};

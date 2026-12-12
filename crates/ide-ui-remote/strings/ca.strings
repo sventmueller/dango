@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Executa al servidor";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Aleshores Git s’executa al servidor, amb la configuració i els hooks del projecte d’allà. Permet-ho només per a un servidor i una carpeta en què confiïs; qualsevol altre ho tornarà a preguntar.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Aleshores Git, les proves, Prettier, els contenidors i el depurador s’executen al servidor, amb la configuració, els hooks i els scripts del projecte d’allà. Permet-ho només per a un servidor i una carpeta en què confiïs; qualsevol altre ho torna a preguntar.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Algú altre ha instal·lat el servidor del {} a {}";
+"{} entfernt ihn deshalb nicht." = "Per això el {} no l’elimina.";
+"{} Server auf {} installieren?" = "Vols instal·lar el servidor del {} a {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Amb ell, els terminals i els agents continuen executant-se a l’ordinador quan s’acaba la connexió o l’app, i l’iPhone hi arriba fins i tot sense Mac. El programa es desa a la teva carpeta d’inici d’allà (~/.local/state) i s’inicia sol quan cal.";
+"Nicht installieren" = "No instal·lis";
+"{} Server von {} entfernen?" = "Vols eliminar el servidor del {} de {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Els terminals i agents que s’executen allà al servidor acaben. Les seves dades a l’ordinador s’eliminen, inclosa la vinculació amb iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "El servidor del {} s’acaba quan tanques la sessió a {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Perquè continuï funcionant, executa-hi una vegada “loginctl enable-linger”.";
+"{} Server auf {} nicht installiert" = "No s’ha instal·lat el servidor del {} a {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "L’ordinador no executa programes des de ~/.local/state; probablement la carpeta està muntada amb “noexec”.";
+"{} Server auf {} nicht entfernt" = "No s’ha eliminat el servidor del {} de {}";

@@ -3,10 +3,18 @@
 //! feature no checkpoint exists, and rewinding brings back the conversation only.
 
 #[cfg(feature = "checkpoints")]
-mod store;
+pub(crate) use ide_agent_host::checkpoints::{RestoreError, Store};
+
+/// The app's git as the checkpoint store finds it.
+#[cfg(feature = "checkpoints")]
+struct HostGit;
 
 #[cfg(feature = "checkpoints")]
-pub(crate) use store::{RestoreError, Store};
+impl ide_agent_host::checkpoints::GitSource for HostGit {
+    fn git(&self) -> Option<ide_git::Git> {
+        crate::host::host().git()
+    }
+}
 
 #[cfg(all(feature = "checkpoints", feature = "selftest"))]
 mod selftest_probe;
@@ -87,7 +95,7 @@ pub(crate) fn store_for(state: &crate::State, folder: &std::path::Path) -> Store
         // A tab restored before its remote workspace came back opened the store as one of this Mac's.
         Some(store) if store.is_there() == server.is_some() => store.clone(),
         _ => {
-            let store = Store::new(folder.to_path_buf(), host, server);
+            let store = Store::new(folder.to_path_buf(), &HostGit, server);
             stores.insert(folder.to_path_buf(), store.clone());
             store
         }

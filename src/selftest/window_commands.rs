@@ -92,6 +92,12 @@ fn tabs(root: PathBuf) {
             && next.as_deref() == Some("lib.rs"),
         format!("{front:?} {previous:?} {next:?}"),
     );
+    let traded = crate::window::trade_and_return(&c);
+    check(
+        "two tabs trade windows with their views and back, and a tab moves into a spare window and back",
+        traded == Some(true) && c.front_title().as_deref() == Some("lib.rs"),
+        format!("{traded:?} {:?}", c.front_title()),
+    );
     let mtm = MainThreadMarker::from(&*c);
     let item = NSMenuItem::new(mtm);
     item.setTag(Panel::Git.tag());
@@ -120,7 +126,7 @@ fn tabs(root: PathBuf) {
     let tab = ide_ui_settings::selftest::tabs().map(|t| t.selectedTabViewItemIndex());
     check(
         "the agent's settings open on their tab",
-        tab == Some(5),
+        tab == Some(6),
         format!("{tab:?}"),
     );
     if let Some(window) = ide_ui_settings::selftest::window() {

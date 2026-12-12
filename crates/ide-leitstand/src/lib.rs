@@ -34,6 +34,7 @@ mod setups;
 mod siblings;
 mod store;
 mod trial;
+pub mod wire;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -57,7 +58,7 @@ pub use host::{ForgeHost, Host, LoginHost, OwnAgentHost, Services, SleepHost, Tr
 pub use lifecycle::QuitWrite;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::WakeLock;
-pub use sessions::Found;
+pub use sessions::{Found, SessionAccess};
 pub use trial::{choose_setup, confirm_setup, setup, try_setup};
 
 /// The user's defaults for orders in every project (E183), kept on this Mac (E113).
@@ -192,6 +193,8 @@ pub struct Leitstand {
     last_order: Cell<u64>,
     /// The jobs that wait for the login shell's environment, oldest first.
     environment: RefCell<Vec<EnvironmentJob>>,
+    /// The user's defaults as a client sent them, in place of the settings file (E294).
+    sent_defaults: RefCell<Option<UserDefaults>>,
     #[cfg(feature = "selftest")]
     probe: selftest_probe::Probe,
 }

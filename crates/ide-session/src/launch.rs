@@ -5,6 +5,11 @@
 use std::path::PathBuf;
 
 use ide_thread::Thread;
+use serde::{Deserialize, Serialize};
+
+mod portable;
+
+pub use portable::{PortableLaunch, PortablePath};
 
 /// The four paths to an agent, the own agent, and the scripted session of the tests.
 pub enum AgentPath {
@@ -53,7 +58,8 @@ pub enum AgentPath {
 }
 
 /// Which path a session takes, without what it needs to start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PathKind {
     /// Claude Code.
     Claude,
@@ -100,7 +106,7 @@ impl AgentPath {
 }
 
 /// The choices of a session the user drives, as the AI tab makes them today.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserChoices {
     /// The mode: Claude's permission mode, a Codex preset of `ide_codex::MODES`, an OpenCode agent; the path's own
     /// when `None`.
@@ -133,6 +139,12 @@ pub struct Launch {
     pub trusted: bool,
     /// The user's choices; an order's session takes its order's bounds instead.
     pub choices: UserChoices,
+    /// How the client names the paths of a remote workspace whose session runs on that machine itself, in its server
+    /// (E291, E214); `None` takes the map of `ide_remote::registry`, which a stand-in's session follows.
+    pub there: Option<ide_core::path_map::PathMap>,
+    /// Whether the session's traffic with the agent is recorded in the log folder of the machine it runs on (E300);
+    /// only Claude's is so far.
+    pub record_traffic: bool,
     /// git for the checkpoint before each prompt (I6, E34); none are taken without it.
     #[cfg(feature = "checkpoints")]
     pub git: Option<ide_git::Git>,
@@ -160,6 +172,8 @@ impl Launch {
             thread: None,
             trusted: false,
             choices,
+            there: None,
+            record_traffic: false,
             #[cfg(feature = "checkpoints")]
             git: None,
             #[cfg(feature = "orders")]
@@ -169,7 +183,8 @@ impl Launch {
 }
 
 /// Why a session did not start.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LaunchError {
     /// The agent cannot skip the project's configuration and the workspace is not trusted; the words for the user.
     Untrusted(String),
@@ -186,7 +201,7 @@ pub enum LaunchError {
         /// The path.
         path: PathKind,
         /// What it lacks.
-        missing: &'static str,
+        missing: String,
     },
     /// An order's session works in its worktree, and the launch named another folder.
     #[cfg(feature = "orders")]

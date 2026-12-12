@@ -61,3 +61,4 @@
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "代理程式無法在不停止的情況下拒絕該請求。";
 "Der Agent hat die Antwort nicht angenommen." = "代理程式沒有接受回答。";
 "Immer ablehnen" = "永遠拒絕";
+"Die App auf dem Mac kennt diesen Befehl nicht." = "Mac 上的 App 不認識此指令。";

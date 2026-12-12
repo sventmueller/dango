@@ -8,17 +8,18 @@
 //! staggered by priority.
 //!
 //! Every `done` closure runs once, on one of CloudKit's background queues.
+//!
+//! Off Apple platforms only the neutral parts build: [`Priority`], [`Value`], [`gate`] and [`schedule`], which the
+//! CloudKit Web Services client of a Linux server (`ide-cloud-web`) paces its requests with (E298).
 
 #[cfg(target_vendor = "apple")]
 mod cloud;
 #[cfg(target_vendor = "apple")]
 mod seal;
 
-#[cfg(any(test, target_vendor = "apple"))]
-mod gate;
+pub mod gate;
 mod instance;
-#[cfg(any(test, target_vendor = "apple"))]
-mod schedule;
+pub mod schedule;
 pub use instance::InstanceSlot;
 
 #[cfg(target_vendor = "apple")]
@@ -83,7 +84,6 @@ impl Stats {
         }
     }
 
-    #[cfg(any(test, target_vendor = "apple"))]
     fn of_mut(&mut self, priority: Priority) -> &mut Counts {
         match priority {
             Priority::Control => &mut self.control,

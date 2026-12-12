@@ -20,7 +20,7 @@ pub enum Severity {
 }
 
 /// A problem a language server reports.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
     /// The file.
     pub path: PathBuf,

@@ -15,7 +15,7 @@ use splat_i18n::{t, tf};
 
 use crate::form::{self, Row};
 use crate::model::general::{font_size_text, locked_reason, with_panel};
-use crate::{State, agent, agents, ci, editor, orders, servers, sync, terminal};
+use crate::{State, agent, agents, ci, editor, orders, server, servers, sync, terminal};
 use ide_ui_common::util::{guarded, label, ns, set_action};
 
 /// What the settings window's controller holds: the settings as last read, the General tab's controls and every
@@ -23,6 +23,7 @@ use ide_ui_common::util::{guarded, label, ns, set_action};
 pub(crate) struct Ivars {
     settings: RefCell<Settings>,
     controls: RefCell<Controls>,
+    pub(crate) server: Retained<server::ServerSettings>,
     pub(crate) terminal: Retained<terminal::TerminalSettings>,
     pub(crate) ci: Retained<ci::CiSettings>,
     pub(crate) agents: Retained<agents::AgentsSettings>,
@@ -202,6 +203,7 @@ impl SettingsController {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             settings: RefCell::new(Settings::load_user()),
             controls: RefCell::default(),
+            server: server::ServerSettings::new(mtm),
             terminal: terminal::TerminalSettings::new(mtm),
             ci: ci::CiSettings::new(mtm),
             agents: agents::AgentsSettings::new(state, mtm),

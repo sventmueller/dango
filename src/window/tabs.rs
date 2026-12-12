@@ -43,6 +43,8 @@ pub(crate) use ide_ui_common::workspace_host::{TabId, TabKind};
 mod format_place;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::*;
 pub(in crate::window) mod shell;
 mod split;
 

@@ -13,6 +13,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+ide-agent-host = { workspace = true, features = ["companion"] }
 ide-cloud.workspace = true
 ide-companion.workspace = true
 ide-core.workspace = true

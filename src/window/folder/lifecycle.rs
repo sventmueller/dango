@@ -100,7 +100,7 @@ const PARTS: &[Part] = &[
     },
     Part {
         attached: |controller| crate::leitstand::attached(controller.context(), controller),
-        trust_changed: |cx, root| cx.leitstand().trust_changed(&**cx, root),
+        trust_changed: |cx, root| crate::leitstand::trust_changed(cx, root),
         closed: |controller| crate::leitstand::folder_closed(controller.context(), controller),
         remote: false,
     },

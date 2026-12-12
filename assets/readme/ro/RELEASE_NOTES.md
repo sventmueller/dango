@@ -1,16 +1,16 @@
-## Cereri
-- O întrebare sau un plan pe care agentul doar l-a afișat și nu l-a pus niciodată nu mai este un card la care nu se poate răspunde și care nu se poate închide; este retras când runda se încheie, iar o cerere la care ați răspuns deja nu mai revine ca fiind în așteptare. Aceasta se aplică agenților Claude Code, Codex, OpenCode și ACP, pe Mac și pe iPhone.
-- Butonul de închidere al unei întrebări, permisiuni sau al unui plan doar refuză acea cerere și nu oprește niciodată runda agentului; acolo unde un agent nu poate refuza fără să se oprească, butonul este ascuns. Agenții ACP și OpenCode nu își mai încheie pasul când refuzați.
-- „Refuzați întotdeauna” este o alegere separată și nu este aleasă niciodată pentru un refuz unic.
-- Codex: formularele MCP cu câmpuri obligatorii pot fi completate ca întrebări, întrebările cu același text nu se mai suprascriu una pe alta, iar cererile timpurii ale subagenților nu mai așteaptă la nesfârșit. OpenCode: cererile subagenților apar și primesc răspuns în sesiunea subagentului, și după reluare, iar un răspuns care nu se poate trimite lasă cererea în continuare deschisă pentru răspuns.
+## Dango Server
+- Terminalele, sesiunile agenților, Software Factory și legătura cu iPhone rulează acum în Dango Server, o aplicație de fundal cu propria pictogramă în bara de meniu. Închiderea Dango nu le mai oprește: deschideți din nou Dango și aceleași terminale și conversații continuă. Serverul îl închideți din pictograma sa din bara de meniu, iar acesta întreabă mai întâi cât timp rulează agenți, terminale cu agenți sau ordine de lucru.
+- Noua pagină de configurări „Server” arată de când rulează serverul, versiunea sa și dispozitivele Mac și iPhone conectate și oferă pornirea la autentificare, repornirea, închiderea și jurnalul.
+- Alte dispozitive se conectează direct prin rețea, de exemplu prin Tailscale sau printr-un tunel ssh, după ce le-ați asociat o dată cu un cod de șase cifre; fiecare conexiune este criptată, iar fiecare dispozitiv asociat poate fi eliminat.
+- Programele din terminal rulează acum sub „Dango Server”, așa că macOS cere din nou permisiunile pe care le-ați acordat aplicației Dango.
+
+## Spații de lucru la distanță
+- Pe o gazdă cu serverul Dango instalat, terminalele și agenții rulează pe gazda însăși: continuă când conexiunea se întrerupe și sunt din nou acolo când vă reconectați. Dango se conectează direct prin rețea când poate, iar altfel prin ssh.
+- Un server Linux apare pe iPhone prin iCloud chiar și când Mac-ul dumneavoastră este oprit; Mac-ul îl asociază singur data viitoare când se conectează.
 
 ## iPhone
-- Fiecare răspuns este legat exact de cererea sa, astfel încât o notificare veche nu mai poate răspunde unei cereri mai noi; Mac-ul confirmă dacă răspunsul a ajuns la agent, iar dacă nu, primiți înapoi cardul și ciorna dvs., împreună cu motivul. Și răspunsurile vocale așteaptă această confirmare.
-- Notificările cererilor la care ați răspuns în altă parte dispar, iar un mesaj tastat răspunde unei cereri doar când așteaptă exact una.
-- „Agentul a terminat” apare doar când agentul, subagenții săi și munca sa în fundal s-au liniștit, nu de fiecare dată când se încheie un subagent.
-
-## Compactare
-- Cât timp un agent își compactează contextul, este considerat activ pe Mac și pe iPhone, mesajele pe care le trimiteți așteaptă până termină, iar chatul afișează „Se compactează contextul…”.
+- Agenții și terminalele rămân vizibili și li se poate răspunde cât timp Dango este închis pe Mac, iar „Conversație IA nouă” pornește sesiunea pe server.
 
 ## Mac
-- Notificarea „a terminat” așteaptă 20 de secunde după subagenți sau munca în fundal, astfel încât nu mai apare în timp ce Claude preia rezultatele acestora.
+- Fereastra de configurări crește și se micșorează odată cu dimensiunea textului interfeței, iar rândul ei se numește acum „Interfață”.
+- Actualizările descarcă doar ce s-a schimbat de la una dintre ultimele trei versiuni, iar imaginea de disc este mai mică.

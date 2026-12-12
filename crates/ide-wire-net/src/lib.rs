@@ -1,0 +1,73 @@
+//! The network leg of Dango's server protocol (docs/phase-22.md, E292, E293): a server that a device reaches over the
+//! tailnet or an ssh tunnel speaks TLS 1.3 with a certificate of its own, which the device pins at pairing; the
+//! device's first frame proves its key, bound to this very TLS session, before a single `ide-wire` message passes.
+//!
+//! Pairing needs a short code the server shows. The code never crosses the wire: both sides run SPAKE2 with it, bound
+//! to the TLS session as well, so a machine in the middle neither learns it nor gets a key, and every wrong guess
+//! costs one of a few attempts.
+//!
+//! After [`dial::open`] or [`admit::admit`] the conversation goes on unencrypted over one end of a Unix socket pair,
+//! which [`pump`] joins to the TLS connection, so the code above the socket stays the same for every transport.
+//!
+//! The crate knows nothing of `ide-core`, so the iPhone app builds it as well.
+
+#![deny(clippy::indexing_slicing)]
+#![forbid(unsafe_code)]
+
+#[cfg(feature = "server")]
+pub mod admit;
+pub mod dial;
+mod frame;
+pub mod opening;
+mod pump;
+mod tls;
+
+pub use frame::{read_frame, read_frame_up_to, write_frame};
+pub use opening::{Credentials, Key, Paired};
+pub use pump::pump;
+pub use rustls;
+pub use tls::{Fingerprint, Pin, PinVerifier, client_config, exporter};
+#[cfg(feature = "server")]
+pub use tls::{ServerIdentity, server_config, write_private};
+
+/// The port a server listens at unless its settings name another.
+pub const DEFAULT_PORT: u16 = 7341;
+
+/// The name in the server's certificate, the same for every server since the pin, not the name, tells them apart.
+pub const SERVER_NAME: &str = "dango-server";
+
+/// Lowercase hexadecimal.
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}
+
+/// The bytes of hexadecimal `text`, `None` when it is none.
+pub fn unhex(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim();
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_goes_both_ways() {
+        assert_eq!(hex(&[0, 15, 255]), "000fff");
+        assert_eq!(unhex("000fff"), Some(vec![0, 15, 255]));
+        assert_eq!(unhex("0g"), None);
+        assert_eq!(unhex("abc"), None);
+    }
+}

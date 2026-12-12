@@ -23,7 +23,11 @@ fn message(text: &str) -> UserMessage {
 struct Registered(std::cell::RefCell<ide_session::Registry>);
 
 impl crate::driven::Sessions for Registered {
-    fn with_driver(&self, session: ide_session::SessionId, f: &mut dyn FnMut(&mut ide_session::Driver)) -> bool {
+    fn command(&self, session: ide_session::SessionId, command: ide_session::Command) -> Option<ide_session::Reply> {
+        self.0.borrow_mut().get_mut(session).map(|driver| driver.apply(command))
+    }
+
+    fn with_local_driver(&self, session: ide_session::SessionId, f: &mut dyn FnMut(&mut ide_session::Driver)) -> bool {
         self.0.borrow_mut().get_mut(session).map(f).is_some()
     }
 

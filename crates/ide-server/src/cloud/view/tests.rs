@@ -1,0 +1,429 @@
+use std::time::SystemTime;
+
+use ide_thread::{EntryId, PermissionRequest, RequestState};
+
+use super::*;
+
+fn permission_entry() -> Entry {
+    Entry {
+        id: serde_json::from_value::<EntryId>(serde_json::json!(7)).expect("an entry id"),
+        at: SystemTime::UNIX_EPOCH,
+        kind: EntryKind::PermissionRequest(PermissionRequest {
+            request_id: "req-1".into(),
+            tool_call: None,
+            tool_name: "Bash".into(),
+            title: Some("Run ls".into()),
+            description: None,
+            reason: None,
+            blocked_path: None,
+            input: serde_json::json!({ "command": "ls" }),
+            options: vec![PermissionOption::AllowOnce, PermissionOption::Deny],
+            default_to_no: false,
+            state: RequestState::Pending,
+        }),
+        uuid: None,
+        follows: None,
+    }
+}
+
+#[test]
+fn a_permission_request_offers_its_options_and_takes_them_back() {
+    let entry = permission_entry();
+    let asked = request(&entry).expect("waits");
+    assert_eq!(asked.detail, "ls");
+    assert_eq!(
+        asked.choices.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        ["p0", "p1"]
+    );
+    let given = |choice| Given {
+        choice,
+        text: Some("no"),
+        answers: &[],
+    };
+    assert!(matches!(
+        answer(&entry, &given("p1")),
+        Some(Command::AnswerOption { option: Some(1), .. })
+    ));
+    assert!(answer(&entry, &given("p9")).is_none());
+    assert!(matches!(
+        answer(&entry, &given(TEXT_CHOICE)),
+        Some(Command::AnswerPermission { allow: false, .. })
+    ));
+    assert!(matches!(
+        answer(&entry, &given(CANCEL_CHOICE)),
+        Some(Command::AnswerOption { option: None, .. })
+    ));
+}
+
+#[test]
+fn a_request_s_token_is_the_one_the_mac_would_give() {
+    let entry = permission_entry();
+    assert_eq!(token("thread", &entry), Some(request_token("thread", 7, "req-1", 0)));
+}
+
+fn entry(id: u64, kind: EntryKind) -> Entry {
+    Entry {
+        id: serde_json::from_value::<EntryId>(serde_json::json!(id)).expect("an entry id"),
+        at: SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(5),
+        kind,
+        uuid: None,
+        follows: None,
+    }
+}
+
+fn question(request_id: Option<&str>) -> EntryKind {
+    EntryKind::Question(ide_thread::Question {
+        request_id: request_id.map(str::to_owned),
+        tool_call: "call-q".into(),
+        items: vec![
+            ide_thread::QuestionItem {
+                header: Some("Lang".into()),
+                question: "Which language?".into(),
+                options: vec![ide_thread::QuestionOption {
+                    label: "Rust".into(),
+                    description: Some("fast".into()),
+                }],
+                multi_select: false,
+            },
+            ide_thread::QuestionItem {
+                header: None,
+                question: "Why?".into(),
+                options: Vec::new(),
+                multi_select: true,
+            },
+        ],
+        state: RequestState::Pending,
+    })
+}
+
+fn plan(request_id: Option<&str>) -> EntryKind {
+    EntryKind::PlanApproval(ide_thread::PlanApproval {
+        request_id: request_id.map(str::to_owned),
+        tool_call: "call-p".into(),
+        plan: "1. build\n2. test".into(),
+        state: RequestState::Pending,
+    })
+}
+
+fn put(thread: &mut Thread, kind: EntryKind) {
+    thread.apply(ide_thread::Update::Put {
+        lane: Lane::Main,
+        key: None,
+        at: SystemTime::UNIX_EPOCH,
+        entry: kind,
+    });
+}
+
+fn image() -> Attachment {
+    Attachment::Image {
+        name: None,
+        media_type: "image/png".into(),
+        data: std::sync::Arc::from(&b"png"[..]),
+    }
+}
+
+fn todo(content: &str, active: Option<&str>, status: TodoStatus) -> ide_thread::Todo {
+    ide_thread::Todo {
+        content: content.into(),
+        active_form: active.map(str::to_owned),
+        status,
+    }
+}
+
+/// A thread with one entry of every kind in its main lane.
+fn busy_thread() -> Thread {
+    let mut thread = Thread::new(ide_thread::ThreadId::new(), "claude", "/w/app");
+    thread.apply(ide_thread::Update::Title("Fix the build".into()));
+    put(
+        &mut thread,
+        EntryKind::UserMessage(UserMessage {
+            text: "look".into(),
+            attachments: vec![image(), image()],
+            message_id: None,
+        }),
+    );
+    put(
+        &mut thread,
+        EntryKind::AgentMessage(ide_thread::AgentMessage {
+            markdown: "On it".into(),
+            streaming: true,
+        }),
+    );
+    put(&mut thread, EntryKind::Thought(ide_thread::Thought::default()));
+    put(
+        &mut thread,
+        EntryKind::Thought(ide_thread::Thought {
+            text: "hmm".into(),
+            duration: None,
+            streaming: false,
+        }),
+    );
+    let mut call = ide_thread::ToolCall::new("call-1", "Bash", ide_thread::ToolKind::Execute);
+    call.status = ToolStatus::InProgress;
+    put(&mut thread, EntryKind::ToolCall(call));
+    put(
+        &mut thread,
+        EntryKind::Todos(vec![
+            todo("a", None, TodoStatus::Completed),
+            todo("b", Some("Doing b"), TodoStatus::InProgress),
+            todo("c", None, TodoStatus::Pending),
+        ]),
+    );
+    put(&mut thread, question(None));
+    put(
+        &mut thread,
+        EntryKind::Notice(ide_thread::Notice::Compaction {
+            manual: true,
+            tokens_before: 10,
+            tokens_after: None,
+        }),
+    );
+    put(&mut thread, permission_entry().kind);
+    put(&mut thread, question(Some("q-1")));
+    put(&mut thread, plan(Some("p-1")));
+    thread
+}
+
+#[test]
+fn the_view_shows_the_main_lane_without_empty_thoughts_previews_or_notices() {
+    let thread = busy_thread();
+    let shown = view("s1", "w1", &thread);
+    assert_eq!((shown.session.as_str(), shown.workspace.as_str()), ("s1", "w1"));
+    assert_eq!(shown.title, "Fix the build");
+    assert_eq!(shown.agent, "claude");
+    assert_eq!(shown.status, Status::Idle);
+    assert!(!shown.compacting);
+    let roles: Vec<Role> = shown.lines.iter().map(|line| line.role).collect();
+    assert_eq!(
+        roles,
+        [
+            Role::User,
+            Role::Agent,
+            Role::Thought,
+            Role::Tool,
+            Role::Todos,
+            Role::Request,
+            Role::Request,
+            Role::Request
+        ]
+    );
+    let images = tf("{} Bilder", &[&2.to_string()]);
+    assert_eq!(shown.lines[0].text, ide_companion::with_images("look", &images));
+    assert!(shown.lines[1].streaming);
+    assert_eq!(shown.lines[2].text, "hmm");
+    assert_eq!(shown.lines[3].tool, Some(Step::Running));
+    assert_eq!(shown.lines[4].text, "- [x] a\n- [~] Doing b\n- [ ] c");
+    assert_eq!(shown.lines[5].text, "Run ls");
+    assert_eq!(shown.lines[6].text, "Which language?");
+    assert_eq!(shown.lines[7].text, t("Plan annehmen?"));
+}
+
+#[test]
+fn the_requests_that_wait_carry_their_choices_questions_and_tokens() {
+    let thread = busy_thread();
+    let shown = view("s1", "w1", &thread);
+    let kinds: Vec<RequestKind> = shown.requests.iter().map(|r| r.kind).collect();
+    assert_eq!(
+        kinds,
+        [RequestKind::Permission, RequestKind::Question, RequestKind::Plan]
+    );
+    assert!(shown.requests.iter().all(|r| !r.token.is_empty() && r.takes_text));
+    let asked = &shown.requests[1];
+    assert_eq!(asked.questions.len(), 2);
+    assert_eq!(asked.questions[0].header.as_deref(), Some("Lang"));
+    assert_eq!(asked.questions[0].options[0].label, "Rust");
+    assert!(asked.questions[1].multi);
+    let planned = &shown.requests[2];
+    assert_eq!(planned.detail, "1. build\n2. test");
+    assert_eq!(
+        planned
+            .choices
+            .iter()
+            .map(|c| (c.id.as_str(), c.allows))
+            .collect::<Vec<_>>(),
+        [("approve", true), ("reject", false)]
+    );
+}
+
+#[test]
+fn a_thread_that_waits_or_compacts_shows_so() {
+    let mut thread = Thread::new(ide_thread::ThreadId::new(), "codex", "/w");
+    thread.apply(ide_thread::Update::Status(ide_thread::Status::RequiresAction));
+    assert_eq!(status(&thread), Status::Waiting);
+    thread.apply(ide_thread::Update::Status(ide_thread::Status::Running));
+    assert_eq!(status(&thread), Status::Running);
+    thread.apply(ide_thread::Update::Status(ide_thread::Status::Idle));
+    assert_eq!(status(&thread), Status::Idle);
+    thread.apply(ide_thread::Update::Activity(Some(Activity::Compacting)));
+    assert_eq!(status(&thread), Status::Running, "compacting keeps it busy");
+    assert!(view("s", "w", &thread).compacting);
+}
+
+fn item(id: &str, kind: BackgroundKind, status: TaskStatus, ambient: bool) -> BackgroundItem {
+    BackgroundItem {
+        id: id.into(),
+        kind,
+        label: format!("task {id}"),
+        status,
+        started: Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(1_500)),
+        ended: None,
+        tool_call: None,
+        parent: None,
+        output: ide_thread::OutputTail::default(),
+        is_backgrounded: true,
+        ambient,
+    }
+}
+
+#[test]
+fn background_tasks_are_listed_without_the_ambient_ones() {
+    let mut thread = Thread::new(ide_thread::ThreadId::new(), "claude", "/w");
+    thread.apply(ide_thread::Update::Background(vec![
+        item("1", BackgroundKind::Shell, TaskStatus::Pending, false),
+        item("2", BackgroundKind::Monitor, TaskStatus::Running, false),
+        item("3", BackgroundKind::Subagent, TaskStatus::Paused, false),
+        item("4", BackgroundKind::Workflow, TaskStatus::Completed, false),
+        item("5", BackgroundKind::Other("x".into()), TaskStatus::Failed, false),
+        item("6", BackgroundKind::Shell, TaskStatus::Stopped, false),
+        item("7", BackgroundKind::Shell, TaskStatus::Running, true),
+    ]));
+    let tasks = view("s", "w", &thread).tasks;
+    let listed: Vec<(&str, TaskKind, TaskState)> = tasks
+        .iter()
+        .map(|task| (task.id.as_str(), task.kind, task.state))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("1", TaskKind::Shell, TaskState::Pending),
+            ("2", TaskKind::Monitor, TaskState::Running),
+            ("3", TaskKind::Subagent, TaskState::Paused),
+            ("4", TaskKind::Workflow, TaskState::Completed),
+            ("5", TaskKind::Other, TaskState::Failed),
+            ("6", TaskKind::Shell, TaskState::Stopped),
+        ]
+    );
+    assert_eq!(tasks[0].started, Some(1_500));
+    assert_eq!(tasks[0].ended, None);
+    assert_eq!(tasks[0].label, "task 1");
+}
+
+#[test]
+fn one_image_is_counted_in_the_singular_and_none_leaves_the_text() {
+    let one = UserMessage {
+        text: "see".into(),
+        attachments: vec![image()],
+        message_id: None,
+    };
+    assert_eq!(user_text(&one), ide_companion::with_images("see", t("1 Bild")));
+    let plain = UserMessage {
+        text: "plain".into(),
+        attachments: Vec::new(),
+        message_id: None,
+    };
+    assert_eq!(user_text(&plain), "plain");
+}
+
+#[test]
+fn every_permission_option_becomes_a_choice() {
+    let options = [
+        PermissionOption::AllowOnce,
+        PermissionOption::AllowAlways {
+            suggestion: 0,
+            rule: "Bash(ls)".into(),
+            scope: ide_thread::RuleScope::Project,
+        },
+        PermissionOption::Deny,
+        PermissionOption::DenyAlways,
+    ];
+    let choices: Vec<Choice> = options.iter().enumerate().map(|(n, o)| permission(n, o)).collect();
+    assert_eq!(
+        choices
+            .iter()
+            .map(|c| (c.id.as_str(), c.allows, c.always))
+            .collect::<Vec<_>>(),
+        [
+            ("p0", true, false),
+            ("p1", true, true),
+            ("p2", false, false),
+            ("p3", false, true)
+        ]
+    );
+    assert_eq!(choices[1].label, tf("Immer erlauben: {}", &["Bash(ls)"]));
+}
+
+#[test]
+fn a_permission_without_a_command_or_title_shows_its_description_and_tool() {
+    let mut entry = permission_entry();
+    if let EntryKind::PermissionRequest(asked) = &mut entry.kind {
+        asked.title = None;
+        asked.input = serde_json::Value::Null;
+        asked.description = Some("Lists files".into());
+    }
+    let asked = request(&entry).expect("waits");
+    assert_eq!(asked.title, "Bash");
+    assert_eq!(asked.detail, "Lists files");
+    assert_eq!(asked.entry, 7);
+}
+
+#[test]
+fn a_request_that_does_not_wait_offers_nothing() {
+    assert!(request(&entry(1, question(None))).is_none());
+    let mut decided = permission_entry();
+    if let EntryKind::PermissionRequest(asked) = &mut decided.kind {
+        asked.state = RequestState::Withdrawn;
+    }
+    assert!(request(&decided).is_none());
+    assert!(token("t", &entry(1, question(None))).is_none());
+    assert!(token("t", &entry(1, question(Some("")))).is_none());
+}
+
+fn given<'a>(choice: &'a str, text: Option<&'a str>, answers: &'a [String]) -> Given<'a> {
+    Given { choice, text, answers }
+}
+
+#[test]
+fn questions_take_the_answers_or_one_text() {
+    let asked = entry(3, question(Some("q-1")));
+    let answers = ["Rust".to_owned(), "speed".to_owned()];
+    let Some(Command::AnswerQuestions { request, answers }) = answer(&asked, &given(ANSWERS_CHOICE, None, &answers))
+    else {
+        panic!("no answers");
+    };
+    assert_eq!(request, "q-1");
+    assert_eq!(
+        answers
+            .iter()
+            .map(|a| (a.question.as_str(), a.answer.as_str()))
+            .collect::<Vec<_>>(),
+        [("Which language?", "Rust"), ("Why?", "speed")]
+    );
+    let Some(Command::AnswerQuestions { answers, .. }) = answer(&asked, &given(TEXT_CHOICE, Some("Go"), &[])) else {
+        panic!("no text answer");
+    };
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0].answer, "Go");
+    assert!(answer(&asked, &given(TEXT_CHOICE, None, &[])).is_none());
+    assert!(answer(&asked, &given("p0", None, &[])).is_none());
+    assert!(answer(&entry(3, question(None)), &given(ANSWERS_CHOICE, None, &[])).is_none());
+}
+
+#[test]
+fn a_plan_is_approved_rejected_or_revised() {
+    let asked = entry(4, plan(Some("p-1")));
+    let reply = |choice, text| match answer(&asked, &given(choice, text, &[])) {
+        Some(Command::AnswerPlan { request, reply }) => {
+            assert_eq!(request, "p-1");
+            Some(reply)
+        }
+        _ => None,
+    };
+    assert!(matches!(reply("approve", None), Some(PlanAnswer::Approve)));
+    assert!(matches!(reply("reject", None), Some(PlanAnswer::Reject)));
+    assert!(matches!(reply(CANCEL_CHOICE, None), Some(PlanAnswer::Reject)));
+    assert!(matches!(
+        reply(TEXT_CHOICE, Some("smaller")),
+        Some(PlanAnswer::Revise(Some(text))) if text == "smaller"
+    ));
+    assert!(reply("p0", None).is_none());
+}

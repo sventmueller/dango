@@ -2,14 +2,19 @@
 //! an agent's update, so a slow one in a real session shows with its name and length. macOS keeps them in memory
 //! even while nothing records, at about a microsecond each.
 
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::CStr;
+#[cfg(target_vendor = "apple")]
+use std::ffi::{CString, c_char, c_void};
+#[cfg(target_vendor = "apple")]
 use std::sync::OnceLock;
 
 /// `os_signpost_type_t`'s values for the start and the end of an interval.
+#[cfg(target_vendor = "apple")]
 const BEGIN: u8 = 1;
 const END: u8 = 2;
 
 // SAFETY: The declarations match `<os/log.h>` and `<os/signpost.h>` of the macOS SDK; libSystem provides them.
+#[cfg(target_vendor = "apple")]
 unsafe extern "C" {
     fn os_log_create(subsystem: *const c_char, category: *const c_char) -> *mut c_void;
     fn os_signpost_enabled(log: *mut c_void) -> bool;
@@ -30,6 +35,7 @@ unsafe extern "C" {
 }
 
 /// The app's log for Points of Interest; its address, kept for the life of the process.
+#[cfg(target_vendor = "apple")]
 fn log() -> *mut c_void {
     static LOG: OnceLock<usize> = OnceLock::new();
     let address = *LOG.get_or_init(|| {
@@ -42,7 +48,13 @@ fn log() -> *mut c_void {
 
 /// An interval's name, made by [`name!`] from a string literal.
 #[derive(Debug, Clone, Copy)]
-pub struct Name(&'static CStr);
+pub struct Name(
+    #[cfg_attr(
+        not(target_vendor = "apple"),
+        expect(dead_code, reason = "only os_signpost reads the name")
+    )]
+    &'static CStr,
+);
 
 impl Name {
     /// The name `name`.
@@ -82,6 +94,7 @@ pub struct Interval {
 }
 
 /// Starts the interval `name`; `None` while signposts are off for the app's log.
+#[cfg(target_vendor = "apple")]
 pub fn begin(name: Name) -> Option<Interval> {
     let log = log();
     // SAFETY: `log` came from `os_log_create` and is never released.
@@ -94,12 +107,23 @@ pub fn begin(name: Name) -> Option<Interval> {
     Some(Interval { id, name })
 }
 
+/// Starts the interval `name`, which only macOS records.
+#[cfg(not(target_vendor = "apple"))]
+pub fn begin(name: Name) -> Option<Interval> {
+    let _ = name;
+    None
+}
+
 impl Drop for Interval {
     fn drop(&mut self) {
         emit(END, self.id, self.name);
     }
 }
 
+#[cfg(not(target_vendor = "apple"))]
+fn emit(_kind: u8, _id: u64, _name: Name) {}
+
+#[cfg(target_vendor = "apple")]
 fn emit(kind: u8, id: u64, name: Name) {
     // An encoded argument list without arguments: no flags, a count of zero.
     let mut arguments = [0u8, 0u8];

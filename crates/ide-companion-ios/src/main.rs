@@ -43,6 +43,11 @@ mod dictation;
 mod digest;
 #[cfg_attr(
     not(target_os = "ios"),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod direct;
+#[cfg_attr(
+    not(target_os = "ios"),
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod feed;

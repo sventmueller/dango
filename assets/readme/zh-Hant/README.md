@@ -353,7 +353,8 @@ App 資料檔案夾中的 `keybindings.json`（請參閱[資料存放位置](#�
 
 ## 隱私權與安全性
 
-- **沒有遙測，** 沒有分析，也不會向任何地方傳送當機報告。錯誤會寫入系統記錄（「主控台」App 中，位於 App 名稱下）。
+- **沒有遙測，** 沒有分析，也不會向任何地方傳送當機報告。錯誤會寫入系統記錄（「主控台」App 中，位於 App 名稱下），並寫入記錄檔案夾中的 `app.log`（請參閱[資料存放位置](#資料存放位置)），你可以自行將其附加到錯誤報告中。
+- **錄製代理程式流量**（用於錯誤報告）預設關閉。`defaults write local.agentide RecordAgentTraffic -bool true` 會為此後啟動的每個 Claude 工作階段開啟錄製，`defaults delete local.agentide RecordAgentTraffic` 會再次關閉。每個工作階段與 CLI 的交換內容會寫入各自的檔案，最大 50 MB，7 天後刪除。檔案包含你的提示詞、程式碼和檔案內容，除非你自己傳送，否則絕不會離開 Mac。
 - **只為你啟動的項目使用網路：** 你使用的代理程式，各自與自己的服務溝通，以及你加入的訂閱的限制；遠端工作區的 SSH 連線；在你將 Mac 連接到 iPhone App 後，你的 Apple 帳號的私人 iCloud 資料庫；Software Factory 推送、拉取請求或合併請求以及 Issue 留言的主機；你要求時的 ACP 登錄庫，以及代理程式、語言伺服器、除錯轉接器和聽寫模型的下載；你登入的 CI 主機；你選擇後來自 Copilot 的編輯預測；內建代理程式的供應商；你選擇後的線上轉錄；你在瀏覽器標籤頁中打開的網頁；以及你允許後的更新檢查。
 - **程式碼離開 Mac**，只會發生在你為此選擇了服務的地方：代理程式、Copilot 的預測、由 AI 撰寫的提交訊息。用於撰寫提交訊息的差異，只有在 gitleaks 未在其中找到機密資訊後才會送出。
 - **金鑰和 Token** 保存在 macOS 鑰匙圈中，絕不會寫入設定檔。其他 App 的金鑰（例如 Lowspeak 的金鑰）只有在你同意時才會讀取，而且只讀取一次。
@@ -368,7 +369,7 @@ App 資料檔案夾中的 `keybindings.json`（請參閱[資料存放位置](#�
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`、`state.json`、`keybindings.json`、`trust.json`、`terminal-history.sqlite`（終端機的指令歷史記錄）；`threads/`（AI 面板的列表）、`agent-threads/`（內建代理程式的對話）、`layouts/`（每個專案的標籤頁）、`recovery/`（當機後未儲存的編輯器）、`checkpoints/`（用於沒有 Git 的檔案夾）、`worktrees/`、`agents/` 和 `tools/`（已安裝的代理程式、語言伺服器和除錯轉接器）、`task-output/`、`leitstand/`（Software Factory 的工單、草稿和記錄）、`claude-accounts/` 和 `codex-accounts/`（其他訂閱）、`companion/`（iPhone 連線） |
 | `~/Library/Caches/<id>/` | 貼上的影像、Shell 整合腳本、ACP 登錄庫；可以刪除。`remote/` 存放遠端工作區的副本，Dango 會重新擷取它們 |
-| `~/Library/Logs/<id>/dictation/` | 聽寫的記錄檔 |
+| `~/Library/Logs/<id>/` | `app.log`（附帶時間的錯誤，達到 1 MB 時重新開始，上一個保留為 `app.log.1`）、`agent-traffic/`（錄製的代理程式工作階段，僅在錄製開啟時）和 `dictation/`（聽寫的記錄檔） |
 | `~/Library/Application Support/Lowspeak` 和 `FluidAudio` | 本機聽寫模型，與 Lowspeak 共用 |
 | `~/Library/WebKit/<id>/` | 瀏覽器標籤頁的 Cookie 和網站資料 |
 | `<project>/.dango/settings.json` | 專案自己的設定 |

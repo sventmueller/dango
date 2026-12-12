@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Run on the Server";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git then runs on the server, with the project’s configuration and hooks there. Allow this only for a server and folder you trust; another one asks again.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, tests, Prettier, containers and the debugger then run on the server, with the project’s configuration, hooks and scripts there. Allow this only for a server and folder you trust; another one asks again.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Someone else installed the {} Server on {}";
+"{} entfernt ihn deshalb nicht." = "So {} does not remove it.";
+"{} Server auf {} installieren?" = "Install {} Server on {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "With it, terminals and agents keep running on the machine when the connection or the app ends, and the iPhone reaches it even without a Mac. The program goes into your home folder there (~/.local/state) and starts by itself when needed.";
+"Nicht installieren" = "Don’t Install";
+"{} Server von {} entfernen?" = "Remove {} Server from {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminals and agents running in the server there end. Its data on the machine is deleted, including the pairing with iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "The {} Server ends when you log out of {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "To keep it running, run “loginctl enable-linger” there once.";
+"{} Server auf {} nicht installiert" = "{} Server Not Installed on {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "The machine doesn’t run programs from ~/.local/state; the folder is probably mounted “noexec”.";
+"{} Server auf {} nicht entfernt" = "{} Server Not Removed from {}";

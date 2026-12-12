@@ -1,0 +1,559 @@
+//! Orders of the Software Factory for the iPhone (E254), against whichever runtime holds them: the app's own, or the
+//! server app's (E289). The callers find the folder and the order; this module reads and steers them, as the Mac's
+//! order tab does, and the runtime checks every command the same way.
+
+use std::path::Path;
+
+use ide_companion::{
+    Detail, Kind, OrderAct, OrderAction, OrderCheck, OrderRequest, OrderView, Session, Status, relative_path,
+};
+use ide_core::explain::Explained;
+use ide_factory::panel::Row;
+use ide_factory::{Condition, Order, OrderId, RequestId, Station, WaitReason};
+use ide_leitstand::model::detail::{AcceptBlock, Command as Can, Detail as Tab};
+use ide_leitstand::model::draft::Draft;
+use ide_leitstand::model::words;
+use ide_leitstand::{Command, Host, Leitstand};
+use ide_ui_companion::diff;
+use splat_i18n::t;
+
+/// The request id of the planner's questions, which one answer covers (E221).
+const QUESTIONS: &str = "questions";
+
+pub(crate) fn gone() -> String {
+    t("Den Auftrag gibt es auf dem Mac nicht mehr.").to_owned()
+}
+
+/// The order of `root` the iPhone knows as `session` in workspace `workspace`, while the folder's runtime has it.
+pub(crate) fn order_of(leitstand: &Leitstand, root: &Path, workspace: &str, session: &str) -> Option<OrderId> {
+    let id = OrderId(session.strip_prefix(&format!("{workspace}-order-"))?.to_owned());
+    leitstand.with_order(root, &id, |_| ()).map(|()| id)
+}
+
+/// Where an order stands, as the iPhone shows it; a finished order keeps the condition it ran under.
+pub(crate) fn status_of(station: Station, condition: &Condition) -> Status {
+    match condition {
+        _ if station == Station::Done => Status::Idle,
+        Condition::Running => Status::Running,
+        Condition::Waiting(_) => Status::Waiting,
+        Condition::Paused(_) | Condition::Aborted => Status::Idle,
+        Condition::Failed(_) => Status::Failed,
+    }
+}
+
+/// The orders of the folder `root`, as sessions of workspace `workspace`.
+pub(crate) fn sessions(leitstand: &Leitstand, root: &Path, workspace: &str) -> Vec<Session> {
+    let Some(panel) = leitstand.panel(root) else {
+        return Vec::new();
+    };
+    panel
+        .groups()
+        .iter()
+        .flat_map(|(_, rows)| rows)
+        .filter_map(|row| session(row, workspace))
+        .collect()
+}
+
+fn session(row: &Row, workspace: &str) -> Option<Session> {
+    if *row.condition() == Condition::Aborted {
+        return None;
+    }
+    Some(Session {
+        id: format!("{workspace}-order-{}", row.id()),
+        workspace: workspace.to_owned(),
+        kind: Kind::Order,
+        title: row.title().to_owned(),
+        detail: words::status(row.station(), row.condition(), row.held()),
+        status: status_of(row.station(), row.condition()),
+        agent: row.agent().map(str::to_owned),
+        finished: 0,
+    })
+}
+
+/// What order `o` asks of the user.
+fn requests_of(o: &Order) -> Vec<OrderRequest> {
+    match o.condition() {
+        Condition::Waiting(WaitReason::Question { request, asked }) => vec![OrderRequest {
+            id: request.0.clone(),
+            permission: asked.tool.is_some(),
+            text: match &asked.tool {
+                Some(tool) if asked.text.is_empty() => tool.clone(),
+                Some(tool) => format!("{tool}: {}", asked.text),
+                None => asked.text.clone(),
+            },
+        }],
+        Condition::Waiting(WaitReason::Clarification { questions }) => vec![OrderRequest {
+            id: QUESTIONS.to_owned(),
+            permission: false,
+            text: questions.join("\n\n"),
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// What the user can do with the order in the state `tab` shows.
+fn actions_of(tab: &Tab) -> Vec<OrderAction> {
+    [
+        (Can::Approve, OrderAction::Approve),
+        (Can::Approve, OrderAction::Comment),
+        (Can::BackToBuilder, OrderAction::Back),
+        (Can::Accept, OrderAction::Accept),
+        (Can::Continue, OrderAction::Continue),
+        (Can::Resume, OrderAction::Resume),
+        (Can::Abort, OrderAction::Abort),
+    ]
+    .into_iter()
+    .filter(|(can, _)| tab.can(*can))
+    .map(|(_, action)| action)
+    .collect()
+}
+
+/// The order as the iPhone shows it; reading it starts reading its diff when that is not read yet.
+pub(crate) fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, Explained> {
+    let tab = leitstand.detail(root, id).ok_or_else(|| Explained(gone()))?;
+    let state = leitstand
+        .panel(root)
+        .and_then(|panel| {
+            let rows = panel.groups().iter().flat_map(|(_, rows)| rows);
+            rows.into_iter()
+                .find(|row| row.id() == id)
+                .map(|row| words::status(row.station(), row.condition(), row.held()))
+        })
+        .unwrap_or_else(|| tab.condition().to_owned());
+    let files = ide_leitstand::review_files(leitstand, root, id)
+        .iter()
+        .map(|(file, _)| diff::change_of(file))
+        .collect();
+    let view = leitstand.with_order(root, id, |o| OrderView {
+        title: o.title().to_owned(),
+        status: status_of(o.station(), o.condition()),
+        state,
+        description: o.spec().filter(|s| !s.trim().is_empty()).unwrap_or(o.goal()).to_owned(),
+        criteria: tab.criteria().to_vec(),
+        requests: requests_of(o),
+        checks: o
+            .gates()
+            .iter()
+            .filter(|g| !g.skipped)
+            .map(|g| OrderCheck {
+                name: g.name.clone(),
+                passed: g.failure.is_none(),
+            })
+            .collect(),
+        files,
+        fingerprint: o.evidence().map(|e| e.fingerprint().to_owned()),
+        needs_diff: tab.accept_block() == Some(AcceptBlock::OpenDiffFirst),
+        actions: actions_of(&tab),
+    });
+    view.map(Detail::Order).ok_or_else(|| Explained(gone()))
+}
+
+/// The diff of file `file` of the order's branch.
+pub(crate) fn diff(leitstand: &Leitstand, root: &Path, id: &OrderId, file: &str) -> Result<Detail, Explained> {
+    let Some(path) = relative_path(file).filter(|p| !p.is_empty()) else {
+        return Err(Explained(ide_ui_companion::outside()));
+    };
+    let files = ide_leitstand::review_files(leitstand, root, id);
+    if files.is_empty() {
+        // Reading the order's tab model starts reading its diff, which is there on the next fetch.
+        let _ = leitstand.detail(root, id);
+        return Err(Explained(
+            t("Der Diff des Auftrags wird noch gelesen. Bitte gleich noch einmal.").to_owned(),
+        ));
+    }
+    let found = files.iter().map(|(file, _)| file).find(|f| diff::path_of(f) == path);
+    Ok(Detail::Diff(diff::view(&path, found)))
+}
+
+/// Does `act` with order `id` of `root`, refused with the runtime's words when its step refused it.
+pub(crate) fn act(cx: &dyn Host, root: &Path, id: &OrderId, act: &OrderAct) -> Result<(), Explained> {
+    let leitstand = cx.leitstand();
+    let command = leitstand
+        .with_order(root, id, |o| command_of(o, act, leitstand.gates(root)))
+        .ok_or_else(|| Explained(gone()))??;
+    let before = leitstand.refusals(root);
+    leitstand.command(cx, root, command);
+    let after = leitstand.refusals(root);
+    // The Leitstand keeps the last refusals until a command is refused again, so only new ones count.
+    if after == before {
+        return Ok(());
+    }
+    let refused: Vec<String> = after.iter().map(words::refusal).collect();
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(Explained(refused.join(" ")))
+    }
+}
+
+/// The Leitstand's command for `act` on order `o`, as the Mac's order tab sends it; `gates` is the folder's gate
+/// command set and whether it is confirmed.
+fn command_of(o: &Order, act: &OrderAct, gates: Option<(String, bool)>) -> Result<Command, Explained> {
+    let id = o.id().clone();
+    Ok(match act {
+        OrderAct::Approve => Command::Approve(id),
+        OrderAct::Comment(text) => Command::CommentSpec(id, text.clone()),
+        OrderAct::Back(text) => Command::BackToBuilder(id, text.clone()),
+        OrderAct::DiffOpened => Command::DiffOpened(id),
+        OrderAct::Accept { fingerprint } => Command::Accept {
+            order: id,
+            fingerprint: fingerprint.clone(),
+            rejected: Vec::new(),
+        },
+        OrderAct::Continue => match gates {
+            Some((hash, false)) if *o.condition() == Condition::Waiting(WaitReason::GateCommandsChanged) => {
+                Command::ConfirmGates(hash)
+            }
+            _ => Command::Continue(id),
+        },
+        OrderAct::Resume => Command::Resume(Some(id)),
+        OrderAct::Abort => Command::Abort(id),
+        OrderAct::Delete if o.finished() => Command::Delete(id),
+        OrderAct::Delete => Command::Abort(id),
+        OrderAct::Answer { request, text } => match o.condition() {
+            // One answer from the iPhone stands for every question the planner asked.
+            Condition::Waiting(WaitReason::Clarification { questions }) if request == QUESTIONS => {
+                Command::AnswerQuestions {
+                    order: id,
+                    answers: vec![text.clone(); questions.len()],
+                }
+            }
+            Condition::Waiting(WaitReason::Question { request: open, asked })
+                if open.0 == *request && asked.tool.is_none() =>
+            {
+                Command::Answer {
+                    order: id,
+                    request: RequestId(request.clone()),
+                    text: text.clone(),
+                }
+            }
+            _ => return Err(Explained(no_request())),
+        },
+        OrderAct::Decide { request, allow } => match o.condition() {
+            Condition::Waiting(WaitReason::Question { request: open, asked })
+                if open.0 == *request && asked.tool.is_some() =>
+            {
+                Command::Decide {
+                    order: id,
+                    request: RequestId(request.clone()),
+                    allow: *allow,
+                }
+            }
+            _ => return Err(Explained(no_request())),
+        },
+    })
+}
+
+fn no_request() -> String {
+    t("Die Rückfrage wartet nicht mehr.").to_owned()
+}
+
+/// The title and goal of a new order from the iPhone's text: its first line, and the rest or else the first line.
+fn texts_of(text: &str) -> (String, String) {
+    let text = text.trim();
+    let (title, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let (title, rest) = (title.trim(), rest.trim());
+    let goal = if rest.is_empty() { title } else { rest };
+    (title.to_owned(), goal.to_owned())
+}
+
+/// Starts an order in the trusted folder `root` from the iPhone's `text`.
+pub(crate) fn new_order(cx: &dyn Host, root: &Path, text: &str) -> Result<(), Explained> {
+    let leitstand = cx.leitstand();
+    if !leitstand.has(root) {
+        return Err(Explained(
+            t("Die Software Factory läuft für diesen Ordner nicht.").to_owned(),
+        ));
+    }
+    let (title, goal) = texts_of(text);
+    if title.is_empty() {
+        return Err(Explained(t("Der Auftrag braucht eine Beschreibung.").to_owned()));
+    }
+    let context = ide_leitstand::draft_context(leitstand, root);
+    let mut draft = Draft::new("iphone", 0);
+    draft.set_texts(&title, &goal);
+    if !draft.can_start(&context) {
+        return Err(Explained(draft.messages(&context).join(" ")));
+    }
+    let started = leitstand.command(cx, root, Command::New(draft.order(&context, Vec::new())));
+    started.map(drop).ok_or_else(|| Explained(gone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_factory::event::{BaseRef, Event};
+    use ide_factory::log::{LOG_VERSION, LogEntry};
+    use ide_factory::{Asked, Stamp};
+
+    use super::*;
+
+    /// Order `o-1` after its creation and `events`.
+    fn order(events: Vec<Event>) -> Order {
+        let created = Event::Created {
+            title: "CSV".into(),
+            goal: "Export CSV".into(),
+            criteria: Vec::new(),
+            options: Default::default(),
+            base: BaseRef {
+                branch: "main".into(),
+                commit: "abc".into(),
+            },
+            stage: Default::default(),
+        };
+        let entries: Vec<LogEntry> = std::iter::once(created)
+            .chain(events)
+            .enumerate()
+            .map(|(seq, event)| LogEntry {
+                v: LOG_VERSION,
+                order: OrderId("o-1".into()),
+                seq: seq as u64,
+                at: Stamp::default(),
+                event,
+            })
+            .collect();
+        Order::replay(&entries).unwrap_or_else(|| panic!("the log begins with the creation"))
+    }
+
+    fn waiting(reason: WaitReason) -> Order {
+        order(vec![Event::Condition {
+            condition: Condition::Waiting(reason),
+        }])
+    }
+
+    fn asked(request: &str, text: &str, tool: Option<&str>) -> Order {
+        waiting(WaitReason::Question {
+            request: RequestId(request.into()),
+            asked: Asked {
+                text: text.into(),
+                tool: tool.map(str::to_owned),
+            },
+        })
+    }
+
+    fn id() -> OrderId {
+        OrderId("o-1".into())
+    }
+
+    fn refused(result: Result<Command, Explained>) -> bool {
+        matches!(result, Err(Explained(why)) if why == no_request())
+    }
+
+    #[test]
+    fn a_running_order_asks_nothing() {
+        assert!(requests_of(&order(Vec::new())).is_empty());
+        assert!(requests_of(&waiting(WaitReason::SpecApproval)).is_empty());
+    }
+
+    #[test]
+    fn a_question_is_asked_in_its_own_words_and_a_permission_names_its_tool() {
+        assert_eq!(
+            requests_of(&asked("r1", "Which format?", None)),
+            vec![OrderRequest {
+                id: "r1".into(),
+                permission: false,
+                text: "Which format?".into(),
+            }]
+        );
+        assert_eq!(
+            requests_of(&asked("r2", "rm -rf target", Some("Bash"))),
+            vec![OrderRequest {
+                id: "r2".into(),
+                permission: true,
+                text: "Bash: rm -rf target".into(),
+            }]
+        );
+        assert_eq!(
+            requests_of(&asked("r3", "", Some("WebFetch")))[0].text,
+            "WebFetch",
+            "a permission without input names only its tool"
+        );
+    }
+
+    #[test]
+    fn the_planners_questions_are_one_request_with_every_question() {
+        let o = waiting(WaitReason::Clarification {
+            questions: vec!["Which columns?".into(), "Which separator?".into()],
+        });
+        assert_eq!(
+            requests_of(&o),
+            vec![OrderRequest {
+                id: QUESTIONS.into(),
+                permission: false,
+                text: "Which columns?\n\nWhich separator?".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn each_act_becomes_the_command_the_macs_order_tab_sends() {
+        let o = order(Vec::new());
+        let cases = [
+            (OrderAct::Approve, Command::Approve(id())),
+            (
+                OrderAct::Comment("more".into()),
+                Command::CommentSpec(id(), "more".into()),
+            ),
+            (
+                OrderAct::Back("again".into()),
+                Command::BackToBuilder(id(), "again".into()),
+            ),
+            (OrderAct::DiffOpened, Command::DiffOpened(id())),
+            (
+                OrderAct::Accept {
+                    fingerprint: "f".into(),
+                },
+                Command::Accept {
+                    order: id(),
+                    fingerprint: "f".into(),
+                    rejected: Vec::new(),
+                },
+            ),
+            (OrderAct::Continue, Command::Continue(id())),
+            (OrderAct::Resume, Command::Resume(Some(id()))),
+            (OrderAct::Abort, Command::Abort(id())),
+        ];
+        for (act, command) in cases {
+            assert_eq!(command_of(&o, &act, None).ok(), Some(command), "{act:?}");
+        }
+    }
+
+    #[test]
+    fn deleting_a_running_order_aborts_it_and_a_finished_one_goes() {
+        assert_eq!(
+            command_of(&order(Vec::new()), &OrderAct::Delete, None).ok(),
+            Some(Command::Abort(id()))
+        );
+        let done = order(vec![Event::Entered { station: Station::Done }]);
+        assert_eq!(
+            command_of(&done, &OrderAct::Delete, None).ok(),
+            Some(Command::Delete(id()))
+        );
+    }
+
+    #[test]
+    fn continuing_after_changed_gate_commands_confirms_them_once() {
+        let changed = waiting(WaitReason::GateCommandsChanged);
+        assert_eq!(
+            command_of(&changed, &OrderAct::Continue, Some(("h1".into(), false))).ok(),
+            Some(Command::ConfirmGates("h1".into()))
+        );
+        assert_eq!(
+            command_of(&changed, &OrderAct::Continue, Some(("h1".into(), true))).ok(),
+            Some(Command::Continue(id())),
+            "confirmed gates need no second confirmation"
+        );
+        assert_eq!(
+            command_of(&order(Vec::new()), &OrderAct::Continue, Some(("h1".into(), false))).ok(),
+            Some(Command::Continue(id())),
+            "an order that waits for something else just goes on"
+        );
+    }
+
+    #[test]
+    fn one_answer_from_the_iphone_answers_every_question_of_the_planner() {
+        let o = waiting(WaitReason::Clarification {
+            questions: vec!["a?".into(), "b?".into()],
+        });
+        let act = OrderAct::Answer {
+            request: QUESTIONS.into(),
+            text: "both".into(),
+        };
+        assert_eq!(
+            command_of(&o, &act, None).ok(),
+            Some(Command::AnswerQuestions {
+                order: id(),
+                answers: vec!["both".into(), "both".into()],
+            })
+        );
+        let other = OrderAct::Answer {
+            request: "r1".into(),
+            text: "both".into(),
+        };
+        assert!(refused(command_of(&o, &other, None)));
+    }
+
+    #[test]
+    fn an_answer_goes_only_to_the_open_question_and_never_to_a_permission() {
+        let answer = |request: &str| OrderAct::Answer {
+            request: request.into(),
+            text: "CSV".into(),
+        };
+        assert_eq!(
+            command_of(&asked("r1", "Format?", None), &answer("r1"), None).ok(),
+            Some(Command::Answer {
+                order: id(),
+                request: RequestId("r1".into()),
+                text: "CSV".into(),
+            })
+        );
+        assert!(refused(command_of(&asked("r1", "Format?", None), &answer("r0"), None)));
+        assert!(refused(command_of(
+            &asked("r1", "ls", Some("Bash")),
+            &answer("r1"),
+            None
+        )));
+        assert!(refused(command_of(&order(Vec::new()), &answer("r1"), None)));
+    }
+
+    #[test]
+    fn a_decision_goes_only_to_the_open_permission() {
+        let decide = |request: &str| OrderAct::Decide {
+            request: request.into(),
+            allow: true,
+        };
+        assert_eq!(
+            command_of(&asked("r1", "ls", Some("Bash")), &decide("r1"), None).ok(),
+            Some(Command::Decide {
+                order: id(),
+                request: RequestId("r1".into()),
+                allow: true,
+            })
+        );
+        assert!(refused(command_of(
+            &asked("r1", "ls", Some("Bash")),
+            &decide("r2"),
+            None
+        )));
+        assert!(refused(command_of(&asked("r1", "Format?", None), &decide("r1"), None)));
+        assert!(refused(command_of(&order(Vec::new()), &decide("r1"), None)));
+    }
+
+    #[test]
+    fn every_condition_has_its_status_on_the_iphone() {
+        assert_eq!(
+            status_of(Station::Build, &Condition::Waiting(WaitReason::SpecApproval)),
+            Status::Waiting
+        );
+        assert_eq!(
+            status_of(
+                Station::Build,
+                &Condition::Failed(ide_factory::FailReason::AttemptsSpent)
+            ),
+            Status::Failed
+        );
+    }
+
+    #[test]
+    fn the_first_line_is_the_title_and_the_rest_the_goal() {
+        assert_eq!(
+            texts_of("Login\n\nAdd a login page.\nWith tests."),
+            ("Login".to_owned(), "Add a login page.\nWith tests.".to_owned())
+        );
+        assert_eq!(
+            texts_of("  Fix the build  "),
+            ("Fix the build".to_owned(), "Fix the build".to_owned())
+        );
+        assert_eq!(texts_of(""), (String::new(), String::new()));
+    }
+
+    #[test]
+    fn orders_name_their_status() {
+        assert_eq!(status_of(Station::Build, &Condition::Running), Status::Running);
+        assert_eq!(status_of(Station::Build, &Condition::Aborted), Status::Idle);
+        assert_eq!(
+            status_of(Station::Done, &Condition::Running),
+            Status::Idle,
+            "a finished order does not run"
+        );
+    }
+}

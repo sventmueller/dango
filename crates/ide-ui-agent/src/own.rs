@@ -2,7 +2,7 @@
 //! model chosen; the composer's pills for model and effort, for the profile and approval mode (E27) and for the
 //! sandbox (E19); and answering its permission requests.
 
-use ide_agent::{Approval, Profile, Session};
+use ide_agent::{Approval, Profile};
 use ide_core::explain::Explained;
 use ide_git::Git;
 use ide_session::{AgentPath, Launch, LaunchError, UserChoices};
@@ -190,13 +190,10 @@ pub(crate) fn launch_own(
         Err(LaunchError::Start(why)) => return tab.start_failed(Problem::Start(why)),
         Err(other) => return tab.start_failed(Problem::Start(other.to_string())),
     };
-    let session = driven.own_agent();
-    if let Some(session) = &session {
-        apply_choice(session, &super::choices::of(tab.agent.id()));
+    if let Some(session) = driven.own_agent() {
+        apply_choice(&session, &super::choices::of(tab.agent.id()));
     }
-    let snapshot = session
-        .map(|s| std::sync::Arc::new(s.snapshot()))
-        .or(first.map(|batch| batch.thread));
+    let snapshot = first.map(|batch| batch.thread);
     tab.state.borrow_mut().pick_own(choice);
     tab.launcher.run(tab, driven);
     if let Some(snapshot) = snapshot {
@@ -233,7 +230,7 @@ pub(crate) fn refresh_own_pills(tab: &AgentTab) {
     };
     tab.composer.model.setTitle(&ns(&pill));
     tab.composer.model.setEnabled(true);
-    let policy = state.source().own_agent().map(|session| session.policy());
+    let policy = state.source().own_agent().and_then(|session| session.policy());
     let (profile, approval) = policy
         .as_ref()
         .map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
@@ -389,7 +386,12 @@ pub(crate) fn restart_own(tab: &AgentTab) {
 pub(crate) fn own_mode_items(tab: &AgentTab) -> Retained<NSMenu> {
     let menu = NSMenu::new(tab.mtm);
     menu.setAutoenablesItems(false);
-    let policy = tab.state.borrow().source().own_agent().map(|session| session.policy());
+    let policy = tab
+        .state
+        .borrow()
+        .source()
+        .own_agent()
+        .and_then(|session| session.policy());
     let (profile, approval) = policy.map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
     let mut modes = Vec::new();
     for (n, (item, title, symbol)) in [
@@ -438,10 +440,11 @@ pub(crate) fn own_pick_mode(tab: &AgentTab, index: usize) {
             "all" => session.set_approval(Approval::All),
             _ => session.set_approval(Approval::Manual),
         }
-        let policy = session.policy();
-        super::choices::remember(tab.agent.id(), |choice| {
-            choice.mode = Some(mode_of(policy.profile, policy.approval));
-        });
+        if let Some(policy) = session.policy() {
+            super::choices::remember(tab.agent.id(), |choice| {
+                choice.mode = Some(mode_of(policy.profile, policy.approval));
+            });
+        }
     }
     tab.refresh_composer();
 }
@@ -513,7 +516,7 @@ fn mode_of(profile: Profile, approval: Approval) -> String {
 }
 
 /// Puts a new session on the reasoning effort and mode the user picked last for the own agent.
-fn apply_choice(session: &Session, choice: &crate::AgentChoice) {
+fn apply_choice(session: &crate::driven::OwnAgent, choice: &crate::AgentChoice) {
     if let Some(effort) = &choice.effort {
         session.set_effort(Some(effort.as_str()));
     }

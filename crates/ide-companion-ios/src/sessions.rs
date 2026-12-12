@@ -385,6 +385,7 @@ impl SessionsController {
             Kind::Agent => ThreadController::new(
                 mtm,
                 &session.id,
+                &self.ivars().workspace.name,
                 &session.title,
                 session.agent.as_deref(),
                 self.ivars().demo,

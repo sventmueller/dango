@@ -1,8 +1,10 @@
 //! What the overlays show, the same for every agent: each path's management turns its protocol's answers into these,
 //! and the overlays build their rows from nothing else.
 
+use serde::{Deserialize, Serialize};
+
 /// A section of `/status`: its title and rows, each a name and a value; a row without a name is a sentence.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSection {
     /// The title.
     pub title: String,
@@ -11,7 +13,7 @@ pub struct StatusSection {
 }
 
 /// A question asked beside the conversation and its answer (`/btw`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Aside {
     /// The question.
     pub question: String,
@@ -22,7 +24,7 @@ pub struct Aside {
 }
 
 /// The conversation as text, for `/export`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Exported {
     /// The conversation.
     pub text: String,
@@ -31,7 +33,8 @@ pub struct Exported {
 }
 
 /// How an MCP server stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum McpState {
     /// Connected; its tools are offered.
     Connected,
@@ -48,7 +51,8 @@ pub enum McpState {
 }
 
 /// How an MCP server is reached.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Transport {
     /// A program on this Mac, talked to over its standard input and output.
     Stdio,
@@ -72,7 +76,8 @@ impl Transport {
 }
 
 /// Where an MCP server's definition lives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Scope {
     /// This project, for this user only.
     Local,
@@ -100,7 +105,7 @@ impl Scope {
 }
 
 /// An MCP server as `/mcp` lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpServer {
     /// Its name.
     pub name: String,
@@ -119,7 +124,7 @@ pub struct McpServer {
 }
 
 /// A new MCP server as the form describes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpDraft {
     pub name: String,
     pub transport: Transport,
@@ -138,16 +143,23 @@ pub struct McpDraft {
 pub type Blocked = Option<&'static str>;
 
 /// What `/mcp` can do for an agent; an action it cannot do shows greyed with the reason.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpCaps {
     /// Why the states are not live, such as when they apply from the next session start.
+    #[serde(with = "super::remote::blocked")]
     pub live: Blocked,
+    #[serde(with = "super::remote::blocked")]
     pub toggle: Blocked,
+    #[serde(with = "super::remote::blocked")]
     pub reconnect: Blocked,
+    #[serde(with = "super::remote::blocked")]
     pub sign_in: Blocked,
+    #[serde(with = "super::remote::blocked")]
     pub add: Blocked,
+    #[serde(with = "super::remote::blocked")]
     pub remove: Blocked,
     /// Starting the session again, continuing its conversation, which servers that apply from the next start need.
+    #[serde(with = "super::remote::blocked")]
     pub restart: Blocked,
     /// The transports a new server may use.
     pub transports: Vec<Transport>,
@@ -156,7 +168,8 @@ pub struct McpCaps {
 }
 
 /// What a permission rule does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Behavior {
     Allow,
     Ask,
@@ -180,7 +193,7 @@ impl Behavior {
 }
 
 /// A permission rule as `/permissions` lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionRule {
     pub behavior: Behavior,
     /// The rule, such as `Bash(git push *)`.
@@ -196,23 +209,25 @@ pub struct PermissionRule {
 }
 
 /// The permission rules and the folders the agent may work in besides its own.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Permissions {
     pub rules: Vec<PermissionRule>,
     pub folders: Vec<String>,
 }
 
 /// What `/permissions` can do for an agent.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionCaps {
+    #[serde(with = "super::remote::blocked")]
     pub add: Blocked,
+    #[serde(with = "super::remote::blocked")]
     pub remove: Blocked,
     /// The places a new rule may go.
     pub scopes: Vec<Scope>,
 }
 
 /// A hook event the agent knows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HookEvent {
     pub name: String,
     pub summary: String,
@@ -220,7 +235,7 @@ pub struct HookEvent {
 }
 
 /// A hook as `/hooks` lists it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Hook {
     pub event: String,
     pub matcher: String,
@@ -237,7 +252,7 @@ pub struct Hook {
 }
 
 /// The hooks and the events they can run on.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hooks {
     pub hooks: Vec<Hook>,
     pub events: Vec<HookEvent>,
@@ -246,7 +261,7 @@ pub struct Hooks {
 }
 
 /// A new or changed hook as the form describes it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HookDraft {
     pub event: String,
     pub matcher: String,
@@ -256,7 +271,7 @@ pub struct HookDraft {
 }
 
 /// An instruction file the agent reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstructionFile {
     pub label: String,
     pub place: String,
@@ -265,7 +280,7 @@ pub struct InstructionFile {
 }
 
 /// The rows of `/memory`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Memory {
     pub files: Vec<InstructionFile>,
     /// The folders it keeps memory in, by their label.
@@ -276,20 +291,22 @@ pub struct Memory {
 
 /// Automatic memory as an agent that keeps it itself reports it, which `/memory` shows in place of
 /// `Memory::automatic`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoMemory {
     /// Whether it is on.
     pub on: bool,
     /// Why it cannot be switched here.
+    #[serde(with = "super::remote::blocked")]
     pub blocked: Blocked,
     /// Where it stands, in the user's words.
     pub status: Option<String>,
     /// Why what it holds cannot be forgotten here.
+    #[serde(with = "super::remote::blocked")]
     pub reset: Blocked,
 }
 
 /// A setting as `/config` shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Setting {
     /// The agent's name for it.
     pub key: String,
@@ -304,12 +321,13 @@ pub struct Setting {
 }
 
 /// The rows of `/config`: the settings in effect, the output style and the files they live in.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub settings: Vec<Setting>,
     /// The output style in effect and the ones to choose from; none when the agent has none.
     pub styles: Option<(String, Vec<String>)>,
     /// Why the output style cannot be chosen here; with it the section shows greyed instead of missing.
+    #[serde(with = "super::remote::blocked")]
     pub styles_blocked: Blocked,
     /// The settings files, by their label, to open in an editor.
     pub files: Vec<(String, std::path::PathBuf)>,
@@ -317,13 +335,14 @@ pub struct Settings {
 
 /// The output style section of `/config`: the styles to choose from, the one in use among them, and why none can be
 /// chosen.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StyleSection {
     /// The styles to choose from.
     pub styles: Vec<String>,
     /// The one in use, by its place in `styles`.
     pub current: Option<usize>,
     /// Why none can be chosen here.
+    #[serde(with = "super::remote::blocked")]
     pub blocked: Blocked,
 }
 
@@ -347,7 +366,7 @@ impl Settings {
 }
 
 /// A skill as `/skills` lists it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Skill {
     pub name: String,
     pub shown: String,
@@ -360,7 +379,7 @@ pub struct Skill {
 }
 
 /// A plugin, installed or offered by a marketplace (`/plugins`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plugin {
     /// Its id, `name@marketplace`.
     pub id: String,
@@ -379,11 +398,12 @@ pub struct Plugin {
     /// How many installed it, as the marketplace counts.
     pub installs: Option<u64>,
     /// Why this plugin cannot take a newer version here; none when it can.
+    #[serde(with = "super::remote::blocked")]
     pub update_blocked: Blocked,
 }
 
 /// A marketplace plugins come from.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Marketplace {
     /// Its name.
     pub name: String,
@@ -392,7 +412,7 @@ pub struct Marketplace {
 }
 
 /// What `/plugins` shows.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plugins {
     /// The installed plugins.
     pub installed: Vec<Plugin>,
@@ -403,19 +423,25 @@ pub struct Plugins {
 }
 
 /// What `/plugins` can do for an agent; an action it cannot do shows greyed with the reason.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginCaps {
     /// The places a plugin may be installed, each greyed with its reason where it may not.
+    #[serde(with = "super::remote::blocked::scoped")]
     pub scopes: Vec<(Scope, Blocked)>,
     /// Installing a plugin.
+    #[serde(with = "super::remote::blocked")]
     pub install: Blocked,
     /// Switching a plugin on or off.
+    #[serde(with = "super::remote::blocked")]
     pub toggle: Blocked,
     /// Updating a plugin.
+    #[serde(with = "super::remote::blocked")]
     pub update: Blocked,
     /// Removing a plugin.
+    #[serde(with = "super::remote::blocked")]
     pub remove: Blocked,
     /// Adding, fetching and removing marketplaces.
+    #[serde(with = "super::remote::blocked")]
     pub markets: Blocked,
 }
 
@@ -434,7 +460,8 @@ impl PluginCaps {
 }
 
 /// How an install or update ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PluginStep {
     /// It is done.
     Done,
@@ -450,7 +477,8 @@ pub enum PluginStep {
 }
 
 /// A change to a plugin.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PluginChange {
     /// Switches it on.
     Enable,
@@ -461,7 +489,8 @@ pub enum PluginChange {
 }
 
 /// A change to a marketplace.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MarketChange {
     /// Adds it from its source.
     Add,
@@ -472,7 +501,7 @@ pub enum MarketChange {
 }
 
 /// Who is signed in to the agent (`/logout`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
     /// Whether anyone is signed in.
     pub signed_in: bool,
@@ -483,7 +512,8 @@ pub struct Account {
 }
 
 /// What a report to the agent's maker is about (`/bug`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum FeedbackKind {
     /// Something does not work.
     Bug,
@@ -503,7 +533,8 @@ impl FeedbackKind {
 }
 
 /// How a goal stands (`/goal`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum GoalStatus {
     /// The agent works on it.
     Active,
@@ -520,7 +551,7 @@ pub enum GoalStatus {
 }
 
 /// A goal the agent works towards over several turns (`/goal`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     /// What the agent works towards.
     pub objective: String,
@@ -535,7 +566,8 @@ pub struct Goal {
 }
 
 /// What `/review` looks at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ReviewTarget {
     /// The changes not committed yet.
     Uncommitted,
@@ -553,7 +585,7 @@ pub enum ReviewTarget {
 }
 
 /// An app or connector of the account (`/apps`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct App {
     /// Its name.
     pub name: String,
@@ -566,7 +598,7 @@ pub struct App {
 }
 
 /// A feature of the agent that can be switched (`/experimental`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Feature {
     /// The agent's name for it.
     pub name: String,
@@ -579,11 +611,12 @@ pub struct Feature {
     /// Whether it is on.
     pub enabled: bool,
     /// Why it cannot be switched here.
+    #[serde(with = "super::remote::blocked")]
     pub blocked: Blocked,
 }
 
 /// What `/experimental` shows.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Features {
     /// The features.
     pub features: Vec<Feature>,

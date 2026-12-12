@@ -39,6 +39,7 @@ pub(crate) fn build(
     let ivars = controller.ivars();
     let mut pages = vec![
         Page::of(general::view(state, mtm, &controller), t("Allgemein"), "gearshape"),
+        Page::of(ivars.server.view(), t("Server"), "server.rack"),
         Page::of(ivars.terminal.view(), t("Terminal"), "terminal"),
         Page::of(ivars.ci.view(), t("CI"), "checkmark.seal"),
         Page::of(ivars.agents.view(state), t("Agenten"), "person.2"),

@@ -61,3 +61,4 @@
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "لا يستطيع الوكيل رفض الطلب دون أن يتوقف.";
 "Der Agent hat die Antwort nicht angenommen." = "لم يقبل الوكيل الإجابة.";
 "Immer ablehnen" = "الرفض دائمًا";
+"Die App auf dem Mac kennt diesen Befehl nicht." = "لا يعرف التطبيق على Mac هذا الأمر.";

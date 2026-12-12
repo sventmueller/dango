@@ -1,0 +1,283 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use ide_cloud::{Priority, Value};
+use ide_cloud_web::{Error, Found, Save};
+use ide_companion::{Backing, FIELD, Kind, RECORD_TYPE, ReportedTab, ReportedWorkspace, Snapshot, Status};
+use ide_wire::{Endpoint, Event};
+
+use super::*;
+use crate::Client;
+
+const WAIT: Duration = Duration::from_secs(10);
+
+/// A store that takes every save and finds nothing.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<Save>>>);
+
+impl crate::cloud::Store for Kept {
+    fn ready(&self) -> bool {
+        true
+    }
+    fn query(&self, _: Priority, _: &str, _: &[&str]) -> Result<Vec<Found>, Error> {
+        Ok(Vec::new())
+    }
+    fn lookup(&self, _: Priority, _: &[String], _: &[&str]) -> Result<Vec<Found>, Error> {
+        Ok(Vec::new())
+    }
+    fn save_all(&self, _: Priority, records: &[Save]) -> Result<(), Error> {
+        self.0.lock_ignoring_poison().extend(records.iter().cloned());
+        Ok(())
+    }
+    fn delete_all(&self, _: Priority, _: &[String]) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+fn identity() -> Identity {
+    Identity {
+        prefix: "abc.def.0".into(),
+        name: "Studio".into(),
+        device: Device::Mac,
+    }
+}
+
+fn report(tab: Backing) -> Report {
+    Report {
+        workspaces: vec![ReportedWorkspace {
+            client: "local-7.1".into(),
+            folder: "/w/app".into(),
+            name: "app".into(),
+            path: "~/app".into(),
+            trusted: true,
+            tabs: vec![ReportedTab {
+                client: "local-7.1-2".into(),
+                kind: Kind::Order,
+                title: "Order".into(),
+                detail: "planning".into(),
+                status: Status::Running,
+                agent: None,
+                finished: 0,
+                backing: tab,
+            }],
+            ..ReportedWorkspace::default()
+        }],
+        companion: true,
+    }
+}
+
+fn snapshot_of(reply: Reply) -> Snapshot {
+    match reply {
+        Reply::Companion(json) => Snapshot::from_json(&json).unwrap(),
+        other => panic!("no snapshot: {other:?}"),
+    }
+}
+
+#[test]
+fn the_bridge_writes_one_device_record_whose_snapshot_the_direct_way_gives_too() {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().report(1, report(Backing::Client));
+    let store = Kept::default();
+    start(&hub, store.clone(), identity());
+    let deadline = Instant::now() + WAIT;
+    let written = loop {
+        let saves = store.0.lock_ignoring_poison().clone();
+        let records: Vec<Save> = saves.into_iter().filter(|(kind, _, _)| kind == RECORD_TYPE).collect();
+        if !records.is_empty() || Instant::now() > deadline {
+            break records;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(written.len(), 1, "one record for the iPhone");
+    let (_, name, fields) = &written[0];
+    assert_eq!(name, "mac-abc.def.0");
+    let Some((_, Value::Text(json))) = fields.iter().find(|(key, _)| key == FIELD) else {
+        panic!("no snapshot field: {fields:?}");
+    };
+    let icloud = Snapshot::from_json(json).unwrap();
+    let direct = snapshot_of(answer(&hub, 9, Some(ClientKind::Phone), Call::CompanionSnapshot));
+    assert_eq!(direct, icloud, "the direct way and iCloud show the same");
+    assert_eq!(direct.workspaces[0].id, identity().ids().workspace(Path::new("/w/app")));
+    assert_eq!(direct.sessions[0].id, identity().ids().client("local-7.1-2"));
+    assert_eq!(
+        answer(&hub, 9, Some(ClientKind::Mac), Call::CompanionBridge),
+        Reply::Companion("\"abc.def.0\"".into()),
+        "the app hears that the server writes, and stops writing itself"
+    );
+}
+
+#[test]
+fn without_a_bridge_the_app_keeps_writing() {
+    let hub = Hub::new("9.9.9", |_| {});
+    assert_eq!(
+        answer(&hub, 1, Some(ClientKind::Mac), Call::CompanionBridge),
+        Reply::Companion("null".into())
+    );
+}
+
+#[test]
+fn only_a_mac_client_reports_its_windows() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let json = to_json(&report(Backing::Client));
+    assert!(matches!(
+        answer(&hub, 1, Some(ClientKind::Phone), Call::ReportWorkspaces(json.clone())),
+        Reply::Refused { .. }
+    ));
+    assert_eq!(
+        answer(&hub, 1, Some(ClientKind::Mac), Call::ReportWorkspaces(json)),
+        Reply::Companion("[]".into())
+    );
+}
+
+#[test]
+fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
+    let dir = ide_core::testing::Scratch::new("bridge-forward");
+    let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.set_companion_identity(identity());
+    crate::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
+    let client = Arc::new(Client::connect(&endpoint, ClientKind::Mac, "1").unwrap());
+    let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+    let (replier, kept) = (Arc::downgrade(&client), Arc::clone(&heard));
+    client.on_event(move |event| {
+        if let Some(Event::CompanionAsk { id, action }) = event {
+            kept.lock_ignoring_poison().push(action);
+            let replier = replier.clone();
+            std::thread::spawn(move || {
+                let answer = to_json(&Forwarded {
+                    outcome: Outcome::Done,
+                    detail: None,
+                    asset: None,
+                });
+                if let Some(client) = replier.upgrade() {
+                    let _ = client.call(
+                        Call::Answer {
+                            id,
+                            answer: Some(answer),
+                        },
+                        WAIT,
+                    );
+                }
+            });
+        }
+    });
+    let reported = client.call(Call::ReportWorkspaces(to_json(&report(Backing::Client))), WAIT);
+    assert_eq!(reported.unwrap(), Reply::Companion("[]".into()));
+    let command = Command {
+        id: "c1".into(),
+        sent: 0.0,
+        action: Action::Push {
+            workspace: identity().ids().workspace(Path::new("/w/app")),
+            head: "h".into(),
+        },
+    };
+    let answered = carry_out_now(&hub, &command);
+    assert_eq!(answered.outcome, Outcome::Done);
+    let actions = heard.lock_ignoring_poison().clone();
+    let action: Action = from_json(&actions[0]).unwrap();
+    assert_eq!(action.target(), "local-7.1", "the client's own id");
+    drop(client);
+    let deadline = Instant::now() + WAIT;
+    while hub.client(1).is_some() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let refused = carry_out_now(&hub, &command);
+    assert!(
+        matches!(refused.outcome, Outcome::Refused(_)),
+        "without the app nobody can push"
+    );
+}
+
+/// A factory that runs for every folder with one order and keeps the order calls it heard.
+#[derive(Default)]
+struct OneOrder(Mutex<Vec<(std::path::PathBuf, crate::factory::OrderCall)>>);
+
+impl crate::factory::Factory for OneOrder {
+    fn call(&self, _: u64, _: String, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+        answer(None);
+    }
+
+    fn client_left(&self, _: u64) {}
+
+    fn orders(
+        &self,
+        root: std::path::PathBuf,
+        call: crate::factory::OrderCall,
+        answer: Box<dyn FnOnce(Option<crate::factory::OrderAnswer>) + Send>,
+    ) {
+        use crate::factory::{OrderAnswer, OrderCall};
+        let answered = match &call {
+            OrderCall::Sessions { workspace } => OrderAnswer::Sessions(vec![ide_companion::Session {
+                id: format!("{workspace}-order-o-1"),
+                workspace: workspace.clone(),
+                kind: Kind::Order,
+                title: "CSV export".into(),
+                detail: "Bau · läuft".into(),
+                status: Status::Running,
+                agent: None,
+                finished: 0,
+            }]),
+            _ => OrderAnswer::Done,
+        };
+        self.0.lock_ignoring_poison().push((root, call));
+        answer(Some(answered));
+    }
+}
+
+#[test]
+fn the_server_shows_the_factorys_orders_and_hands_it_their_commands() {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.set_companion_identity(identity());
+    let mut reported = report(Backing::Client);
+    reported.workspaces[0].tabs.clear();
+    hub.tabs().report(1, reported);
+    let factory = Arc::new(OneOrder::default());
+    hub.set_factory(factory.clone());
+    let snapshot = snapshot_of(answer(&hub, 9, Some(ClientKind::Phone), Call::CompanionSnapshot));
+    let workspace = identity().ids().workspace(Path::new("/w/app"));
+    assert!(snapshot.workspaces[0].orders, "the workspace takes orders");
+    let order = format!("{workspace}-order-o-1");
+    assert_eq!(
+        snapshot
+            .sessions
+            .iter()
+            .map(|s| (s.id.as_str(), s.kind))
+            .collect::<Vec<_>>(),
+        [(order.as_str(), Kind::Order)]
+    );
+    let command = Command {
+        id: "c1".into(),
+        sent: 0.0,
+        action: Action::Order {
+            session: order.clone(),
+            act: ide_companion::OrderAct::Approve,
+        },
+    };
+    assert_eq!(carry_out_now(&hub, &command).outcome, Outcome::Done);
+    let heard = factory.0.lock_ignoring_poison().clone();
+    assert_eq!(
+        heard.last(),
+        Some(&(
+            "/w/app".into(),
+            crate::factory::OrderCall::Act {
+                workspace,
+                session: order,
+                act: ide_companion::OrderAct::Approve,
+            }
+        )),
+        "the approval reaches the factory of the order's folder"
+    );
+}
+
+#[test]
+fn without_a_factory_an_order_command_is_not_the_servers() {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.set_companion_identity(identity());
+    let ids = identity().ids();
+    let action = Action::Order {
+        session: format!("{}-order-o-1", ids.workspace(Path::new("/w/app"))),
+        act: ide_companion::OrderAct::Approve,
+    };
+    assert_eq!(crate::cloud::orders::carry_out(&hub, &ids, &action), None);
+}

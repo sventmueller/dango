@@ -353,7 +353,8 @@ Dango follows the language order in **System Settings › General › Language &
 
 ## Privacy and security
 
-- **No telemetry,** no analytics, no crash reports sent anywhere. Errors go to the system log (Console.app, under the app's name).
+- **No telemetry,** no analytics, no crash reports sent anywhere. Errors go to the system log (Console.app, under the app's name) and to `app.log` in the log folder (see [Where data lives](#where-data-lives)), which you can attach to a bug report yourself.
+- **Recording an agent's traffic** for a bug report is off. `defaults write local.agentide RecordAgentTraffic -bool true` turns it on for every Claude session started from then on, `defaults delete local.agentide RecordAgentTraffic` turns it off again. Each session's exchange with the CLI goes to a file of its own, up to 50 MB, deleted after 7 days. It holds your prompts, code and file contents and never leaves the Mac unless you send it.
 - **The network only for what you start:** the agents you use, each talking to its own service, and the limits of the subscriptions you added; the SSH connections of remote workspaces; the private iCloud database of your Apple Account once you connected a Mac to the iPhone app; the hosts of the Software Factory's pushes, pull or merge requests and issue comments; the ACP registry and the downloads of agents, language servers, debug adapters and dictation models when you ask for them; the CI hosts you sign in to; edit predictions from Copilot if you chose it; the providers of the own agent; online transcription if you chose it; the pages you open in the browser tab; and the update check once you allowed it.
 - **Code that leaves the Mac** does so only where you chose a service for it: an agent, Copilot's predictions, an AI-written commit message. The diff for a commit message goes out only after gitleaks found no secret in it.
 - **Keys and tokens** stay in the macOS keychain, never in a settings file. Keys of other apps, such as Lowspeak's, are read only when you agree, and only once.
@@ -368,7 +369,7 @@ Dango follows the language order in **System Settings › General › Language &
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (the terminals' command history); `threads/` (the AI panel's list), `agent-threads/` (own agent conversations), `layouts/` (tabs per project), `recovery/` (unsaved editors after a crash), `checkpoints/` (for folders without git), `worktrees/`, `agents/` and `tools/` (installed agents, language servers and debug adapters), `task-output/`, `leitstand/` (the Software Factory's work orders, drafts and logs), `claude-accounts/` and `codex-accounts/` (further subscriptions), `companion/` (the iPhone connection) |
 | `~/Library/Caches/<id>/` | pasted images, shell integration scripts, the ACP registry; can be deleted. `remote/` holds the copies of remote workspaces, which Dango fetches again |
-| `~/Library/Logs/<id>/dictation/` | dictation's log files |
+| `~/Library/Logs/<id>/` | `app.log` (errors with their time, started anew at 1 MB, the previous one kept as `app.log.1`), `agent-traffic/` (recorded agent sessions, only while recording is on) and `dictation/` (dictation's log files) |
 | `~/Library/Application Support/Lowspeak` and `FluidAudio` | local dictation models, shared with Lowspeak |
 | `~/Library/WebKit/<id>/` | cookies and website data of the browser tab |
 | `<project>/.dango/settings.json` | the project's own settings |

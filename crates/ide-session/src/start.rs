@@ -46,6 +46,8 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         thread,
         trusted,
         choices,
+        there,
+        record_traffic,
         #[cfg(feature = "checkpoints")]
             git: _,
         #[cfg(feature = "orders")]
@@ -58,6 +60,7 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
     }
     let thread = thread.unwrap_or_else(|| Thread::new(ThreadId::new(), agent_id(&path), &folder));
     let common = Common {
+        there: there.or_else(|| ide_remote::registry::path_map(&folder)),
         folder,
         env,
         model,
@@ -67,6 +70,7 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         thread,
         trusted,
         choices,
+        record_traffic,
         #[cfg(feature = "orders")]
         order,
     };
@@ -112,6 +116,9 @@ pub(crate) struct Common {
     pub(crate) thread: Thread,
     pub(crate) trusted: bool,
     pub(crate) choices: UserChoices,
+    /// The paths of the remote workspace the session works in, as the client names them.
+    pub(crate) there: Option<ide_core::path_map::PathMap>,
+    pub(crate) record_traffic: bool,
     #[cfg(feature = "orders")]
     pub(crate) order: Option<order::Order>,
 }
@@ -156,7 +163,10 @@ fn claude_launch(
     launch.file_checkpoints = true;
     launch.background_after = Some(BACKGROUND_AFTER);
     launch.trusted = common.trusted;
-    launch.there = ide_remote::registry::path_map(&common.folder);
+    launch.there = common.there.clone();
+    launch.record_traffic = common
+        .record_traffic
+        .then(|| ide_core::logs_dir().join(ide_claude::record::FOLDER));
     launch
 }
 
@@ -197,7 +207,7 @@ fn codex(
     launch.resume = common.resume;
     launch.trusted = common.trusted;
     launch.shared = shared;
-    launch.there = ide_remote::registry::path_map(&common.folder);
+    launch.there = common.there.clone();
     if let Some(mode) = ide_codex::MODES
         .iter()
         .find(|m| Some(m.id) == common.choices.mode.as_deref())
@@ -246,7 +256,7 @@ fn acp(
 ) -> Result<Backend, LaunchError> {
     #[cfg(feature = "orders")]
     order::refuse(crate::PathKind::Acp, &common)?;
-    launch.there = ide_remote::registry::path_map(&common.folder);
+    launch.there = common.there.clone();
     if ide_remote::registry::bin_for(&common.folder).is_some() {
         launch.mcp_servers.clear();
     }
@@ -283,6 +293,8 @@ mod tests {
                 mode: Some("acceptEdits".into()),
                 sandbox: false,
             },
+            there: None,
+            record_traffic: false,
             #[cfg(feature = "orders")]
             order: None,
         }

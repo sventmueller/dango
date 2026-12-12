@@ -538,6 +538,31 @@ mod tests {
     }
 
     #[test]
+    fn discarding_one_file_names_it() {
+        let changed = row("a.rs", EntryKind::Ordinary, Mark::Modified);
+        let (message, info, action) = discard_texts(&changed, std::slice::from_ref(&changed));
+        assert_eq!(message, "Änderungen an „a.rs“ verwerfen?");
+        assert_eq!(
+            info,
+            t("Die nicht vorgemerkten Änderungen gehen verloren. Das lässt sich nicht widerrufen.")
+        );
+        assert_eq!(action, t("Verwerfen"));
+        let file = row("new.txt", EntryKind::Untracked, Mark::Untracked);
+        let (message, _, action) = discard_texts(&file, std::slice::from_ref(&file));
+        assert_eq!(message, "„new.txt“ in den Papierkorb legen?");
+        assert_eq!(action, t("In den Papierkorb legen"));
+    }
+
+    #[test]
+    fn a_worktree_name_keeps_only_letters_digits_and_inner_marks() {
+        let scratch = ide_core::testing::scratch("worktree-name");
+        let root = scratch.path().join("app");
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(worktree_path(&root, "./fix me."), scratch.path().join("app-fix-me"));
+        assert_eq!(worktree_path(&root, "v1.2_rc"), scratch.path().join("app-v1.2_rc"));
+    }
+
+    #[test]
     fn a_worktree_goes_beside_the_repository_under_both_names() {
         let scratch = ide_core::testing::scratch("worktree-path");
         let dir = scratch.path();

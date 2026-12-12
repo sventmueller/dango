@@ -11,7 +11,7 @@ use super::super::words;
 pub const STEPS: usize = 5;
 
 /// One step of the session that works, by what it does.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum NowStep {
     /// Reads a file.
     Reads(String),
@@ -39,7 +39,7 @@ impl NowStep {
 }
 
 /// What the tab says of what happens now: the head line's facts and the session's last steps.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Now {
     live: Live,
     steps: Vec<NowStep>,
@@ -74,7 +74,7 @@ impl Now {
 }
 
 /// What the head line rests on, taken from the order when its model is built.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Live {
     /// The role whose turn runs.
     role: Option<Role>,

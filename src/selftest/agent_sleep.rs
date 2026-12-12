@@ -58,35 +58,63 @@ fn park(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (helpers::window_of(&root), tab_of(key)) else {
         return give_up(NAME, "the window and Claude tab are open");
     };
-    let Some(process) = Supervisor::global()
-        .running()
-        .into_iter()
-        .find(|p| p.kind == ide_process::Kind::Agent)
-    else {
-        return give_up(NAME, "the stand-in is supervised");
+    let Some(pid) = stand_in(&controller) else {
+        let server = controller.context().server().status().map(|status| status.pid);
+        let below: Vec<_> = server
+            .map(ide_core::system::children)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|pid| (pid, ide_core::system::name(i32::try_from(pid).unwrap_or(0))))
+            .collect();
+        return super::give_up_saying(
+            NAME,
+            "the stand-in is supervised",
+            format!("server {server:?}, below {below:?}"),
+        );
     };
-    let before = physical_footprint(process.pid);
+    let before = physical_footprint(pid);
     controller.open_file(&root.join("editor.txt"));
     tab.probe().check_parking_for_selftest();
     helpers::wait_until(
-        move || {
-            Supervisor::global()
-                .wait(process.id, std::time::Duration::ZERO)
-                .is_some()
-                && tab_of(key).is_some_and(|tab| tab.probe().is_parked_for_selftest())
-        },
+        move || !ide_core::system::exists(pid) && tab_of(key).is_some_and(|tab| tab.probe().is_parked_for_selftest()),
         move |parked| {
             check(
                 "hidden idle Claude releases its process",
                 parked,
                 format!(
                     "agent physical footprint bytes before {before:?}, after {:?}",
-                    physical_footprint(process.pid)
+                    physical_footprint(pid)
                 ),
             );
             resume(root, key);
         },
     );
+}
+
+/// The process of the stand-in: in the app's supervisor, else below the server that runs the session (E289).
+fn stand_in(controller: &crate::window::WindowController) -> Option<u32> {
+    let own = Supervisor::global()
+        .running()
+        .into_iter()
+        .find(|p| p.kind == ide_process::Kind::Agent)
+        .map(|p| p.pid);
+    own.or_else(|| {
+        let server = controller.context().server().status()?.pid;
+        let mut below = ide_core::system::children(server);
+        let mut found = Vec::new();
+        while let Some(pid) = below.pop() {
+            below.extend(ide_core::system::children(pid));
+            found.push(pid);
+        }
+        // The stand-in is a `/bin/sh` script, which macOS runs with bash; the server's other children, such as a
+        // login shell asked for its environment, run the user's shell.
+        found.into_iter().find(|pid| {
+            matches!(
+                ide_core::system::name(i32::try_from(*pid).unwrap_or(0)).as_deref(),
+                Some("sh" | "bash")
+            )
+        })
+    })
 }
 
 fn resume(root: PathBuf, key: AgentKey) {

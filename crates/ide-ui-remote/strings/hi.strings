@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "सर्वर पर चलाएँ";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "तब Git सर्वर पर, वहाँ के प्रोजेक्ट के कॉन्फ़िगरेशन और हुक के साथ चलेगा। इसकी अनुमति केवल उसी सर्वर और फ़ोल्डर के लिए दें जिन पर आप भरोसा करते हैं; कोई दूसरा फिर से पूछेगा।";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "तब Git, टेस्ट, Prettier, कंटेनर और डीबगर सर्वर पर, वहाँ के प्रोजेक्ट के कॉन्फ़िगरेशन, हुक और स्क्रिप्ट के साथ चलेंगे। इसकी अनुमति केवल उसी सर्वर और फ़ोल्डर के लिए दें जिन पर आप भरोसा करते हैं; कोई दूसरा फिर से पूछेगा।";
+"Den {} Server auf {} hat jemand anderes installiert" = "{} सर्वर को {} पर किसी और ने इंस्टॉल किया है";
+"{} entfernt ihn deshalb nicht." = "इसलिए {} इसे नहीं हटाता।";
+"{} Server auf {} installieren?" = "{} सर्वर को {} पर इंस्टॉल करें?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "इसके साथ कनेक्शन या ऐप ख़त्म होने पर भी टर्मिनल और एजेंट कंप्यूटर पर चलते रहते हैं, और iPhone बिना Mac के भी इस तक पहुँच जाता है। प्रोग्राम वहाँ आपके होम फ़ोल्डर (~/.local/state) में रखा जाता है और ज़रूरत पड़ने पर अपने आप शुरू हो जाता है।";
+"Nicht installieren" = "इंस्टॉल न करें";
+"{} Server von {} entfernen?" = "{} सर्वर को {} से हटाएँ?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "वहाँ सर्वर में चल रहे टर्मिनल और एजेंट ख़त्म हो जाते हैं। कंप्यूटर पर इसका डेटा डिलीट हो जाता है, iCloud के साथ पेयरिंग भी।";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "{} सर्वर तब ख़त्म हो जाता है जब आप {} से लॉग आउट करते हैं";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "इसे चलता रखने के लिए वहाँ एक बार “loginctl enable-linger” चलाएँ।";
+"{} Server auf {} nicht installiert" = "{} सर्वर {} पर इंस्टॉल नहीं हुआ";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "कंप्यूटर ~/.local/state से प्रोग्राम नहीं चलाता; फ़ोल्डर शायद “noexec” के साथ माउंट है।";
+"{} Server auf {} nicht entfernt" = "{} सर्वर {} से नहीं हटाया गया";

@@ -47,7 +47,7 @@ pub fn agent_status(tab: &ide_ui_agent::AgentTab) -> Status {
     }
 }
 
-fn shown_workspace(workspace: Workspace, id: &str, mac: &str) -> Shown {
+pub(crate) fn shown_workspace(workspace: Workspace, id: &str, mac: &str) -> Shown {
     let remote = host().remote(workspace);
     let base = remote
         .as_ref()
@@ -128,7 +128,7 @@ fn agents(workspace: Workspace, id: &str) -> Vec<Session> {
 }
 
 /// `text` with its secrets masked, as the overview and the notices built from it show it (E17).
-fn masked(text: String) -> String {
+pub(crate) fn masked(text: String) -> String {
     match ide_core::redact::redact(&text) {
         std::borrow::Cow::Owned(masked) => masked,
         std::borrow::Cow::Borrowed(_) => text,
@@ -136,7 +136,7 @@ fn masked(text: String) -> String {
 }
 
 /// The request the thread waits on, else the last tool it called.
-fn step(thread: &Thread) -> String {
+pub(crate) fn step(thread: &Thread) -> String {
     if let Some(entry) = thread.pending_requests().first() {
         return match &entry.kind {
             EntryKind::PermissionRequest(request) => request.title.clone().unwrap_or_else(|| request.tool_name.clone()),

@@ -45,6 +45,12 @@ impl Registry {
         }
     }
 
+    /// The registry numbering its sessions after `last`, so its ids never meet those of another registry.
+    pub fn numbered_after(mut self, last: u64) -> Registry {
+        self.next = last;
+        self
+    }
+
     /// Starts the session `launch` describes, answering its requests by `rule`. Its owners, such as the agent tab,
     /// subscribe to it before the main thread turns; it lives while one of them follows it.
     pub fn start(&mut self, launch: Launch, rule: Box<dyn RequestRule>) -> Result<SessionId, LaunchError> {
@@ -53,6 +59,22 @@ impl Registry {
         let driver = Driver::start(id, launch, rule, &self.supervisor, self.wake.clone())?;
         self.drivers.insert(id, driver);
         Ok(id)
+    }
+
+    /// Starts `launch` again under `session`, an id this registry gave and let go, as a released session that comes
+    /// back under the id its clients know.
+    pub fn start_at(
+        &mut self,
+        session: SessionId,
+        launch: Launch,
+        rule: Box<dyn RequestRule>,
+    ) -> Result<(), LaunchError> {
+        if session.0 > self.next || self.drivers.contains_key(&session) {
+            return Err(LaunchError::Start(format!("session {} is not free", session.0)));
+        }
+        let driver = Driver::start(session, launch, rule, &self.supervisor, self.wake.clone())?;
+        self.drivers.insert(session, driver);
+        Ok(())
     }
 
     /// Takes in what `session` reported, on the main thread; the subscribers to tell that a batch waits. A session
@@ -121,5 +143,43 @@ impl Registry {
         for driver in self.drivers.values_mut() {
             driver.stop();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AgentPath, Script, UserChoices, UserRule};
+
+    fn scripted() -> Launch {
+        Launch::new(
+            AgentPath::Scripted(Script::new(Vec::new())),
+            std::env::temp_dir(),
+            Vec::new(),
+            UserChoices::default(),
+        )
+    }
+
+    #[test]
+    fn a_released_session_comes_back_under_its_id_and_no_other_is_taken() {
+        let wake: Arc<dyn Wake> = Arc::new(|_: SessionId| {});
+        let mut registry = Registry::new(Supervisor::new(), wake).numbered_after(10);
+        let session = registry.start(scripted(), Box::new(UserRule)).expect("starts");
+        assert!(
+            registry.start_at(session, scripted(), Box::new(UserRule)).is_err(),
+            "it still runs"
+        );
+        registry.remove(session);
+        registry
+            .start_at(session, scripted(), Box::new(UserRule))
+            .expect("comes back");
+        assert_eq!(registry.ids(), [session]);
+        let unknown = SessionId(session.0 + 1);
+        assert!(
+            registry.start_at(unknown, scripted(), Box::new(UserRule)).is_err(),
+            "never given"
+        );
+        let next = registry.start(scripted(), Box::new(UserRule)).expect("starts");
+        assert_eq!(next, unknown, "the numbering goes on");
     }
 }

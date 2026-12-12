@@ -1,16 +1,16 @@
-## Požiadavky
-- Otázka alebo plán, ktoré agent iba zobrazil a nikdy nepoložil, už nie sú kartou, na ktorú sa nedá odpovedať ani ju zavrieť; po skončení kola sa stiahnu a požiadavka, na ktorú ste už odpovedali, sa už nevracia ako čakajúca. Týka sa to agentov Claude Code, Codex, OpenCode a ACP, na Macu aj na iPhone.
-- Tlačidlo zatvorenia otázky, povolenia alebo plánu iba zamietne danú požiadavku a nikdy nezastaví kolo agenta; tam, kde agent nevie zamietnuť bez zastavenia, je tlačidlo skryté. Agenti ACP a OpenCode už neukončia svoj krok, keď zamietnete.
-- „Vždy zamietnuť“ je samostatná voľba a nikdy sa nevyberie pri jednorazovom zamietnutí.
-- Codex: formuláre MCP s povinnými poľami sa dajú vyplniť ako otázky, otázky s rovnakým textom sa už navzájom neprepisujú a skoré požiadavky subagentov už nečakajú donekonečna. OpenCode: požiadavky subagentov sa zobrazia a zodpovedajú v relácii subagenta, aj po obnovení, a odpoveď, ktorú sa nepodarí odoslať, ponechá požiadavku otvorenú na odpoveď.
+## Dango Server
+- Terminály, relácie agentov, Software Factory a prepojenie s iPhonom teraz bežia v Dango Server, aplikácii na pozadí s vlastnou ikonou v lište s ponukami. Zatvorenie Danga ich už neukončí: keď Dango znova otvoríte, tie isté terminály a vlákna pokračujú. Server ukončíte z jeho ikony v lište s ponukami a predtým sa spýta, ak bežia agenti, terminály s agentmi alebo zákazky.
+- Nová stránka nastavení „Server“ ukazuje, odkedy server beží, jeho verziu a pripojené Macy a iPhony, a ponúka spustenie po prihlásení, reštart, ukončenie a log.
+- Ďalšie zariadenia sa pripájajú priamo cez sieť, napríklad cez Tailscale alebo tunel ssh, potom čo ich raz spárujete šesťmiestnym kódom; každé spojenie je šifrované a každé spárované zariadenie sa dá odstrániť.
+- Programy v termináli teraz bežia pod „Dango Server“, preto sa macOS znova spýta na povolenia, ktoré ste udelili Dangu.
+
+## Vzdialené pracovné priestory
+- Na hostiteľovi s nainštalovaným serverom Danga bežia terminály a agenti priamo na hostiteľovi: pokračujú, keď sa spojenie preruší, a sú opäť k dispozícii, keď sa znova pripojíte. Dango sa pripája priamo cez sieť, keď sa dá, a inak cez ssh.
+- Server s Linuxom sa zobrazí na iPhone cez iCloud, aj keď je váš Mac vypnutý; Mac ho sám spáruje, keď sa nabudúce pripojí.
 
 ## iPhone
-- Každá odpoveď je viazaná presne na svoju požiadavku, takže staré upozornenie už nemôže odpovedať na novšiu požiadavku; Mac potvrdí, či odpoveď dorazila k agentovi, a ak nie, dostanete späť kartu aj svoj koncept s dôvodom. Hlasové odpovede tiež čakajú na toto potvrdenie.
-- Upozornenia na požiadavky, na ktoré ste odpovedali inde, zmiznú a napísaná správa odpovie na požiadavku, iba keď čaká práve jedna.
-- „Agent je hotový“ príde až vtedy, keď sa agent, jeho subagenti a jeho práca na pozadí upokoja, nie zakaždým, keď skončí subagent.
-
-## Zhustenie
-- Kým agent zhusťuje svoj kontext, na Macu aj iPhone sa považuje za pracujúceho, správy, ktoré odošlete, čakajú, kým neskončí, a chat zobrazuje „Zhusťuje sa kontext…“.
+- Agenti a terminály zostávajú viditeľné a dá sa na ne odpovedať, aj keď je Dango na Macu zatvorené, a „Nové AI vlákno“ spustí reláciu na serveri.
 
 ## Mac
-- Upozornenie „skončil“ čaká 20 sekúnd po subagentoch alebo práci na pozadí, takže sa už nezobrazí, kým Claude preberá ich výsledky.
+- Okno nastavení sa zväčšuje a zmenšuje s veľkosťou textu rozhrania a jeho riadok sa teraz volá „Rozhranie“.
+- Aktualizácie sťahujú iba to, čo sa zmenilo od jednej z posledných troch verzií, a obraz disku je menší.

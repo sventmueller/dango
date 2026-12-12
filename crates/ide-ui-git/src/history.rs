@@ -509,4 +509,109 @@ mod tests {
             ]
         );
     }
+
+    fn commit(subject: &str, body: &str) -> Commit {
+        Commit {
+            hash: CommitId::parse(&"b".repeat(40)).unwrap(),
+            parents: vec![],
+            subject: subject.into(),
+            body: body.into(),
+            author_name: "Ann".into(),
+            author_email: "ann@example.com".into(),
+            author_time: now() - 120,
+            refs: vec![],
+        }
+    }
+
+    fn changed(path: &str) -> ide_git::ChangedFile {
+        ide_git::ChangedFile {
+            path: path.into(),
+            change: ide_git::Change::Modified,
+            from: None,
+        }
+    }
+
+    #[test]
+    fn a_detached_head_comes_before_the_branches_at_its_commit() {
+        let found = badges(&["topic".into(), "HEAD".into()], &[]);
+        assert_eq!(
+            found,
+            [
+                (Badge::Detached, "HEAD".to_string()),
+                (Badge::Local, "topic".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_commit_offers_its_copies_and_a_branch_and_a_file_below_it_its_diff() {
+        let hash = CommitId::parse(&"c".repeat(40)).unwrap();
+        let commit = menu(&[RowKey::Commit(hash.clone())]);
+        let actions: Vec<Option<Sel>> = commit.iter().map(|(_, action)| *action).collect();
+        assert_eq!(
+            actions,
+            [
+                Some(sel!(ideGitCopyHash:)),
+                Some(sel!(ideGitCopyMessage:)),
+                None,
+                Some(sel!(ideGitBranchHere:)),
+            ]
+        );
+        assert_eq!(commit[2].0, "");
+        let file = menu(&[RowKey::CommitFile(hash.clone(), "a.rs".into())]);
+        let actions: Vec<Option<Sel>> = file.iter().map(|(_, action)| *action).collect();
+        assert_eq!(actions, [Some(sel!(ideGitDiff:)), Some(sel!(ideGitOpen:))]);
+        assert!(menu(&[]).is_empty());
+        assert!(menu(&[RowKey::Commit(hash.clone()), RowKey::Commit(hash)]).is_empty());
+    }
+
+    #[test]
+    fn the_details_tell_message_changes_names_and_hash() {
+        let dates = objc2_foundation::NSDateFormatter::new();
+        let commit = commit("Fix the parser", "It read past the end.");
+        let changes = CommitChanges {
+            files: vec![changed("a.rs")],
+            insertions: 3,
+            deletions: 1,
+        };
+        let names = [(Badge::Current, "main".to_string()), (Badge::Tag, "v1".to_string())];
+        let text = details(&commit, &names, Some(&changes), &dates);
+        assert!(text.starts_with("Ann, "), "{text}");
+        assert!(
+            text.contains("\n\nFix the parser\n\nIt read past the end.\n\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("1 Datei geändert, 3 Einfügungen (+), 1 Löschungen (−)"),
+            "{text}"
+        );
+        assert!(text.contains("\n\nmain, v1\n\n"), "{text}");
+        assert!(text.ends_with(commit.hash.short()), "{text}");
+    }
+
+    #[test]
+    fn the_details_of_a_commit_without_body_or_names_skip_them() {
+        let dates = objc2_foundation::NSDateFormatter::new();
+        let commit = commit("Start", "");
+        let unread = details(&commit, &[], None, &dates);
+        assert!(
+            unread.ends_with(&format!("\n\nStart\n\n{}", commit.hash.short())),
+            "{unread}"
+        );
+        let changes = CommitChanges {
+            files: vec![changed("a.rs"), changed("b.rs")],
+            insertions: 0,
+            deletions: 4,
+        };
+        let read = details(&commit, &[], Some(&changes), &dates);
+        assert!(
+            read.contains("\n\nStart\n\n2 Dateien geändert, 0 Einfügungen (+), 4 Löschungen (−)\n\n"),
+            "{read}"
+        );
+    }
+
+    #[test]
+    fn now_counts_seconds_since_1970() {
+        assert!(now() > 1_700_000_000);
+    }
 }

@@ -107,11 +107,27 @@ pub trait Host {
     fn image_budget(&self) -> Option<ide_terminal::graphics::ImageBudget> {
         None
     }
+    /// Starts the program `options` describes in the app's server so it outlives the app, or joins terminal `known`
+    /// the server already holds (E290); `None` keeps the program in the view, as without a server.
+    fn relay(&self, options: &ide_terminal::Options, env: &[(String, String)], known: Option<u64>) -> Option<Relay> {
+        let _ = (options, env, known);
+        None
+    }
     /// Entries the app adds below the terminal's own in the context menu of view `view`.
     fn context_items(&self, view: u64) -> Vec<ContextItem> {
         let _ = view;
         Vec::new()
     }
+}
+
+/// A terminal whose program runs in the app's server.
+pub struct Relay {
+    /// The server's id of the terminal.
+    pub terminal: u64,
+    /// What the view runs to join it.
+    pub program: ide_terminal::Program,
+    /// What is known there of the program in front.
+    pub front: ide_terminal::Relayed,
 }
 
 /// An entry of a terminal's context menu that the app adds.

@@ -111,14 +111,72 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
     if minor && major {
         return Err("--minor and --major exclude each other".into());
     }
-    let sh: &mut dyn Shell = &mut System;
-    let git = Git::at(&root());
+    let mut notarize = || {
+        release::release(release::Options {
+            notarize: true,
+            layout: true,
+        })
+        .map(drop)
+    };
+    deploy_in(
+        &mut System,
+        &Git::at(&root()),
+        &root().join("dist"),
+        (minor, major),
+        &mut notarize,
+    )
+}
+
+/// `deploy` of the checkout `git` into `dist`, a minor or major release as the flags say, with `notarize` building
+/// the notarized release of the version the working tree carries.
+fn deploy_in(
+    sh: &mut dyn Shell,
+    git: &Git,
+    dist: &Path,
+    (minor, major): (bool, bool),
+    notarize: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<(), String> {
     let members = versions::members(sh, git.dir())?;
-    if undo_bump(sh, &git)? {
+    if undo_bump(sh, git)? {
         println!("undid the version bump an interrupted deploy left in the working tree");
     }
-    let fp = seal::ready(sh, &git)?;
-    let siblings = seal::siblings_ready(sh, &git)?;
+    let fp = seal::ready(sh, git)?;
+    let siblings = seal::siblings_ready(sh, git)?;
+    check_origin(sh, git)?;
+    let head = git.output(sh, &["rev-parse", "HEAD"])?;
+    let current = versions::read(git.dir())?;
+    let pending = pending(dist, &fp, head.trim(), &current)?;
+    let deployment = if let Some(pending) = pending {
+        println!("resuming deploy {}", pending.version);
+        pending.verify(sh, dist)?;
+        pending
+    } else {
+        let next = if major {
+            following_major(&current)?
+        } else if minor {
+            following_minor(&current)?
+        } else {
+            following(&current)?
+        };
+        let tag = format!("v{next}");
+        let tags = git.output(sh, &["tag", "--list", &tag])?;
+        let remote = git.output(sh, &["ls-remote", "origin", &format!("refs/tags/{tag}")])?;
+        if !tags.trim().is_empty() || !remote.trim().is_empty() {
+            return Err(format!("{tag} already exists; refusing to replace a release"));
+        }
+        // The build embeds the version it compiles with, so the bump comes first and goes again unless committed.
+        versions::bump(git.dir(), &members, &next)?;
+        let prepared = prepare(sh, git, dist, (&fp, &head), (next, siblings), notarize);
+        if prepared.is_err() {
+            undo_bump(sh, git)?;
+        }
+        prepared?
+    };
+    ship(sh, git, dist, deployment, &members)
+}
+
+/// Origin is the product's repository on GitHub, which gh may push to, and HEAD holds everything its main has.
+fn check_origin(sh: &mut dyn Shell, git: &Git) -> Result<(), String> {
     let origin = git.output(sh, &["remote", "get-url", "origin"])?;
     if !matches!(
         origin.trim(),
@@ -137,52 +195,34 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
     }
     git.output(sh, &["fetch", "origin", "main"])?;
     git.output(sh, &["merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD"])?;
-    let dist = root().join("dist");
-    let head = git.output(sh, &["rev-parse", "HEAD"])?;
-    let current = version()?;
-    let pending = pending(&dist, &fp, head.trim(), &current)?;
-    let mut deployment = if let Some(pending) = pending {
-        println!("resuming deploy {}", pending.version);
-        pending.verify(sh, &dist)?;
-        pending
-    } else {
-        let next = if major {
-            following_major(&current)?
-        } else if minor {
-            following_minor(&current)?
-        } else {
-            following(&current)?
-        };
-        let tag = format!("v{next}");
-        let tags = git.output(sh, &["tag", "--list", &tag])?;
-        let remote = git.output(sh, &["ls-remote", "origin", &format!("refs/tags/{tag}")])?;
-        if !tags.trim().is_empty() || !remote.trim().is_empty() {
-            return Err(format!("{tag} already exists; refusing to replace a release"));
-        }
-        // The build embeds the version it compiles with, so the bump comes first and goes again unless committed.
-        versions::bump(git.dir(), &members, &next)?;
-        let prepared = prepare(sh, &git, &dist, (&fp, &head), next, siblings);
-        if prepared.is_err() {
-            undo_bump(sh, &git)?;
-        }
-        prepared?
-    };
-    commit_version(sh, &git, &mut deployment, &members)?;
-    deployment.save(&dist)?;
+    Ok(())
+}
+
+/// Commits the notarized `deployment`'s version, uploads it into a draft, pushes and publishes it, then updates the tap
+/// and TestFlight.
+fn ship(
+    sh: &mut dyn Shell,
+    git: &Git,
+    dist: &Path,
+    mut deployment: Deployment,
+    members: &BTreeSet<String>,
+) -> Result<(), String> {
+    commit_version(sh, git, &mut deployment, members)?;
+    deployment.save(dist)?;
     let tag = format!("v{}", deployment.version);
-    ensure_tag(sh, &git, &tag, &deployment.commit)?;
-    deployment.check_feed(&dist)?;
-    stage(sh, &dist, &deployment)?;
+    ensure_tag(sh, git, &tag, &deployment.commit)?;
+    deployment.check_feed(dist)?;
+    stage(sh, dist, &deployment)?;
     // Do not push if files or source changed during the upload.
-    deployment.verify(sh, &dist)?;
+    deployment.verify(sh, dist)?;
     if git.output(sh, &["rev-parse", "HEAD"])?.trim() != deployment.commit {
         return Err("HEAD changed during the upload; nothing was pushed".into());
     }
-    seal::push(sh, &git, &tag)?;
-    publish(sh, &git, &dist, &deployment)?;
+    seal::push(sh, git, &tag)?;
+    publish(sh, git, dist, &deployment)?;
     files::remove_file(dist.join(MANIFEST))?;
     println!("published https://github.com/{REPOSITORY}/releases/tag/{tag}");
-    let tap = crate::tap::update(sh, &git.sibling(crate::tap::TAP), &dist, &deployment.version).map_err(|why| {
+    let tap = crate::tap::update(sh, &git.sibling(crate::tap::TAP), dist, &deployment.version).map_err(|why| {
         format!(
             "{tag} is published, but the tap still serves the version before: {why}; cargo xtask tap repeats this step"
         )
@@ -213,18 +253,15 @@ fn prepare(
     git: &Git,
     dist: &Path,
     (fp, head): (&str, &str),
-    next: String,
-    siblings: BTreeMap<String, String>,
+    (next, siblings): (String, BTreeMap<String, String>),
+    notarize: &mut dyn FnMut() -> Result<(), String>,
 ) -> Result<Deployment, String> {
-    release::release(release::Options {
-        notarize: true,
-        layout: true,
-    })?;
+    notarize()?;
     // A build must not sneak edits into the notarized content, nor may another process move HEAD or the version.
     if !only_bumped(sh, git)?
         || seal::fingerprint(sh, git, seal::Content::WorkingTree)? != fp
         || git.output(sh, &["rev-parse", "HEAD"])? != head
-        || version()? != next
+        || versions::read(git.dir())? != next
     {
         return Err("the source changed while notarizing; nothing was pushed".into());
     }

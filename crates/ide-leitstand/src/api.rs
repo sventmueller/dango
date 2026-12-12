@@ -26,7 +26,7 @@ use crate::Host;
 pub struct ListenerId(u64);
 
 /// What the user can tell the Leitstand.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     /// A new order from the sheet (E185); it starts at the working copy's branch and HEAD.
     New(NewOrder),
@@ -199,6 +199,23 @@ impl Leitstand {
             .get(root)
             .map(|f| f.refusals.clone())
             .unwrap_or_default()
+    }
+
+    /// `command` as the user means it: "Weiter" on an order that waits for changed gate commands confirms the
+    /// folder's current set (E190).
+    pub fn confirming_gates(&self, root: &Path, command: Command) -> Command {
+        let Command::Continue(order) = &command else {
+            return command;
+        };
+        let waits = self
+            .with_order(root, order, |o| {
+                *o.condition() == ide_factory::Condition::Waiting(ide_factory::WaitReason::GateCommandsChanged)
+            })
+            .unwrap_or(false);
+        match self.gates(root) {
+            Some((hash, false)) if waits => Command::ConfirmGates(hash),
+            _ => command,
+        }
     }
 
     /// What went wrong reading `root`'s order logs at the start.
@@ -387,27 +404,9 @@ impl Leitstand {
         names
     }
 
-    /// Whether a session of an order works in `folder` or below it, such as its worktree.
-    pub fn working_in(&self, folder: &Path) -> bool {
-        self.sessions.borrow().works_in(folder)
-    }
-
-    /// The sessions of `root`'s orders that work now, for the activity view: name, role and key.
-    pub fn activity(&self, root: &Path) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
-        self.sessions
-            .borrow()
-            .working()
-            .into_iter()
-            .filter(|link| link.root == root)
-            .map(|link| (order_name(&link.title), link.role, link.key.clone()))
-            .collect()
-    }
-
-    /// Stops the turn of the order's session `key`, from the activity view; the order then waits for the user.
-    pub fn stop_turn(&self, key: &ide_factory::SessionKey) {
-        if let Some(driver) = self.sessions.borrow_mut().driver(key) {
-            driver.stop_turn();
-        }
+    /// Tells the views of `root` that its orders changed in a runtime elsewhere, such as the server's.
+    pub fn changed_elsewhere(&self, root: &Path) {
+        self.changed(root);
     }
 
     /// Tells the activity views of the windows of `root` that its sessions changed.

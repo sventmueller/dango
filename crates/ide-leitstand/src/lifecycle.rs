@@ -14,7 +14,7 @@ use ide_factory::routing::{Agent, AgentStatus, Readiness};
 use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::{Factory, InputKind, OrderId};
 
-use super::{Delivery, Folder, Leitstand, power, rules, store};
+use super::{Delivery, Folder, Leitstand, power, store};
 use crate::Host;
 
 /// How long quitting waits for the last log entries to reach the disk.
@@ -164,7 +164,7 @@ impl Leitstand {
         if self.folders.borrow().contains_key(&root) || self.shared.borrow().quitting {
             return;
         }
-        let defaults = rules::defaults();
+        let defaults = self.defaults();
         let first = Rules::new(&defaults, None, &confirmations);
         let restored = Factory::restore(ide_factory::Stage::One, first, logs, self.clock.now());
         for problem in &restored.problems {

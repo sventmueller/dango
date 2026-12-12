@@ -137,18 +137,7 @@ impl AgentTab {
             self.refresh();
             return;
         };
-        if batch.changes.is_empty() && batch.signals.is_empty() {
-            return;
-        }
-        let mut heard = Heard::default();
-        let path = own.kind();
-        for signal in batch.signals {
-            self.hear(signal, path, &mut heard);
-        }
-        match own.kind() {
-            PathKind::Claude | PathKind::Replay => self.take_claude(heard, batch.thread, &batch.changes),
-            _ => self.take_other(heard, batch.thread, &batch.changes),
-        }
+        take_batch(self, own, batch);
     }
 
     /// Notes in `heard` what `signal` of the tab's own session on `path` means, and hands on at once what concerns the
@@ -290,4 +279,30 @@ struct Heard {
     refused: Option<String>,
     /// The end of the agent's error output, once its process ended.
     ended: Option<String>,
+}
+
+/// Takes in the first batch of `tab`'s own session that just started: its snapshot, then its signals, which a session
+/// in the server already carries there, such as that the agent is ready.
+pub(crate) fn take_first(tab: &AgentTab, own: &Driven, first: ide_session::Batch) {
+    tab.absorb(first.thread.clone(), &[Change::Cleared]);
+    let signals = ide_session::Batch {
+        changes: Vec::new(),
+        ..first
+    };
+    take_batch(tab, own, signals);
+}
+
+fn take_batch(tab: &AgentTab, own: &Driven, batch: ide_session::Batch) {
+    if batch.changes.is_empty() && batch.signals.is_empty() {
+        return;
+    }
+    let mut heard = Heard::default();
+    let path = own.kind();
+    for signal in batch.signals {
+        tab.hear(signal, path, &mut heard);
+    }
+    match own.kind() {
+        PathKind::Claude | PathKind::Replay => tab.take_claude(heard, batch.thread, &batch.changes),
+        _ => tab.take_other(heard, batch.thread, &batch.changes),
+    }
 }

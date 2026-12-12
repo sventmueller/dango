@@ -7,7 +7,7 @@ use ide_core::explain::Explained;
 use ide_factory::options::NewOrder;
 use ide_factory::panel::{Board, Fleet, Panel};
 use ide_factory::workflow::{UserDefaults, WORKFLOW_FILE};
-use ide_factory::{Condition, InputKind, OrderId, Refusal, Refused, WaitReason};
+use ide_factory::{InputKind, OrderId, Refusal};
 use ide_ui_agent::plan::{Spec, SpecAnswer};
 use ide_ui_agent::{ComposeField, ComposerOwner, ComposerSetup};
 use ide_ui_common::workbench::window_of;
@@ -22,6 +22,7 @@ use objc2_app_kit::NSMenuItem;
 
 use crate::leitstand::{Back, Command};
 use crate::window::WindowController;
+use ide_leitstand::wire::Call;
 
 /// Puts the Leitstand panel of the window's folder in place.
 pub(crate) fn attach(controller: &WindowController) {
@@ -139,31 +140,29 @@ pub(crate) fn set_defaults(defaults: &UserDefaults) {
     }
 }
 
-/// "Weiter" on an order that waits for changed gate commands confirms the folder's current set (E190).
-fn gates_confirmed(leitstand: &crate::leitstand::Leitstand, root: &Path, command: Command) -> Command {
-    let Command::Continue(order) = &command else {
-        return command;
-    };
-    let waits = leitstand
-        .with_order(root, order, |o| {
-            *o.condition() == Condition::Waiting(WaitReason::GateCommandsChanged)
-        })
-        .unwrap_or(false);
-    match leitstand.gates(root) {
-        Some((hash, false)) if waits => Command::ConfirmGates(hash),
-        _ => command,
-    }
+fn not_now() -> Vec<Refusal> {
+    ide_leitstand::wire::not_now()
 }
 
-fn not_now() -> Vec<Refusal> {
-    vec![Refusal {
-        order: None,
-        why: Refused::NotNow,
-    }]
+impl Orders {
+    /// The server's answer to `call` while the orders run there, `None` while they run here.
+    fn served<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> Call) -> Option<Option<T>> {
+        self.0
+            .with(|cx| crate::leitstand::remote::served(cx).then(|| crate::leitstand::remote::ask(cx, &call())))
+            .flatten()
+    }
+
+    /// Sends `call` while the orders run in the server; false while they run here.
+    fn told(&self, call: impl FnOnce() -> Call) -> bool {
+        self.served::<serde_json::Value>(call).is_some()
+    }
 }
 
 impl ide_ui_factory::OrdersHost for Orders {
     fn panel(&self, root: &Path) -> Panel {
+        if let Some(panel) = self.served::<Option<Panel>>(|| Call::Panel(root.into())) {
+            return panel.flatten().unwrap_or_default();
+        }
         self.0
             .with(|cx| cx.leitstand().panel(root))
             .flatten()
@@ -171,32 +170,64 @@ impl ide_ui_factory::OrdersHost for Orders {
     }
 
     fn board(&self, root: &Path) -> Option<Board> {
+        if let Some(board) = self.served(|| Call::Board(root.into())) {
+            return board.flatten();
+        }
         self.0.with(|cx| cx.leitstand().board(root)).flatten()
     }
 
     fn fleet(&self, root: &Path) -> Option<Fleet> {
+        if let Some(fleet) = self.served(|| Call::Fleet(root.into())) {
+            return fleet.flatten();
+        }
         self.0.with(|cx| cx.leitstand().fleet(root)).flatten()
     }
 
     fn metrics(&self, root: &Path) -> Option<ide_factory::metrics::Metrics> {
+        if let Some(metrics) = self.served(|| Call::Metrics(root.into())) {
+            return metrics.flatten();
+        }
         self.0.with(|cx| cx.leitstand().metrics(root)).flatten()
     }
 
     fn order(&self, root: &Path, order: &OrderId) -> Option<Detail> {
+        if let Some(detail) = self.served(|| Call::Detail(root.into(), order.clone())) {
+            return detail.flatten();
+        }
         self.0.with(|cx| cx.leitstand().detail(root, order)).flatten()
     }
 
     fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)> {
+        if let Some(files) = self.served(|| Call::ReviewFiles(root.into(), order.clone())) {
+            return files.unwrap_or_default();
+        }
         self.0
             .with(|cx| crate::leitstand::review_files(cx.leitstand(), root, order))
             .unwrap_or_default()
     }
 
     fn loaded(&self, root: &Path) -> bool {
+        if let Some(has) = self.served(|| Call::Has(root.into())) {
+            return has.unwrap_or(false);
+        }
         self.0.with(|cx| cx.leitstand().has(root)).unwrap_or(false)
     }
 
     fn notices(&self, root: &Path) -> ide_ui_factory::FolderNotices {
+        if let Some(notices) = self.served::<ide_leitstand::wire::Notices>(|| Call::Notices(root.into())) {
+            return notices.map_or_else(
+                || ide_ui_factory::FolderNotices {
+                    unreachable: true,
+                    ..ide_ui_factory::FolderNotices::default()
+                },
+                |n| ide_ui_factory::FolderNotices {
+                    errors: n.errors,
+                    loosenings: n.loosenings,
+                    problems: n.problems,
+                    unreachable: false,
+                },
+            );
+        }
         self.0
             .with(|cx| {
                 let leitstand = cx.leitstand();
@@ -204,6 +235,7 @@ impl ide_ui_factory::OrdersHost for Orders {
                     errors: leitstand.errors(root),
                     loosenings: leitstand.pending_loosenings(root),
                     problems: leitstand.restore_problems(root),
+                    unreachable: false,
                 }
             })
             .unwrap_or_default()
@@ -212,6 +244,9 @@ impl ide_ui_factory::OrdersHost for Orders {
 
 impl ide_ui_factory::CommandsHost for Orders {
     fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>> {
+        if let Some(started) = self.served(|| Call::New(root.into(), Box::new(order.clone()))) {
+            return started.unwrap_or_else(|| Err(not_now()));
+        }
         self.0
             .with(|cx| cx.leitstand().command(&**cx, root, Command::New(order)))
             .flatten()
@@ -222,101 +257,138 @@ impl ide_ui_factory::CommandsHost for Orders {
         let Some(command) = command(kind) else {
             return not_now();
         };
+        self.run(root, command)
+    }
+
+    fn decide(&self, root: &Path, order: &OrderId, request: &ide_factory::RequestId, allow: bool) -> Vec<Refusal> {
+        let decide = Command::Decide {
+            order: order.clone(),
+            request: request.clone(),
+            allow,
+        };
+        self.run(root, decide)
+    }
+
+    fn confirm_loosening(&self, root: &Path, loosening: &ide_factory::workflow::rules::Loosening) {
+        self.run(root, Command::ConfirmLoosening(loosening.clone()));
+    }
+
+    fn check_issue(&self, root: &Path, order: &OrderId) {
+        if !self.told(|| Call::CheckIssue(root.into(), order.clone())) {
+            self.0.with(|cx| cx.leitstand().check_issue(root, order));
+        }
+    }
+}
+
+impl Orders {
+    /// Runs the user's `command` on the factory of `root`, wherever it runs; what its step refused.
+    fn run(&self, root: &Path, command: Command) -> Vec<Refusal> {
+        if let Some(refused) = self.served(|| Call::Command(root.into(), command.clone())) {
+            return refused.unwrap_or_else(not_now);
+        }
         self.0
             .with(|cx| {
                 let leitstand = cx.leitstand();
-                let command = gates_confirmed(leitstand, root, command);
+                let command = leitstand.confirming_gates(root, command);
                 leitstand.command(&**cx, root, command);
                 leitstand.refusals(root)
             })
             .unwrap_or_default()
     }
-
-    fn decide(&self, root: &Path, order: &OrderId, request: &ide_factory::RequestId, allow: bool) -> Vec<Refusal> {
-        self.0
-            .with(|cx| {
-                let decide = Command::Decide {
-                    order: order.clone(),
-                    request: request.clone(),
-                    allow,
-                };
-                cx.leitstand().command(&**cx, root, decide);
-                cx.leitstand().refusals(root)
-            })
-            .unwrap_or_default()
-    }
-
-    fn confirm_loosening(&self, root: &Path, loosening: &ide_factory::workflow::rules::Loosening) {
-        self.0.with(|cx| {
-            cx.leitstand()
-                .command(&**cx, root, Command::ConfirmLoosening(loosening.clone()))
-        });
-    }
-
-    fn check_issue(&self, root: &Path, order: &OrderId) {
-        self.0.with(|cx| cx.leitstand().check_issue(root, order));
-    }
 }
 
 impl ide_ui_factory::DraftsHost for Orders {
     fn draft_context(&self, root: &Path) -> DraftContext {
+        if let Some(context) = self.served(|| Call::DraftContext(root.into())) {
+            return context.unwrap_or_default();
+        }
         self.0
             .with(|cx| crate::leitstand::draft_context(cx.leitstand(), root))
             .unwrap_or_default()
     }
 
     fn drafts(&self, root: &Path) -> Vec<Draft> {
+        if let Some(drafts) = self.served(|| Call::Drafts(root.into())) {
+            return drafts.unwrap_or_default();
+        }
         self.0
             .with(|cx| crate::leitstand::drafts(cx.leitstand(), root))
             .unwrap_or_default()
     }
 
     fn new_draft_id(&self, root: &Path) -> String {
+        if let Some(id) = self.served(|| Call::DraftId(root.into())) {
+            return id.unwrap_or_default();
+        }
         self.0
             .with(|cx| crate::leitstand::draft_id(cx.leitstand(), root))
             .unwrap_or_default()
     }
 
     fn save_draft(&self, root: &Path, draft: Draft) {
-        self.0
-            .with(|cx| crate::leitstand::save_draft(cx.leitstand(), root, draft));
+        if !self.told(|| Call::SaveDraft(root.into(), draft.clone())) {
+            self.0
+                .with(|cx| crate::leitstand::save_draft(cx.leitstand(), root, draft));
+        }
     }
 
     fn keep_file(&self, root: &Path, draft: &str, file: KeptFile) -> Option<std::path::PathBuf> {
+        if let Some(kept) = self.served(|| Call::KeepFile(root.into(), draft.to_string(), file.clone())) {
+            return kept.flatten();
+        }
         self.0
             .with(|cx| crate::leitstand::keep_file(cx.leitstand(), root, draft, &file))
             .flatten()
     }
 
     fn discard_draft(&self, root: &Path, draft: &str) {
-        self.0
-            .with(|cx| crate::leitstand::discard_draft(cx.leitstand(), root, draft));
+        if !self.told(|| Call::DiscardDraft(root.into(), draft.to_string())) {
+            self.0
+                .with(|cx| crate::leitstand::discard_draft(cx.leitstand(), root, draft));
+        }
     }
 
     fn start_draft(&self, root: &Path, draft: Draft) {
-        self.0
-            .with(|cx| crate::leitstand::start_draft(cx.leitstand(), root, draft));
+        if !self.told(|| Call::StartDraft(root.into(), draft.clone())) {
+            self.0
+                .with(|cx| crate::leitstand::start_draft(cx.leitstand(), root, draft));
+        }
     }
 }
 
 impl ide_ui_factory::SetupHost for Orders {
     fn setup(&self, root: &Path) -> Option<ide_ui_factory::model::setup::Setup> {
+        if let Some(setup) = self.served(|| Call::Setup(root.into())) {
+            return setup.flatten();
+        }
         self.0
             .with(|cx| crate::leitstand::setup(cx.leitstand(), root))
             .flatten()
     }
 
     fn choose_setup(&self, root: &Path, runs: &[String], copied: &[bool], sandbox: ide_factory::workflow::GateSandbox) {
-        self.0
-            .with(|cx| crate::leitstand::choose_setup(cx.leitstand(), root, runs, copied, sandbox));
+        let call = || Call::ChooseSetup {
+            root: root.into(),
+            runs: runs.to_vec(),
+            copied: copied.to_vec(),
+            sandbox,
+        };
+        if !self.told(call) {
+            self.0
+                .with(|cx| crate::leitstand::choose_setup(cx.leitstand(), root, runs, copied, sandbox));
+        }
     }
 
     fn try_setup(&self, root: &Path) {
-        self.0.with(|cx| crate::leitstand::try_setup(cx.leitstand(), root));
+        if !self.told(|| Call::TrySetup(root.into())) {
+            self.0.with(|cx| crate::leitstand::try_setup(cx.leitstand(), root));
+        }
     }
 
     fn confirm_setup(&self, root: &Path) {
-        self.0.with(|cx| crate::leitstand::confirm_setup(cx.leitstand(), root));
+        if !self.told(|| Call::ConfirmSetup(root.into())) {
+            self.0.with(|cx| crate::leitstand::confirm_setup(cx.leitstand(), root));
+        }
     }
 }
 
@@ -324,7 +396,10 @@ impl ide_ui_factory::OpenHost for Orders {
     fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) {
         self.0.with(|cx| {
             let controller = cx.windows().get(window_of(window).get());
-            let tree = cx.leitstand().worktree(root, order);
+            let tree = match crate::leitstand::remote::served(cx) {
+                true => crate::leitstand::remote::ask(cx, &Call::Worktree(root.into(), order.clone())).flatten(),
+                false => cx.leitstand().worktree(root, order),
+            };
             if let (Some(controller), Some(tree)) = (controller, tree) {
                 controller.activate_panel(ide_ui_common::workbench::Panel::Git);
                 ide_ui_git::reveal_tree(cx.git(), &*controller, &tree);
@@ -398,11 +473,14 @@ impl ide_ui_factory::ViewsHost for Orders {
         then: std::rc::Rc<dyn Fn(ide_ui_factory::SpecAction)>,
     ) -> Option<Retained<objc2_app_kit::NSView>> {
         // The factory's text is the file's: the specification's file is written from it after the step's log.
-        let markdown = self
-            .0
-            .with(|cx| cx.leitstand().with_order(root, order, |o| o.spec().map(str::to_string)))
-            .flatten()
-            .flatten()?;
+        let markdown = match self.served::<Option<String>>(|| Call::Spec(root.into(), order.clone())) {
+            Some(spec) => spec.flatten(),
+            None => self
+                .0
+                .with(|cx| cx.leitstand().with_order(root, order, |o| o.spec().map(str::to_string)))
+                .flatten()
+                .flatten(),
+        }?;
         let answer = std::rc::Rc::new(move |answer: SpecAnswer| {
             then(match answer {
                 SpecAnswer::Approve => ide_ui_factory::SpecAction::Approve,
@@ -468,7 +546,9 @@ impl ide_ui_factory::SettingsHost for Orders {
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::write(&path, text))
             .map_err(|error| Explained::of(&error))?;
-        self.0.with(|cx| cx.leitstand().reload_rules(root));
+        if !self.told(|| Call::ReloadRules(root.into())) {
+            self.0.with(|cx| cx.leitstand().reload_rules(root));
+        }
         Ok(())
     }
 }

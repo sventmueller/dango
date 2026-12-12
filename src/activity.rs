@@ -101,7 +101,7 @@ fn debug_lines(controller: &WindowController) -> Vec<Line> {
 fn orders(controller: &WindowController) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
     controller
         .project_root()
-        .map_or_else(Vec::new, |root| controller.context().leitstand().activity(&root))
+        .map_or_else(Vec::new, |root| crate::leitstand::activity(controller.context(), &root))
 }
 
 /// The lines of those sessions: each names the order and its role and can stop the turn, which leaves the order
@@ -114,7 +114,7 @@ fn order_lines(controller: &WindowController) -> Vec<Line> {
             let id = format!("stop-order:{key:?}");
             let stop = move || {
                 if let Some(c) = crate::host::window(ide_ui_common::workbench::window_of(workspace.id())) {
-                    c.context().leitstand().stop_turn(&key);
+                    crate::leitstand::stop_turn(c.context(), &key);
                 }
             };
             Line::new("gearshape.2", Tint::Accent, name, role(kind)).button(t("Stopp"), Action::new(id, stop))

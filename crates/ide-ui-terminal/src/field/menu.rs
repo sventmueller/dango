@@ -158,13 +158,8 @@ impl Menu {
             row.name.setStringValue(&ns(&candidate.text));
             let about = candidate.description.as_deref().unwrap_or_default();
             row.about.setStringValue(&ns(about));
-            let spoken = [candidate.text.as_str(), about]
-                .iter()
-                .filter(|part| !part.is_empty())
-                .copied()
-                .collect::<Vec<_>>()
-                .join(", ");
-            row.view.setAccessibilityLabel(Some(&ns(&spoken)));
+            row.view
+                .setAccessibilityLabel(Some(&ns(&spoken(&candidate.text, about))));
             let selected = self.first + at == self.selected;
             row.view.setAccessibilitySelected(selected);
             let (name_colour, about_colour, ground) = if selected {
@@ -241,6 +236,111 @@ fn shared_start(names: &[&str]) -> String {
             .map(|(a, _)| a)
             .collect()
     })
+}
+
+/// What VoiceOver says for a row: the candidate and what it does, where it says.
+fn spoken(text: &str, about: &str) -> String {
+    [text, about]
+        .iter()
+        .filter(|part| !part.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The keys that make the line `old` read `new` at the shell's prompt: what `new` adds to the word from byte `start`
+/// on, or as many deletes as the word has characters and then the new word.
+fn typed_keys(old: &str, new: &str, start: usize) -> String {
+    let old_word = old.get(start..).unwrap_or_default();
+    let new_word = new.get(start..).unwrap_or_default();
+    match new_word.strip_prefix(old_word) {
+        Some(rest) => rest.to_string(),
+        None => format!("{}{new_word}", "\x7f".repeat(old_word.chars().count())),
+    }
+}
+
+/// `text` completed as far as the candidates of `completion` agree beyond the word typed, open after a folder or an
+/// option's `=`; none where they agree on no more than the word.
+fn widened(completion: &Completion, text: &str) -> Option<String> {
+    let names: Vec<&str> = completion.candidates.iter().map(|c| c.text.as_str()).collect();
+    let common = shared_start(&names);
+    if common.chars().count() <= completion.word.chars().count() {
+        return None;
+    }
+    let line = completion.apply(text, &common);
+    Some(if common.ends_with(['/', '=']) {
+        line
+    } else {
+        line.trim_end().to_string()
+    })
+}
+
+/// What a key does to the open menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuKey {
+    /// Moves the selection down, or up when false.
+    Step(bool),
+    Choose,
+    Close,
+}
+
+/// What the key with virtual `code` does to the open menu, with `shift` held and the insertion point `at_end` of the
+/// line; none where the menu leaves it alone.
+fn menu_key(code: u16, shift: bool, at_end: bool) -> Option<MenuKey> {
+    match code {
+        125 => Some(MenuKey::Step(true)),
+        126 => Some(MenuKey::Step(false)),
+        48 => Some(MenuKey::Step(!shift)),
+        36 | 76 => Some(MenuKey::Choose),
+        124 if at_end => Some(MenuKey::Choose),
+        53 => Some(MenuKey::Close),
+        _ => None,
+    }
+}
+
+/// The selection after a step `down` or up among `count` candidates, round at either end.
+fn stepped(selected: usize, count: usize, down: bool) -> usize {
+    let count = count.max(1);
+    if down {
+        (selected + 1) % count
+    } else {
+        (selected + count - 1) % count
+    }
+}
+
+/// How many rows fit into `room` points, at least one.
+fn rows_that_fit(room: f64) -> usize {
+    (1..=SHOWN)
+        .take_while(|rows| 2.0 * PADDING + *rows as f64 * ROW_HEIGHT <= room)
+        .last()
+        .unwrap_or(1)
+}
+
+/// The menu's frame in a view of `bounds` for `shown` rows whose widest candidate and description are `widths`
+/// wide, beside `anchor` where the word starts: with `raw` above the prompt's word or below it where there is no room
+/// above, else over the field. Also the gap between candidates and descriptions.
+fn menu_frame(bounds: NSSize, anchor: Option<NSRect>, raw: bool, shown: usize, widths: (f64, f64)) -> (NSRect, f64) {
+    let (name_width, about_width) = widths;
+    let gap = if about_width > 0.0 { GAP } else { 0.0 };
+    let width = (2.0 * (PADDING + TEXT_X) + name_width + gap + about_width)
+        .max(NARROWEST)
+        .min(bounds.width - 2.0 * PADDING);
+    let height = 2.0 * PADDING + shown as f64 * ROW_HEIGHT;
+    let left = anchor.map_or(PADDING, |rect| rect.origin.x - PADDING - TEXT_X);
+    let x = left.min(bounds.width - width - PADDING).max(PADDING);
+    let y = match anchor.filter(|_| raw) {
+        Some(cell) if cell.origin.y - height - ABOVE_FIELD >= 0.0 => cell.origin.y - height - ABOVE_FIELD,
+        Some(cell) => cell.origin.y + cell.size.height + ABOVE_FIELD,
+        None => bounds.height - height - ABOVE_FIELD,
+    };
+    (NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)), gap)
+}
+
+/// What shows faint after `text` for the line `preview` the selected candidate makes; none where it adds nothing.
+fn ghost_rest<'a>(preview: Option<&'a str>, text: &str) -> Option<&'a str> {
+    preview
+        .and_then(|line| line.strip_prefix(text))
+        .filter(|rest| !rest.is_empty())
 }
 
 impl CompletionMenu {
@@ -327,12 +427,7 @@ impl CompletionMenu {
             }
             return;
         }
-        let old_word = old.get(start..).unwrap_or_default();
-        let new_word = new.get(start..).unwrap_or_default();
-        let keys = match new_word.strip_prefix(old_word) {
-            Some(rest) => rest.to_string(),
-            None => format!("{}{new_word}", "\x7f".repeat(old_word.chars().count())),
-        };
+        let keys = typed_keys(old, new, start);
         view.with_session(|session| session.type_bytes(keys));
     }
 
@@ -372,18 +467,13 @@ impl CompletionMenu {
                 Self::put(view, raw, &text, &line, completion.start);
             }
             _ => {
-                let names: Vec<&str> = completion.candidates.iter().map(|c| c.text.as_str()).collect();
-                let common = shared_start(&names);
-                let mut shown = text.clone();
-                if common.chars().count() > completion.word.chars().count() {
-                    let line = completion.apply(&text, &common);
-                    shown = if common.ends_with(['/', '=']) {
-                        line
-                    } else {
-                        line.trim_end().to_string()
-                    };
-                    Self::put(view, raw, &text, &shown, completion.start);
-                }
+                let shown = match widened(completion, &text) {
+                    Some(shown) => {
+                        Self::put(view, raw, &text, &shown, completion.start);
+                        shown
+                    }
+                    None => text.clone(),
+                };
                 self.open(view, raw, &shown, false);
             }
         }
@@ -543,33 +633,20 @@ impl CompletionMenu {
         if !self.is_open() {
             return None;
         }
-        let step: i8 = match code {
-            125 => 1,
-            126 => -1,
-            48 if shift => -1,
-            48 => 1,
-            36 | 76 => {
+        let down = match menu_key(code, shift, at_end)? {
+            MenuKey::Step(down) => down,
+            MenuKey::Choose => {
                 self.choose(view, None);
                 return Some(true);
             }
-            124 if at_end => {
-                self.choose(view, None);
-                return Some(true);
-            }
-            53 => {
+            MenuKey::Close => {
                 self.close(view);
                 return Some(true);
             }
-            _ => return None,
         };
         let raw = self.open.borrow_mut().as_mut().map(|menu| {
             menu.moved = true;
-            let count = menu.found.len().max(1);
-            menu.selected = if step > 0 {
-                (menu.selected + 1) % count
-            } else {
-                (menu.selected + count - 1) % count
-            };
+            menu.selected = stepped(menu.selected, menu.found.len(), down);
             menu.raw
         })?;
         if let Some(text) = Self::line(view, raw) {
@@ -629,10 +706,7 @@ impl CompletionMenu {
         } else {
             bounds.size.height - ABOVE_FIELD
         };
-        let fit = (1..=SHOWN)
-            .take_while(|rows| 2.0 * PADDING + *rows as f64 * ROW_HEIGHT <= room)
-            .last()
-            .unwrap_or(1);
+        let fit = rows_that_fit(room);
         let Some(shown) = self.open.borrow_mut().as_mut().map(|menu| {
             let shown = menu.found.len().min(fit);
             menu.first = crate::palette::first_shown(menu.first, menu.selected, shown, menu.found.len());
@@ -642,24 +716,11 @@ impl CompletionMenu {
         };
         let guard = self.open.borrow();
         let Some(menu) = guard.as_ref() else { return };
-        let (name_width, about_width) = menu.fill(shown);
-        let gap = if about_width > 0.0 { GAP } else { 0.0 };
-        let width = (2.0 * (PADDING + TEXT_X) + name_width + gap + about_width)
-            .max(NARROWEST)
-            .min(bounds.size.width - 2.0 * PADDING);
-        let height = 2.0 * PADDING + shown as f64 * ROW_HEIGHT;
-        let left = anchor.map_or(PADDING, |rect| rect.origin.x - PADDING - TEXT_X);
-        let x = left.min(bounds.size.width - width - PADDING).max(PADDING);
-        let y = match anchor.filter(|_| raw) {
-            Some(cell) if cell.origin.y - height - ABOVE_FIELD >= 0.0 => cell.origin.y - height - ABOVE_FIELD,
-            Some(cell) => cell.origin.y + cell.size.height + ABOVE_FIELD,
-            None => bounds.size.height - height - ABOVE_FIELD,
-        };
-        menu.root
-            .setFrame(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
-        menu.background
-            .setFrame(NSRect::new(NSPoint::ZERO, NSSize::new(width, height)));
-        menu.lay_out(shown, NSSize::new(width, height), TEXT_X + name_width + gap, name_width);
+        let widths = menu.fill(shown);
+        let (frame, gap) = menu_frame(bounds.size, anchor, raw, shown, widths);
+        menu.root.setFrame(frame);
+        menu.background.setFrame(NSRect::new(NSPoint::ZERO, frame.size));
+        menu.lay_out(shown, frame.size, TEXT_X + widths.0 + gap, widths.0);
         let preview = menu.found.get(menu.selected).map(|candidate| {
             let line = menu.completion.apply(text, &candidate.text);
             line.trim_end().to_string()
@@ -668,10 +729,7 @@ impl CompletionMenu {
         if raw {
             return;
         }
-        let rest = preview
-            .as_deref()
-            .and_then(|line| line.strip_prefix(text))
-            .filter(|rest| !rest.is_empty());
+        let rest = ghost_rest(preview.as_deref(), text);
         let part = &view.ivars().field;
         part.set_suggestion(preview.clone().filter(|_| rest.is_some()), false);
         if let Some(field) = part.input() {
@@ -712,40 +770,4 @@ impl TerminalView {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ide_suggest::Kind;
-
-    fn candidate(text: &str) -> Candidate {
-        Candidate {
-            text: text.into(),
-            description: None,
-            kind: Kind::Subcommand,
-        }
-    }
-
-    #[test]
-    fn the_word_finds_its_starts_first_and_scattered_letters_after() {
-        let every = vec![candidate("checkout"), candidate("cherry-pick"), candidate("commit")];
-        let completion = Completion {
-            start: 4,
-            word: "cmt".into(),
-            candidates: Vec::new(),
-            ..Completion::default()
-        };
-        assert_eq!(
-            merge(&completion, &every)
-                .iter()
-                .map(|c| c.text.as_str())
-                .collect::<Vec<_>>(),
-            ["commit"]
-        );
-        let typed = Completion {
-            word: "ch".into(),
-            candidates: vec![candidate("checkout"), candidate("cherry-pick")],
-            ..completion
-        };
-        assert_eq!(merge(&typed, &every).len(), 2);
-        assert_eq!(shared_start(&["checkout", "cherry-pick"]), "che");
-    }
-}
+mod tests;

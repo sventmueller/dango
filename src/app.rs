@@ -93,6 +93,9 @@ define_class!(
                 let early = std::mem::take(&mut *cx.early_opens().paths.borrow_mut());
                 open_paths(&cx, mtm, early);
                 crate::companion::launched(mtm);
+                crate::server_link::launched(&cx);
+                let traffic = ide_core::logs_dir().join(ide_claude::record::FOLDER);
+                let _ = ide_core::lane::DISK.try_run(move || ide_claude::record::prune(&traffic));
                 // Loading Sparkle takes longer than the first frame may wait.
                 crate::util::after_frame(move || crate::updates::start(mtm));
                 #[cfg(feature = "dictation")]
@@ -134,6 +137,10 @@ define_class!(
         #[unsafe(method(application:openURLs:))]
         fn open_urls(&self, _app: &NSApplication, urls: &NSArray<NSURL>) {
             guarded((), || {
+                if urls.iter().any(|url| is_server_settings(&url)) {
+                    ide_ui_settings::show_server(self.context().settings(), self.mtm());
+                    return;
+                }
                 let paths: Vec<PathBuf> = urls
                     .iter()
                     .filter_map(|url| url.path())
@@ -314,7 +321,7 @@ impl AppDelegate {
         crate::host::AppHost::install(context.back());
         context
             .agent()
-            .install_sessions(crate::leitstand::tab_sessions(context.back()));
+            .install_sessions(crate::server_agents::tab_sessions(context.back()));
         crate::leitstand_ui::Orders::install(context.back());
         crate::host::TerminalHost::install(context.back());
         crate::window::FilesHost::install(context.back());
@@ -412,6 +419,7 @@ struct Quit {
     written: Option<mpsc::Receiver<()>>,
     /// Whether processes the app started still run.
     stops: bool,
+    server: Box<dyn FnOnce() + Send>,
 }
 
 impl Quit {
@@ -430,6 +438,7 @@ impl Quit {
             orders: Box::new(move || orders.wait()),
             written: queued.is_ok().then_some(written),
             stops: Supervisor::global().has_managed_processes(),
+            server: crate::server_link::ending_with_app(cx),
         }
     }
 
@@ -438,6 +447,7 @@ impl Quit {
         let until = Instant::now() + WRITE_LIMIT;
         self.copies.finish(RECOVERY_GRACE);
         (self.orders)();
+        (self.server)();
         if self.stops {
             // Launched programs end and attached ones are let go before the supervisor ends the adapters; the app
             // quits even if that fails, since macOS waits for the reply.
@@ -587,3 +597,13 @@ fn fill_recent_menu(delegate: &AppDelegate, menu: &NSMenu) {
 }
 
 pub(crate) use ide_ui_common::panel::display_path;
+
+/// Whether `url` is the server app's way to open the settings at the server page: `<scheme>://settings/server`, where a
+/// debug build's scheme carries its variant.
+fn is_server_settings(url: &NSURL) -> bool {
+    let scheme = url.scheme().map(|scheme| scheme.to_string()).unwrap_or_default();
+    let host = url.host().map(|host| host.to_string());
+    scheme.starts_with(&ide_core::identity::identity().url_scheme)
+        && host.as_deref() == Some("settings")
+        && url.path().is_some_and(|path| path.to_string() == "/server")
+}

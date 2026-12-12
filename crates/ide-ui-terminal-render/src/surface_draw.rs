@@ -484,4 +484,145 @@ mod tests {
         .unwrap();
         assert_eq!((m.a, m.b, m.c, m.d, m.tx, m.ty), (100.0, 0.0, 0.0, 50.0, 10.0, 20.0));
     }
+
+    fn camera(kind: CameraKind, rotation: [f32; 3]) -> Camera {
+        Camera {
+            kind,
+            rotation,
+            ..Camera::default()
+        }
+    }
+
+    /// A red picture of 40 × 20 pixels laid on the surface of `camera` over blue, as red, green, blue and alpha.
+    fn laid(camera: &Camera) -> Vec<[u8; 4]> {
+        let (width, height) = (40, 20);
+        let picture: Vec<u8> = [0u8, 0, 255, 255].repeat(width * height);
+        let bounds = CGRect::new(CGPoint::ZERO, CGSize::new(40.0, 20.0));
+        let drawn = crate::sprites::bitmap(width, height, 1.0, (0.0, 0.0), &|ctx| {
+            draw_with_core_graphics(
+                ctx,
+                picture.clone(),
+                (width, height),
+                bounds,
+                camera,
+                Rgb::new(0, 0, 255),
+            );
+        })
+        .unwrap();
+        drawn
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[b, g, r, a]| [r, g, b, a])
+            .collect()
+    }
+
+    fn red(p: [u8; 4]) -> bool {
+        p[0] > 200 && p[2] < 60
+    }
+
+    fn blue(p: [u8; 4]) -> bool {
+        p[2] > 200 && p[0] < 60
+    }
+
+    #[test]
+    fn core_graphics_lays_the_picture_in_the_middle_with_the_background_around_it() {
+        for kind in [CameraKind::Ortho, CameraKind::Persp, CameraKind::Flat] {
+            let pixels = laid(&camera(kind, [0.0; 3]));
+            let middle = pixels[10 * 40 + 20];
+            // The perspective camera draws a 48 × 48 mesh, whose smoothed seams cover every pixel at this size.
+            assert!(middle[0] > 150 && middle[0] > middle[2], "{kind:?}: {middle:?}");
+            assert!(blue(pixels[0]), "{kind:?}: {:?}", pixels[0]);
+        }
+    }
+
+    #[test]
+    fn core_graphics_bends_the_picture_round_a_band() {
+        let pixels = laid(&camera(CameraKind::Mobius, Camera::default().rotation));
+        assert!(pixels.iter().any(|&p| red(p)), "the band shows the picture");
+        assert!(pixels.iter().any(|&p| blue(p)), "and the background beside it");
+    }
+
+    #[test]
+    fn three_corners_in_a_line_have_no_affine_map() {
+        let line = [[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
+        assert!(super::mapping(line, [[0.0, 0.0], [5.0, 0.0], [0.0, 5.0]]).is_none());
+        let m = super::mapping(
+            [[0.5, 0.5], [1.0, 0.5], [0.5, 1.0]],
+            [[0.0, 0.0], [0.0, 10.0], [-10.0, 0.0]],
+        )
+        .unwrap();
+        assert_eq!((m.a, m.b, m.c, m.d), (0.0, 20.0, -20.0, 0.0), "turned a quarter");
+        assert_eq!((m.tx, m.ty), (10.0, -10.0));
+    }
+
+    #[test]
+    fn a_frame_in_3d_shows_its_cells_in_the_middle_and_its_background_around_them() {
+        use ide_terminal::{Cell, CellFlags, Cursor, CursorShape, Damage, InputModes, Point, Snapshot};
+        let fonts = crate::render::Fonts::new(13.0, 1.0);
+        let theme = crate::palette::theme(true, false);
+        let (green, red_ground) = (Rgb::new(0, 220, 0), Rgb::new(220, 0, 0));
+        let cell = Cell {
+            ch: ' ',
+            zero_width: vec![],
+            fg: theme.palette.foreground,
+            bg: green,
+            underline_color: None,
+            flags: CellFlags::default(),
+            hyperlink: None,
+        };
+        let screen = Snapshot {
+            columns: 6,
+            lines: 3,
+            rows: vec![vec![cell; 6]; 3],
+            cursor: Cursor {
+                point: Point { line: 0, column: 0 },
+                shape: CursorShape::Block,
+                visible: false,
+                blinking: false,
+                wide: false,
+            },
+            selection: None,
+            display_offset: 0,
+            history: 0,
+            damage: Damage::Full,
+            background: red_ground,
+            modes: InputModes::default(),
+            images: Default::default(),
+            glyphs: Default::default(),
+            objects: Default::default(),
+            camera: ide_terminal::snapshot::Viewpoint(camera(CameraKind::Ortho, [0.0; 3])),
+        };
+        let overlay = crate::render::Overlay {
+            focused: false,
+            cursor_on: false,
+            hide_cursor: true,
+            marked: "",
+            ghost: None,
+            tint: None,
+            final_line: None,
+            flash: false,
+        };
+        let m = fonts.metrics;
+        let bounds = crate::render::rect(
+            0.0,
+            0.0,
+            2.0 * crate::render::INSET_X + 6.0 * m.cell_width,
+            2.0 * crate::render::INSET_Y + 3.0 * m.cell_height,
+        );
+        let width = crate::render::clamp_to(bounds.size.width, 4096);
+        let height = crate::render::clamp_to(bounds.size.height, 4096);
+        let pixels = crate::sprites::bitmap(width, height, 1.0, (0.0, 0.0), &|ctx| {
+            draw_3d(ctx, (&fonts, &theme), &screen, &overlay, bounds);
+        })
+        .unwrap();
+        let at = |x: usize, y: usize| {
+            let i = (y * width + x) * 4;
+            [pixels[i + 2], pixels[i + 1], pixels[i]]
+        };
+        let middle = at(width / 2, height / 2);
+        assert!(middle[1] > 180 && middle[0] < 60, "a cell: {middle:?}");
+        let corner = at(0, 0);
+        assert!(corner[0] > 180 && corner[1] < 60, "the background: {corner:?}");
+    }
 }

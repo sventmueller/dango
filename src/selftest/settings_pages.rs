@@ -34,7 +34,7 @@ use ide_ui_settings::selftest::{AgentList as List, agent_selftest as agent};
 use splat_i18n::t;
 
 const NAME: &str = "settings-pages";
-const ORDERS_TAB: isize = 4;
+const ORDERS_TAB: isize = 5;
 const MODEL: &str = "stub-coder";
 const OLLAMA_MODEL: &str = "qwen2.5-coder:1.5b";
 /// The agent preset whose installation the scenario fakes, the first of the Agents tab.
@@ -702,7 +702,7 @@ fn own_agent_tab(f: Fixture) {
     let led = press(sel!(ideAgentsOwnSettings:));
     check(
         "the Agents tab leads to the own agent's tab",
-        led && tabs().is_some_and(|t| t.selectedTabViewItemIndex() == 5),
+        led && tabs().is_some_and(|t| t.selectedTabViewItemIndex() == 6),
         "",
     );
     sheet_gone(move || general(f));

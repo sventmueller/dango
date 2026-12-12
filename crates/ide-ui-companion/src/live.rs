@@ -175,4 +175,71 @@ mod tests {
         watch.saved(false);
         assert!(watch.wants(2), "a failed save is tried again");
     }
+
+    use crate::testing::{Room, id_of, stage};
+    use ide_cloud::Priority;
+
+    #[test]
+    fn a_watch_without_the_link_ends_at_the_next_look() {
+        let cx = State::default();
+        watch(&cx, "mac-1-7");
+        watch(&cx, "mac-1-7");
+        assert_eq!(cx.live.watched.borrow().len(), 1, "a second fetch renews the watch");
+        assert!(cx.live.ticking.get());
+        tick(&cx);
+        assert!(cx.live.watched.borrow().is_empty() && !cx.live.ticking.get());
+    }
+
+    #[test]
+    fn a_watched_terminal_that_closed_or_ran_out_loses_its_record() {
+        let stage = stage(vec![Room::new(1, None).terminal(7, "zsh", None)]);
+        let (cx, fake) = stage.linked("mac");
+        let open = format!("{}-7", id_of(&cx, "mac", 1));
+        watch(&cx, &open);
+        cx.live.watched.borrow_mut().insert(
+            "mac-1-8".to_owned(),
+            Watch {
+                until: Instant::now(),
+                hash: None,
+                saving: false,
+            },
+        );
+        tick(&cx);
+        let mut deleted = fake.names("delete");
+        deleted.sort();
+        let mut expected = [live_record("mac-1-8"), live_record(&open)];
+        expected.sort();
+        assert_eq!(deleted, expected);
+        assert!(cx.live.watched.borrow().is_empty() && !cx.live.ticking.get());
+    }
+
+    #[test]
+    fn a_terminals_lines_are_saved_privately_as_what_the_iphone_watches() {
+        let stage = stage(Vec::new());
+        let (cx, fake) = stage.linked("mac");
+        let link = cx.link().unwrap();
+        save(&cx, link, "mac-1-7".to_owned(), "{}".to_owned());
+        let calls = fake.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(
+            (
+                calls[0].op,
+                calls[0].priority,
+                calls[0].kind.as_str(),
+                calls[0].name.as_str()
+            ),
+            ("save", Priority::Watched, DETAIL_TYPE, live_record("mac-1-7").as_str())
+        );
+        assert_eq!(
+            calls[0].fields[0],
+            (
+                DETAIL_FIELD.to_owned(),
+                Value::Private {
+                    text: "{}".to_owned(),
+                    sealed: false
+                }
+            )
+        );
+        assert!(matches!(calls[0].fields[1], (ref key, Value::Number(_)) if key == DETAIL_AT));
+    }
 }

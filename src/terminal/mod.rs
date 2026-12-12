@@ -27,6 +27,7 @@ use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use splat_i18n::{t, tf};
 
+use crate::context::AppContext;
 use crate::util::main_soon;
 use crate::window::{TabKind, WindowController};
 pub(crate) use changes::{changed, opened};
@@ -53,6 +54,9 @@ const OLD_FISH_INTEGRATION: &str = "shell-integration/fish/vendor_conf.d/ide-she
 pub(crate) struct KeptTerminal {
     /// The shell's working folder.
     pub(crate) folder: PathBuf,
+    /// The server's terminal it showed, which it joins again while that runs (E290).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) server: Option<u64>,
 }
 
 impl ide_core::layout::Kind for KeptTerminal {
@@ -104,6 +108,27 @@ pub(crate) fn folder_of_tab(controller: &WindowController, tab: TabId) -> Option
         .map(|view| view.cwd())
 }
 
+/// The server's terminal that tab `tab` of `controller`'s window shows, for joining it again: by id in this Mac's
+/// server, by name in a remote host's.
+pub(crate) fn server_terminal_of_tab(controller: &WindowController, tab: TabId) -> Option<u64> {
+    controller
+        .context()
+        .terminals()
+        .kept_in(controller.id().get(), tab)
+        .and_then(|view| {
+            let joined = view.joined();
+            joined.server.or(joined.remote)
+        })
+}
+
+/// A name for a new remote terminal that no other terminal of the host's server has.
+fn new_remote_name() -> u64 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    u64::try_from(nanos & u128::from(u64::MAX)).unwrap_or(0)
+}
+
 /// The terminal that document `tab` of `controller`'s window shows, if it is a terminal.
 pub(crate) fn of_document(controller: &WindowController, tab: TabId) -> Option<Retained<TerminalView>> {
     let shown = controller.context().terminals().shown_in(controller.id().get(), tab);
@@ -115,6 +140,16 @@ pub(crate) fn of_document(controller: &WindowController, tab: TabId) -> Option<R
 pub(crate) fn closing(controller: &WindowController, tab: TabId) {
     for view in controller.context().terminals().shown_in(controller.id().get(), tab) {
         view.with_session(Session::close);
+        // Quitting closes the windows too, while the terminals the server holds go on for the next launch (E287).
+        if crate::session::is_quitting(controller.context()) {
+            continue;
+        }
+        if let Some(id) = view.joined().server {
+            crate::server_terminal::close(controller.context(), id);
+        }
+        if let (Some(name), Some(remote)) = (view.joined().remote, crate::window::remote_of(controller)) {
+            crate::remote::close_terminal(&remote, name);
+        }
     }
     signals::forget(controller, tab);
 }
@@ -122,11 +157,16 @@ pub(crate) fn closing(controller: &WindowController, tab: TabId) {
 /// Opens a terminal tab in `cwd`, else in the window's folder or the home folder. A terminal the window restores
 /// starts its shell only once it first shows.
 pub(crate) fn open_tab(controller: &WindowController, cwd: Option<&Path>) {
-    open(controller, cwd);
+    open(controller, cwd, None);
+}
+
+/// `open_tab` for a terminal the window restores, which joins the server's terminal `server` while that runs.
+pub(crate) fn reopen_tab(controller: &WindowController, cwd: Option<&Path>, server: Option<u64>) {
+    open(controller, cwd, server);
 }
 
 /// `open_tab`, which hands back the view it opened.
-fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalView> {
+fn open(controller: &WindowController, cwd: Option<&Path>, server: Option<u64>) -> Retained<TerminalView> {
     let cwd = cwd
         .map(Path::to_path_buf)
         .or_else(|| controller.project_root())
@@ -138,19 +178,25 @@ fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalV
     let mtm = controller.mtm();
     let window = ide_ui_common::workspace_host::WindowId::new(controller.id().get());
     let (view, root) = TerminalView::new(mtm, window, cwd.clone());
+    if let Some(server) = server {
+        view.rejoin(server);
+    }
     // A remote workspace's shell runs on its machine, never on this Mac (E209).
     if let Some(remote) = crate::window::remote_of(controller).filter(|remote| cwd.starts_with(&remote.base)) {
+        let name = server.unwrap_or_else(new_remote_name);
         view.set_remote();
-        view.set_program(crate::remote::terminal_program(&remote));
+        view.set_remote_name(name);
+        view.set_program(crate::remote::terminal_program(&remote, name));
     }
     let banner = dev_server::DevServerBanner::new(mtm, controller);
     let content = dev_server::above(mtm, &banner, &root);
     let restored = controller.restoring_editor_tabs();
     if restored {
         let id = view.id();
+        let back = cx.back();
         ide_ui_common::panel::when_first_shown(&content, move || {
             if let Some(view) = find(id) {
-                wake(&view);
+                let _ = back.with(|cx| wake(cx, &view));
             }
         });
     }
@@ -160,7 +206,7 @@ fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalV
         window.makeFirstResponder(Some(&view));
     }
     if !restored {
-        start(&view);
+        start(cx, &view);
     }
     view.shown();
     view
@@ -175,14 +221,14 @@ pub(crate) fn open_running(
     line: String,
     then: impl FnOnce(Option<u32>) + Send + 'static,
 ) {
-    let view = open(controller, Some(cwd));
+    let view = open(controller, Some(cwd), None);
     type_when_started(view.id(), line, Box::new(then), 100);
 }
 
 /// Opens a terminal tab in `cwd` that runs the shell command `line` and does not open again after a restart, as the
 /// Containers panel's logs and shells (G30); its title is `title`.
 pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &str, line: String) {
-    let view = open(controller, Some(cwd));
+    let view = open(controller, Some(cwd), None);
     let terminals = controller.context().terminals();
     terminals.set_passing(view.id());
     if let Some(tab) = terminals.tab_of(view.id()) {
@@ -194,7 +240,7 @@ pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &st
 /// Opens a terminal tab in `cwd` whose shell runs the command `line` once it has started, if there is one, as the
 /// iPhone asks (E259); the tab it opened.
 pub(crate) fn open_with(controller: &WindowController, cwd: &Path, line: Option<String>) -> Option<TabId> {
-    let view = open(controller, Some(cwd));
+    let view = open(controller, Some(cwd), None);
     if let Some(line) = line {
         type_when_started(view.id(), line + "\n", Box::new(|_| {}), 100);
     }
@@ -206,7 +252,7 @@ fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + 
     let typed = find(id).and_then(|view| {
         view.with_session(|session| {
             session.write(line.clone().into_bytes());
-            session.pid()
+            session.leader()
         })
     });
     match typed {
@@ -234,10 +280,12 @@ pub(crate) fn running_in(controller: &WindowController) -> Vec<String> {
         .collect()
 }
 
-/// The coding agents that run in a terminal of any window, by name, for the question before quitting (E23).
+/// The coding agents that run in a terminal of any window, by name, for the question before quitting (E23); one in a
+/// terminal the server holds goes on without the app (E287).
 pub(crate) fn agents_running() -> Vec<String> {
     all_views()
         .into_iter()
+        .filter(|view| view.joined().server.is_none())
         .filter_map(|view| {
             view.with_session(|session| match session.foreground() {
                 Foreground::Agent(agent) => Some(format!("{agent:?}")),
@@ -250,13 +298,23 @@ pub(crate) fn agents_running() -> Vec<String> {
 
 /// Starts the shell now if the login shell's environment is known, else once it is.
 /// Starts the shell of restored terminal `view` before it first shows, as the iPhone asks for it; nothing if it runs.
-pub(crate) fn wake(view: &TerminalView) {
+pub(crate) fn wake(cx: &AppContext, view: &TerminalView) {
     if !view.is_started() {
-        start(view);
+        start(cx, view);
     }
 }
 
-fn start(view: &TerminalView) {
+/// Starts the shell once the app knows whether it has a server, then as `start_now`.
+fn start(cx: &AppContext, view: &TerminalView) {
+    let id = view.id();
+    crate::server_link::when_settled(cx, move |_| {
+        if let Some(view) = find(id).filter(|view| !view.is_started()) {
+            start_now(&view);
+        }
+    });
+}
+
+fn start_now(view: &TerminalView) {
     if let Some(env) = crate::environment::get() {
         view.spawn(env);
         return;
@@ -306,13 +364,17 @@ fn in_view(view: &TerminalView) -> bool {
 /// there.
 pub(crate) fn tab_of_process(controller: &WindowController, pid: u32) -> Option<TabId> {
     let terminals = controller.context().terminals();
-    let shells: Vec<(u32, TabId)> = of_window(controller)
+    // A server's terminal has two: the helper the app's supervisor knows and the shell the server runs.
+    let shells: Vec<([u32; 2], TabId)> = of_window(controller)
         .iter()
-        .filter_map(|view| Some((view.with_session(Session::pid)?, terminals.tab_of(view.id())?)))
+        .filter_map(|view| {
+            let pids = view.with_session(|session| [session.pid(), session.leader()])?;
+            Some((pids, terminals.tab_of(view.id())?))
+        })
         .collect();
     let mut current = pid;
     for _ in 0..32 {
-        if let Some((_, tab)) = shells.iter().find(|(shell, _)| *shell == current) {
+        if let Some((_, tab)) = shells.iter().find(|(pids, _)| pids.contains(&current)) {
             return Some(*tab);
         }
         current = parent_of(current).filter(|parent| *parent > 1)?;

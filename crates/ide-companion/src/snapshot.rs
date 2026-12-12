@@ -28,7 +28,34 @@ pub struct Snapshot {
     /// The Mac takes `Watch` and writes agent threads only for the sessions an iPhone watches (E277).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub watch: bool,
+    /// What kind of machine wrote it; older snapshots are all from Macs.
+    #[serde(default, skip_serializing_if = "Device::is_mac")]
+    pub device: Device,
+    /// The app sets it for a Linux server that stopped writing, as one does whose web auth token CloudKit no longer
+    /// takes: a Mac connecting to it renews the pairing (E298, R128).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repair: bool,
 }
+
+/// What kind of machine publishes a snapshot.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Device {
+    /// A Mac with Dango.
+    #[default]
+    Mac,
+    /// A Linux server with `ide-server`, which writes through CloudKit Web Services (E298).
+    Linux,
+}
+
+impl Device {
+    fn is_mac(&self) -> bool {
+        *self == Device::Mac
+    }
+}
+
+/// How long the app keeps listing a Linux server that stopped writing, with the hint to renew its pairing, in
+/// seconds.
+pub const LINUX_KEPT_S: f64 = 7.0 * 24.0 * 60.0 * 60.0;
 
 impl Snapshot {
     /// The snapshot as the record's field holds it.
@@ -82,8 +109,17 @@ impl Publication {
     }
 
     /// Whether this instance has reported to CloudKit in the last three minutes.
-    pub fn is_active(&self, now: f64) -> bool {
+    pub fn is_fresh(&self, now: f64) -> bool {
         now - self.modified < 180.0
+    }
+
+    /// Whether the app lists this instance: a Mac while it is fresh, a Linux server for [`LINUX_KEPT_S`], as only a
+    /// Mac can renew its pairing once it went quiet.
+    pub fn is_active(&self, now: f64) -> bool {
+        match self.snapshot.device {
+            Device::Mac => self.is_fresh(now),
+            Device::Linux => now - self.modified < LINUX_KEPT_S,
+        }
     }
 
     /// The computer's name, followed by the app's when another app than `own` wrote the snapshot.
@@ -175,6 +211,11 @@ impl Snapshots {
         for group in active.chunk_by(|(a, _), (b, _)| a == b) {
             for (index, (name, record)) in group.iter().enumerate() {
                 let mut snapshot = record.snapshot.clone();
+                if !record.is_fresh(now) {
+                    snapshot.repair = true;
+                    snapshot.workspaces.clear();
+                    snapshot.sessions.clear();
+                }
                 snapshot.mac = if group.len() == 1 {
                     name.to_owned()
                 } else {
@@ -192,6 +233,12 @@ impl Snapshots {
     /// The named sections shown in the companion, each with its instance's workspaces.
     pub fn groups(&self) -> Vec<(String, Vec<Workspace>)> {
         self.0.iter().map(|s| (s.mac.clone(), s.workspaces.clone())).collect()
+    }
+
+    /// The kind of machine of each section of [`Snapshots::groups`], in the same order, and whether its pairing needs
+    /// renewing.
+    pub fn devices(&self) -> Vec<(Device, bool)> {
+        self.0.iter().map(|s| (s.device, s.repair)).collect()
     }
 }
 
@@ -394,5 +441,42 @@ mod tests {
             .map(|(name, _)| name)
             .collect();
         assert_eq!(names, ["Mac (1)", "Mac (2)", "Mac · Other"]);
+    }
+
+    #[test]
+    fn a_quiet_linux_server_stays_listed_with_the_hint_to_renew_its_pairing() {
+        let publication = |record: &str, device, modified| Publication {
+            record: record.to_owned(),
+            modified,
+            snapshot: Snapshot {
+                mac: record.to_owned(),
+                device,
+                workspaces: Demo.workspaces().into_iter().take(1).collect(),
+                ..Snapshot::default()
+            },
+        };
+        let records = [
+            publication("mac", Device::Mac, 0.0),
+            publication("linux", Device::Linux, 0.0),
+            publication("live", Device::Linux, 990.0),
+        ];
+        let now = 1_000.0;
+        assert!(!records[0].is_active(now));
+        assert!(records[1].is_active(now));
+        assert!(!records[1].is_active(LINUX_KEPT_S + 1.0));
+        let shown = Snapshots::active(&records, now, "");
+        let groups = shown.groups();
+        assert_eq!(
+            groups.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+            ["linux", "live"]
+        );
+        assert!(groups[0].1.is_empty(), "what a quiet server wrote is out of date");
+        assert_eq!(shown.devices(), [(Device::Linux, true), (Device::Linux, false)]);
+        let json = Snapshot {
+            device: Device::Linux,
+            ..Snapshot::default()
+        }
+        .to_json();
+        assert!(json.contains("Linux") && !Snapshot::default().to_json().contains("device"));
     }
 }

@@ -157,6 +157,8 @@ struct Shared {
     control_timeout: Option<Duration>,
     /// When the session moves foreground work to the background (`Launch::background_after`).
     background_after: Option<Duration>,
+    /// Where the traffic with the CLI is recorded (`Launch::record_traffic`).
+    recorder: Option<Arc<crate::record::Recorder>>,
 }
 
 /// A running Claude session; clones share it. It runs until `stop`, `close_input` or the supervisor ends it.
@@ -186,6 +188,11 @@ impl Session {
             there: launch.there.clone(),
             control_timeout: launch.control_timeout,
             background_after: launch.background_after,
+            recorder: launch.record_traffic.as_deref().and_then(|dir| {
+                let name = (launch.session_id.as_ref().or(launch.resume.as_ref()))
+                    .map_or_else(crate::record::launch_name, Clone::clone);
+                crate::record::Recorder::open(dir, &name)
+            }),
         });
         let weak = Arc::downgrade(&shared);
         supervisor.on_stop(started.id, move || {
@@ -535,11 +542,22 @@ fn spawn_threads(
     queue: std::sync::mpsc::Receiver<Vec<u8>>,
     stdout: ChildStdout,
 ) -> std::io::Result<()> {
+    let recorder = shared.recorder.clone();
     std::thread::Builder::new()
         .name("claude-writer".into())
         .spawn(move || {
             ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
-            ide_agent_core::writer::write_all(stdin, &queue, "claude");
+            match recorder {
+                Some(recorder) => {
+                    let input = crate::record::Recording {
+                        inner: stdin,
+                        recorder,
+                        line: Vec::new(),
+                    };
+                    ide_agent_core::writer::write_all(input, &queue, "claude");
+                }
+                None => ide_agent_core::writer::write_all(stdin, &queue, "claude"),
+            }
         })?;
     let reader = shared.clone();
     let spawned = std::thread::Builder::new().name("claude-reader".into()).spawn(move || {
@@ -759,6 +777,9 @@ impl Shared {
     fn read(self: &Arc<Self>, stdout: ChildStdout) {
         let mut reader = BufReader::with_capacity(256 * 1024, stdout);
         ide_agent_core::lines::read_lines(&mut reader, LINE_LIMIT, "claude", |text| {
+            if let Some(recorder) = &self.recorder {
+                recorder.record(crate::record::Direction::In, text);
+            }
             match protocol::parse(text.trim_end()) {
                 Ok(Message::Malformed(frame)) => {
                     let kind = frame.get("type").and_then(Value::as_str).unwrap_or_default();

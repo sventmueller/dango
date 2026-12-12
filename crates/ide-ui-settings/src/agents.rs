@@ -37,6 +37,8 @@ mod accounts;
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+#[cfg(test)]
+mod tests;
 
 /// The width at which a registry entry's description wraps.
 const DESCRIPTION_WIDTH: f64 = 460.0;

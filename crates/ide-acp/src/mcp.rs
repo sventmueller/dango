@@ -15,7 +15,8 @@ pub enum McpTransport {
 }
 
 /// Where a server is defined.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum McpOrigin {
     /// The project's `.mcp.json`.
     Project,
@@ -24,7 +25,7 @@ pub enum McpOrigin {
 }
 
 /// A server as it is handed over: names and values resolved.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpServerSpec {
     /// Its name.
     pub name: String,

@@ -13,7 +13,7 @@ use splat_i18n::{t, tf};
 use super::words;
 
 /// A check command of the setup.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct SetupCommand {
     name: String,
     run: String,
@@ -40,7 +40,7 @@ impl SetupCommand {
 }
 
 /// A path the worktrees could copy along, with whether it is chosen.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct CopyChoice {
     path: String,
     chosen: bool,
@@ -67,7 +67,7 @@ impl CopyChoice {
 }
 
 /// How the trial run went.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Trial {
     /// None ran for these choices.
     #[default]
@@ -91,7 +91,7 @@ pub enum Trial {
 }
 
 /// The setup of a project whose check commands are not confirmed on this Mac.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Setup {
     commands: Vec<SetupCommand>,
     copy: Vec<CopyChoice>,

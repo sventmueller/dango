@@ -5,12 +5,10 @@ use objc2::MainThreadOnly;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSSplitViewController, NSTitlebarSeparatorStyle, NSToolbar, NSToolbarDisplayMode, NSView, NSWindow,
-    NSWindowStyleMask, NSWindowToolbarStyle,
+    NSBackingStoreType, NSSplitViewController, NSTitlebarSeparatorStyle, NSToolbar, NSToolbarDisplayMode, NSView,
+    NSWindow, NSWindowStyleMask, NSWindowToolbarStyle,
 };
 use objc2_foundation::{NSObjectProtocol, NSRect};
-
-mod key_loop;
 
 use super::{MIN_WINDOW_SIZE, TabWindow};
 use crate::util::ns;
@@ -23,7 +21,17 @@ pub(in crate::window) fn window(controller: &WindowController, identifier: &str,
         | NSWindowStyleMask::Miniaturizable
         | NSWindowStyleMask::Resizable
         | NSWindowStyleMask::FullSizeContentView;
-    let window = key_loop::make(controller.mtm(), rect, style);
+    // SAFETY: releasedWhenClosed is switched off right below, so Rust's reference stays the owner. A key view loop
+    // made only when the keyboard moves would miss accessibility and a text view's ⌃Tab, which read it directly.
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(controller.mtm()),
+            rect,
+            style,
+            NSBackingStoreType::Buffered,
+            false,
+        )
+    };
     // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back.
     unsafe { window.setReleasedWhenClosed(false) };
     window.setMinSize(MIN_WINDOW_SIZE);
@@ -121,7 +129,26 @@ pub(in crate::window) fn trade(a: &TabWindow, b: &TabWindow) {
 /// Closes `window`, emptied by a tab that moved out, without telling a controller.
 pub(in crate::window) fn discard(window: &NSWindow) {
     window.setDelegate(None);
-    // Closing alone leaves it in a full-screen tab group as the selected tab, an empty window that takes no input.
-    ide_ui_workspaces::swap::hide(window);
+    let full_screen_group = window.tabbedWindows().filter(|tabbed| {
+        tabbed.len() > 1
+            && tabbed
+                .iter()
+                .any(|member| member.styleMask().contains(NSWindowStyleMask::FullScreen))
+    });
+    let Some(tabbed) = full_screen_group else {
+        ide_ui_workspaces::swap::hide(window);
+        window.close();
+        return;
+    };
+    // Taken out of a full-screen tab group, a window gets a full-screen Space of its own from macOS, whose tile stays in
+    // front of the Space as a still picture; closed as a tab other than the selected one, it just leaves the tab bar.
+    if let Some(group) = window.tabGroup()
+        && group
+            .selectedWindow()
+            .is_some_and(|selected| std::ptr::eq(&*selected, window))
+        && let Some(other) = tabbed.iter().find(|member| !std::ptr::eq(&**member, window))
+    {
+        group.setSelectedWindow(Some(&other));
+    }
     window.close();
 }

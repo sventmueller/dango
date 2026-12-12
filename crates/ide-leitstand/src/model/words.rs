@@ -49,7 +49,7 @@ pub fn risk(class: RiskClass) -> &'static str {
 }
 
 /// How a condition looks: its shape and words, never its colour alone (E101).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Tone {
     /// The factory works on it.
     Running,
@@ -565,7 +565,7 @@ pub fn workflow_error(error: &WorkflowError) -> String {
     let what = match &error.kind {
         WorkflowErrorKind::Syntax { message } => tf("Kein gültiges TOML: {}", &[message]),
         WorkflowErrorKind::UnknownKey => t("Unbekannter Schlüssel").into(),
-        WorkflowErrorKind::WrongKind { expected } => tf("Erwartet: {}", &[&expected_words(*expected)]),
+        WorkflowErrorKind::WrongKind { expected } => tf("Erwartet: {}", &[&expected_words(expected)]),
         WorkflowErrorKind::NewerVersion { found, supported } => tf(
             "Version {} ist neuer als die gelesene Version {}",
             &[&found.to_string(), &supported.to_string()],
@@ -592,7 +592,7 @@ pub fn workflow_error(error: &WorkflowError) -> String {
     }
 }
 
-fn expected_words(expected: Expected) -> String {
+fn expected_words(expected: &Expected) -> String {
     match expected {
         Expected::Text => t("ein Text").into(),
         Expected::Count => t("eine ganze Zahl").into(),
@@ -858,7 +858,7 @@ mod tests {
                 expected: Expected::Tables,
             },
             WorkflowErrorKind::WrongKind {
-                expected: Expected::OneOf(&["low", "high"]),
+                expected: Expected::OneOf(["low", "high"].map(String::from).to_vec()),
             },
             WorkflowErrorKind::NewerVersion { found: 3, supported: 1 },
             WorkflowErrorKind::Pattern {

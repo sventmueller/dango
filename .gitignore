@@ -11,16 +11,19 @@
 *.key
 *.pem
 
-# Local agent instructions and settings; the project's skills are shared.
+# Local agent instructions, settings, skills and browser logs.
 CLAUDE.md
-.claude
-!.claude/skills/
+/.claude/
+/.playwright-mcp/
 
 # Crash inputs that `cargo xtask fuzz` found; each becomes a regression test before it is deleted.
 /fuzz/*/artifacts/
 
-# Plans and notes stay local; files already tracked there stay tracked, because xtask and CI read some of them.
+# Plans and notes stay local.
 /docs/
+
+# The local Linux test server (phase 22); it never goes to GitHub.
+/local/
 
 # Coverage profiles of test children started with a cleared environment, which land in their working folder.
 *.profraw

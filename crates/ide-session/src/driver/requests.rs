@@ -3,13 +3,15 @@
 
 use ide_agent_core::{AgentError, PlanAnswer};
 use ide_thread::{Answer, EntryKind};
+use serde::{Deserialize, Serialize};
 
 use super::Driver;
 use crate::feed::Signal;
 use crate::rule::{Request, Verdict};
 
 /// Why an answer did not reach the agent.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AnswerError {
     /// No request with this id waits for this kind of answer.
     NoRequest(String),

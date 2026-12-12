@@ -14,6 +14,7 @@ pub mod install;
 pub mod launch;
 pub mod mapping;
 pub mod mcp;
+pub mod portable;
 mod prompt;
 pub mod register;
 pub mod sandbox;

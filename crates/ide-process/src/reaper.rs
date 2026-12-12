@@ -1,4 +1,4 @@
-//! One thread for the whole app that hears through kqueue when processes end: it reaps the children the supervisor
+//! One thread for the whole app that hears through kqueue, or pidfds on Linux, when processes end: it reaps the children the supervisor
 //! started and wakes whoever waits for a process or a whole group to be gone.
 
 use std::collections::{HashMap, HashSet};
@@ -20,11 +20,18 @@ const POLL: Duration = Duration::from_millis(20);
 /// How often the reaper also asks its children directly, in case the system never reported one's exit.
 const SWEEP: Duration = Duration::from_secs(10);
 
-/// How many endings one call to kevent hands over at most.
-const BATCH: usize = 16;
+#[cfg(target_vendor = "apple")]
+mod kqueue;
+#[cfg(target_os = "linux")]
+mod pidfd;
+
+#[cfg(target_vendor = "apple")]
+use kqueue::Queue;
+#[cfg(target_os = "linux")]
+use pidfd::Queue;
 
 struct Reaper {
-    queue: libc::c_int,
+    queue: Queue,
     waiting: Mutex<HashMap<libc::pid_t, Waiting>>,
 }
 
@@ -50,15 +57,14 @@ fn reaper() -> Option<&'static Reaper> {
 
 impl Reaper {
     fn start() -> Option<Reaper> {
-        // SAFETY: kqueue takes no arguments and returns a new descriptor or -1.
-        let queue = unsafe { libc::kqueue() };
-        if queue < 0 {
-            ide_core::diag::report("starting the reaper", io::Error::last_os_error());
-            return None;
-        }
-        let started = std::thread::Builder::new()
-            .name("reaper".into())
-            .spawn(move || serve(queue));
+        let queue = match Queue::open() {
+            Ok(queue) => queue,
+            Err(error) => {
+                ide_core::diag::report("starting the reaper", error);
+                return None;
+            }
+        };
+        let started = std::thread::Builder::new().name("reaper".into()).spawn(serve);
         match started {
             Ok(_) => Some(Reaper {
                 queue,
@@ -66,8 +72,6 @@ impl Reaper {
             }),
             Err(error) => {
                 ide_core::diag::report("starting the reaper", error);
-                // SAFETY: The descriptor was just opened here and nothing else knows it.
-                unsafe { libc::close(queue) };
                 None
             }
         }
@@ -95,39 +99,11 @@ impl Reaper {
 
     /// Asks the queue to report the end of `pid` once.
     fn arm(&self, pid: libc::pid_t) -> io::Result<()> {
-        let change = change(pid, libc::EV_ADD | libc::EV_ONESHOT);
-        // SAFETY: The change list is one live kevent and the event list is empty, so kevent reads one and writes none;
-        // an error comes back through errno.
-        let status = unsafe {
-            libc::kevent(
-                self.queue,
-                &raw const change,
-                1,
-                std::ptr::null_mut(),
-                0,
-                std::ptr::null(),
-            )
-        };
-        if status < 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
-        }
+        self.queue.arm(pid)
     }
 
     fn disarm(&self, pid: libc::pid_t) {
-        let change = change(pid, libc::EV_DELETE);
-        // SAFETY: As in `arm`; a filter that already fired and is gone only makes the call fail.
-        unsafe {
-            libc::kevent(
-                self.queue,
-                &raw const change,
-                1,
-                std::ptr::null_mut(),
-                0,
-                std::ptr::null(),
-            )
-        };
+        self.queue.disarm(pid);
     }
 
     /// Reaps `child` once it ends; `Err` hands both back when the queue refuses it.
@@ -245,17 +221,6 @@ impl Reaper {
     }
 }
 
-fn change(pid: libc::pid_t, flags: u16) -> libc::kevent {
-    libc::kevent {
-        ident: usize::try_from(pid).unwrap_or(0),
-        filter: libc::EVFILT_PROC,
-        flags,
-        fflags: libc::NOTE_EXIT,
-        data: 0,
-        udata: std::ptr::null_mut(),
-    }
-}
-
 fn ring(bells: Vec<Arc<Bell>>) {
     for bell in bells {
         bell.ring();
@@ -263,44 +228,20 @@ fn ring(bells: Vec<Arc<Bell>>) {
 }
 
 /// The reaper's thread: waits on the queue for as long as the app runs.
-fn serve(queue: libc::c_int) {
+fn serve() {
     ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
-    let mut events = [change(0, 0); BATCH];
-    let sweep = libc::timespec {
-        tv_sec: libc::time_t::try_from(SWEEP.as_secs()).unwrap_or(10),
-        tv_nsec: 0,
+    let Some(reaper) = reaper() else {
+        return;
     };
-    let capacity = libc::c_int::try_from(BATCH).unwrap_or(1);
     loop {
-        // SAFETY: The event list holds `capacity` kevents and outlives the call, which writes at most that many; the
-        // change list is empty and the timeout a live value.
-        let count = unsafe {
-            libc::kevent(
-                queue,
-                std::ptr::null(),
-                0,
-                events.as_mut_ptr(),
-                capacity,
-                &raw const sweep,
-            )
-        };
-        let Some(reaper) = reaper() else {
-            return;
-        };
-        match usize::try_from(count) {
-            Ok(0) => reaper.sweep(),
-            Ok(count) => {
-                for event in &events[..count.min(BATCH)] {
-                    if event.filter == libc::EVFILT_PROC
-                        && event.fflags & libc::NOTE_EXIT != 0
-                        && let Ok(pid) = libc::pid_t::try_from(event.ident)
-                    {
-                        reaper.ended(pid);
-                    }
+        match reaper.queue.wait(SWEEP) {
+            Ok(ended) if ended.is_empty() => reaper.sweep(),
+            Ok(ended) => {
+                for pid in ended {
+                    reaper.ended(pid);
                 }
             }
-            Err(_) => {
-                let error = io::Error::last_os_error();
+            Err(error) => {
                 if error.kind() != io::ErrorKind::Interrupted {
                     ide_core::diag::report("waiting for processes to end", error);
                     std::thread::sleep(POLL);

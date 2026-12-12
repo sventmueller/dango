@@ -21,10 +21,12 @@ serde.workspace = true
 serde_json.workspace = true
 rustix = { version = "1.1.6", features = ["fs"] }
 splat-i18n.workspace = true
-block2.workspace = true
-dispatch2.workspace = true
 libc.workspace = true
-objc2-core-foundation.workspace = true
-objc2-foundation.workspace = true
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 ide-workspace-hack.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+block2.workspace = true
+dispatch2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-foundation.workspace = true

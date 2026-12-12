@@ -350,7 +350,7 @@ fn fix_all(state: &LspState, view: &dyn Editor, server: &ide_lsp::Server, uri: &
 
 #[cfg(test)]
 mod tests {
-    use super::word_at;
+    use super::{EditorSerial, Formatting, Pending, Revision, word_at};
 
     #[test]
     fn the_word_at_the_cursor_is_what_renaming_offers_to_change() {
@@ -362,5 +362,45 @@ mod tests {
         assert_eq!(word_at(text, 12), "");
         assert_eq!(word_at("😀name", 2), "name", "an emoji is no part of a word");
         assert_eq!(word_at("abc", 99), "abc");
+    }
+
+    fn pending(id: u64) -> Pending {
+        Pending {
+            id,
+            revision: Revision::new(id),
+            then: None,
+        }
+    }
+
+    #[test]
+    fn a_later_formatting_request_takes_the_place_of_the_earlier_one() {
+        let formatting = Formatting::default();
+        let (one, two) = (EditorSerial::new(1), EditorSerial::new(2));
+        assert!(formatting.hold(one, pending(10)).is_none());
+        assert!(formatting.hold(two, pending(20)).is_none());
+        let replaced = formatting.hold(one, pending(11));
+        assert_eq!(replaced.map(|p| p.id), Some(10));
+        assert!(
+            formatting.finish(one, 10).is_none(),
+            "the earlier answer comes too late"
+        );
+        let finished = formatting.finish(one, 11);
+        assert_eq!(finished.map(|p| p.revision), Some(Revision::new(11)));
+        assert!(formatting.finish(one, 11).is_none(), "it finishes once");
+        assert_eq!(formatting.finish(two, 20).map(|p| p.id), Some(20));
+    }
+
+    #[test]
+    fn only_the_latest_prettier_run_hands_back_what_waits_for_it() {
+        let formatting = Formatting::default();
+        let serial = EditorSerial::new(3);
+        assert!(formatting.take(serial, 1).is_none());
+        formatting.wait(serial, 1, None);
+        formatting.wait(serial, 2, Some(Box::new(|_| {})));
+        assert!(formatting.take(serial, 1).is_none(), "a later run took its place");
+        assert!(matches!(formatting.take(serial, 2), Some(Some(_))));
+        assert!(formatting.take(serial, 2).is_none());
+        formatting.wait(serial, 4, None);
+        assert!(matches!(formatting.take(serial, 4), Some(None)));
     }
 }

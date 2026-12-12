@@ -18,7 +18,7 @@ fuzzing = []
 
 [dependencies]
 ide-core = { path = "../ide-core" }
-serde = { version = "1.0.230", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.157"
 ide-workspace-hack.workspace = true
 

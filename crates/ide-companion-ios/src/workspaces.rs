@@ -7,7 +7,8 @@ use std::rc::Rc;
 use dispatch2::{DispatchQueue, MainThreadBound};
 
 use ide_companion::{
-    Activity, Attention, Demo, Notice, Publication, Snapshots, Source, Status, Workspace, attention, mac_prefix, macs,
+    Activity, Attention, Demo, Device, Notice, Publication, Snapshots, Source, Status, Workspace, attention,
+    mac_prefix, macs,
 };
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
@@ -38,6 +39,8 @@ pub(crate) struct Ivars {
     demo: bool,
     source: RefCell<Rc<dyn Source>>,
     groups: RefCell<Vec<(String, Vec<Workspace>)>>,
+    /// The kind of machine of each group and whether its pairing needs renewing (E298).
+    devices: RefCell<Vec<(Device, bool)>>,
     publications: RefCell<Vec<Publication>>,
     active: RefCell<Option<Rc<Snapshots>>>,
     loading: Cell<bool>,
@@ -166,10 +169,19 @@ define_class!(
         #[unsafe(method_id(tableView:titleForFooterInSection:))]
         fn footer(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
             guarded(None, || {
+                let (device, repair) = self.device(section);
+                if repair {
+                    return Some(ns(t(
+                        "Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server.",
+                    )));
+                }
                 let (_, workspaces) = self.group(section)?;
                 let prefix = mac_prefix(&workspaces.first()?.id);
-                match crate::reach::reachable(self.mtm(), prefix) {
-                    Some((false, _)) => Some(ns(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?"))),
+                match (crate::reach::reachable(self.mtm(), prefix), device) {
+                    (Some((false, _)), Device::Mac) => {
+                        Some(ns(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?")))
+                    }
+                    (Some((false, _)), Device::Linux) => Some(ns(t("Der Server antwortet nicht."))),
                     _ => None,
                 }
             })
@@ -215,6 +227,7 @@ impl WorkspacesController {
             attention: RefCell::new(attention(&*source)),
             source: RefCell::new(source),
             groups: RefCell::new(groups),
+            devices: RefCell::default(),
             publications: RefCell::default(),
             active: RefCell::default(),
             loading: Cell::new(false),
@@ -241,6 +254,7 @@ impl WorkspacesController {
         };
         settings.setAccessibilityLabel(Some(&ns(t("OpenAI-Schlüssel"))), mtm);
         this.navigationItem().setLeftBarButtonItem(Some(&settings));
+        crate::direct::screen::add_button(&this);
         if !demo {
             let control = UIRefreshControl::new(mtm);
             // SAFETY: the controller answers `refresh:` and outlives its own table's control.
@@ -302,6 +316,7 @@ impl WorkspacesController {
             self.ivars().reload.set(true);
             return;
         }
+        self.load_direct();
         let mtm = self.mtm();
         let this = MainThreadBound::new(Weak::from(self), mtm);
         with_cloud(mtm, |cloud| {
@@ -322,6 +337,34 @@ impl WorkspacesController {
                 });
             });
         });
+    }
+
+    /// Reads the paired servers that answer directly and shows their snapshots in place of what iCloud brings of them.
+    fn load_direct(&self) {
+        let this = MainThreadBound::new(Weak::from(self), self.mtm());
+        let spawned = std::thread::Builder::new()
+            .name("companion-direct".into())
+            .spawn(move || {
+                let servers = crate::direct::saved();
+                if servers.is_empty() {
+                    return;
+                }
+                let found = crate::direct::read_all(&servers, ide_product::VERSION, link::now() / 1000.0);
+                DispatchQueue::main().exec_async(move || {
+                    let Some(mtm) = MainThreadMarker::new() else { return };
+                    if let Some(this) = this.get(mtm).load() {
+                        guarded((), || {
+                            for publication in found {
+                                let record = publication.record.clone();
+                                this.take_in(&record, Some(publication));
+                            }
+                        });
+                    }
+                });
+            });
+        if let Err(error) = spawned {
+            eprintln!("companion: cannot reach the servers directly: {error}");
+        }
     }
 
     /// Reads the snapshot of record `record` by name, as a push about it names it, and shows it; a query may not see
@@ -418,6 +461,7 @@ impl WorkspacesController {
             return;
         }
         *self.ivars().groups.borrow_mut() = found.groups();
+        *self.ivars().devices.borrow_mut() = found.devices();
         crate::app::set_abilities(self.mtm(), ide_companion::Abilities::of(&found));
         crate::notify::withdraw(
             (found.workspaces().iter())
@@ -545,7 +589,7 @@ impl WorkspacesController {
         let demo = self.ivars().demo;
         let next: Retained<UIViewController> = match notice {
             Notice::Waits(session) | Notice::Done(session) => {
-                ThreadController::new(mtm, session, "", None, demo).into_super()
+                ThreadController::new(mtm, session, "", "", None, demo).into_super()
             }
             Notice::Order(session) => OrderController::new(mtm, session, t("Auftrag"), demo)
                 .into_super()
@@ -605,6 +649,14 @@ impl WorkspacesController {
     fn group(&self, section: NSInteger) -> Option<(String, Vec<Workspace>)> {
         let index = usize::try_from(section).ok()?.checked_sub(self.offset())?;
         self.ivars().groups.borrow().get(index).cloned()
+    }
+
+    /// The kind of machine of section `section` and whether its pairing needs renewing; a Mac for the demo's.
+    fn device(&self, section: NSInteger) -> (Device, bool) {
+        let index = usize::try_from(section)
+            .ok()
+            .and_then(|section| section.checked_sub(self.offset()));
+        (index.and_then(|index| self.ivars().devices.borrow().get(index).copied())).unwrap_or((Device::Mac, false))
     }
 
     fn workspace(&self, path: &NSIndexPath) -> Option<Workspace> {

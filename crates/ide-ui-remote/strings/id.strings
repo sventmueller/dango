@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Jalankan di Server";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git lalu berjalan di server, dengan konfigurasi dan hook proyek di sana. Izinkan ini hanya untuk server dan folder yang Anda percayai; yang lain akan bertanya lagi.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, tes, Prettier, kontainer, dan debugger lalu berjalan di server, dengan konfigurasi, hook, dan skrip proyek di sana. Izinkan ini hanya untuk server dan folder yang Anda percayai; yang lain akan bertanya lagi.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Server {} di {} Diinstal oleh Orang Lain";
+"{} entfernt ihn deshalb nicht." = "Karena itu {} tidak menghapusnya.";
+"{} Server auf {} installieren?" = "Instal Server {} di {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Dengannya, terminal dan agen tetap berjalan di komputer saat koneksi atau app berakhir, dan iPhone dapat menjangkaunya bahkan tanpa Mac. Program ditempatkan di folder pengguna Anda di sana (~/.local/state) dan mulai sendiri bila perlu.";
+"Nicht installieren" = "Jangan Instal";
+"{} Server von {} entfernen?" = "Hapus Server {} dari {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminal dan agen yang berjalan di server di sana akan berakhir. Datanya di komputer akan dihapus, termasuk pemasangan dengan iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Server {} Berakhir Saat Anda Keluar dari {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Agar tetap berjalan, jalankan “loginctl enable-linger” di sana satu kali.";
+"{} Server auf {} nicht installiert" = "Server {} Tidak Diinstal di {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Komputer tidak menjalankan program dari ~/.local/state; folder tersebut kemungkinan dipasang dengan “noexec”.";
+"{} Server auf {} nicht entfernt" = "Server {} Tidak Dihapus dari {}";

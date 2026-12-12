@@ -353,7 +353,8 @@ Dango seuraa kielijärjestystä kohdassa **Järjestelmäasetukset › Yleiset �
 
 ## Yksityisyys ja turvallisuus
 
-- **Ei telemetriaa,** ei analytiikkaa eikä kaatumisraportteja minnekään. Virheet menevät järjestelmälokiin (Console.app, sovelluksen nimellä).
+- **Ei telemetriaa,** ei analytiikkaa eikä kaatumisraportteja minnekään. Virheet menevät järjestelmälokiin (Console.app, sovelluksen nimellä) ja lokikansion tiedostoon `app.log` (katso [Missä tiedot ovat](#missä-tiedot-ovat)), jonka voit itse liittää virheraporttiin.
+- **Agentin liikenteen tallennus** virheraporttia varten on pois päältä. `defaults write local.agentide RecordAgentTraffic -bool true` ottaa sen käyttöön jokaiselle sen jälkeen aloitetulle Claude-istunnolle, `defaults delete local.agentide RecordAgentTraffic` poistaa sen taas käytöstä. Kunkin istunnon viestintä CLI:n kanssa menee omaan tiedostoonsa, enintään 50 MB, joka poistetaan 7 päivän kuluttua. Se sisältää kehotteesi, koodisi ja tiedostojen sisältöä eikä koskaan poistu Macilta, ellet itse lähetä sitä.
 - **Verkkoa vain siihen, minkä itse käynnistät:** käyttämäsi agentit, kukin yhteydessä omaan palveluunsa, ja lisäämiesi tilausten rajat; etätyötilojen SSH-yhteydet; Apple-tilisi yksityinen iCloud-tietokanta, kun olet yhdistänyt Macin iPhone-appiin; Software Factoryn pushien, pull- tai merge requestien ja issue-kommenttien palvelimet; ACP-rekisteri sekä agenttien, kielipalvelimien, virheenjäljityssovittimien ja sanelumallien lataukset, kun pyydät niitä; CI-palvelimet, joille kirjaudut; Copilotin muokkausennusteet, jos valitsit sen; oman agentin palveluntarjoajat; verkkolitterointi, jos valitsit sen; selainvälilehdessä avaamasi sivut; sekä päivitysten etsintä, kun olet sallinut sen.
 - **Koodi lähtee Macista** vain sinne, mihin olet valinnut sille palvelun: agentille, Copilotin ennusteisiin, AI:n kirjoittamaan commit-viestiin. Commit-viestiä varten erot lähtevät vasta, kun gitleaks ei ole löytänyt niistä salaisuuksia.
 - **Avaimet ja tokenit** pysyvät macOS:n Avainnipussa, eivät koskaan asetustiedostossa. Muiden sovellusten avaimia, kuten Lowspeakin, luetaan vain suostumuksellasi ja vain kerran.
@@ -368,7 +369,7 @@ Dango seuraa kielijärjestystä kohdassa **Järjestelmäasetukset › Yleiset �
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (päätteiden komentohistoria); `threads/` (AI-paneelin luettelo), `agent-threads/` (oman agentin keskustelut), `layouts/` (välilehdet projekteittain), `recovery/` (tallentamattomat editorit kaatumisen jälkeen), `checkpoints/` (kansioille ilman Gitiä), `worktrees/`, `agents/` ja `tools/` (asennetut agentit, kielipalvelimet ja virheenjäljityssovittimet), `task-output/`, `leitstand/` (Software Factoryn työtilaukset, luonnokset ja lokit), `claude-accounts/` ja `codex-accounts/` (lisätilaukset), `companion/` (iPhone-yhteys) |
 | `~/Library/Caches/<id>/` | liitetyt kuvat, komentotulkin integrointiskriptit, ACP-rekisteri; voi poistaa. `remote/` sisältää etätyötilojen kopiot, jotka Dango hakee uudelleen |
-| `~/Library/Logs/<id>/dictation/` | sanelun lokitiedostot |
+| `~/Library/Logs/<id>/` | `app.log` (virheet kellonaikoineen, aloitetaan alusta 1 MB:n kohdalla, edellinen säilytetään nimellä `app.log.1`), `agent-traffic/` (tallennetut agentti-istunnot, vain kun tallennus on päällä) ja `dictation/` (sanelun lokitiedostot) |
 | `~/Library/Application Support/Lowspeak` ja `FluidAudio` | paikalliset sanelumallit, yhteiset Lowspeakin kanssa |
 | `~/Library/WebKit/<id>/` | selainvälilehden evästeet ja verkkosivustojen tiedot |
 | `<project>/.dango/settings.json` | projektin omat asetukset |

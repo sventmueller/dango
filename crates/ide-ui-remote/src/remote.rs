@@ -23,6 +23,9 @@ use crate::{ask, sheet};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;
+mod server;
 mod tools;
 
 pub use tools::PathsHere;
@@ -180,6 +183,8 @@ pub struct Remote {
     next_wait: Cell<u64>,
     /// The ports there forwarded to this Mac on the open connection, each with its port here (E216).
     forwards: RefCell<Vec<(u16, u16)>>,
+    /// The host's processor and Dango server, as the last look at it found them.
+    server: RefCell<ide_remote::server::Found>,
 }
 
 type Opening = Box<dyn FnOnce(PathBuf)>;
@@ -213,6 +218,7 @@ impl Remote {
             waiting: RefCell::new(Vec::new()),
             next_wait: Cell::new(0),
             forwards: RefCell::new(Vec::new()),
+            server: RefCell::default(),
         })
     }
 
@@ -503,6 +509,7 @@ fn find_agents(remote: &Rc<Remote>) {
             let remote = host().by_token(&token);
             if let Some(remote) = &remote {
                 remote.found(probe.home);
+                remote.found_server(probe.server);
             }
             host().changed();
             if let Some(remote) = remote {

@@ -61,3 +61,4 @@
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agentti ei voi hylätä pyyntöä pysähtymättä.";
 "Der Agent hat die Antwort nicht angenommen." = "Agentti ei hyväksynyt vastausta.";
 "Immer ablehnen" = "Hylkää aina";
+"Die App auf dem Mac kennt diesen Befehl nicht." = "Macin appi ei tunne tätä komentoa.";

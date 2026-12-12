@@ -1,0 +1,21 @@
+[package]
+name = "ide-wire"
+version.workspace = true
+description = "What Dango's client and server say to each other over the server's socket, and how the socket is found and guarded"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-process.workspace = true
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

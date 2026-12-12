@@ -182,6 +182,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("replace-folder", replace::run),
     plain("workspaces", workspaces::run),
     launched("workspaces-restore", workspaces_restore::run, Launches::Quit),
+    launched("server-detach", server_detach::run, Launches::Quit),
     Scenario {
         alone: true,
         ..plain("workspaces-full-screen", workspaces_full_screen::run)

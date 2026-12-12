@@ -30,6 +30,12 @@ pub(crate) struct Process {
     /// The working directory the shell last reported, else the one it started in.
     cwd: RefCell<PathBuf>,
     title: RefCell<Option<String>>,
+    /// The server's terminal the view joins when it starts.
+    rejoin: Cell<Option<u64>>,
+    /// The server's terminal the session shows.
+    relayed: Cell<Option<u64>>,
+    /// The name of the terminal in the server of a remote workspace's host, which the view joins again by it.
+    remote_name: Cell<Option<u64>>,
 }
 
 impl Process {
@@ -40,6 +46,9 @@ impl Process {
             remote: Cell::new(false),
             cwd: RefCell::new(cwd),
             title: RefCell::new(None),
+            rejoin: Cell::new(None),
+            relayed: Cell::new(None),
+            remote_name: Cell::new(None),
         }
     }
 
@@ -50,6 +59,22 @@ impl Process {
 
     pub(crate) fn started(&self) -> bool {
         self.session.borrow().is_some()
+    }
+
+    pub(crate) fn rejoin(&self, id: u64) {
+        self.rejoin.set(Some(id));
+    }
+
+    pub(crate) fn server_terminal(&self) -> Option<u64> {
+        self.relayed.get()
+    }
+
+    pub(crate) fn set_remote_name(&self, name: u64) {
+        self.remote_name.set(Some(name));
+    }
+
+    pub(crate) fn remote_name(&self) -> Option<u64> {
+        self.remote_name.get()
     }
 
     pub(crate) fn set_program(&self, program: Program) {
@@ -119,6 +144,7 @@ impl Process {
             options.size = size;
             ivars.state.size.set(Some(size));
         }
+        self.relay(&mut options, env);
         match Session::spawn(&crate::host().spawner(), env, options, crate::listener(view.id())) {
             Ok(session) => {
                 session.focus(ivars.state.focused.get());
@@ -143,6 +169,27 @@ impl Process {
                 ));
             }
         }
+    }
+
+    /// Moves the program into the app's server where it has one, the view then running what joins it.
+    fn relay(&self, options: &mut Options, env: &[(String, String)]) {
+        let known = self.rejoin.take();
+        self.relayed.set(None);
+        // A remote workspace's shell runs on its machine through helpers of this app, which end with it.
+        if self.remote.get() {
+            return;
+        }
+        let Some(relay) = crate::host().relay(options, env, known) else {
+            return;
+        };
+        if known.is_some() {
+            options.restored = Vec::new();
+        }
+        options.program = relay.program;
+        options.shell_integration = None;
+        options.ssh_integration = false;
+        options.relayed = Some(relay.front);
+        self.relayed.set(Some(relay.terminal));
     }
 
     /// Reacts to what the session reports.

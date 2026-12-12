@@ -61,3 +61,4 @@
 "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Az ügynök nem tudja elutasítani a kérést leállás nélkül.";
 "Der Agent hat die Antwort nicht angenommen." = "Az ügynök nem fogadta el a választ.";
 "Immer ablehnen" = "Elutasítás mindig";
+"Die App auf dem Mac kennt diesen Befehl nicht." = "A Macen futó app nem ismeri ezt a parancsot.";

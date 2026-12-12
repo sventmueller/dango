@@ -1,0 +1,371 @@
+use ide_companion::{Report, ReportedTab, ReportedWorkspace};
+use ide_thread::{Thread, ThreadId, Update};
+
+use std::sync::Arc;
+
+use super::*;
+
+pub(crate) fn identity(device: Device) -> Identity {
+    Identity {
+        prefix: "abc.def.0".into(),
+        name: "Studio".into(),
+        device,
+    }
+}
+
+/// Agent session `id` of `agent` in `cwd`, with the agent's own id `session` and `title` when given.
+pub(crate) fn agent(id: u64, agent: &str, cwd: &str, session: Option<&str>, title: &str) -> Agent {
+    let mut thread = Thread::new(ThreadId::new(), agent, cwd);
+    if let Some(session) = session {
+        thread.apply(Update::Session(session.into()));
+    }
+    thread.apply(Update::Title(title.into()));
+    Agent { id, thread }
+}
+
+pub(crate) fn tab(client: &str, kind: Kind, backing: Backing) -> ReportedTab {
+    ReportedTab {
+        client: client.into(),
+        kind,
+        title: format!("tab {client}"),
+        detail: format!("detail {client}"),
+        status: Status::Waiting,
+        agent: None,
+        finished: 3,
+        backing,
+    }
+}
+
+/// What a Mac client reports of its window of `/w/app`, with `tabs`.
+pub(crate) fn report(tabs: Vec<ReportedTab>) -> Report {
+    Report {
+        workspaces: vec![ReportedWorkspace {
+            client: "local-app".into(),
+            folder: "/w/app".into(),
+            name: "app".into(),
+            path: "~/app".into(),
+            trusted: true,
+            agents: vec![AgentOffer {
+                id: "gemini".into(),
+                name: "Gemini".into(),
+            }],
+            tabs,
+            ..ReportedWorkspace::default()
+        }],
+        companion: true,
+    }
+}
+
+fn ids() -> Ids {
+    identity(Device::Mac).ids()
+}
+
+/// A hub whose client shows `/w/app` with a terminal, an agent and a client tab, and a pending session in `/w/other`.
+fn shown_hub() -> Arc<Hub> {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().report(
+        1,
+        report(vec![
+            tab("t-1", Kind::Terminal, Backing::Terminal(999)),
+            tab("a-1", Kind::Agent, Backing::Agent("conv-1".into())),
+            tab("c-1", Kind::Order, Backing::Client),
+        ]),
+    );
+    hub.tabs().opened(
+        Path::new("/w/other"),
+        Tab::pending(
+            Kind::Agent,
+            "Codex",
+            Backing::Agent(String::new()),
+            Some("codex".into()),
+            Some(6),
+        ),
+    );
+    hub
+}
+
+fn running_agents() -> Vec<Agent> {
+    let mut working = agent(5, "claude", "/w/app", Some("conv-1"), "Fix");
+    working.thread.apply(Update::Status(ide_thread::Status::Running));
+    vec![
+        working,
+        agent(6, "codex", "/w/other", Some("conv-6"), ""),
+        agent(8, "claude", "/w/app", None, "Side"),
+        agent(7, "opencode", "/w/orphan", None, "Lost"),
+    ]
+}
+
+#[test]
+fn the_snapshot_lays_the_servers_sessions_over_the_reported_tabs() {
+    let hub = shown_hub();
+    let agents = running_agents();
+    let ids = ids();
+    let shown = snapshot(&hub, &agents, &identity(Device::Mac));
+    assert_eq!(shown.mac, "Studio");
+    assert_eq!(shown.app, ide_product::NAME);
+    assert!(shown.sealed);
+    assert_eq!(shown.device, Device::Mac);
+    let workspaces: Vec<&str> = shown.workspaces.iter().map(|w| w.name.as_str()).collect();
+    assert_eq!(workspaces, ["app", "other", "orphan"]);
+    let sessions: Vec<String> = shown.sessions.iter().map(|s| s.id.clone()).collect();
+    assert_eq!(
+        sessions,
+        [
+            ids.client("t-1"),
+            ids.agent(5),
+            ids.client("c-1"),
+            ids.agent(6),
+            ids.agent(8),
+            ids.agent(7)
+        ]
+    );
+    let terminal = &shown.sessions[0];
+    assert_eq!(
+        (
+            terminal.title.as_str(),
+            terminal.detail.as_str(),
+            terminal.status,
+            terminal.finished
+        ),
+        ("tab t-1", "detail t-1", Status::Waiting, 3)
+    );
+    let working = &shown.sessions[1];
+    assert_eq!(working.title, "Fix");
+    assert_eq!(working.status, Status::Running);
+    assert_eq!(working.agent.as_deref(), Some("claude"));
+    let pending = &shown.sessions[3];
+    assert_eq!(pending.title, "Codex", "an untitled thread keeps the tab's title");
+    assert_eq!(pending.workspace, ids.workspace(Path::new("/w/other")));
+    let side = &shown.sessions[4];
+    assert_eq!((side.kind, side.title.as_str()), (Kind::Agent, "Side"));
+    assert_eq!(side.workspace, ids.workspace(Path::new("/w/app")));
+    assert_eq!(shown.workspaces[0].agents[0].id, "gemini", "the client's agents");
+    assert!(
+        shown.workspaces[1].agents.is_empty(),
+        "nothing starts in an untrusted folder"
+    );
+    let orphan = &shown.workspaces[2];
+    assert_eq!(
+        (orphan.trusted, orphan.runs_untrusted, orphan.remote.as_deref()),
+        (false, false, None)
+    );
+}
+
+#[test]
+fn on_linux_a_folder_nobody_reported_runs_untrusted_on_the_server() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let agents = vec![agent(7, "codex", "/srv/api", None, "")];
+    let shown = snapshot(&hub, &agents, &identity(Device::Linux));
+    let workspace = &shown.workspaces[0];
+    assert_eq!(workspace.name, "api");
+    assert_eq!(workspace.remote.as_deref(), Some("Studio"));
+    assert!(workspace.runs_untrusted);
+    assert_eq!(
+        workspace.agents.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
+        ["claude", "codex", "opencode"]
+    );
+    assert_eq!(shown.sessions[0].agent.as_deref(), Some("codex"));
+}
+
+#[test]
+fn a_trusted_workspace_without_a_client_offers_the_servers_agents() {
+    let mut workspace = Workspace {
+        folder: "/w/app".into(),
+        name: "app".into(),
+        trusted: true,
+        ..Workspace::default()
+    };
+    let identity = identity(Device::Mac);
+    assert_eq!(
+        shown_workspace(&workspace, "w", &identity).agents.len(),
+        SERVER_AGENTS.len()
+    );
+    workspace.remote = Some("box".into());
+    assert!(
+        shown_workspace(&workspace, "w", &identity).agents.is_empty(),
+        "a remote one runs there"
+    );
+    workspace.remote = None;
+    workspace.trusted = false;
+    workspace.runs_untrusted = true;
+    let shown = shown_workspace(&workspace, "w", &identity);
+    assert_eq!(shown.agents.len(), SERVER_AGENTS.len());
+    assert!(!shown.orders && shown.git.is_none() && shown.ci.is_none());
+}
+
+#[test]
+fn a_target_is_found_with_the_client_that_has_it_open() {
+    let hub = shown_hub();
+    let agents = running_agents();
+    let ids = ids();
+    let target = |target: &str| client_target(&hub, &agents, &ids, target);
+    assert_eq!(
+        target(&ids.workspace(Path::new("/w/app"))),
+        Some((1, "local-app".into()))
+    );
+    assert_eq!(target(&ids.terminal(999)), Some((1, "t-1".into())));
+    assert_eq!(target(&ids.agent(5)), Some((1, "a-1".into())));
+    assert_eq!(target(&ids.client("c-1")), Some((1, "c-1".into())));
+    assert_eq!(target(&ids.agent(6)), None, "no client has /w/other open");
+    assert_eq!(target(&ids.workspace(Path::new("/w/other"))), None);
+    assert_eq!(target(&ids.agent(8)), None);
+}
+
+#[test]
+fn a_clients_tab_is_named_as_the_iphone_knows_it() {
+    let hub = shown_hub();
+    let agents = running_agents();
+    let ids = ids();
+    assert_eq!(shown_id(&hub, &agents, &ids, "t-1"), Some(ids.terminal(999)));
+    assert_eq!(shown_id(&hub, &agents, &ids, "a-1"), Some(ids.agent(5)));
+    assert_eq!(shown_id(&hub, &[], &ids, "a-1"), Some(ids.client("a-1")));
+    assert_eq!(shown_id(&hub, &agents, &ids, "c-1"), Some(ids.client("c-1")));
+    assert_eq!(shown_id(&hub, &agents, &ids, "x-1"), None);
+}
+
+#[test]
+fn a_workspace_is_found_by_its_id() {
+    let hub = shown_hub();
+    let ids = ids();
+    let found = workspace_of(&hub, &ids, &ids.workspace(Path::new("/w/other"))).expect("kept");
+    assert_eq!(found.folder, Path::new("/w/other"));
+    assert!(found.live.is_none());
+    assert!(workspace_of(&hub, &ids, "abc.def.0-wnothing").is_none());
+}
+
+#[test]
+fn pending_sessions_learn_the_agents_id_and_ended_ones_go() {
+    let hub = shown_hub();
+    let agents = running_agents();
+    name_pending(&hub, &agents);
+    let kept = hub.tabs().kept();
+    let other = kept.workspaces.iter().find(|w| w.name == "other").expect("kept");
+    assert_eq!(other.tabs[0].backing, Backing::Agent("conv-6".into()));
+
+    prune(&hub, &[]);
+    assert_eq!(
+        hub.tabs().kept().workspaces.len(),
+        2,
+        "no sessions at all may be a late answer"
+    );
+    prune(&hub, &agents[..1]);
+    let kept = hub.tabs().kept();
+    assert_eq!(kept.workspaces.len(), 1, "the session of /w/other ended");
+    assert_eq!(kept.workspaces[0].tabs.len(), 3, "a client's tabs stay");
+}
+
+#[test]
+fn a_terminal_is_titled_by_its_title_name_or_folder() {
+    let mut info = TerminalInfo {
+        id: 1,
+        cwd: "/w/app".into(),
+        title: String::new(),
+        foreground: None,
+        running: true,
+        name: None,
+        pid: 0,
+    };
+    assert_eq!(terminal_title(&info), "app");
+    info.name = Some("build".into());
+    assert_eq!(terminal_title(&info), "build");
+    info.title = "vim".into();
+    assert_eq!(terminal_title(&info), "vim");
+}
+
+/// Opens a terminal in `dir` on `hub` that runs `script` in `sh`.
+pub(crate) fn open_terminal(hub: &Hub, dir: &Path, script: &str) -> u64 {
+    let spec = ide_wire::TerminalSpec {
+        program: ide_wire::TerminalProgram::Command {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), script.into()],
+        },
+        cwd: dir.to_path_buf(),
+        columns: 80,
+        rows: 24,
+        env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        shell_integration: false,
+        ssh_integration: false,
+        scrollback: 1000,
+        name: Some("probe".into()),
+    };
+    hub.terminals().open(spec).expect("the terminal opens")
+}
+
+#[test]
+fn the_servers_terminals_show_in_their_tab_or_in_the_workspace_of_their_folder() {
+    let dir = ide_core::testing::Scratch::new("snapshot-terminals");
+    let hub = Hub::new("9.9.9", |_| {});
+    let tabbed = open_terminal(&hub, dir.path(), "exec cat");
+    let loose = open_terminal(&hub, dir.path(), "exec cat");
+    hub.tabs().opened(
+        Path::new("/w/app"),
+        Tab::pending(Kind::Terminal, "zsh", Backing::Terminal(tabbed), None, None),
+    );
+    let ids = ids();
+    let shown = snapshot(&hub, &[], &identity(Device::Mac));
+    let sessions: Vec<(&str, Kind)> = shown.sessions.iter().map(|s| (s.id.as_str(), s.kind)).collect();
+    assert_eq!(
+        sessions,
+        [
+            (ids.terminal(tabbed).as_str(), Kind::Terminal),
+            (ids.terminal(loose).as_str(), Kind::Terminal)
+        ]
+    );
+    assert_eq!(
+        shown.sessions[0].title, "probe",
+        "without a client the terminal names itself"
+    );
+    assert_eq!(shown.sessions[1].workspace, ids.workspace(dir.path()));
+    assert_eq!(shown.workspaces.len(), 2);
+    prune(&hub, &[]);
+    assert_eq!(
+        hub.tabs().kept().workspaces[0].tabs.len(),
+        1,
+        "a running terminal keeps its tab"
+    );
+    hub.terminals().close(tabbed);
+    hub.terminals().close(loose);
+}
+
+/// The launch of a `claude` in `dir` that answers `initialize` and then reads on without answering.
+pub(crate) fn claude_stand_in(dir: &Path) -> ide_session::PortableLaunch {
+    let init = r#"{"type":"control_response","response":{"subtype":"success","request_id":"req-1","response":{"commands":[],"models":[],"account":{},"output_style":"default"}}}"#;
+    std::fs::write(dir.join("init.json"), format!("{init}\n")).expect("writes");
+    let script = dir.join("claude");
+    let body = format!(
+        "#!/bin/sh\nread -r init\ncat \"{}\"\ncat > /dev/null\n",
+        dir.join("init.json").display()
+    );
+    std::fs::write(&script, body).expect("writes");
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("executable");
+    let env = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
+    let mut launch = ide_session::Launch::new(
+        ide_session::AgentPath::claude(script),
+        dir,
+        env,
+        ide_session::UserChoices::default(),
+    );
+    launch.trusted = true;
+    launch.portable().expect("crosses")
+}
+
+/// Starts the session of [`claude_stand_in`] on `hub`; its number.
+pub(crate) fn start_claude(hub: &Hub, dir: &Path) -> u64 {
+    let json = serde_json::to_string(&claude_stand_in(dir)).expect("serializes");
+    let (tell, heard) = std::sync::mpsc::channel();
+    hub.agents().start(
+        json,
+        Box::new(move |reply| {
+            let _ = tell.send(reply);
+        }),
+    );
+    let reply = heard
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("an answer");
+    let ide_wire::Reply::Answer(Some(text)) = reply else {
+        panic!("no answer: {reply:?}");
+    };
+    serde_json::from_str::<Result<u64, ide_session::LaunchError>>(&text)
+        .expect("a result")
+        .expect("the stand-in starts")
+}

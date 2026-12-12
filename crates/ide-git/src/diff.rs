@@ -24,7 +24,7 @@ pub enum DiffSource {
 }
 
 /// What happened to a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Change {
     /// It is new.
     Added,
@@ -47,7 +47,7 @@ pub enum Change {
 }
 
 /// The diff of one file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FileDiff {
     /// The path before, relative to the root; `None` for a new file.
     pub old_path: Option<PathBuf>,
@@ -88,7 +88,7 @@ impl FileDiff {
 }
 
 /// One changed region of a file with its context.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Hunk {
     /// The first line before; for a region without old lines, the line after which it starts.
     pub old_start: u32,
@@ -104,7 +104,7 @@ pub struct Hunk {
 }
 
 /// One line of a hunk.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Line {
     /// Whether it stayed, was added or removed.
     pub kind: LineKind,
@@ -126,7 +126,7 @@ impl Line {
 }
 
 /// The kind of a line in a hunk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LineKind {
     /// Unchanged context.
     Context,

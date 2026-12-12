@@ -100,6 +100,43 @@ fn background_out_of_sight(window: &NSWindow) -> bool {
     })
 }
 
+/// The sizes of the app's windows that show now in the normal layer, as the window server has them.
+fn sizes_on_screen() -> Vec<(f64, f64)> {
+    use objc2::runtime::AnyObject;
+    use objc2_core_foundation::CFRetained;
+    use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
+    use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
+    let Some(list) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0) else {
+        return Vec::new();
+    };
+    // SAFETY: The list is a CFArray of CFDictionaries with CFString keys, toll-free bridged; it outlives the borrow.
+    let list: &NSArray<NSDictionary<NSString, AnyObject>> = unsafe {
+        CFRetained::as_ptr(&list)
+            .cast::<NSArray<NSDictionary<NSString, AnyObject>>>()
+            .as_ref()
+    };
+    let number = |info: &NSDictionary<NSString, AnyObject>, key: &str| {
+        info.objectForKey(&NSString::from_str(key))
+            .and_then(|value| value.downcast::<NSNumber>().ok())
+    };
+    let pid = std::process::id();
+    list.iter()
+        .filter(|info| number(info, "kCGWindowOwnerPID").is_some_and(|n| n.unsignedIntValue() == pid))
+        .filter(|info| number(info, "kCGWindowLayer").is_some_and(|n| n.intValue() == 0))
+        .filter_map(|info| {
+            let bounds = info
+                .objectForKey(&NSString::from_str("kCGWindowBounds"))?
+                .downcast::<NSDictionary>()
+                .ok()?;
+            // SAFETY: The window server's bounds are a dictionary of CFString keys and CFNumber values.
+            let bounds = unsafe { Retained::cast_unchecked::<NSDictionary<NSString, AnyObject>>(bounds) };
+            let value = |key| number(&bounds, key).map(|n| n.doubleValue());
+            Some((value("Width")?, value("Height")?))
+        })
+        .filter(|(width, height)| *width > 1.0 && *height > 1.0)
+        .collect()
+}
+
 fn away(folder: &Path) -> bool {
     window_of(folder).is_some_and(|w| w.is_away())
 }
@@ -201,6 +238,12 @@ fn enter(a: PathBuf, b: PathBuf) {
                             takes_input(&space)
                         ),
                     );
+                    let sizes = sizes_on_screen();
+                    check(
+                        "a window emptied by the switch leaves no window of its own in front of the Space",
+                        sizes.len() <= 2,
+                        format!("windows on screen {sizes:?}, expected the toolbar's and the Space's"),
+                    );
                     step(&a);
                     check(
                         "a switch back shows the first workspace's own views and toolbar there again",
@@ -216,7 +259,82 @@ fn enter(a: PathBuf, b: PathBuf) {
                             background_out_of_sight(&space)
                         ),
                     );
-                    leave(a, b, space, before);
+                    from_second_tab(a, b, space, before);
+                },
+            );
+        },
+    );
+}
+
+/// A switch from the second tab in front, whose window the workspace that comes has no tab for: the emptied window is
+/// the selected one of the Space's tab group then, and leaving the group would give it a full-screen Space of its own.
+fn from_second_tab(a: PathBuf, b: PathBuf, space: Retained<NSWindow>, before: Option<objc2_foundation::NSRect>) {
+    // The switch back gave the workspace with more tabs a fresh window in the Space's tab group, which must join it.
+    stays(
+        std::time::Duration::from_millis(1500),
+        || true,
+        move |_| {
+            let sizes = sizes_on_screen();
+            check(
+                "a switch to more tabs leaves no window of its own in front of the Space",
+                sizes.len() <= 2,
+                format!("windows on screen {sizes:?}"),
+            );
+            second_in_front(a, b, space, before);
+        },
+    );
+}
+
+fn second_in_front(a: PathBuf, b: PathBuf, space: Retained<NSWindow>, before: Option<objc2_foundation::NSRect>) {
+    let second = space
+        .tabbedWindows()
+        .and_then(|tabbed| tabbed.iter().find(|member| !std::ptr::eq(&**member, &*space)));
+    let Some(second) = second else {
+        return give_up(SCENARIO, "the second workspace keeps its second tab in the Space");
+    };
+    if let Some(group) = space.tabGroup() {
+        group.setSelectedWindow(Some(&second));
+    }
+    second.makeKeyAndOrderFront(None);
+    let (probe_b, probe_second) = (b.clone(), second.clone());
+    wait_until(
+        move || window(&probe_b).is_some_and(|window| std::ptr::eq(&*window, &*probe_second)),
+        move |front| {
+            check("the second tab comes to the front in the Space", front, "");
+            step(&b);
+            let (probe_a, probe_space) = (a.clone(), space.clone());
+            stays(
+                std::time::Duration::from_secs(2),
+                move || window(&probe_a).is_some_and(|window| std::ptr::eq(&*window, &*probe_space)),
+                move |held| {
+                    let sizes = sizes_on_screen();
+                    check(
+                        "a switch from the second tab leaves no window of its own in front of the Space",
+                        held && sizes.len() <= 2,
+                        format!("a in the Space {held}, windows on screen {sizes:?}"),
+                    );
+                    step(&a);
+                    let probe_b = b.clone();
+                    wait_until(
+                        move || window_of(&probe_b).is_some_and(|w| shown(&w)),
+                        move |_| {
+                            if let Some(group) = space.tabGroup() {
+                                group.setSelectedWindow(Some(&space));
+                            }
+                            let sizes = sizes_on_screen();
+                            check(
+                                "a switch back to the second tab leaves no window of its own in front of the Space",
+                                sizes.len() <= 2,
+                                format!("windows on screen {sizes:?}"),
+                            );
+                            space.makeKeyAndOrderFront(None);
+                            let (probe_b, probe_space) = (b.clone(), space.clone());
+                            wait_until(
+                                move || window(&probe_b).is_some_and(|window| std::ptr::eq(&*window, &*probe_space)),
+                                move |_| leave(a, b, space, before),
+                            );
+                        },
+                    );
                 },
             );
         },

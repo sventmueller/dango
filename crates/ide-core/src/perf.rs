@@ -1,6 +1,6 @@
 //! Named measurements of the timing and memory budgets, behind the feature `testing`: each is written as one JSON file
 //! to `IDE_PERF_DIR`, or under a cargo test to the workspace's `target/perf`, where `cargo xtask perf-compare` holds
-//! them against `perf/baseline.json` (docs/development.md, "Timing budgets").
+//! them against `xtask/perf/baseline.json` (docs/development.md, "Timing budgets").
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

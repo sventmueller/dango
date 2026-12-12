@@ -1,7 +1,7 @@
-//! The settings window (⌘,), with a page per area in its sidebar: General, Terminal, CI, Agents, Software Factory, the
-//! own agent, language servers, with the feature `dictation` Dictation, and edit prediction. What a tab shows and
-//! writes back is decided in [`model`] without AppKit (E98); what it needs of the app beyond the settings file it
-//! reaches through its [`Host`] (E99). The app keeps the crate's [`State`] in its context and hands it to the
+//! The settings window (⌘,), with a page per area in its sidebar: General, Server, Terminal, CI, Agents, Software
+//! Factory, the own agent, language servers, with the feature `dictation` Dictation, and edit prediction. What a tab
+//! shows and writes back is decided in [`model`] without AppKit (E98); what it needs of the app beyond the settings
+//! file it reaches through its [`Host`] (E99). The app keeps the crate's [`State`] in its context and hands it to the
 //! functions that open the window or tell it of a change.
 
 mod agent;
@@ -19,6 +19,8 @@ pub mod model;
 mod orders;
 mod predict;
 mod scale;
+mod server;
+mod server_network;
 mod servers;
 mod stored_rules;
 mod sync;
@@ -36,21 +38,23 @@ use crate::general::SettingsController;
 
 #[cfg(feature = "dictation")]
 pub use host::DictationHost;
-pub use host::{AgentsHost, CiHost, GeneralHost, Host, OrdersHost, StateHost, SyncHost, install};
+pub use host::{AgentsHost, CiHost, GeneralHost, Host, OrdersHost, ServerHost, StateHost, SyncHost, install};
 pub use predict::prediction_changed;
 pub use stored_rules::remember as remember_claude_rules;
 
+/// Where the Server page sits in the sidebar.
+const SERVER_TAB: isize = 1;
 /// Where the CI page sits in the sidebar.
-const CI_TAB: isize = 2;
+const CI_TAB: isize = 3;
 /// Where the Agents page sits in the sidebar.
-const AGENTS_TAB: isize = 3;
+const AGENTS_TAB: isize = 4;
 /// Where the own agent's page sits in the sidebar.
-const AGENT_TAB: isize = 5;
+const AGENT_TAB: isize = 6;
 /// Where the dictation page sits in the sidebar.
 #[cfg(all(feature = "dictation", feature = "selftest"))]
-const DICTATION_TAB: isize = 7;
+const DICTATION_TAB: isize = 8;
 /// Where the page of edit prediction sits in the sidebar: the last.
-const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 8 } else { 7 };
+const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 9 } else { 8 };
 
 /// The settings window and the parts of it on view.
 #[derive(Default)]
@@ -84,6 +88,7 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
             (window, controller)
         });
         controller.reload();
+        controller.ivars().server.reload();
         controller.ivars().terminal.reload();
         controller.ivars().ci.reload();
         controller.ivars().agents.reload(state);
@@ -104,6 +109,11 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
 /// Brings the settings window to the front on the tab of edit prediction.
 pub fn show_prediction(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, PREDICTION_TAB);
+}
+
+/// Brings the settings window to the front on its Server page.
+pub fn show_server(state: &Rc<State>, mtm: MainThreadMarker) {
+    show_tab(state, mtm, SERVER_TAB);
 }
 
 /// Brings the settings window to the front on its CI tab.

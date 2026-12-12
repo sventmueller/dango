@@ -2,15 +2,16 @@
 //! it on, and the orders and CI only Dango has (`orders`, `ci`), which the shared crate reaches through the app's host.
 
 mod ci;
+pub(crate) mod cloud_pairing;
+pub(crate) mod order_core;
 mod orders;
+pub(crate) mod server;
 
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_companion::{Action, CiSummary, Kind, Session, Status, Want};
+use ide_companion::{Action, CiSummary, Session, Status, Want};
 use ide_core::settings::{Declared, Key, Settings, Sharing};
-use ide_factory::Condition;
-use ide_factory::panel::Row;
 use ide_ui_companion::Answer;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -89,30 +90,5 @@ pub(crate) fn ci_status(state: ide_ci::State) -> Status {
 
 /// The orders of the folder `root`, as sessions of workspace `workspace`.
 pub(crate) fn orders_of(cx: &AppContext, root: &Path, workspace: &str) -> Vec<Session> {
-    let Some(panel) = cx.leitstand().panel(root) else {
-        return Vec::new();
-    };
-    panel
-        .groups()
-        .iter()
-        .flat_map(|(_, rows)| rows)
-        .filter_map(|row| order(row, workspace))
-        .collect()
-}
-
-fn order(row: &Row, workspace: &str) -> Option<Session> {
-    if *row.condition() == Condition::Aborted {
-        return None;
-    }
-    let status = orders::status_of(row.station(), row.condition());
-    Some(Session {
-        id: format!("{workspace}-order-{}", row.id()),
-        workspace: workspace.to_owned(),
-        kind: Kind::Order,
-        title: row.title().to_owned(),
-        detail: ide_leitstand::model::words::status(row.station(), row.condition(), row.held()),
-        status,
-        agent: row.agent().map(str::to_owned),
-        finished: 0,
-    })
+    order_core::sessions(cx.leitstand(), root, workspace)
 }

@@ -13,6 +13,41 @@ use crate::inbox::{Inbound, Inbox};
 use crate::launch::LaunchError;
 use crate::start::Common;
 
+/// What a view changes or reads of the own agent's session, as data, so the session may run in the server (E291).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnCommand {
+    /// Switches the model, with its price and context window as its endpoint lists them.
+    SetModel {
+        model: String,
+        price: Option<ide_agent::Price>,
+        context: Option<u64>,
+    },
+    /// The reasoning effort; the provider's own when `None`.
+    SetEffort(Option<String>),
+    SetProfile(ide_agent::Profile),
+    SetApproval(ide_agent::Approval),
+    /// Switches the thread's sandbox, which holds from the next tool call.
+    SetSandbox(bool),
+    /// Reads the policy, answered with `Reply::Policy`.
+    Policy,
+}
+
+impl OwnCommand {
+    /// Runs the command on `session`; the policy for [`OwnCommand::Policy`].
+    pub(crate) fn run(self, session: &ide_agent::Session) -> Option<ide_agent::Policy> {
+        match self {
+            OwnCommand::SetModel { model, price, context } => session.set_model(&model, price, context),
+            OwnCommand::SetEffort(effort) => session.set_effort(effort.as_deref()),
+            OwnCommand::SetProfile(profile) => session.set_profile(profile),
+            OwnCommand::SetApproval(approval) => session.set_approval(approval),
+            OwnCommand::SetSandbox(on) => session.set_sandbox(on),
+            OwnCommand::Policy => return Some(session.policy()),
+        }
+        None
+    }
+}
+
 /// The own agent's session as the driver drives it.
 pub(crate) struct Own(pub(crate) ide_agent::Session);
 

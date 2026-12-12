@@ -1,10 +1,13 @@
-use super::{Instant, PARK_AFTER};
+use super::{Instant, PARK_AFTER, Quiet};
 use crate::tab_probe::Probe;
 
 impl Probe<'_> {
     /// Runs the usual parking check as if the grace period had elapsed.
     pub fn check_parking_for_selftest(&self) {
-        self.tab().parking.hidden_since.set(Some(Instant::now() - PARK_AFTER));
+        self.tab()
+            .parking
+            .hidden
+            .set(Quiet::since_then(Instant::now() - PARK_AFTER));
         self.tab().parking.consider(self.tab());
     }
 

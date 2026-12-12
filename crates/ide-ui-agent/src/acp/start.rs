@@ -85,9 +85,9 @@ impl Launcher {
         git.hand_to(&mut launch);
         match crate::driven::Driven::start(&sessions, launch) {
             Ok((driven, first)) => {
-                tab.launcher.run(tab, driven);
+                tab.launcher.run(tab, driven.clone());
                 if let Some(first) = first {
-                    tab.absorb(first.thread, &[ide_thread::Change::Cleared]);
+                    crate::tab_driven::take_first(tab, &driven, first);
                 }
             }
             Err(error) => tab.start_failed(launch_problem(error, kind)),

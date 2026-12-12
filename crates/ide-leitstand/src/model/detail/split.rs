@@ -8,7 +8,7 @@ use splat_i18n::tf;
 use super::super::words::{self, Tone};
 
 /// A proposed sub-order at G1.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PartView {
     title: String,
     goal: String,
@@ -64,7 +64,7 @@ impl PartView {
 }
 
 /// What the user chose for one proposed part at G1.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PartChoice {
     title: String,
     merge_into: Option<usize>,
@@ -106,7 +106,7 @@ impl PartChoice {
 }
 
 /// A parent's sub-order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Child {
     id: OrderId,
     number: usize,
@@ -139,7 +139,7 @@ impl Child {
 }
 
 /// The split of an order as its tab shows it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Plan {
     questions: Vec<String>,
     proposal: Vec<PartView>,

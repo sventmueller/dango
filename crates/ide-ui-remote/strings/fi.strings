@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Suorita palvelimella";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git suoritetaan silloin palvelimella projektin siellä olevilla asetuksilla ja hookeilla. Salli tämä vain palvelimelle ja kansiolle, joihin luotat; muut kysyvät uudelleen.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testit, Prettier, säiliöt ja debuggeri suoritetaan silloin palvelimella projektin siellä olevilla asetuksilla, hookeilla ja skripteillä. Salli tämä vain palvelimelle ja kansiolle, joihin luotat; muut kysyvät uudelleen.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Joku muu on asentanut {}-palvelimen kohteeseen {}";
+"{} entfernt ihn deshalb nicht." = "Siksi {} ei poista sitä.";
+"{} Server auf {} installieren?" = "Asennetaanko {}-palvelin kohteeseen {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Sen ansiosta päätteet ja agentit jatkavat toimintaansa tietokoneella, kun yhteys tai appi päättyy, ja iPhone tavoittaa sen myös ilman Macia. Ohjelma tallennetaan siellä kotikansioosi (~/.local/state) ja käynnistyy tarvittaessa itsestään.";
+"Nicht installieren" = "Älä asenna";
+"{} Server von {} entfernen?" = "Poistetaanko {}-palvelin kohteesta {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Siellä palvelimessa toimivat päätteet ja agentit päättyvät. Sen tiedot tietokoneella poistetaan, myös pari iCloudin kanssa.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "{}-palvelin päättyy, kun kirjaudut ulos kohteesta {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Jotta se jatkaa toimintaansa, suorita siellä kerran ”loginctl enable-linger”.";
+"{} Server auf {} nicht installiert" = "{}-palvelinta ei asennettu kohteeseen {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Tietokone ei suorita ohjelmia sijainnista ~/.local/state; kansio on luultavasti liitetty ”noexec”-asetuksella.";
+"{} Server auf {} nicht entfernt" = "{}-palvelinta ei poistettu kohteesta {}";

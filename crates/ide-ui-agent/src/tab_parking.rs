@@ -11,16 +11,19 @@ use objc2::MainThreadMarker;
 
 use crate::Agent;
 use crate::tab::AgentTab;
+#[cfg(feature = "selftest")]
+use ide_agent_host::parking::PARK_AFTER;
+use ide_agent_host::parking::{CHECK_AFTER, Quiet};
 
-const CHECK_AFTER: Duration = Duration::from_secs(30);
-const PARK_AFTER: Duration = Duration::from_secs(180);
 const WAKE_CHECK: Duration = Duration::from_millis(100);
 
 /// Whether a tab released its idle Claude CLI or waits to start it, and since when it is out of view.
 #[derive(Default)]
 pub(super) struct Parking {
-    hidden_since: Cell<Option<Instant>>,
+    hidden: Cell<Quiet>,
     process: Cell<Option<ProcessId>>,
+    /// Whether the tab ended its resting session in the server, which has no process here (E291).
+    released: Cell<bool>,
     /// Whether a restored tab waits to start its CLI until it comes to the front or gets a prompt.
     deferred: Cell<bool>,
     watching: Cell<bool>,
@@ -30,17 +33,17 @@ pub(super) struct Parking {
 impl Parking {
     /// The tab is in view, or its session ended: the time out of view starts anew.
     pub(super) fn seen(&self) {
-        self.hidden_since.take();
+        self.hidden.take();
     }
 
     /// Whether the session waits to start: parked, or restored and not yet started.
     pub(super) fn waits(&self) -> bool {
-        self.deferred.get() || self.process.get().is_some()
+        self.deferred.get() || self.is_parked()
     }
 
-    /// Whether the tab released its CLI.
+    /// Whether the tab released its CLI, here or in the server.
     pub(super) fn is_parked(&self) -> bool {
-        self.process.get().is_some()
+        self.process.get().is_some() || self.released.get()
     }
 
     /// The tab's session is to start: a restored tab no longer waits for it.
@@ -51,6 +54,7 @@ impl Parking {
     /// The tab's session starts: its released CLI is forgotten.
     pub(super) fn unpark(&self) {
         self.process.take();
+        self.released.set(false);
     }
 
     /// Has a tab whose remote workspace's connection went away start its CLI only once it is back.
@@ -94,19 +98,21 @@ impl Parking {
             .session()
             .is_none_or(|session| session.is_ended())
         {
-            self.hidden_since.take();
+            self.hidden.take();
             return;
         }
         self.watch(tab);
-        let Some((session, process)) = self.parkable(tab).and_then(|s| s.process_id().map(|p| (s, p))) else {
-            self.hidden_since.take();
+        let parkable = self.parkable(tab).and_then(|session| match session.process_id() {
+            Some(process) => Some((session, Some(process))),
+            None if session.runs_elsewhere() && !self.released.get() => Some((session, None)),
+            None => None,
+        });
+        let mut hidden = self.hidden.get();
+        let quiet = hidden.observe(parkable.is_some(), Instant::now());
+        self.hidden.set(hidden);
+        let (Some((session, process)), Some(since)) = (parkable, quiet) else {
             return;
         };
-        let since = self.hidden_since.get().unwrap_or_else(Instant::now);
-        self.hidden_since.set(Some(since));
-        if since.elapsed() < PARK_AFTER {
-            return;
-        }
         let done = self.callback(tab, move |tab| tab.parking.park(tab, process, since));
         let _ = ide_core::lane::WORK.ask(
             move || session.has_process_work(),
@@ -129,16 +135,19 @@ impl Parking {
         state.source().tab_session()?.parkable()
     }
 
-    fn park(&self, tab: &AgentTab, process: ProcessId, since: Instant) {
-        if self.hidden_since.get() != Some(since)
+    /// Ends the resting session of `tab`, here with its process `process`, in the server without one, so that the
+    /// next prompt resumes it.
+    fn park(&self, tab: &AgentTab, process: Option<ProcessId>, since: Instant) {
+        if self.hidden.get().since() != Some(since)
             || !self
                 .parkable(tab)
-                .is_some_and(|session| session.process_id() == Some(process))
+                .is_some_and(|session| session.process_id() == process)
         {
             return;
         }
         tab.persist();
-        self.process.set(Some(process));
+        self.process.set(process);
+        self.released.set(process.is_none());
         let source = tab.state.borrow_mut().end();
         source.end();
         tab.refresh();
@@ -146,8 +155,26 @@ impl Parking {
 
     /// Opens a restored Claude session as a parked one: its conversation read from the transcript, in a remote
     /// workspace from the machine there once its connection is open, its CLI started only once the tab comes to the
-    /// front or gets a prompt. Other agents start at once.
+    /// front or gets a prompt. Other agents start at once, as does one whose session the registry still runs, such as
+    /// the server across the app's quit (E291).
     pub(crate) fn start_parked(&self, tab: &AgentTab) {
+        let Some(sessions) = tab.launcher.sessions().cloned() else {
+            return self.open_parked(tab);
+        };
+        let me = tab.me.borrow().clone();
+        let asked = sessions.clone();
+        sessions.when_ready(Box::new(move || {
+            let Some(tab) = me.upgrade() else { return };
+            let kept = (tab.state.borrow().resume()).is_some_and(|resume| asked.keeps(&resume.session));
+            if kept {
+                tab.launcher.start(&tab);
+            } else {
+                tab.parking.open_parked(&tab);
+            }
+        }));
+    }
+
+    fn open_parked(&self, tab: &AgentTab) {
         let refused =
             (tab.controller()).is_some_and(|controller| super::tab_trust::refused(tab, &controller).is_some());
         if !matches!(tab.agent, Agent::Claude) || tab.is_driven() || refused {
@@ -215,7 +242,8 @@ impl Parking {
             return;
         }
         let Some(process) = self.process.get() else {
-            if self.deferred.get() && !ide_remote::registry::waits_for_connection(&tab.cwd) {
+            let waiting = self.deferred.get() || self.released.get();
+            if waiting && !ide_remote::registry::waits_for_connection(&tab.cwd) {
                 tab.launcher.start(tab);
             }
             return;

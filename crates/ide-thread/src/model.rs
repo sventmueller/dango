@@ -61,7 +61,7 @@ impl std::fmt::Display for ThreadId {
 }
 
 /// The number of an entry within its thread; never reused, so the UI can keep a row for it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct EntryId(pub(crate) u64);
 
 impl EntryId {
@@ -72,7 +72,8 @@ impl EntryId {
 }
 
 /// Which timeline an entry belongs to: the thread's own or that of one of its subagents.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Lane {
     /// The thread's own timeline.
     Main,
@@ -94,7 +95,8 @@ pub enum Status {
 }
 
 /// What the agent is busy with beyond its turn, as the status line shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Activity {
     /// It sends a request to the model.
     Requesting,
@@ -103,7 +105,7 @@ pub enum Activity {
 }
 
 /// One line of the timeline.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     /// Its number in the thread.
     pub id: EntryId,
@@ -120,7 +122,8 @@ pub struct Entry {
 }
 
 /// What an entry shows.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EntryKind {
     /// What the user sent.
     UserMessage(UserMessage),

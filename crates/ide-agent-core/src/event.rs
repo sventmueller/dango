@@ -2,6 +2,7 @@
 
 use ide_core::explain::Explain;
 use ide_thread::Change;
+use serde::{Deserialize, Serialize};
 
 /// What a session tells the one who started it, on one of the session's threads. `E` is the path's error.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,7 +50,8 @@ pub enum Event<E> {
 }
 
 /// What a failure a session reports means for the one who started it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum FailureKind {
     /// The agent's program is not there.
     NotFound,

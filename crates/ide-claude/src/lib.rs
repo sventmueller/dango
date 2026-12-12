@@ -1,6 +1,6 @@
 //! The Claude connection (E21): the installed `claude` CLI in stream-json mode, as the official extension drives it,
 //! without passing for the extension. Frames are read leniently; what the app does not know is kept raw and
-//! ignored, never fatal. `docs/claude-mapping.md` lays down how each frame changes the thread.
+//! ignored, never fatal. `xtask/claude-mapping.md` lays down how each frame changes the thread.
 
 #![forbid(unsafe_code)]
 
@@ -18,6 +18,7 @@ pub mod modes;
 #[cfg(feature = "orders")]
 pub mod order;
 pub mod protocol;
+pub mod record;
 pub mod replay;
 pub mod rules;
 pub mod session;

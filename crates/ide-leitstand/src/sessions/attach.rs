@@ -59,11 +59,6 @@ impl Leitstand {
         sessions.find(&key).and_then(|id| sessions.found(id))
     }
 
-    /// What `f` gives of the driver of session `id`, while the registry holds it.
-    pub fn with_session<R>(&self, id: SessionId, f: impl FnOnce(&mut Driver) -> R) -> Option<R> {
-        self.sessions.borrow_mut().driver_of(id).map(f)
-    }
-
     /// Hands the factory of session `id`'s order `event` of that session.
     pub fn session_event(&self, cx: &dyn Host, id: SessionId, event: SessionEvent) {
         let target = {
@@ -85,23 +80,55 @@ impl Leitstand {
     pub(super) fn views_fed(&self, cx: &dyn Host, id: SessionId) {
         cx.session_fed(id);
     }
+}
+
+/// The registry of the orders' sessions as the AI tabs and the activity view reach it, apart from the orders: the
+/// user's own sessions there, the drivers by id, and which sessions work now.
+#[derive(Clone, Copy)]
+pub struct SessionAccess<'a>(pub &'a Leitstand);
+
+impl SessionAccess<'_> {
+    /// What `f` gives of the driver of session `id`, while the registry holds it.
+    pub fn with_session<R>(self, id: SessionId, f: impl FnOnce(&mut Driver) -> R) -> Option<R> {
+        self.0.sessions.borrow_mut().driver_of(id).map(f)
+    }
 
     /// Starts the user's session `launch` describes, which an AI tab runs, in the registry of the orders' sessions;
     /// no order links it, so the factory never hears of it.
-    pub fn start_user_session(&self, launch: Launch) -> Result<SessionId, LaunchError> {
+    pub fn start_user_session(self, launch: Launch) -> Result<SessionId, LaunchError> {
         let rule = launch.rule();
-        let mut sessions = self.sessions.borrow_mut();
-        sessions.registry(&self.back()).start(launch, rule)
+        let mut sessions = self.0.sessions.borrow_mut();
+        sessions.registry(&self.0.back()).start(launch, rule)
     }
 
     /// Ends the user's session `id` and lets it go; an order's session is left to its order.
-    pub fn end_user_session(&self, id: SessionId) {
-        let mut sessions = self.sessions.borrow_mut();
+    pub fn end_user_session(self, id: SessionId) {
+        let mut sessions = self.0.sessions.borrow_mut();
         if sessions.links.contains_key(&id) {
             return;
         }
         if let Some(registry) = sessions.registry.as_mut() {
             registry.remove(id);
+        }
+    }
+
+    /// Whether a session of an order works in `folder` or below it, such as its worktree.
+    pub fn working_in(self, folder: &Path) -> bool {
+        self.0.sessions.borrow().works_in(folder)
+    }
+
+    /// The sessions of `root`'s orders that work now, for the activity view: name, role and key.
+    pub fn activity(self, root: &Path) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
+        (self.0.sessions.borrow().working().into_iter())
+            .filter(|link| link.root == root)
+            .map(|link| (crate::order_name(&link.title), link.role, link.key.clone()))
+            .collect()
+    }
+
+    /// Stops the turn of the order's session `key`, from the activity view; the order then waits for the user.
+    pub fn stop_turn(self, key: &ide_factory::SessionKey) {
+        if let Some(driver) = self.0.sessions.borrow_mut().driver(key) {
+            driver.stop_turn();
         }
     }
 }

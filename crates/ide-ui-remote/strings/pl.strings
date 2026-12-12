@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "Uruchom na serwerze";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git będzie wtedy działać na serwerze, z konfiguracją i hookami projektu, które tam są. Zezwalaj na to tylko dla serwera i folderu, którym ufasz; każdy inny zapyta ponownie.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testy, Prettier, kontenery i debuger będą wtedy działać na serwerze, z konfiguracją, hookami i skryptami projektu, które tam są. Zezwalaj na to tylko dla serwera i folderu, którym ufasz; każdy inny zapyta ponownie.";
+"Den {} Server auf {} hat jemand anderes installiert" = "Serwer {} na {} zainstalował ktoś inny";
+"{} entfernt ihn deshalb nicht." = "Dlatego {} go nie usuwa.";
+"{} Server auf {} installieren?" = "Zainstalować serwer {} na {}?";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "Dzięki niemu terminale i agenty działają dalej na komputerze, gdy połączenie lub aplikacja się zakończy, a iPhone łączy się z nim nawet bez Maca. Program trafia tam do Twojego folderu domowego (~/.local/state) i w razie potrzeby uruchamia się sam.";
+"Nicht installieren" = "Nie instaluj";
+"{} Server von {} entfernen?" = "Usunąć serwer {} z {}?";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "Terminale i agenty działające tam w serwerze zakończą się. Jego dane na komputerze zostaną usunięte, także parowanie z iCloud.";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "Serwer {} kończy działanie, gdy wylogujesz się z {}";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "Aby działał dalej, wykonaj tam raz „loginctl enable-linger”.";
+"{} Server auf {} nicht installiert" = "Serwer {} nie został zainstalowany na {}";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Komputer nie uruchamia programów z ~/.local/state; folder jest prawdopodobnie zamontowany z opcją „noexec”.";
+"{} Server auf {} nicht entfernt" = "Serwer {} nie został usunięty z {}";

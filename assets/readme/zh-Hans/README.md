@@ -353,7 +353,8 @@ App 数据文件夹中的 `keybindings.json`（请参阅[数据存放位置](#�
 
 ## 隐私与安全
 
-- **没有遥测，** 没有分析，也不会向任何地方发送崩溃报告。错误会写入系统日志（“控制台” App 中，位于 App 名称下）。
+- **没有遥测，** 没有分析，也不会向任何地方发送崩溃报告。错误会写入系统日志（“控制台” App 中，位于 App 名称下），并写入日志文件夹中的 `app.log`（请参阅[数据存放位置](#数据存放位置)），你可以自行将其附加到错误报告中。
+- **记录智能体流量**（用于错误报告）默认关闭。`defaults write local.agentide RecordAgentTraffic -bool true` 会为此后启动的每个 Claude 会话开启记录，`defaults delete local.agentide RecordAgentTraffic` 会再次关闭。每个会话与 CLI 的交互写入各自的文件，最大 50 MB，7 天后删除。文件包含你的提示词、代码和文件内容，除非你自己发送，否则永远不会离开 Mac。
 - **只为你启动的操作使用网络：** 你使用的智能体，各自与自己的服务通信，以及你添加的订阅的限制；远程工作区的 SSH 连接；你将 Mac 连接到 iPhone App 后，你的 Apple 账户的私有 iCloud 数据库；Software Factory 推送、拉取请求或合并请求以及 Issue 评论所用的主机；你要求时的 ACP 注册表，以及智能体、语言服务器、调试适配器和听写模型的下载；你登录的 CI 主机；你选择后来自 Copilot 的编辑预测；内置智能体的提供商；你选择后的在线转写；你在浏览器标签页中打开的网页；以及你允许后的更新检查。
 - **代码离开 Mac**，只发生在你为此选择了服务的地方：智能体、Copilot 的预测、由 AI 撰写的提交信息。用于撰写提交信息的差异，只有在 gitleaks 未在其中发现机密信息后才会发出。
 - **密钥和 Token** 保存在 macOS 钥匙串中，绝不会写入设置文件。其他 App 的密钥（例如 Lowspeak 的密钥）只有在你同意时才会读取，而且只读取一次。
@@ -368,7 +369,7 @@ App 数据文件夹中的 `keybindings.json`（请参阅[数据存放位置](#�
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`、`state.json`、`keybindings.json`、`trust.json`、`terminal-history.sqlite`（终端的命令历史记录）；`threads/`（AI 面板的列表）、`agent-threads/`（内置智能体的对话）、`layouts/`（每个项目的标签页）、`recovery/`（崩溃后未保存的编辑器）、`checkpoints/`（用于没有 Git 的文件夹）、`worktrees/`、`agents/` 和 `tools/`（已安装的智能体、语言服务器和调试适配器）、`task-output/`、`leitstand/`（Software Factory 的工单、草稿和日志）、`claude-accounts/` 和 `codex-accounts/`（其他订阅）、`companion/`（iPhone 连接） |
 | `~/Library/Caches/<id>/` | 粘贴的图像、Shell 集成脚本、ACP 注册表；可以删除。`remote/` 存放远程工作区的副本，Dango 会重新获取它们 |
-| `~/Library/Logs/<id>/dictation/` | 听写的日志文件 |
+| `~/Library/Logs/<id>/` | `app.log`（带时间的错误，达到 1 MB 时重新开始，上一个保留为 `app.log.1`）、`agent-traffic/`（记录的智能体会话，仅在记录开启时）和 `dictation/`（听写的日志文件） |
 | `~/Library/Application Support/Lowspeak` 和 `FluidAudio` | 本地听写模型，与 Lowspeak 共享 |
 | `~/Library/WebKit/<id>/` | 浏览器标签页的 Cookie 和网站数据 |
 | `<project>/.dango/settings.json` | 项目自己的设置 |

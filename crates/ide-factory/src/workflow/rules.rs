@@ -131,7 +131,7 @@ struct GateSet<'a> {
 }
 
 /// The effective rule set of a project.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Rules {
     limits: Limits,
     budgets: Budgets,

@@ -2,10 +2,12 @@
 
 use std::time::{Duration, SystemTime};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The sort of work a tool does, as ACP names it, for the card's icon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToolKind {
     /// Reads files.
     Read,
@@ -32,7 +34,8 @@ pub enum ToolKind {
 }
 
 /// Where a tool call stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToolStatus {
     /// Its input is still arriving or it waits for permission.
     Pending,
@@ -45,7 +48,7 @@ pub enum ToolStatus {
 }
 
 /// A tool the agent calls.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolCall {
     /// The agent's id for the call.
     pub call_id: String,
@@ -277,7 +280,8 @@ fn fits(text: &str, lines: usize, chars: usize) -> bool {
 }
 
 /// The input of a tool call field by field, for the tools whose cards show more than the raw input.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToolView {
     /// A shell command.
     Command {
@@ -372,7 +376,7 @@ impl ToolView {
 }
 
 /// One replacement in a file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextEdit {
     /// The text replaced.
     pub old: String,
@@ -383,7 +387,8 @@ pub struct TextEdit {
 }
 
 /// What a tool returned.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToolOutput {
     /// Text.
     Text(String),
@@ -406,7 +411,7 @@ pub enum ToolOutput {
 }
 
 /// One changed region of a file in unified-diff form.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hunk {
     /// The first line before the change, counted from 1.
     pub old_start: u64,
@@ -421,7 +426,7 @@ pub struct Hunk {
 }
 
 /// One item of the agent's to-do list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Todo {
     /// What is to be done.
     pub content: String,
@@ -432,7 +437,8 @@ pub struct Todo {
 }
 
 /// Where a to-do stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TodoStatus {
     /// Not begun.
     Pending,

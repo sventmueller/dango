@@ -4,8 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 /// What the user sent.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct UserMessage {
     /// The typed text.
     pub text: String,
@@ -30,7 +32,8 @@ impl UserMessage {
 }
 
 /// Something the user attached to a message.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Attachment {
     /// An image, such as a pasted screenshot.
     Image {
@@ -89,7 +92,7 @@ pub fn external_text(source: &str, text: &str) -> String {
 }
 
 /// The agent's answer.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AgentMessage {
     /// The answer as markdown.
     pub markdown: crate::Text,
@@ -98,7 +101,7 @@ pub struct AgentMessage {
 }
 
 /// The agent's reasoning.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Thought {
     /// The reasoning or its summary as the agent shows it; empty when the agent keeps it to itself.
     pub text: crate::Text,

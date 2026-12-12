@@ -1,9 +1,11 @@
 //! What the agent asks the user: permissions, questions and plans to approve.
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Where a request to the user stands.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RequestState {
     /// It waits for the user.
     Pending,
@@ -14,7 +16,8 @@ pub enum RequestState {
 }
 
 /// What the user decided on a request.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Decision {
     /// The tool may run, once or, with a stored rule, from now on.
     Allowed {
@@ -45,7 +48,7 @@ pub enum Decision {
 pub const DECLINED_ANSWER: &str = "The user declined to answer this question.";
 
 /// The answer to one question.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Answer {
     pub question: String,
     /// The chosen labels, or the user's own words.
@@ -53,7 +56,7 @@ pub struct Answer {
 }
 
 /// The agent asks to use a tool.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PermissionRequest {
     /// The agent's id for the request, which the answer names.
     pub request_id: String,
@@ -80,7 +83,8 @@ pub struct PermissionRequest {
 }
 
 /// One answer the user can give to a permission request.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PermissionOption {
     /// Allow this call.
     AllowOnce,
@@ -100,7 +104,8 @@ pub enum PermissionOption {
 }
 
 /// Where a stored rule applies.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RuleScope {
     /// Until the session ends.
     Session,
@@ -115,7 +120,7 @@ pub enum RuleScope {
 }
 
 /// The agent asks the user questions.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Question {
     /// The agent's id for the request, once the agent waits for the answer.
     pub request_id: Option<String>,
@@ -128,7 +133,7 @@ pub struct Question {
 }
 
 /// One question with its options; the user may also answer in their own words.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuestionItem {
     /// A short label for the question.
     pub header: Option<String>,
@@ -140,7 +145,7 @@ pub struct QuestionItem {
 }
 
 /// One option of a question.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuestionOption {
     /// What the option says.
     pub label: String,
@@ -149,7 +154,7 @@ pub struct QuestionOption {
 }
 
 /// The agent asks to leave plan mode with this plan.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanApproval {
     /// The agent's id for the request, once the agent waits for the answer.
     pub request_id: Option<String>,

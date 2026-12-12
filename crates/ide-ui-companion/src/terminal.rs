@@ -146,4 +146,106 @@ mod tests {
         assert!(refusal("a\u{1b}[A", None, None).is_some());
         assert_eq!(refusal("a\tb", None, None), None);
     }
+
+    use crate::testing::{Room, answer, id_of, stage};
+    use ide_companion::{Forwarded, Outcome, from_json};
+
+    #[test]
+    fn a_terminal_is_found_by_its_session_and_one_without_a_view_counts_as_closed() {
+        let stage = stage(vec![Room::new(1, None).terminal(7, "zsh", None)]);
+        let (cx, _) = stage.linked("mac");
+        let session = format!("{}-7", id_of(&cx, "mac", 1));
+        let (workspace, tab, title) = find(&cx, "mac", &session).unwrap();
+        assert_eq!((workspace.id().get(), tab.get(), title.as_str()), (1, 7, "zsh"));
+        assert!(find(&cx, "mac", &format!("{session}0")).is_none());
+        assert!(find(&cx, "other", &session).is_none());
+        let gone = Forwarded::refused(gone());
+        for session in [session.as_str(), "mac-missing-1"] {
+            let (sent, got) = answer();
+            tail(&cx, "mac", session, sent);
+            assert_eq!(got.try_recv().ok(), Some(gone.clone()));
+            let (sent, got) = answer();
+            interrupt(&cx, "mac", session, sent);
+            assert_eq!(got.try_recv().ok(), Some(gone.clone()));
+        }
+    }
+
+    #[test]
+    fn a_line_is_typed_only_into_a_trusted_terminal_running_what_the_iphone_saw() {
+        let stage = stage(vec![
+            Room::new(1, None)
+                .terminal(7, "zsh", None)
+                .terminal(8, "vim", Some("vim notes")),
+            Room::new(2, None).untrusted().terminal(3, "sh", None),
+        ]);
+        let (cx, _) = stage.linked("mac");
+        let (trusted, untrusted) = (id_of(&cx, "mac", 1), id_of(&cx, "mac", 2));
+        let typed = |session: String, text: &str, seen: Option<&str>| {
+            let (sent, got) = answer();
+            type_line(&cx, "mac", &session, text, seen, sent);
+            got.try_recv().ok().map(|forwarded| forwarded.outcome)
+        };
+        let refused = |why: &str| Some(Outcome::Refused(why.to_owned()));
+        assert_eq!(typed(format!("{trusted}-9"), "ls", None), refused(gone()));
+        assert_eq!(typed(format!("{untrusted}-3"), "ls", None), refused(not_trusted()));
+        assert_eq!(
+            typed(format!("{trusted}-8"), ":q", None),
+            refused(t("Im Terminal läuft gerade ein Befehl."))
+        );
+        assert_eq!(
+            typed(format!("{trusted}-7"), "ls\nrm", None),
+            refused(t("Die Zeile darf keine Zeilenumbrüche oder Steuerzeichen enthalten."))
+        );
+        assert_eq!(
+            typed(format!("{trusted}-8"), ":q", Some("vim notes")),
+            refused(gone()),
+            "the line fits, but the terminal has no view to take it"
+        );
+        stage.runs_untrusted();
+        assert_eq!(typed(format!("{untrusted}-3"), "ls", None), refused(gone()));
+    }
+
+    #[test]
+    fn a_new_terminal_opens_in_the_workspace_folder_and_names_its_session() {
+        let root = crate::testing::scratch("terminal-open");
+        let stage = stage(vec![
+            Room::new(1, Some(&root)),
+            Room::new(2, Some(&root)).untrusted(),
+            Room::new(3, None),
+        ]);
+        let (cx, _) = stage.linked("mac");
+        let opened = |room: u64, command: Option<&str>| {
+            let (sent, got) = answer();
+            open(&cx, "mac", &id_of(&cx, "mac", room), command, sent);
+            got.try_recv().unwrap()
+        };
+        assert_eq!(opened(2, None), Forwarded::refused(not_trusted()));
+        assert_eq!(opened(3, None), Forwarded::refused(no_workspace()));
+        assert_eq!(
+            opened(1, Some("a\u{7}")).outcome,
+            Outcome::Refused(t("Die Zeile darf keine Zeilenumbrüche oder Steuerzeichen enthalten.").to_owned())
+        );
+        let (sent, got) = answer();
+        open(&cx, "mac", "mac-missing", None, sent);
+        assert_eq!(got.try_recv().ok(), Some(Forwarded::refused(no_workspace())));
+        assert!(stage.heard().is_empty(), "nothing opened yet");
+        let done = opened(1, Some("PGPASSWORD=hunter22 psql"));
+        assert_eq!(done.outcome, Outcome::Done);
+        let Some(Detail::Text(tail)) = done.detail.as_deref().and_then(from_json::<Detail>) else {
+            panic!("a terminal's lines: {done:?}")
+        };
+        assert_eq!(tail.session, Some(format!("{}-90", id_of(&cx, "mac", 1))));
+        let running = tail.running.unwrap();
+        assert!(
+            running.starts_with("PGPASSWORD=") && !running.contains("hunter22"),
+            "{running}"
+        );
+        assert_eq!(
+            stage.heard(),
+            [format!(
+                "open terminal 1 {} Some(\"PGPASSWORD=hunter22 psql\")",
+                root.display()
+            )]
+        );
+    }
 }

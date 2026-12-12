@@ -102,6 +102,12 @@ fn failed(controller: &WindowController, remote: &Rc<Remote>) {
         format!("{:?}", remote.state()),
     );
     end_sheets(controller);
+    let (window, own) = (controller.retain(), Rc::clone(remote));
+    super::remote_server::run(controller, remote, move || edit(&window, &own));
+}
+
+/// The row's "Edit Connection" asks where the workspace connects to from now on.
+fn edit(controller: &WindowController, remote: &Rc<Remote>) {
     let Some(panel) = controller.workspaces_panel() else {
         return give_up(SCENARIO, "the remote workspace's window has the workspaces panel");
     };

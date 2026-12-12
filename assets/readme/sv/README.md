@@ -353,7 +353,8 @@ Dango följer språkordningen i **Systeminställningar › Allmänt › Språk o
 
 ## Integritet och säkerhet
 
-- **Ingen telemetri,** ingen analys, inga kraschrapporter som skickas någonstans. Fel går till systemloggen (Konsol, under appens namn).
+- **Ingen telemetri,** ingen analys, inga kraschrapporter som skickas någonstans. Fel går till systemloggen (Konsol, under appens namn) och till `app.log` i loggmappen (se [Var data lagras](#var-data-lagras)), som du själv kan bifoga en felrapport.
+- **Inspelning av en agents trafik** för en felrapport är avstängd. `defaults write local.agentide RecordAgentTraffic -bool true` slår på den för varje Claude-session som startas från och med då, `defaults delete local.agentide RecordAgentTraffic` stänger av den igen. Varje sessions utbyte med CLI:t hamnar i en egen fil, upp till 50 MB, som raderas efter 7 dagar. Den innehåller dina prompter, din kod och ditt filinnehåll och lämnar aldrig Macen om du inte skickar den.
 - **Nätverket bara för det du startar:** agenterna du använder, var och en med sin egen tjänst, och gränserna för abonnemangen du har lagt till; SSH-anslutningarna för fjärrarbetsytor; den privata iCloud-databasen för ditt Apple-konto när du har anslutit en Mac till iPhone-appen; värdarna för Software Factorys push, pull requests eller merge requests och issue-kommentarer; ACP-registret och hämtningar av agenter, språkservrar, felsökningsadaptrar och dikteringsmodeller när du ber om dem; CI-värdarna du loggar in på; förutsägelser från Copilot om du har valt det; den egna agentens leverantörer; transkribering online om du har valt det; sidorna du öppnar i webbläsarfliken; och sökningen efter uppdateringar när du har tillåtit den.
 - **Kod lämnar Macen** bara där du har valt en tjänst för det: en agent, Copilots förutsägelser, ett commitmeddelande skrivet med AI. Diffen för ett commitmeddelande skickas först när gitleaks inte hittat någon hemlighet i den.
 - **Nycklar och token** stannar i macOS-nyckelringen, aldrig i en inställningsfil. Andra appars nycklar, som Lowspeaks, läses bara när du säger ja, och bara en gång.
@@ -368,7 +369,7 @@ Dango följer språkordningen i **Systeminställningar › Allmänt › Språk o
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminalernas kommandohistorik); `threads/` (AI-panelens lista), `agent-threads/` (den egna agentens konversationer), `layouts/` (flikar per projekt), `recovery/` (osparade redigerare efter en krasch), `checkpoints/` (för mappar utan Git), `worktrees/`, `agents/` och `tools/` (installerade agenter, språkservrar och felsökningsadaptrar), `task-output/`, `leitstand/` (Software Factorys arbetsordrar, utkast och loggar), `claude-accounts/` och `codex-accounts/` (ytterligare abonnemang), `companion/` (anslutningen till iPhone) |
 | `~/Library/Caches/<id>/` | inklistrade bilder, skript för skalintegration, ACP-registret; kan raderas. `remote/` innehåller kopiorna av fjärrarbetsytor, som Dango hämtar igen |
-| `~/Library/Logs/<id>/dictation/` | dikteringens loggfiler |
+| `~/Library/Logs/<id>/` | `app.log` (fel med tidpunkt, börjar om vid 1 MB, den föregående sparas som `app.log.1`), `agent-traffic/` (inspelade agentsessioner, bara medan inspelning är på) och `dictation/` (dikteringens loggfiler) |
 | `~/Library/Application Support/Lowspeak` och `FluidAudio` | lokala dikteringsmodeller, delade med Lowspeak |
 | `~/Library/WebKit/<id>/` | cookies och webbplatsdata från webbläsarfliken |
 | `<project>/.dango/settings.json` | projektets egna inställningar |

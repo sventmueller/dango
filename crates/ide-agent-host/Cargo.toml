@@ -1,0 +1,32 @@
+[package]
+name = "ide-agent-host"
+version = "1.0.0"
+description = "What runs around an agent session without a window, in the app and in the server alike: when a session finished, when an idle CLI is released, the notices that tell the user, and behind a feature the checkpoint store"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[features]
+# The store of the checkpoints before each prompt (I6), which only Dango takes (phase 15 G5).
+checkpoints = ["dep:ide-git", "ide-git/checkpoints"]
+# Git's diffs as the iPhone shows them, for the app's and the server's bridge.
+companion = ["dep:ide-git", "dep:ide-companion"]
+
+[dependencies]
+ide-companion = { path = "../ide-companion", optional = true }
+ide-core = { path = "../ide-core" }
+ide-git = { path = "../ide-git", optional = true }
+ide-session = { path = "../ide-session" }
+ide-thread = { path = "../ide-thread" }
+splat-i18n.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { path = "../ide-core", features = ["testing"] }
+ide-process = { path = "../ide-process" }

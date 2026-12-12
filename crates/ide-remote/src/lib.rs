@@ -6,13 +6,14 @@ pub mod askpass;
 mod connection;
 pub mod registry;
 mod script;
+pub mod server;
 mod session;
 pub mod stand_in;
 mod target;
 mod transcript;
 
 pub use connection::{Connection, Probe, State, control_path, end_stale};
-pub use script::{agent_script, through_any_shell};
+pub use script::{FIND_SERVER, agent_script, through_any_shell, through_server, with_server};
 pub use stand_in::Forward;
 pub use target::Target;
 pub use transcript::{claude_transcript, claude_transcript_through};

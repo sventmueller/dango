@@ -102,6 +102,7 @@ fn prompts_carry_their_images_and_older_ones_read_without() {
                     name: (n == 0).then(|| "IMG_0001.jpg".into()),
                     media_type: "image/jpeg".into(),
                     field: image_field(n),
+                    data: None,
                 })
                 .collect(),
         },

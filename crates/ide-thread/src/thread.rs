@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use serde::{Deserialize, Serialize};
+
+pub use self::mirror::ThreadPatch;
 use self::requests::{ask, is_preview, keep_asked};
 use crate::model::{
     Activity, BackgroundItem, Decision, Entry, EntryId, EntryKind, Lane, RateLimit, RequestState, Rewind, Status,
@@ -12,6 +15,7 @@ use crate::model::{
 };
 use crate::update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Update, UsagePatch};
 
+mod mirror;
 mod requests;
 #[cfg(test)]
 mod tests;
@@ -47,7 +51,7 @@ pub fn title_from(text: &str) -> String {
 ///
 /// Entries and lookup indexes are shared; copying a thread copies the entry pointers but no index keys. The UI
 /// can keep a snapshot while the connection goes on changing the original.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Thread {
     id: crate::model::ThreadId,
     title: String,

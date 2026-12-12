@@ -583,7 +583,7 @@ pub fn running_in(controller: &(impl AsWorkspace + ?Sized)) -> Vec<String> {
 pub fn running() -> Vec<String> {
     all()
         .into_iter()
-        .filter(|tab| works(tab))
+        .filter(|tab| works(tab) && !outlives_app(tab))
         .map(|tab| tab.title())
         .collect()
 }
@@ -596,6 +596,15 @@ fn works(tab: &AgentTab) -> bool {
     }
     let thread = tab.view_snapshot();
     thread.busy() || tab::delegates(&thread)
+}
+
+/// Whether the tab's own session runs on when the app quits.
+fn outlives_app(tab: &AgentTab) -> bool {
+    tab.state
+        .borrow()
+        .source()
+        .tab_session()
+        .is_some_and(driven::Driven::outlives_app)
 }
 
 /// Ends the sessions of a workspace that closes and lets go of its Agents panel.

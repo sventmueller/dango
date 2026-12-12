@@ -39,3 +39,15 @@
 "Auf dem Server ausführen" = "在服务器上运行";
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "之后 Git 会在服务器上运行，使用那里的项目配置和钩子。仅对你信任的服务器和文件夹允许此操作；其他服务器或文件夹会再次询问。";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "之后 Git、测试、Prettier、容器和调试器会在服务器上运行，使用那里的项目配置、钩子和脚本。仅对你信任的服务器和文件夹允许此操作；其他服务器或文件夹会再次询问。";
+"Den {} Server auf {} hat jemand anderes installiert" = "{} 服务器是其他人在 {} 上安装的";
+"{} entfernt ihn deshalb nicht." = "因此 {} 不会移除它。";
+"{} Server auf {} installieren?" = "要将 {} 服务器安装到 {} 上吗？";
+"Mit ihm laufen Terminals und Agenten auf dem Rechner weiter, wenn die Verbindung oder die App endet, und das iPhone erreicht ihn auch ohne Mac. Das Programm kommt in deinen Benutzerordner dort (~/.local/state) und startet bei Bedarf von selbst." = "有了它，即使连接或 App 结束，终端和智能体也会在那台电脑上继续运行，而且 iPhone 无需 Mac 也能连接到它。程序会放在那台电脑上你的个人文件夹中（~/.local/state），并在需要时自动启动。";
+"Nicht installieren" = "不安装";
+"{} Server von {} entfernen?" = "要将 {} 服务器从 {} 移除吗？";
+"Terminals und Agenten, die dort im Server laufen, enden. Seine Daten auf dem Rechner werden gelöscht, auch die Kopplung mit iCloud." = "在那里的服务器中运行的终端和智能体会结束。它在那台电脑上的数据会被删除，包括与 iCloud 的配对。";
+"Der {} Server endet, wenn du dich von {} abmeldest" = "{} 服务器会在你从 {} 退出登录时结束";
+"Damit er weiterläuft, führe dort einmal „loginctl enable-linger“ aus." = "要让它继续运行，请在那里运行一次“loginctl enable-linger”。";
+"{} Server auf {} nicht installiert" = "{} 服务器未能安装到 {} 上";
+"Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "这台电脑不运行 ~/.local/state 中的程序；该文件夹可能以“noexec”方式挂载。";
+"{} Server auf {} nicht entfernt" = "{} 服务器未能从 {} 移除";

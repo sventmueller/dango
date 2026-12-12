@@ -13,5 +13,7 @@ workspace = true
 [dependencies]
 ide-core.workspace = true
 splat-i18n.workspace = true
-security-framework = "3.7.0"
 ide-workspace-hack.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+security-framework = "3.7.0"
