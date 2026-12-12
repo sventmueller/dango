@@ -3178,6 +3178,7 @@
 "Server direkt" = "Server diretti";
 "Server koppeln" = "Abbina server";
 "Server koppeln …" = "Abbina server…";
+"Server verwalten …" = "Gestisci server…";
 "Server neu starten, während Agenten noch arbeiten?" = "Riavviare il server mentre gli agenti stanno ancora lavorando?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Connesso tramite {}, versione {}: {} sessioni in {} spazi di lavoro.";
 "Zugang über das Netzwerk" = "Accesso dalla rete";

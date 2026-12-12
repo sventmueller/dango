@@ -3178,6 +3178,7 @@
 "Server direkt" = "Neposredni strežniki";
 "Server koppeln" = "Seznani strežnik";
 "Server koppeln …" = "Seznani strežnik …";
+"Server verwalten …" = "Upravljaj strežnike …";
 "Server neu starten, während Agenten noch arbeiten?" = "Želite znova zagnati strežnik, medtem ko agenti še delajo?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Povezano prek {}, različica {}: seje: {}, delovni prostori: {}.";
 "Zugang über das Netzwerk" = "Dostop prek omrežja";

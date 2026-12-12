@@ -3178,6 +3178,7 @@
 "Server direkt" = "सीधे सर्वर";
 "Server koppeln" = "सर्वर पेयर करें";
 "Server koppeln …" = "सर्वर पेयर करें…";
+"Server verwalten …" = "सर्वर प्रबंधित करें…";
 "Server neu starten, während Agenten noch arbeiten?" = "एजेंट अभी काम कर रहे हैं, फिर भी सर्वर रीस्टार्ट करें?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "{} के ज़रिए कनेक्टेड, संस्करण {} : {} सेशन, {} वर्कस्पेस में।";
 "Zugang über das Netzwerk" = "नेटवर्क एक्सेस";

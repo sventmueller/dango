@@ -3178,6 +3178,7 @@
 "Server direkt" = "Doğrudan Sunucular";
 "Server koppeln" = "Sunucuyu Eşle";
 "Server koppeln …" = "Sunucuyu Eşle…";
+"Server verwalten …" = "Sunucuları Yönet…";
 "Server neu starten, während Agenten noch arbeiten?" = "Ajanlar hâlâ çalışırken sunucu yeniden başlatılsın mı?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Bağlantı: {}, sürüm {}: {} oturum, {} çalışma alanı.";
 "Zugang über das Netzwerk" = "Ağ Üzerinden Erişim";

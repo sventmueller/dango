@@ -3178,6 +3178,7 @@
 "Server direkt" = "Serveurs directs";
 "Server koppeln" = "Jumeler un serveur";
 "Server koppeln …" = "Jumeler un serveur…";
+"Server verwalten …" = "Gérer les serveurs…";
 "Server neu starten, während Agenten noch arbeiten?" = "Redémarrer le serveur alors que des agents travaillent encore ?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Connecté via {}, version {} : {} sessions dans {} espaces de travail.";
 "Zugang über das Netzwerk" = "Accès par le réseau";

@@ -3178,6 +3178,7 @@
 "Server direkt" = "Servere directe";
 "Server koppeln" = "Asociați serverul";
 "Server koppeln …" = "Asociați serverul…";
+"Server verwalten …" = "Gestionați serverele…";
 "Server neu starten, während Agenten noch arbeiten?" = "Reporniți serverul cât timp agenții încă lucrează?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Conectat prin {}, versiunea {}: sesiuni: {}, spații de lucru: {}.";
 "Zugang über das Netzwerk" = "Acces prin rețea";

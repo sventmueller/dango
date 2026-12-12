@@ -3178,6 +3178,7 @@
 "Server direkt" = "Server Langsung";
 "Server koppeln" = "Pasangkan Server";
 "Server koppeln …" = "Pasangkan Server…";
+"Server verwalten …" = "Kelola Server…";
 "Server neu starten, während Agenten noch arbeiten?" = "Mulai ulang server saat agen masih bekerja?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Terhubung melalui {}, versi {}: {} sesi di {} ruang kerja.";
 "Zugang über das Netzwerk" = "Akses Jaringan";

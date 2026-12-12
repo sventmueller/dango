@@ -7,10 +7,15 @@
 ## Eksterne arbeidsområder
 - På en vert med Dangos tjener installert kjører terminaler og agenter på selve verten: De fortsetter når tilkoblingen brytes, og er der igjen når du kobler til på nytt. Dango kobler seg direkte til over nettverket når det går, og ellers over ssh.
 - En Linux-tjener vises på iPhonen via iCloud selv mens Macen er av; Macen parer den selv neste gang den kobler seg til.
+- På en Linux-vert uten tjeneren tilbyr Dango å installere den med ett klikk: Den har med seg tjeneren for x86_64 og arm64, starter den med systemd ved pålogging og holder den på Dangos versjon. «Dango-tjener…» i arbeidsområdets meny installerer eller fjerner den.
 
 ## iPhone
 - Agenter og terminaler forblir synlige og kan besvares mens Dango er lukket på Macen, og «Ny KI-tråd» starter økten på tjeneren.
+- Direkte tjenere settes nå opp i appens innstillinger i stedet for med en egen knapp i listen.
 
 ## Mac
 - Innstillingsvinduet vokser og krymper med tekststørrelsen i grensesnittet, og raden heter nå «Grensesnitt».
 - Oppdateringer laster bare ned det som er endret siden en av de tre siste versjonene, og diskbildet er mindre.
+- Bytte av arbeidsområde i fullskjerm etterlater ikke lenger vinduet frosset bak et stillbilde.
+- Kontoelementet i verktøylinjen viser en person i stedet for femtimersmåleren.
+- Loggmappen tar vare på hver diagnoserapport i app.log.

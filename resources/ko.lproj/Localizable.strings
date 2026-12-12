@@ -3178,6 +3178,7 @@
 "Server direkt" = "직접 연결 서버";
 "Server koppeln" = "서버 페어링";
 "Server koppeln …" = "서버 페어링…";
+"Server verwalten …" = "서버 관리…";
 "Server neu starten, während Agenten noch arbeiten?" = "에이전트가 아직 작업 중인데 서버를 재시작하겠습니까?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "{}을(를) 통해 연결됨, 버전 {}: 세션 {}개, 작업 공간 {}개.";
 "Zugang über das Netzwerk" = "네트워크 접근";

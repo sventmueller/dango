@@ -7,10 +7,15 @@
 ## Ruang Kerja Jauh
 - Pada hos yang dipasang dengan pelayan Dango, terminal dan ejen berjalan pada hos itu sendiri: ia terus berjalan apabila sambungan terputus dan ada semula apabila anda bersambung semula. Dango bersambung terus melalui rangkaian apabila boleh, dan jika tidak, melalui ssh.
 - Pelayan Linux muncul pada iPhone melalui iCloud walaupun semasa Mac anda dimatikan; Mac memasangkannya sendiri pada kali seterusnya ia bersambung.
+- Pada hos Linux tanpa pelayan, Dango menawarkan untuk memasangnya dengan satu klik: ia membawa pelayan untuk x86_64 dan arm64, memulakannya dengan systemd semasa log masuk dan mengekalkannya pada versi Dango. “Pelayan Dango…” dalam menu ruang kerja memasang atau mengalih keluarnya.
 
 ## iPhone
 - Ejen dan terminal kekal kelihatan dan boleh dijawab semasa Dango ditutup pada Mac, dan “Thread AI Baharu” memulakan sesi pada pelayan.
+- Pelayan langsung kini disediakan dalam tetapan apl dan bukan melalui butang berasingan dalam senarai.
 
 ## Mac
 - Tetingkap tetapan membesar dan mengecil mengikut saiz teks antara muka, dan barisnya kini dinamakan “Antara muka”.
 - Kemas kini hanya memuat turun apa yang berubah sejak salah satu daripada tiga versi terakhir, dan imej cakera lebih kecil.
+- Menukar ruang kerja dalam skrin penuh tidak lagi membiarkan tetingkap beku di sebalik gambar pegun.
+- Item akaun dalam bar alat menunjukkan orang dan bukannya tolok lima jam.
+- Folder log menyimpan setiap laporan diagnostik dalam app.log.

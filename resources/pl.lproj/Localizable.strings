@@ -3178,6 +3178,7 @@
 "Server direkt" = "Serwery bezpośrednio";
 "Server koppeln" = "Paruj serwer";
 "Server koppeln …" = "Paruj serwer…";
+"Server verwalten …" = "Zarządzaj serwerami…";
 "Server neu starten, während Agenten noch arbeiten?" = "Uruchomić ponownie serwer, gdy agenci nadal pracują?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Połączono przez {}, wersja {}: sesje: {}, obszary robocze: {}.";
 "Zugang über das Netzwerk" = "Dostęp przez sieć";

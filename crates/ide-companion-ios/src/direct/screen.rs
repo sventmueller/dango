@@ -1,4 +1,4 @@
-//! The iPhone's entry to direct servers: a bar button that lists the paired servers with their state, pairs another by
+//! The iPhone's entry to direct servers: a sheet from the settings that lists the paired servers with their state, pairs another by
 //! its address and code, and forgets one.
 
 use std::ptr::NonNull;
@@ -7,11 +7,7 @@ use block2::RcBlock;
 use dispatch2::{DispatchQueue, MainThreadBound};
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_foundation::NSArray;
-use objc2_ui_kit::{
-    NSObjectUIAccessibility, UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle,
-    UIBarButtonItem, UIImage, UIViewController,
-};
+use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIViewController};
 use splat_i18n::{t, tf};
 
 use super::{Connection, Server, keychain, pair};
@@ -20,24 +16,8 @@ use crate::look::{guarded, ns};
 /// The name the server lists the iPhone under.
 const DEVICE: &str = "iPhone";
 
-/// Adds the button to the leading items of `controller`'s navigation bar.
-pub(crate) fn add_button(controller: &UIViewController) {
-    let mtm = controller.mtm();
-    let action = crate::tap::action(controller, open);
-    let item = UIBarButtonItem::initWithPrimaryAction(UIBarButtonItem::alloc(mtm), Some(&action));
-    item.setImage(UIImage::systemImageNamed(&ns("network")).as_deref());
-    item.setAccessibilityLabel(Some(&ns(t("Server direkt"))), mtm);
-    let navigation = controller.navigationItem();
-    let mut items: Vec<Retained<UIBarButtonItem>> = navigation
-        .leftBarButtonItems()
-        .map(|items| items.to_vec())
-        .unwrap_or_default();
-    items.push(item);
-    navigation.setLeftBarButtonItems(Some(&NSArray::from_retained_slice(&items)));
-}
-
 /// The sheet of paired servers and what can be done with them.
-fn open(from: &UIViewController) {
+pub(crate) fn open(from: &UIViewController) {
     let mtm = from.mtm();
     let sheet = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Server direkt"))),

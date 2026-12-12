@@ -3178,6 +3178,7 @@
 "Server direkt" = "Servers direct";
 "Server koppeln" = "Koppel server";
 "Server koppeln …" = "Koppel server…";
+"Server verwalten …" = "Beheer servers…";
 "Server neu starten, während Agenten noch arbeiten?" = "Server herstarten terwijl agents nog werken?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Verbonden via {}, versie {}: {} sessies in {} werkruimten.";
 "Zugang über das Netzwerk" = "Toegang via het netwerk";

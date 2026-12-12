@@ -7,10 +7,15 @@
 ## Espaços de trabalho remotos
 - Num anfitrião com o servidor do Dango instalado, os terminais e os agentes são executados no próprio anfitrião: continuam quando a ligação cai e voltam a estar lá quando se volta a ligar. O Dango liga-se diretamente pela rede quando pode e, caso contrário, por ssh.
 - Um servidor Linux aparece no iPhone através do iCloud mesmo enquanto o Mac está desligado; o Mac emparelha-o por si próprio da próxima vez que se ligar.
+- Num anfitrião Linux sem o servidor, o Dango propõe instalá-lo com um clique: traz o servidor para x86_64 e arm64, inicia-o com o systemd ao iniciar sessão e mantém-no na versão do Dango. “Servidor do Dango…” no menu do espaço de trabalho instala-o ou remove-o.
 
 ## iPhone
 - Os agentes e os terminais continuam visíveis e é possível responder-lhes enquanto o Dango está fechado no Mac, e “Nova thread de IA” inicia a sessão no servidor.
+- Os servidores diretos são agora configurados nas definições da aplicação em vez de através de um botão próprio na lista.
 
 ## Mac
 - A janela de definições cresce e encolhe com o tamanho do texto da interface, e a sua linha chama-se agora “Interface”.
 - As atualizações transferem apenas o que mudou desde uma das três últimas versões, e a imagem de disco é mais pequena.
+- Mudar de espaço de trabalho em ecrã completo já não deixa a janela congelada atrás de uma imagem estática.
+- O item de contas na barra de ferramentas mostra uma pessoa em vez do indicador de cinco horas.
+- A pasta de logs guarda cada relatório de diagnóstico em app.log.

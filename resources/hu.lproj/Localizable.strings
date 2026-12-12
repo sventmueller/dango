@@ -3178,6 +3178,7 @@
 "Server direkt" = "Közvetlen szerverek";
 "Server koppeln" = "Szerver párosítása";
 "Server koppeln …" = "Szerver párosítása…";
+"Server verwalten …" = "Szerverek kezelése…";
 "Server neu starten, während Agenten noch arbeiten?" = "Újraindítja a szervert, miközben ügynökök még dolgoznak?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Kapcsolódva ezen keresztül: {}, verzió: {}; {} munkamenet, munkaterületek: {}.";
 "Zugang über das Netzwerk" = "Hálózati hozzáférés";

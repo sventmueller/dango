@@ -21,7 +21,7 @@ pub const TESTED: Version = Version {
 pub const NEWEST_CHECKED: Version = Version {
     major: 0,
     minor: 177,
-    patch: 1,
+    patch: 3,
 };
 
 /// What this path uses that not every release it speaks has.

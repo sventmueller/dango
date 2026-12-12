@@ -3195,6 +3195,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Over Tailscale or a tunnel, the iPhone reaches a server without going through iCloud.";
 "„{}“ vergessen" = "Forget “{}”";
 "Server koppeln …" = "Pair Server…";
+"Server verwalten …" = "Manage Servers…";
 "Server koppeln" = "Pair Server";
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "The server’s address on the tailnet or that of a tunnel, with the port if it is not 7341.";
 "Der Code, den der Server zeigt: auf dem Mac in den Einstellungen unter Server, unter Linux mit „ide-server pair“." = "The code the server shows: on the Mac in Settings under Server, on Linux with “ide-server pair”.";

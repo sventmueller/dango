@@ -3178,6 +3178,7 @@
 "Server direkt" = "เซิร์ฟเวอร์โดยตรง";
 "Server koppeln" = "จับคู่เซิร์ฟเวอร์";
 "Server koppeln …" = "จับคู่เซิร์ฟเวอร์…";
+"Server verwalten …" = "จัดการเซิร์ฟเวอร์…";
 "Server neu starten, während Agenten noch arbeiten?" = "เริ่มเซิร์ฟเวอร์ใหม่ขณะที่เอเจนต์ยังทำงานอยู่หรือไม่";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "เชื่อมต่อผ่าน {} เวอร์ชัน {}: {} เซสชันใน {} พื้นที่ทำงาน";
 "Zugang über das Netzwerk" = "การเข้าถึงผ่านเครือข่าย";
