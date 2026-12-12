@@ -2,8 +2,8 @@
 //! answers for its agent sessions, the last lines of a terminal as a detail, and new threads and terminals in a
 //! workspace no client has open (`open`); orders go to the server app's factory (`orders`). While no client shows an
 //! agent session, the server also switches its model (`settings`) and reads and restores its checkpoints (`changes`).
-//! What only a Mac client can do, such as files, Git or CI, goes to the client that has the workspace or tab open;
-//! without one it is refused with a reason.
+//! A workspace's Git (`git`), files (`files`) and CI (`ci`) the server reads and changes itself while no client has the workspace open; what only a
+//! Mac client can do goes to the client that has the workspace or tab open, without one it is refused with a reason.
 
 use ide_companion::{Action, Detail, TAIL_BYTES, TERMINAL_LINES, TextTail, Want};
 use ide_session::{Command, Prompt, Reply as SessionReply};
@@ -81,6 +81,15 @@ fn on_server(
         return Some(handled);
     }
     if let Some(handled) = alone(hub, &ids, agents, action) {
+        return Some(handled);
+    }
+    let session = ids.terminal_of(action.target()).is_some() || ids.agent_of(action.target()).is_some();
+    if !session
+        && client_target(hub, agents, &ids, action.target()).is_none()
+        && let Some(handled) = (super::git::carry_out(hub, identity, agents, action))
+            .or_else(|| super::files::carry_out(hub, identity, agents, action))
+            .or_else(|| super::ci::carry_out(hub, identity, agents, action))
+    {
         return Some(handled);
     }
     let target = action.target();

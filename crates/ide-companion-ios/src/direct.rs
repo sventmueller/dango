@@ -321,6 +321,7 @@ pub(crate) fn snapshot(server: &str, status: &Status, terminals: &[Terminal]) ->
             orders: false,
             git: None,
             ci: None,
+            served: None,
         });
         snapshot.sessions.extend(sessions);
     }
@@ -398,6 +399,7 @@ mod tests {
             orders: false,
             git: None,
             ci: None,
+            served: None,
         });
         let (prefix, publication) = publication("box", snapshot.clone(), 5.0);
         assert_eq!(prefix.as_deref(), Some("abc.def.0"));

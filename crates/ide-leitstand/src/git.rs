@@ -102,6 +102,7 @@ pub(super) fn make_worktree(
 }
 
 /// Keeps Time Machine away from a worktree, whose build folder can take gigabytes (E188, R68).
+#[cfg(target_vendor = "apple")]
 fn exclude_from_backup(folder: &Path) {
     use objc2::runtime::AnyObject;
     use objc2_foundation::{NSNumber, NSString, NSURL, NSURLIsExcludedFromBackupKey};
@@ -115,6 +116,10 @@ fn exclude_from_backup(folder: &Path) {
         ide_core::diag::report("excluding a worktree from backups", error.localizedDescription());
     }
 }
+
+/// Linux has no common flag for backups to honour.
+#[cfg(not(target_vendor = "apple"))]
+fn exclude_from_backup(_folder: &Path) {}
 
 /// Commits what the worktree holds with `message` and the operation in its trailer, without hooks, if its head is
 /// still `parent` (E163, E192, C66).

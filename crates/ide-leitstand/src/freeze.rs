@@ -64,6 +64,7 @@ fn walk(root: &Path, relative: &Path, set: &GlobSet, depth: usize, found: &mut V
 }
 
 /// Clones `from` to `to`, a file or a folder with all it holds, making `to`'s parents; `to` must not exist.
+#[cfg(target_vendor = "apple")]
 pub(super) fn clone(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     if let Some(parent) = to.parent() {
@@ -81,6 +82,16 @@ pub(super) fn clone(from: &Path, to: &Path) -> io::Result<()> {
         return copy(from, to);
     }
     Err(error)
+}
+
+/// Copies `from` to `to`, a file or a folder with all it holds, making `to`'s parents; `to` must not exist. Only APFS
+/// clones a folder in one call.
+#[cfg(not(target_vendor = "apple"))]
+pub(super) fn clone(from: &Path, to: &Path) -> io::Result<()> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    copy(from, to)
 }
 
 /// Clones the path `listed` of the worktree list `copy` from the working copy `root` into the worktree `into`, what is

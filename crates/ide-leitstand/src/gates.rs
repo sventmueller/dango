@@ -1,5 +1,5 @@
 //! Gate and setup commands of orders (E187, C67, C68, F53): `/bin/sh -c` in the order's worktree under the gate
-//! profile of `sandbox-exec`, through the supervisor as `Kind::Gate`, with E186's environment, the run's own
+//! profile of `sandbox-exec` (bubblewrap under Linux), through the supervisor as `Kind::Gate`, with E186's environment, the run's own
 //! temporary folder and private git folder (`ide_git::GateGitDir`), a deadline and an output limit; what the command printed is cut to its end for the builder and
 //! the evidence (I8), the tests it ran are counted where its tool's summary can be read, and whatever it left in the
 //! worktree fails it. Everything here blocks.
@@ -138,11 +138,22 @@ fn profile(job: &Job, temp: &Path, private: Option<&ide_git::GateGitDir>, hidden
     if job.run.sandbox == GateSandbox::Relaxed {
         profile = profile.loopback().terminals();
     }
+    let path = job.env.iter().find(|(name, _)| name == "PATH");
+    if let Some(launcher) = ide_process::sandbox::launcher(path.map(|(_, value)| std::ffi::OsStr::new(value))) {
+        profile = profile.launcher(&launcher);
+    }
     profile
 }
 
-/// A new folder for a run's temporary files below `/private/tmp`, which no other user may enter. Below the run folder
+/// A new folder for a run's temporary files below [`SHARED_TEMP`], which no other user may enter. Below the run folder
 /// in Application Support, the path of a Unix socket a test makes there passes the 104 bytes macOS allows.
+/// The system's temporary folder, resolved, as the sandbox compares resolved paths.
+const SHARED_TEMP: &str = if cfg!(target_vendor = "apple") {
+    "/private/tmp"
+} else {
+    "/tmp"
+};
+
 fn short_temp() -> std::io::Result<PathBuf> {
     use std::os::unix::fs::DirBuilderExt;
     let nanos = std::time::SystemTime::now()
@@ -150,7 +161,7 @@ fn short_temp() -> std::io::Result<PathBuf> {
         .map_or(0, |since| since.subsec_nanos());
     let mut last = std::io::Error::other("no free name");
     for attempt in 0..16u32 {
-        let path = Path::new("/private/tmp").join(format!("gate-{}-{nanos:x}-{attempt}", std::process::id()));
+        let path = Path::new(SHARED_TEMP).join(format!("gate-{}-{nanos:x}-{attempt}", std::process::id()));
         match std::fs::DirBuilder::new().mode(0o700).create(&path) {
             Ok(()) => return Ok(path),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => last = error,

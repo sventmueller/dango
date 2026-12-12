@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "儲存庫沒有遠端。";
 "Das Repository hat noch keinen Commit." = "儲存庫還沒有提交。";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "終端機在 Mac 上已不再開啟。";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "該工單在 Mac 上已不存在。";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "該 CI 執行已不存在。請重新載入。";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "該檢查點在 Mac 上已不存在。";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "代理程式仍在工作。請在它完成後再回復。";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "應用程式套件中缺少伺服器 App。";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "該工作階段在伺服器上已不存在。";
 "Diese Sitzung kann nicht im Server laufen." = "此工作階段無法在伺服器中執行。";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "只有在 Mac 上打開 Dango 後，伺服器才會啟動此代理程式。";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "遠端工作區只有在 Mac 上打開 Dango 時才會啟動它。";
 "Erreichbar unter" = "連線位址";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "供 iPhone 和其他 Mac 透過 Tailscale 或 ssh 通道使用。已加密，且僅限已配對的裝置；沒有已配對裝置時連接埠保持關閉。";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "未能將 {} 伺服器安裝到 {} 上";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "這台電腦不會執行 ~/.local/state 中的程式；該檔案夾可能是以「noexec」方式掛載。";
 "{} Server auf {} nicht entfernt" = "未能將 {} 伺服器從 {} 移除";
+"Den Auftrag gibt es nicht mehr." = "該工單已不存在。";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "內建代理程式只在 Mac 上執行，其金鑰也保留在 Mac 上。";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "該檔案已在伺服器上變更。請重新載入後再修改。";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "檔案已被排除，保留在伺服器上。";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "檔案大於 20 MB，保留在伺服器上。";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "沙盒 (bwrap) 無法在此伺服器上執行，因此 Software Factory 保持關閉。";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "機密資訊檢查發現 {} 處可能的機密資訊。請在儲存庫中查看。";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory 需要伺服器上的 bubblewrap (bwrap)；請安裝後重新啟動伺服器。";
+"Dieser Agent ist auf dem Server nicht installiert." = "此代理程式未安裝在伺服器上。";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "儲存庫中已暫存了變更。請先提交。";

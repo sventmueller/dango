@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Repozitorij nima oddaljenega repozitorija.";
 "Das Repository hat noch keinen Commit." = "Repozitorij še nima nobenega commita.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal na Macu ni več odprt.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Delovni nalog na Macu ne obstaja več.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Zagon CI ne obstaja več. Ponovno naložite.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Kontrolna točka na Macu ne obstaja več.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Agent še dela. Povrnite, ko bo končal.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "V paketu aplikacije manjka strežniška aplikacija.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Seja na strežniku ne obstaja več.";
 "Diese Sitzung kann nicht im Server laufen." = "Ta seja ne more teči na strežniku.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Strežnik zažene tega agenta šele, ko je Dango na Macu odprt.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Oddaljeni delovni prostor to zažene le, ko je Dango na Macu odprt.";
 "Erreichbar unter" = "Dosegljiv na";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Za iPhone in druge Mace, prek Tailscale ali tunela ssh. Šifrirano in samo za seznanjene naprave; brez njih vrata ostanejo zaprta.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Strežnik {} ni nameščen na {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Računalnik ne zaganja programov iz ~/.local/state; mapa je verjetno vpeta z »noexec«.";
 "{} Server auf {} nicht entfernt" = "Strežnik {} ni odstranjen z {}";
+"Den Auftrag gibt es nicht mehr." = "Delovni nalog ne obstaja več.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Lastni agent teče samo na Macu, njegovi ključi pa ostanejo tam.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Datoteka se je na strežniku spremenila. Znova jo naložite in jo nato spremenite.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Datoteka je izključena in ostane na strežniku.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Datoteka je večja od 20 MB in ostane na strežniku.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Peskovnik (bwrap) na tem strežniku ne deluje, zato Software Factory ostane izklopljen.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Preverjanje skrivnosti je našlo možne skrivnosti ({}). Oglejte si jih v repozitoriju.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory potrebuje na strežniku bubblewrap (bwrap); namestite ga in znova zaženite strežnik.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Ta agent ni nameščen na strežniku.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "V repozitoriju so spremembe že pripravljene. Najprej naredite commit.";

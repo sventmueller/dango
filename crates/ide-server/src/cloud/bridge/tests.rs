@@ -548,3 +548,46 @@ fn the_bridge_writes_answers_while_unpaired_and_ends_with_the_hub() {
     tell.send(Wake::Changed).expect("the bridge listens");
     running.join().expect("the bridge ends with the hub");
 }
+
+#[test]
+fn a_linux_server_tells_the_iphone_that_a_pipeline_failed_once() {
+    let store = Fake::ready();
+    let (mut bridge, _wakes) = bridge(&store, Device::Linux);
+    let hub = Hub::new("9.9.9", |_| {});
+    let shown = |status| ide_companion::Snapshot {
+        workspaces: vec![ide_companion::Workspace {
+            served: None,
+            id: "l-1".into(),
+            name: "api".into(),
+            path: "~/api".into(),
+            mac: "box".into(),
+            remote: None,
+            agents: Vec::new(),
+            trusted: true,
+            runs_untrusted: true,
+            orders: false,
+            git: None,
+            ci: Some(ide_companion::CiSummary {
+                status,
+                text: String::new(),
+            }),
+        }],
+        ..ide_companion::Snapshot::default()
+    };
+    bridge
+        .tell(&hub, &shown(ide_companion::Status::Running), 1_000.0)
+        .unwrap();
+    assert!(
+        store.saved(WAIT_TYPE).is_empty(),
+        "the first snapshot only sets what was"
+    );
+    bridge
+        .tell(&hub, &shown(ide_companion::Status::Failed), 2_000.0)
+        .unwrap();
+    bridge
+        .tell(&hub, &shown(ide_companion::Status::Failed), 3_000.0)
+        .unwrap();
+    let saved = store.saved(WAIT_TYPE);
+    assert_eq!(saved.len(), 1);
+    assert!(saved[0].1.1.starts_with("ci-l-1-"), "{}", saved[0].1.1);
+}

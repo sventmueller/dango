@@ -1,4 +1,4 @@
-use ide_companion::{Report, ReportedTab, ReportedWorkspace};
+use ide_companion::{AgentOffer, Report, ReportedTab, ReportedWorkspace};
 use ide_thread::{Thread, ThreadId, Update};
 
 use std::sync::Arc;
@@ -20,7 +20,11 @@ pub(crate) fn agent(id: u64, agent: &str, cwd: &str, session: Option<&str>, titl
         thread.apply(Update::Session(session.into()));
     }
     thread.apply(Update::Title(title.into()));
-    Agent { id, thread }
+    Agent {
+        id,
+        thread,
+        finished: 0,
+    }
 }
 
 pub(crate) fn tab(client: &str, kind: Kind, backing: Backing) -> ReportedTab {
@@ -158,11 +162,12 @@ fn on_linux_a_folder_nobody_reported_runs_untrusted_on_the_server() {
     let shown = snapshot(&hub, &agents, &identity(Device::Linux));
     let workspace = &shown.workspaces[0];
     assert_eq!(workspace.name, "api");
-    assert_eq!(workspace.remote.as_deref(), Some("Studio"));
+    assert_eq!(workspace.remote, None, "the folder is on the server's own machine");
     assert!(workspace.runs_untrusted);
     assert_eq!(
-        workspace.agents.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
-        ["claude", "codex", "opencode"]
+        workspace.agents,
+        super::super::catalogue::offers(&hub),
+        "what is installed here"
     );
     assert_eq!(shown.sessions[0].agent.as_deref(), Some("codex"));
 }
@@ -176,20 +181,21 @@ fn a_trusted_workspace_without_a_client_offers_the_servers_agents() {
         ..Workspace::default()
     };
     let identity = identity(Device::Mac);
+    let hub = Hub::new("9.9.9", |_| {});
     assert_eq!(
-        shown_workspace(&workspace, "w", &identity).agents.len(),
-        SERVER_AGENTS.len()
+        shown_workspace(&hub, &workspace, "w", &identity).agents.len(),
+        super::super::catalogue::offers(&hub).len()
     );
     workspace.remote = Some("box".into());
     assert!(
-        shown_workspace(&workspace, "w", &identity).agents.is_empty(),
+        shown_workspace(&hub, &workspace, "w", &identity).agents.is_empty(),
         "a remote one runs there"
     );
     workspace.remote = None;
     workspace.trusted = false;
     workspace.runs_untrusted = true;
-    let shown = shown_workspace(&workspace, "w", &identity);
-    assert_eq!(shown.agents.len(), SERVER_AGENTS.len());
+    let shown = shown_workspace(&hub, &workspace, "w", &identity);
+    assert_eq!(shown.agents.len(), super::super::catalogue::offers(&hub).len());
     assert!(!shown.orders && shown.git.is_none() && shown.ci.is_none());
 }
 

@@ -35,6 +35,9 @@ pub struct Workspace {
     /// The app that reported it runs the Software Factory, so its trusted folder has orders the server runs.
     #[serde(default)]
     pub orders: bool,
+    /// The Macs that have it open as a remote workspace on this machine, which keep it here without a client.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<String>,
     pub tabs: Vec<Tab>,
     /// What the client that has it open says of it, `None` while no client does.
     #[serde(skip)]
@@ -50,7 +53,7 @@ impl Workspace {
 
     /// Whether the server keeps it: a client shows it, it has tabs, or its orders run without the app.
     fn stays(&self) -> bool {
-        self.live.is_some() || !self.tabs.is_empty() || self.runs_orders()
+        self.live.is_some() || !self.tabs.is_empty() || self.runs_orders() || !self.held.is_empty()
     }
 }
 
@@ -252,6 +255,39 @@ impl Tabs {
         });
     }
 
+    /// Keeps the remote workspaces Mac `by` has open on this machine, with the trust it gave them, in place of what it
+    /// held before; relative folders are below `home`.
+    pub(crate) fn hold(&self, by: &str, held: Vec<ide_wire::HeldWorkspace>, home: &Path) {
+        self.change(|kept| {
+            for workspace in &mut kept.workspaces {
+                workspace.held.retain(|mac| mac != by);
+            }
+            for one in held {
+                let folder = home.join(&one.folder);
+                let at = match kept.workspaces.iter().position(|w| w.folder == folder) {
+                    Some(at) => at,
+                    None => {
+                        kept.workspaces.push(Workspace {
+                            path: crate::cloud::state::shown(&folder),
+                            folder,
+                            ..Workspace::default()
+                        });
+                        kept.workspaces.len() - 1
+                    }
+                };
+                let Some(workspace) = kept.workspaces.get_mut(at) else {
+                    continue;
+                };
+                if workspace.live.is_none() {
+                    workspace.name = one.name;
+                    workspace.trusted = one.trusted;
+                }
+                workspace.held.push(by.to_owned());
+            }
+            kept.workspaces.retain(Workspace::stays);
+        });
+    }
+
     /// Learns the agent's id of the pending session `session`, which a client needs to open it.
     pub(crate) fn named(&self, session: u64, agent_session: &str) {
         self.change(|kept| {
@@ -321,6 +357,7 @@ fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
             trusted: reported.trusted,
             runs_untrusted: reported.runs_untrusted,
             orders: reported.orders,
+            held: before.as_ref().map(|before| before.held.clone()).unwrap_or_default(),
             tabs,
             live: Some(Live {
                 connection,

@@ -8,6 +8,12 @@
 pub mod checkpoints;
 #[cfg(feature = "companion")]
 pub mod diff;
+#[cfg(feature = "files")]
+pub mod files;
 pub mod finish;
+#[cfg(feature = "companion")]
+pub mod git;
+#[cfg(feature = "companion")]
+pub mod notices;
 pub mod notify;
 pub mod parking;

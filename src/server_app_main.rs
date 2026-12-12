@@ -19,8 +19,6 @@ use splat_i18n::{t, tf};
 mod bridge;
 #[path = "server_app/cloud.rs"]
 mod cloud;
-#[path = "companion/order_core.rs"]
-mod order_core;
 #[path = "server_factory.rs"]
 mod server_factory;
 
@@ -183,7 +181,7 @@ struct Server {
     _pushes: Option<objc2::rc::Retained<cloud::PushDelegate>>,
     /// Keeps the instance prefix the iPhone bridge writes under.
     _slot: Option<ide_cloud::InstanceSlot>,
-    factory: Rc<server_factory::ServerFactory>,
+    factory: Rc<ide_server::factory::runtime::ServerFactory>,
 }
 
 impl Server {

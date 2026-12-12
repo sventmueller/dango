@@ -25,6 +25,7 @@ fn factory_of(hub: Arc<Hub>, notifier: Arc<Kept>, attached: &[&str]) -> ServerFa
         hub,
         notifier,
         attached: RefCell::new(attached.iter().map(PathBuf::from).collect()),
+        sleep: None,
     }
 }
 
@@ -32,7 +33,7 @@ fn factory_of(hub: Arc<Hub>, notifier: Arc<Kept>, attached: &[&str]) -> ServerFa
 struct WithMac {
     hub: Arc<Hub>,
     heard: std::sync::mpsc::Receiver<Event>,
-    _client: ide_server::Client,
+    _client: crate::Client,
     _dir: ide_core::testing::Scratch,
 }
 
@@ -40,8 +41,8 @@ fn with_mac(name: &str) -> WithMac {
     let dir = ide_core::testing::Scratch::new(name);
     let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
     let hub = Hub::new("9.9.9", |_| {});
-    ide_server::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
-    let client = ide_server::Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap();
+    crate::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
+    let client = crate::Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap();
     let (tell, heard) = std::sync::mpsc::channel();
     client.on_event(move |event| {
         if let Some(ide_wire::Event::Factory(text)) = event
@@ -93,7 +94,7 @@ fn without_a_mac_client_the_server_posts_an_orders_notice_itself() {
 #[test]
 fn the_iphone_hears_nothing_about_orders_of_a_folder_whose_factory_does_not_run() {
     let factory = factory(Arc::default(), &["/w"]);
-    let call = ide_server::factory::OrderCall::Sessions { workspace: "w".into() };
+    let call = crate::factory::OrderCall::Sessions { workspace: "w".into() };
     assert_eq!(companion::orders(&factory, Path::new("/w"), call), None);
 }
 
@@ -143,7 +144,7 @@ fn with_a_mac_client_the_mac_posts_an_orders_notice_and_the_server_does_not() {
 
 #[test]
 fn every_order_call_of_a_folder_without_the_factory_is_left_unanswered() {
-    use ide_server::factory::OrderCall;
+    use crate::factory::OrderCall;
     let factory = factory(Arc::default(), &["/w"]);
     let calls = [
         OrderCall::View {

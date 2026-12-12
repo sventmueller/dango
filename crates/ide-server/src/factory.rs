@@ -1,6 +1,7 @@
-//! The Software Factory's place in the hub (docs/phase-22.md, stage 4, E289): the server app installs the runtime as
+//! The Software Factory's place in the hub (docs/phase-22.md, stage 4, E289): the server installs the [`runtime`] as
 //! a [`Factory`], the hub hands it the clients' factory calls as JSON text and carries its events and its questions
-//! to the Mac clients. A server without one, as under Linux (E296), answers every factory call with nothing.
+//! to the Mac clients. A server without one, as a Linux server without a working sandbox (E303), answers every factory
+//! call with nothing.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -12,6 +13,11 @@ use ide_core::LockIgnoringPoison;
 use ide_wire::Event;
 
 use crate::hub::Hub;
+
+pub mod here;
+pub mod host_services;
+pub mod order_core;
+pub mod runtime;
 
 /// How long one Mac client may take to answer the factory's question.
 const WAIT: Duration = Duration::from_secs(2);
@@ -67,9 +73,9 @@ pub trait Factory: Send + Sync {
     }
 }
 
-/// The factory the server app installed, if any.
+/// The factory the server installed, if any, and why it has none where it cannot run one.
 #[derive(Default)]
-pub(crate) struct Slot(Mutex<Option<Arc<dyn Factory>>>);
+pub(crate) struct Slot(Mutex<Option<Arc<dyn Factory>>>, Mutex<Option<&'static str>>);
 
 impl Slot {
     fn get(&self) -> Option<Arc<dyn Factory>> {
@@ -81,6 +87,16 @@ impl Hub {
     /// Runs `factory` for the clients' factory calls from now on.
     pub fn set_factory(&self, factory: Arc<dyn Factory>) {
         *self.factory_slot().0.lock_ignoring_poison() = Some(factory);
+    }
+
+    /// Runs no factory, for `why`, which the iPhone hears when it starts an order.
+    pub fn factory_off(&self, why: &'static str) {
+        *self.factory_slot().1.lock_ignoring_poison() = Some(why);
+    }
+
+    /// Why the server runs no factory, where it said so.
+    pub(crate) fn factory_off_why(&self) -> Option<&'static str> {
+        *self.factory_slot().1.lock_ignoring_poison()
     }
 
     /// Tells every client the factory's event, JSON text.

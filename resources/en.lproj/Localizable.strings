@@ -3007,7 +3007,6 @@
 "Das Repository hat kein Remote." = "The repository has no remote.";
 "Das Repository hat noch keinen Commit." = "The repository has no commit yet.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "The terminal is no longer open on the Mac.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "The order no longer exists on the Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "The CI run no longer exists. Please reload.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "The checkpoint no longer exists on the Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "The agent is still working. Restore once it is done.";
@@ -3219,7 +3218,6 @@
 "Der Mac hat nicht geantwortet." = "The Mac did not answer.";
 "Der Mac hat nicht rechtzeitig geantwortet." = "The Mac did not answer in time.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "The app on the Mac does not know this command.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "The server starts this agent only once Dango is open on the Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "A remote workspace starts that only while Dango is open on the Mac.";
 "Git hat nicht rechtzeitig geantwortet." = "Git did not answer in time.";
 "Den Checkpoint gibt es auf dem Server nicht mehr." = "The checkpoint no longer exists on the server.";
@@ -3240,3 +3238,13 @@
 "{} Server auf {} nicht installiert" = "{} Server Not Installed on {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "The machine doesn’t run programs from ~/.local/state; the folder is probably mounted “noexec”.";
 "{} Server auf {} nicht entfernt" = "{} Server Not Removed from {}";
+"Den Auftrag gibt es nicht mehr." = "The order no longer exists.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "The own agent runs only on the Mac; its keys stay there.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "The file changed on the server. Reload it, then change it.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "The file is excluded and stays on the server.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "The file is larger than 20 MB and stays on the server.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "The sandbox (bwrap) does not run on this server, so the Software Factory stays off.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "The secrets check found {} possible secrets. Please look at them in the repository.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "The Software Factory needs bubblewrap (bwrap) on the server; install it and restart the server.";
+"Dieser Agent ist auf dem Server nicht installiert." = "This agent is not installed on the server.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "The repository already has staged changes. Please commit them first.";

@@ -4,23 +4,22 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use dispatch2::MainThreadBound;
 use ide_core::explain::Explained;
-use ide_server::factory::{OrderAnswer, OrderCall};
-use objc2::MainThreadMarker;
+use ide_leitstand::{MainBound, MainThread};
 
 use super::ServerFactory;
-use crate::order_core::{self, gone};
+use crate::factory::order_core::{self, gone};
+use crate::factory::{OrderAnswer, OrderCall};
 
 /// Answers `call` about the orders of `root` on the main thread.
 pub(super) fn answer(
-    factory: Arc<MainThreadBound<std::rc::Weak<ServerFactory>>>,
+    factory: Arc<MainBound<std::rc::Weak<ServerFactory>>>,
     root: PathBuf,
     call: OrderCall,
     answer: Box<dyn FnOnce(Option<OrderAnswer>) + Send>,
 ) {
     ide_core::main_thread::main_soon(move || {
-        let Some(mtm) = MainThreadMarker::new() else {
+        let Some(mtm) = MainThread::new() else {
             return answer(None);
         };
         let Some(factory) = factory.get(mtm).upgrade() else {
@@ -102,9 +101,10 @@ mod tests {
         let factory = ServerFactory {
             leitstand: ide_leitstand::Leitstand::default(),
             served: ide_leitstand::wire::Served::default(),
-            hub: ide_server::Hub::new("9.9.9", |_| {}),
+            hub: crate::Hub::new("9.9.9", |_| {}),
             notifier: Arc::new(ide_agent_host::notify::Logged),
             attached: std::cell::RefCell::default(),
+            sleep: None,
         };
         let call = OrderCall::Sessions {
             workspace: "w".to_owned(),

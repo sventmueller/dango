@@ -27,11 +27,7 @@ ide-session = { workspace = true, features = ["orders", "own-agent"] }
 ide-test.workspace = true
 ide-thread.workspace = true
 splat-i18n.workspace = true
-dispatch2.workspace = true
 libc.workspace = true
-objc2.workspace = true
-objc2-core-foundation.workspace = true
-objc2-foundation.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml_edit = "0.25.21"
@@ -39,6 +35,12 @@ globset = "0.4.22"
 sha2 = "0.11.3"
 regex = "1"
 ide-workspace-hack.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+dispatch2.workspace = true
+objc2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-foundation.workspace = true
 
 [dev-dependencies]
 ide-core = { workspace = true, features = ["testing"] }

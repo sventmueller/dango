@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Depoda uzak depo yok.";
 "Das Repository hat noch keinen Commit." = "Depoda henüz commit yok.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal artık Mac’te açık değil.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "İş emri artık Mac’te yok.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "CI çalıştırması artık yok. Lütfen yeniden yükleyin.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Kontrol noktası artık Mac’te yok.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Ajan hâlâ çalışıyor. İşi bitince geri dönün.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "Sunucu uygulaması uygulama paketinde yok.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Oturum artık sunucuda yok.";
 "Diese Sitzung kann nicht im Server laufen." = "Bu oturum sunucuda çalışamaz.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Sunucu bu ajanı ancak Dango Mac’te açıldığında başlatır.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Uzak çalışma alanı bunu yalnızca Dango Mac’te açıkken başlatır.";
 "Erreichbar unter" = "Erişim Adresi";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "iPhone ve diğer Mac’ler için, Tailscale veya bir ssh tüneli üzerinden. Şifreli ve yalnızca eşlenmiş aygıtlar için; bunlar olmadan port kapalı kalır.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "{} Sunucusu Şuraya Yüklenemedi: {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Bilgisayar ~/.local/state içinden program çalıştırmıyor; klasör büyük olasılıkla “noexec” ile bağlanmış.";
 "{} Server auf {} nicht entfernt" = "{} Sunucusu Şuradan Kaldırılamadı: {}";
+"Den Auftrag gibt es nicht mehr." = "İş emri artık yok.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Yerleşik ajan yalnızca Mac’te çalışır, anahtarları da orada kalır.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Dosya sunucuda değişti. Yeniden yükleyin, sonra değiştirin.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Dosya hariç tutuldu ve sunucuda kalır.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Dosya 20 MB'tan büyük ve sunucuda kalıyor.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Korumalı alan (bwrap) bu sunucuda çalışmıyor, bu yüzden Software Factory kapalı kalıyor.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Gizli bilgi denetimi {} olası gizli bilgi buldu. Lütfen depoda inceleyin.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory’nin sunucuda bubblewrap’e (bwrap) ihtiyacı var; kurun ve sunucuyu yeniden başlatın.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Bu ajan sunucuda kurulu değil.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Depoda değişiklikler zaten hazırlandı. Lütfen önce commit’leyin.";

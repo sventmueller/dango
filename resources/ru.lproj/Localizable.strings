@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Для репозитория не задан удаленный репозиторий.";
 "Das Repository hat noch keinen Commit." = "В репозитории еще нет коммитов.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Терминал на Mac больше не открыт.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Этого заказа больше нет на Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Этого запуска CI больше нет. Перезагрузите.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Этой контрольной точки больше нет на Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Агент еще работает. Вернитесь, когда он закончит.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "В пакете приложения нет серверного приложения.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Этого сеанса больше нет на сервере.";
 "Diese Sitzung kann nicht im Server laufen." = "Этот сеанс не может работать на сервере.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Сервер запустит этого агента, только когда Dango будет открыт на Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Удаленная рабочая область запускает это, только пока Dango открыт на Mac.";
 "Erreichbar unter" = "Доступен по адресу";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Для iPhone и других Mac, через Tailscale или туннель ssh. С шифрованием и только для устройств в паре; без них порт остается закрытым.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Сервер {} не установлен на {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Компьютер не запускает программы из ~/.local/state; вероятно, папка подключена с параметром «noexec».";
 "{} Server auf {} nicht entfernt" = "Сервер {} не удален с {}";
+"Den Auftrag gibt es nicht mehr." = "Этого заказа больше нет.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Собственный агент работает только на Mac, его ключи остаются там.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Файл изменился на сервере. Загрузите его заново, а затем измените.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Файл исключен и остается на сервере.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Файл больше 20 МБ и остаётся на сервере.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Песочница (bwrap) не работает на этом сервере, поэтому Software Factory остаётся выключенной.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Проверка секретов: найдено возможных секретов — {}. Посмотрите их в репозитории.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Для Software Factory на сервере нужен bubblewrap (bwrap); установите его и перезапустите сервер.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Этот агент не установлен на сервере.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "В репозитории изменения уже добавлены в индекс. Сначала сделайте коммит.";

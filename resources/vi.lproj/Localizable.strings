@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Kho lưu trữ không có remote.";
 "Das Repository hat noch keinen Commit." = "Kho lưu trữ chưa có commit nào.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal không còn mở trên Mac.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Phiếu công việc không còn trên Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "Lần chạy CI không còn nữa. Hãy tải lại.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Điểm kiểm tra không còn trên Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Tác nhân vẫn đang làm việc. Hãy khôi phục khi nó xong.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "Gói ứng dụng thiếu ứng dụng máy chủ.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Phiên không còn trên máy chủ.";
 "Diese Sitzung kann nicht im Server laufen." = "Phiên này không thể chạy trong máy chủ.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Máy chủ chỉ khởi động tác nhân này khi Dango đang mở trên Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Không gian làm việc từ xa chỉ khởi động việc này khi Dango đang mở trên Mac.";
 "Erreichbar unter" = "Truy cập tại";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "Dành cho iPhone và các máy Mac khác, qua Tailscale hoặc đường hầm ssh. Được mã hóa và chỉ dành cho thiết bị đã ghép đôi; nếu không có thiết bị nào, cổng vẫn đóng.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "Chưa cài đặt máy chủ {} trên {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Máy tính không chạy chương trình từ ~/.local/state; có lẽ thư mục được gắn với “noexec”.";
 "{} Server auf {} nicht entfernt" = "Chưa xóa máy chủ {} khỏi {}";
+"Den Auftrag gibt es nicht mehr." = "Phiếu công việc không còn nữa.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Tác nhân tích hợp chỉ chạy trên máy Mac, khóa của nó vẫn ở đó.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Tệp đã thay đổi trên máy chủ. Hãy tải lại rồi thay đổi.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Tệp bị loại trừ và ở lại trên máy chủ.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Tệp lớn hơn 20 MB và vẫn ở trên máy chủ.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Sandbox (bwrap) không chạy trên máy chủ này, vì vậy Software Factory vẫn tắt.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Kiểm tra thông tin bí mật đã tìm thấy {} thông tin bí mật có thể có. Hãy xem trong kho lưu trữ.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory cần bubblewrap (bwrap) trên máy chủ; hãy cài đặt rồi khởi động lại máy chủ.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Tác nhân này chưa được cài đặt trên máy chủ.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Trong kho lưu trữ đã có thay đổi được stage. Hãy commit trước.";

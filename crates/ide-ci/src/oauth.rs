@@ -234,9 +234,7 @@ impl Pkce {
     pub fn new() -> Result<Pkce, LoginError> {
         let random = |count: usize| -> Result<String, LoginError> {
             let mut bytes = vec![0u8; count];
-            security_framework::random::SecRandom::default()
-                .copy_bytes(&mut bytes)
-                .map_err(|e| LoginError::Refused(e.to_string()))?;
+            fill_random(&mut bytes).map_err(LoginError::Refused)?;
             Ok(URL_SAFE_NO_PAD.encode(bytes))
         };
         Ok(Pkce::with(&random(32)?, &random(16)?))
@@ -262,6 +260,18 @@ impl Pkce {
             encode(&self.challenge)
         )
     }
+}
+
+#[cfg(target_vendor = "apple")]
+fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
+    security_framework::random::SecRandom::default()
+        .copy_bytes(bytes)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_vendor = "apple"))]
+fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
+    getrandom::fill(bytes).map_err(|e| e.to_string())
 }
 
 /// The S256 challenge of `verifier`: its SHA-256, base64url without padding.

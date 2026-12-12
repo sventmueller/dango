@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "למאגר אין Remote.";
 "Das Repository hat noch keinen Commit." = "במאגר עדיין אין Commit.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "המסוף כבר אינו פתוח ב-Mac.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "הזמנת העבודה כבר אינה קיימת ב-Mac.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "הרצת ה-CI כבר אינה קיימת. יש לטעון מחדש.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "נקודת השחזור כבר אינה קיימת ב-Mac.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "הסוכן עדיין עובד. ניתן לחזור לנקודת שחזור כשיסיים.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "יישום השרת חסר בחבילת היישום.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "הסשן כבר אינו קיים בשרת.";
 "Diese Sitzung kann nicht im Server laufen." = "סשן זה אינו יכול לרוץ בשרת.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "השרת יפעיל סוכן זה רק כאשר Dango פתוח ב-Mac.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "סביבת עבודה מרוחקת מפעילה זאת רק כאשר Dango פתוח ב-Mac.";
 "Erreichbar unter" = "זמין בכתובת";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "עבור ה-iPhone ומחשבי Mac אחרים, דרך Tailscale או מנהרת ssh. מוצפן ורק עבור מכשירים מצומדים; בלעדיהם הפורט נשאר סגור.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "שרת {} לא הותקן ב-{}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "המחשב לא מריץ תוכנות מתוך ~/.local/state; כנראה שהתיקייה מחוברת עם ״noexec״.";
 "{} Server auf {} nicht entfernt" = "שרת {} לא הוסר מ-{}";
+"Den Auftrag gibt es nicht mehr." = "הזמנת העבודה כבר אינה קיימת.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "הסוכן המובנה פועל רק ב-Mac, והמפתחות שלו נשארים שם.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "הקובץ השתנה בשרת. יש לטעון אותו מחדש ואז לשנות אותו.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "הקובץ הוחרג ונשאר בשרת.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "הקובץ גדול מ-20 MB ונשאר בשרת.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "ארגז החול (bwrap) אינו פועל בשרת הזה, ולכן Software Factory נשאר כבוי.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "בדיקת הסודות מצאה {} סודות אפשריים. יש לעיין בהם במאגר.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory זקוק ל-bubblewrap (bwrap) בשרת; יש להתקין אותו ולהפעיל מחדש את השרת.";
+"Dieser Agent ist auf dem Server nicht installiert." = "הסוכן הזה אינו מותקן בשרת.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "במאגר כבר סומנו שינויים ל-Commit. יש לבצע עבורם Commit תחילה.";

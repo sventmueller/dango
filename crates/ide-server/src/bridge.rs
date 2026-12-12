@@ -63,14 +63,47 @@ pub(crate) enum Wake {
 }
 
 /// What the hub keeps of the iPhone's bridge.
-#[derive(Default)]
 pub(crate) struct Companion {
     identity: Mutex<Option<Identity>>,
     bridging: AtomicBool,
     wake: Mutex<Option<Sender<Wake>>>,
+    /// The Git lines of workspaces no client reports, read again once they are a while old.
+    git: crate::cloud::fresh::Fresh<ide_companion::GitSummary>,
+    /// The CI lines of trusted workspaces no client reports, asked of the service again once a minute.
+    ci: crate::cloud::fresh::Fresh<ide_companion::CiSummary>,
+    /// The agents installed on this machine, searched for on the `PATH` again once a minute.
+    agents: crate::cloud::fresh::Fresh<Vec<ide_companion::AgentOffer>>,
+}
+
+impl Default for Companion {
+    fn default() -> Self {
+        Companion {
+            identity: Mutex::default(),
+            bridging: AtomicBool::default(),
+            wake: Mutex::default(),
+            git: crate::cloud::fresh::Fresh::default(),
+            ci: crate::cloud::fresh::Fresh::new(std::time::Duration::from_secs(60)),
+            agents: crate::cloud::fresh::Fresh::new(crate::cloud::catalogue::KEPT),
+        }
+    }
 }
 
 impl Companion {
+    /// The agents installed on this machine.
+    pub(crate) fn agents(&self) -> &crate::cloud::fresh::Fresh<Vec<ide_companion::AgentOffer>> {
+        &self.agents
+    }
+
+    /// The CI lines of trusted workspaces no client reports.
+    pub(crate) fn ci(&self) -> &crate::cloud::fresh::Fresh<ide_companion::CiSummary> {
+        &self.ci
+    }
+
+    /// The Git lines of workspaces no client reports.
+    pub(crate) fn git(&self) -> &crate::cloud::fresh::Fresh<ide_companion::GitSummary> {
+        &self.git
+    }
+
     pub(crate) fn identity(&self) -> Identity {
         self.identity
             .lock_ignoring_poison()
@@ -118,6 +151,12 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
             Reply::Companion(to_json(&adopt))
         }
         Call::ReportWorkspaces(_) => refused("only a Mac client reports its windows"),
+        Call::HoldWorkspaces { by, workspaces } if kind != Some(ClientKind::Phone) => {
+            hub.tabs().hold(&by, workspaces, &ide_core::home());
+            hub.companion().changed();
+            Reply::Done
+        }
+        Call::HoldWorkspaces { .. } => refused("only a Mac holds its remote workspaces"),
         Call::Workspaces => Reply::Companion(to_json(&hub.tabs().kept())),
         Call::CompanionBridge => {
             let companion = hub.companion();
@@ -158,7 +197,11 @@ fn thread(hub: &Hub, session: &str) -> Option<String> {
     let SessionReply::Thread(thread) = state::command(hub, id, &SessionCommand::Thread)? else {
         return None;
     };
-    let agent = Agent { id, thread: *thread };
+    let agent = Agent {
+        id,
+        thread: *thread,
+        finished: 0,
+    };
     let mut shown = thread_view(hub, &ids, &agent);
     Some(fit(&mut shown, THREAD_BYTES))
 }

@@ -18,6 +18,7 @@ mod intake;
 mod launching;
 mod learning;
 mod lifecycle;
+mod main_thread;
 mod manifest;
 pub mod model;
 pub mod models;
@@ -43,19 +44,18 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
 
-use dispatch2::MainThreadBound;
 use ide_core::explain::{Explain, Explained};
 use ide_core::lane::Lane;
 use ide_core::settings::{Key, Sharing};
 use ide_factory::workflow::UserDefaults;
 use ide_factory::workflow::rules::Confirmations;
 use ide_factory::{Effect, Factory, Input, InputKind, OrderId, Refusal, RestoreProblem, Step};
-use objc2::MainThreadMarker;
 
 pub use api::{Command, ListenerId, review_files};
 pub use drafts::{discard_draft, draft_context, draft_id, drafts, keep_file, save_draft, start_draft};
 pub use host::{ForgeHost, Host, LoginHost, OwnAgentHost, Services, SleepHost, TrustHost, ViewsHost, WindowsHost};
 pub use lifecycle::QuitWrite;
+pub use main_thread::{MainBound, MainThread};
 #[cfg(feature = "selftest")]
 pub use selftest_probe::WakeLock;
 pub use sessions::{Found, SessionAccess};
@@ -203,7 +203,7 @@ pub struct Leitstand {
 /// carries it instead of looking the host up when its answer arrives. The Leitstand keeps one for as long as the app
 /// runs, so the last one never drops on another thread.
 #[derive(Clone)]
-pub struct Back(Arc<MainThreadBound<Weak<dyn Host>>>);
+pub struct Back(Arc<MainBound<Weak<dyn Host>>>);
 
 impl Back {
     /// Has `delivery` taken in on the main thread when its turn comes.
@@ -219,7 +219,7 @@ impl Back {
     }
 
     fn take(&self, delivery: Delivery) {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThread::new() else { return };
         if let Some(cx) = self.0.get(mtm).upgrade() {
             cx.leitstand().take(&*cx, delivery);
         }
@@ -227,7 +227,7 @@ impl Back {
 
     /// Runs `f` with the app's host, on the main thread and while the app runs.
     pub fn with<R>(&self, f: impl FnOnce(&dyn Host) -> R) -> Option<R> {
-        let mtm = MainThreadMarker::new()?;
+        let mtm = MainThread::new()?;
         let cx = self.0.get(mtm).upgrade()?;
         Some(f(&*cx))
     }
@@ -242,8 +242,8 @@ impl Back {
 
 impl Leitstand {
     /// Binds the Leitstand to the host that holds it and to the app's services, once, as the app starts.
-    pub fn bind(&self, host: Weak<dyn Host>, services: Arc<dyn Services>, mtm: MainThreadMarker) {
-        let _ = self.back.set(Back(Arc::new(MainThreadBound::new(host, mtm))));
+    pub fn bind(&self, host: Weak<dyn Host>, services: Arc<dyn Services>, mtm: MainThread) {
+        let _ = self.back.set(Back(Arc::new(MainBound::new(host, mtm))));
         let _ = self.services.set(services);
         self.start_intake();
     }

@@ -182,6 +182,7 @@ impl Connection {
                 None
             }
             Call::ReportWorkspaces(_)
+            | Call::HoldWorkspaces { .. }
             | Call::Workspaces
             | Call::CompanionSnapshot
             | Call::CompanionThread { .. }

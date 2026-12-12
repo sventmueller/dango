@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use ide_companion::{AgentOffer, Backing, Device, Kind, Session, Snapshot, Status, Workspace as Shown};
+use ide_companion::{Backing, Device, Kind, Session, Snapshot, Status, Workspace as Shown};
 use ide_wire::TerminalInfo;
 
 use super::state::{Agent, Ids, folder_name, shown};
@@ -13,10 +13,6 @@ use super::view;
 use crate::bridge::Identity;
 use crate::hub::Hub;
 use crate::tabs::{Tab, Workspace};
-
-/// The agents the server starts itself for the iPhone, by id and name.
-pub(crate) const SERVER_AGENTS: [(&str, &str); 3] =
-    [("claude", "Claude Code"), ("codex", "Codex"), ("opencode", "OpenCode")];
 
 /// What the snapshot reads: the server's terminals and sessions.
 struct Running<'a> {
@@ -61,7 +57,7 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
     let kept = hub.tabs().kept();
     for workspace in &kept.workspaces {
         let id = ids.workspace(&workspace.folder);
-        let mut shown = shown_workspace(workspace, &id, identity);
+        let mut shown = shown_workspace(hub, workspace, &id, identity);
         let sessions = (workspace.tabs.iter()).filter_map(|tab| session(tab, workspace, &id, &ids, &mut running));
         let sessions: Vec<Session> = sessions.collect();
         snapshot.sessions.extend(sessions);
@@ -71,10 +67,11 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
         }
         snapshot.workspaces.push(shown);
     }
-    for (folder, sessions) in orphans(&running, &ids) {
+    let folders: Vec<PathBuf> = kept.workspaces.iter().map(|w| w.folder.clone()).collect();
+    for (folder, sessions) in orphans(&running, &ids, &folders) {
         let id = ids.workspace(&folder);
         if !snapshot.workspaces.iter().any(|shown| shown.id == id) {
-            snapshot.workspaces.push(orphan_workspace(&folder, &id, identity));
+            snapshot.workspaces.push(orphan_workspace(hub, &folder, &id, identity));
         }
         snapshot.sessions.extend(sessions);
     }
@@ -111,6 +108,10 @@ fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut 
             session.id = ids.agent(number);
             session.status = view::status(&agent.thread);
             session.agent = Some(agent.thread.agent().to_owned());
+            session.finished = session.finished.max(agent.finished);
+            if client.is_none() {
+                session.detail = ide_agent_host::notices::masked(ide_agent_host::notices::step(&agent.thread));
+            }
             if !agent.thread.title().is_empty() {
                 session.title = agent.thread.title().to_owned();
             }
@@ -126,8 +127,17 @@ fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut 
     }
 }
 
-/// The server's terminals and sessions no tab names, by folder.
-fn orphans(running: &Running<'_>, ids: &Ids) -> BTreeMap<PathBuf, Vec<Session>> {
+/// The kept workspace folder `cwd` lies in, the innermost one, else `cwd` itself.
+fn home_of(cwd: &Path, kept: &[PathBuf]) -> PathBuf {
+    (kept.iter())
+        .filter(|folder| cwd.starts_with(folder))
+        .max_by_key(|folder| folder.components().count())
+        .cloned()
+        .unwrap_or_else(|| cwd.to_path_buf())
+}
+
+/// The server's terminals and sessions no tab names, by the kept workspace or the folder they run in.
+fn orphans(running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTreeMap<PathBuf, Vec<Session>> {
     let mut folders: BTreeMap<PathBuf, Vec<Session>> = BTreeMap::new();
     let mut terminals: Vec<&TerminalInfo> = running.terminals.values().collect();
     terminals.sort_by_key(|terminal| terminal.id);
@@ -135,9 +145,10 @@ fn orphans(running: &Running<'_>, ids: &Ids) -> BTreeMap<PathBuf, Vec<Session>> 
         .into_iter()
         .filter(|t| !running.used_terminals.contains(&t.id))
     {
-        folders.entry(terminal.cwd.clone()).or_default().push(Session {
+        let folder = home_of(&terminal.cwd, kept);
+        folders.entry(folder.clone()).or_default().push(Session {
             id: ids.terminal(terminal.id),
-            workspace: ids.workspace(&terminal.cwd),
+            workspace: ids.workspace(&folder),
             kind: Kind::Terminal,
             title: terminal_title(terminal),
             detail: terminal.foreground.clone().unwrap_or_default(),
@@ -151,16 +162,16 @@ fn orphans(running: &Running<'_>, ids: &Ids) -> BTreeMap<PathBuf, Vec<Session>> 
         });
     }
     for agent in running.agents.iter().filter(|a| !running.used_agents.contains(&a.id)) {
-        let cwd = agent.thread.cwd().to_path_buf();
-        folders.entry(cwd.clone()).or_default().push(Session {
+        let folder = home_of(agent.thread.cwd(), kept);
+        folders.entry(folder.clone()).or_default().push(Session {
             id: ids.agent(agent.id),
-            workspace: ids.workspace(&cwd),
+            workspace: ids.workspace(&folder),
             kind: Kind::Agent,
             title: agent.thread.title().to_owned(),
-            detail: String::new(),
+            detail: ide_agent_host::notices::masked(ide_agent_host::notices::step(&agent.thread)),
             status: view::status(&agent.thread),
             agent: Some(agent.thread.agent().to_owned()),
-            finished: 0,
+            finished: agent.finished,
         });
     }
     folders
@@ -174,20 +185,12 @@ fn terminal_title(terminal: &TerminalInfo) -> String {
     }
 }
 
-/// The agents the server starts itself, offered where nothing more is known.
-fn server_agents() -> Vec<AgentOffer> {
-    (SERVER_AGENTS.iter())
-        .map(|(id, name)| AgentOffer {
-            id: (*id).to_owned(),
-            name: (*name).to_owned(),
-        })
-        .collect()
-}
-
-fn shown_workspace(workspace: &Workspace, id: &str, identity: &Identity) -> Shown {
+fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identity) -> Shown {
     let live = workspace.live.as_ref();
-    let runs = workspace.trusted || workspace.runs_untrusted;
+    let runs_untrusted = workspace.runs_untrusted || identity.device == Device::Linux;
+    let runs = workspace.trusted || runs_untrusted;
     Shown {
+        served: None,
         id: id.to_owned(),
         name: workspace.name.clone(),
         path: workspace.path.clone(),
@@ -195,32 +198,45 @@ fn shown_workspace(workspace: &Workspace, id: &str, identity: &Identity) -> Show
         remote: workspace.remote.clone(),
         agents: match live {
             Some(live) => live.agents.clone(),
-            None if runs && workspace.remote.is_none() => server_agents(),
+            None if runs && workspace.remote.is_none() => super::catalogue::offers(hub),
             None => Vec::new(),
         },
         trusted: workspace.trusted,
-        runs_untrusted: workspace.runs_untrusted,
-        orders: live.is_some_and(|live| live.orders),
-        git: live.and_then(|live| live.git.clone()),
-        ci: live.and_then(|live| live.ci.clone()),
+        runs_untrusted,
+        orders: live.map_or_else(|| super::orders::offered(hub, workspace), |live| live.orders),
+        git: match live {
+            Some(live) => live.git.clone(),
+            None if workspace.remote.is_none() => super::git::summary(hub, &workspace.folder, workspace.trusted),
+            None => None,
+        },
+        ci: match live {
+            Some(live) => live.ci.clone(),
+            None if workspace.trusted && workspace.remote.is_none() => super::ci::summary(hub, &workspace.folder),
+            None => None,
+        },
     }
 }
 
 /// The workspace of a folder no client reported: on Linux it runs untrusted, as it always did; on a Mac nothing starts
 /// there before a client said the user trusts it (E22).
-fn orphan_workspace(folder: &Path, id: &str, identity: &Identity) -> Shown {
+fn orphan_workspace(hub: &Hub, folder: &Path, id: &str, identity: &Identity) -> Shown {
     let linux = identity.device == Device::Linux;
     Shown {
+        served: None,
         id: id.to_owned(),
         name: folder_name(folder),
         path: shown(folder),
         mac: identity.name.clone(),
-        remote: linux.then(|| identity.name.clone()),
-        agents: if linux { server_agents() } else { Vec::new() },
+        remote: None,
+        agents: if linux {
+            super::catalogue::offers(hub)
+        } else {
+            Vec::new()
+        },
         trusted: false,
         runs_untrusted: linux,
         orders: false,
-        git: None,
+        git: super::git::summary(hub, folder, false),
         ci: None,
     }
 }

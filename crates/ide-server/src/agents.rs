@@ -53,15 +53,20 @@ struct Book {
     hub: Weak<Hub>,
     jobs: Sender<Job>,
     notifier: SharedNotifier,
+    finishes: Finishes,
     /// The login shell's environment, once a remote workspace's session needed it.
     login: Option<Vec<(String, String)>>,
 }
+
+/// How often each session finished (E285), by number, which the iPhone's notices count.
+type Finishes = Arc<Mutex<HashMap<u64, u64>>>;
 
 /// The server's sessions, started on the first session call.
 pub(crate) struct Agents {
     hub: Weak<Hub>,
     jobs: OnceLock<Mutex<Sender<Job>>>,
     notifier: SharedNotifier,
+    finishes: Finishes,
     /// Lives as long as the process, as the checkpoint store wants its git source.
     git: &'static git::LoginGit,
 }
@@ -72,6 +77,7 @@ impl Agents {
             hub,
             jobs: OnceLock::new(),
             notifier: Arc::new(Mutex::new(Arc::new(Logged))),
+            finishes: Arc::default(),
             git: Box::leak(Box::default()),
         }
     }
@@ -81,15 +87,35 @@ impl Agents {
         self.git
     }
 
+    /// The login shell's environment, as the server's git and the CI's `gh` and `glab` take it.
+    pub(crate) fn login_environment(&self) -> Vec<(String, String)> {
+        self.git.environment()
+    }
+
+    /// How often session `id` finished since the server started it.
+    pub(crate) fn finished(&self, id: u64) -> u64 {
+        self.finishes.lock_ignoring_poison().get(&id).copied().unwrap_or(0)
+    }
+
+    /// Posts `notice` as the server's sessions post theirs.
+    pub(crate) fn post_notice(&self, notice: &ide_agent_host::notify::Notice) {
+        let notifier = Arc::clone(&self.notifier.lock_ignoring_poison());
+        notifier.post(notice);
+    }
+
     /// Posts the notices of the server's sessions through `notifier` from now on; the log takes them until then.
     pub(crate) fn set_notifier(&self, notifier: Arc<dyn Notifier>) {
         *self.notifier.lock_ignoring_poison() = notifier;
     }
 
     fn post(&self, job: Job) {
-        let jobs = self
-            .jobs
-            .get_or_init(|| Mutex::new(spawn(self.hub.clone(), Arc::clone(&self.notifier))));
+        let jobs = self.jobs.get_or_init(|| {
+            Mutex::new(spawn(
+                self.hub.clone(),
+                Arc::clone(&self.notifier),
+                Arc::clone(&self.finishes),
+            ))
+        });
         let _ = jobs.lock_ignoring_poison().send(job);
     }
 
@@ -253,7 +279,7 @@ impl Agents {
 }
 
 /// The registry's thread; its own wake posts the flush back onto it, at most once per session until it ran.
-fn spawn(hub: Weak<Hub>, notifier: SharedNotifier) -> Sender<Job> {
+fn spawn(hub: Weak<Hub>, notifier: SharedNotifier, finishes: Finishes) -> Sender<Job> {
     let (jobs, inbox) = mpsc::channel::<Job>();
     let poster = Mutex::new(jobs.clone());
     let pending: Arc<Mutex<HashSet<SessionId>>> = Arc::default();
@@ -283,6 +309,7 @@ fn spawn(hub: Weak<Hub>, notifier: SharedNotifier) -> Sender<Job> {
             hub,
             jobs: book_jobs,
             notifier,
+            finishes,
             login: None,
         };
         watch::consider_parking(&mut book);

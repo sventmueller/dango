@@ -9,6 +9,8 @@
 //! Mach service but [`MACH_SERVICES`], and the programs of [`REFUSED_PROGRAMS`]. So `~/.ssh`, the keychains, other
 //! programs' configuration and agents such as `ssh-agent` stay out of reach (C50). `sandbox-exec` filters by path,
 //! address and port only, so an allowed network cannot be limited to domains.
+//!
+//! Under Linux the same profile runs through bubblewrap instead (`bwrap`), which [`bwrap`] describes.
 
 #[cfg(target_vendor = "apple")]
 use std::ffi::OsStr;
@@ -17,7 +19,13 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The program that runs a command under a profile.
+mod bwrap;
+#[cfg(target_os = "linux")]
+mod landlock;
+
+pub use bwrap::{BWRAP, BWRAP_HIDDEN, launcher, probe};
+
+/// The program that runs a command under a profile on macOS.
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
 /// The folders below the home folder a gate may read, where toolchains, their caches and package stores live.
@@ -153,6 +161,8 @@ pub struct Profile {
     terminals: bool,
     /// The data folder whose server folders stay shut, `None` where the profile has no server to keep out.
     server: Option<PathBuf>,
+    /// The `bwrap` a Linux command runs under, `None` for the one [`launcher`] finds in the process's `PATH`.
+    launcher: Option<PathBuf>,
 }
 
 /// The rules a gate's profile adds to the writing and network rules.
@@ -184,6 +194,7 @@ impl Profile {
             loopback: false,
             terminals: false,
             server: Some(resolved(&ide_core::paths::data_dir())),
+            launcher: None,
         }
     }
 
@@ -196,8 +207,8 @@ impl Profile {
         let home = resolved(home);
         let folders: Vec<PathBuf> = folders.iter().map(|folder| resolved(folder)).collect();
         let temp = resolved(temp);
-        let mut hidden = vec![home.clone(), PathBuf::from("/Users"), PathBuf::from("/Volumes")];
-        hidden.extend(user_folder());
+        let mut hidden = vec![home.clone()];
+        hidden.extend(hidden_roots());
         let mut readable: Vec<PathBuf> = TOOL_FOLDERS
             .iter()
             .chain(TOOL_FILES)
@@ -206,6 +217,15 @@ impl Profile {
         // Without the user's cache of where the developer tools lie, every call of Apple's git, cc or ld through xcrun
         // asks xcodebuild, a few seconds each; read-only, so no gate can point a tool elsewhere for the user.
         readable.extend(user_temp().map(|temp| temp.join("xcrun_db")));
+        // Name resolution reads the file `/etc/resolv.conf` leads to, often below the hidden `/run`; NixOS reaches every
+        // program through the link `/run/current-system`.
+        #[cfg(target_os = "linux")]
+        readable.extend(resolved(Path::new("/etc/resolv.conf")).parent().map(Path::to_path_buf));
+        let links = if cfg!(target_os = "linux") {
+            vec![PathBuf::from("/run/current-system")]
+        } else {
+            Vec::new()
+        };
         let mut unreadable: Vec<PathBuf> = CREDENTIAL_FILES.iter().map(|file| home.join(file)).collect();
         for prefix in HOMEBREW_PREFIXES {
             let etc = resolved(&Path::new(prefix).join("etc"));
@@ -225,7 +245,7 @@ impl Profile {
                 hidden,
                 readable,
                 unreadable,
-                links: Vec::new(),
+                links,
                 pointers,
                 temp,
             }),
@@ -233,6 +253,7 @@ impl Profile {
             loopback: false,
             terminals: false,
             server: None,
+            launcher: None,
         }
     }
 
@@ -301,10 +322,37 @@ impl Profile {
         self
     }
 
+    /// The same run by the `bwrap` at `program` under Linux, such as the one [`launcher`] found in the login shell's
+    /// `PATH`.
+    #[must_use]
+    pub fn launcher(mut self, program: &Path) -> Profile {
+        self.launcher = Some(program.to_path_buf());
+        self
+    }
+
     /// `program` under this profile; its arguments follow.
+    #[cfg(not(target_os = "linux"))]
     pub fn command(&self, program: &Path) -> Command {
         let mut command = Command::new(SANDBOX_EXEC);
         command.arg("-p").arg(self.render()).arg(program);
+        command
+    }
+
+    /// `program` under this profile; its arguments follow.
+    #[cfg(target_os = "linux")]
+    pub fn command(&self, program: &Path) -> Command {
+        let launcher = self
+            .launcher
+            .clone()
+            .or_else(|| launcher(std::env::var_os("PATH").as_deref()))
+            .unwrap_or_else(|| PathBuf::from(BWRAP));
+        let mut command = Command::new(launcher);
+        command.args(self.bwrap_args()).arg("--").arg(program);
+        if landlock::available() {
+            use std::os::unix::process::CommandExt as _;
+            // SAFETY: `restrict` runs in the child between fork and exec and only makes system calls.
+            unsafe { command.pre_exec(landlock::restrict) };
+        }
         command
     }
 
@@ -442,7 +490,6 @@ impl Confined {
     }
 }
 
-/// `(subpath "<path>")`.
 /// The start of the name of the server's socket folder in the user's temporary folder, which it takes when the data
 /// folder's path is too long for a socket.
 pub const SERVER_FALLBACK_PREFIX: &str = "ide-server-";
@@ -461,13 +508,27 @@ fn server_rules(data: &Path) -> String {
     )
 }
 
+/// `(subpath "<path>")`.
 fn subpath(path: &Path) -> String {
     format!("(subpath \"{}\")", quoted(path))
 }
 
-/// The user's own folder below `/var/folders`, which holds their temporary files and caches, resolved.
-fn user_folder() -> Option<PathBuf> {
-    user_temp()?.parent().map(Path::to_path_buf)
+/// The folders besides the home folder that a gate's profile hides on macOS: other users' folders, mounted volumes and
+/// the user's own folder below `/var/folders`, which holds their temporary files and caches.
+#[cfg(not(target_os = "linux"))]
+fn hidden_roots() -> Vec<PathBuf> {
+    let mut roots = vec![PathBuf::from("/Users"), PathBuf::from("/Volumes")];
+    roots.extend(user_temp().and_then(|temp| temp.parent().map(Path::to_path_buf)));
+    roots
+}
+
+/// The folders besides the home folder that a gate's profile hides under Linux: [`BWRAP_HIDDEN`] and the temporary
+/// folder.
+#[cfg(target_os = "linux")]
+fn hidden_roots() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = BWRAP_HIDDEN.iter().map(|root| resolved(Path::new(root))).collect();
+    roots.push(resolved(&user_temp_dir()));
+    roots
 }
 
 /// The user's temporary folder as the system knows it, the same for every process of the user whatever `TMPDIR` says,
@@ -537,4 +598,5 @@ fn resolved(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
+#[cfg(target_vendor = "apple")]
 mod tests;

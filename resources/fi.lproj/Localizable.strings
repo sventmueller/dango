@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Repositoriolla ei ole etärepositoriota.";
 "Das Repository hat noch keinen Commit." = "Repositoriossa ei ole vielä yhtään commitia.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Pääte ei ole enää auki Macissa.";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "Työtilausta ei ole enää Macissa.";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "CI-ajoa ei ole enää olemassa. Lataa uudelleen.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Tarkistuspistettä ei ole enää Macissa.";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "Agentti työskentelee vielä. Palauta, kun se on valmis.";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "Palvelinappi puuttuu ohjelmapaketista.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Istuntoa ei ole enää palvelimella.";
 "Diese Sitzung kann nicht im Server laufen." = "Tätä istuntoa ei voi ajaa palvelimessa.";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "Palvelin käynnistää tämän agentin vasta, kun Dango on auki Macissa.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Etätyötila käynnistää sen vain, kun Dango on auki Macissa.";
 "Erreichbar unter" = "Tavoitettavissa osoitteessa";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "iPhonelle ja muille Maceille Tailscalen tai ssh-tunnelin kautta. Salattu ja vain laitteille, joihin on muodostettu pari; ilman niitä portti pysyy kiinni.";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "{}-palvelinta ei asennettu kohteeseen {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Tietokone ei suorita ohjelmia sijainnista ~/.local/state; kansio on luultavasti liitetty ”noexec”-asetuksella.";
 "{} Server auf {} nicht entfernt" = "{}-palvelinta ei poistettu kohteesta {}";
+"Den Auftrag gibt es nicht mehr." = "Työtilausta ei ole enää.";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "Oma agentti toimii vain Macissa, ja sen avaimet pysyvät siellä.";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "Tiedosto muuttui palvelimella. Lataa se uudelleen ja muuta sitä sitten.";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "Tiedosto on suljettu pois ja pysyy palvelimella.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "Tiedosto on yli 20 Mt ja jää palvelimelle.";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "Hiekkalaatikko (bwrap) ei toimi tällä palvelimella, joten Software Factory pysyy pois päältä.";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "Salaisuuksien tarkistus löysi {} mahdollista salaisuutta. Katso ne repositoriossa.";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory tarvitsee palvelimelle bubblewrapin (bwrap); asenna se ja käynnistä palvelin uudelleen.";
+"Dieser Agent ist auf dem Server nicht installiert." = "Tätä agenttia ei ole asennettu palvelimelle.";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Repositoriossa on jo valmisteltuja muutoksia. Tee niistä ensin commit.";

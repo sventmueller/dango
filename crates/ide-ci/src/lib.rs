@@ -8,6 +8,8 @@
 //!   environment; [`Auth::save`] keeps one the user typed, [`Auth::save_grant`] one from signing in through the
 //!   browser ([`oauth`]: GitHub's device flow, GitLab's authorization code with PKCE), per host and account, and
 //!   [`Auth::fresh`] renews it before it expires.
+//! - [`FolderCi`] is one folder's CI without a window, for a server that answers the iPhone: the runs of HEAD, where
+//!   they stand, a job's log and re-running; without a token it says how the host signs in ([`SignIn`]).
 //! - [`panel`] is what the app's CI panel decides without a window (E98): its phase, the rows, and when to read again.
 //! - [`Client`] reads runs of a commit or branch, their jobs, steps and logs, re-runs failed jobs, single jobs or whole
 //!   runs, starts manual jobs (GitHub: approves waiting deployments) and new runs, cancels, and lists open merge
@@ -27,6 +29,7 @@
 mod auth;
 mod client;
 mod error;
+mod folder;
 mod forge;
 mod github;
 mod gitlab;
@@ -38,11 +41,12 @@ pub mod panel;
 mod write;
 
 pub use auth::{
-    Auth, Commands, Credential, Keychain, Memory, Printed, SaveError, SecretError, SecretStore, Source, Supervised,
-    is_public_host, product_client,
+    Auth, Commands, Credential, Keychain, Memory, Printed, SaveError, SecretError, SecretStore, SignIn, Source,
+    Supervised, is_public_host, product_client,
 };
 pub use client::{Client, locate};
 pub use error::{Error, Result};
+pub use folder::{FolderCi, LogTail, Unavailable};
 pub use forge::{Forge, HostRule, Kind, RemoteUrl, candidates};
 pub use http::{Method, Network, Recorded, Request, Response, Transport, now};
 pub use model::{Issue, Item, Job, Run, Stage, State, Step, Workflow, manual_workflows, seconds, stages};

@@ -70,6 +70,10 @@ pub struct Workspace {
     /// Its branch's latest CI run, when the folder has CI.
     #[serde(default)]
     pub ci: Option<CiSummary>,
+    /// The id the workspace's own Dango server shows it by, for a remote workspace a Mac shows too; a companion that
+    /// sees that id fresh shows the workspace only there.
+    #[serde(default)]
+    pub served: Option<String>,
 }
 
 fn takes_orders() -> bool {

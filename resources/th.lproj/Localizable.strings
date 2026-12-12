@@ -2967,7 +2967,6 @@
 "Das Repository hat kein Remote." = "Repository ไม่มี Remote";
 "Das Repository hat noch keinen Commit." = "Repository ยังไม่มี Commit";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "เทอร์มินัลไม่ได้เปิดอยู่บน Mac แล้ว";
-"Den Auftrag gibt es auf dem Mac nicht mehr." = "ไม่มีใบสั่งงานนี้บน Mac แล้ว";
 "Den CI-Lauf gibt es nicht mehr. Bitte neu laden." = "ไม่มีการรัน CI นี้แล้ว โปรดโหลดใหม่";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "ไม่มีจุดตรวจสอบนี้บน Mac แล้ว";
 "Der Agent arbeitet noch. Setze zurück, wenn er fertig ist." = "เอเจนต์ยังทำงานอยู่ กู้คืนเมื่อเสร็จแล้ว";
@@ -3155,7 +3154,6 @@
 "Die Server-App fehlt im Programmpaket." = "ไม่มีแอปเซิร์ฟเวอร์ในแพ็คเกจแอป";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "ไม่มีเซสชันนี้บนเซิร์ฟเวอร์แล้ว";
 "Diese Sitzung kann nicht im Server laufen." = "เซสชันนี้ทำงานในเซิร์ฟเวอร์ไม่ได้";
-"Diesen Agenten startet der Server erst, wenn Dango auf dem Mac geöffnet ist." = "เซิร์ฟเวอร์จะเริ่มเอเจนต์นี้เมื่อเปิด Dango บน Mac แล้วเท่านั้น";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "พื้นที่ทำงานระยะไกลจะเริ่มสิ่งนี้เฉพาะเมื่อเปิด Dango บน Mac อยู่";
 "Erreichbar unter" = "เข้าถึงได้ที่";
 "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu." = "สำหรับ iPhone และ Mac เครื่องอื่น ผ่าน Tailscale หรือทันเนล ssh เข้ารหัสและสำหรับอุปกรณ์ที่จับคู่แล้วเท่านั้น หากไม่มีอุปกรณ์ดังกล่าว พอร์ตจะปิดอยู่";
@@ -3202,3 +3200,13 @@
 "{} Server auf {} nicht installiert" = "ไม่ได้ติดตั้งเซิร์ฟเวอร์ {} บน {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "คอมพิวเตอร์ไม่เรียกใช้โปรแกรมจาก ~/.local/state โฟลเดอร์อาจถูกเมานท์ด้วย “noexec”";
 "{} Server auf {} nicht entfernt" = "ไม่ได้เอาเซิร์ฟเวอร์ {} ออกจาก {}";
+"Den Auftrag gibt es nicht mehr." = "ไม่มีใบสั่งงานนี้แล้ว";
+"Der eigene Agent läuft nur auf dem Mac, seine Schlüssel bleiben dort." = "เอเจนต์ในตัวทำงานบน Mac เท่านั้น และคีย์ของเอเจนต์อยู่บน Mac";
+"Die Datei hat sich auf dem Server geändert. Lade sie neu und ändere sie dann." = "ไฟล์มีการเปลี่ยนแปลงบนเซิร์ฟเวอร์ โหลดใหม่แล้วจึงแก้ไข";
+"Die Datei ist ausgeschlossen und bleibt auf dem Server." = "ไฟล์ถูกแยกออกและอยู่บนเซิร์ฟเวอร์ต่อไป";
+"Die Datei ist größer als 20 MB und bleibt auf dem Server." = "ไฟล์มีขนาดใหญ่กว่า 20 MB และยังอยู่บนเซิร์ฟเวอร์";
+"Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus." = "แซนด์บ็อกซ์ (bwrap) ทำงานบนเซิร์ฟเวอร์นี้ไม่ได้ Software Factory จึงยังปิดอยู่";
+"Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte im Repository ansehen." = "การตรวจสอบข้อมูลลับพบข้อมูลลับที่อาจเป็นไปได้ {} รายการ โปรดดูใน Repository";
+"Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory ต้องใช้ bubblewrap (bwrap) บนเซิร์ฟเวอร์ ติดตั้งแล้วเริ่มเซิร์ฟเวอร์ใหม่";
+"Dieser Agent ist auf dem Server nicht installiert." = "เอเจนต์นี้ไม่ได้ติดตั้งบนเซิร์ฟเวอร์";
+"Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "มีการเปลี่ยนแปลงที่ Stage ไว้แล้วใน Repository โปรด Commit ก่อน";
