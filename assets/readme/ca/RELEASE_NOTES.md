@@ -1,3 +1,3 @@
 ## Mac
-- Després d’una actualització, el Dango reinicia el servidor de seguida perquè també executi la versió nova. Si encara hi ha terminals, agents o encàrrecs en marxa, el Dango pregunta primer: reiniciar ara o automàticament quan acabi la feina.
-- El Dango ja no manté un nucli del processador ocupat mentre el servidor manté la connexió d’iCloud per a l’iPhone.
+- Després d'una actualització, el Dango també reinicia el seu servidor a l'amfitrió Linux d'un espai de treball remot. Si encara hi ha terminals, agents o ordres de treball en execució, el Dango ho pregunta abans. Un Mac amb un Dango més antic ja no torna a canviar-hi un servidor més nou.
+- Un espai de treball remot torna a aparèixer a l'iPhone quan el seu servidor Linux no pot escriure a l'iCloud: el Mac el mostra en lloc seu.

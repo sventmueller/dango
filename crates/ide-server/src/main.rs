@@ -15,7 +15,7 @@ mod net_cli;
 mod run;
 mod service;
 
-const USAGE: &str = "usage: ide-server serve | status | terminals | stop | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | cloud-token | cloud-status | hold | setup | uninstall | version";
+const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | cloud-token | cloud-status | hold | setup | uninstall | version";
 const ASK: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
@@ -46,6 +46,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "status" => status(endpoint),
         "terminals" => terminals(endpoint),
         "stop" => stop(endpoint),
+        "restart" => restart_at(endpoint, service::start),
         "bridge" => bridge(endpoint),
         "pair" => net_cli::pair(endpoint),
         "grant" => net_cli::grant(endpoint),
@@ -214,6 +215,24 @@ fn stop_at(client: &Client) -> Result<(), String> {
         .call(Call::Shutdown, ASK)
         .map(drop)
         .map_err(|error| error.to_string())
+}
+
+/// `restart`: ends the server running at `endpoint` and lets `start` start this program in its place, so an installed
+/// update takes effect; a server's own restart would start the program it was started from, which the update replaced.
+fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    if let Ok(client) = connect(endpoint) {
+        stop_at(&client)?;
+        drop(client);
+        let deadline = std::time::Instant::now() + ASK;
+        while endpoint.connect().is_ok() {
+            if std::time::Instant::now() >= deadline {
+                return Err("the server did not end".to_string());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    start()?;
+    net_cli::wait_for_server(|| connect(endpoint)).map(drop)
 }
 
 /// The socket of the server at `endpoint`, after `start` where none answers, as an agent session of a remote workspace

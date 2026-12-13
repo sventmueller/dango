@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Une fois terminé";
 "Später" = "Plus tard";
 "Jetzt neu starten" = "Redémarrer maintenant";
+"{} Server auf {} neu starten?" = "Redémarrer le serveur {} sur {} ?";
+"{} Server auf {} nicht neu gestartet" = "Serveur {} non redémarré sur {}";

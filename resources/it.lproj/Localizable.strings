@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Al termine";
 "Später" = "Più tardi";
 "Jetzt neu starten" = "Riavvia ora";
+"{} Server auf {} neu starten?" = "Riavviare il server di {} su {}?";
+"{} Server auf {} nicht neu gestartet" = "Server di {} non riavviato su {}";

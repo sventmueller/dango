@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Als het klaar is";
 "Später" = "Later";
 "Jetzt neu starten" = "Herstart nu";
+"{} Server auf {} neu starten?" = "{}-server op {} herstarten?";
+"{} Server auf {} nicht neu gestartet" = "{}-server niet herstart op {}";

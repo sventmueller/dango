@@ -224,3 +224,15 @@ fn the_bridge_starts_the_server_where_none_answers() {
     );
     assert!(socket_or_start(&endpoint, || serve_in(dir.path(), &endpoint)).is_ok());
 }
+
+#[test]
+fn a_restart_starts_the_server_where_none_runs_and_waits_for_it() {
+    let dir = Scratch::new("cli-restart-start");
+    let endpoint = nowhere(&dir);
+    assert_eq!(
+        restart_at(&endpoint, not_started).err().as_deref(),
+        Some("no server was to be started")
+    );
+    assert_eq!(restart_at(&endpoint, || serve_in(dir.path(), &endpoint)), Ok(()));
+    assert!(Client::connect(&endpoint, ClientKind::Cli, "1").is_ok());
+}

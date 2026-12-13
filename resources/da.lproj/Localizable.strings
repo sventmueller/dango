@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Når det er færdigt";
 "Später" = "Senere";
 "Jetzt neu starten" = "Genstart nu";
+"{} Server auf {} neu starten?" = "Genstart {}-serveren på {}?";
+"{} Server auf {} nicht neu gestartet" = "{}-server ikke genstartet på {}";

@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Ha kész";
 "Später" = "Később";
 "Jetzt neu starten" = "Újraindítás most";
+"{} Server auf {} neu starten?" = "Újraindítja a(z) {} szervert itt: {}?";
+"{} Server auf {} nicht neu gestartet" = "A(z) {} szerver nem indult újra itt: {}";

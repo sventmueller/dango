@@ -189,6 +189,8 @@ pub struct Remote {
     published: Cell<bool>,
     /// The id the server there shows this workspace to the iPhone by, once it kept the workspace.
     served: RefCell<Option<String>>,
+    /// The user chose to restart the outdated server there once nothing runs in it, which the app waits for.
+    restart_due: Cell<bool>,
 }
 
 type Opening = Box<dyn FnOnce(PathBuf)>;
@@ -225,6 +227,7 @@ impl Remote {
             server: RefCell::default(),
             published: Cell::new(false),
             served: RefCell::new(None),
+            restart_due: Cell::new(false),
         })
     }
 

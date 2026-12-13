@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "完成后";
 "Später" = "稍后";
 "Jetzt neu starten" = "立即重新启动";
+"{} Server auf {} neu starten?" = "要重新启动 {} 服务器（位于 {}）吗？";
+"{} Server auf {} nicht neu gestartet" = "{} 服务器未能在 {} 上重新启动";

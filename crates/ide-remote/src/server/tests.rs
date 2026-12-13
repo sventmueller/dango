@@ -175,6 +175,31 @@ fn only_the_servers_the_app_installed_are_updated() {
 }
 
 #[test]
+fn an_older_app_leaves_a_later_server_in_place() {
+    let mut found = Found::default();
+    found.read_line("SYSTEM=Linux x86_64");
+    found.read_line("SERVER=/home/x/.local/bin/ide-server\t1.0.35");
+    assert!(!found.wants_update("1.0.34"), "another Mac installed a later one");
+    assert!(found.wants_update("1.0.100"), "numbers, not text, decide");
+    assert!(!found.wants_update("1.0.35"));
+}
+
+#[test]
+fn the_running_server_tells_its_version_and_its_work() {
+    let status = r#"{"instance": "1-2", "version": "1.0.35", "pid": 1, "running": ["claude"]}"#;
+    let running = running_of(status).expect("a status");
+    assert_eq!(running.version, "1.0.35");
+    assert!(!running.idle());
+    let older = running_of(r#"{"version": "1.0.33"}"#).expect("a status");
+    assert!(
+        older.running.is_none() && !older.idle(),
+        "a server too old to say may hold work"
+    );
+    assert!(running_of(r#"{"version": "1.0.35", "running": []}"#).is_some_and(|running| running.idle()));
+    assert_eq!(running_of(""), None, "no server answers");
+}
+
+#[test]
 fn the_server_ends_at_logout_only_under_systemd_without_linger() {
     let setup = |systemd, linger| Setup { systemd, linger };
     assert!(setup(true, Some(false)).ends_at_logout());

@@ -1,19 +1,24 @@
 //! The Dango server on a remote workspace's host (E119, E296, R30): after a connect the app offers to install the one
-//! it carries for the host's processor where the host has none, replaces the one it installed when its version
-//! differs without asking again, and removes it when the user asks. A host the user declined is not asked again.
+//! it carries for the host's processor where the host has none, replaces the one it installed with a later one without
+//! asking again, and removes it when the user asks. A host the user declined is not asked again. A running server
+//! older than the one installed restarts at once while nothing runs in it, else after the user's answer (R120).
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use ide_core::main_soon;
 use ide_core::settings::{State, StateKey};
-use ide_remote::server::{Failed, Found, Server, Setup};
+use ide_remote::server::{Failed, Found, Running, Server, Setup};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::MainThreadOnly;
 use splat_i18n::{t, tf};
 
 use super::Remote;
 use crate::host::host;
+
+/// How often the app asks whether the work the user waits for is done.
+const POLL: Duration = Duration::from_secs(30);
 
 /// The accounts whose host the user did not want the server on.
 const DECLINED: StateKey<Vec<String>> = StateKey::new("remoteServerDeclined", Vec::new);
@@ -86,6 +91,8 @@ impl Remote {
             self.install(program, false);
         } else if found.wants_install() && !declined(&self.target().account()) {
             self.offer(program);
+        } else if found.server.is_some_and(|server| server.ours) {
+            self.look_at_running();
         }
     }
 
@@ -179,6 +186,7 @@ impl Remote {
                     ours: true,
                 });
                 host().resume(self);
+                self.look_at_running();
                 if setup.ends_at_logout() {
                     self.tell(
                         &tf("Der {} Server endet, wenn du dich von {} abmeldest", &[name(), &account]),
@@ -225,6 +233,110 @@ impl Remote {
         });
     }
 
+    /// Asks the server running there for its version and work, to restart it when the installed program is another.
+    fn look_at_running(self: &Rc<Self>) {
+        let connection = self.connection();
+        let token = self.token.clone();
+        ide_core::thread::detach_or_run("asking the server there", move || {
+            let running = ide_remote::server::running(&connection);
+            main_soon(move || {
+                if let Some(remote) = host().by_token(&token) {
+                    remote.running_found(running);
+                }
+            });
+        });
+    }
+
+    fn running_found(self: &Rc<Self>, running: Result<Option<Running>, Failed>) {
+        let installed = self
+            .server
+            .borrow()
+            .server
+            .as_ref()
+            .map(|server| server.version.clone());
+        let Ok(Some(running)) = running else {
+            return;
+        };
+        if installed.is_none_or(|installed| installed == running.version) {
+            self.restart_due.set(false);
+        } else if running.idle() {
+            self.restart_server(false);
+        } else if self.restart_due.get() {
+            self.wait_until_idle();
+        } else {
+            self.ask_restart(&running);
+        }
+    }
+
+    /// Asks whether the outdated server there restarts now or once its work is done; one too old to name its work
+    /// has only now or later, which the next connect asks again.
+    fn ask_restart(self: &Rc<Self>, running: &Running) {
+        let Some(window) = host().window_of(&self.base) else {
+            return;
+        };
+        let names = running.running.as_deref();
+        let weak = Rc::downgrade(self);
+        let waits = names.is_some();
+        Alert::new(
+            window.mtm(),
+            &tf("{} Server auf {} neu starten?", &[name(), &self.target().account()]),
+        )
+        .informative(&informative(names))
+        .button(if waits { t("Wenn fertig") } else { t("Später") }, Role::Plain)
+        .button(t("Jetzt neu starten"), Role::Destructive)
+        .sheet(&window, move |response| {
+            let Some(remote) = weak.upgrade() else { return };
+            if !ide_ui_common::alert::first(response) {
+                remote.restart_server(true);
+            } else if waits {
+                remote.restart_due.set(true);
+                remote.wait_until_idle();
+            }
+        });
+    }
+
+    /// Looks again after a while whether the server there is free to restart, as long as the user waits for it.
+    fn wait_until_idle(&self) {
+        let token = self.token.clone();
+        ide_core::main_after(POLL, move || {
+            if let Some(remote) = host().by_token(&token)
+                && remote.restart_due.get()
+            {
+                remote.look_at_running();
+            }
+        });
+    }
+
+    /// Restarts the server there with the program installed now; `asked` when the user chose it, who then hears of a
+    /// failure.
+    fn restart_server(self: &Rc<Self>, asked: bool) {
+        self.restart_due.set(false);
+        let connection = self.connection();
+        let token = self.token.clone();
+        ide_core::thread::detach_or_run("restarting the server there", move || {
+            let result = ide_remote::server::restart(&connection);
+            main_soon(move || {
+                let Some(remote) = host().by_token(&token) else { return };
+                let why = match result {
+                    Ok(()) => return host().resume(&remote),
+                    Err(Failed::CannotRun) => String::new(),
+                    Err(Failed::Other(why)) => why,
+                };
+                if asked {
+                    remote.tell(
+                        &tf(
+                            "{} Server auf {} nicht neu gestartet",
+                            &[name(), &remote.target().account()],
+                        ),
+                        &why,
+                    );
+                } else {
+                    ide_core::diag::report("restarting the server there", why);
+                }
+            });
+        });
+    }
+
     fn tell(&self, message: &str, detail: &str) {
         let Some(window) = host().window_of(&self.base) else {
             return;
@@ -236,9 +348,29 @@ impl Remote {
     }
 }
 
+/// The text of the restart question for a server whose running work is `running`, `None` from one too old to say.
+fn informative(running: Option<&[String]>) -> String {
+    let lead = t("Das Update ist installiert, der Server läuft aber noch mit der alten Version.");
+    let ends = match running {
+        Some(names) => tf(
+            "Ein Neustart beendet, was gerade in ihm läuft: {}.",
+            &[names.join(", ").as_str()],
+        ),
+        None => t("Laufende Terminals, Agenten und Aufträge enden mit ihm.").to_string(),
+    };
+    format!("{lead} {ends}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_restart_question_names_the_work_it_ends() {
+        let names = ["claude".to_owned(), "bash".to_owned()];
+        assert!(informative(Some(&names)).contains("claude, bash"));
+        assert!(informative(None).contains(t("Laufende Terminals, Agenten und Aufträge enden mit ihm.")));
+    }
 
     #[test]
     fn a_test_binary_carries_no_server() {

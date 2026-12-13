@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Quan acabi";
 "Später" = "Més tard";
 "Jetzt neu starten" = "Reinicia ara";
+"{} Server auf {} neu starten?" = "Vols reiniciar el servidor del {} a {}?";
+"{} Server auf {} nicht neu gestartet" = "No s’ha reiniciat el servidor del {} a {}";

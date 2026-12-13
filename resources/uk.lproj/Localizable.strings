@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Коли завершиться";
 "Später" = "Пізніше";
 "Jetzt neu starten" = "Перезапустити зараз";
+"{} Server auf {} neu starten?" = "Перезапустити сервер {} на {}?";
+"{} Server auf {} nicht neu gestartet" = "Сервер {} не перезапущено на {}";

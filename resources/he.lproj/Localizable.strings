@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "בסיום";
 "Später" = "מאוחר יותר";
 "Jetzt neu starten" = "הפעלה מחדש עכשיו";
+"{} Server auf {} neu starten?" = "להפעיל מחדש את שרת {} ב-{}?";
+"{} Server auf {} nicht neu gestartet" = "שרת {} לא הופעל מחדש ב-{}";

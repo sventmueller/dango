@@ -1,3 +1,3 @@
 ## Mac
-- Etter en oppdatering starter Dango tjeneren sin på nytt med en gang, slik at også den kjører den nye versjonen. Kjører det fortsatt terminaler, agenter eller arbeidsordrer i den, spør Dango først: start på nytt nå, eller automatisk når arbeidet er ferdig.
-- Dango holder ikke lenger en prosessorkjerne opptatt mens tjeneren holder iCloud-forbindelsen for iPhonen.
+- Etter en oppdatering starter Dango også serveren sin på Linux-verten til et eksternt arbeidsområde på nytt. Kjører det fortsatt terminaler, agenter eller arbeidsordrer i den, spør Dango først. En Mac med eldre Dango bytter ikke lenger en nyere server der tilbake.
+- Et eksternt arbeidsområde vises igjen på iPhone når Linux-serveren ikke kan skrive til iCloud: Mac-en viser det i stedet.

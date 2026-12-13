@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Apabila Selesai";
 "Später" = "Kemudian";
 "Jetzt neu starten" = "Mula Semula Sekarang";
+"{} Server auf {} neu starten?" = "Mula Semula Pelayan {} pada {}?";
+"{} Server auf {} nicht neu gestartet" = "Pelayan {} Tidak Dimulakan Semula pada {}";

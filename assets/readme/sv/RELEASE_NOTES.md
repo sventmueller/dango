@@ -1,3 +1,3 @@
 ## Mac
-- Efter en uppdatering startar Dango om sin server direkt så att även den kör den nya versionen. Om terminaler, agenter eller arbetsordrar fortfarande körs i den frågar Dango först: starta om nu eller automatiskt när arbetet är klart.
-- Dango håller inte längre en processorkärna sysselsatt medan servern håller iCloud-anslutningen för iPhone.
+- Efter en uppdatering startar Dango även om sin server på Linux-värden för en fjärrarbetsyta. Körs terminaler, agenter eller arbetsordrar fortfarande i den frågar Dango först. En Mac med äldre Dango byter inte längre tillbaka en nyare server där.
+- En fjärrarbetsyta visas igen på iPhone när dess Linux-server inte kan skriva till iCloud: Macen visar den i stället.

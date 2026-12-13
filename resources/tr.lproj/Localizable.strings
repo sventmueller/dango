@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Bitince";
 "Später" = "Daha Sonra";
 "Jetzt neu starten" = "Şimdi Yeniden Başlat";
+"{} Server auf {} neu starten?" = "{} Sunucusu {} Üzerinde Yeniden Başlatılsın mı?";
+"{} Server auf {} nicht neu gestartet" = "{} Sunucusu Şurada Yeniden Başlatılamadı: {}";

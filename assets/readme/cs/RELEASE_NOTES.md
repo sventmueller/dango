@@ -1,3 +1,3 @@
 ## Mac
-- Po aktualizaci Dango hned restartuje svůj server, aby i on běžel v nové verzi. Pokud v něm ještě běží terminály, agenti nebo zakázky, Dango se nejdřív zeptá: restartovat hned, nebo automaticky, až práce skončí.
-- Dango už nevytěžuje jádro procesoru, zatímco jeho server drží připojení k iCloudu pro iPhone.
+- Po aktualizaci Dango restartuje také svůj server na linuxovém hostiteli vzdáleného pracovního prostoru. Pokud v něm ještě běží terminály, agenti nebo pracovní zakázky, Dango se nejdřív zeptá. Mac se starším Dangem už novější server na hostiteli nevrací zpět.
+- Vzdálený pracovní prostor se na iPhonu znovu zobrazí, i když jeho linuxový server nemůže zapisovat do iCloudu: místo něj ho ukáže Mac.

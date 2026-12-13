@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "완료되면";
 "Später" = "나중에";
 "Jetzt neu starten" = "지금 재시작";
+"{} Server auf {} neu starten?" = "{} 서버를 {}에서 재시작하겠습니까?";
+"{} Server auf {} nicht neu gestartet" = "{} 서버를 {}에서 재시작하지 못함";
