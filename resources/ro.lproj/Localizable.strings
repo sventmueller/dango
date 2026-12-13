@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Când se termină";
 "Später" = "Mai târziu";
 "Jetzt neu starten" = "Reporniți acum";
+"{} Server auf {} neu starten?" = "Reporniți serverul {} pe {}?";
+"{} Server auf {} nicht neu gestartet" = "Serverul {} nu a fost repornit pe {}";

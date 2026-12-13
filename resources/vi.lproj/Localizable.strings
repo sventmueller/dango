@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Khi xong";
 "Später" = "Để sau";
 "Jetzt neu starten" = "Khởi động lại ngay";
+"{} Server auf {} neu starten?" = "Khởi động lại máy chủ {} trên {}?";
+"{} Server auf {} nicht neu gestartet" = "Chưa khởi động lại máy chủ {} trên {}";

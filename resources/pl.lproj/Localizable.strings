@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Po zakończeniu";
 "Später" = "Później";
 "Jetzt neu starten" = "Uruchom ponownie teraz";
+"{} Server auf {} neu starten?" = "Uruchomić ponownie serwer {} na {}?";
+"{} Server auf {} nicht neu gestartet" = "Serwer {} nie został ponownie uruchomiony na {}";

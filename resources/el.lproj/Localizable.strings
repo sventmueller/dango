@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Όταν τελειώσει";
 "Später" = "Αργότερα";
 "Jetzt neu starten" = "Επανεκκίνηση τώρα";
+"{} Server auf {} neu starten?" = "Επανεκκίνηση του διακομιστή {} στο {};";
+"{} Server auf {} nicht neu gestartet" = "Ο διακομιστής {} δεν επανεκκινήθηκε στο {}";

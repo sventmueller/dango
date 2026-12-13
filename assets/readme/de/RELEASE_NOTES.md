@@ -1,3 +1,3 @@
 ## Mac
-- Nach einem Update startet Dango seinen Server sofort neu, damit auch er mit der neuen Version läuft. Laufen darin noch Terminals, Agenten oder Aufträge, fragt Dango vorher: jetzt neu starten oder automatisch, sobald die Arbeit fertig ist.
-- Dango hält keinen Prozessorkern mehr ausgelastet, während sein Server die iCloud-Verbindung für das iPhone hält.
+- Nach einem Update startet Dango auch seinen Server auf dem Linux-Host eines Remote-Arbeitsbereichs neu. Laufen darin noch Terminals, Agenten oder Aufträge, fragt Dango vorher. Ein Mac mit älterem Dango tauscht einen neueren Server dort nicht mehr zurück.
+- Ein Remote-Arbeitsbereich erscheint wieder auf dem iPhone, wenn sein Linux-Server nicht in iCloud schreiben kann: Der Mac zeigt ihn an seiner Stelle.

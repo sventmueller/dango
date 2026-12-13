@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "पूरा होने पर";
 "Später" = "बाद में";
 "Jetzt neu starten" = "अभी रीस्टार्ट करें";
+"{} Server auf {} neu starten?" = "{} सर्वर को {} पर रीस्टार्ट करें?";
+"{} Server auf {} nicht neu gestartet" = "{} सर्वर {} पर रीस्टार्ट नहीं हुआ";

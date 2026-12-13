@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Setelah Selesai";
 "Später" = "Nanti";
 "Jetzt neu starten" = "Mulai Ulang Sekarang";
+"{} Server auf {} neu starten?" = "Mulai Ulang Server {} di {}?";
+"{} Server auf {} nicht neu gestartet" = "Server {} Tidak Dimulai Ulang di {}";

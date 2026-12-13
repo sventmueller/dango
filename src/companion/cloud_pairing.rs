@@ -50,7 +50,6 @@ pub(crate) fn connected(connection: Arc<Connection>, held: Held) {
         if !wants_pairing(&status) {
             return;
         }
-        let base = held.base;
         let environment = environment();
         let cloud = ide_cloud::Cloud::new(&ide_cloud_web::container()).at(ide_cloud::Priority::Control);
         cloud.fetch_web_auth_token(&ide_cloud_web::api_token(environment), move |fetched| {
@@ -61,9 +60,10 @@ pub(crate) fn connected(connection: Arc<Connection>, held: Held) {
             ide_core::thread::detach_or_run("handing a server its web auth token", move || {
                 let handed = handed(environment, &token);
                 let script = ide_remote::with_server(r#""$_ide_server" cloud-token"#);
-                match run(&connection, &script, Some(&handed)) {
-                    Ok(_) => published(&base, true),
-                    Err(why) => ide_core::diag::report("handing a server its web auth token", why.0),
+                // CloudKit may still refuse the token, so the Mac keeps showing the workspace until the next
+                // connection's status says the server writes.
+                if let Err(why) = run(&connection, &script, Some(&handed)) {
+                    ide_core::diag::report("handing a server its web auth token", why.0);
                 }
             });
         });

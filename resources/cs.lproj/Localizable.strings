@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Až to skončí";
 "Später" = "Později";
 "Jetzt neu starten" = "Restartovat nyní";
+"{} Server auf {} neu starten?" = "Restartovat server {} na {}?";
+"{} Server auf {} nicht neu gestartet" = "Server {} na {} nebyl restartován";

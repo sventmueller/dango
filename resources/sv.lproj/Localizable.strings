@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "När det är klart";
 "Später" = "Senare";
 "Jetzt neu starten" = "Starta om nu";
+"{} Server auf {} neu starten?" = "Vill du starta om {}-servern på {}?";
+"{} Server auf {} nicht neu gestartet" = "{}-servern startades inte om på {}";

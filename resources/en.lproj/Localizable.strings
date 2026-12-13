@@ -3261,3 +3261,5 @@
 "Wenn fertig" = "When Done";
 "Später" = "Later";
 "Jetzt neu starten" = "Restart Now";
+"{} Server auf {} neu starten?" = "Restart {} Server on {}?";
+"{} Server auf {} nicht neu gestartet" = "{} Server Not Restarted on {}";

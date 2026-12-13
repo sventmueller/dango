@@ -1,3 +1,3 @@
 ## Mac
-- Frissítés után a Dango azonnal újraindítja a szerverét, hogy az is az új verziót futtassa. Ha még terminálok, ügynökök vagy munkamegrendelések futnak benne, a Dango előbb megkérdezi: újraindítás most, vagy automatikusan, amint a munka elkészült.
-- A Dango már nem terhel le egy processzormagot, miközben a szervere fenntartja az iCloud-kapcsolatot az iPhone számára.
+- Frissítés után a Dango a távoli munkaterület Linux-gazdagépén futó szerverét is újraindítja. Ha abban még terminálok, ügynökök vagy munkarendelések futnak, a Dango előbb rákérdez. A régebbi Dangót futtató Mac már nem cseréli vissza ott az újabb szervert.
+- A távoli munkaterület ismét megjelenik az iPhone-on, ha a Linux-szervere nem tud írni az iCloudba: a Mac jeleníti meg helyette.

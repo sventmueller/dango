@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "完了したら";
 "Später" = "あとで";
 "Jetzt neu starten" = "今すぐ再起動";
+"{} Server auf {} neu starten?" = "{}サーバを{}で再起動しますか?";
+"{} Server auf {} nicht neu gestartet" = "{}サーバを{}で再起動できませんでした";

@@ -1,7 +1,8 @@
 //! Putting the Dango server on a Linux host and taking it off again (E119, R30): the app carries a static `ide-server`
 //! per processor, uploads the one the host's `uname -sm` names over the master connection with `cat >`, into the
 //! state folder under the neutral id and the version with a link in `~/.local/bin`, and lets it set up its own start
-//! (E296). Nothing is downloaded on the host.
+//! (E296). Nothing is downloaded on the host. A newer program takes effect once the running server restarts, which
+//! `restart` does with the program installed now.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::time::Duration;
 use ide_process::{Ending, Kind, Supervisor};
 
 use crate::Connection;
-use crate::script::{FIND_SERVER, quote};
+use crate::script::{FIND_SERVER, quote, with_server};
 
 /// How long an upload with the server's setup may take; the program is some megabytes over a slow link.
 const UPLOAD: Duration = Duration::from_secs(300);
@@ -64,13 +65,41 @@ impl Found {
         self.arch.is_some() && self.server.is_none()
     }
 
-    /// Whether the app should replace the server it installed with its own of `version`.
+    /// Whether the app should replace the server it installed with its own of `version`: only a later one, so two
+    /// Macs of different versions do not swap it back and forth.
     pub fn wants_update(&self, version: &str) -> bool {
         self.arch.is_some()
             && self
                 .server
                 .as_ref()
-                .is_some_and(|server| server.ours && server.version != version)
+                .is_some_and(|server| server.ours && later(version, &server.version))
+    }
+}
+
+/// Whether version `a` is later than `b` by their dotted numbers; a version too old to be told counts as the earliest.
+fn later(a: &str, b: &str) -> bool {
+    let numbers = |version: &str| -> Vec<u64> {
+        version
+            .split('.')
+            .map(|part| part.trim().parse().unwrap_or(0))
+            .collect()
+    };
+    numbers(a) > numbers(b)
+}
+
+/// The Dango server running on the host, as its status tells.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Running {
+    pub version: String,
+    /// The work a restart would end; `None` from a server too old to say.
+    #[serde(default)]
+    pub running: Option<Vec<String>>,
+}
+
+impl Running {
+    /// Whether nothing runs in it that a restart would end.
+    pub fn idle(&self) -> bool {
+        self.running.as_ref().is_some_and(Vec::is_empty)
     }
 }
 
@@ -154,6 +183,22 @@ pub fn install(connection: &Connection, program: &Path, id: &str, version: &str)
 /// Stops and removes the server the app installed under `id`, with its data there.
 pub fn uninstall(connection: &Connection, id: &str) -> Result<(), Failed> {
     run(connection, &uninstall_script(id), &[]).map(drop)
+}
+
+/// The server running there, `None` where none answers; blocks, so run it off the main thread.
+pub fn running(connection: &Connection) -> Result<Option<Running>, Failed> {
+    let printed = run(connection, &with_server(r#""$_ide_server" status 2>/dev/null||:"#), &[])?;
+    Ok(running_of(&printed))
+}
+
+/// The server `status` printed, if it printed one.
+fn running_of(printed: &str) -> Option<Running> {
+    serde_json::from_str(printed.trim()).ok()
+}
+
+/// Ends the server running there and starts the program installed now, ending what runs in it; blocks.
+pub fn restart(connection: &Connection) -> Result<(), Failed> {
+    run(connection, &with_server(r#""$_ide_server" restart"#), &[]).map(drop)
 }
 
 /// Runs `script` there with `input` on its standard input and gives what it printed.

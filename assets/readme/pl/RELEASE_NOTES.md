@@ -1,3 +1,3 @@
 ## Mac
-- Po aktualizacji Dango od razu uruchamia ponownie swój serwer, aby on także działał w nowej wersji. Jeśli działają w nim jeszcze terminale, agenci lub zlecenia, Dango najpierw pyta: uruchomić ponownie teraz czy automatycznie po zakończeniu pracy.
-- Dango nie obciąża już rdzenia procesora, gdy jego serwer utrzymuje połączenie z iCloud dla iPhone’a.
+- Po aktualizacji Dango uruchamia ponownie także swój serwer na hoście Linux zdalnego obszaru roboczego. Jeśli działają w nim jeszcze terminale, agenci lub zlecenia, Dango najpierw pyta. Mac ze starszym Dango nie przywraca już tam starszej wersji w miejsce nowszego serwera.
+- Zdalny obszar roboczy znów pojawia się na iPhonie, gdy jego serwer Linux nie może zapisywać w iCloud: Mac pokazuje go w jego zastępstwie.

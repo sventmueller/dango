@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Al terminar";
 "Später" = "Más tarde";
 "Jetzt neu starten" = "Reiniciar ahora";
+"{} Server auf {} neu starten?" = "¿Reiniciar el servidor de {} en {}?";
+"{} Server auf {} nicht neu gestartet" = "Servidor de {} no reiniciado en {}";

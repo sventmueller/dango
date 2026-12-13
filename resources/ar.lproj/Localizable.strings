@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "عند الانتهاء";
 "Später" = "لاحقًا";
 "Jetzt neu starten" = "إعادة التشغيل الآن";
+"{} Server auf {} neu starten?" = "هل تريد إعادة تشغيل خادم {} على {}؟";
+"{} Server auf {} nicht neu gestartet" = "لم تتم إعادة تشغيل خادم {} على {}";

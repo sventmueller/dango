@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Ko konča";
 "Später" = "Pozneje";
 "Jetzt neu starten" = "Znova zaženi zdaj";
+"{} Server auf {} neu starten?" = "Želite znova zagnati strežnik {} na {}?";
+"{} Server auf {} nicht neu gestartet" = "Strežnik {} ni znova zagnan na {}";

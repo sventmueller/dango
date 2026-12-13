@@ -3223,3 +3223,5 @@
 "Wenn fertig" = "Kun valmis";
 "Später" = "Myöhemmin";
 "Jetzt neu starten" = "Käynnistä uudelleen nyt";
+"{} Server auf {} neu starten?" = "Käynnistetäänkö {}-palvelin uudelleen kohteessa {}?";
+"{} Server auf {} nicht neu gestartet" = "{}-palvelinta ei käynnistetty uudelleen kohteessa {}";
