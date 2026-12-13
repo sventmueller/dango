@@ -172,12 +172,13 @@ define_class!(
                 let device = self.device(section);
                 let (_, workspaces) = self.group(section)?;
                 let prefix = mac_prefix(&workspaces.first()?.id);
-                match (crate::reach::reachable(self.mtm(), prefix), device) {
-                    (Some((false, _)), Device::Mac) => {
-                        Some(ns(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?")))
+                match device {
+                    // A Linux server writes nothing to iCloud; whether it answers is whether the last direct read reached it.
+                    Device::Linux => {
+                        crate::direct::route(prefix).is_none().then(|| ns(t("Der Server antwortet nicht.")))
                     }
-                    (Some((false, _)), Device::Linux) => Some(ns(t("Der Server antwortet nicht."))),
-                    _ => None,
+                    Device::Mac => matches!(crate::reach::reachable(self.mtm(), prefix), Some((false, _)))
+                        .then(|| ns(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?"))),
                 }
             })
         }

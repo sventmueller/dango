@@ -1,8 +1,5 @@
 ## Udaljeni radni prostori
-- Ploča Software Factory pojavljuje se u udaljenom radnom prostoru; prije je ostajala na „U pripremi”.
-- Kontrolne točke agenata više ne zakazuju kad uređivač drži nespremljene promjene datoteke čija je mapa u međuvremenu izbrisana.
+- Terminal udaljenog radnog prostora pokreće se u njegovoj mapi; poslužitelj ga svrstava pod radni prostor i iPhone ga više ne prikazuje kao radni prostor kućne mape.
 
 ## iPhone
-- Udaljeni radni prostor do kojeg iPhone dolazi izravno na poslužitelju prikazan je samo jednom, pod poslužiteljem, a više ne i pod Macom.
-- Linux poslužitelj napušta udaljeni radni prostor koji nijedan Mac više nema otvoren i koji nema sesija; nestaje s iPhonea.
-- Poruke o radnom prostoru na poslužitelju navode poslužitelj umjesto Maca, npr. „Stvara se na poslužitelju evo-1 …”.
+- Linux poslužitelj do kojeg iPhone dolazi izravno više ne prikazuje „Poslužitelj ne odgovara”: smatra se dostupnim kad ga je posljednje izravno čitanje dosegnulo.

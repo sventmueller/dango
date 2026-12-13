@@ -1,8 +1,5 @@
 ## Távoli munkaterületek
-- A Software Factory panelje megjelenik a távoli munkaterületen; korábban „Előkészítés alatt” állapotban maradt.
-- Az ügynökök ellenőrzőpontjai már nem hiúsulnak meg, ha egy szerkesztőben mentetlen módosítás van egy olyan fájlban, amelynek mappáját közben törölték.
+- A távoli munkaterület terminálja a munkaterület mappájában indul; a szerver a munkaterülethez sorolja, és az iPhone már nem a saját mappa munkaterületeként mutatja.
 
 ## iPhone
-- Az a távoli munkaterület, amelyet az iPhone közvetlenül a szerverén ér el, csak egyszer szerepel, a szerver alatt, és már nem a Mac alatt is.
-- A Linux-szerver elengedi azt a távoli munkaterületet, amelyet egyik Mac sem tart már nyitva, és amelynek nincs munkamenete; eltűnik az iPhone-ról.
-- A szerveren lévő munkaterületről szóló üzenetek a szervert nevezik meg a Mac helyett, például „Létrehozás itt: evo-1 …”.
+- A közvetlenül elért Linux-szerver már nem jelzi, hogy „A szerver nem válaszol”: elérhetőnek számít, ha az utolsó közvetlen lekérés elérte.
