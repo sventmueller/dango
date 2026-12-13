@@ -64,6 +64,7 @@ fn report(tab: Backing) -> Report {
             ..ReportedWorkspace::default()
         }],
         companion: true,
+        accounts: None,
     }
 }
 

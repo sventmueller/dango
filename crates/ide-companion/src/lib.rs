@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod accounts;
 mod control;
 mod demo;
 mod fetch;
@@ -15,6 +16,7 @@ mod report;
 mod snapshot;
 mod tail;
 
+pub use accounts::{ACCOUNTS_TARGET, AccountShown, Accounts, AgentAccounts, UsageShown};
 pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ANSWERS_CHOICE, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY,
     ASK_TOKEN, ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS,

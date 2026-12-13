@@ -19,6 +19,7 @@ ide-cloud.workspace = true
 ide-companion.workspace = true
 ide-core.workspace = true
 ide-git.workspace = true
+ide-session.workspace = true
 ide-thread.workspace = true
 serde_json.workspace = true
 ide-ui-agent.workspace = true

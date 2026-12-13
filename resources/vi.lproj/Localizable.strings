@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory cần bubblewrap (bwrap) trên máy chủ; hãy cài đặt rồi khởi động lại máy chủ.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Tác nhân này chưa được cài đặt trên máy chủ.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Trong kho lưu trữ đã có thay đổi được stage. Hãy commit trước.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Tài khoản này không còn trên máy Mac.";
+"Agentenkonten" = "Tài khoản tác nhân";
+"Keine Konten" = "Không có tài khoản";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Trong Dango trên máy Mac, bật “Dùng nhiều tài khoản” tại Cài đặt > Tác nhân.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Việc chuyển áp dụng cho phiên mới; các phiên đang chạy giữ tài khoản của chúng. Thêm và xóa tài khoản trong Dango trên máy Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Chọn tài khoản Claude hoặc Codex mà các phiên mới trên máy Mac của bạn sử dụng, và xem mỗi gói đăng ký đã dùng bao nhiêu.";
+"Konten wechseln …" = "Chuyển tài khoản…";

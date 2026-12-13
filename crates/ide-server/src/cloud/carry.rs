@@ -50,6 +50,9 @@ pub(crate) fn carry_out(
     action: &Action,
     images: Vec<Attachment>,
 ) -> Handled {
+    if matches!(action, Action::UseAccount { .. } | Action::ReadUsage { .. }) {
+        return accounts(hub, action);
+    }
     let ids = identity.ids();
     if let Some(handled) = on_server(hub, identity, agents, action, images) {
         return handled;
@@ -66,6 +69,18 @@ pub(crate) fn carry_out(
         None if ids.terminal_of(action.target()).is_some() || ids.agent_of(action.target()).is_some() => gone(),
         None => refused(t("Dafür muss Dango auf dem Mac geöffnet sein.")),
     }
+}
+
+/// Hands a command about the agent accounts to the Mac client that offers them, readdressed to its target (E238).
+fn accounts(hub: &Hub, action: &Action) -> Handled {
+    let Some((connection, accounts)) = hub.tabs().kept().accounts else {
+        return refused(t("Dafür muss Dango auf dem Mac geöffnet sein."));
+    };
+    let mut action = action.clone();
+    if let Some(target) = action.target_mut() {
+        *target = accounts.target;
+    }
+    Handled::Forward { connection, action }
 }
 
 /// What the server carries out itself: its terminals and sessions, and new ones where no client has the workspace.

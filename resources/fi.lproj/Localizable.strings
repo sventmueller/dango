@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory tarvitsee palvelimelle bubblewrapin (bwrap); asenna se ja käynnistä palvelin uudelleen.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Tätä agenttia ei ole asennettu palvelimelle.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Repositoriossa on jo valmisteltuja muutoksia. Tee niistä ensin commit.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Tiliä ei ole enää Macissa.";
+"Agentenkonten" = "Agenttien tilit";
+"Keine Konten" = "Ei tilejä";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Laita Macin Dangossa päälle ”Käytä useita tilejä” kohdassa Asetukset > Agentit.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Vaihto koskee uusia istuntoja; käynnissä olevat pitävät tilinsä. Lisää ja poista tilejä Macin Dangossa.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Valitse, millä Claude- tai Codex-tilillä uudet istunnot ajetaan Maceillasi, ja katso, paljonko kutakin tilausta on käytetty.";
+"Konten wechseln …" = "Vaihda tiliä…";

@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory potrebuje na serveri bubblewrap (bwrap); nainštalujte ho a reštartujte server.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Tento agent nie je na serveri nainštalovaný.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "V repozitári sú už pripravené zmeny. Najprv ich commitnite.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Účet už na Macu neexistuje.";
+"Agentenkonten" = "Účty agentov";
+"Keine Konten" = "Žiadne účty";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "V Dangu na Macu zapni „Používať viac účtov“ v Nastavenia > Agenti.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Prepnutie platí pre nové relácie; bežiace si ponechajú svoj účet. Účty pridávaj a odstraňuj v Dangu na Macu.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vyber, s ktorým účtom Claude alebo Codex pobežia nové relácie na tvojich Macoch, a pozri sa, koľko spotrebovalo každé predplatné.";
+"Konten wechseln …" = "Prepnúť účet…";

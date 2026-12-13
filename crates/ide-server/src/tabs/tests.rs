@@ -28,6 +28,7 @@ fn report(folder: &str, tabs: Vec<ReportedTab>) -> Report {
             ..ReportedWorkspace::default()
         }],
         companion: true,
+        accounts: None,
     }
 }
 

@@ -75,6 +75,10 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
         }
         snapshot.sessions.extend(sessions);
     }
+    snapshot.accounts = (kept.accounts.clone()).map(|(_, accounts)| ide_companion::Accounts {
+        target: ide_companion::Accounts::target_of(&ids.prefix),
+        ..accounts
+    });
     snapshot
 }
 

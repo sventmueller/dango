@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Το Software Factory χρειάζεται το bubblewrap (bwrap) στον διακομιστή· εγκαταστήστε το και επανεκκινήστε τον διακομιστή.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Αυτός ο πράκτορας δεν είναι εγκατεστημένος στον διακομιστή.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Στο αποθετήριο υπάρχουν ήδη αλλαγές σε stage. Κάντε πρώτα commit.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Ο λογαριασμός δεν υπάρχει πλέον στο Mac.";
+"Agentenkonten" = "Λογαριασμοί πρακτόρων";
+"Keine Konten" = "Κανένας λογαριασμός";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Στο Dango στο Mac, ενεργοποίησε το «Χρήση πολλών λογαριασμών» στο Ρυθμίσεις > Πράκτορες.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Η αλλαγή ισχύει για νέες συνεδρίες· όσες εκτελούνται κρατούν τον λογαριασμό τους. Πρόσθεσε και αφαίρεσε λογαριασμούς στο Dango στο Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Επίλεξε με ποιον λογαριασμό Claude ή Codex εκτελούνται οι νέες συνεδρίες στα Mac σου και δες πόσο έχει καταναλώσει κάθε συνδρομή.";
+"Konten wechseln …" = "Αλλαγή λογαριασμού…";

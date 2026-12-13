@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "De Software Factory heeft bubblewrap (bwrap) op de server nodig; installeer het en herstart de server.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Deze agent is niet op de server geïnstalleerd.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Er zijn in de repository al wijzigingen gestaged. Commit ze eerst.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Het account bestaat niet meer op de Mac.";
+"Agentenkonten" = "Accounts van agents";
+"Keine Konten" = "Geen accounts";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Zet in Dango op de Mac onder Instellingen > Agents ‘Meerdere accounts gebruiken’ aan.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Een wissel geldt voor nieuwe sessies; lopende sessies houden hun account. Voeg accounts toe en verwijder ze in Dango op de Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Kies met welk Claude- of Codex-account nieuwe sessies op je Macs draaien, en zie hoeveel elk abonnement heeft verbruikt.";
+"Konten wechseln …" = "Wissel van account…";

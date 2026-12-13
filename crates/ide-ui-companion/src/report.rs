@@ -18,6 +18,7 @@ pub fn report(cx: &State) -> Report {
     Report {
         workspaces: workspaces.collect(),
         companion: cx.wanted.get(),
+        accounts: crate::accounts::shown(LOCAL),
     }
 }
 

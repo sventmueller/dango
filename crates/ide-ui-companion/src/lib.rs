@@ -3,6 +3,7 @@
 //! threads go as records of their own (`threads`), and the iPhone's commands come back the same way (`commands`). The
 //! app answers what only it knows through its [`Host`].
 
+mod accounts;
 mod alerts;
 mod answer;
 mod awake;
@@ -32,7 +33,7 @@ pub use answer::{Answer, Off};
 pub use commands::carry_out_here;
 pub use commands::{find_tab, find_workspace, latency, no_workspace, not_trusted, pushed};
 pub use git::{At, outside, stale};
-pub use host::{Host, Remote, Terminal, host, install};
+pub use host::{Host, KeptAccounts, Remote, Terminal, host, install};
 pub use report::{LOCAL, carry_out_forwarded, report};
 pub use snapshot::{agent_status, shown, snapshot, workspace_id};
 

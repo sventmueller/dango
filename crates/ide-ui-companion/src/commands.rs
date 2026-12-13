@@ -692,6 +692,8 @@ pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Ve
         }
         // It only says what an iPhone watches, which its presence record already told; there is nothing to answer.
         Action::Watch { .. } => {}
+        Action::UseAccount { agent, account, .. } => super::accounts::use_account(agent, account, answer),
+        Action::ReadUsage { .. } => super::accounts::read_usage(answer),
         other => host().act(prefix, other, answer),
     }
 }

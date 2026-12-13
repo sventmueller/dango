@@ -35,6 +35,17 @@ pub struct Terminal {
     pub detail: String,
 }
 
+/// The accounts of one agent as the app keeps them (E238).
+pub struct KeptAccounts {
+    pub harness: ide_session::accounts::Harness,
+    /// The agent's name as the app's menu heads its accounts.
+    pub name: String,
+    /// The own login first.
+    pub all: Vec<ide_session::accounts::Account>,
+    /// The id of the one new sessions run with.
+    pub active: String,
+}
+
 /// The app the companion belongs to.
 pub trait Host {
     /// The link's state in the running app.
@@ -104,6 +115,18 @@ pub trait Host {
     fn act(&self, prefix: &str, action: &Action, answer: Answer) {
         let _ = (prefix, action);
         answer.refuse(unsupported());
+    }
+    /// The accounts of each agent the app's menu lists, none while the user did not turn accounts on (E238).
+    fn accounts(&self) -> Vec<KeptAccounts> {
+        Vec::new()
+    }
+    /// Makes account `id` of `harness` the one the agent's new sessions run with.
+    fn use_account(&self, harness: ide_session::accounts::Harness, id: &str) {
+        let _ = (harness, id);
+    }
+    /// Reads `account`'s usage when its report is old; the answer goes to the agent tabs' state.
+    fn read_usage(&self, account: &ide_session::accounts::Account) {
+        let _ = account;
     }
     /// Answers a fetch only this app knows.
     fn fetch(&self, prefix: &str, want: &Want, answer: Answer) {

@@ -173,7 +173,7 @@ impl AccountMenu {
             menu.addItem(&self.submenu(t("Entfernen"), &others, sel!(ideRemoveClaudeAccount:)));
         }
         for account in all.iter().filter(|a| a.kind == Kind::Login) {
-            self.read_usage(account);
+            read_usage(&self.ivars().cx, account);
         }
     }
 
@@ -207,32 +207,44 @@ impl AccountMenu {
         item.setSubmenu(Some(&menu));
         item
     }
+}
 
-    /// Asks the agent for `account`'s usage without a prompt when its report is old; the answer redraws the toolbar.
-    fn read_usage(&self, account: &Account) {
-        let usage = account.usage_key();
-        if !ide_ui_agent::ask_usage(self.ivars().cx.agent(), &usage) {
-            return;
-        }
-        let chosen = agent_accounts::chosen_for(&*self.ivars().cx.secrets().store(), account);
-        let (harness, asked) = (account.harness, usage.clone());
-        let spawned = ide_ui_common::util::spawn("account-usage", move || {
-            let mut env = ide_ui_common::workspace_host::environment(std::time::Duration::from_secs(15));
-            if let Some(chosen) = &chosen {
-                let _ = chosen.prepare(&mut env);
-            }
-            let home = ide_core::home();
-            let report = match harness {
-                Harness::Claude => ide_session::prepare::find_claude(&env)
-                    .and_then(|exe| ide_session::accounts::usage_of(&exe, env, &home)),
-                Harness::Codex => ide_session::accounts::codex_usage_of(env, &home),
-            };
-            ide_ui_agent::learn_usage_soon(usage, report);
-        });
-        if spawned.is_err() {
-            ide_ui_agent::learn_usage(self.ivars().cx.agent(), &asked, None);
-        }
+/// Asks the agent for `account`'s usage without a prompt when its report is old; the answer redraws the toolbar.
+pub(crate) fn read_usage(cx: &AppContext, account: &Account) {
+    let usage = account.usage_key();
+    if !ide_ui_agent::ask_usage(cx.agent(), &usage) {
+        return;
     }
+    let chosen = agent_accounts::chosen_for(&*cx.secrets().store(), account);
+    let (harness, asked) = (account.harness, usage.clone());
+    let spawned = ide_ui_common::util::spawn("account-usage", move || {
+        let mut env = ide_ui_common::workspace_host::environment(std::time::Duration::from_secs(15));
+        if let Some(chosen) = &chosen {
+            let _ = chosen.prepare(&mut env);
+        }
+        let home = ide_core::home();
+        let report = match harness {
+            Harness::Claude => ide_session::prepare::find_claude(&env)
+                .and_then(|exe| ide_session::accounts::usage_of(&exe, env, &home)),
+            Harness::Codex => ide_session::accounts::codex_usage_of(env, &home),
+        };
+        ide_ui_agent::learn_usage_soon(usage, report);
+    });
+    if spawned.is_err() {
+        ide_ui_agent::learn_usage(cx.agent(), &asked, None);
+    }
+}
+
+/// The accounts of every agent the menu lists, as the iPhone switches them.
+pub(crate) fn kept(cx: &AppContext) -> Vec<ide_ui_companion::KeptAccounts> {
+    (shown(cx).into_iter())
+        .map(|harness| ide_ui_companion::KeptAccounts {
+            harness,
+            name: agent_accounts::agent_name(harness).to_owned(),
+            all: agent_accounts::all(harness),
+            active: agent_accounts::active(harness).id,
+        })
+        .collect()
 }
 
 /// The agents whose accounts the menu lists: Claude, and Codex once it is installed or has accounts of its own.
@@ -371,8 +383,10 @@ fn summary(agents: &ide_ui_agent::State, active: &[Account]) -> String {
         .join("\n")
 }
 
-/// Redraws the account item in the toolbar of every window, after a switch or a new usage report.
+/// Redraws the account item in the toolbar of every window and renews what the iPhone shows, after a switch or a new
+/// usage report.
 pub(crate) fn refresh_items(cx: &AppContext) {
+    ide_ui_companion::changed();
     let Some(mtm) = MainThreadMarker::new() else { return };
     for window in NSApplication::sharedApplication(mtm).windows().iter() {
         let Some(toolbar) = window.toolbar() else { continue };

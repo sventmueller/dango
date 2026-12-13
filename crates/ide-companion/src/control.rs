@@ -618,6 +618,22 @@ pub enum Action {
         /// The program the iPhone saw running.
         running: Option<String>,
     },
+    /// Makes account `account` of agent `agent` the one the agent's new sessions run with on the Mac that
+    /// [`crate::Accounts::target`] `target` names (E238).
+    UseAccount {
+        /// The Mac's [`crate::Accounts::target`].
+        target: String,
+        /// The agent's id, such as `claude`.
+        agent: String,
+        /// The [`crate::AccountShown::id`].
+        account: String,
+    },
+    /// Has the Mac that `target` names read the usage of its logins whose report is old, which its next snapshot
+    /// carries; answered at once.
+    ReadUsage {
+        /// The Mac's [`crate::Accounts::target`].
+        target: String,
+    },
 }
 
 impl Action {
@@ -645,6 +661,7 @@ impl Action {
             | Action::NewTerminal { workspace, .. } => workspace,
             Action::Fetch(want) => want.target(),
             Action::Watch { sessions } => sessions.first().map_or("", String::as_str),
+            Action::UseAccount { target, .. } | Action::ReadUsage { target } => target,
         }
     }
 
@@ -673,6 +690,7 @@ impl Action {
             | Action::NewTerminal { workspace, .. } => Some(workspace),
             Action::Fetch(want) => Some(want.target_mut()),
             Action::Watch { .. } => None,
+            Action::UseAccount { target, .. } | Action::ReadUsage { target } => Some(target),
         }
     }
 }

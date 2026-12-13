@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use ide_cloud::{Cloud, Priority};
 use ide_companion::{GRANT_FIELD, GRANT_TYPE, Grant, grant_record, granted_fingerprint, to_json};
+use ide_core::explain::Explained;
 use ide_core::settings::Settings;
 use ide_remote::Connection;
 
 /// Hands the iPhone this Mac's own server, reached through `client`, known by the computer's name `name`.
 pub(crate) fn local(client: Arc<ide_server::Client>, name: String) {
     hand_on("this Mac's server", move |granted| {
-        ide_server::grant::grant(&client, &name, granted)
+        ide_server::grant::grant(&client, &name, granted).map_err(Explained)
     });
 }
 
@@ -21,8 +22,7 @@ pub(crate) fn local(client: Arc<ide_server::Client>, name: String) {
 pub(crate) fn remote(connection: Arc<Connection>) {
     hand_on("a remote server", move |granted| {
         let script = ide_remote::with_server(r#""$_ide_server" grant"#);
-        let printed = super::cloud_pairing::run(&connection, &script, Some(&to_json(&granted)))
-            .map_err(|why| why.0.to_string())?;
+        let printed = super::cloud_pairing::run(&connection, &script, Some(&to_json(&granted)))?;
         Ok(parsed(&printed))
     });
 }
@@ -34,7 +34,7 @@ fn parsed(printed: &str) -> Option<Grant> {
 
 /// Reads which servers the iPhone holds grants for, then has `make` make a device for this one unless it is among
 /// them, and saves what it made; `what` names the server in diagnostics.
-fn hand_on(what: &'static str, make: impl FnOnce(&[String]) -> Result<Option<Grant>, String> + Send + 'static) {
+fn hand_on(what: &'static str, make: impl FnOnce(&[String]) -> Result<Option<Grant>, Explained> + Send + 'static) {
     if !super::entitled() || !Settings::load_user().get(&super::ENABLED) {
         return;
     }
@@ -51,7 +51,7 @@ fn hand_on(what: &'static str, make: impl FnOnce(&[String]) -> Result<Option<Gra
             let grant = match make(&granted) {
                 Ok(Some(grant)) => grant,
                 Ok(None) => return,
-                Err(why) => return ide_core::diag::report("making a device for the iPhone", format!("{what}: {why}")),
+                Err(why) => return ide_core::diag::report("making a device for the iPhone", format!("{what}: {}", why.0)),
             };
             let record = grant_record(&grant.credentials.fingerprint);
             saver.save_secret(GRANT_TYPE, &record, GRANT_FIELD, &to_json(&grant), move |done| {

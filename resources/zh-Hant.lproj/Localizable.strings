@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory 需要伺服器上的 bubblewrap (bwrap)；請安裝後重新啟動伺服器。";
 "Dieser Agent ist auf dem Server nicht installiert." = "此代理程式未安裝在伺服器上。";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "儲存庫中已暫存了變更。請先提交。";
+"Das Konto gibt es auf dem Mac nicht mehr." = "該帳號在 Mac 上已不存在。";
+"Agentenkonten" = "代理程式帳號";
+"Keine Konten" = "沒有帳號";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "請在 Mac 上的 Dango 中，於「設定 > 代理程式」中開啟「使用多個帳號」。";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "切換適用於新的工作階段；執行中的工作階段會保留其帳號。請在 Mac 上的 Dango 中新增和移除帳號。";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "選擇你的 Mac 上新的工作階段使用哪個 Claude 或 Codex 帳號，並查看每個訂閱的用量。";
+"Konten wechseln …" = "切換帳號…";

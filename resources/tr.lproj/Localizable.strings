@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory’nin sunucuda bubblewrap’e (bwrap) ihtiyacı var; kurun ve sunucuyu yeniden başlatın.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Bu ajan sunucuda kurulu değil.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "Depoda değişiklikler zaten hazırlandı. Lütfen önce commit’leyin.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Hesap artık Mac’te yok.";
+"Agentenkonten" = "Ajan Hesapları";
+"Keine Konten" = "Hesap Yok";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Mac'teki Dango'da Ayarlar > Ajanlar bölümünde “Birden Fazla Hesap Kullan” seçeneğini aç.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Geçiş yeni oturumlar için geçerlidir; çalışan oturumlar hesaplarını korur. Hesapları Mac'teki Dango'da ekleyip kaldır.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Mac’lerindeki yeni oturumların hangi Claude veya Codex hesabıyla çalışacağını seç ve her aboneliğin ne kadar kullanıldığını gör.";
+"Konten wechseln …" = "Hesap Değiştir…";

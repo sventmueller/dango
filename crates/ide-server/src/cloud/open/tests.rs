@@ -36,6 +36,7 @@ fn hub_with(folder: &str, remote: Option<&str>, trusted: bool) -> Arc<Hub> {
                 ..ReportedWorkspace::default()
             }],
             companion: true,
+            accounts: None,
         },
     );
     hub

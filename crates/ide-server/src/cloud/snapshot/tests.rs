@@ -57,6 +57,7 @@ pub(crate) fn report(tabs: Vec<ReportedTab>) -> Report {
             ..ReportedWorkspace::default()
         }],
         companion: true,
+        accounts: None,
     }
 }
 

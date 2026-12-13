@@ -2388,6 +2388,7 @@ dependencies = [
  "ide-companion",
  "ide-core",
  "ide-git",
+ "ide-session",
  "ide-thread",
  "ide-ui-agent",
  "ide-ui-common",
