@@ -31,7 +31,7 @@ fn an_untrusted_folder_does_not_talk_to_the_service() {
         name: "work".into(),
         trusted: false,
     };
-    hub.tabs().hold("Mac", vec![held], Path::new("/"));
+    hub.tabs().hold("Mac", vec![held], Path::new("/"), false);
     let workspace = identity(Device::Linux).ids().workspace(scratch.path());
     let runs = Action::Fetch(Want::Ci { workspace });
     assert_eq!(
@@ -59,7 +59,7 @@ fn a_repository_without_a_remote_has_no_ci() {
         name: "work".into(),
         trusted: true,
     };
-    hub.tabs().hold("Mac", vec![held], Path::new("/"));
+    hub.tabs().hold("Mac", vec![held], Path::new("/"), false);
     let workspace = identity(Device::Linux).ids().workspace(work);
     let runs = Action::Fetch(Want::Ci { workspace });
     assert_eq!(

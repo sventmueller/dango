@@ -1,5 +1,8 @@
-## Mac
-- Een externe werkruimte biedt de Software Factory: de opdrachten ervan draaien in de Dango Server op de host. Het paneel zegt wat er ontbreekt, zoals de server daar, toestemming voor ‘Op de server uitvoeren’ of een projectmap in plaats van de hele thuismap.
-- Na een update start Dango ook zijn server op de Linux-host van een externe werkruimte opnieuw. Draaien er nog terminals, agents of werkorders in, dan vraagt Dango het eerst. Een Mac met een oudere Dango zet een nieuwere server daar niet meer terug.
-- Een externe werkruimte verschijnt weer op de iPhone wanneer de Linux-server ervan niet naar iCloud kan schrijven: de Mac toont hem in zijn plaats.
-- De Linux-server probeert niet meer naar iCloud te schrijven, wat Apple hem principieel weigert. De iPhone bereikt hem rechtstreeks via het tailnet, en de melding om iCloud-toegang via het web aan te zetten is verdwenen.
+## Externe werkruimtes
+- Het paneel van de Software Factory verschijnt in een externe werkruimte; eerder bleef het op ‘In voorbereiding’ staan.
+- Checkpoints van agents mislukken niet meer als een editor niet-bewaarde wijzigingen heeft in een bestand waarvan de map intussen is verwijderd.
+
+## iPhone
+- Een externe werkruimte die de iPhone rechtstreeks op de server bereikt, staat nog maar één keer in de lijst, onder de server, en niet meer ook onder de Mac.
+- Een Linux-server laat een externe werkruimte los die geen Mac meer open heeft en die geen sessies heeft; ze verdwijnt van de iPhone.
+- Meldingen over een werkruimte op een server noemen de server in plaats van de Mac, zoals ‘Wordt op evo-1 gemaakt …’.

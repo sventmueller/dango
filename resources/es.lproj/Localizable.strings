@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "El micrófono no ha grabado nada.";
 "Neuer Thread mit {}" = "Nuevo hilo con {}";
 "Wird auf dem Mac erstellt …" = "Creándose en el Mac …";
+"Wird auf {} erstellt …" = "Creándose en {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "El hilo no se ha abierto en {}. Toca para quitarlo.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Se ejecuta en el terminal de {} como si se hubiera escrito allí.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Se abre en {} en la carpeta del proyecto.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "El terminal se cierra en {}. El comando que se ejecuta en él termina.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "El agente se cierra en {}. Lo que está haciendo se interrumpe.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "El Mac no ha abierto el hilo. Toca para quitarlo.";
 "Hintergrundaufgaben" = "Tareas en segundo plano";
 "Laufend" = "En curso";

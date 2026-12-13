@@ -88,7 +88,9 @@ impl Host for RemoteHost {
             }
         });
         ide_ui_agent::resume_in(&remote.base);
-        crate::companion::held::connected(remote.connection(), held(remote));
+        if let Some(held) = self.back.with(|cx| held(cx, remote)) {
+            crate::companion::held::connected(remote.connection(), held);
+        }
         self.back.with(|cx| orders_changed(cx, &remote.base));
     }
 
@@ -113,8 +115,10 @@ impl Host for RemoteHost {
             crate::debug::trust_changed(cx, &remote.base);
         });
         ide_ui_agent::resume_in(&remote.base);
-        if remote.runs_there() {
-            crate::companion::held::trusted(remote.connection(), held(remote));
+        if remote.runs_there()
+            && let Some(held) = self.back.with(|cx| held(cx, remote))
+        {
+            crate::companion::held::trusted(remote.connection(), held);
         }
         self.back.with(|cx| orders_changed(cx, &remote.base));
     }
@@ -183,22 +187,40 @@ impl Passwords for Kept {
     }
 }
 
-/// `remote` as its server keeps it for the iPhone, trusted there once the user let it run programs there (E209): the
-/// copy on this Mac is never trusted, so its trust file has no say.
-fn held(remote: &Remote) -> crate::companion::held::Held {
+/// The remote workspaces open in `cx` on the machine of `remote`, `remote` among them, as their server keeps them for
+/// the iPhone: the list replaces what this Mac held there before, so one it closed is let go.
+fn held(cx: &AppContext, remote: &Rc<Remote>) -> crate::companion::held::Held {
+    let account = remote.target().account();
+    let mut open = vec![remote.clone()];
+    for window in cx.windows().all().iter().filter(|w| !w.is_closed()) {
+        if let Some(other) = crate::window::remote_of(window)
+            && other.target().account() == account
+            && !open.iter().any(|known| known.base == other.base)
+        {
+            open.push(other);
+        }
+    }
+    crate::companion::held::Held {
+        by: objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned()),
+        workspaces: open
+            .iter()
+            .map(|remote| (remote.base.clone(), held_workspace(remote)))
+            .collect(),
+    }
+}
+
+/// `remote` as its server keeps it, trusted there once the user let it run programs there (E209): the copy on this
+/// Mac is never trusted, so its trust file has no say.
+fn held_workspace(remote: &Remote) -> ide_wire::HeldWorkspace {
     let target = remote.target();
     let folder = std::path::PathBuf::from(&target.folder);
     let name = folder
         .file_name()
         .map_or_else(|| target.host.clone(), |name| name.to_string_lossy().into_owned());
-    crate::companion::held::Held {
-        base: remote.base.clone(),
-        by: objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned()),
-        workspace: ide_wire::HeldWorkspace {
-            folder,
-            name,
-            trusted: remote.runs_there(),
-        },
+    ide_wire::HeldWorkspace {
+        folder,
+        name,
+        trusted: remote.runs_there(),
     }
 }
 

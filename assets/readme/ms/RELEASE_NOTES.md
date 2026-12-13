@@ -1,5 +1,8 @@
-## Mac
-- Ruang kerja jauh menawarkan Software Factory: pesanannya berjalan dalam Dango Server pada hos. Panel menyatakan apa yang kurang, seperti pelayan di sana, kebenaran „Jalankan pada Pelayan“, atau folder projek dan bukan seluruh folder rumah.
-- Selepas kemas kini, Dango turut memulakan semula pelayannya pada hos Linux ruang kerja jauh. Jika terminal, ejen atau pesanan kerja masih berjalan di dalamnya, Dango bertanya dahulu. Mac dengan Dango yang lebih lama tidak lagi menukar pelayan yang lebih baharu di sana kembali kepada yang lama.
-- Ruang kerja jauh muncul semula pada iPhone apabila pelayan Linuxnya tidak dapat menulis ke iCloud: Mac memaparkannya sebagai ganti.
-- Pelayan Linux tidak lagi cuba menulis ke iCloud, yang memang ditolak oleh Apple secara prinsip. iPhone mencapainya terus melalui tailnet, dan pemberitahuan yang meminta akses web iCloud dihidupkan sudah tiada.
+## Ruang Kerja Jauh
+- Panel Software Factory kini muncul dalam ruang kerja jauh; sebelum ini ia kekal pada “Sedang disediakan”.
+- Checkpoint ejen tidak lagi gagal apabila editor memegang perubahan yang belum disimpan pada fail yang foldernya telah dipadam.
+
+## iPhone
+- Ruang kerja jauh yang dicapai iPhone terus pada pelayannya kini disenaraikan sekali sahaja, di bawah pelayan, dan tidak lagi di bawah Mac juga.
+- Pelayan Linux melepaskan ruang kerja jauh yang tidak lagi dibuka oleh mana-mana Mac dan tiada sesi, lalu ia hilang daripada iPhone.
+- Mesej tentang ruang kerja pada pelayan menyebut pelayan dan bukan Mac, contohnya “Sedang dicipta di evo-1 …”.

@@ -1,5 +1,8 @@
-## Mac
-- En fjärrarbetsyta erbjuder Software Factory: dess ordrar körs i Dango Server på värden. Panelen säger vad som saknas, till exempel servern där, tillåtelsen ”Kör på servern” eller en projektmapp i stället för hela hemmappen.
-- Efter en uppdatering startar Dango även om sin server på Linux-värden för en fjärrarbetsyta. Körs terminaler, agenter eller arbetsordrar fortfarande i den frågar Dango först. En Mac med äldre Dango byter inte längre tillbaka en nyare server där.
-- En fjärrarbetsyta visas igen på iPhone när dess Linux-server inte kan skriva till iCloud: Macen visar den i stället.
-- Linux-servern försöker inte längre skriva till iCloud, vilket Apple principiellt nekar den. iPhone når den direkt via tailnätet, och meddelandet om att slå på iCloud-åtkomst på webben är borta.
+## Fjärrarbetsytor
+- Software Factory-panelen visas i en fjärrarbetsyta; tidigare stannade den på ”Förbereds”.
+- Agenternas kontrollpunkter misslyckas inte längre när en redigerare har osparade ändringar i en fil vars mapp har raderats.
+
+## iPhone
+- En fjärrarbetsyta som iPhonen når direkt på servern visas bara en gång, under servern, och inte längre även under Macen.
+- En Linux-server släpper en fjärrarbetsyta som ingen Mac längre har öppen och som saknar sessioner; den försvinner från iPhonen.
+- Meddelanden om en arbetsyta på en server nämner servern i stället för Macen, till exempel ”Skapas på evo-1 …”.

@@ -395,7 +395,8 @@ impl SessionsController {
                 .into_super()
                 .into_super(),
             Kind::Terminal => {
-                crate::terminal::controller(mtm, &session.id, &session.title, self.ivars().demo).into_super()
+                let remote = self.ivars().workspace.remote.as_deref();
+                crate::terminal::controller(mtm, &session.id, &session.title, remote, self.ivars().demo).into_super()
             }
         };
         navigation.pushViewController_animated(&next, animated);
@@ -425,19 +426,32 @@ impl SessionsController {
         let (title, message, button, action) = match session.kind {
             Kind::Terminal => (
                 tf("„{}“ schließen?", &[&session.title]),
-                t("Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet."),
+                match self.ivars().workspace.remote.as_deref() {
+                    Some(server) => tf(
+                        "Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet.",
+                        &[server],
+                    ),
+                    None => t("Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet.").to_owned(),
+                },
                 t("Schließen"),
                 Action::Close { session: id.clone() },
             ),
             Kind::Agent => (
                 tf("„{}“ schließen?", &[&session.title]),
-                t("Der Agent schließt auf dem Mac. Woran er gerade arbeitet, bricht ab."),
+                match self.ivars().workspace.remote.as_deref() {
+                    Some(server) => tf(
+                        "Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab.",
+                        &[server],
+                    ),
+                    None => t("Der Agent schließt auf dem Mac. Woran er gerade arbeitet, bricht ab.").to_owned(),
+                },
                 t("Schließen"),
                 Action::Close { session: id.clone() },
             ),
             Kind::Order => (
                 tf("„{}“ löschen?", &[&session.title]),
-                t("Ein offener Auftrag wird abgebrochen, ein abgeschlossener samt Protokoll und Berichten gelöscht."),
+                t("Ein offener Auftrag wird abgebrochen, ein abgeschlossener samt Protokoll und Berichten gelöscht.")
+                    .to_owned(),
                 t("Löschen"),
                 Action::Order {
                     session: id.clone(),
@@ -447,7 +461,7 @@ impl SessionsController {
         };
         let weak = objc2::rc::Weak::from(self);
         let demo = self.ivars().demo;
-        screen::confirm(self, &title, message, button, true, move || {
+        screen::confirm(self, &title, &message, button, true, move || {
             let Some(this) = weak.load() else { return };
             this.ivars().closed.borrow_mut().insert(id.clone());
             this.redraw();
@@ -494,15 +508,21 @@ impl SessionsController {
                 .setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
             let placeholder = session.id.starts_with(MARK);
             opens = !placeholder;
-            let line = match (placeholder, session.status) {
-                (true, ide_companion::Status::Failed) => {
+            let server = self.ivars().workspace.remote.as_deref();
+            let line = match (placeholder, session.status, server) {
+                (true, ide_companion::Status::Failed, Some(server)) => tf(
+                    "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen.",
+                    &[server],
+                ),
+                (true, ide_companion::Status::Failed, None) => {
                     t("Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen.").to_owned()
                 }
-                (true, _) => t("Wird auf dem Mac erstellt …").to_owned(),
-                (false, status) if session.detail.is_empty() => status_word(status),
+                (true, _, Some(server)) => tf("Wird auf {} erstellt …", &[server]),
+                (true, _, None) => t("Wird auf dem Mac erstellt …").to_owned(),
+                (false, status, _) if session.detail.is_empty() => status_word(status),
                 // The Mac's line of an order starts with where it stands, such as "Erledigt".
-                (false, _) if session.kind == ide_companion::Kind::Order => session.detail.clone(),
-                (false, status) => format!("{} · {}", status_word(status), session.detail),
+                (false, _, _) if session.kind == ide_companion::Kind::Order => session.detail.clone(),
+                (false, status, _) => format!("{} · {}", status_word(status), session.detail),
             };
             content.setSecondaryText(Some(&ns(&line)));
             content

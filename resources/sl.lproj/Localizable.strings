@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon ni ničesar posnel.";
 "Neuer Thread mit {}" = "Nova nit z {}";
 "Wird auf dem Mac erstellt …" = "Ustvarja se v Macu …";
+"Wird auf {} erstellt …" = "Ustvarja se na strežniku {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Nit se na strežniku {} ni odprla. Tapnite za odstranitev.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Izvede se v terminalu na strežniku {}, kot bi bilo vtipkano tam.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Odpre se na strežniku {} v mapi projekta.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminal se na strežniku {} zapre. Ukaz, ki teče v njem, se konča.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Agent se na strežniku {} zapre. Delo, ki ga opravlja, se prekine.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac ni odprl niti. Tapnite za odstranitev.";
 "Hintergrundaufgaben" = "Opravila v ozadju";
 "Laufend" = "Se izvajajo";

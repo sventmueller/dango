@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "لم يسجّل الميكروفون أي شيء.";
 "Neuer Thread mit {}" = "سلسلة جديدة مع {}";
 "Wird auf dem Mac erstellt …" = "يجري إنشاؤها على Mac …";
+"Wird auf {} erstellt …" = "يجري إنشاؤها على {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "لم تُفتح السلسلة على {}. اضغط للإزالة.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "يعمل في الطرفية على {} كما لو كُتب هناك.";
+"Öffnet sich auf {} im Ordner des Projekts." = "يُفتح على {} في مجلد المشروع.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "تُغلق الوحدة الطرفية على {}. ينتهي الأمر الذي يعمل فيها.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "يُغلق الوكيل على {}. يتوقف ما يعمل عليه الآن.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "لم يفتح Mac السلسلة. اضغط للإزالة.";
 "Hintergrundaufgaben" = "المهام في الخلفية";
 "Laufend" = "قيد التشغيل";

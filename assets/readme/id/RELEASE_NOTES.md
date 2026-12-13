@@ -1,5 +1,8 @@
-## Mac
-- Ruang kerja jarak jauh menawarkan Software Factory: perintahnya berjalan di Dango Server pada host. Panel menyebutkan apa yang kurang, misalnya server di sana, izin „Jalankan di Server“, atau folder proyek sebagai ganti seluruh folder home.
-- Setelah pembaruan, Dango juga memulai ulang servernya di host Linux sebuah ruang kerja jarak jauh. Jika terminal, agen, atau perintah kerja masih berjalan di dalamnya, Dango bertanya terlebih dahulu. Mac dengan Dango yang lebih lama tidak lagi mengganti server yang lebih baru di sana kembali ke versi lama.
-- Ruang kerja jarak jauh kembali muncul di iPhone saat server Linux-nya tidak dapat menulis ke iCloud: Mac menampilkannya sebagai gantinya.
-- Server Linux tidak lagi mencoba menulis ke iCloud, yang memang ditolak Apple secara prinsip. iPhone menjangkaunya langsung melalui tailnet, dan pemberitahuan yang meminta mengaktifkan akses web iCloud sudah dihapus.
+## Ruang Kerja Jarak Jauh
+- Panel Software Factory kini muncul di ruang kerja jarak jauh; sebelumnya tetap di “Sedang disiapkan”.
+- Checkpoint agen tidak lagi gagal saat editor menyimpan perubahan yang belum disimpan pada file yang foldernya sudah dihapus.
+
+## iPhone
+- Ruang kerja jarak jauh yang dijangkau iPhone langsung di servernya kini hanya tercantum sekali, di bawah server, dan tidak lagi juga di bawah Mac.
+- Server Linux melepas ruang kerja jarak jauh yang tidak lagi dibuka Mac mana pun dan tidak punya sesi, sehingga hilang dari iPhone.
+- Pesan tentang ruang kerja di server menyebut server alih-alih Mac, misalnya “Sedang dibuat di evo-1 …”.

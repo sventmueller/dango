@@ -1,5 +1,8 @@
-## Mac
-- Oddaljeni delovni prostor ponuja Software Factory: njegovi nalogi tečejo v Dango Serverju na gostitelju. Plošča pove, kaj manjka, na primer strežnik, dovoljenje »Zaženi na strežniku« ali mapa projekta namesto celotne domače mape.
-- Po posodobitvi Dango znova zažene tudi svoj strežnik na gostitelju Linux oddaljenega delovnega prostora. Če v njem še tečejo terminali, agenti ali delovni nalogi, Dango najprej vpraša. Mac s starejšim Dangom tam novejšega strežnika ne zamenja več nazaj.
-- Oddaljeni delovni prostor se znova prikaže na iPhonu, ko njegov strežnik Linux ne more pisati v iCloud: Mac ga prikaže namesto njega.
-- Strežnik Linux ne poskuša več pisati v iCloud, kar mu Apple načeloma zavrača. iPhone ga doseže neposredno prek tailneta, obvestilo, ki je zahtevalo vklop spletnega dostopa do iClouda, pa je izginilo.
+## Oddaljeni delovni prostori
+- Plošča Software Factory se prikaže v oddaljenem delovnem prostoru; prej je ostala pri »V pripravi«.
+- Kontrolne točke agentov ne spodletijo več, ko ima urejevalnik neshranjene spremembe datoteke, katere mapa je bila medtem izbrisana.
+
+## iPhone
+- Oddaljeni delovni prostor, ki ga iPhone doseže neposredno na strežniku, je na seznamu le enkrat, pod strežnikom, in ne več tudi pod Macom.
+- Strežnik Linux opusti oddaljeni delovni prostor, ki ga noben Mac nima več odprtega in nima sej; izgine iz iPhona.
+- Sporočila o delovnem prostoru na strežniku navajajo strežnik namesto Maca, na primer »Ustvarja se na strežniku evo-1 …«.

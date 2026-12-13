@@ -212,6 +212,39 @@ fn a_held_workspace_the_mac_trusts_runs_its_orders_on_this_server() {
         "Mac",
         vec![held("work", true), held("other", false)],
         Path::new("/home/me"),
+        true,
     );
     assert_eq!(tabs.kept().order_folders(), vec![PathBuf::from("/home/me/work")]);
+}
+
+#[test]
+fn a_workspace_no_mac_holds_any_more_goes_from_a_server_only_macs_fill() {
+    let held = |folder: &str| ide_wire::HeldWorkspace {
+        folder: folder.into(),
+        name: folder.into(),
+        trusted: true,
+    };
+    let folders = |tabs: &Tabs| -> Vec<PathBuf> { tabs.kept().workspaces.iter().map(|w| w.folder.clone()).collect() };
+    let home = Path::new("/home/me");
+    let linux = Tabs::default();
+    linux.hold("Mac", vec![held("work"), held("")], home, true);
+    linux.hold("Other Mac", vec![held("work")], home, true);
+    linux.hold("Mac", vec![held("work")], home, true);
+    assert_eq!(
+        folders(&linux),
+        [PathBuf::from("/home/me/work")],
+        "the home folder the Mac closed goes, the folder another Mac holds stays"
+    );
+    linux.hold("Mac", Vec::new(), home, true);
+    linux.hold("Other Mac", Vec::new(), home, true);
+    assert!(folders(&linux).is_empty(), "{:?}", folders(&linux));
+
+    let mac = Tabs::default();
+    mac.hold("Mac", vec![held("work")], home, false);
+    mac.hold("Mac", Vec::new(), home, false);
+    assert_eq!(
+        folders(&mac),
+        [PathBuf::from("/home/me/work")],
+        "a Mac's server keeps the trusted folder, whose orders run without its app (E301)"
+    );
 }

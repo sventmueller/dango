@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "המיקרופון לא הקליט דבר.";
 "Neuer Thread mit {}" = "שרשור חדש עם {}";
 "Wird auf dem Mac erstellt …" = "נוצר ב-Mac …";
+"Wird auf {} erstellt …" = "נוצר ב-{} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "השרשור לא נפתח ב-{}. הקישו כדי להסיר.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "פועל במסוף ב-{}, כאילו הוקלד שם.";
+"Öffnet sich auf {} im Ordner des Projekts." = "נפתח ב-{} בתיקיית הפרויקט.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "המסוף ייסגר ב-{}. פקודה שרצה בו תסתיים.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "הסוכן ייסגר ב-{}. מה שהוא עושה כעת ייעצר.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "ה-Mac לא פתח את השרשור. הקישו כדי להסיר.";
 "Hintergrundaufgaben" = "משימות ברקע";
 "Laufend" = "פועלות";

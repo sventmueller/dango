@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "ไมโครโฟนไม่ได้บันทึกอะไรเลย";
 "Neuer Thread mit {}" = "เธรดใหม่กับ {}";
 "Wird auf dem Mac erstellt …" = "กำลังสร้างบน Mac …";
+"Wird auf {} erstellt …" = "กำลังสร้างบน {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "ไม่ได้เปิดเธรดบน {} แตะเพื่อลบ";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "ทำงานในเทอร์มินัลบน {} เหมือนพิมพ์ที่นั่น";
+"Öffnet sich auf {} im Ordner des Projekts." = "เปิดบน {} ในโฟลเดอร์ของโปรเจ็กต์";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "เทอร์มินัลจะปิดบน {} คำสั่งที่ทำงานอยู่ในนั้นจะสิ้นสุด";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "เอเจนต์จะปิดบน {} งานที่กำลังทำอยู่จะหยุดลง";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac ไม่ได้เปิดเธรด แตะเพื่อลบ";
 "Hintergrundaufgaben" = "งานเบื้องหลัง";
 "Laufend" = "กำลังทำงาน";

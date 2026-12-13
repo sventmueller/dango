@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon niczego nie nagrał.";
 "Neuer Thread mit {}" = "Nowy wątek z {}";
 "Wird auf dem Mac erstellt …" = "Tworzenie na Macu …";
+"Wird auf {} erstellt …" = "Tworzenie na serwerze {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Wątek nie został otwarty na serwerze {}. Stuknij, aby usunąć.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Jest wykonywane w terminalu na serwerze {}, tak jakby zostało tam wpisane.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Otwiera się na serwerze {} w folderze projektu.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminal zostanie zamknięty na serwerze {}. Uruchomione w nim polecenie się zakończy.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Agent zostanie zamknięty na serwerze {}. To, nad czym pracuje, zostanie przerwane.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac nie otworzył wątku. Stuknij, aby usunąć.";
 "Hintergrundaufgaben" = "Zadania w tle";
 "Laufend" = "Uruchomione";

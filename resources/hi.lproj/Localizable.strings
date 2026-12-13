@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "माइक्रोफ़ोन ने कुछ भी रिकॉर्ड नहीं किया।";
 "Neuer Thread mit {}" = "{} के साथ नया थ्रेड";
 "Wird auf dem Mac erstellt …" = "Mac पर बनाया जा रहा है …";
+"Wird auf {} erstellt …" = "{} पर बनाया जा रहा है …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "{} पर थ्रेड नहीं खुला। हटाने के लिए टैप करें।";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "{} के टर्मिनल में ऐसे चलता है जैसे वहीं टाइप किया गया हो।";
+"Öffnet sich auf {} im Ordner des Projekts." = "{} पर प्रोजेक्ट के फ़ोल्डर में खुलता है।";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "टर्मिनल {} पर बंद हो जाता है। उसमें चल रहा कमांड रुक जाता है।";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "एजेंट {} पर बंद हो जाता है। वह जिस पर काम कर रहा है, वह रुक जाता है।";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac ने थ्रेड नहीं खोला। हटाने के लिए टैप करें।";
 "Hintergrundaufgaben" = "पृष्ठभूमि कार्य";
 "Laufend" = "चल रहे";

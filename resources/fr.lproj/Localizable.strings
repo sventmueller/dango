@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Le micro n’a rien enregistré.";
 "Neuer Thread mit {}" = "Nouveau fil avec {}";
 "Wird auf dem Mac erstellt …" = "Création sur le Mac …";
+"Wird auf {} erstellt …" = "Création sur {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Le fil n’a pas été ouvert sur {}. Touchez pour le retirer.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "S’exécute dans le terminal de {}, comme si la commande y avait été saisie.";
+"Öffnet sich auf {} im Ordner des Projekts." = "S’ouvre sur {} dans le dossier du projet.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Le terminal se ferme sur {}. La commande qui s’y exécute s’arrête.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "L’agent se ferme sur {}. Ce qu’il est en train de faire s’interrompt.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Le Mac n’a pas ouvert le fil. Touchez pour le retirer.";
 "Hintergrundaufgaben" = "Tâches en arrière-plan";
 "Laufend" = "En cours";

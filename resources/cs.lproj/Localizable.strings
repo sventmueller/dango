@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon nic nenahrál.";
 "Neuer Thread mit {}" = "Nové vlákno s {}";
 "Wird auf dem Mac erstellt …" = "Vytváří se na Macu …";
+"Wird auf {} erstellt …" = "Vytváří se na {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Vlákno se na {} neotevřelo. Klepnutím ho odstraníte.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Spustí se v terminálu na {}, jako by byl napsán tam.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Otevře se na {} ve složce projektu.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminál se na {} zavře. Příkaz, který v něm běží, skončí.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Agent se na {} zavře. Na čem právě pracuje, se přeruší.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac vlákno neotevřel. Klepnutím ho odstraníte.";
 "Hintergrundaufgaben" = "Úlohy na pozadí";
 "Laufend" = "Běží";

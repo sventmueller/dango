@@ -1,5 +1,8 @@
-## Mac
-- Et eksternt arbeidsområde tilbyr Software Factory: ordrene kjører i Dango Server på verten. Panelet sier hva som mangler, for eksempel serveren der, tillatelsen «Kjør på serveren» eller en prosjektmappe i stedet for hele hjemmemappen.
-- Etter en oppdatering starter Dango også serveren sin på Linux-verten til et eksternt arbeidsområde på nytt. Kjører det fortsatt terminaler, agenter eller arbeidsordrer i den, spør Dango først. En Mac med eldre Dango bytter ikke lenger en nyere server der tilbake.
-- Et eksternt arbeidsområde vises igjen på iPhone når Linux-serveren ikke kan skrive til iCloud: Mac-en viser det i stedet.
-- Linux-serveren prøver ikke lenger å skrive til iCloud, noe Apple prinsipielt nekter den. iPhone når den direkte via tailnettet, og varselet om å slå på iCloud-tilgang på nettet er borte.
+## Eksterne arbeidsområder
+- Software Factory-panelet vises i et eksternt arbeidsområde; før ble det stående på «Under forberedelse».
+- Agentenes sjekkpunkter feiler ikke lenger når en editor har ulagrede endringer i en fil der mappen er slettet siden.
+
+## iPhone
+- Et eksternt arbeidsområde som iPhonen når direkte på tjeneren, vises bare én gang, under tjeneren, og ikke lenger også under Macen.
+- En Linux-tjener slipper et eksternt arbeidsområde som ingen Mac har åpent lenger og som ikke har økter; det forsvinner fra iPhonen.
+- Meldinger om et arbeidsområde på en tjener nevner tjeneren i stedet for Macen, for eksempel «Opprettes på evo-1 …».

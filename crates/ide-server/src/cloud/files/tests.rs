@@ -13,7 +13,7 @@ fn held(folder: &Path, trusted: bool) -> std::sync::Arc<Hub> {
         name: "work".into(),
         trusted,
     };
-    hub.tabs().hold("Mac", vec![workspace], Path::new("/"));
+    hub.tabs().hold("Mac", vec![workspace], Path::new("/"), false);
     hub
 }
 

@@ -1,5 +1,8 @@
-## Mac
-- Un spațiu de lucru la distanță oferă Software Factory: comenzile sale rulează în Dango Server de pe gazdă. Panoul spune ce lipsește, de exemplu serverul, permisiunea „Rulează pe server” sau un dosar de proiect în locul întregului dosar personal.
-- După o actualizare, Dango repornește și serverul său de pe gazda Linux a unui spațiu de lucru la distanță. Dacă încă rulează în el terminale, agenți sau comenzi de lucru, Dango întreabă mai întâi. Un Mac cu un Dango mai vechi nu mai înlocuiește acolo un server mai nou cu cel vechi.
-- Un spațiu de lucru la distanță apare din nou pe iPhone când serverul său Linux nu poate scrie în iCloud: Mac-ul îl afișează în locul lui.
-- Serverul Linux nu mai încearcă să scrie în iCloud, lucru pe care Apple i-l refuză din principiu. iPhone-ul ajunge la el direct prin tailnet, iar notificarea care cerea activarea accesului web la iCloud a dispărut.
+## Spații de lucru la distanță
+- Panoul Software Factory apare într-un spațiu de lucru la distanță; înainte rămânea la „În pregătire”.
+- Punctele de control ale agenților nu mai eșuează când un editor are modificări nesalvate într-un fișier al cărui dosar a fost șters între timp.
+
+## iPhone
+- Un spațiu de lucru la distanță pe care iPhone-ul îl accesează direct pe server apare o singură dată, sub server, și nu și sub Mac.
+- Un server Linux renunță la un spațiu de lucru la distanță pe care niciun Mac nu-l mai are deschis și care nu are sesiuni; dispare de pe iPhone.
+- Mesajele despre un spațiu de lucru de pe un server numesc serverul în locul Mac-ului, de exemplu „Se creează pe evo-1 …”.

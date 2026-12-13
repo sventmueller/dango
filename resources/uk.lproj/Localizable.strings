@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Мікрофон нічого не записав.";
 "Neuer Thread mit {}" = "Новий тред із {}";
 "Wird auf dem Mac erstellt …" = "Створюється на Mac …";
+"Wird auf {} erstellt …" = "Створюється на {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Тред не відкрився на {}. Торкніться, щоб прибрати.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Виконується в терміналі на {}, ніби введено там.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Відкривається на {} у папці проєкту.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Термінал закриється на {}. Команда, що в ньому виконується, завершиться.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Агент закриється на {}. Те, над чим він працює, перерветься.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac не відкрив тред. Торкніться, щоб прибрати.";
 "Hintergrundaufgaben" = "Фонові завдання";
 "Laufend" = "Виконуються";

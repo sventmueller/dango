@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofonen tok ikke opp noe.";
 "Neuer Thread mit {}" = "Ny tråd med {}";
 "Wird auf dem Mac erstellt …" = "Opprettes på Mac-en …";
+"Wird auf {} erstellt …" = "Opprettes på {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Tråden ble ikke åpnet på {}. Trykk for å fjerne.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Kjører i terminalen på {}, som om det ble skrevet der.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Åpnes på {} i prosjektets mappe.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminalen lukkes på {}. En kommando som kjører i den, avsluttes.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Agenten lukkes på {}. Det den jobber med, avbrytes.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac-en åpnet ikke tråden. Trykk for å fjerne.";
 "Hintergrundaufgaben" = "Bakgrunnsoppgaver";
 "Laufend" = "Kjører";

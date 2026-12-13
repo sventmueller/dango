@@ -155,7 +155,7 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
         Call::HoldWorkspaces { by, workspaces } if kind != Some(ClientKind::Phone) => {
             let home = ide_core::home();
             hub.trust_held(&workspaces, &home);
-            hub.tabs().hold(&by, workspaces, &home);
+            hub.tabs().hold(&by, workspaces, &home, cfg!(target_os = "linux"));
             hub.companion().changed();
             Reply::Done
         }
