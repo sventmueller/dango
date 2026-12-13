@@ -18,14 +18,26 @@ pub fn with_server(then: &str) -> String {
     format!(r#"{FIND_SERVER}[ -n "$_ide_server" ]||exit 127;{then}"#)
 }
 
-/// The shell command `command` for a terminal on the host, run in the terminal named `name` of the Dango server there
-/// when the host has one, so the shell outlives the connection and the next one joins it (E296); else as it is.
-pub fn through_server(command: &str, name: &str) -> String {
+/// The shell command `command` for a terminal on the host in `folder`, run in the terminal named `name` of the Dango
+/// server there when the host has one, so the shell outlives the connection and the next one joins it (E296); else as
+/// it is. The server files the terminal under the folder it starts in, so it starts in `folder`.
+pub fn through_server(command: &str, name: &str, folder: &str) -> String {
+    let into = there(folder).map_or_else(String::new, |folder| format!("cd {folder} 2>/dev/null;"));
     format!(
-        r#"{FIND_SERVER}if [ -n "$_ide_server" ]; then exec "$_ide_server" run --name {} -- /bin/sh -c {}; else {command}; fi"#,
+        r#"{FIND_SERVER}{into}if [ -n "$_ide_server" ]; then exec "$_ide_server" run --name {} -- /bin/sh -c {}; else {command}; fi"#,
         quote(name),
         quote(command),
     )
+}
+
+/// `folder` for `/bin/sh` on the host, with `~` as the home folder there; `None` for the home folder itself.
+fn there(folder: &str) -> Option<String> {
+    match folder.strip_prefix("~/") {
+        _ if folder.is_empty() => None,
+        Some(rest) => Some(format!("\"$HOME\"/{}", quote(rest))),
+        None if folder == "~" => Some("\"$HOME\"".to_string()),
+        None => Some(quote(folder)),
+    }
 }
 
 /// A command for ssh that runs `script` in `/bin/sh` on the other machine, whatever the user's login shell there is:
@@ -45,12 +57,7 @@ pub fn agent_script(folder: &str, program: &str, args: &[String], env: &[(String
         r#"[ -n "$p" ]&&PATH=$p;PATH="$PATH:$HOME/.local/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin";"#,
         "export PATH;",
     ));
-    if !folder.is_empty() {
-        let folder = match folder.strip_prefix("~/") {
-            Some(rest) => format!("\"$HOME\"/{}", quote(rest)),
-            None if folder == "~" => "\"$HOME\"".to_string(),
-            None => quote(folder),
-        };
+    if let Some(folder) = there(folder) {
         script.push_str(&format!("cd {folder}||exit 1;"));
     }
     script.push_str("exec env");
@@ -73,8 +80,12 @@ mod tests {
 
     #[test]
     fn a_terminal_goes_through_the_server_only_where_the_host_has_one() {
-        let script = through_server("cd '/w' && exec zsh -l", "t'1");
-        assert!(script.starts_with(FIND_SERVER));
+        let script = through_server("cd '/w' && exec zsh -l", "t'1", "/w");
+        assert!(script.starts_with(&format!("{FIND_SERVER}cd '/w' 2>/dev/null;")));
+        assert!(
+            !through_server("exec zsh -l", "t", "").contains("cd "),
+            "the home folder is where ssh starts"
+        );
         assert!(script.ends_with(
             "then exec \"$_ide_server\" run --name 't'\\''1' -- /bin/sh -c 'cd '\\''/w'\\'' && exec zsh -l'; else cd '/w' \
              && exec zsh -l; fi"

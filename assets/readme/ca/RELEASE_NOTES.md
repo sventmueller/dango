@@ -1,8 +1,5 @@
 ## Espais de treball remots
-- El tauler de la Software Factory apareix en un espai de treball remot; abans es quedava a «En preparació».
-- Els punts de control dels agents ja no fallen quan un editor té canvis sense desar en un fitxer la carpeta del qual s'ha eliminat.
+- Un terminal d'un espai de treball remot s'inicia a la seva carpeta; el servidor l'assigna a l'espai de treball i l'iPhone ja no el mostra com a espai de treball de la carpeta personal.
 
 ## iPhone
-- Un espai de treball remot al qual l'iPhone arriba directament al servidor surt només una vegada, sota el servidor, i ja no també sota el Mac.
-- Un servidor Linux deixa anar un espai de treball remot que cap Mac no té obert i que no té sessions, i desapareix de l'iPhone.
-- Els missatges sobre un espai de treball en un servidor anomenen el servidor en lloc del Mac, per exemple «S’està creant a evo-1 …».
+- Un servidor Linux al qual l'iPhone arriba directament ja no mostra «El servidor no respon»: compta com a disponible quan l'última lectura directa l'ha assolit.

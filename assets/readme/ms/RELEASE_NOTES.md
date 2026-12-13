@@ -1,8 +1,5 @@
 ## Ruang Kerja Jauh
-- Panel Software Factory kini muncul dalam ruang kerja jauh; sebelum ini ia kekal pada “Sedang disediakan”.
-- Checkpoint ejen tidak lagi gagal apabila editor memegang perubahan yang belum disimpan pada fail yang foldernya telah dipadam.
+- Terminal ruang kerja jauh kini bermula dalam foldernya; pelayan meletakkannya di bawah ruang kerja itu dan iPhone tidak lagi menunjukkannya sebagai ruang kerja folder rumah.
 
 ## iPhone
-- Ruang kerja jauh yang dicapai iPhone terus pada pelayannya kini disenaraikan sekali sahaja, di bawah pelayan, dan tidak lagi di bawah Mac juga.
-- Pelayan Linux melepaskan ruang kerja jauh yang tidak lagi dibuka oleh mana-mana Mac dan tiada sesi, lalu ia hilang daripada iPhone.
-- Mesej tentang ruang kerja pada pelayan menyebut pelayan dan bukan Mac, contohnya “Sedang dicipta di evo-1 …”.
+- Pelayan Linux yang dicapai iPhone secara terus tidak lagi menunjukkan “Pelayan tidak membalas”: ia dikira boleh dicapai apabila bacaan terus terakhir sampai kepadanya.

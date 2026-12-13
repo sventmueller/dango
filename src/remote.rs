@@ -306,7 +306,8 @@ pub(crate) fn open_via_copy(
 /// started through the connection once it is open.
 pub(crate) fn terminal_program(remote: &Remote, name: u64, folder: &str) -> Program {
     let shell = ide_terminal::integration::remote_shell(folder);
-    let (program, args) = remote.terminal_program(&ide_remote::through_server(&shell, &format!("dango-{name:x}")));
+    let (program, args) =
+        remote.terminal_program(&ide_remote::through_server(&shell, &format!("dango-{name:x}"), folder));
     Program::Command { program, args }
 }
 
