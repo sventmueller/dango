@@ -199,3 +199,19 @@ fn a_folder_with_orders_stays_when_its_window_closes() {
         "closing a window pauses no order (stage 4), so its folder stays for the iPhone"
     );
 }
+
+#[test]
+fn a_held_workspace_the_mac_trusts_runs_its_orders_on_this_server() {
+    let tabs = Tabs::default();
+    let held = |folder: &str, trusted: bool| ide_wire::HeldWorkspace {
+        folder: folder.into(),
+        name: folder.into(),
+        trusted,
+    };
+    tabs.hold(
+        "Mac",
+        vec![held("work", true), held("other", false)],
+        Path::new("/home/me"),
+    );
+    assert_eq!(tabs.kept().order_folders(), vec![PathBuf::from("/home/me/work")]);
+}

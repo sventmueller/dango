@@ -287,6 +287,8 @@ impl Tabs {
                 if workspace.live.is_none() {
                     workspace.name = one.name;
                     workspace.trusted = one.trusted;
+                    // Without a client, this server's own factory runs the orders of a remote workspace (E301).
+                    workspace.orders = true;
                 }
                 workspace.held.push(by.to_owned());
             }

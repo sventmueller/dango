@@ -156,6 +156,24 @@ impl Hub {
         heard.recv_timeout(ORDERS_WAIT).ok().flatten()
     }
 
+    /// Trusts on this machine the remote workspaces of `held` a Mac let run programs here (E209), relative folders
+    /// below `home`, and starts their orders; only off the Mac, where no app writes the trust file (E294).
+    pub(crate) fn trust_held(&self, held: &[ide_wire::HeldWorkspace], home: &Path) {
+        if cfg!(target_vendor = "apple") {
+            return;
+        }
+        let trust = ide_project::TrustStore::open();
+        for folder in held.iter().filter(|one| one.trusted).map(|one| home.join(&one.folder)) {
+            if let Err(why) = trust.trust(&folder) {
+                ide_core::diag::report("trusting a remote workspace", why);
+                continue;
+            }
+            if let Ok(call) = serde_json::to_string(&ide_leitstand::wire::Call::Attach(folder)) {
+                self.factory_call(0, call, Box::new(|_| {}));
+            }
+        }
+    }
+
     /// Client `client` went away.
     pub(crate) fn factory_client_left(&self, client: u64) {
         if let Some(factory) = self.factory_slot().get() {
