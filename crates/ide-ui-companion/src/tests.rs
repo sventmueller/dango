@@ -131,6 +131,16 @@ fn a_change_has_the_workspaces_and_threads_written_a_moment_later() {
 }
 
 #[test]
+fn an_app_whose_server_writes_in_its_place_reserves_no_further_instance() {
+    let stage = stage(Vec::new());
+    let (cx, _) = stage.linked("mac");
+    let (told, _reports) = reporter();
+    serve_through(&cx, Some(told), true);
+    assert!(cx.link().is_none(), "the server writes");
+    assert!(!needs_instance(&cx), "the instance it has stays its own");
+}
+
+#[test]
 fn an_instance_that_could_not_be_reserved_is_tried_again() {
     let stage = stage(Vec::new());
     let (cx, _) = stage.linked("mac");

@@ -222,11 +222,13 @@ fn start(cx: &State, mtm: MainThreadMarker) {
     if !cx.enabled.get() {
         return;
     }
-    if cx.link().is_some() {
-        commands::launched(cx, mtm);
-        // Changes before the link became available had nothing to write to.
-        changed();
-        threads::republish(cx);
+    if !needs_instance(cx) {
+        if cx.link().is_some() {
+            commands::launched(cx, mtm);
+            // Changes before the link became available had nothing to write to.
+            changed();
+            threads::republish(cx);
+        }
         return;
     }
     if cx.opening.replace(true) {
@@ -261,6 +263,12 @@ fn opened(cx: &State, prepared: Option<io::Result<Instance>>, container: String)
         }
         None => retry_open(),
     }
+}
+
+/// Whether the link still lacks an instance: once one is reserved it stays, also while the server writes in this
+/// app's place, or every start would reserve another.
+fn needs_instance(cx: &State) -> bool {
+    cx.link.get().is_none()
 }
 
 fn retry_open() {
