@@ -195,6 +195,15 @@ fn refuses(controller: &WindowController, remote: &Remote) {
         why.as_deref().is_some_and(|why| why.contains("Server")),
         format!("{why:?}"),
     );
+    controller.attach_waiting_parts();
+    controller.activate_panel(Panel::Leitstand);
+    let seen = controller.panel_seen();
+    check(
+        "the Software Factory's panel is in place, not the placeholder of a panel that never came",
+        seen.as_ref()
+            .is_some_and(|(_, texts)| !texts.iter().any(|text| text == splat_i18n::t("In Vorbereitung"))),
+        format!("{seen:?}"),
+    );
     let item = NSMenuItem::new(controller.mtm());
     // SAFETY: The menu item outlives the call; the action of the project symbols takes the sender.
     unsafe { item.setAction(Some(objc2::sel!(ideProjectSymbols:))) };

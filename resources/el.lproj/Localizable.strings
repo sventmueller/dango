@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Το μικρόφωνο δεν ηχογράφησε τίποτα.";
 "Neuer Thread mit {}" = "Νέο νήμα με {}";
 "Wird auf dem Mac erstellt …" = "Δημιουργείται στο Mac …";
+"Wird auf {} erstellt …" = "Δημιουργείται στο {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Το νήμα δεν άνοιξε στο {}. Πατήστε για αφαίρεση.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Εκτελείται στο τερματικό του {}, σαν να πληκτρολογήθηκε εκεί.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Ανοίγει στο {} στον φάκελο του έργου.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Το τερματικό κλείνει στο {}. Μια εντολή που εκτελείται σε αυτό τερματίζεται.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Ο πράκτορας κλείνει στο {}. Ό,τι κάνει αυτή τη στιγμή διακόπτεται.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Το Mac δεν άνοιξε το νήμα. Πατήστε για αφαίρεση.";
 "Hintergrundaufgaben" = "Εργασίες στο παρασκήνιο";
 "Laufend" = "Σε εξέλιξη";

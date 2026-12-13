@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon hiçbir şey kaydetmedi.";
 "Neuer Thread mit {}" = "{} ile yeni ileti dizisi";
 "Wird auf dem Mac erstellt …" = "Mac’te oluşturuluyor …";
+"Wird auf {} erstellt …" = "{} sunucusunda oluşturuluyor …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "İleti dizisi {} sunucusunda açılmadı. Kaldırmak için dokunun.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "{} sunucusundaki terminalde, orada yazılmış gibi çalışır.";
+"Öffnet sich auf {} im Ordner des Projekts." = "{} sunucusunda projenin klasöründe açılır.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminal {} sunucusunda kapanır. İçinde çalışan komut sona erer.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Ajan {} sunucusunda kapanır. Üzerinde çalıştığı iş durur.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac ileti dizisini açmadı. Kaldırmak için dokunun.";
 "Hintergrundaufgaben" = "Arka plan görevleri";
 "Laufend" = "Çalışıyor";

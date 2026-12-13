@@ -76,9 +76,10 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
     let orders = workspace.orders.then_some(new_order);
     let weak = Weak::from(from);
     let workspace_id = workspace.id.clone();
+    let remote = workspace.remote.clone();
     let terminal = RcBlock::new(move |_: NonNull<UIAlertAction>| {
         if let Some(from) = weak.load() {
-            ask_terminal(&from, &workspace_id, demo);
+            ask_terminal(&from, &workspace_id, remote.clone(), demo);
         }
     });
     let new_terminal = UIAlertAction::actionWithTitle_style_handler(
@@ -232,15 +233,18 @@ fn refused(from: &SessionsController, workspace: String, demo: bool, text: Strin
     from.presentViewController_animated_completion(&alert, true, None);
 }
 
-/// Asks for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac and then
-/// shows it (E259).
-fn ask_terminal(from: &SessionsController, workspace: &str, demo: bool) {
+/// Asks for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac, or on
+/// the server `remote` it runs on, and then shows it (E259).
+fn ask_terminal(from: &SessionsController, workspace: &str, remote: Option<String>, demo: bool) {
     let weak = Weak::from(from);
     let workspace = workspace.to_owned();
     crate::screen::ask_line(
         from.as_super().as_super(),
         t("Neues Terminal"),
-        t("Öffnet sich auf dem Mac im Ordner des Projekts."),
+        &match remote.as_deref() {
+            Some(server) => tf("Öffnet sich auf {} im Ordner des Projekts.", &[server]),
+            None => t("Öffnet sich auf dem Mac im Ordner des Projekts.").to_owned(),
+        },
         t("Befehl (optional)"),
         t("Öffnen"),
         move |line| {
@@ -251,6 +255,7 @@ fn ask_terminal(from: &SessionsController, workspace: &str, demo: bool) {
                 command,
             };
             let back = Weak::from(&*from);
+            let remote = remote.clone();
             remote::ask(from.mtm(), action, demo, move |mtm, answer| {
                 let Some(from) = back.load() else { return };
                 match answer {
@@ -259,7 +264,7 @@ fn ask_terminal(from: &SessionsController, workspace: &str, demo: bool) {
                         title,
                         ..
                     })) => {
-                        let screen = crate::terminal::controller(mtm, &session, &title, demo);
+                        let screen = crate::terminal::controller(mtm, &session, &title, remote.as_deref(), demo);
                         if let Some(navigation) = from.navigationController() {
                             navigation.pushViewController_animated(&screen, true);
                         }

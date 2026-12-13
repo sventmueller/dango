@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon tidak merakam apa-apa.";
 "Neuer Thread mit {}" = "Thread baharu dengan {}";
 "Wird auf dem Mac erstellt …" = "Sedang dicipta di Mac …";
+"Wird auf {} erstellt …" = "Sedang dicipta di {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Thread tidak dibuka di {}. Ketik untuk mengalih keluar.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Berjalan dalam terminal pada {}, seolah-olah ditaip di sana.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Dibuka pada {} dalam folder projek.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminal ditutup pada {}. Arahan yang sedang berjalan di dalamnya berhenti.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Ejen ditutup pada {}. Kerja yang sedang dilakukannya berhenti.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac tidak membuka thread. Ketik untuk mengalih keluar.";
 "Hintergrundaufgaben" = "Tugas latar belakang";
 "Laufend" = "Sedang berjalan";

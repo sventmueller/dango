@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "A mikrofon nem rögzített semmit.";
 "Neuer Thread mit {}" = "Új szál ezzel: {}";
 "Wird auf dem Mac erstellt …" = "Létrehozás a Macen …";
+"Wird auf {} erstellt …" = "Létrehozás itt: {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "A szál nem nyílt meg itt: {}. Koppints az eltávolításhoz.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "A(z) {} termináljában fut, mintha ott gépelték volna be.";
+"Öffnet sich auf {} im Ordner des Projekts." = "A(z) {} gépen a projekt mappájában nyílik meg.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "A terminál bezárul a(z) {} gépen. A benne futó parancs leáll.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Az ügynök bezárul a(z) {} gépen. Amin éppen dolgozik, megszakad.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "A Mac nem nyitotta meg a szálat. Koppints az eltávolításhoz.";
 "Hintergrundaufgaben" = "Háttérfeladatok";
 "Laufend" = "Fut";

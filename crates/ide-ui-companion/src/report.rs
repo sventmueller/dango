@@ -64,6 +64,7 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
         agents: shown.agents,
         git: shown.git,
         ci: shown.ci,
+        served: shown.served,
         tabs,
         unsaved,
     }

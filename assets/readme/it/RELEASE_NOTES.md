@@ -1,5 +1,8 @@
-## Mac
-- Un'area di lavoro remota offre la Software Factory: i suoi ordini girano nel Dango Server dell'host. Il pannello dice cosa manca, per esempio il server, il permesso «Esegui sul server» o una cartella di progetto al posto dell'intera cartella Inizio.
-- Dopo un aggiornamento, Dango riavvia anche il suo server sull'host Linux di un'area di lavoro remota. Se vi sono ancora in esecuzione terminali, agenti o ordini di lavoro, Dango chiede prima. Un Mac con un Dango più vecchio non riporta più indietro un server più recente.
-- Un'area di lavoro remota riappare sull'iPhone quando il suo server Linux non può scrivere su iCloud: la mostra il Mac al suo posto.
-- Il server Linux non prova più a scrivere su iCloud, cosa che Apple gli nega per principio. L'iPhone lo raggiunge direttamente tramite la tailnet e sparisce la notifica che chiedeva di attivare l'accesso web a iCloud.
+## Spazi di lavoro remoti
+- Il pannello della Software Factory compare in uno spazio di lavoro remoto; prima restava su «In preparazione».
+- I checkpoint degli agenti non falliscono più quando un editor contiene modifiche non salvate a un file la cui cartella è stata eliminata.
+
+## iPhone
+- Uno spazio di lavoro remoto che l'iPhone raggiunge direttamente sul suo server compare una sola volta, sotto il server, e non più anche sotto il Mac.
+- Un server Linux abbandona uno spazio di lavoro remoto che nessun Mac ha più aperto e che non ha sessioni, che così sparisce dall'iPhone.
+- I messaggi su uno spazio di lavoro su un server nominano il server invece del Mac, per esempio «In creazione su evo-1 …».

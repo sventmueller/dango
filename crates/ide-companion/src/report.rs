@@ -40,6 +40,9 @@ pub struct ReportedWorkspace {
     pub agents: Vec<AgentOffer>,
     pub git: Option<GitSummary>,
     pub ci: Option<CiSummary>,
+    /// For a remote workspace, the id its own server shows it to the iPhone by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub served: Option<String>,
     /// Its terminals, agent threads and orders, in the order of the tab bar.
     pub tabs: Vec<ReportedTab>,
     /// The files below its folder with changes an editor has not saved.

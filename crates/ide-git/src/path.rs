@@ -109,18 +109,28 @@ pub(crate) fn relative(root: &Path, path: &Path) -> Result<PathBuf> {
     {
         return Ok(inside.to_path_buf());
     }
-    let resolved = match (path.parent(), path.file_name()) {
-        (Some(parent), Some(name)) => parent.canonicalize().map(|p| p.join(name)).ok(),
-        _ => None,
-    };
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    resolved
+    resolved(path)
         .as_deref()
         .and_then(|p| p.strip_prefix(&root).ok())
         .map(Path::to_path_buf)
         .ok_or_else(|| Error::OutsideFolder {
             path: path.to_path_buf(),
         })
+}
+
+/// `path` with its deepest existing folder resolved, so that a file in a folder deleted since keeps its place; the
+/// file itself is not resolved, so a link inside the folder stays there.
+fn resolved(path: &Path) -> Option<PathBuf> {
+    let mut names = vec![path.file_name()?];
+    let mut folder = path.parent()?;
+    loop {
+        if let Ok(real) = folder.canonicalize() {
+            return Some(names.iter().rev().fold(real, |resolved, name| resolved.join(name)));
+        }
+        names.push(folder.file_name()?);
+        folder = folder.parent()?;
+    }
 }
 
 /// Whether the relative `path` leaves the folder it starts in through its `..` names, such as `a/../../b`.
@@ -215,6 +225,27 @@ mod tests {
             PathBuf::from("a/../b"),
             "a path that stays inside is taken as it was"
         );
+    }
+
+    #[test]
+    fn a_file_in_a_deleted_folder_is_inside_a_root_reached_through_a_link() {
+        let scratch = ide_core::testing::scratch("git-relative-deleted");
+        let real = scratch.path().join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        let link = scratch.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(
+            relative(&link, &real.join("gone/deeper/main.ts")).unwrap(),
+            PathBuf::from("gone/deeper/main.ts")
+        );
+        assert_eq!(
+            relative(&real, &link.join("gone/main.ts")).unwrap(),
+            PathBuf::from("gone/main.ts")
+        );
+        assert!(matches!(
+            relative(&link, &scratch.path().join("elsewhere/gone/main.ts")),
+            Err(Error::OutsideFolder { .. })
+        ));
     }
 
     #[test]

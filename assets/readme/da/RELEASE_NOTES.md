@@ -1,5 +1,8 @@
-## Mac
-- Et fjernarbejdsområde tilbyder Software Factory: dets ordrer kører i Dango Server på værten. Panelet siger, hvad der mangler, fx serveren dér, tilladelsen „Kør på serveren“ eller en projektmappe i stedet for hele hjemmemappen.
-- Efter en opdatering genstarter Dango også sin server på Linux-værten for et fjernarbejdsområde. Kører der stadig terminaler, agenter eller arbejdsordrer i den, spørger Dango først. En Mac med en ældre Dango bytter ikke længere en nyere server dér tilbage.
-- Et fjernarbejdsområde vises igen på iPhone, når dets Linux-server ikke kan skrive til iCloud: Mac'en viser det i stedet.
-- Linux-serveren forsøger ikke længere at skrive til iCloud, hvilket Apple principielt afviser. iPhone når den direkte via tailnettet, og meddelelsen om at slå iCloud-adgang på nettet til er væk.
+## Fjernarbejdsområder
+- Software Factory-panelet vises i et fjernarbejdsområde; før blev det stående på “Under forberedelse”.
+- Agenternes checkpoints mislykkes ikke længere, når en editor har ugemte ændringer i en fil, hvis mappe er slettet siden.
+
+## iPhone
+- Et fjernarbejdsområde, som iPhonen når direkte på serveren, vises kun én gang, under serveren, og ikke længere også under Mac’en.
+- En Linux-server slipper et fjernarbejdsområde, som ingen Mac har åbent længere, og som ingen sessioner har; det forsvinder fra iPhonen.
+- Meddelelser om et arbejdsområde på en server nævner serveren i stedet for Mac’en, f.eks. “Oprettes på evo-1 …”.

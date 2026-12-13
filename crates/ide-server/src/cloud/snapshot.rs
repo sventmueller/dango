@@ -194,7 +194,7 @@ fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identi
     let runs_untrusted = workspace.runs_untrusted || identity.device == Device::Linux;
     let runs = workspace.trusted || runs_untrusted;
     Shown {
-        served: None,
+        served: live.and_then(|live| live.served.clone()),
         id: id.to_owned(),
         name: workspace.name.clone(),
         path: workspace.path.clone(),

@@ -83,6 +83,8 @@ pub struct Live {
     pub orders: bool,
     /// The files below the folder with changes an editor has not saved.
     pub unsaved: Vec<PathBuf>,
+    /// For a remote workspace, the id its own server shows it to the iPhone by.
+    pub served: Option<String>,
 }
 
 /// One tab of a workspace.
@@ -262,8 +264,10 @@ impl Tabs {
     }
 
     /// Keeps the remote workspaces Mac `by` has open on this machine, with the trust it gave them, in place of what it
-    /// held before; relative folders are below `home`.
-    pub(crate) fn hold(&self, by: &str, held: Vec<ide_wire::HeldWorkspace>, home: &Path) {
+    /// held before; relative folders are below `home`. On a machine whose workspaces only Macs hold (`only_held`, a
+    /// Linux server without an app of its own), one no Mac holds any more goes once no client shows it and it has no
+    /// tabs, though its orders would keep it.
+    pub(crate) fn hold(&self, by: &str, held: Vec<ide_wire::HeldWorkspace>, home: &Path, only_held: bool) {
         self.change(|kept| {
             for workspace in &mut kept.workspaces {
                 workspace.held.retain(|mac| mac != by);
@@ -291,6 +295,10 @@ impl Tabs {
                     workspace.orders = true;
                 }
                 workspace.held.push(by.to_owned());
+            }
+            if only_held {
+                kept.workspaces
+                    .retain(|w| w.live.is_some() || !w.tabs.is_empty() || !w.held.is_empty());
             }
             kept.workspaces.retain(Workspace::stays);
         });
@@ -380,6 +388,7 @@ fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
                 ci: reported.ci,
                 orders: reported.orders,
                 unsaved: reported.unsaved,
+                served: reported.served,
             }),
         });
     }

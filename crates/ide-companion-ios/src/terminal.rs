@@ -7,12 +7,18 @@ use std::rc::Rc;
 use ide_companion::{Action, Want};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use crate::code::{Ask, CodeController, Does, Tool, When};
 
-/// The screen of terminal `session`, titled `title`.
-pub(crate) fn controller(mtm: MainThreadMarker, session: &str, title: &str, demo: bool) -> Retained<CodeController> {
+/// The screen of terminal `session`, titled `title`, which runs on the Mac or on the server `remote`.
+pub(crate) fn controller(
+    mtm: MainThreadMarker,
+    session: &str,
+    title: &str,
+    remote: Option<&str>,
+    demo: bool,
+) -> Retained<CodeController> {
     let typing = |session: &str| -> Rc<dyn Fn(String, Option<String>) -> Action> {
         let session = session.to_owned();
         Rc::new(move |text, running| Action::TypeLine {
@@ -24,7 +30,10 @@ pub(crate) fn controller(mtm: MainThreadMarker, session: &str, title: &str, demo
     let command = Tool {
         title: t("Befehl ausführen").to_owned(),
         does: Does::Ask(Ask {
-            message: t("Läuft im Terminal auf dem Mac, wie dort eingetippt.").to_owned(),
+            message: match remote {
+                Some(server) => tf("Läuft im Terminal auf {}, wie dort eingetippt.", &[server]),
+                None => t("Läuft im Terminal auf dem Mac, wie dort eingetippt.").to_owned(),
+            },
             placeholder: t("Befehl").to_owned(),
             confirm: t("Ausführen").to_owned(),
             make: typing(session),

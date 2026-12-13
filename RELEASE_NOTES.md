@@ -1,5 +1,8 @@
-## Mac
-- A remote workspace offers the Software Factory: its orders run in the Dango Server on the host. The panel says what is missing, such as the server there, permission to “Run on the Server”, or a project folder in place of the whole home folder.
-- After an update, Dango also restarts its server on the Linux host of a remote workspace. If terminals, agents or work orders are still running in it, Dango asks first. A Mac with an older Dango no longer swaps a newer server there back.
-- A remote workspace appears on the iPhone again when its Linux server cannot write to iCloud: the Mac shows it in its place.
-- The Linux server no longer tries to write to iCloud, which Apple refuses it by design. The iPhone reaches it directly over the tailnet, and the notice asking to turn on iCloud web access is gone.
+## Remote workspaces
+- The Software Factory panel of a remote workspace now appears; it stayed at “In preparation” before.
+- Agent checkpoints no longer fail while an editor holds unsaved changes to a file whose folder was deleted since.
+
+## iPhone
+- A remote workspace the iPhone reaches directly on its server is listed once, under the server, and no longer under the Mac as well.
+- A Linux server lets go of a remote workspace no Mac has open any more and that has no sessions, so it leaves the iPhone.
+- Messages about a workspace on a server name the server instead of the Mac, such as “Being created on evo-1 …”.

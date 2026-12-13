@@ -15,13 +15,12 @@ use ide_remote::Connection;
 /// How long a command on the server may take before the Mac gives up on it.
 const ON_SERVER: Duration = Duration::from_secs(20);
 
-/// The remote workspace whose connection was made, as its server there keeps it for the iPhone.
+/// The remote workspaces this Mac has open on one machine, as its server there keeps them for the iPhone.
 pub(crate) struct Held {
-    /// Its copy on this Mac, by which the app finds the workspace again.
-    pub base: PathBuf,
-    /// This Mac's name, which the server keeps the workspace for.
+    /// This Mac's name, which the server keeps the workspaces for.
     pub by: String,
-    pub workspace: ide_wire::HeldWorkspace,
+    /// Each with its copy on this Mac, by which the app finds the workspace again.
+    pub workspaces: Vec<(PathBuf, ide_wire::HeldWorkspace)>,
 }
 
 /// The connection of a remote workspace was made: has its server there keep the workspace and hands the iPhone the
@@ -35,7 +34,7 @@ pub(crate) fn connected(connection: Arc<Connection>, held: Held) {
         if run(&connection, &version, None).is_err() {
             return;
         }
-        served(&held.base, hold(&connection, &held.by, &held.workspace));
+        served(&held, hold(&connection, &held));
         super::grant::remote(connection);
     });
 }
@@ -47,38 +46,48 @@ pub(crate) fn trusted(connection: Arc<Connection>, held: Held) {
         return;
     }
     ide_core::thread::detach_or_run("having a server trust a remote workspace", move || {
-        served(&held.base, hold(&connection, &held.by, &held.workspace));
+        served(&held, hold(&connection, &held));
     });
 }
 
-/// Has the server through `connection` keep `workspace` for the iPhone in Mac `by`'s name, and the id it shows it by;
-/// a server too old for `hold` keeps nothing, and one too old to print the id gives none.
-fn hold(connection: &Connection, by: &str, workspace: &ide_wire::HeldWorkspace) -> Option<String> {
-    let held = serde_json::json!({ "by": by, "workspaces": [workspace] }).to_string();
+/// Has the server through `connection` keep `held` for the iPhone, and the ids it shows them by, in their order; a
+/// server too old for `hold` keeps nothing, and one too old to print the ids gives none.
+fn hold(connection: &Connection, held: &Held) -> Vec<Option<String>> {
+    let workspaces: Vec<&ide_wire::HeldWorkspace> = held.workspaces.iter().map(|(_, workspace)| workspace).collect();
+    let input = serde_json::json!({ "by": held.by, "workspaces": workspaces }).to_string();
     let script = ide_remote::with_server(r#""$_ide_server" hold"#);
-    match run(connection, &script, Some(&held)) {
-        Ok(printed) => first_id(&printed),
+    match run(connection, &script, Some(&input)) {
+        Ok(printed) => ids(&printed),
         Err(why) => {
             ide_core::diag::report("having a server keep a remote workspace", why.0);
-            None
+            Vec::new()
         }
     }
 }
 
-/// The first id `hold` printed.
-fn first_id(printed: &str) -> Option<String> {
-    let id = printed.lines().next()?.trim();
-    (!id.is_empty() && !id.contains(char::is_whitespace)).then(|| id.to_owned())
+/// The ids `hold` printed, one a line.
+fn ids(printed: &str) -> Vec<Option<String>> {
+    (printed.lines())
+        .map(str::trim)
+        .map(|id| (!id.is_empty() && !id.contains(char::is_whitespace)).then(|| id.to_owned()))
+        .collect()
 }
 
-/// Notes on the main thread the id the server of the remote workspace with copy `base` shows it to the iPhone by.
-fn served(base: &std::path::Path, id: Option<String>) {
-    let base = base.to_path_buf();
+/// Notes on the main thread the ids the server shows the workspaces of `held` to the iPhone by.
+fn served(held: &Held, ids: Vec<Option<String>>) {
+    let bases: Vec<PathBuf> = held.workspaces.iter().map(|(base, _)| base.clone()).collect();
     ide_core::main_thread::main_soon(move || {
-        if let Some(remote) = ide_ui_remote::remote_of(&base)
-            && remote.served() != id
-        {
-            remote.set_served(id);
+        let mut changed = false;
+        for (at, base) in bases.iter().enumerate() {
+            let id = ids.get(at).cloned().flatten();
+            if let Some(remote) = ide_ui_remote::remote_of(base)
+                && remote.served() != id
+            {
+                remote.set_served(id);
+                changed = true;
+            }
+        }
+        if changed {
             ide_ui_companion::changed();
         }
     });
@@ -118,10 +127,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_id_a_server_keeps_a_workspace_by_is_its_first_line() {
-        assert_eq!(first_id("abc.0-w12\n").as_deref(), Some("abc.0-w12"));
-        assert_eq!(first_id(""), None, "a server too old to print it");
-        assert_eq!(first_id("not an id\n"), None);
+    fn the_ids_a_server_keeps_the_workspaces_by_are_its_lines() {
+        assert_eq!(
+            ids("abc.0-w12\nabc.0-w34\n"),
+            vec![Some("abc.0-w12".to_owned()), Some("abc.0-w34".to_owned())]
+        );
+        assert!(ids("").is_empty(), "a server too old to print them");
+        assert_eq!(ids("not an id\n"), vec![None]);
     }
 
     /// A connection whose ssh reads no configuration and has no master to go through, so it fails at once.
@@ -152,13 +164,15 @@ mod tests {
         );
         let dir = ide_core::testing::Scratch::new("held-unentitled");
         let held = Held {
-            base: dir.path().join("copy"),
             by: "Mac".to_owned(),
-            workspace: ide_wire::HeldWorkspace {
-                folder: "work".into(),
-                name: "work".to_owned(),
-                trusted: true,
-            },
+            workspaces: vec![(
+                dir.path().join("copy"),
+                ide_wire::HeldWorkspace {
+                    folder: "work".into(),
+                    name: "work".to_owned(),
+                    trusted: true,
+                },
+            )],
         };
         connected(unreachable(dir.path()), held);
     }

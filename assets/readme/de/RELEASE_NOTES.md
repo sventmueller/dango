@@ -1,5 +1,8 @@
-## Mac
-- Ein entfernter Arbeitsbereich bietet die Software Factory: Seine Aufträge laufen im Dango Server auf dem Host. Das Panel sagt, was fehlt, etwa der Server dort, die Erlaubnis „Auf dem Server ausführen“ oder ein Projektordner statt des ganzen Home-Ordners.
-- Nach einem Update startet Dango auch seinen Server auf dem Linux-Host eines Remote-Arbeitsbereichs neu. Laufen darin noch Terminals, Agenten oder Aufträge, fragt Dango vorher. Ein Mac mit älterem Dango tauscht einen neueren Server dort nicht mehr zurück.
-- Ein Remote-Arbeitsbereich erscheint wieder auf dem iPhone, wenn sein Linux-Server nicht in iCloud schreiben kann: Der Mac zeigt ihn an seiner Stelle.
-- Der Linux-Server versucht nicht mehr, in iCloud zu schreiben, was Apple ihm grundsätzlich verweigert. Das iPhone erreicht ihn direkt über das Tailnet, und die Mitteilung, den iCloud-Zugriff im Web einzuschalten, entfällt.
+## Entfernte Arbeitsbereiche
+- Das Panel der Software Factory erscheint in einem entfernten Arbeitsbereich; bisher blieb es bei „In Vorbereitung“.
+- Checkpoints der Agenten scheitern nicht mehr, wenn ein Editor ungesicherte Änderungen an einer Datei hält, deren Ordner inzwischen gelöscht wurde.
+
+## iPhone
+- Ein entfernter Arbeitsbereich, den das iPhone direkt auf seinem Server erreicht, steht nur noch einmal in der Liste, unter dem Server, und nicht zusätzlich unter dem Mac.
+- Ein Linux-Server gibt einen entfernten Arbeitsbereich auf, den kein Mac mehr offen hat und der keine Sitzungen hat; er verschwindet vom iPhone.
+- Meldungen zu einem Arbeitsbereich auf einem Server nennen den Server statt des Macs, etwa „Wird auf evo-1 erstellt …“.

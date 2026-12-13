@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "마이크에 아무것도 녹음되지 않았습니다.";
 "Neuer Thread mit {}" = "{}(으)로 새 스레드";
 "Wird auf dem Mac erstellt …" = "Mac에서 생성 중 …";
+"Wird auf {} erstellt …" = "{}에서 생성 중 …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "{}에서 스레드를 열지 못했습니다. 탭하여 제거합니다.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "{}의 터미널에서 직접 입력한 것처럼 실행됩니다.";
+"Öffnet sich auf {} im Ordner des Projekts." = "{}에서 프로젝트 폴더로 열립니다.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "{}에서 터미널이 닫힙니다. 실행 중인 명령은 종료됩니다.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "{}에서 에이전트가 닫힙니다. 진행 중인 작업은 중단됩니다.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac에서 스레드를 열지 못했습니다. 탭하여 제거합니다.";
 "Hintergrundaufgaben" = "백그라운드 작업";
 "Laufend" = "실행 중";

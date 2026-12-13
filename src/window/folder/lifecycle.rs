@@ -96,6 +96,7 @@ const PARTS: &[Part] = &[
     Part {
         attached: crate::leitstand_ui::attach,
         closed: crate::leitstand_ui::window_closed,
+        remote: true,
         ..Part::NONE
     },
     Part {

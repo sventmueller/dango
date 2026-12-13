@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofoni ei tallentanut mitään.";
 "Neuer Thread mit {}" = "Uusi ketju: {}";
 "Wird auf dem Mac erstellt …" = "Luodaan Macissa …";
+"Wird auf {} erstellt …" = "Luodaan palvelimella {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Ketjua ei avattu palvelimella {}. Poista napauttamalla.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Suoritetaan palvelimen {} päätteessä kuin se olisi kirjoitettu siellä.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Avautuu palvelimella {} projektin kansiossa.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Pääte sulkeutuu palvelimella {}. Siinä käynnissä oleva komento päättyy.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Agentti sulkeutuu palvelimella {}. Sen käynnissä oleva työ keskeytyy.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac ei avannut ketjua. Poista napauttamalla.";
 "Hintergrundaufgaben" = "Taustatehtävät";
 "Laufend" = "Käynnissä";

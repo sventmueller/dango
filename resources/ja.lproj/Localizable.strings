@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "マイクに何も録音されませんでした。";
 "Neuer Thread mit {}" = "{} で新しいスレッド";
 "Wird auf dem Mac erstellt …" = "Mac で作成中 …";
+"Wird auf {} erstellt …" = "{} で作成中 …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "{} でスレッドが開かれませんでした。タップして削除します。";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "{} のターミナルで、そこで入力したように実行されます。";
+"Öffnet sich auf {} im Ordner des Projekts." = "{} でプロジェクトのフォルダに開きます。";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "{} でターミナルが閉じます。実行中のコマンドは終了します。";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "{} でエージェントが閉じます。作業中の処理は中断されます。";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac でスレッドが開かれませんでした。タップして削除します。";
 "Hintergrundaufgaben" = "バックグラウンドタスク";
 "Laufend" = "実行中";

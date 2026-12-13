@@ -1,5 +1,8 @@
-## Mac
-- Vzdialený pracovný priestor ponúka Software Factory: jeho zákazky bežia v Dango Serveri na hostiteľovi. Panel povie, čo chýba, napríklad server, povolenie „Spustiť na serveri“ alebo priečinok projektu namiesto celého domovského priečinka.
-- Po aktualizácii Dango reštartuje aj svoj server na linuxovom hostiteľovi vzdialeného pracovného priestoru. Ak v ňom ešte bežia terminály, agenti alebo pracovné zákazky, Dango sa najprv opýta. Mac so starším Dangom už novší server na hostiteľovi nevracia späť.
-- Vzdialený pracovný priestor sa na iPhone opäť zobrazí, aj keď jeho linuxový server nemôže zapisovať do iCloudu: namiesto neho ho ukáže Mac.
-- Linuxový server sa už nepokúša zapisovať do iCloudu, čo mu Apple z princípu odmieta. iPhone ho zastihne priamo cez tailnet a oznámenie vyzývajúce na zapnutie prístupu k iCloudu cez web zmizlo.
+## Vzdialené pracovné priestory
+- Panel Software Factory sa zobrazí vo vzdialenom pracovnom priestore; predtým zostal na „Pripravuje sa“.
+- Kontrolné body agentov už nezlyhajú, keď editor drží neuložené zmeny súboru, ktorého priečinok bol medzitým vymazaný.
+
+## iPhone
+- Vzdialený pracovný priestor, ku ktorému sa iPhone pripojí priamo na jeho serveri, je v zozname len raz, pod serverom, a už nie aj pod Macom.
+- Linuxový server opustí vzdialený pracovný priestor, ktorý už žiadny Mac nemá otvorený a ktorý nemá žiadne relácie; z iPhonu zmizne.
+- Hlásenia o pracovnom priestore na serveri uvádzajú server namiesto Macu, napríklad „Vytvára sa na serveri evo-1 …“.

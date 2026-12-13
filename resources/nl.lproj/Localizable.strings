@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "De microfoon heeft niets opgenomen.";
 "Neuer Thread mit {}" = "Nieuwe thread met {}";
 "Wird auf dem Mac erstellt …" = "Wordt op de Mac gemaakt …";
+"Wird auf {} erstellt …" = "Wordt op {} gemaakt …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "De thread is niet geopend op {}. Tik om te verwijderen.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Wordt uitgevoerd in de terminal op {}, alsof het daar is getypt.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Opent op {} in de map van het project.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "De terminal sluit op {}. Een opdracht die erin draait, stopt.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "De agent sluit op {}. Waar hij mee bezig is, wordt afgebroken.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "De Mac heeft de thread niet geopend. Tik om te verwijderen.";
 "Hintergrundaufgaben" = "Achtergrondtaken";
 "Laufend" = "Actief";

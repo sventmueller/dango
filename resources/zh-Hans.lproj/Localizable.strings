@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "麦克风没有录到任何声音。";
 "Neuer Thread mit {}" = "使用 {} 的新线程";
 "Wird auf dem Mac erstellt …" = "正在 Mac 上创建 …";
+"Wird auf {} erstellt …" = "正在 {} 上创建 …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "未在 {} 上打开该线程。轻点以移除。";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "在 {} 的终端中运行，就像在那里键入一样。";
+"Öffnet sich auf {} im Ordner des Projekts." = "在 {} 上的项目文件夹中打开。";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "终端会在 {} 上关闭，其中正在运行的命令会结束。";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "智能体会在 {} 上关闭，正在进行的工作会中断。";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac 未打开该线程。轻点以移除。";
 "Hintergrundaufgaben" = "后台任务";
 "Laufend" = "正在运行";

@@ -376,3 +376,20 @@ pub(crate) fn start_claude(hub: &Hub, dir: &Path) -> u64 {
         .expect("a result")
         .expect("the stand-in starts")
 }
+
+#[test]
+fn a_remote_workspace_carries_the_id_its_own_server_shows_it_by() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let mut reported = report(Vec::new());
+    reported.workspaces[0].remote = Some("evo-1".into());
+    reported.workspaces[0].served = Some("box.0-w12".into());
+    hub.tabs().report(1, reported);
+    let shown = snapshot(&hub, &[], &identity(Device::Mac));
+    assert_eq!(shown.workspaces[0].served.as_deref(), Some("box.0-w12"));
+    hub.tabs().client_gone(1);
+    let shown = snapshot(&hub, &[], &identity(Device::Mac));
+    assert!(
+        shown.workspaces.iter().all(|w| w.served.is_none()),
+        "only a client knows it"
+    );
+}

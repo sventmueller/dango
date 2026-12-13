@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Microfonul nu a înregistrat nimic.";
 "Neuer Thread mit {}" = "Fir nou cu {}";
 "Wird auf dem Mac erstellt …" = "Se creează pe Mac …";
+"Wird auf {} erstellt …" = "Se creează pe {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Firul nu a fost deschis pe {}. Atinge pentru a-l elimina.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Rulează în terminalul de pe {}, ca și cum ar fi fost tastat acolo.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Se deschide pe {} în dosarul proiectului.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminalul se închide pe {}. O comandă care rulează în el se oprește.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Agentul se închide pe {}. Ceea ce face acum se întrerupe.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac-ul nu a deschis firul. Atinge pentru a-l elimina.";
 "Hintergrundaufgaben" = "Sarcini în fundal";
 "Laufend" = "În desfășurare";

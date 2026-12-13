@@ -2933,6 +2933,12 @@
 "Das Mikrofon hat nichts aufgenommen." = "Micrô không ghi được gì.";
 "Neuer Thread mit {}" = "Luồng mới với {}";
 "Wird auf dem Mac erstellt …" = "Đang tạo trên Mac …";
+"Wird auf {} erstellt …" = "Đang tạo trên {} …";
+"Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Luồng không được mở trên {}. Chạm để xóa.";
+"Läuft im Terminal auf {}, wie dort eingetippt." = "Chạy trong terminal trên {}, như thể được gõ ở đó.";
+"Öffnet sich auf {} im Ordner des Projekts." = "Mở trên {} trong thư mục của dự án.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminal đóng trên {}. Lệnh đang chạy trong đó sẽ kết thúc.";
+"Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Tác nhân đóng trên {}. Việc nó đang làm sẽ dừng lại.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac không mở luồng. Chạm để xóa.";
 "Hintergrundaufgaben" = "Tác vụ nền";
 "Laufend" = "Đang chạy";
