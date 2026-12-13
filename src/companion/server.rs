@@ -27,6 +27,8 @@ pub(crate) fn connected(cx: &AppContext) {
         return;
     };
     let bridged = matches!(client.call(Call::CompanionBridge, ASK), Ok(Reply::Companion(json)) if json != "null");
+    let name = objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned());
+    super::grant::local(Arc::clone(&client), name);
     let back = cx.back();
     let reporter: Reporter = Rc::new(move |report: Report| {
         let (client, back) = (Arc::clone(&client), back.clone());
@@ -58,6 +60,10 @@ pub(crate) fn heard(cx: &AppContext, event: Option<&Event>) -> bool {
         }
         Some(Event::TabsPending) => {
             ide_ui_companion::report_now(cx.companion());
+            true
+        }
+        Some(Event::CompanionBridge(bridged)) => {
+            ide_ui_companion::bridge(cx.companion(), *bridged);
             true
         }
         _ => false,
@@ -182,6 +188,7 @@ mod tests {
         assert!(!heard(&cx, None), "a lost connection is the link's");
         assert!(!heard(&cx, Some(&Event::Ending)));
         assert!(heard(&cx, Some(&Event::TabsPending)));
+        assert!(heard(&cx, Some(&Event::CompanionBridge(true))));
         let ask = Event::CompanionAsk {
             id: 1,
             action: "{}".to_owned(),

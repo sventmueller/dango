@@ -136,8 +136,13 @@ fn writes(enabled: bool, bridged: bool) -> bool {
 /// The app's server connected with `reporter` taking the reports of the windows, or went away with `None`; with
 /// `bridged` it writes to iCloud from now on and this app stops, without it this app writes as before.
 pub fn serve_through(cx: &State, reporter: Option<Reporter>, bridged: bool) {
-    let bridged = bridged && reporter.is_some();
     cx.reporter.replace(reporter);
+    bridge(cx, bridged);
+}
+
+/// The connected server's iCloud bridge started or stopped writing, so this app stops or writes again.
+pub fn bridge(cx: &State, bridged: bool) {
+    let bridged = bridged && cx.reporter.borrow().is_some();
     let was = cx.bridged.replace(bridged);
     if bridged && !was && cx.link.get().is_some() && cx.enabled.get() {
         // The server writes under an instance prefix of its own, so this app's record goes.

@@ -89,6 +89,14 @@ pub(super) fn now_ms() -> f64 {
         .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
 }
 
+/// Records whether the bridge writes, and tells the Mac apps when that changes: one that connected before the bridge
+/// started has to stop writing itself, or the iPhone lists this Mac twice.
+fn bridging(hub: &Hub, on: bool) {
+    if hub.companion().set_bridging(on) {
+        hub.tell_macs(&ide_wire::Event::CompanionBridge(on));
+    }
+}
+
 /// Runs rounds as long as the hub lives; a round starts early when `wakes` says something changed.
 pub(crate) fn run<S: Store>(
     cloud: S,
@@ -100,11 +108,11 @@ pub(crate) fn run<S: Store>(
     loop {
         let wait = match hub.upgrade() {
             Some(hub) if bridge.cloud.ready() && bridge.allowed(&hub) => {
-                hub.companion().set_bridging(true);
+                bridging(&hub, true);
                 bridge.round(&hub)
             }
             Some(hub) => {
-                hub.companion().set_bridging(false);
+                bridging(&hub, false);
                 UNPAIRED_LOOK
             }
             None => return,

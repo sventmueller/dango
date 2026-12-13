@@ -120,8 +120,9 @@ impl Companion {
         self.bridging.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn set_bridging(&self, on: bool) {
-        self.bridging.store(on, Ordering::Relaxed);
+    /// Sets whether the bridge writes, and says whether that changed.
+    pub(crate) fn set_bridging(&self, on: bool) -> bool {
+        self.bridging.swap(on, Ordering::Relaxed) != on
     }
 
     /// The channel the iCloud bridge listens to, made once for the bridge that starts.

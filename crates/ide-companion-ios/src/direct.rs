@@ -192,6 +192,40 @@ pub(crate) fn saved() -> Vec<Server> {
     keychain::load()
 }
 
+/// Takes the servers of `grants` the keychain lacks into it, and says whether any came.
+#[cfg(target_os = "ios")]
+pub(crate) fn take_grants(grants: &[String]) -> bool {
+    let Some(servers) = with_grants(&keychain::load(), grants) else {
+        return false;
+    };
+    match keychain::save(&servers) {
+        Ok(()) => true,
+        Err(why) => {
+            eprintln!("companion: cannot keep the servers a Mac handed on: {why}");
+            false
+        }
+    }
+}
+
+/// `saved` with the servers of `grants`, each the JSON of an `ide_companion::Grant`, whose certificate it lacks; one
+/// takes the place of a saved server of the same name, whose certificate changed. `None` when nothing is new.
+pub(crate) fn with_grants(saved: &[Server], grants: &[String]) -> Option<Vec<Server>> {
+    let mut servers = saved.to_vec();
+    let mut added = false;
+    for server in grants
+        .iter()
+        .filter_map(|grant| serde_json::from_str::<Server>(grant).ok())
+    {
+        if (servers.iter()).any(|known| known.credentials.fingerprint == server.credentials.fingerprint) {
+            continue;
+        }
+        servers.retain(|known| known.name != server.name);
+        servers.push(server);
+        added = true;
+    }
+    added.then_some(servers)
+}
+
 /// The servers that answered the last read, by the prefix of their ids.
 static ROUTES: std::sync::Mutex<Vec<(String, Server)>> = std::sync::Mutex::new(Vec::new());
 
@@ -350,6 +384,29 @@ mod tests {
         assert_eq!(with_port("100.64.1.2:9000"), "100.64.1.2:9000");
         assert_eq!(with_port("fd7a:115c:a1e0::1"), format!("[fd7a:115c:a1e0::1]:{port}"));
         assert_eq!(with_port("[fd7a:115c:a1e0::1]:9000"), "[fd7a:115c:a1e0::1]:9000");
+    }
+
+    fn grant(name: &str, fingerprint: char) -> String {
+        ide_companion::to_json(&ide_companion::Grant {
+            name: name.into(),
+            addresses: vec!["100.64.0.1:7341".into()],
+            credentials: ide_companion::GrantKey {
+                device: "d".into(),
+                key: "11".repeat(32),
+                fingerprint: fingerprint.to_string().repeat(64),
+            },
+        })
+    }
+
+    #[test]
+    fn a_server_a_mac_handed_on_joins_the_paired_ones_once() {
+        let servers = with_grants(&[], &[grant("evo-1", 'a'), "not a grant".into()]).expect("a new server");
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].addresses, ["100.64.0.1:7341"]);
+        assert_eq!(with_grants(&servers, &[grant("evo-1", 'a')]), None, "known already");
+        let renewed = with_grants(&servers, &[grant("evo-1", 'b')]).expect("a new certificate");
+        assert_eq!(renewed.len(), 1, "in place of the old one");
+        assert_ne!(renewed[0].credentials.fingerprint, servers[0].credentials.fingerprint);
     }
 
     #[test]

@@ -15,7 +15,7 @@ mod net_cli;
 mod run;
 mod service;
 
-const USAGE: &str = "usage: ide-server serve | status | terminals | stop | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | devices | revoke <device> | network [on|off] [--port <port>] | cloud-token | cloud-status | hold | setup | uninstall | version";
+const USAGE: &str = "usage: ide-server serve | status | terminals | stop | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | cloud-token | cloud-status | hold | setup | uninstall | version";
 const ASK: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
@@ -48,6 +48,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "stop" => stop(endpoint),
         "bridge" => bridge(endpoint),
         "pair" => net_cli::pair(endpoint),
+        "grant" => net_cli::grant(endpoint),
         "devices" => net_cli::devices(endpoint),
         "revoke" => net_cli::revoke(endpoint, rest),
         "network" => net_cli::network(endpoint, rest),

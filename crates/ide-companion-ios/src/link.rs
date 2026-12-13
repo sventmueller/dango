@@ -14,9 +14,9 @@ use dispatch2::{DispatchQueue, MainThreadBound};
 use ide_cloud::{Cloud, DatedRecord, Push, Value, record_of_push};
 use ide_companion::{
     ASK_ALLOW, ASK_CATEGORY, ASK_ENTRY, ASK_TYPE, Action, COMMAND_FIELD, COMMAND_TYPE, Command, DETAIL_AT,
-    DETAIL_FIELD, Detail, FIELD, HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshot, Snapshots, THREAD_FIELD,
-    Taken, ThreadCopy, ThreadRead, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, from_json, live_record,
-    tail_record, thread_record, to_json,
+    DETAIL_FIELD, Detail, FIELD, GRANT_FIELD, GRANT_TYPE, HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshot,
+    Snapshots, THREAD_FIELD, Taken, ThreadCopy, ThreadRead, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE,
+    from_json, live_record, tail_record, thread_record, to_json,
 };
 use ide_product::ICLOUD_CONTAINER;
 use objc2::MainThreadMarker;
@@ -153,6 +153,25 @@ pub(crate) fn publications(cloud: &Cloud, done: impl FnOnce(Option<Vec<Publicati
                 eprintln!("companion: snapshots not read: {why}");
                 done(None);
             }
+        }
+    });
+}
+
+/// The servers the user's Macs handed this iPhone (E304), as the JSON of each grant; a grant counts only from the
+/// encrypted field.
+pub(crate) fn grants(cloud: &Cloud, done: impl FnOnce(Vec<String>) + Send + 'static) {
+    cloud.query(GRANT_TYPE, &[GRANT_FIELD], move |found| match found {
+        Ok(records) => done(
+            (records.into_iter().flat_map(|(_, fields)| fields))
+                .filter_map(|(key, value)| match value {
+                    Value::Private { text, sealed: true } if key == GRANT_FIELD => Some(text),
+                    _ => None,
+                })
+                .collect(),
+        ),
+        Err(why) => {
+            eprintln!("companion: grants not read: {why}");
+            done(Vec::new());
         }
     });
 }

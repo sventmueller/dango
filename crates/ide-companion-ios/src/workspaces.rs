@@ -316,6 +316,7 @@ impl WorkspacesController {
             return;
         }
         self.load_direct();
+        self.take_grants();
         let mtm = self.mtm();
         let this = MainThreadBound::new(Weak::from(self), mtm);
         with_cloud(mtm, |cloud| {
@@ -332,6 +333,25 @@ impl WorkspacesController {
                                 this.load();
                             }
                         });
+                    }
+                });
+            });
+        });
+    }
+
+    /// Takes in the servers a Mac handed this iPhone (E304) and reads them directly once a new one came.
+    fn take_grants(&self) {
+        let mtm = self.mtm();
+        let this = MainThreadBound::new(Weak::from(self), mtm);
+        with_cloud(mtm, |cloud| {
+            link::grants(cloud, move |grants| {
+                if grants.is_empty() || !crate::direct::take_grants(&grants) {
+                    return;
+                }
+                DispatchQueue::main().exec_async(move || {
+                    let Some(mtm) = MainThreadMarker::new() else { return };
+                    if let Some(this) = this.get(mtm).load() {
+                        guarded((), || this.load_direct());
                     }
                 });
             });

@@ -248,6 +248,14 @@ impl Hub {
         macs.into_iter().map(|(_, connection)| connection).collect()
     }
 
+    /// Sends `event` to the Mac clients only; a client closes its connection on an event its build does not know, and
+    /// iPhone builds lag behind the server's.
+    pub(crate) fn tell_macs(&self, event: &Event) {
+        for connection in self.mac_clients() {
+            connection.send_event(event.clone());
+        }
+    }
+
     pub(crate) fn broadcast(&self, event: &Event) {
         let connections: Vec<Arc<Connection>> = self.clients.lock_ignoring_poison().values().cloned().collect();
         for connection in connections {

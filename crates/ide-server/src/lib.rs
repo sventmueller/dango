@@ -13,6 +13,7 @@ mod client;
 pub mod cloud;
 mod connection;
 pub mod factory;
+pub mod grant;
 mod hub;
 pub mod net;
 mod serve;

@@ -145,6 +145,49 @@ impl Cloud {
         modify(self.clone(), owned, Box::new(done));
     }
 
+    /// Saves record `name` of type `kind` with `text` in the encrypted twin of field `key`, as a [`Value::Private`] that
+    /// is sealed; unlike [`Cloud::save`] it fails rather than write the text plainly when the container refuses the twin.
+    pub fn save_secret(
+        &self,
+        kind: &str,
+        name: &str,
+        key: &str,
+        text: &str,
+        done: impl FnOnce(Result<(), String>) + Send + 'static,
+    ) {
+        // SAFETY: type and id are valid; the record is freshly allocated.
+        let record = unsafe {
+            CKRecord::initWithRecordType_recordID(CKRecord::alloc(), &NSString::from_str(kind), &record_id(name))
+        };
+        seal::set_private(&record, key, text, true, true);
+        let records = NSArray::from_retained_slice(&[record]);
+        // SAFETY: the array holds a valid record; nothing is deleted.
+        let operation = unsafe {
+            CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
+                CKModifyRecordsOperation::alloc(),
+                Some(&records),
+                None,
+            )
+        };
+        // SAFETY: the operation is not running yet, so nothing else touches it.
+        unsafe { operation.setSavePolicy(CKRecordSavePolicy::AllKeys) };
+        promptly(&operation);
+        let (cloud, done) = (self.clone(), Once::new(done));
+        let block = RcBlock::new(
+            move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
+                // SAFETY: CloudKit passes nil or an error that stays valid for the call.
+                let error = unsafe { error.as_ref() };
+                cloud.finished(error);
+                if let Some(done) = done.take() {
+                    done(error.map_or(Ok(()), |error| Err(text_of(error))));
+                }
+            },
+        );
+        // SAFETY: the operation is not running yet; the block is copied and Send.
+        unsafe { operation.setModifyRecordsCompletionBlock(Some(&block)) };
+        self.add(&operation);
+    }
+
     /// Deletes record `name` of the default zone; deleting one that does not exist succeeds.
     pub fn delete(&self, name: &str, done: impl FnOnce(Result<(), String>) + Send + 'static) {
         let ids = NSArray::from_retained_slice(&[record_id(name)]);
