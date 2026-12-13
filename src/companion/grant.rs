@@ -51,7 +51,9 @@ fn hand_on(what: &'static str, make: impl FnOnce(&[String]) -> Result<Option<Gra
             let grant = match make(&granted) {
                 Ok(Some(grant)) => grant,
                 Ok(None) => return,
-                Err(why) => return ide_core::diag::report("making a device for the iPhone", format!("{what}: {}", why.0)),
+                Err(why) => {
+                    return ide_core::diag::report("making a device for the iPhone", format!("{what}: {}", why.0));
+                }
             };
             let record = grant_record(&grant.credentials.fingerprint);
             saver.save_secret(GRANT_TYPE, &record, GRANT_FIELD, &to_json(&grant), move |done| {

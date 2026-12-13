@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Un changement s’applique aux nouvelles sessions ; celles en cours gardent leur compte. Ajoute et supprime des comptes dans Dango sur le Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Choisis avec quel compte Claude ou Codex les nouvelles sessions s’exécutent sur tes Mac, et vois la consommation de chaque abonnement.";
 "Konten wechseln …" = "Changer de compte…";
+"{} Server neu starten?" = "Redémarrer le serveur {} ?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "La mise à jour est installée, mais le serveur exécute encore l’ancienne version.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Un redémarrage met fin à ce qui s’y exécute en ce moment : {}.";
+"Wenn fertig" = "Une fois terminé";
+"Später" = "Plus tard";
+"Jetzt neu starten" = "Redémarrer maintenant";

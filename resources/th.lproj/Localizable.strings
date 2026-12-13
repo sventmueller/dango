@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "การสลับมีผลกับเซสชันใหม่ เซสชันที่กำลังทำงานจะใช้บัญชีเดิมต่อ เพิ่มและลบบัญชีได้ใน Dango บน Mac";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "เลือกว่าเซสชันใหม่บน Mac ของคุณจะใช้บัญชี Claude หรือ Codex ใด และดูว่าการสมัครใช้งานแต่ละรายการใช้ไปเท่าใด";
 "Konten wechseln …" = "สลับบัญชี…";
+"{} Server neu starten?" = "เริ่มเซิร์ฟเวอร์ {} ใหม่หรือไม่";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "ติดตั้งอัปเดตแล้ว แต่เซิร์ฟเวอร์ยังทำงานด้วยเวอร์ชันเก่าอยู่";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "การเริ่มใหม่จะหยุดสิ่งที่กำลังทำงานอยู่ในเซิร์ฟเวอร์ตอนนี้: {}";
+"Wenn fertig" = "เมื่อเสร็จ";
+"Später" = "ภายหลัง";
+"Jetzt neu starten" = "เริ่มใหม่ตอนนี้";

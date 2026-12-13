@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "बदलाव नए सत्रों पर लागू होता है; चल रहे सत्र अपना खाता रखते हैं। खाते Mac पर Dango में जोड़ें और हटाएँ।";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "चुनें कि आपके Mac पर नए सत्र किस Claude या Codex खाते से चलें, और देखें कि हर सदस्यता कितनी इस्तेमाल हुई है।";
 "Konten wechseln …" = "खाता बदलें…";
+"{} Server neu starten?" = "{} सर्वर रीस्टार्ट करें?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "अपडेट इंस्टॉल हो गया है, लेकिन सर्वर अभी भी पुराने संस्करण पर चल रहा है।";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "रीस्टार्ट करने से वह सब बंद हो जाएगा जो अभी उसमें चल रहा है: {}।";
+"Wenn fertig" = "पूरा होने पर";
+"Später" = "बाद में";
+"Jetzt neu starten" = "अभी रीस्टार्ट करें";

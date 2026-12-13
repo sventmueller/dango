@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Ett byte gäller nya sessioner; pågående behåller sitt konto. Lägg till och ta bort konton i Dango på Macen.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Välj vilket Claude- eller Codex-konto nya sessioner på dina Macar körs med, och se hur mycket varje abonnemang har använt.";
 "Konten wechseln …" = "Byt konto…";
+"{} Server neu starten?" = "Vill du starta om {}-servern?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Uppdateringen är installerad, men servern kör fortfarande den gamla versionen.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "En omstart avslutar det som körs i den just nu: {}.";
+"Wenn fertig" = "När det är klart";
+"Später" = "Senare";
+"Jetzt neu starten" = "Starta om nu";

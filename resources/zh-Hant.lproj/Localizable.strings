@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "切換適用於新的工作階段；執行中的工作階段會保留其帳號。請在 Mac 上的 Dango 中新增和移除帳號。";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "選擇你的 Mac 上新的工作階段使用哪個 Claude 或 Codex 帳號，並查看每個訂閱的用量。";
 "Konten wechseln …" = "切換帳號…";
+"{} Server neu starten?" = "要重新啟動 {} 伺服器嗎？";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "更新已安裝，但伺服器仍在執行舊版本。";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "重新啟動會結束其中正在執行的內容：{}。";
+"Wenn fertig" = "完成後";
+"Später" = "稍後";
+"Jetzt neu starten" = "立即重新啟動";

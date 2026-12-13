@@ -1,7 +1,3 @@
-## iPhone
-- V části Účty agentů v aplikaci pro iPhone zvolte, se kterým účtem Claude nebo Codex běží nové relace na vašich Macích, a podívejte se, kolik je z každého předplatného spotřebováno.
-- iPhone se dostane přímo ke každému serveru, ke kterému je váš Mac připojen, bez párovacího kódu.
-- Mac, jehož server se k iCloudu připojil pozdě, se už na iPhonu nezobrazuje dvakrát.
-
-## Linuxový server
-- Software Factory přijímá zakázky ve vzdáleném pracovním prostoru na linuxovém serveru, jakmile pro něj zvolíte „Spustit na serveru“. Dosud jej server nikdy nepovažoval za důvěryhodný a každou zakázku odmítl.
+## Mac
+- Po aktualizaci Dango hned restartuje svůj server, aby i on běžel v nové verzi. Pokud v něm ještě běží terminály, agenti nebo zakázky, Dango se nejdřív zeptá: restartovat hned, nebo automaticky, až práce skončí.
+- Dango už nevytěžuje jádro procesoru, zatímco jeho server drží připojení k iCloudu pro iPhone.

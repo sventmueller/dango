@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "A váltás az új munkamenetekre vonatkozik; a futók megtartják a fiókjukat. Fiókot a Macen futó Dangóban adhatsz hozzá és távolíthatsz el.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Válaszd ki, melyik Claude- vagy Codex-fiókkal fussanak az új munkamenetek a Maceiden, és nézd meg, mennyit használt el az egyes előfizetésekből.";
 "Konten wechseln …" = "Fiókváltás…";
+"{} Server neu starten?" = "Újraindítja a(z) {} szervert?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "A frissítés telepítve van, de a szerver még a régi verziót futtatja.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Az újraindítás leállítja, ami most fut benne: {}.";
+"Wenn fertig" = "Ha kész";
+"Später" = "Később";
+"Jetzt neu starten" = "Újraindítás most";

@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Schimbarea se aplică sesiunilor noi; cele în curs își păstrează contul. Adăugați și eliminați conturi în Dango pe Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Alegeți cu ce cont Claude sau Codex rulează sesiunile noi pe Mac-urile dvs. și vedeți cât a consumat fiecare abonament.";
 "Konten wechseln …" = "Schimbați contul…";
+"{} Server neu starten?" = "Reporniți serverul {}?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Actualizarea este instalată, dar serverul rulează încă versiunea veche.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "O repornire oprește ce rulează acum în el: {}.";
+"Wenn fertig" = "Când se termină";
+"Später" = "Mai târziu";
+"Jetzt neu starten" = "Reporniți acum";

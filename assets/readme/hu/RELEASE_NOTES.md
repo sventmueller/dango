@@ -1,7 +1,3 @@
-## iPhone
-- Az iPhone-app Ügynökfiókok részében válaszd ki, melyik Claude- vagy Codex-fiókkal fussanak az új munkamenetek a Maceiden, és nézd meg, mennyit használtál el az egyes előfizetésekből.
-- Az iPhone közvetlenül eléri az összes szervert, amelyhez a Maced csatlakozik, párosítókód nélkül.
-- Az a Mac, amelynek szervere későn csatlakozott az iCloudhoz, már nem jelenik meg kétszer az iPhone-on.
-
-## Linux-szerver
-- A Software Factory elfogadja a munkarendeléseket egy Linux-szerveren lévő távoli munkaterületen, amint kiválasztottad hozzá a „Futtatás a szerveren” lehetőséget. Eddig a szerver soha nem tekintette megbízhatónak, és minden munkarendelést elutasított.
+## Mac
+- Frissítés után a Dango azonnal újraindítja a szerverét, hogy az is az új verziót futtassa. Ha még terminálok, ügynökök vagy munkamegrendelések futnak benne, a Dango előbb megkérdezi: újraindítás most, vagy automatikusan, amint a munka elkészült.
+- A Dango már nem terhel le egy processzormagot, miközben a szervere fenntartja az iCloud-kapcsolatot az iPhone számára.

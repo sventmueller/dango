@@ -88,6 +88,7 @@ impl Hub {
             build: self.build.clone(),
             icloud: self.cloud.lock_ignoring_poison().as_ref().map(|report| report()),
             factory_off: self.factory_off_why().map(str::to_owned),
+            running: None,
         }
     }
 

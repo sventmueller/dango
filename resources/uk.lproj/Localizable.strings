@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Перемикання діє для нових сеансів; запущені зберігають свій обліковий запис. Додавати й вилучати облікові записи можна в Dango на Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Вибери, з яким обліковим записом Claude або Codex запускаються нові сеанси на твоїх Mac, і подивися, скільки витратила кожна підписка.";
 "Konten wechseln …" = "Змінити обліковий запис…";
+"{} Server neu starten?" = "Перезапустити сервер {}?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Оновлення встановлено, але сервер досі працює на старій версії.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Перезапуск завершить те, що зараз у ньому виконується: {}.";
+"Wenn fertig" = "Коли завершиться";
+"Später" = "Пізніше";
+"Jetzt neu starten" = "Перезапустити зараз";

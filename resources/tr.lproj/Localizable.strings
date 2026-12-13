@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Geçiş yeni oturumlar için geçerlidir; çalışan oturumlar hesaplarını korur. Hesapları Mac'teki Dango'da ekleyip kaldır.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Mac’lerindeki yeni oturumların hangi Claude veya Codex hesabıyla çalışacağını seç ve her aboneliğin ne kadar kullanıldığını gör.";
 "Konten wechseln …" = "Hesap Değiştir…";
+"{} Server neu starten?" = "{} Sunucusu Yeniden Başlatılsın mı?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Güncelleme yüklendi ancak sunucu hâlâ eski sürümle çalışıyor.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Yeniden başlatma, şu anda içinde çalışanları sonlandırır: {}.";
+"Wenn fertig" = "Bitince";
+"Später" = "Daha Sonra";
+"Jetzt neu starten" = "Şimdi Yeniden Başlat";

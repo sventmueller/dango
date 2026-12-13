@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Η αλλαγή ισχύει για νέες συνεδρίες· όσες εκτελούνται κρατούν τον λογαριασμό τους. Πρόσθεσε και αφαίρεσε λογαριασμούς στο Dango στο Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Επίλεξε με ποιον λογαριασμό Claude ή Codex εκτελούνται οι νέες συνεδρίες στα Mac σου και δες πόσο έχει καταναλώσει κάθε συνδρομή.";
 "Konten wechseln …" = "Αλλαγή λογαριασμού…";
+"{} Server neu starten?" = "Επανεκκίνηση του διακομιστή {};";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Η ενημέρωση εγκαταστάθηκε, αλλά ο διακομιστής εκτελεί ακόμη την παλιά έκδοση.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Η επανεκκίνηση τερματίζει ό,τι εκτελείται σε αυτόν τώρα: {}.";
+"Wenn fertig" = "Όταν τελειώσει";
+"Später" = "Αργότερα";
+"Jetzt neu starten" = "Επανεκκίνηση τώρα";

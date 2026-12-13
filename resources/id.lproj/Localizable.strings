@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Peralihan berlaku untuk sesi baru; sesi yang berjalan tetap memakai akunnya. Tambah dan hapus akun di Dango pada Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Pilih akun Claude atau Codex yang dipakai sesi baru di Mac Anda, dan lihat seberapa banyak setiap langganan telah terpakai.";
 "Konten wechseln …" = "Ganti Akun…";
+"{} Server neu starten?" = "Mulai Ulang Server {}?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Pembaruan sudah terinstal, tetapi server masih menjalankan versi lama.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Mulai ulang akan menghentikan yang sedang berjalan di dalamnya: {}.";
+"Wenn fertig" = "Setelah Selesai";
+"Später" = "Nanti";
+"Jetzt neu starten" = "Mulai Ulang Sekarang";

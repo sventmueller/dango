@@ -28,6 +28,10 @@ impl Factory for Echo {
     fn client_left(&self, client: u64) {
         self.left.lock().unwrap().push(client);
     }
+
+    fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
+        answer(vec!["order".into()]);
+    }
 }
 
 fn until(what: impl Fn() -> bool) {
@@ -97,4 +101,19 @@ fn the_factorys_events_reach_every_client() {
     hub.factory_event("changed".into());
     until(|| !heard.lock().unwrap().is_empty());
     assert_eq!(*heard.lock().unwrap(), vec!["changed".to_string()]);
+}
+
+#[test]
+fn the_status_names_what_a_restart_would_end() {
+    let (_dir, endpoint, hub) = server("factory-running");
+    let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
+    let Reply::Status(idle) = client.call(Call::Status, WAIT).unwrap() else {
+        panic!("a status");
+    };
+    assert_eq!(idle.running, Some(Vec::new()), "an idle server says so");
+    hub.set_factory(Arc::new(Echo::default()));
+    let Reply::Status(busy) = client.call(Call::Status, WAIT).unwrap() else {
+        panic!("a status");
+    };
+    assert_eq!(busy.running, Some(vec!["order".to_owned()]));
 }
