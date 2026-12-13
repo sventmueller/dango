@@ -196,6 +196,9 @@ pub enum Event {
     /// The server started a session or a terminal while no client was connected, which a client reports its windows
     /// for, to hear what it opens.
     TabsPending,
+    /// The server's iCloud bridge started or stopped writing for the iPhone, sent to the Mac clients, which write
+    /// themselves only while it does not.
+    CompanionBridge(bool),
     /// An `ide_leitstand::wire::Event` of the Software Factory in the server, in JSON text.
     Factory(String),
     /// A question of the Software Factory to a Mac client, an `ide_leitstand::wire::Ask` in JSON text, for what the

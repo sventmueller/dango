@@ -1,4 +1,4 @@
-//! `ide-server pair`, `devices`, `revoke` and `network`: the network listener from the command line, as a Linux server
+//! `ide-server pair`, `grant`, `devices`, `revoke` and `network`: the network listener from the command line, as a Linux server
 //! without a settings window needs it.
 
 use std::time::Duration;
@@ -35,6 +35,27 @@ fn pairing(client: &ide_server::Client) -> Result<String, String> {
         text.push_str(&state_text(&state));
     }
     Ok(text)
+}
+
+/// Makes a device for the iPhone and prints it as JSON for the Mac to hand on (E304), starting the server first where
+/// none runs; prints nothing when the iPhone holds one already or could not reach the server. Standard input lists, as
+/// JSON, the fingerprints of the servers the iPhone holds devices for.
+pub(crate) fn grant(endpoint: &Endpoint) -> Result<(), String> {
+    let mut input = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).map_err(|error| error.to_string())?;
+    let granted: Vec<String> = serde_json::from_str(&input).map_err(|error| error.to_string())?;
+    let client = match crate::connect(endpoint) {
+        Ok(client) => client,
+        Err(_) => {
+            crate::service::start()?;
+            wait_for_server(|| crate::connect(endpoint))?
+        }
+    };
+    let name = ide_server::bridge::Identity::here().name;
+    if let Some(grant) = ide_server::grant::grant(&client, &name, &granted)? {
+        println!("{}", ide_companion::to_json(&grant));
+    }
+    Ok(())
 }
 
 /// The server `connect` reaches within [`STARTUP`].

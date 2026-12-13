@@ -98,6 +98,20 @@ fn a_bridging_server_writes_in_this_apps_place_until_it_goes() {
 }
 
 #[test]
+fn a_bridge_that_starts_or_stops_after_the_server_connected_takes_over_or_hands_back() {
+    let stage = stage(Vec::new());
+    let (cx, fake) = stage.linked("mac");
+    let (told, _reports) = reporter();
+    serve_through(&cx, Some(told), false);
+    assert!(cx.link().is_some(), "the bridge does not run yet, so the app writes");
+    bridge(&cx, true);
+    assert!(cx.bridged.get() && cx.link().is_none());
+    assert_eq!(fake.names("delete"), ["mac-mac"], "this app's own record goes");
+    bridge(&cx, false);
+    assert!(!cx.bridged.get() && cx.link().is_some(), "the app writes again");
+}
+
+#[test]
 fn a_change_has_the_workspaces_and_threads_written_a_moment_later() {
     let stage = stage(Vec::new());
     let unlinked = Rc::new(State::default());

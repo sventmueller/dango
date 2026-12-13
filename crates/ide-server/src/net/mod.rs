@@ -176,7 +176,7 @@ impl Network {
 
     fn pair_caller(&self, name: &str) -> io::Result<Reply> {
         let (_, fingerprint) = self.tls().map_err(io::Error::other)?;
-        let (device, key) = self.book().add(name)?;
+        let (device, key) = self.book().kept(name)?;
         Ok(Reply::Paired(DeviceCredentials {
             device,
             key: key.to_hex(),

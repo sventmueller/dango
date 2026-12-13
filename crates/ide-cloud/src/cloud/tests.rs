@@ -198,6 +198,31 @@ fn a_refused_twin_saves_the_records_again_plainly() {
 }
 
 #[test]
+fn a_secret_goes_only_into_the_encrypted_twin_and_fails_rather_than_go_plainly() {
+    let cloud = cloud();
+    let (done, result) = waiting();
+    cloud.save_secret("Access", "a1", "grant", "key", done);
+    let operation = sent::<CKModifyRecordsOperation>(&cloud);
+    let sealed = Value::Private {
+        text: "key".to_owned(),
+        sealed: true,
+    };
+    assert_eq!(
+        fields_of(&saved(&operation)[0], &[]),
+        vec![("grant".to_owned(), sealed)]
+    );
+    let refused = partial(&[("a1", &error(12, "unknown field"))]);
+    // SAFETY: the request is only read.
+    answer(&operation, unsafe { operation.modifyRecordsCompletionBlock() }).call((
+        null_mut(),
+        null_mut(),
+        ptr(&*refused),
+    ));
+    assert!(matches!(result.try_recv(), Ok(Err(_))));
+    assert!(cloud.shared.take_kept().is_empty(), "nothing goes again plainly");
+}
+
+#[test]
 fn a_refusal_without_private_fields_fails_at_once() {
     let cloud = cloud();
     let (done, result) = waiting();

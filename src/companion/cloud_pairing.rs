@@ -42,6 +42,7 @@ pub(crate) fn connected(connection: Arc<Connection>, held: Held) {
         if !status.is_empty() {
             served(&held.base, hold(&connection, &held.by, &held.workspace));
         }
+        super::grant::remote(Arc::clone(&connection));
         published(&held.base, is_paired(&status));
         if web_access_off(&status) {
             tell_web_access_off();
@@ -66,6 +67,17 @@ pub(crate) fn connected(connection: Arc<Connection>, held: Held) {
                 }
             });
         });
+    });
+}
+
+/// The user let the remote workspace `held` run programs on its server: has the server keep it again, now trusted, so
+/// its Software Factory takes orders there.
+pub(crate) fn trusted(connection: Arc<Connection>, held: Held) {
+    if !super::entitled() || !Settings::load_user().get(&super::ENABLED) {
+        return;
+    }
+    ide_core::thread::detach_or_run("having a server trust a remote workspace", move || {
+        served(&held.base, hold(&connection, &held.by, &held.workspace));
     });
 }
 
@@ -183,7 +195,7 @@ fn of_entitlements(xml: &str) -> Option<Environment> {
 }
 
 /// Runs `script` on the server through `connection`, writing `input` to it, and gives what it printed.
-fn run(connection: &Connection, script: &str, input: Option<&str>) -> Result<String, Explained> {
+pub(super) fn run(connection: &Connection, script: &str, input: Option<&str>) -> Result<String, Explained> {
     let mut command = connection.command(script);
     command
         .stdin(Stdio::piped())

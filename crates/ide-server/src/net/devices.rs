@@ -142,6 +142,19 @@ impl Book {
         Key::from_hex(&device.key)
     }
 
+    /// The device called `name` that a trusted client paired without a code, made when there is none, so asking again
+    /// after an answer got lost leaves no second device behind.
+    pub(crate) fn kept(&mut self, name: &str) -> io::Result<(String, Key)> {
+        let name: String = name.chars().take(80).collect();
+        let found = (self.devices.iter().rev())
+            .find(|device| device.name == name)
+            .and_then(|device| Some((device.id.clone(), Key::from_hex(&device.key)?)));
+        match found {
+            Some(kept) => Ok(kept),
+            None => self.add(&name),
+        }
+    }
+
     /// Keeps a new device called `name`; the code that paired it is spent.
     pub(crate) fn add(&mut self, name: &str) -> io::Result<(String, Key)> {
         let id = ide_wire_net::opening::new_device_id()?;
@@ -209,6 +222,22 @@ mod tests {
         assert!(again.revoke(&id).unwrap());
         assert_eq!(again.key(&id), None);
         assert!(!again.wants_listener());
+    }
+
+    #[test]
+    fn a_device_paired_without_a_code_is_made_once_per_name() {
+        let dir = ide_core::testing::Scratch::new("server-kept");
+        let mut book = Book::load(dir.path());
+        let first = book.kept("iPhone").unwrap();
+        assert!(book.kept("iPhone").unwrap() == first, "asked again, the same device");
+        assert_ne!(book.kept("Mac").unwrap().0, first.0);
+        assert_eq!(book.devices().len(), 2);
+        assert!(book.revoke(&first.0).unwrap());
+        assert_ne!(
+            book.kept("iPhone").unwrap().0,
+            first.0,
+            "a revoked device is not handed out again"
+        );
     }
 
     #[test]

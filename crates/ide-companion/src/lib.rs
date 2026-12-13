@@ -8,6 +8,7 @@
 mod control;
 mod demo;
 mod fetch;
+mod grant;
 mod overview;
 mod preview;
 mod report;
@@ -31,6 +32,7 @@ pub use fetch::{
     Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want, detail_record, is_secret_file,
     live_record, receipt_record, relative_path,
 };
+pub use grant::{GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, grant_record, granted_fingerprint};
 pub use overview::{Activity, Attention, activity, attention};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 pub use report::{Adopt, Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};

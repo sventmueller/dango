@@ -108,6 +108,39 @@ fn the_bridge_writes_one_device_record_whose_snapshot_the_direct_way_gives_too()
 }
 
 #[test]
+fn an_app_that_connected_before_the_bridge_started_hears_that_it_writes_now() {
+    let dir = ide_core::testing::Scratch::new("bridge-started");
+    let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    let hub = Hub::new("9.9.9", |_| {});
+    crate::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
+    let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
+    let heard: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let kept = Arc::clone(&heard);
+    client.on_event(move |event| {
+        if let Some(Event::CompanionBridge(bridged)) = event {
+            kept.lock_ignoring_poison().push(bridged);
+        }
+    });
+    assert_eq!(
+        client.call(Call::CompanionBridge, WAIT).unwrap(),
+        Reply::Companion("null".into()),
+        "the app connects first and keeps writing"
+    );
+    let reported = client.call(Call::ReportWorkspaces(to_json(&report(Backing::Client))), WAIT);
+    assert_eq!(reported.unwrap(), Reply::Companion("[]".into()));
+    start(&hub, Kept::default(), identity());
+    let deadline = Instant::now() + WAIT;
+    while heard.lock_ignoring_poison().is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        *heard.lock_ignoring_poison(),
+        [true],
+        "told once, when the bridge took over"
+    );
+}
+
+#[test]
 fn without_a_bridge_the_app_keeps_writing() {
     let hub = Hub::new("9.9.9", |_| {});
     assert_eq!(
