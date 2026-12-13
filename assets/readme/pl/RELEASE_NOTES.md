@@ -1,7 +1,3 @@
-## iPhone
-- Wybierz w sekcji Konta agentów w aplikacji na iPhone’a, z którym kontem Claude lub Codex działają nowe sesje na Twoich Macach, i sprawdź, ile zużyto z każdej subskrypcji.
-- iPhone łączy się bezpośrednio z każdym serwerem, z którym połączony jest Twój Mac, bez kodu parowania.
-- Mac, którego serwer późno połączył się z iCloud, nie pojawia się już dwa razy na iPhonie.
-
-## Serwer Linux
-- Software Factory przyjmuje zlecenia w zdalnym obszarze roboczym na serwerze Linux, gdy tylko wybierzesz dla niego „Uruchom na serwerze”. Dotąd serwer nigdy nie uznawał takiego obszaru za zaufany i odrzucał każde zlecenie.
+## Mac
+- Po aktualizacji Dango od razu uruchamia ponownie swój serwer, aby on także działał w nowej wersji. Jeśli działają w nim jeszcze terminale, agenci lub zlecenia, Dango najpierw pyta: uruchomić ponownie teraz czy automatycznie po zakończeniu pracy.
+- Dango nie obciąża już rdzenia procesora, gdy jego serwer utrzymuje połączenie z iCloud dla iPhone’a.

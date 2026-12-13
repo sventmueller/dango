@@ -44,6 +44,8 @@ pub(crate) struct Link {
     keep: Cell<bool>,
     /// The network listener and the paired devices, as the server reported them last.
     network: RefCell<Option<network::Network>>,
+    /// The user was asked to restart a server of an older build, and the app waits for it if they chose so.
+    restart_due: Cell<bool>,
 }
 
 impl Link {
@@ -129,14 +131,14 @@ pub(crate) fn off_main(f: impl FnOnce() + Send + 'static) {
 }
 
 fn connect(back: Back, start: bool) {
-    let spawned = ide_ui_common::util::spawn("server-connect", move || look(back, start, cfg!(debug_assertions)));
+    let spawned = ide_ui_common::util::spawn("server-connect", move || look(back, start, true));
     if let Err(error) = spawned {
         ide_core::diag::report("server", format!("cannot look for the server: {}", error.0));
     }
 }
 
-/// Finds the server, starting it if `start` and none answers; with `replace`, a server of an older build, as a debug
-/// build leaves running across rebuilds, restarts from the new one first.
+/// Finds the server, starting it if `start` and none answers; with `replace`, a server of an older build, as an update
+/// or a rebuild leaves running, restarts from the new one first when [`update::restarts_at_once`] says so.
 fn look(back: Back, start: bool, replace: bool) {
     let endpoint = ide_server::endpoint();
     let mut client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION).ok();
@@ -159,7 +161,11 @@ fn look(back: Back, start: bool, replace: bool) {
         Ok(Reply::Status(status)) => Some(status),
         _ => None,
     };
-    if replace && status.as_ref().is_some_and(is_stale) {
+    if replace
+        && status
+            .as_ref()
+            .is_some_and(|status| is_stale(status) && update::restarts_at_once(status))
+    {
         let _ = client.call(Call::Restart, ASK);
         drop(client);
         std::thread::sleep(RETRY);
@@ -238,6 +244,10 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
         });
     });
     *cx.server().client.borrow_mut() = Some(Arc::new(client));
+    match status.as_ref().filter(|status| is_stale(status)) {
+        Some(stale) => update::ask(cx, stale),
+        None => cx.server().restart_due.set(false),
+    }
     *cx.server().status.borrow_mut() = status;
     changed();
     network::refresh(cx);
@@ -358,6 +368,7 @@ pub(crate) fn set_starts_at_login(on: bool) -> Result<(), Explained> {
 }
 
 pub(crate) mod network;
+mod update;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -392,6 +403,7 @@ mod tests {
             build: "other".into(),
             icloud: None,
             factory_off: None,
+            running: None,
         };
         assert!(!is_stale(&status), "without a server app no server is stale");
         start_server();

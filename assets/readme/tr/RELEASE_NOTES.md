@@ -1,7 +1,3 @@
-## iPhone
-- iPhone uygulamasının Ajan Hesapları bölümünde Mac’lerinizdeki yeni oturumların hangi Claude veya Codex hesabıyla çalışacağını seçin ve her aboneliğin ne kadar kullanıldığını görün.
-- iPhone, Mac’inizin bağlı olduğu her sunucuya eşleme kodu olmadan doğrudan ulaşır.
-- Sunucusu iCloud’a geç bağlanan bir Mac artık iPhone’da iki kez görünmez.
-
-## Linux sunucusu
-- Software Factory, bir Linux sunucusundaki uzak çalışma alanı için “Sunucuda Çalıştır”ı seçtiğiniz anda orada iş emirlerini kabul eder. Şimdiye kadar sunucu böyle bir çalışma alanını hiçbir zaman güvenilir saymıyor ve her iş emrini reddediyordu.
+## Mac
+- Bir güncellemeden sonra Dango sunucusunu hemen yeniden başlatır, böylece o da yeni sürümle çalışır. İçinde hâlâ terminaller, ajanlar veya iş emirleri çalışıyorsa Dango önce sorar: şimdi yeniden başlat ya da iş bitince otomatik olarak.
+- Sunucusu iPhone için iCloud bağlantısını tutarken Dango artık bir işlemci çekirdeğini meşgul etmiyor.

@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "전환은 새 세션에 적용되며, 실행 중인 세션은 기존 계정을 유지합니다. 계정 추가와 제거는 Mac의 Dango에서 합니다.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Mac에서 새 세션이 사용할 Claude 또는 Codex 계정을 선택하고, 각 구독의 사용량을 확인하세요.";
 "Konten wechseln …" = "계정 전환…";
+"{} Server neu starten?" = "{} 서버를 재시작하겠습니까?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "업데이트가 설치되었지만 서버는 아직 이전 버전으로 실행 중입니다.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "재시작하면 지금 서버에서 실행 중인 항목이 종료됩니다: {}.";
+"Wenn fertig" = "완료되면";
+"Später" = "나중에";
+"Jetzt neu starten" = "지금 재시작";

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
 use ide_rpc::{Receiver, RequestId, Transport};
-use ide_wire::{Ask, Call, ClientInfo, Event, Message, Reply};
+use ide_wire::{Ask, Call, ClientInfo, Event, Message, Reply, Status};
 
 use crate::hub::{Ending, Hub};
 
@@ -139,7 +139,11 @@ impl Connection {
                 None
             }
             Call::Status => {
-                self.reply(id, Reply::Status(hub.status()));
+                let status = Status {
+                    running: Some(hub.everything_running()),
+                    ..hub.status()
+                };
+                self.reply(id, Reply::Status(status));
                 None
             }
             Call::Shutdown => {

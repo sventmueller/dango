@@ -1,7 +1,3 @@
-## iPhone
-- Choose in the iPhone app’s Agent Accounts which Claude or Codex account new sessions on your Macs run with, and see how much of each subscription is used.
-- The iPhone reaches every server your Mac is connected to directly, without a pairing code.
-- A Mac whose server connected to iCloud late no longer appears twice on the iPhone.
-
-## Linux server
-- The Software Factory takes work orders in a remote workspace on a Linux server once you chose “Run on the Server” for it. Until now the server never counted such a workspace as trusted and refused every work order.
+## Mac
+- After an update, Dango restarts its server right away so it runs the new version too. If terminals, agents or work orders are still running in it, Dango asks first: restart now, or automatically once the work is done.
+- Dango no longer keeps a processor core busy while its server holds the iCloud connection for the iPhone.

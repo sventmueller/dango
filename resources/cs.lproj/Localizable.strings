@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Přepnutí platí pro nové relace; běžící si ponechají svůj účet. Účty přidávej a odebírej v Dangu na Macu.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vyber, se kterým účtem Claude nebo Codex poběží nové relace na tvých Macích, a podívej se, kolik každé předplatné spotřebovalo.";
 "Konten wechseln …" = "Přepnout účet…";
+"{} Server neu starten?" = "Restartovat server {}?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizace je nainstalovaná, ale server stále běží ve staré verzi.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Restart ukončí, co v něm právě běží: {}.";
+"Wenn fertig" = "Až to skončí";
+"Später" = "Později";
+"Jetzt neu starten" = "Restartovat nyní";

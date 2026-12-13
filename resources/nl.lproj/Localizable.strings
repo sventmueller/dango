@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Een wissel geldt voor nieuwe sessies; lopende sessies houden hun account. Voeg accounts toe en verwijder ze in Dango op de Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Kies met welk Claude- of Codex-account nieuwe sessies op je Macs draaien, en zie hoeveel elk abonnement heeft verbruikt.";
 "Konten wechseln …" = "Wissel van account…";
+"{} Server neu starten?" = "{}-server herstarten?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "De update is geïnstalleerd, maar de server draait nog de oude versie.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Een herstart beëindigt wat er nu in draait: {}.";
+"Wenn fertig" = "Als het klaar is";
+"Später" = "Later";
+"Jetzt neu starten" = "Herstart nu";

@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Vaihto koskee uusia istuntoja; käynnissä olevat pitävät tilinsä. Lisää ja poista tilejä Macin Dangossa.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Valitse, millä Claude- tai Codex-tilillä uudet istunnot ajetaan Maceillasi, ja katso, paljonko kutakin tilausta on käytetty.";
 "Konten wechseln …" = "Vaihda tiliä…";
+"{} Server neu starten?" = "Käynnistetäänkö {}-palvelin uudelleen?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Päivitys on asennettu, mutta palvelin käyttää yhä vanhaa versiota.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Uudelleenkäynnistys lopettaa sen, mitä siinä juuri nyt on käynnissä: {}.";
+"Wenn fertig" = "Kun valmis";
+"Später" = "Myöhemmin";
+"Jetzt neu starten" = "Käynnistä uudelleen nyt";

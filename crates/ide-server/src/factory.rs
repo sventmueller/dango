@@ -71,6 +71,10 @@ pub trait Factory: Send + Sync {
         let _ = (root, call);
         answer(None);
     }
+    /// Calls `answer` once with the names of the running orders, which a restart would stop.
+    fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
+        answer(Vec::new());
+    }
 }
 
 /// The factory the server installed, if any, and why it has none where it cannot run one.
@@ -172,6 +176,25 @@ impl Hub {
                 self.factory_call(0, call, Box::new(|_| {}));
             }
         }
+    }
+
+    /// What a restart would end: the busy agents, the agents in front in terminals and the running orders. Blocks for
+    /// up to two seconds while the factory answers, so never on the main thread.
+    pub fn everything_running(&self) -> Vec<String> {
+        let mut running = self.running_work();
+        let Some(factory) = self.factory_slot().get() else {
+            return running;
+        };
+        let (tell, heard) = mpsc::channel();
+        factory.running(Box::new(move |orders| {
+            let _ = tell.send(orders);
+        }));
+        for order in heard.recv_timeout(WAIT).unwrap_or_default() {
+            if !running.contains(&order) {
+                running.push(order);
+            }
+        }
+        running
     }
 
     /// Client `client` went away.

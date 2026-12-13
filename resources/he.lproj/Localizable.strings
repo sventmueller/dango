@@ -3217,3 +3217,9 @@
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "החלפה חלה על סשנים חדשים; סשנים פעילים שומרים על החשבון שלהם. הוסף והסר חשבונות ב-Dango ב-Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "בחר עם איזה חשבון Claude או Codex ירוצו סשנים חדשים במחשבי ה-Mac שלך, וראה כמה כל מינוי צרך.";
 "Konten wechseln …" = "החלפת חשבון…";
+"{} Server neu starten?" = "להפעיל מחדש את שרת {}?";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "העדכון הותקן, אבל השרת עדיין פועל בגרסה הישנה.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "הפעלה מחדש מסיימת את מה שרץ בו כרגע: {}.";
+"Wenn fertig" = "בסיום";
+"Später" = "מאוחר יותר";
+"Jetzt neu starten" = "הפעלה מחדש עכשיו";

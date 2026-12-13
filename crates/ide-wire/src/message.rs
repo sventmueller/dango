@@ -344,6 +344,10 @@ pub struct Status {
     /// Why the server's Software Factory stays off, in the user's words.
     #[serde(default)]
     pub factory_off: Option<String>,
+    /// The work a restart would end, by name: busy agents, agents in front in terminals and running orders; `None` from
+    /// a server too old to say.
+    #[serde(default)]
+    pub running: Option<Vec<String>>,
 }
 
 /// How the server's iCloud is doing.
@@ -405,6 +409,7 @@ mod tests {
                     build: "7-8".into(),
                     icloud: None,
                     factory_off: None,
+                    running: Some(vec!["claude".into()]),
                 }),
             },
             Message::Reply {
@@ -436,6 +441,13 @@ mod tests {
         for message in messages {
             assert_eq!(Message::from_body(&message.to_body()).unwrap(), message);
         }
+    }
+
+    #[test]
+    fn a_status_from_an_older_server_does_not_say_what_runs() {
+        let old = r#"{"instance":"i","version":"1.0.34","pid":1,"started":0,"clients":[]}"#;
+        let status: Status = serde_json::from_str(old).unwrap();
+        assert_eq!(status.running, None);
     }
 
     #[test]
