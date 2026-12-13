@@ -2703,7 +2703,6 @@
 "verbindet" = "đang kết nối";
 "verbunden" = "đã kết nối";
 "Neuer Tab" = "Tab Mới";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Không có trong không gian làm việc từ xa: Software Factory và worktree chỉ dành cho thư mục trên máy Mac này.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Kiểm thử chạy trên máy chủ ngay khi bạn cho phép";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker chạy trên máy chủ ngay khi bạn cho phép.";
 "{} lässt sich nicht weiterleiten" = "Không thể chuyển tiếp {}";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Terminal hiện đang chạy thứ khác.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Không có máy khách Mac nào gửi cài đặt của tác nhân tích hợp.";
 "Koppeln" = "Ghép đôi";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Gia hạn ghép đôi: kết nối Dango trên một máy Mac với máy chủ này một lần.";
 "Kopplungscode" = "Mã ghép đôi";
 "Netzwerk" = "Mạng";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Khởi động lại sẽ dừng các lượt và tiến trình nền của chúng.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Xóa “{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "Giờ đây có thể kết nối trực tiếp với “{}”.";
 "„{}“ vergessen" = "Quên “{}”";
-"Linux-Server ohne iCloud" = "Máy chủ Linux không có iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Bảo vệ dữ liệu nâng cao giữ dữ liệu iCloud của bạn khỏi web. Hãy bật “Truy cập dữ liệu iCloud trên web” trong Cài đặt hệ thống > Tài khoản Apple ▸ iCloud để iPhone thấy máy chủ.";
 "{} Server …" = "Máy chủ {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Máy chủ {} trên {} do người khác cài đặt";
 "{} entfernt ihn deshalb nicht." = "Vì vậy {} không xóa nó.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Khởi động lại ngay";
 "{} Server auf {} neu starten?" = "Khởi động lại máy chủ {} trên {}?";
 "{} Server auf {} nicht neu gestartet" = "Chưa khởi động lại máy chủ {} trên {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory không làm việc trong toàn bộ thư mục nhà";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Nó chỉ làm việc trong thư mục dự án: trên máy Mac, hãy mở một thư mục bên trong làm không gian làm việc từ xa riêng. Git, kiểm thử và CI trong thư mục nhà vẫn chạy trên máy chủ.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Không có trong không gian làm việc từ xa: worktree chỉ dành cho thư mục trên máy Mac này.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory của không gian làm việc từ xa chạy trong {} Server ở đó. Hãy cài đặt nó từ menu ngữ cảnh của không gian làm việc.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory chạy trên máy chủ ngay khi bạn cho phép “Chạy trên máy chủ” ở đó, ví dụ trong bảng Git.";

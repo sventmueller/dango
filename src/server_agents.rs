@@ -20,6 +20,8 @@ use crate::leitstand::Back;
 
 mod remote;
 
+pub(crate) use remote::connect as connect_host;
+
 /// How long a call the main thread waits for may take.
 const ASK: Duration = Duration::from_secs(2);
 /// How long an agent may take for what it answers later, such as rewinding files.

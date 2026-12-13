@@ -55,13 +55,6 @@ impl ide_ui_companion::Host for AppHost {
         })
     }
 
-    fn published(&self, workspace: Workspace) -> bool {
-        (self
-            .window(workspace.id())
-            .and_then(|window| crate::window::remote_of(&window)))
-        .is_some_and(|remote| remote.published())
-    }
-
     fn served(&self, workspace: Workspace) -> Option<String> {
         (self
             .window(workspace.id())

@@ -137,8 +137,9 @@ pub trait SetupHost {
 /// What the Leitstand opens or posts beyond its own views: other tabs of a window, the forge's pages and
 /// notifications.
 pub trait OpenHost {
-    /// Opens the diff of the order `order` against its base in `window`, in the diff tab of its worktree (C55).
-    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId);
+    /// Opens the diff of the order `order` against its base in `window`, in the diff tab of its worktree (C55);
+    /// false where no view of the window reaches that worktree, as on a remote workspace's machine.
+    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) -> bool;
     /// Opens the forge's page for a new merge request of `branch` in `window`'s browser tab, as the CI panel does
     /// (E77); this writes nothing to GitHub or GitLab.
     fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &str);
@@ -239,6 +240,8 @@ pub struct FolderNotices {
     pub problems: Vec<RestoreProblem>,
     /// The server that runs the folder's orders cannot be reached, so the views show none (docs/phase-22.md, E289).
     pub unreachable: bool,
+    /// Why the folder's orders cannot run at all, said in place of everything else.
+    pub blocked: Option<String>,
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();

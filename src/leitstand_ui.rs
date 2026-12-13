@@ -147,8 +147,11 @@ fn not_now() -> Vec<Refusal> {
 impl Orders {
     /// The server's answer to `call` while the orders run there, `None` while they run here.
     fn served<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> Call) -> Option<Option<T>> {
+        let call = call();
         self.0
-            .with(|cx| crate::leitstand::remote::served(cx).then(|| crate::leitstand::remote::ask(cx, &call())))
+            .with(|cx| {
+                crate::leitstand::remote::served_for(cx, &call).then(|| crate::leitstand::remote::ask(cx, &call))
+            })
             .flatten()
     }
 
@@ -214,6 +217,12 @@ impl ide_ui_factory::OrdersHost for Orders {
     }
 
     fn notices(&self, root: &Path) -> ide_ui_factory::FolderNotices {
+        if let Some(blocked) = crate::leitstand::remote::why_not(root) {
+            return ide_ui_factory::FolderNotices {
+                blocked: Some(blocked),
+                ..ide_ui_factory::FolderNotices::default()
+            };
+        }
         if let Some(notices) = self.served::<ide_leitstand::wire::Notices>(|| Call::Notices(root.into())) {
             return notices.map_or_else(
                 || ide_ui_factory::FolderNotices {
@@ -225,6 +234,7 @@ impl ide_ui_factory::OrdersHost for Orders {
                     loosenings: n.loosenings,
                     problems: n.problems,
                     unreachable: false,
+                    blocked: None,
                 },
             );
         }
@@ -236,6 +246,7 @@ impl ide_ui_factory::OrdersHost for Orders {
                     loosenings: leitstand.pending_loosenings(root),
                     problems: leitstand.restore_problems(root),
                     unreachable: false,
+                    blocked: None,
                 }
             })
             .unwrap_or_default()
@@ -393,7 +404,11 @@ impl ide_ui_factory::SetupHost for Orders {
 }
 
 impl ide_ui_factory::OpenHost for Orders {
-    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) {
+    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) -> bool {
+        // An order's worktree on a remote workspace's machine lies outside its copy, so no Git panel here shows it.
+        if crate::leitstand::remote::is_remote(root) {
+            return false;
+        }
         self.0.with(|cx| {
             let controller = cx.windows().get(window_of(window).get());
             let tree = match crate::leitstand::remote::served(cx) {
@@ -405,6 +420,7 @@ impl ide_ui_factory::OpenHost for Orders {
                 ide_ui_git::reveal_tree(cx.git(), &*controller, &tree);
             }
         });
+        true
     }
 
     fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &str) {
@@ -447,14 +463,19 @@ impl ide_ui_factory::OpenHost for Orders {
             .with(|cx| crate::leitstand::open_tab(cx, window_of(window), root, order));
         if opened != Some(true) {
             // A session on a path the AI tab does not follow yet, or none that runs: the worktree is what there is.
-            self.open_diff(window, root, order);
+            let _ = self.open_diff(window, root, order);
         }
     }
 
     fn open_terminal(&self, window: WorkspaceId, cwd: &Path) {
         self.0.with(|cx| {
-            if let Some(controller) = cx.windows().get(window_of(window).get()) {
-                crate::terminal::open_tab(&controller, Some(cwd));
+            let Some(controller) = cx.windows().get(window_of(window).get()) else {
+                return;
+            };
+            match crate::window::remote_of(&controller) {
+                // The worktree lies on the machine there, outside the copy, so its shell starts there by that path.
+                Some(remote) if !cwd.starts_with(&remote.base) => crate::terminal::open_there(&controller, cwd),
+                _ => crate::terminal::open_tab(&controller, Some(cwd)),
             }
         });
     }
@@ -542,10 +563,19 @@ impl ide_ui_factory::SettingsHost for Orders {
 
     fn save_project_file(&self, root: &Path, text: &str) -> Result<(), Explained> {
         let path = root.join(WORKFLOW_FILE);
-        path.parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&path, text))
-            .map_err(|error| Explained::of(&error))?;
+        match ide_ui_remote::store_of(root) {
+            // Only the copy's own writer touches a remote workspace's copy (E207); the file is written there.
+            Some(store) => store.write(&path, text.as_bytes(), None).map_err(|error| match error {
+                ide_document::StoreError::Io(error) => Explained::of(&error),
+                // Writing without an expected content never finds it changed.
+                ide_document::StoreError::Changed => Explained::of(&std::io::Error::other("changed")),
+            })?,
+            None => path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, text))
+                .map_err(|error| Explained::of(&error))?,
+        }
         if !self.told(|| Call::ReloadRules(root.into())) {
             self.0.with(|cx| cx.leitstand().reload_rules(root));
         }

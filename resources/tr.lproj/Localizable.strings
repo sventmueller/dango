@@ -2703,7 +2703,6 @@
 "verbindet" = "bağlanıyor";
 "verbunden" = "bağlandı";
 "Neuer Tab" = "Yeni Sekme";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Uzak çalışma alanında kullanılamaz: Software Factory ve worktree’ler yalnızca bu Mac’teki klasörler içindir.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "İzin verdiğin anda testler sunucuda çalışır";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "İzin verdiğin anda Docker sunucuda çalışır.";
 "{} lässt sich nicht weiterleiten" = "{} yönlendirilemiyor";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Terminalde artık başka bir şey çalışıyor.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Hiçbir Mac istemcisi yerleşik ajanın ayarlarını göndermedi.";
 "Koppeln" = "Eşle";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Eşlemeyi yenileyin: Bir Mac’teki Dango’yu bu sunucuya bir kez bağlayın.";
 "Kopplungscode" = "Eşleme Kodu";
 "Netzwerk" = "Ağ";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Yeniden başlatmak, ajanların turlarını ve arka plan işlemlerini durdurur.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "“{}” silinsin mi?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” artık doğrudan ulaşılabilir.";
 "„{}“ vergessen" = "Unut: “{}”";
-"Linux-Server ohne iCloud" = "iCloud’suz Linux sunucusu";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "İleri Düzey Veri Koruma, iCloud verilerini web’den uzak tutar. iPhone’un sunucuyu görmesi için Sistem Ayarları > Apple Hesabı ▸ iCloud bölümünde “Web’de iCloud Verilerine Eriş” seçeneğini aç.";
 "{} Server …" = "{} Sunucusu…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} Sunucusu Başkası Tarafından Yüklendi: {}";
 "{} entfernt ihn deshalb nicht." = "Bu nedenle {} onu kaldırmaz.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Şimdi Yeniden Başlat";
 "{} Server auf {} neu starten?" = "{} Sunucusu {} Üzerinde Yeniden Başlatılsın mı?";
 "{} Server auf {} nicht neu gestartet" = "{} Sunucusu Şurada Yeniden Başlatılamadı: {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory ana klasörün tamamında çalışmaz";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Yalnızca bir proje klasöründe çalışır: Mac’te içindeki bir klasörü ayrı bir uzak çalışma alanı olarak aç. Git, testler ve CI ana klasörde sunucuda çalışmaya devam eder.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Uzak çalışma alanında kullanılamaz: worktree’ler yalnızca bu Mac’teki klasörler içindir.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Uzak bir çalışma alanının Software Factory’si oradaki {} Server’da çalışır. Onu çalışma alanının bağlam menüsünden kur.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Orada “Sunucuda Çalıştır”a izin verdiğinde, örneğin Git panelinde, Software Factory sunucuda çalışır.";

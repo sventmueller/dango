@@ -2703,7 +2703,6 @@
 "verbindet" = "कनेक्ट हो रहा है";
 "verbunden" = "कनेक्टेड";
 "Neuer Tab" = "नया टैब";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "रिमोट वर्कस्पेस में उपलब्ध नहीं: Software Factory और वर्कट्री केवल इस Mac के फ़ोल्डरों के लिए हैं।";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "अनुमति देते ही टेस्ट सर्वर पर चलेंगे";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "अनुमति देते ही Docker सर्वर पर चलेगा।";
 "{} lässt sich nicht weiterleiten" = "{} को फ़ॉरवर्ड नहीं किया जा सकता";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "टर्मिनल में अब कुछ और चल रहा है।";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "किसी Mac क्लाइंट ने बिल्ट-इन एजेंट की सेटिंग्ज़ नहीं भेजीं।";
 "Koppeln" = "पेयर करें";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "पेयरिंग नवीनीकृत करें : किसी Mac पर Dango को एक बार इस सर्वर से कनेक्ट करें।";
 "Kopplungscode" = "पेयरिंग कोड";
 "Netzwerk" = "नेटवर्क";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "रीस्टार्ट करने से उनके टर्न और बैकग्राउंड प्रोसेस रुक जाते हैं।";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "“{}” हटाएँ?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” अब सीधे उपलब्ध है।";
 "„{}“ vergessen" = "“{}” भूलें";
-"Linux-Server ohne iCloud" = "iCloud के बिना Linux सर्वर";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "उन्नत डेटा सुरक्षा आपके iCloud डेटा को वेब से दूर रखती है। सिस्टम सेटिंग्ज़ में Apple अकाउंट ▸ iCloud के अंतर्गत “वेब पर iCloud डेटा ऐक्सेस करें” चालू करें, ताकि iPhone सर्वर देख सके।";
 "{} Server …" = "{} सर्वर…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} सर्वर को {} पर किसी और ने इंस्टॉल किया है";
 "{} entfernt ihn deshalb nicht." = "इसलिए {} इसे नहीं हटाता।";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "अभी रीस्टार्ट करें";
 "{} Server auf {} neu starten?" = "{} सर्वर को {} पर रीस्टार्ट करें?";
 "{} Server auf {} nicht neu gestartet" = "{} सर्वर {} पर रीस्टार्ट नहीं हुआ";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory पूरे होम फ़ोल्डर में काम नहीं करता";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "यह केवल प्रोजेक्ट फ़ोल्डर में काम करता है: Mac पर उसके अंदर का कोई फ़ोल्डर अलग रिमोट वर्कस्पेस के रूप में खोलें। होम फ़ोल्डर में Git, टेस्ट और CI सर्वर पर चलते रहते हैं।";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "रिमोट वर्कस्पेस में उपलब्ध नहीं: वर्कट्री केवल इस Mac के फ़ोल्डरों के लिए हैं।";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "रिमोट वर्कस्पेस का Software Factory वहाँ के {} सर्वर में चलता है। उसे वर्कस्पेस के संदर्भ मेनू से इंस्टॉल करें।";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "जैसे ही आप वहाँ “सर्वर पर चलाएँ” की अनुमति देते हैं, उदाहरण के लिए Git पैनल में, Software Factory सर्वर पर चलता है।";

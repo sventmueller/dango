@@ -22,7 +22,7 @@ pub(crate) fn local(client: Arc<ide_server::Client>, name: String) {
 pub(crate) fn remote(connection: Arc<Connection>) {
     hand_on("a remote server", move |granted| {
         let script = ide_remote::with_server(r#""$_ide_server" grant"#);
-        let printed = super::cloud_pairing::run(&connection, &script, Some(&to_json(&granted)))?;
+        let printed = super::held::run(&connection, &script, Some(&to_json(&granted)))?;
         Ok(parsed(&printed))
     });
 }
@@ -38,7 +38,7 @@ fn hand_on(what: &'static str, make: impl FnOnce(&[String]) -> Result<Option<Gra
     if !super::entitled() || !Settings::load_user().get(&super::ENABLED) {
         return;
     }
-    let cloud = Cloud::new(&ide_cloud_web::container()).at(Priority::Control);
+    let cloud = Cloud::new(ide_product::ICLOUD_CONTAINER).at(Priority::Control);
     let saver = cloud.clone();
     cloud.query(GRANT_TYPE, &[], move |found| {
         let granted = match found {

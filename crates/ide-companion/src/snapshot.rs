@@ -31,10 +31,6 @@ pub struct Snapshot {
     /// What kind of machine wrote it; older snapshots are all from Macs.
     #[serde(default, skip_serializing_if = "Device::is_mac")]
     pub device: Device,
-    /// The app sets it for a Linux server that stopped writing, as one does whose web auth token CloudKit no longer
-    /// takes: a Mac connecting to it renews the pairing (E298, R128).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub repair: bool,
     /// The agent accounts the iPhone switches, while the user turned them on on this Mac (E238).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accounts: Option<Accounts>,
@@ -46,7 +42,7 @@ pub enum Device {
     /// A Mac with Dango.
     #[default]
     Mac,
-    /// A Linux server with `ide-server`, which writes through CloudKit Web Services (E298).
+    /// A Linux server with `ide-server`, which the iPhone reads directly (E304).
     Linux,
 }
 
@@ -55,10 +51,6 @@ impl Device {
         *self == Device::Mac
     }
 }
-
-/// How long the app keeps listing a Linux server that stopped writing, with the hint to renew its pairing, in
-/// seconds.
-pub const LINUX_KEPT_S: f64 = 7.0 * 24.0 * 60.0 * 60.0;
 
 impl Snapshot {
     /// The snapshot as the record's field holds it.
@@ -116,13 +108,9 @@ impl Publication {
         now - self.modified < 180.0
     }
 
-    /// Whether the app lists this instance: a Mac while it is fresh, a Linux server for [`LINUX_KEPT_S`], as only a
-    /// Mac can renew its pairing once it went quiet.
+    /// Whether the app lists this instance, which it does while it is fresh.
     pub fn is_active(&self, now: f64) -> bool {
-        match self.snapshot.device {
-            Device::Mac => self.is_fresh(now),
-            Device::Linux => now - self.modified < LINUX_KEPT_S,
-        }
+        self.is_fresh(now)
     }
 
     /// The computer's name, followed by the app's when another app than `own` wrote the snapshot.
@@ -214,11 +202,6 @@ impl Snapshots {
         for group in active.chunk_by(|(a, _), (b, _)| a == b) {
             for (index, (name, record)) in group.iter().enumerate() {
                 let mut snapshot = record.snapshot.clone();
-                if !record.is_fresh(now) {
-                    snapshot.repair = true;
-                    snapshot.workspaces.clear();
-                    snapshot.sessions.clear();
-                }
                 snapshot.mac = if group.len() == 1 {
                     name.to_owned()
                 } else {
@@ -239,10 +222,9 @@ impl Snapshots {
         self.0.iter().map(|s| (s.mac.clone(), s.workspaces.clone())).collect()
     }
 
-    /// The kind of machine of each section of [`Snapshots::groups`], in the same order, and whether its pairing needs
-    /// renewing.
-    pub fn devices(&self) -> Vec<(Device, bool)> {
-        self.0.iter().map(|s| (s.device, s.repair)).collect()
+    /// The kind of machine of each section of [`Snapshots::groups`], in the same order.
+    pub fn devices(&self) -> Vec<Device> {
+        self.0.iter().map(|s| s.device).collect()
     }
 
     /// The agent accounts of each instance that offers them, with the name its section has.
@@ -471,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn a_quiet_linux_server_stays_listed_with_the_hint_to_renew_its_pairing() {
+    fn a_linux_server_is_listed_while_it_is_fresh_like_a_mac() {
         let publication = |record: &str, device, modified| Publication {
             record: record.to_owned(),
             modified,
@@ -484,21 +466,16 @@ mod tests {
         };
         let records = [
             publication("mac", Device::Mac, 0.0),
-            publication("linux", Device::Linux, 0.0),
+            publication("quiet", Device::Linux, 0.0),
             publication("live", Device::Linux, 990.0),
         ];
-        let now = 1_000.0;
-        assert!(!records[0].is_active(now));
-        assert!(records[1].is_active(now));
-        assert!(!records[1].is_active(LINUX_KEPT_S + 1.0));
-        let shown = Snapshots::active(&records, now, "");
+        let shown = Snapshots::active(&records, 1_000.0, "");
         let groups = shown.groups();
         assert_eq!(
             groups.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
-            ["linux", "live"]
+            ["live"]
         );
-        assert!(groups[0].1.is_empty(), "what a quiet server wrote is out of date");
-        assert_eq!(shown.devices(), [(Device::Linux, true), (Device::Linux, false)]);
+        assert_eq!(shown.devices(), [Device::Linux]);
         let json = Snapshot {
             device: Device::Linux,
             ..Snapshot::default()

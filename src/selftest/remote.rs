@@ -185,15 +185,15 @@ fn opened(local: &WindowController) {
 fn refuses(controller: &WindowController, remote: &Remote) {
     let symbols = window::enabled_symbols(controller);
     check(
-        "Git and the tools are offered, the Leitstand greyed with the reason",
-        symbols.contains(&Panel::Git)
-            && symbols.contains(&Panel::Tests)
-            && !symbols.contains(&Panel::Leitstand)
-            && controller
-                .symbol_tip(Panel::Leitstand)
-                .0
-                .is_some_and(|tip| tip.contains(crate::remote::unavailable())),
-        format!("{symbols:?}, {:?}", controller.symbol_tip(Panel::Leitstand).0),
+        "Git, the tools and the Software Factory of the machine there are offered (E305)",
+        symbols.contains(&Panel::Git) && symbols.contains(&Panel::Tests) && symbols.contains(&Panel::Leitstand),
+        format!("{symbols:?}"),
+    );
+    let why = crate::leitstand::remote::why_not(&remote.base);
+    check(
+        "without a server there the Software Factory says why its orders do not run",
+        why.as_deref().is_some_and(|why| why.contains("Server")),
+        format!("{why:?}"),
     );
     let item = NSMenuItem::new(controller.mtm());
     // SAFETY: The menu item outlives the call; the action of the project symbols takes the sender.

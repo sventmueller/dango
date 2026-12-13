@@ -2742,7 +2742,6 @@
 "verbindet" = "connecting";
 "verbunden" = "connected";
 "Neuer Tab" = "New Tab";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Not available in a remote workspace: the Software Factory and worktrees are only for folders on this Mac.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Tests run on the server once you allow it";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker runs on the server once you allow it.";
 "{} lässt sich nicht weiterleiten" = "{} can’t be forwarded";
@@ -3171,7 +3170,6 @@
 "Läuft, 1 Verbindung" = "Running, 1 connection";
 "Läuft, kein Fenster verbunden" = "Running, no window connected";
 "Läuft, {} Verbindungen" = "Running, {} connections";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Renew pairing: connect Dango on a Mac to this server once.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "The session no longer exists on the server.";
 "Das kann der Linux-Server nicht." = "The Linux server cannot do that.";
 "Im Terminal läuft inzwischen etwas anderes." = "Something else runs in the terminal by now.";
@@ -3223,8 +3221,6 @@
 "Den Checkpoint gibt es auf dem Server nicht mehr." = "The checkpoint no longer exists on the server.";
 "Der Stand hat sich auf dem Server geändert. Bitte neu laden." = "The state changed on the server. Please reload.";
 "Der Agent bietet diese Wahl nicht mehr an." = "The agent no longer offers this choice.";
-"Linux-Server ohne iCloud" = "Linux server without iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Advanced Data Protection keeps your iCloud data off the web. Turn on “Access iCloud Data on the Web” in System Settings under Apple Account ▸ iCloud so the iPhone sees the server.";
 "{} Server …" = "{} Server…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Someone else installed the {} Server on {}";
 "{} entfernt ihn deshalb nicht." = "So {} does not remove it.";
@@ -3263,3 +3259,8 @@
 "Jetzt neu starten" = "Restart Now";
 "{} Server auf {} neu starten?" = "Restart {} Server on {}?";
 "{} Server auf {} nicht neu gestartet" = "{} Server Not Restarted on {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "The Software Factory does not work in a whole home folder";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "It only works in a project folder: on the Mac, open a folder inside it as a remote workspace of its own. Git, tests and CI keep running on the server in the home folder.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Not available in a remote workspace: worktrees are only for folders on this Mac.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "The Software Factory of a remote workspace runs in the {} Server there. Install it from the workspace's context menu.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "The Software Factory runs on the server once you allow “Run on the Server” there, for example in the Git panel.";

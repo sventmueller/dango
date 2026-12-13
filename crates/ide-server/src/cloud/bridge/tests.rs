@@ -180,18 +180,12 @@ fn a_round_publishes_the_state_once_and_then_only_as_a_heartbeat() {
 }
 
 #[test]
-fn a_failed_round_waits_by_why_it_failed() {
+fn a_failed_round_waits_before_the_next() {
     let hub = Hub::new("9.9.9", |_| {});
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
-    for (failure, wait) in [
-        (Error::Unpaired, UNPAIRED_LOOK),
-        (Error::Auth("stale".into()), UNPAIRED_LOOK),
-        (Error::Failed("offline".into()), FAILED_WAIT),
-    ] {
-        store.script().failure = Some(failure);
-        assert_eq!(bridge.round(&hub), wait);
-    }
+    store.script().failure = Some(Error::Failed("offline".into()));
+    assert_eq!(bridge.round(&hub), FAILED_WAIT);
     assert!(store.script().saves.is_empty());
 }
 
@@ -469,19 +463,14 @@ fn turned_off_the_server_leaves_the_iphone_at_once() {
     let hub = Hub::new("9.9.9", |_| {});
     let store = Fake::ready();
     let (mut mac, _wakes) = bridge(&store, Device::Mac);
-    assert!(!mac.allowed(&hub), "on a Mac only after its app said so");
-    let (mut linux, _wakes) = bridge(&store, Device::Linux);
-    assert!(
-        linux.allowed(&hub),
-        "a Linux server is paired by a Mac that has the link on"
-    );
+    assert!(!mac.allowed(&hub), "only after its app said so");
     let mut off = report(Vec::new());
     off.companion = false;
     hub.tabs().report(1, off);
-    linux.last_snapshot = "{}".into();
-    assert!(!linux.allowed(&hub));
+    mac.last_snapshot = "{}".into();
+    assert!(!mac.allowed(&hub));
     assert_eq!(store.deleted(), [(Priority::State, vec!["mac-abc.def.0".to_owned()])]);
-    assert!(linux.last_snapshot.is_empty());
+    assert!(mac.last_snapshot.is_empty());
 }
 
 #[test]
@@ -525,13 +514,13 @@ fn a_fetched_terminal_is_watched_live() {
 }
 
 #[test]
-fn the_bridge_writes_answers_while_unpaired_and_ends_with_the_hub() {
+fn the_bridge_writes_answers_while_icloud_is_not_ready_and_ends_with_the_hub() {
     let hub = Hub::new("9.9.9", |_| {});
     let store = Fake::default();
     let (answers, wakes) = mpsc::channel();
     let tell = answers.clone();
     let (weak, kept) = (Arc::downgrade(&hub), store.clone());
-    let running = std::thread::spawn(move || run(kept, weak, identity(Device::Linux), (answers, wakes)));
+    let running = std::thread::spawn(move || run(kept, weak, identity(Device::Mac), (answers, wakes)));
     tell.send(Wake::Answered {
         command: "c1".into(),
         handled: Box::new(Handled::Done),
@@ -542,7 +531,7 @@ fn the_bridge_writes_answers_while_unpaired_and_ends_with_the_hub() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(receipts(&store), [("c1".to_owned(), Outcome::Done)]);
-    assert!(!hub.companion().bridging(), "without a token nothing is bridged");
+    assert!(!hub.companion().bridging(), "before iCloud is ready nothing is bridged");
     assert!(store.saved(RECORD_TYPE).is_empty());
     drop(hub);
     tell.send(Wake::Changed).expect("the bridge listens");
@@ -550,9 +539,9 @@ fn the_bridge_writes_answers_while_unpaired_and_ends_with_the_hub() {
 }
 
 #[test]
-fn a_linux_server_tells_the_iphone_that_a_pipeline_failed_once() {
+fn a_server_without_its_app_tells_the_iphone_that_a_pipeline_failed_once() {
     let store = Fake::ready();
-    let (mut bridge, _wakes) = bridge(&store, Device::Linux);
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
     let hub = Hub::new("9.9.9", |_| {});
     let shown = |status| ide_companion::Snapshot {
         workspaces: vec![ide_companion::Workspace {

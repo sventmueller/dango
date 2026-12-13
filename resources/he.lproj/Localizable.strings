@@ -2703,7 +2703,6 @@
 "verbindet" = "מתחבר";
 "verbunden" = "מחובר";
 "Neuer Tab" = "כרטיסיה חדשה";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "לא זמין בסביבת עבודה מרוחקת: Software Factory ו-Worktree קיימים רק עבור תיקיות ב-Mac הזה.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "הבדיקות ירוצו בשרת ברגע שתאשר זאת";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker ירוץ בשרת ברגע שתאשר זאת.";
 "{} lässt sich nicht weiterleiten" = "לא ניתן להעביר את {}";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "במסוף רץ כעת משהו אחר.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "אף לקוח Mac לא שלח את ההגדרות של הסוכן המובנה.";
 "Koppeln" = "צימוד";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "חידוש הצימוד: יש לחבר את Dango ב-Mac לשרת זה פעם אחת.";
 "Kopplungscode" = "קוד צימוד";
 "Netzwerk" = "רשת";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "ההפעלה מחדש עוצרת את הסבבים שלהם ואת התהליכים שלהם ברקע.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "להסיר את ״{}״?";
 "„{}“ ist jetzt direkt erreichbar." = "״{}״ זמין כעת ישירות.";
 "„{}“ vergessen" = "שכחת ״{}״";
-"Linux-Server ohne iCloud" = "שרת Linux ללא iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "הגנת מידע מתקדמת מרחיקה את נתוני ה-iCloud שלך מהרשת. יש להפעיל את ״גישה לנתוני iCloud ברשת״ בהגדרות המערכת, תחת ״חשבון Apple״ ▸ ״iCloud״, כדי שה-iPhone יראה את השרת.";
 "{} Server …" = "שרת {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "את שרת {} ב-{} התקין מישהו אחר";
 "{} entfernt ihn deshalb nicht." = "לכן {} לא מסיר אותו.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "הפעלה מחדש עכשיו";
 "{} Server auf {} neu starten?" = "להפעיל מחדש את שרת {} ב-{}?";
 "{} Server auf {} nicht neu gestartet" = "שרת {} לא הופעל מחדש ב-{}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory לא עובד בתיקיית הבית כולה";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "הוא עובד רק בתיקיית פרויקט: ב-Mac, פתח תיקייה בתוכה כסביבת עבודה מרוחקת נפרדת. Git, הבדיקות ו-CI ממשיכים לרוץ על השרת בתיקיית הבית.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "לא זמין בסביבת עבודה מרוחקת: Worktree קיימים רק עבור תיקיות ב-Mac הזה.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory של סביבת עבודה מרוחקת רץ בשרת {} שם. התקן אותו מתפריט ההקשר של סביבת העבודה.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory רץ על השרת ברגע שתאפשר שם „הרצה בשרת”, למשל בחלונית Git.";

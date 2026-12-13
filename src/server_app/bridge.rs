@@ -8,10 +8,10 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use ide_cloud::{Cloud, DatedRecord, InstanceSlot, Priority, Push};
-use ide_cloud_web::{Error, Found, Save};
 use ide_companion::COMMAND_TYPE;
 use ide_server::Hub;
 use ide_server::bridge::Identity;
+use ide_server::cloud::{Error, Found, Save};
 
 use super::cloud::ServerCloud;
 

@@ -113,7 +113,7 @@ pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
     let Some(window) = host().window_of(&remote.base) else {
         return;
     };
-    let mirror = remote.mirror();
+    let (mirror, weak) = (remote.mirror(), Rc::downgrade(remote));
     Alert::new(window.mtm(), t("Auf dem Server ausführen?"))
         .informative(t(
             "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut.",
@@ -123,6 +123,9 @@ pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
         .sheet(&window, move |response| {
             if ide_ui_common::alert::first(response) {
                 mirror.allow_running();
+                if let Some(remote) = weak.upgrade() {
+                    host().running_allowed(&remote);
+                }
             }
         });
 }

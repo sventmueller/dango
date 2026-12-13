@@ -12,10 +12,11 @@ use ide_core::explain::Explained;
 use ide_core::lane::Lane;
 use ide_remote::State;
 use ide_terminal::Program;
+use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::workbench::Panel;
 use ide_ui_remote::{Host, Passwords, Read, Remote};
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, Message};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{NSBeep, NSWindow};
 use splat_i18n::t;
 
@@ -87,7 +88,8 @@ impl Host for RemoteHost {
             }
         });
         ide_ui_agent::resume_in(&remote.base);
-        crate::companion::cloud_pairing::connected(remote.connection(), held(remote));
+        crate::companion::held::connected(remote.connection(), held(remote));
+        self.back.with(|cx| orders_changed(cx, &remote.base));
     }
 
     fn copy_changed(&self, remote: &Rc<Remote>, _files: &[std::path::PathBuf], rescan: bool) {
@@ -112,7 +114,25 @@ impl Host for RemoteHost {
         });
         ide_ui_agent::resume_in(&remote.base);
         if remote.runs_there() {
-            crate::companion::cloud_pairing::trusted(remote.connection(), held(remote));
+            crate::companion::held::trusted(remote.connection(), held(remote));
+        }
+        self.back.with(|cx| orders_changed(cx, &remote.base));
+    }
+
+    fn running_allowed(&self, remote: &Rc<Remote>) {
+        let Some(home) = remote.home_there() else { return };
+        let folder = remote.target().folder_in(&home);
+        // A whole home folder is never trusted, so the server's factory would refuse its orders without a word.
+        if !ide_project::trust::too_broad(Path::new(&folder), Path::new(&home)) {
+            return;
+        }
+        if let Some(window) = self.window_of(&remote.base) {
+            Alert::new(window.mtm(), t("Die Software Factory arbeitet nicht im ganzen Home-Ordner"))
+                .informative(t(
+                    "Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server.",
+                ))
+                .button(t("OK"), Role::Plain)
+                .sheet(&window, |_| {});
         }
     }
 
@@ -165,13 +185,13 @@ impl Passwords for Kept {
 
 /// `remote` as its server keeps it for the iPhone, trusted there once the user let it run programs there (E209): the
 /// copy on this Mac is never trusted, so its trust file has no say.
-fn held(remote: &Remote) -> crate::companion::cloud_pairing::Held {
+fn held(remote: &Remote) -> crate::companion::held::Held {
     let target = remote.target();
     let folder = std::path::PathBuf::from(&target.folder);
     let name = folder
         .file_name()
         .map_or_else(|| target.host.clone(), |name| name.to_string_lossy().into_owned());
-    crate::companion::cloud_pairing::Held {
+    crate::companion::held::Held {
         base: remote.base.clone(),
         by: objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned()),
         workspace: ide_wire::HeldWorkspace {
@@ -180,6 +200,17 @@ fn held(remote: &Remote) -> crate::companion::cloud_pairing::Held {
             trusted: remote.runs_there(),
         },
     }
+}
+
+/// Whether the orders of the remote workspace with copy `base` may run on its machine may have changed: its windows
+/// attach the folder there and their Software Factory looks again (E305).
+fn orders_changed(cx: &Rc<AppContext>, base: &Path) {
+    for window in cx.windows().all().iter().filter(|w| !w.is_closed()) {
+        if window.project_root().as_deref() == Some(base) {
+            crate::leitstand::attached(cx, window);
+        }
+    }
+    cx.leitstand().changed_elsewhere(base);
 }
 
 fn explained(error: SecretError) -> Explained {
@@ -196,15 +227,13 @@ fn changed(cx: &AppContext) {
     }
 }
 
-/// Why the Software Factory and worktree threads, which need the folder on this Mac, are greyed in a remote workspace.
+/// Why worktree threads, which need the folder on this Mac, are greyed in a remote workspace.
 pub(crate) fn unavailable() -> &'static str {
-    t(
-        "In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac.",
-    )
+    t("In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac.")
 }
 
 /// Whether a remote workspace offers `panel`: its workspaces, its files, the search in them, Git on the server (E212),
-/// its agents, and the tests, debugger, containers and CI of the server (E216).
+/// its agents, the tests, debugger, containers and CI of the server (E216) and the Software Factory there (E305).
 pub(crate) fn offers(panel: Panel) -> bool {
     matches!(
         panel,
@@ -217,6 +246,7 @@ pub(crate) fn offers(panel: Panel) -> bool {
             | Panel::Debug
             | Panel::Containers
             | Panel::Ci
+            | Panel::Leitstand
     )
 }
 
@@ -250,10 +280,10 @@ pub(crate) fn open_via_copy(
     }
 }
 
-/// The program of a terminal of `remote`'s workspace: the login shell there with the shell integration, started
-/// through the connection once it is open.
-pub(crate) fn terminal_program(remote: &Remote, name: u64) -> Program {
-    let shell = ide_terminal::integration::remote_shell(&remote.target().folder);
+/// The program of a terminal of `remote`'s workspace: the login shell there in `folder` with the shell integration,
+/// started through the connection once it is open.
+pub(crate) fn terminal_program(remote: &Remote, name: u64, folder: &str) -> Program {
+    let shell = ide_terminal::integration::remote_shell(folder);
     let (program, args) = remote.terminal_program(&ide_remote::through_server(&shell, &format!("dango-{name:x}")));
     Program::Command { program, args }
 }
@@ -295,7 +325,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_remote_workspace_offers_its_files_git_agents_and_tools() {
+    fn a_remote_workspace_offers_its_files_git_agents_tools_and_factory() {
         let offered: Vec<Panel> = Panel::ALL.into_iter().filter(|panel| offers(*panel)).collect();
         assert_eq!(
             offered,
@@ -304,6 +334,7 @@ mod tests {
                 Panel::Files,
                 Panel::Search,
                 Panel::Agents,
+                Panel::Leitstand,
                 Panel::Git,
                 Panel::Tests,
                 Panel::Debug,
@@ -361,7 +392,7 @@ mod tests {
     fn a_terminal_waits_for_the_connection_and_starts_the_shell_in_the_folder_there() {
         let dir = ide_core::testing::scratch("remote-terminal");
         let workspace = testing::Workspace::new(&dir, "/srv/app");
-        let Program::Command { program, args } = terminal_program(&workspace.remote, 0x1f) else {
+        let Program::Command { program, args } = terminal_program(&workspace.remote, 0x1f, "/srv/app") else {
             panic!("a remote terminal is a command");
         };
         assert_eq!(program, Path::new("/bin/sh"));
@@ -376,6 +407,14 @@ mod tests {
             "the host's server keeps the shell: {script}"
         );
         assert!(script.contains("dango-1f"), "{script}");
+        let Program::Command { args, .. } = terminal_program(&workspace.remote, 0x20, "/srv/app/.worktrees/o1") else {
+            panic!("a remote terminal is a command");
+        };
+        assert!(
+            args[1].contains("L3Nydi9hcHAvLndvcmt0cmVlcy9vMQ=="),
+            "an order's worktree there: {}",
+            args[1]
+        );
     }
 
     #[test]

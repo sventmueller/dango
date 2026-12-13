@@ -101,9 +101,15 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
 
 /// A window shows `controller`'s folder now; a trusted folder's factory starts, or hears that it has a window.
 pub(crate) fn attached(cx: &AppContext, controller: &WindowController) {
-    if let Some(root) = controller.project_root()
-        && controller.is_trusted()
-    {
+    let Some(root) = controller.project_root() else { return };
+    if remote::is_remote(&root) {
+        // Attaches now or, while the machine's server is being reached, once it answers.
+        if remote::runs_orders(&root) {
+            remote::tell(cx, &ide_leitstand::wire::Call::Attach(root));
+        }
+        return;
+    }
+    if controller.is_trusted() {
         if !remote::served(cx) {
             cx.leitstand().attached(cx, &root);
         } else if cx.server().client().is_some() {
@@ -127,7 +133,7 @@ pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
 pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
     let Some(root) = controller.project_root() else { return };
     // In the server the orders run on without a window (E289).
-    if remote::served(cx) {
+    if remote::served_at(cx, &root) {
         return;
     }
     cx.leitstand()
@@ -137,7 +143,7 @@ pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
 /// The names of the running orders of `controller`'s folder, which would pause if it lost this window: none when
 /// another window shows the folder.
 pub(crate) fn would_pause(cx: &AppContext, controller: &WindowController) -> Vec<String> {
-    let Some(root) = controller.project_root().filter(|_| !remote::served(cx)) else {
+    let Some(root) = controller.project_root().filter(|root| !remote::served_at(cx, root)) else {
         return Vec::new();
     };
     cx.leitstand()
@@ -176,7 +182,7 @@ pub(crate) fn open_tab(cx: &AppContext, window: WindowId, root: &Path, order: &O
     let Some(controller) = cx.windows().get(window.get()) else {
         return false;
     };
-    if remote::served(cx) {
+    if remote::served_at(cx, root) {
         return attach_server_tab(cx, &controller, root, order);
     }
     let Some(found) = cx.leitstand().order_session(root, order) else {
@@ -201,18 +207,34 @@ fn attach_server_tab(cx: &AppContext, controller: &WindowController, root: &Path
     let Some(found) = remote::ask::<Option<ide_leitstand::wire::FoundSession>>(cx, &call).flatten() else {
         return false;
     };
+    let (session, sessions) = match remote::is_remote(root) {
+        true => {
+            let Some(there) = remote::there(cx, root) else {
+                return false;
+            };
+            let slot = there.slot;
+            (
+                remote::host_session(slot, found.id),
+                remote::host_factory_sessions(cx.back(), slot),
+            )
+        }
+        false => (
+            SessionId::new(found.id + remote::FACTORY_SESSIONS),
+            remote::factory_sessions(cx.back()),
+        ),
+    };
     let attach = ide_ui_agent::Attach {
-        session: SessionId::new(found.id + remote::FACTORY_SESSIONS),
+        session,
         badge: found.badge,
         title: found.title,
-        sessions: remote::factory_sessions(cx.back()),
+        sessions,
     };
     ide_ui_agent::attach(controller, cx.agent(), attach).is_some()
 }
 
 /// The panel's list of `root`'s orders, from the runtime that runs them.
 pub(crate) fn panel(cx: &AppContext, root: &Path) -> Option<ide_factory::panel::Panel> {
-    if remote::served(cx) {
+    if remote::served_at(cx, root) {
         return remote::ask::<Option<_>>(cx, &ide_leitstand::wire::Call::Panel(root.to_path_buf())).flatten();
     }
     cx.leitstand().panel(root)
@@ -220,7 +242,7 @@ pub(crate) fn panel(cx: &AppContext, root: &Path) -> Option<ide_factory::panel::
 
 /// Whether the factory of `root` read its logs, in the runtime that runs its orders.
 pub(crate) fn has(cx: &AppContext, root: &Path) -> bool {
-    if remote::served(cx) {
+    if remote::served_at(cx, root) {
         return remote::ask(cx, &ide_leitstand::wire::Call::Has(root.to_path_buf())).unwrap_or(false);
     }
     cx.leitstand().has(root)
@@ -228,7 +250,7 @@ pub(crate) fn has(cx: &AppContext, root: &Path) -> bool {
 
 /// Whether a session of an order works in `folder` or below it.
 pub(crate) fn working_in(cx: &AppContext, folder: &Path) -> bool {
-    if remote::served(cx) {
+    if remote::served_at(cx, folder) {
         return remote::ask(cx, &ide_leitstand::wire::Call::WorkingIn(folder.to_path_buf())).unwrap_or(false);
     }
     ide_leitstand::SessionAccess(cx.leitstand()).working_in(folder)
@@ -236,16 +258,23 @@ pub(crate) fn working_in(cx: &AppContext, folder: &Path) -> bool {
 
 /// The sessions of `root`'s orders that work now, for the activity view.
 pub(crate) fn activity(cx: &AppContext, root: &Path) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
-    if remote::served(cx) {
+    if remote::served_at(cx, root) {
         return remote::ask(cx, &ide_leitstand::wire::Call::Activity(root.to_path_buf())).unwrap_or_default();
     }
     ide_leitstand::SessionAccess(cx.leitstand()).activity(root)
 }
 
-/// Stops the turn of the order's session `key`, from the activity view.
-pub(crate) fn stop_turn(cx: &AppContext, key: &ide_factory::SessionKey) {
+/// Stops the turn of the session `key` of an order of `root`, from the activity view.
+pub(crate) fn stop_turn(cx: &AppContext, root: &Path, key: &ide_factory::SessionKey) {
+    let call = ide_leitstand::wire::Call::StopTurn(key.clone());
+    if remote::is_remote(root) {
+        if let Some(there) = remote::there(cx, root) {
+            remote::tell_there(&there, &call);
+        }
+        return;
+    }
     if remote::served(cx) {
-        return remote::tell(cx, &ide_leitstand::wire::Call::StopTurn(key.clone()));
+        return remote::tell(cx, &call);
     }
     ide_leitstand::SessionAccess(cx.leitstand()).stop_turn(key);
 }

@@ -113,7 +113,6 @@ fn the_commands_print_what_the_server_tells() {
         ("network", "off"),
         ("network", ""),
         ("close", "--name t1"),
-        ("cloud-status", ""),
         ("stop", ""),
     ] {
         assert_eq!(

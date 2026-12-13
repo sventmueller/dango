@@ -30,6 +30,16 @@ pub(crate) fn factory_sessions(back: Back) -> Rc<dyn ide_ui_agent::Sessions> {
     Rc::new(FactorySessions {
         back,
         copies: RefCell::default(),
+        slot: None,
+    })
+}
+
+/// The factory's registry in the server of the remote workspaces' machine in `slot` (E305).
+pub(crate) fn host_factory_sessions(back: Back, slot: u64) -> Rc<dyn ide_ui_agent::Sessions> {
+    Rc::new(FactorySessions {
+        back,
+        copies: RefCell::default(),
+        slot: Some(slot),
     })
 }
 
@@ -37,24 +47,54 @@ struct FactorySessions {
     back: Back,
     /// The threads of the sessions as the tabs here know them.
     copies: RefCell<HashMap<SessionId, Thread>>,
+    /// The machine whose server runs the sessions; `None` for the own server.
+    slot: Option<u64>,
 }
 
 /// The server's number of the tabs' session `session`.
 pub(super) fn there(session: SessionId) -> u64 {
-    session.get().saturating_sub(FACTORY_SESSIONS)
+    match super::hosts::there_of(session) {
+        Some((_, id)) => id,
+        None => session.get().saturating_sub(FACTORY_SESSIONS),
+    }
 }
 
 impl FactorySessions {
-    fn ask(&self, session: SessionId, command: Command) -> Option<Reply> {
-        let call = Call::Session(there(session), command);
+    fn ask_any<T: serde::de::DeserializeOwned>(&self, call: &Call) -> Option<T> {
         self.back
-            .with(|cx| super::ask::<Option<Reply>>(cx, &call))
+            .with(|cx| match self.slot {
+                Some(slot) => {
+                    let there = cx.leitstand_runtime().remote().hosts().there_in(cx, slot)?;
+                    super::hosts::ask_there(&there, call)
+                }
+                None => super::ask(cx, call),
+            })
             .flatten()
+    }
+
+    fn ask(&self, session: SessionId, command: Command) -> Option<Reply> {
+        self.ask_any::<Option<Reply>>(&Call::Session(there(session), command))
             .flatten()
     }
 
     fn tell(&self, call: &Call) {
-        self.back.with(|cx| super::tell(cx, call));
+        let _: Option<serde_json::Value> = self.ask_any(call);
+    }
+
+    fn client(&self) -> Option<Arc<Client>> {
+        self.back
+            .with(|cx| match self.slot {
+                Some(slot) => cx.leitstand_runtime().remote().hosts().client(slot),
+                None => cx.server().client(),
+            })
+            .flatten()
+    }
+
+    fn session_of(&self, id: u64) -> SessionId {
+        match self.slot {
+            Some(slot) => super::hosts::session_of(slot, id),
+            None => SessionId::new(id + FACTORY_SESSIONS),
+        }
     }
 
     fn take(&self, session: SessionId, subscriber: ide_session::SubscriberId) -> Option<Reply> {
@@ -100,7 +140,7 @@ impl ide_ui_agent::Sessions for FactorySessions {
         let Reply::State(state) = self.ask(session, Command::State)? else {
             return None;
         };
-        let client = self.back.with(|cx| cx.server().client()).flatten()?;
+        let client = self.client()?;
         let link = FactoryHandle {
             client,
             id: there(session),
@@ -113,14 +153,13 @@ impl ide_ui_agent::Sessions for FactorySessions {
     }
 
     fn start(&self, launch: Launch) -> Result<SessionId, LaunchError> {
-        let portable = launch
-            .portable()
-            .ok_or_else(|| LaunchError::Start(splat_i18n::t("Diese Sitzung kann nicht im Server laufen.").into()))?;
-        started(
-            self.back
-                .with(|cx| super::ask::<Result<u64, LaunchError>>(cx, &Call::StartUserSession(Box::new(portable))))
-                .flatten(),
-        )
+        let portable = match self.slot {
+            Some(_) => ide_remote::registry::path_map(&launch.folder).and_then(|map| launch.portable_there(&map)),
+            None => launch.portable(),
+        }
+        .ok_or_else(|| LaunchError::Start(splat_i18n::t("Diese Sitzung kann nicht im Server laufen.").into()))?;
+        let answer = self.ask_any::<Result<u64, LaunchError>>(&Call::StartUserSession(Box::new(portable)));
+        started(answer).map(|session| self.session_of(there(session)))
     }
 
     fn end(&self, session: SessionId) {

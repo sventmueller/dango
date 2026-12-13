@@ -2703,7 +2703,6 @@
 "verbindet" = "正在連線";
 "verbunden" = "已連線";
 "Neuer Tab" = "新增標籤頁";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "在遠端工作區中無法使用：Software Factory 和工作樹僅適用於此 Mac 上的檔案夾。";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "你允許後，測試將在伺服器上執行";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "你允許後，Docker 將在伺服器上執行。";
 "{} lässt sich nicht weiterleiten" = "無法轉送 {}";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "終端機中現在正在執行其他內容。";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "沒有 Mac 用戶端傳送內建代理程式的設定。";
 "Koppeln" = "配對";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "更新配對：在 Mac 上將 Dango 與此伺服器連線一次。";
 "Kopplungscode" = "配對代碼";
 "Netzwerk" = "網路";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "重新啟動會停止其對話輪次和背景程序。";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "要移除「{}」嗎？";
 "„{}“ ist jetzt direkt erreichbar." = "現在可以直接連接「{}」。";
 "„{}“ vergessen" = "忘記「{}」";
-"Linux-Server ohne iCloud" = "無 iCloud 的 Linux 伺服器";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "進階資料保護會讓你的 iCloud 資料無法在網頁上取用。請在「系統設定」→「Apple 帳號」▸「iCloud」中開啟「在網頁上取用 iCloud 資料」，讓 iPhone 能看到伺服器。";
 "{} Server …" = "{} 伺服器…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} 伺服器是其他人在 {} 上安裝的";
 "{} entfernt ihn deshalb nicht." = "因此 {} 不會移除它。";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "立即重新啟動";
 "{} Server auf {} neu starten?" = "要重新啟動 {} 伺服器（位於 {}）嗎？";
 "{} Server auf {} nicht neu gestartet" = "{} 伺服器未能在 {} 上重新啟動";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory 無法在整個個人專屬檔案夾中工作";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "它只在專案檔案夾中工作：請在 Mac 上將其中的某個檔案夾作為獨立的遠端工作區開啟。個人專屬檔案夾中的 Git、測試和 CI 仍在伺服器上執行。";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "在遠端工作區中無法使用：工作樹僅適用於此 Mac 上的檔案夾。";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "遠端工作區的 Software Factory 在那裡的 {} 伺服器中執行。請從工作區的快速選單安裝它。";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "在那裡允許「在伺服器上執行」（例如在 Git 面板中）後，Software Factory 就會在伺服器上執行。";

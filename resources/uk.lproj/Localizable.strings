@@ -2703,7 +2703,6 @@
 "verbindet" = "підʼєднання";
 "verbunden" = "підʼєднано";
 "Neuer Tab" = "Нова вкладка";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Недоступно у віддаленому робочому просторі: Software Factory і worktree є лише для папок на цьому Mac.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Тести запускатимуться на сервері, щойно ти це дозволиш";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker запускатиметься на сервері, щойно ти це дозволиш.";
 "{} lässt sich nicht weiterleiten" = "Не вдається переспрямувати {}";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "У терміналі тепер виконується щось інше.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Жоден клієнт на Mac не надіслав параметри власного агента.";
 "Koppeln" = "Створити пару";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Оновіть пару: один раз підключіть Dango на Mac до цього сервера.";
 "Kopplungscode" = "Код для створення пари";
 "Netzwerk" = "Мережа";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Перезапуск зупиняє їхні ходи й фонові процеси.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Вилучити «{}»?";
 "„{}“ ist jetzt direkt erreichbar." = "«{}» тепер доступний напряму.";
 "„{}“ vergessen" = "Забути «{}»";
-"Linux-Server ohne iCloud" = "Сервер Linux без iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Розширений захист даних тримає твої дані iCloud поза вебом. Увімкни «Доступ до даних iCloud в Інтернеті» в Системних параметрах: Обліковий запис Apple ▸ iCloud, щоб iPhone бачив сервер.";
 "{} Server …" = "Сервер {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Сервер {} на {} інсталював хтось інший";
 "{} entfernt ihn deshalb nicht." = "Тому {} його не вилучає.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Перезапустити зараз";
 "{} Server auf {} neu starten?" = "Перезапустити сервер {} на {}?";
 "{} Server auf {} nicht neu gestartet" = "Сервер {} не перезапущено на {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory не працює в усій домашній папці";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Він працює лише в папці проєкту: на Mac відкрийте папку в ній як окремий віддалений робочий простір. Git, тести й CI в домашній папці й далі працюють на сервері.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Недоступно у віддаленому робочому просторі: worktree є лише для папок на цьому Mac.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory віддаленого робочого простору працює в тамтешньому сервері {}. Установіть його з контекстного меню робочого простору.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory працює на сервері, щойно ви дозволите там «Виконувати на сервері», наприклад на панелі Git.";

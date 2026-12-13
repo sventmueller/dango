@@ -17,9 +17,11 @@ use serde::de::DeserializeOwned;
 
 use crate::context::AppContext;
 
+mod hosts;
 mod sessions;
 
-pub(crate) use sessions::{FACTORY_SESSIONS, factory_sessions};
+pub(crate) use hosts::{There, is_remote, runs_orders, session_of as host_session};
+pub(crate) use sessions::{FACTORY_SESSIONS, factory_sessions, host_factory_sessions};
 
 /// How long a call the main thread waits for may take.
 const ASK: Duration = Duration::from_secs(2);
@@ -28,9 +30,15 @@ const ASK: Duration = Duration::from_secs(2);
 #[derive(Default)]
 pub(crate) struct Remote {
     served: Cell<Option<bool>>,
+    hosts: hosts::Hosts,
 }
 
 impl Remote {
+    /// The servers of the remote workspaces' machines, which run their orders (E305).
+    pub(crate) fn hosts(&self) -> &hosts::Hosts {
+        &self.hosts
+    }
+
     /// Whether this app's orders run in the server.
     pub(crate) fn served(&self) -> bool {
         if let Some(served) = self.served.get() {
@@ -47,14 +55,118 @@ pub(crate) fn served(cx: &AppContext) -> bool {
     cx.leitstand_runtime().remote().served()
 }
 
-/// The server's answer to `call`, read as `T`; `None` while no server with a factory answers.
+/// Whether the orders of `root` run in a server: in the own one, or for a remote workspace in its machine's (E305).
+pub(crate) fn served_at(cx: &AppContext, root: &Path) -> bool {
+    is_remote(root) || served(cx)
+}
+
+/// Whether `call` goes to a server: about a remote workspace's folder, or while the own server runs the orders.
+pub(crate) fn served_for(cx: &AppContext, call: &Call) -> bool {
+    root_of(call).is_some_and(is_remote) || served(cx)
+}
+
+/// Why the orders of the remote workspace whose copy is `root` cannot run on its machine; `None` where they can, or
+/// for a folder of this Mac.
+pub(crate) fn why_not(root: &Path) -> Option<String> {
+    let remote = ide_ui_remote::remote_of(root)?;
+    if !remote.has_server() {
+        return Some(splat_i18n::tf(
+            "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs.",
+            &[&ide_core::identity().name],
+        ));
+    }
+    if !remote.runs_there() {
+        return Some(
+            splat_i18n::t(
+                "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel.",
+            )
+            .to_owned(),
+        );
+    }
+    let home = remote.home_there()?;
+    let folder = remote.target().folder_in(&home);
+    ide_project::trust::too_broad(Path::new(&folder), Path::new(&home)).then(|| {
+        format!(
+            "{}. {}",
+            splat_i18n::t("Die Software Factory arbeitet nicht im ganzen Home-Ordner"),
+            splat_i18n::t(
+                "Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server."
+            )
+        )
+    })
+}
+
+/// The factory of the remote workspace whose copy is `root`, while its machine's server answers.
+pub(crate) fn there(cx: &AppContext, root: &Path) -> Option<There> {
+    cx.leitstand_runtime().remote().hosts().there(root, &cx.back())
+}
+
+/// The answer to `call`, read as `T`, from the server that runs the orders of the folder it names; `None` while that
+/// server does not answer.
 pub(crate) fn ask<T: DeserializeOwned>(cx: &AppContext, call: &Call) -> Option<T> {
+    match root_of(call) {
+        Some(root) if is_remote(root) => hosts::ask_there(&there(cx, root)?, call),
+        _ => ask_own(cx, call),
+    }
+}
+
+/// Sends `call`, whose answer is nothing, to the factory `there`.
+pub(crate) fn tell_there(there: &There, call: &Call) {
+    let _: Option<serde_json::Value> = hosts::ask_there(there, call);
+}
+
+/// The own server's answer to `call`.
+fn ask_own<T: DeserializeOwned>(cx: &AppContext, call: &Call) -> Option<T> {
     let client = cx.server().client()?;
     let text = serde_json::to_string(call).ok()?;
     match client.call(WireCall::Factory(text), ASK) {
         Ok(WireReply::Answer(Some(answer))) => serde_json::from_str(&answer).ok(),
         _ => None,
     }
+}
+
+/// The folder `call` is about, which decides the server it goes to.
+fn root_of(call: &Call) -> Option<&Path> {
+    Some(match call {
+        Call::Attach(root)
+        | Call::TrustChanged(root)
+        | Call::Panel(root)
+        | Call::Board(root)
+        | Call::Fleet(root)
+        | Call::Metrics(root)
+        | Call::Detail(root, _)
+        | Call::ReviewFiles(root, _)
+        | Call::Has(root)
+        | Call::Notices(root)
+        | Call::New(root, _)
+        | Call::Command(root, _)
+        | Call::CheckIssue(root, _)
+        | Call::Spec(root, _)
+        | Call::Worktree(root, _)
+        | Call::OrderSession(root, _)
+        | Call::DraftContext(root)
+        | Call::Drafts(root)
+        | Call::DraftId(root)
+        | Call::SaveDraft(root, _)
+        | Call::KeepFile(root, _, _)
+        | Call::DiscardDraft(root, _)
+        | Call::StartDraft(root, _)
+        | Call::Setup(root)
+        | Call::ChooseSetup { root, .. }
+        | Call::TrySetup(root)
+        | Call::ConfirmSetup(root)
+        | Call::ReloadRules(root)
+        | Call::Activity(root)
+        | Call::WorkingIn(root) => root,
+        Call::Settings { .. }
+        | Call::StopTurn(_)
+        | Call::Running
+        | Call::Session(..)
+        | Call::Tab(..)
+        | Call::StartUserSession(_)
+        | Call::EndUserSession(_)
+        | Call::Handle(..) => return None,
+    })
 }
 
 /// Sends `call`, whose answer is nothing, in order with the views' other calls.
@@ -98,13 +210,24 @@ fn shown(cx: &AppContext) -> Vec<PathBuf> {
     roots
 }
 
-/// Sends the user's defaults of orders with a revision that rises across launches (E294).
+/// Sends the user's defaults of orders with a revision that rises across launches (E294), to the own server and to
+/// those of the remote workspaces' machines.
 pub(crate) fn send_settings(cx: &AppContext) {
+    let call = settings_call();
+    if served(cx) {
+        tell(cx, &call);
+    }
+    for there in cx.leitstand_runtime().remote().hosts().connected(cx) {
+        let _: Option<serde_json::Value> = hosts::ask_there(&there, &call);
+    }
+}
+
+fn settings_call() -> Call {
     let revision = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX));
     let defaults = crate::leitstand_ui::defaults();
-    tell(cx, &Call::Settings { revision, defaults });
+    Call::Settings { revision, defaults }
 }
 
 /// Takes the factory's events and questions off the connection's thread to the main thread; false for every other
@@ -131,9 +254,13 @@ pub(crate) fn on_event(back: &crate::leitstand::Back, event: Option<&ide_wire::E
 
 /// Takes in the server's factory event `text`.
 pub(crate) fn heard(cx: &AppContext, text: &str) {
-    let Ok(event) = serde_json::from_str::<Event>(text) else {
-        return;
-    };
+    if let Ok(event) = serde_json::from_str::<Event>(text) {
+        took(cx, event);
+    }
+}
+
+/// Takes in a factory's `event`, its paths as on this Mac.
+fn took(cx: &AppContext, event: Event) {
     match event {
         Event::Changed(root) => cx.leitstand().changed_elsewhere(&root),
         Event::Activity(root) => cx.refresh_activity(&root),

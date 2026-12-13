@@ -39,8 +39,8 @@ pub(crate) struct Ivars {
     demo: bool,
     source: RefCell<Rc<dyn Source>>,
     groups: RefCell<Vec<(String, Vec<Workspace>)>>,
-    /// The kind of machine of each group and whether its pairing needs renewing (E298).
-    devices: RefCell<Vec<(Device, bool)>>,
+    /// The kind of machine of each group.
+    devices: RefCell<Vec<Device>>,
     publications: RefCell<Vec<Publication>>,
     active: RefCell<Option<Rc<Snapshots>>>,
     loading: Cell<bool>,
@@ -169,12 +169,7 @@ define_class!(
         #[unsafe(method_id(tableView:titleForFooterInSection:))]
         fn footer(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
             guarded(None, || {
-                let (device, repair) = self.device(section);
-                if repair {
-                    return Some(ns(t(
-                        "Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server.",
-                    )));
-                }
+                let device = self.device(section);
                 let (_, workspaces) = self.group(section)?;
                 let prefix = mac_prefix(&workspaces.first()?.id);
                 match (crate::reach::reachable(self.mtm(), prefix), device) {
@@ -705,12 +700,12 @@ impl WorkspacesController {
         self.ivars().groups.borrow().get(index).cloned()
     }
 
-    /// The kind of machine of section `section` and whether its pairing needs renewing; a Mac for the demo's.
-    fn device(&self, section: NSInteger) -> (Device, bool) {
+    /// The kind of machine of section `section`; a Mac for the demo's.
+    fn device(&self, section: NSInteger) -> Device {
         let index = usize::try_from(section)
             .ok()
             .and_then(|section| section.checked_sub(self.offset()));
-        (index.and_then(|index| self.ivars().devices.borrow().get(index).copied())).unwrap_or((Device::Mac, false))
+        (index.and_then(|index| self.ivars().devices.borrow().get(index).copied())).unwrap_or(Device::Mac)
     }
 
     fn workspace(&self, path: &NSIndexPath) -> Option<Workspace> {

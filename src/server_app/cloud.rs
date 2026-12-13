@@ -16,8 +16,6 @@ use objc2_foundation::{NSData, NSDictionary, NSError, NSObjectProtocol};
 
 const PROBE_VAR: &str = "IDE_SERVER_CLOUD_PROBE";
 const PROBE_TYPE: &str = "ServerProbe";
-/// Where a probe stores a development web auth token for a Linux server (R128 in docs/phase-22.md), if set.
-const PROBE_TOKEN_VAR: &str = "IDE_SERVER_CLOUD_PROBE_TOKEN";
 
 /// Whether this server can use iCloud.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -166,29 +164,10 @@ impl ServerCloud {
                 let back = matches!(&found, Ok(Some(fields)) if fields.iter().any(|(key, _)| key == "sent"));
                 this.log(&format!("read back {name}: {}", if back { "ok" } else { "missing" }));
                 let logger = this.clone();
-                let fetcher = subscriber.clone();
                 subscriber.subscribe("server-probe", PROBE_TYPE, Push::Silent, move |done| {
                     logger.log(&format!("subscribed to {PROBE_TYPE}: {done:?}"));
-                    logger.fetch_web_token(&fetcher);
                 });
             });
-        });
-    }
-
-    /// Fetches a web auth token into the file `PROBE_TOKEN_VAR` names, as a Mac pairs a Linux server.
-    fn fetch_web_token(&self, cloud: &Cloud) {
-        let Some(path) = std::env::var_os(PROBE_TOKEN_VAR) else {
-            return;
-        };
-        let environment = ide_cloud_web::Environment::Development;
-        let this = self.clone();
-        cloud.fetch_web_auth_token(&ide_cloud_web::api_token(environment), move |fetched| {
-            let stored = fetched.and_then(|token| {
-                ide_cloud_web::TokenFile::new(&path)
-                    .pair(environment, &token)
-                    .map_err(|why| why.to_string())
-            });
-            this.log(&format!("web auth token: {stored:?}"));
         });
     }
 

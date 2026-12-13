@@ -724,6 +724,8 @@ pub(crate) fn for_root(state: &crate::host::State, root: &std::path::Path) -> Ve
 
 mod request;
 mod review;
+
+pub(crate) use review::open_review;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod split;

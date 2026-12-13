@@ -2703,7 +2703,6 @@
 "verbindet" = "ansluter";
 "verbunden" = "ansluten";
 "Neuer Tab" = "Ny flik";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Inte tillgängligt i en fjärrarbetsyta: Software Factory och worktrees finns bara för mappar på den här Macen.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Tester körs på servern så snart du tillåter det";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker körs på servern så snart du tillåter det.";
 "{} lässt sich nicht weiterleiten" = "{} kan inte vidarebefordras";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Något annat körs nu i terminalen.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Ingen Mac-klient har skickat inställningarna för den egna agenten.";
 "Koppeln" = "Parkoppla";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Förnya parkopplingen: anslut Dango på en Mac till den här servern en gång.";
 "Kopplungscode" = "Parkopplingskod";
 "Netzwerk" = "Nätverk";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Om du startar om stoppas deras omgångar och bakgrundsprocesser.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Vill du ta bort ”{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "”{}” kan nu nås direkt.";
 "„{}“ vergessen" = "Glöm ”{}”";
-"Linux-Server ohne iCloud" = "Linuxserver utan iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Avancerat dataskydd håller dina iCloud-data borta från webben. Slå på ”Åtkomst till iCloud-data på webben” i Systeminställningar under Apple-konto ▸ iCloud så att iPhone ser servern.";
 "{} Server …" = "{}-server…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{}-servern på {} installerades av någon annan";
 "{} entfernt ihn deshalb nicht." = "Därför tar {} inte bort den.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Starta om nu";
 "{} Server auf {} neu starten?" = "Vill du starta om {}-servern på {}?";
 "{} Server auf {} nicht neu gestartet" = "{}-servern startades inte om på {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory arbetar inte i en hel hemmapp";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Den arbetar bara i en projektmapp: öppna på Macen en mapp i den som en egen fjärrarbetsyta. Git, tester och CI fortsätter att köras på servern i hemmappen.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Inte tillgängligt i en fjärrarbetsyta: worktrees finns bara för mappar på den här Macen.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory för en fjärrarbetsyta körs i {} Server där. Installera den från arbetsytans kontextmeny.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory körs på servern så snart du tillåter ”Kör på servern” där, till exempel i Git-panelen.";

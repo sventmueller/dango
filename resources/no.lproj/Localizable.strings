@@ -2703,7 +2703,6 @@
 "verbindet" = "kobler til";
 "verbunden" = "tilkoblet";
 "Neuer Tab" = "Ny fane";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Ikke tilgjengelig i et eksternt arbeidsområde: Software Factory og worktrees finnes bare for mapper på denne Macen.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Tester kjører på serveren så snart du tillater det";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker kjører på serveren så snart du tillater det.";
 "{} lässt sich nicht weiterleiten" = "{} kan ikke videresendes";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Noe annet kjører nå i terminalen.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Ingen Mac-klient har sendt innstillingene for den innebygde agenten.";
 "Koppeln" = "Par";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Forny paringen: koble Dango på en Mac til denne tjeneren én gang.";
 "Kopplungscode" = "Paringskode";
 "Netzwerk" = "Nettverk";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Når du starter på nytt, stoppes rundene deres og bakgrunnsprosessene deres.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Vil du fjerne «{}»?";
 "„{}“ ist jetzt direkt erreichbar." = "«{}» kan nå nås direkte.";
 "„{}“ vergessen" = "Glem «{}»";
-"Linux-Server ohne iCloud" = "Linux-tjener uten iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Avansert databeskyttelse holder iCloud-dataene dine unna nettet. Slå på «Tilgang til iCloud-data på nettet» under Systeminnstillinger > Apple-konto ▸ iCloud, så iPhonen ser tjeneren.";
 "{} Server …" = "{}-tjener…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{}-tjeneren på {} ble installert av noen andre";
 "{} entfernt ihn deshalb nicht." = "Derfor fjerner ikke {} den.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Start på nytt nå";
 "{} Server auf {} neu starten?" = "Starte {}-tjeneren på {} på nytt?";
 "{} Server auf {} nicht neu gestartet" = "{}-tjener ble ikke startet på nytt på {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory jobber ikke i en hel hjemmemappe";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Den jobber bare i en prosjektmappe: Åpne en mappe i den på Macen som et eget eksternt arbeidsområde. Git, tester og CI kjører fortsatt på serveren i hjemmemappen.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Ikke tilgjengelig i et eksternt arbeidsområde: worktrees finnes bare for mapper på denne Macen.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory for et eksternt arbeidsområde kjører i {} Server der. Installer den fra arbeidsområdets kontekstmeny.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory kjører på serveren så snart du tillater «Kjør på tjeneren» der, for eksempel i Git-panelet.";
