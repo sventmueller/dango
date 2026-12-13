@@ -87,21 +87,7 @@ impl Host for RemoteHost {
             }
         });
         ide_ui_agent::resume_in(&remote.base);
-        let target = remote.target();
-        let folder = std::path::PathBuf::from(&target.folder);
-        let name = folder
-            .file_name()
-            .map_or_else(|| target.host.clone(), |name| name.to_string_lossy().into_owned());
-        let held = crate::companion::cloud_pairing::Held {
-            base: remote.base.clone(),
-            by: objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned()),
-            workspace: ide_wire::HeldWorkspace {
-                folder,
-                name,
-                trusted: crate::project::is_trusted(&remote.base),
-            },
-        };
-        crate::companion::cloud_pairing::connected(remote.connection(), held);
+        crate::companion::cloud_pairing::connected(remote.connection(), held(remote));
     }
 
     fn copy_changed(&self, remote: &Rc<Remote>, _files: &[std::path::PathBuf], rescan: bool) {
@@ -125,6 +111,9 @@ impl Host for RemoteHost {
             crate::debug::trust_changed(cx, &remote.base);
         });
         ide_ui_agent::resume_in(&remote.base);
+        if remote.runs_there() {
+            crate::companion::cloud_pairing::trusted(remote.connection(), held(remote));
+        }
     }
 
     fn passwords(&self) -> &'static dyn Passwords {
@@ -171,6 +160,25 @@ impl Passwords for Kept {
 
     fn delete(&self, account: &str) -> Result<(), Explained> {
         self.0.delete(account).map_err(explained)
+    }
+}
+
+/// `remote` as its server keeps it for the iPhone, trusted there once the user let it run programs there (E209): the
+/// copy on this Mac is never trusted, so its trust file has no say.
+fn held(remote: &Remote) -> crate::companion::cloud_pairing::Held {
+    let target = remote.target();
+    let folder = std::path::PathBuf::from(&target.folder);
+    let name = folder
+        .file_name()
+        .map_or_else(|| target.host.clone(), |name| name.to_string_lossy().into_owned());
+    crate::companion::cloud_pairing::Held {
+        base: remote.base.clone(),
+        by: objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned()),
+        workspace: ide_wire::HeldWorkspace {
+            folder,
+            name,
+            trusted: remote.runs_there(),
+        },
     }
 }
 

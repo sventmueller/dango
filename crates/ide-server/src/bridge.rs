@@ -153,7 +153,9 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
         }
         Call::ReportWorkspaces(_) => refused("only a Mac client reports its windows"),
         Call::HoldWorkspaces { by, workspaces } if kind != Some(ClientKind::Phone) => {
-            hub.tabs().hold(&by, workspaces, &ide_core::home());
+            let home = ide_core::home();
+            hub.trust_held(&workspaces, &home);
+            hub.tabs().hold(&by, workspaces, &home);
             hub.companion().changed();
             Reply::Done
         }
