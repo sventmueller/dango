@@ -171,7 +171,6 @@ workspace = true
 [dependencies]
 ide-acp.workspace = true
 ide-cloud.workspace = true
-ide-cloud-web = { path = "crates/ide-cloud-web" }
 ide-companion.workspace = true
 # Work orders bound their Codex sessions (E193, phase 15 G5).
 ide-codex = { workspace = true, features = ["orders"] }

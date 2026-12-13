@@ -2703,7 +2703,6 @@
 "verbindet" = "yhdistetään";
 "verbunden" = "yhdistetty";
 "Neuer Tab" = "Uusi välilehti";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Ei käytettävissä etätyötilassa: Software Factory ja worktreet ovat vain tämän Macin kansioille.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Testit ajetaan palvelimella, kun sallit sen";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker toimii palvelimella, kun sallit sen.";
 "{} lässt sich nicht weiterleiten" = "Kohdetta {} ei voi välittää";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Päätteessä on nyt käynnissä jotain muuta.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Mikään Mac-asiakas ei lähettänyt oman agentin asetuksia.";
 "Koppeln" = "Muodosta pari";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Uusi pari: yhdistä Dango jollakin Macilla kerran tähän palvelimeen.";
 "Kopplungscode" = "Parikoodi";
 "Netzwerk" = "Verkko";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Uudelleenkäynnistys pysäyttää niiden vuorot ja taustaprosessit.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Poistetaanko ”{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "”{}” on nyt tavoitettavissa suoraan.";
 "„{}“ vergessen" = "Unohda ”{}”";
-"Linux-Server ohne iCloud" = "Linux-palvelin ilman iCloudia";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Edistynyt tietosuoja pitää iCloud-datasi poissa verkosta. Laita ”Käytä iCloud-dataa verkossa” päälle kohdassa Järjestelmäasetukset > Apple-tili ▸ iCloud, jotta iPhone näkee palvelimen.";
 "{} Server …" = "{}-palvelin…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Joku muu on asentanut {}-palvelimen kohteeseen {}";
 "{} entfernt ihn deshalb nicht." = "Siksi {} ei poista sitä.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Käynnistä uudelleen nyt";
 "{} Server auf {} neu starten?" = "Käynnistetäänkö {}-palvelin uudelleen kohteessa {}?";
 "{} Server auf {} nicht neu gestartet" = "{}-palvelinta ei käynnistetty uudelleen kohteessa {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory ei toimi koko kotikansiossa";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Se toimii vain projektikansiossa: avaa Macilla sen sisällä oleva kansio omaksi etätyötilakseen. Git, testit ja CI toimivat kotikansiossa edelleen palvelimella.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Ei käytettävissä etätyötilassa: worktreet ovat vain tämän Macin kansioille.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Etätyötilan Software Factory toimii siellä olevassa {} Serverissä. Asenna se työtilan kontekstivalikosta.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory toimii palvelimella, kun sallit siellä ”Suorita palvelimella”, esimerkiksi Git-paneelissa.";

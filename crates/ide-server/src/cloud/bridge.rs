@@ -1,14 +1,14 @@
 //! One round of the bridge after another: read the commands and the iPhone's presence, carry out what is for this
 //! server, then write its state, its threads, its answers and the terminals the iPhone watches. The round's end says
-//! when the next starts: in 2 s while the iPhone is in front, else in 60 s (E298, R131).
+//! when the next starts: in 2 s while the iPhone is in front, else in 60 s (R131).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use super::store::{Cadence, Error, Found, Save};
 use ide_cloud::{Priority, Value};
-use ide_cloud_web::{Cadence, Error, Found, Save};
 use ide_companion::{
     ALIVE_EVERY_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TOKEN, ASK_TYPE, Action, COMMAND_AHEAD_MS,
     COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Command, DETAIL_AT, DETAIL_FIELD, DETAIL_LIFETIME_MS,
@@ -24,8 +24,8 @@ use super::{images, snapshot};
 use crate::bridge::{Identity, Wake};
 use crate::hub::Hub;
 
-/// How long the bridge waits before it looks again for a token, once a round found none.
-const UNPAIRED_LOOK: Duration = Duration::from_secs(5);
+/// How long the bridge waits before it looks again whether iCloud is ready.
+const NOT_READY_LOOK: Duration = Duration::from_secs(5);
 /// How long it waits after a round that failed for another reason.
 const FAILED_WAIT: Duration = Duration::from_secs(15);
 /// Write the state record at least this often, so the iPhone keeps counting the server as there.
@@ -113,7 +113,7 @@ pub(crate) fn run<S: Store>(
             }
             Some(hub) => {
                 bridging(&hub, false);
-                UNPAIRED_LOOK
+                NOT_READY_LOOK
             }
             None => return,
         };
@@ -152,14 +152,9 @@ impl<S: Store> Bridge<S> {
         }
     }
 
-    /// Whether the user lets the iPhone see this machine: on a Mac as its app said last, on Linux always, as only a
-    /// Mac that has the link on pairs a Linux server (E298).
+    /// Whether the user lets the iPhone see this machine, as its app said last.
     fn allowed(&mut self, hub: &Hub) -> bool {
-        let allowed = hub
-            .tabs()
-            .kept()
-            .companion
-            .unwrap_or(self.identity.device == ide_companion::Device::Linux);
+        let allowed = hub.tabs().kept().companion.unwrap_or(false);
         if !allowed && !self.last_snapshot.is_empty() {
             // Turned off: this machine leaves the iPhone at once.
             if self
@@ -177,7 +172,6 @@ impl<S: Store> Bridge<S> {
     fn round(&mut self, hub: &Arc<Hub>) -> Duration {
         match self.try_round(hub) {
             Ok(wait) => wait,
-            Err(Error::Unpaired | Error::Auth(_)) => UNPAIRED_LOOK,
             Err(Error::Failed(why)) => {
                 eprintln!("ide-server: iCloud: {why}");
                 FAILED_WAIT

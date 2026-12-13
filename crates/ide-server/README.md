@@ -13,7 +13,7 @@ flowchart LR
     hub --> agents["agents: one thread owns the Registry; keepers, parking, notices"]
     hub --> tabs["tabs: workspaces and tabs, server-state.json"]
     hub --> factory["factory: the server app's Software Factory (Mac only)"]
-    hub --> cloud["cloud: the iPhone bridge, CloudKit on the Mac, CloudKit Web Services on Linux"]
+    hub --> cloud["cloud: the iPhone bridge over the server app's CloudKit (Mac only)"]
     agents -->|"Event::SessionFed, Event::Ask"| app
 ```
 

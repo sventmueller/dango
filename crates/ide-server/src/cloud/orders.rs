@@ -50,6 +50,18 @@ fn folder_of(hub: &Hub, ids: &Ids, session: &str) -> Option<(PathBuf, String)> {
         .find(|(_, id)| session.starts_with(&format!("{id}-order-")))
 }
 
+/// Why no order starts in a whole home folder, which no machine trusts; the Mac says the same when it lets the folder
+/// run programs here.
+fn home_refused() -> String {
+    format!(
+        "{}. {}",
+        t("Die Software Factory arbeitet nicht im ganzen Home-Ordner"),
+        t(
+            "Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server."
+        )
+    )
+}
+
 fn gone() -> Handled {
     refused(t("Den Auftrag gibt es nicht mehr."))
 }
@@ -107,6 +119,9 @@ pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled
             }
             if workspace.remote.is_some() {
                 return None;
+            }
+            if ide_project::trust::too_broad(&workspace.folder, &ide_core::home()) {
+                return Some(refused(&home_refused()));
             }
             (workspace.folder, OrderCall::New(text.clone()))
         }

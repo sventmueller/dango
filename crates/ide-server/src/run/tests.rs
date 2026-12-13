@@ -22,10 +22,14 @@ fn a_named_terminal_is_opened_once_and_joined_after() {
     let server = Server::start("cli-run");
     let sleep = words("30");
     let command = ("/bin/sleep", &sleep[..]);
-    let first = terminal(&server.endpoint, not_started, command, Some("t1".into())).unwrap();
-    let again = terminal(&server.endpoint, not_started, command, Some("t1".into())).unwrap();
+    let first = terminal(&server.endpoint, not_started, command, Some("t1".into()))
+        .unwrap()
+        .1;
+    let again = terminal(&server.endpoint, not_started, command, Some("t1".into()))
+        .unwrap()
+        .1;
     assert_eq!(first, again);
-    let unnamed = terminal(&server.endpoint, not_started, command, None).unwrap();
+    let unnamed = terminal(&server.endpoint, not_started, command, None).unwrap().1;
     assert_ne!(unnamed, first);
     assert_eq!(find(&server.client, "t1"), Some(first));
 
@@ -52,4 +56,21 @@ fn the_server_is_started_where_none_answers() {
     );
     let client = connect_or_start(&endpoint, || serve_in(dir.path(), &endpoint)).unwrap();
     assert_eq!(crate::terminals_of(&client), Ok("[]".to_string()));
+}
+
+#[test]
+fn a_terminal_that_ends_is_told_apart_from_a_server_that_goes() {
+    let server = Server::start("cli-run-ended");
+    let sleep = words("30");
+    let (client, id) = terminal(&server.endpoint, not_started, ("/bin/sleep", &sleep[..]), None).unwrap();
+    let heard = watch(&client, id);
+    server.client.call(Call::CloseTerminal { id }, WAIT).unwrap();
+    assert_eq!(heard.recv_timeout(WAIT), Ok(Heard::Ended));
+
+    let (sender, heard) = channel();
+    let hear = listener(7, sender);
+    hear(Some(Event::TerminalEnded { id: 8, code: Some(0) }));
+    hear(None);
+    assert_eq!(heard.try_recv(), Ok(Heard::ServerGone));
+    assert!(heard.try_recv().is_err());
 }

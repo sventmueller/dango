@@ -18,7 +18,6 @@ mod run;
 mod subscription;
 #[cfg(test)]
 mod tests;
-mod web_token;
 
 use fields::{fields_of, record_id, saved_bytes, set};
 use run::{Held, Shared, is_missing, partial_errors, promptly, text_of};

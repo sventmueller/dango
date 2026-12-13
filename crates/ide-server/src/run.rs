@@ -1,39 +1,91 @@
 //! `ide-server run` and `ide-server close`: what a client on another machine runs over ssh for a terminal the server
 //! there holds (docs/phase-22.md, E296), so the shell outlives the connection and a later connection joins it by name.
 
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
 
 use ide_server::Client;
-use ide_wire::{Call, ClientKind, Endpoint, Reply, TerminalProgram, TerminalSpec};
+use ide_wire::{Call, ClientKind, Endpoint, Event, Reply, TerminalProgram, TerminalSpec};
 
 const ASK: Duration = Duration::from_secs(5);
 /// How long a server started here may take until it answers.
 const STARTUP: Duration = Duration::from_secs(5);
+/// How long the server's word that the terminal ended may trail the end of its output.
+const SETTLE: Duration = Duration::from_secs(2);
+/// How long a server that ended may take to come back by itself, as after `restart` or under systemd, before this
+/// terminal starts one.
+const COMEBACK: Duration = Duration::from_secs(10);
 
 /// `run [--name <name>] -- <program> [<arguments>…]`: joins this terminal to the server's terminal of that name, or
-/// to a new one running the program; the exit code.
+/// to a new one running the program; the exit code. When the server ends under it, as in a restart after an update,
+/// it opens the terminal again in the next server instead of ending.
 pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, String> {
     let (name, command) = named(args);
     let Some((program, arguments)) = command.split_first() else {
         return Err("usage: ide-server run [--name <name>] -- <program> [<arguments>…]".into());
     };
-    let id = terminal(endpoint, crate::service::start, (program, arguments), name)?;
-    Ok(ide_server::attach::run(endpoint, id))
+    loop {
+        let (client, id) = terminal(endpoint, crate::service::start, (program, arguments), name.clone())?;
+        let heard = watch(&client, id);
+        let code = ide_server::attach::run(endpoint, id);
+        if heard.recv_timeout(SETTLE) != Ok(Heard::ServerGone) {
+            return Ok(code);
+        }
+        drop(client);
+        wait_for_comeback(endpoint);
+    }
 }
 
-/// The terminal of the server at `endpoint` named `name`, or a new one running `program` with its arguments, the
-/// server started by `start` where none answers.
+/// What the server's connection told about the terminal.
+#[derive(Debug, PartialEq)]
+enum Heard {
+    Ended,
+    ServerGone,
+}
+
+/// Tells on the returned channel whether terminal `id` ended or the server went away first.
+fn watch(client: &Client, id: u64) -> Receiver<Heard> {
+    let (sender, heard) = channel();
+    client.on_event(listener(id, sender));
+    heard
+}
+
+fn listener(id: u64, sender: Sender<Heard>) -> impl Fn(Option<Event>) + Send + Sync + 'static {
+    let sender = std::sync::Mutex::new(sender);
+    move |event| {
+        let heard = match event {
+            Some(Event::TerminalEnded { id: ended, .. }) if ended == id => Heard::Ended,
+            Some(_) => return,
+            None => Heard::ServerGone,
+        };
+        if let Ok(sender) = sender.lock() {
+            let _ = sender.send(heard);
+        }
+    }
+}
+
+/// Waits until a server answers at `endpoint` again or `COMEBACK` passed.
+fn wait_for_comeback(endpoint: &Endpoint) {
+    let deadline = Instant::now() + COMEBACK;
+    while endpoint.connect().is_err() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// The connection to the server at `endpoint`, started by `start` where none answers, and its terminal named `name`,
+/// or a new one running `program` with its arguments.
 fn terminal(
     endpoint: &Endpoint,
     start: impl FnOnce() -> Result<(), String>,
     (program, arguments): (&str, &[String]),
     name: Option<String>,
-) -> Result<u64, String> {
+) -> Result<(Client, u64), String> {
     let client = connect_or_start(endpoint, start)?;
-    match name.as_deref().and_then(|name| find(&client, name)) {
-        Some(id) => Ok(id),
-        None => open(&client, program, arguments, name),
-    }
+    let id = match name.as_deref().and_then(|name| find(&client, name)) {
+        Some(id) => id,
+        None => open(&client, program, arguments, name)?,
+    };
+    Ok((client, id))
 }
 
 /// `close --name <name>`: ends the server's terminal of that name, if there is one.

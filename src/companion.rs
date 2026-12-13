@@ -2,8 +2,8 @@
 //! it on, and the orders and CI only Dango has (`orders`, `ci`), which the shared crate reaches through the app's host.
 
 mod ci;
-pub(crate) mod cloud_pairing;
 mod grant;
+pub(crate) mod held;
 pub(crate) use ide_server::factory::order_core;
 mod orders;
 pub(crate) mod server;

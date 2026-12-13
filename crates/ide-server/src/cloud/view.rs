@@ -1,5 +1,5 @@
 //! An agent thread of the server as the iPhone reads it, and the iPhone's answers to its requests as session commands;
-//! a plainer copy of what `ide-ui-companion` does on the Mac, as the server has no AppKit (E298).
+//! a plainer copy of what `ide-ui-companion` does on the Mac, as the server has no AppKit.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

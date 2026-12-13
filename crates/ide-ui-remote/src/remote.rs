@@ -185,8 +185,6 @@ pub struct Remote {
     forwards: RefCell<Vec<(u16, u16)>>,
     /// The host's processor and Dango server, as the last look at it found them.
     server: RefCell<ide_remote::server::Found>,
-    /// The server there writes its own state to iCloud, so the iPhone lists this workspace under it, not this Mac.
-    published: Cell<bool>,
     /// The id the server there shows this workspace to the iPhone by, once it kept the workspace.
     served: RefCell<Option<String>>,
     /// The user chose to restart the outdated server there once nothing runs in it, which the app waits for.
@@ -225,10 +223,14 @@ impl Remote {
             next_wait: Cell::new(0),
             forwards: RefCell::new(Vec::new()),
             server: RefCell::default(),
-            published: Cell::new(false),
             served: RefCell::new(None),
             restart_due: Cell::new(false),
         })
+    }
+
+    /// The home folder there, once the connection looked at the machine.
+    pub fn home_there(&self) -> Option<String> {
+        self.home.borrow().clone()
     }
 
     /// The machine and folder.

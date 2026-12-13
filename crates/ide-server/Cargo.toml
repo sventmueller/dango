@@ -48,7 +48,6 @@ ide-acp = { workspace = true, optional = true }
 rustix = { version = "1.1.6", features = ["event", "termios"] }
 serde_json.workspace = true
 ide-cloud = { path = "../ide-cloud" }
-ide-cloud-web = { path = "../ide-cloud-web" }
 ide-companion.workspace = true
 ide-thread.workspace = true
 serde.workspace = true

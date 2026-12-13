@@ -2703,7 +2703,6 @@
 "verbindet" = "σε σύνδεση";
 "verbunden" = "συνδεδεμένο";
 "Neuer Tab" = "Νέα καρτέλα";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Δεν είναι διαθέσιμο σε απομακρυσμένο χώρο εργασίας: το Software Factory και τα worktree υπάρχουν μόνο για φακέλους σε αυτό το Mac.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Οι δοκιμές εκτελούνται στον διακομιστή μόλις το επιτρέψεις";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Το Docker εκτελείται στον διακομιστή μόλις το επιτρέψεις.";
 "{} lässt sich nicht weiterleiten" = "Δεν είναι δυνατή η προώθηση του {}";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Στο τερματικό εκτελείται πλέον κάτι άλλο.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Κανένα πρόγραμμα-πελάτης Mac δεν έστειλε τις ρυθμίσεις του ενσωματωμένου πράκτορα.";
 "Koppeln" = "Σύζευξη";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Ανανέωση σύζευξης: συνδέστε μία φορά το Dango σε ένα Mac με αυτόν τον διακομιστή.";
 "Kopplungscode" = "Κωδικός σύζευξης";
 "Netzwerk" = "Δίκτυο";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Η επανεκκίνηση σταματά τους γύρους τους και τις διεργασίες παρασκηνίου τους.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Αφαίρεση του «{}»;";
 "„{}“ ist jetzt direkt erreichbar." = "Το «{}» είναι πλέον προσβάσιμο απευθείας.";
 "„{}“ vergessen" = "Διαγραφή του «{}»";
-"Linux-Server ohne iCloud" = "Διακομιστής Linux χωρίς iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Η Προηγμένη προστασία δεδομένων κρατά τα δεδομένα iCloud σου μακριά από το web. Ενεργοποίησε την επιλογή «Πρόσβαση σε δεδομένα iCloud στο web» στις Ρυθμίσεις συστήματος, στην ενότητα Λογαριασμός Apple ▸ iCloud, ώστε το iPhone να βλέπει τον διακομιστή.";
 "{} Server …" = "Διακομιστής {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Τον διακομιστή {} στο {} τον εγκατέστησε κάποιος άλλος";
 "{} entfernt ihn deshalb nicht." = "Γι’ αυτό το {} δεν τον αφαιρεί.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Επανεκκίνηση τώρα";
 "{} Server auf {} neu starten?" = "Επανεκκίνηση του διακομιστή {} στο {};";
 "{} Server auf {} nicht neu gestartet" = "Ο διακομιστής {} δεν επανεκκινήθηκε στο {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Το Software Factory δεν λειτουργεί σε ολόκληρο τον αρχικό φάκελο";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Λειτουργεί μόνο σε φάκελο έργου: στο Mac, άνοιξε έναν φάκελο μέσα του ως ξεχωριστό απομακρυσμένο χώρο εργασίας. Το Git, οι δοκιμές και το CI συνεχίζουν να εκτελούνται στον διακομιστή στον αρχικό φάκελο.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Δεν είναι διαθέσιμο σε απομακρυσμένο χώρο εργασίας: τα worktree υπάρχουν μόνο για φακέλους σε αυτό το Mac.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Το Software Factory ενός απομακρυσμένου χώρου εργασίας εκτελείται στον εκεί διακομιστή {}. Εγκατάστησέ τον από το μενού συντομεύσεων του χώρου εργασίας.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Το Software Factory εκτελείται στον διακομιστή μόλις επιτρέψεις εκεί την «Εκτέλεση στον διακομιστή», για παράδειγμα στο πλαίσιο Git.";

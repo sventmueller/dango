@@ -70,14 +70,9 @@ fn offered(controller: &WindowController) {
         Panel::Ci,
     ];
     check(
-        "the files, search, agents, Git and the tools are offered, the Leitstand greyed with the reason",
-        wanted.iter().all(|panel| symbols.contains(panel))
-            && !symbols.contains(&Panel::Leitstand)
-            && controller
-                .symbol_tip(Panel::Leitstand)
-                .0
-                .is_some_and(|tip| tip.contains(crate::remote::unavailable())),
-        format!("{symbols:?}, {:?}", controller.symbol_tip(Panel::Leitstand).0),
+        "the files, search, agents, Git, the tools and the Software Factory are offered",
+        wanted.iter().all(|panel| symbols.contains(panel)) && symbols.contains(&Panel::Leitstand),
+        format!("{symbols:?}"),
     );
     let item = NSMenuItem::new(controller.mtm());
     // SAFETY: The menu item outlives the call; Quick Open's action takes the sender.

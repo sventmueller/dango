@@ -156,6 +156,14 @@ impl Hosts {
     }
 }
 
+/// A connection of its own to the server of the machine whose stand-ins are in `bin`, directly where this Mac is
+/// paired with it, else through `ide-server bridge`; `None` where the machine has none. Blocks for as long as ssh
+/// takes, so never on the main thread.
+pub(crate) fn connect(bin: &Path, store: Option<&Arc<dyn ide_secrets::SecretStore>>) -> Option<Client> {
+    let forward = ide_remote::Forward::of(bin)?;
+    direct::reach(&forward, store, &|| bridge(&forward)).map(|(client, _)| client)
+}
+
 /// The app's id of the session a server's `event` says has news, when it is one of `ids`.
 fn fed_app(ids: &Ids, event: Option<&Event>) -> Option<u64> {
     let Some(Event::SessionFed { id }) = event else {

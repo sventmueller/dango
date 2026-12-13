@@ -2703,7 +2703,6 @@
 "verbindet" = "جارٍ الاتصال";
 "verbunden" = "متصل";
 "Neuer Tab" = "علامة تبويب جديدة";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "غير متاح في مساحة عمل بعيدة: Software Factory والـ Worktree متاحان فقط للمجلدات على هذا الـ Mac.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "تعمل الاختبارات على الخادم بمجرد أن تسمح بذلك";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "يعمل Docker على الخادم بمجرد أن تسمح بذلك.";
 "{} lässt sich nicht weiterleiten" = "تعذّر تحويل {}";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "يعمل شيء آخر في الطرفية الآن.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "لم يرسل أي عميل Mac إعدادات الوكيل المدمج.";
 "Koppeln" = "إقران";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "تجديد الإقران: صِل Dango على Mac بهذا الخادم مرة واحدة.";
 "Kopplungscode" = "رمز الإقران";
 "Netzwerk" = "الشبكة";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "تؤدي إعادة التشغيل إلى إيقاف أدوارهم وعملياتهم في الخلفية.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "هل تريد إزالة “{}”؟";
 "„{}“ ist jetzt direkt erreichbar." = "أصبح “{}” متاحًا مباشرةً الآن.";
 "„{}“ vergessen" = "نسيان “{}”";
-"Linux-Server ohne iCloud" = "خادم Linux بدون iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "تُبقي حماية البيانات المتقدمة بيانات iCloud بعيدًا عن الويب. شغّل “الوصول إلى بيانات iCloud على الويب” في إعدادات النظام ضمن حساب Apple ▸ iCloud لكي يرى iPhone الخادم.";
 "{} Server …" = "خادم {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "ثبّت شخص آخر خادم {} على {}";
 "{} entfernt ihn deshalb nicht." = "لذلك لا يزيله {}.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "إعادة التشغيل الآن";
 "{} Server auf {} neu starten?" = "هل تريد إعادة تشغيل خادم {} على {}؟";
 "{} Server auf {} nicht neu gestartet" = "لم تتم إعادة تشغيل خادم {} على {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "لا يعمل Software Factory في مجلد الصفحة الرئيسية بأكمله";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "يعمل فقط في مجلد مشروع: افتح على الـ Mac مجلدًا بداخله كمساحة عمل بعيدة مستقلة. يستمر Git والاختبارات وCI في العمل على الخادم في مجلد الصفحة الرئيسية.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "غير متاح في مساحة عمل بعيدة: الـ Worktree متاحة فقط للمجلدات على هذا الـ Mac.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "يعمل Software Factory لمساحة عمل بعيدة في خادم {} هناك. ثبّته من قائمة السياق لمساحة العمل.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "يعمل Software Factory على الخادم بمجرد أن تسمح هناك بـ «التشغيل على الخادم»، مثلًا في لوحة Git.";

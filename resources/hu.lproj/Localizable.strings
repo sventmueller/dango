@@ -2703,7 +2703,6 @@
 "verbindet" = "kapcsolódás";
 "verbunden" = "kapcsolódva";
 "Neuer Tab" = "Új lap";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Távoli munkaterületen nem érhető el: a Software Factory és a worktree-k csak a Mac mappáihoz léteznek.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "A tesztek a szerveren futnak, amint engedélyezed";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "A Docker a szerveren fut, amint engedélyezed.";
 "{} lässt sich nicht weiterleiten" = "{} nem továbbítható";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "A terminálban már valami más fut.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Egyik Mac-kliens sem küldte el a beépített ügynök beállításait.";
 "Koppeln" = "Párosítás";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Párosítás megújítása: egyszer csatlakoztassa egy Mac gépen a Dangót ehhez a szerverhez.";
 "Kopplungscode" = "Párosítási kód";
 "Netzwerk" = "Hálózat";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Az újraindítás leállítja a köreiket és a háttérfolyamataikat.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Eltávolítja a(z) „{}” eszközt?";
 "„{}“ ist jetzt direkt erreichbar." = "A(z) „{}” most már közvetlenül elérhető.";
 "„{}“ vergessen" = "A(z) „{}” elfelejtése";
-"Linux-Server ohne iCloud" = "Linux-szerver iCloud nélkül";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "A Speciális adatvédelem távol tartja az iCloud-adataidat a webtől. Kapcsold be az „iCloud-adatok elérése az interneten” lehetőséget a Rendszerbeállítások Apple-fiók ▸ iCloud részében, hogy az iPhone lássa a szervert.";
 "{} Server …" = "{} szerver…";
 "Den {} Server auf {} hat jemand anderes installiert" = "A(z) {} szervert a(z) {} gépen valaki más telepítette";
 "{} entfernt ihn deshalb nicht." = "Ezért a(z) {} nem távolítja el.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Újraindítás most";
 "{} Server auf {} neu starten?" = "Újraindítja a(z) {} szervert itt: {}?";
 "{} Server auf {} nicht neu gestartet" = "A(z) {} szerver nem indult újra itt: {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "A Software Factory nem dolgozik a teljes saját mappában";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Csak projektmappában dolgozik: a Macen nyiss meg egy benne lévő mappát külön távoli munkaterületként. A Git, a tesztek és a CI a saját mappában továbbra is a szerveren futnak.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Távoli munkaterületen nem érhető el: a worktree-k csak a Mac mappáihoz léteznek.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "A távoli munkaterület Software Factoryja az ottani {} Serverben fut. Telepítsd a munkaterület helyi menüjéből.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "A Software Factory a szerveren fut, amint ott engedélyezed a „Futtatás a szerveren” lehetőséget, például a Git panelen.";

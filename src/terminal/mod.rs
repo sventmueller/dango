@@ -165,8 +165,24 @@ pub(crate) fn reopen_tab(controller: &WindowController, cwd: Option<&Path>, serv
     open(controller, cwd, server);
 }
 
+/// Opens a terminal tab of `controller`'s remote workspace whose shell starts in `folder` on the machine there, a
+/// folder outside its copy such as an order's worktree (E305).
+pub(crate) fn open_there(controller: &WindowController, folder: &Path) {
+    open_in(controller, None, None, Some(folder));
+}
+
 /// `open_tab`, which hands back the view it opened.
 fn open(controller: &WindowController, cwd: Option<&Path>, server: Option<u64>) -> Retained<TerminalView> {
+    open_in(controller, cwd, server, None)
+}
+
+/// `open`, whose shell in a remote workspace starts in `there` on the machine there instead of its folder.
+fn open_in(
+    controller: &WindowController,
+    cwd: Option<&Path>,
+    server: Option<u64>,
+    there: Option<&Path>,
+) -> Retained<TerminalView> {
     let cwd = cwd
         .map(Path::to_path_buf)
         .or_else(|| controller.project_root())
@@ -186,7 +202,8 @@ fn open(controller: &WindowController, cwd: Option<&Path>, server: Option<u64>) 
         let name = server.unwrap_or_else(new_remote_name);
         view.set_remote();
         view.set_remote_name(name);
-        view.set_program(crate::remote::terminal_program(&remote, name));
+        let folder = there.map_or_else(|| remote.target().folder, |there| there.to_string_lossy().into_owned());
+        view.set_program(crate::remote::terminal_program(&remote, name, &folder));
     }
     let banner = dev_server::DevServerBanner::new(mtm, controller);
     let content = dev_server::above(mtm, &banner, &root);

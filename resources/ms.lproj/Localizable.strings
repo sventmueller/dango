@@ -2703,7 +2703,6 @@
 "verbindet" = "menyambung";
 "verbunden" = "tersambung";
 "Neuer Tab" = "Tab Baharu";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Tidak tersedia dalam ruang kerja jauh: Software Factory dan worktree hanya untuk folder pada Mac ini.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Ujian berjalan pada pelayan sebaik sahaja anda membenarkannya";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker berjalan pada pelayan sebaik sahaja anda membenarkannya.";
 "{} lässt sich nicht weiterleiten" = "{} tidak dapat dimajukan";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Sesuatu yang lain kini berjalan dalam terminal.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Tiada klien Mac yang menghantar seting ejen terbina dalam.";
 "Koppeln" = "Pasangkan";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Perbaharui pemasangan: sambungkan Dango pada Mac ke pelayan ini sekali.";
 "Kopplungscode" = "Kod Pemasangan";
 "Netzwerk" = "Rangkaian";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Mula semula akan menghentikan giliran dan proses latar belakang mereka.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Keluarkan “{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” kini boleh dicapai secara terus.";
 "„{}“ vergessen" = "Lupakan “{}”";
-"Linux-Server ohne iCloud" = "Pelayan Linux tanpa iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Perlindungan Data Lanjutan menjauhkan data iCloud anda daripada web. Hidupkan “Akses Data iCloud di Web” dalam Seting Sistem > Akaun Apple ▸ iCloud supaya iPhone dapat melihat pelayan.";
 "{} Server …" = "Pelayan {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Pelayan {} pada {} Dipasang oleh Orang Lain";
 "{} entfernt ihn deshalb nicht." = "Oleh itu {} tidak mengeluarkannya.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Mula Semula Sekarang";
 "{} Server auf {} neu starten?" = "Mula Semula Pelayan {} pada {}?";
 "{} Server auf {} nicht neu gestartet" = "Pelayan {} Tidak Dimulakan Semula pada {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory tidak berfungsi dalam keseluruhan folder rumah";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Ia hanya berfungsi dalam folder projek: pada Mac, buka folder di dalamnya sebagai ruang kerja jauh tersendiri. Git, ujian dan CI terus berjalan pada pelayan dalam folder rumah.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Tidak tersedia dalam ruang kerja jauh: worktree hanya untuk folder pada Mac ini.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory ruang kerja jauh berjalan dalam {} Server di sana. Pasangnya daripada menu konteks ruang kerja.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory berjalan pada pelayan sebaik sahaja anda membenarkan “Jalankan pada Pelayan” di sana, contohnya dalam panel Git.";

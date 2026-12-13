@@ -27,11 +27,9 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
     snapshot
 }
 
-/// The open workspaces this Mac shows the iPhone: all but the remote ones whose server there shows them itself.
+/// The open workspaces this Mac shows the iPhone.
 pub(crate) fn shown_here() -> Vec<Workspace> {
-    let mut workspaces = host().workspaces();
-    workspaces.retain(|workspace| !host().published(*workspace));
-    workspaces
+    host().workspaces()
 }
 
 /// The id the iPhone knows `workspace` by, `prefix` starting this Mac's ids.
@@ -178,19 +176,5 @@ mod tests {
             format!("PGPASSWORD={MASK} psql")
         );
         assert_eq!(masked("cargo test".into()), "cargo test");
-    }
-
-    #[test]
-    fn a_remote_workspace_whose_server_shows_it_itself_is_left_out() {
-        use crate::testing::{Room, stage};
-        let root = crate::testing::scratch("snapshot-published");
-        let stage = stage(vec![
-            Room::new(1, Some(&root)),
-            Room::new(2, Some(&root)).remote(),
-            Room::new(3, Some(&root)).published(),
-        ]);
-        let shown: Vec<u64> = shown_here().iter().map(|w| w.id().get()).collect();
-        assert_eq!(shown, [1, 2]);
-        drop(stage);
     }
 }

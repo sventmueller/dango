@@ -76,8 +76,12 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
     match command {
         Command::Accept => accept(target, detail, rejected),
         Command::OpenDiff => {
-            host().open_diff(target.window().id(), target.root(), &id);
-            send(target, InputKind::DiffOpened(id));
+            if host().open_diff(target.window().id(), target.root(), &id) {
+                send(target, InputKind::DiffOpened(id));
+            } else {
+                // The tab's own diff counts as opened once every file in it was looked through.
+                crate::order::open_review(target, &id);
+            }
         }
         Command::OpenSession => host().open_session(target.window().id(), target.root(), &id),
         Command::OpenReport => open_reports(target, detail),

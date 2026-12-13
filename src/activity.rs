@@ -108,13 +108,15 @@ fn orders(controller: &WindowController) -> Vec<(String, ide_factory::Role, ide_
 /// waiting for the user.
 fn order_lines(controller: &WindowController) -> Vec<Line> {
     let workspace = controller.handle();
+    let root = controller.project_root().unwrap_or_default();
     orders(controller)
         .into_iter()
         .map(|(name, kind, key)| {
             let id = format!("stop-order:{key:?}");
+            let root = root.clone();
             let stop = move || {
                 if let Some(c) = crate::host::window(ide_ui_common::workbench::window_of(workspace.id())) {
-                    crate::leitstand::stop_turn(c.context(), &key);
+                    crate::leitstand::stop_turn(c.context(), &root, &key);
                 }
             };
             Line::new("gearshape.2", Tint::Accent, name, role(kind)).button(t("Stopp"), Action::new(id, stop))

@@ -2703,7 +2703,6 @@
 "verbindet" = "verbinden";
 "verbunden" = "verbonden";
 "Neuer Tab" = "Nieuw tabblad";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Niet beschikbaar in een externe werkruimte: de Software Factory en worktrees zijn er alleen voor mappen op deze Mac.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Tests draaien op de server zodra je dat toestaat";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker draait op de server zodra je dat toestaat.";
 "{} lässt sich nicht weiterleiten" = "{} kan niet worden doorgestuurd";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "In de terminal draait inmiddels iets anders.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Geen Mac-client heeft de instellingen van de ingebouwde agent gestuurd.";
 "Koppeln" = "Koppel";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Koppeling vernieuwen: verbind Dango op een Mac eenmaal met deze server.";
 "Kopplungscode" = "Koppelcode";
 "Netzwerk" = "Netwerk";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Herstarten beëindigt hun beurten en achtergrondprocessen.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "'{}' verwijderen?";
 "„{}“ ist jetzt direkt erreichbar." = "'{}' is nu direct bereikbaar.";
 "„{}“ vergessen" = "Vergeet '{}'";
-"Linux-Server ohne iCloud" = "Linux-server zonder iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Geavanceerde gegevensbescherming houdt je iCloud-gegevens weg van het web. Zet 'Toegang tot iCloud-gegevens via het web' aan in Systeeminstellingen > Apple Account ▸ iCloud zodat de iPhone de server ziet.";
 "{} Server …" = "{}-server…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Iemand anders heeft de {}-server op {} geïnstalleerd";
 "{} entfernt ihn deshalb nicht." = "Daarom verwijdert {} hem niet.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Herstart nu";
 "{} Server auf {} neu starten?" = "{}-server op {} herstarten?";
 "{} Server auf {} nicht neu gestartet" = "{}-server niet herstart op {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "De Software Factory werkt niet in een hele thuismap";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Hij werkt alleen in een projectmap: open op de Mac een map daarin als eigen externe werkruimte. Git, tests en CI blijven in de thuismap op de server draaien.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Niet beschikbaar in een externe werkruimte: worktrees zijn er alleen voor mappen op deze Mac.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "De Software Factory van een externe werkruimte draait in de {} Server daar. Installeer hem via het contextmenu van de werkruimte.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "De Software Factory draait op de server zodra je daar ‘Voer uit op server’ toestaat, bijvoorbeeld in het Git-paneel.";

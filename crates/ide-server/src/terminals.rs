@@ -47,9 +47,23 @@ struct Held {
 struct Relay {
     backlog: VecDeque<u8>,
     views: Vec<(u64, SyncSender<Arc<[u8]>>)>,
+    ended: bool,
 }
 
 impl Relay {
+    /// Adds view `view`, unless the terminal ended, whose views are gone, so the dropped `sender` ends its connection.
+    fn join(&mut self, view: u64, sender: SyncSender<Arc<[u8]>>) {
+        if !self.ended {
+            self.views.push((view, sender));
+        }
+    }
+
+    /// The terminal ended: its views go, and one attaching late does not stay.
+    fn end(&mut self) {
+        self.ended = true;
+        self.views.clear();
+    }
+
     fn hear(&mut self, bytes: &[u8]) {
         self.backlog.extend(bytes);
         if self.backlog.len() > BACKLOG {
@@ -186,7 +200,7 @@ impl Terminals {
         let Some(held) = self.held.lock_ignoring_poison().remove(&id) else {
             return;
         };
-        held.relay.lock_ignoring_poison().views.clear();
+        held.relay.lock_ignoring_poison().end();
         let code = match ending {
             Ending::Code(code) => Some(code),
             Ending::Signal(_) | Ending::Unknown => None,
@@ -237,7 +251,7 @@ impl Terminals {
     }
 
     /// The last `rows` rows of terminal `id` up to its cursor, at most `bytes`, with its title and the program that
-    /// runs in front, `None` while the shell waits; `None` when it is gone. The iPhone reads terminals so (E298).
+    /// runs in front, `None` while the shell waits; `None` when it is gone. The iPhone reads terminals so (E304).
     pub(crate) fn tail(&self, id: u64, rows: usize, bytes: usize) -> Option<(String, Vec<String>, Option<String>)> {
         let held = self.session(id)?;
         let session = held.session.get()?;
@@ -322,7 +336,7 @@ impl Terminals {
                 first.extend(session.input_modes().restoring());
             }
             let _ = sender.try_send(Arc::from(first));
-            relay.views.push((view, sender));
+            relay.join(view, sender);
         }
         if let Some(session) = held.session.get() {
             session.set_answers(false);
@@ -432,5 +446,23 @@ fn foreground_name(foreground: Foreground) -> Option<String> {
         Foreground::Agent(agent) => Some(format!("{agent:?}").to_lowercase()),
         Foreground::Remote(name) | Foreground::Shell(name) | Foreground::Other(name) => Some(name),
         Foreground::Unknown => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_view_joining_an_ended_terminal_is_let_go() {
+        let mut relay = Relay::default();
+        let (early, early_queue) = sync_channel(1);
+        relay.join(1, early);
+        relay.end();
+        assert!(early_queue.recv().is_err(), "the view there at the end goes");
+        let (late, late_queue) = sync_channel(1);
+        relay.join(2, late);
+        assert!(relay.views.is_empty());
+        assert!(late_queue.recv().is_err(), "a late view's connection ends too");
     }
 }

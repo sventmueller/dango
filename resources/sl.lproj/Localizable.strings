@@ -2703,7 +2703,6 @@
 "verbindet" = "povezovanje";
 "verbunden" = "povezano";
 "Neuer Tab" = "Nov zavihek";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "V oddaljenem delovnem prostoru ni na voljo: Software Factory in worktreeji so samo za mape na tem Macu.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Testi se izvajajo na strežniku, takoj ko to dovoliš";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker se izvaja na strežniku, takoj ko to dovoliš.";
 "{} lässt sich nicht weiterleiten" = "{} ni mogoče posredovati";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "V terminalu zdaj teče nekaj drugega.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Noben odjemalec na Macu ni poslal nastavitev lastnega agenta.";
 "Koppeln" = "Seznani";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Obnovitev seznanitve: enkrat povežite Dango na Macu s tem strežnikom.";
 "Kopplungscode" = "Koda za seznanitev";
 "Netzwerk" = "Omrežje";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Vnovični zagon ustavi njihove kroge in procese v ozadju.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Želite odstraniti »{}«?";
 "„{}“ ist jetzt direkt erreichbar." = "»{}« je zdaj neposredno dosegljiv.";
 "„{}“ vergessen" = "Pozabi »{}«";
-"Linux-Server ohne iCloud" = "Strežnik Linux brez iClouda";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Napredna zaščita podatkov drži tvoje podatke iCloud stran od spleta. V Nastavitvah sistema pod Račun Apple ▸ iCloud vklopi »Dostop do podatkov iCloud v spletu«, da bo iPhone videl strežnik.";
 "{} Server …" = "Strežnik {} …";
 "Den {} Server auf {} hat jemand anderes installiert" = "Strežnik {} na {} je namestil nekdo drug";
 "{} entfernt ihn deshalb nicht." = "Zato ga {} ne odstrani.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Znova zaženi zdaj";
 "{} Server auf {} neu starten?" = "Želite znova zagnati strežnik {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Strežnik {} ni znova zagnan na {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory ne deluje v celotni domači mapi";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Deluje samo v mapi projekta: na Macu odpri mapo v njej kot samostojen oddaljeni delovni prostor. Git, testi in CI v domači mapi še naprej tečejo na strežniku.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "V oddaljenem delovnem prostoru ni na voljo: worktreeji so samo za mape na tem Macu.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory oddaljenega delovnega prostora teče v tamkajšnjem strežniku {}. Namesti ga iz priročnega menija delovnega prostora.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory teče na strežniku, ko tam dovoliš »Zaženi na strežniku«, na primer v podoknu Git.";

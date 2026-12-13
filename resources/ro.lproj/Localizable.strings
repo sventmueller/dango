@@ -2703,7 +2703,6 @@
 "verbindet" = "se conectează";
 "verbunden" = "conectat";
 "Neuer Tab" = "Filă nouă";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Indisponibil într-un spațiu de lucru la distanță: Software Factory și worktree-urile există doar pentru dosarele de pe acest Mac.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Testele rulează pe server imediat ce permiți";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker rulează pe server imediat ce permiți.";
 "{} lässt sich nicht weiterleiten" = "{} nu poate fi redirecționat";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "În terminal rulează acum altceva.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Niciun client Mac nu a trimis configurările agentului propriu.";
 "Koppeln" = "Asociați";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Reînnoiți asocierea: conectați o dată Dango de pe un Mac la acest server.";
 "Kopplungscode" = "Cod de asociere";
 "Netzwerk" = "Rețea";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Repornirea oprește rundele și procesele lor în fundal.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Eliminați „{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "„{}” este acum accesibil direct.";
 "„{}“ vergessen" = "Uitați „{}”";
-"Linux-Server ohne iCloud" = "Server Linux fără iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Protecția avansată a datelor ține datele iCloud departe de web. Activați „Accesați datele iCloud pe web” în Configurări sistem > Cont Apple ▸ iCloud, pentru ca iPhone-ul să vadă serverul.";
 "{} Server …" = "Serverul {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Serverul {} de pe {} a fost instalat de altcineva";
 "{} entfernt ihn deshalb nicht." = "De aceea, {} nu îl elimină.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Reporniți acum";
 "{} Server auf {} neu starten?" = "Reporniți serverul {} pe {}?";
 "{} Server auf {} nicht neu gestartet" = "Serverul {} nu a fost repornit pe {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory nu lucrează în întregul dosar de pornire";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Lucrează doar într-un dosar de proiect: pe Mac, deschide un dosar din el ca spațiu de lucru la distanță separat. Git, testele și CI continuă să ruleze pe server în dosarul de pornire.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Indisponibil într-un spațiu de lucru la distanță: worktree-urile există doar pentru dosarele de pe acest Mac.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory a unui spațiu de lucru la distanță rulează în serverul {} de acolo. Instalează-l din meniul contextual al spațiului de lucru.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory rulează pe server de îndată ce permiți acolo „Rulați pe server”, de exemplu în panoul Git.";

@@ -160,7 +160,7 @@ impl AgentTab {
             #[cfg(feature = "checkpoints")]
             Signal::Delivered { turn, sent, checkpoint } => self.went_out(turn, sent.map_err(Explained), checkpoint),
             #[cfg(not(feature = "checkpoints"))]
-            Signal::Delivered { turn, sent } => self.went_out(turn, sent.map_err(Explained), None),
+            Signal::Delivered { turn, sent, .. } => self.went_out(turn, sent.map_err(Explained), None),
             #[cfg(feature = "checkpoints")]
             Signal::CheckpointFinished { started, finished, .. } => {
                 self.state.borrow_mut().checkpoint_finished(&started, &finished);
@@ -191,6 +191,13 @@ impl AgentTab {
                 None
             }
             PathKind::Scripted => None,
+            #[cfg(not(feature = "own-agent"))]
+            #[expect(
+                clippy::allow_attributes,
+                reason = "only ide-session's feature `own-agent`, which another crate may turn on, makes it reachable"
+            )]
+            #[allow(unreachable_patterns, reason = "the own agent, which this build does not offer")]
+            _ => Some(Problem::Start(message)),
         }
     }
 

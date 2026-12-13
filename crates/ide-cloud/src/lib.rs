@@ -9,8 +9,8 @@
 //!
 //! Every `done` closure runs once, on one of CloudKit's background queues.
 //!
-//! Off Apple platforms only the neutral parts build: [`Priority`], [`Value`], [`gate`] and [`schedule`], which the
-//! CloudKit Web Services client of a Linux server (`ide-cloud-web`) paces its requests with (E298).
+//! Off Apple platforms only the neutral parts build: [`Priority`], [`Value`], [`gate`] and [`schedule`], which a Linux
+//! server's `ide-server` compiles with.
 
 #[cfg(target_vendor = "apple")]
 mod cloud;

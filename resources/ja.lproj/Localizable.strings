@@ -2703,7 +2703,6 @@
 "verbindet" = "接続中";
 "verbunden" = "接続済み";
 "Neuer Tab" = "新規タブ";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "リモートワークスペースでは使用できません：Software Factoryとワークツリーはこの Mac 上のフォルダでのみ使用できます。";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "許可するとテストはサーバで実行されます";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "許可するとDockerはサーバで実行されます。";
 "{} lässt sich nicht weiterleiten" = "{}を転送できません";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "ターミナルでは現在、別のものが実行されています。";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "内蔵エージェントの設定を送信したMacクライアントはありません。";
 "Koppeln" = "ペアリング";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "ペアリングを更新するには、MacのDangoをこのサーバに一度接続してください。";
 "Kopplungscode" = "ペアリングコード";
 "Netzwerk" = "ネットワーク";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "再起動すると、エージェントのターンとバックグラウンドプロセスが停止します。";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "“{}”を削除しますか?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}”に直接接続できるようになりました。";
 "„{}“ vergessen" = "“{}”を削除";
-"Linux-Server ohne iCloud" = "iCloudなしのLinuxサーバ";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "高度なデータ保護により、iCloudデータはWebから切り離されています。iPhoneがサーバを認識できるように、“システム設定” > “Apple Account” ▸ “iCloud”で“WebでiCloudデータにアクセス”をオンにしてください。";
 "{} Server …" = "{}サーバ…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{}サーバは{}に別のユーザがインストールしたものです";
 "{} entfernt ihn deshalb nicht." = "そのため、{}はこのサーバを削除しません。";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "今すぐ再起動";
 "{} Server auf {} neu starten?" = "{}サーバを{}で再起動しますか?";
 "{} Server auf {} nicht neu gestartet" = "{}サーバを{}で再起動できませんでした";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factoryはホームフォルダ全体では動作しません";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "プロジェクトフォルダでのみ動作します：Mac で、その中のフォルダを独立したリモートワークスペースとして開いてください。ホームフォルダでも Git、テスト、CI は引き続きサーバ上で動作します。";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "リモートワークスペースでは使用できません：ワークツリーはこの Mac 上のフォルダでのみ使用できます。";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "リモートワークスペースの Software Factory は向こうの {} Server で動作します。ワークスペースのコンテキストメニューからインストールしてください。";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "向こうで「サーバで実行」を許可すると（Git パネルなどで）、Software Factory はサーバ上で動作します。";

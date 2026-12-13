@@ -58,11 +58,6 @@ pub trait Host {
     fn title(&self, workspace: Workspace) -> String;
     /// Where a remote workspace's folder lies, `None` for a local one.
     fn remote(&self, workspace: Workspace) -> Option<Remote>;
-    /// Whether the server of a remote workspace shows it to the iPhone itself, so this Mac leaves it out (E301).
-    fn published(&self, workspace: Workspace) -> bool {
-        let _ = workspace;
-        false
-    }
     /// The id the server of a remote workspace shows it to the iPhone by, which lets the iPhone leave this Mac's
     /// entry out where it reads that server itself.
     fn served(&self, workspace: Workspace) -> Option<String> {

@@ -2703,7 +2703,6 @@
 "verbindet" = "연결 중";
 "verbunden" = "연결됨";
 "Neuer Tab" = "새로운 탭";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "원격 작업 공간에서는 사용할 수 없습니다. Software Factory 및 워크트리는 이 Mac의 폴더에서만 사용할 수 있습니다.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "허용하면 테스트가 서버에서 실행됩니다";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "허용하면 Docker가 서버에서 실행됩니다.";
 "{} lässt sich nicht weiterleiten" = "{}을(를) 포워딩할 수 없음";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "터미널에서 이제 다른 것이 실행 중입니다.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "내장 에이전트의 설정을 보낸 Mac 클라이언트가 없습니다.";
 "Koppeln" = "페어링";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "페어링 갱신: Mac의 Dango를 이 서버에 한 번 연결하십시오.";
 "Kopplungscode" = "페어링 코드";
 "Netzwerk" = "네트워크";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "재시작하면 에이전트의 턴과 백그라운드 프로세스가 중지됩니다.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "‘{}’을(를) 제거하겠습니까?";
 "„{}“ ist jetzt direkt erreichbar." = "이제 ‘{}’에 직접 연결할 수 있습니다.";
 "„{}“ vergessen" = "‘{}’ 지우기";
-"Linux-Server ohne iCloud" = "iCloud 없는 Linux 서버";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "고급 데이터 보호는 iCloud 데이터를 웹에서 차단합니다. iPhone이 서버를 볼 수 있도록 시스템 설정 > Apple 계정 ▸ iCloud에서 ‘웹에서 iCloud 데이터에 접근’을 켜십시오.";
 "{} Server …" = "{} 서버…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} 서버는 다른 사람이 {}에 설치했습니다";
 "{} entfernt ihn deshalb nicht." = "따라서 {}은(는) 서버를 제거하지 않습니다.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "지금 재시작";
 "{} Server auf {} neu starten?" = "{} 서버를 {}에서 재시작하겠습니까?";
 "{} Server auf {} nicht neu gestartet" = "{} 서버를 {}에서 재시작하지 못함";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory는 홈 폴더 전체에서는 작동하지 않습니다";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "프로젝트 폴더에서만 작동합니다. Mac에서 그 안의 폴더를 별도의 원격 작업 공간으로 여세요. 홈 폴더에서도 Git, 테스트, CI는 계속 서버에서 실행됩니다.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "원격 작업 공간에서는 사용할 수 없습니다. 워크트리는 이 Mac의 폴더에서만 사용할 수 있습니다.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "원격 작업 공간의 Software Factory는 그곳의 {} 서버에서 실행됩니다. 작업 공간의 컨텍스트 메뉴에서 설치하세요.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "그곳에서 '서버에서 실행'을 허용하면(예: Git 패널에서) Software Factory가 서버에서 실행됩니다.";

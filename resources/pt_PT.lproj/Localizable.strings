@@ -2703,7 +2703,6 @@
 "verbindet" = "a ligar";
 "verbunden" = "ligado";
 "Neuer Tab" = "Novo separador";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Indisponível num espaço de trabalho remoto: a Software Factory e os worktrees existem só para pastas deste Mac.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Os testes são executados no servidor assim que o permitires";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "O Docker é executado no servidor assim que o permitires.";
 "{} lässt sich nicht weiterleiten" = "Não é possível reencaminhar {}";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "Entretanto, está a ser executada outra coisa no terminal.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Nenhum cliente Mac enviou as definições do agente integrado.";
 "Koppeln" = "Emparelhar";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Renovar o emparelhamento: ligue o Dango num Mac a este servidor uma vez.";
 "Kopplungscode" = "Código de emparelhamento";
 "Netzwerk" = "Rede";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Reiniciar interrompe os turnos e os processos em segundo plano deles.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Remover “{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” está agora acessível diretamente.";
 "„{}“ vergessen" = "Esquecer “{}”";
-"Linux-Server ohne iCloud" = "Servidor Linux sem iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "A proteção avançada de dados mantém os seus dados do iCloud fora da web. Ative “Aceder aos dados do iCloud na web” em Definições do Sistema > Conta Apple ▸ iCloud para que o iPhone veja o servidor.";
 "{} Server …" = "Servidor do {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "O servidor do {} em {} foi instalado por outra pessoa";
 "{} entfernt ihn deshalb nicht." = "Por isso, o {} não o remove.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Reiniciar agora";
 "{} Server auf {} neu starten?" = "Reiniciar o servidor do {} em {}?";
 "{} Server auf {} nicht neu gestartet" = "Servidor do {} não reiniciado em {}";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "A Software Factory não trabalha na pasta pessoal inteira";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Só trabalha numa pasta de projeto: no Mac, abra uma pasta dentro dela como espaço de trabalho remoto próprio. Git, testes e CI continuam a correr no servidor na pasta pessoal.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Indisponível num espaço de trabalho remoto: os worktrees existem só para pastas deste Mac.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "A Software Factory de um espaço de trabalho remoto corre no servidor {} de lá. Instale-o a partir do menu de contexto do espaço de trabalho.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "A Software Factory corre no servidor assim que permitir “Executar no servidor” lá, por exemplo no painel Git.";

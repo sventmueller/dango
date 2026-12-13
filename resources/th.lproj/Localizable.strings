@@ -2703,7 +2703,6 @@
 "verbindet" = "กำลังเชื่อมต่อ";
 "verbunden" = "เชื่อมต่อแล้ว";
 "Neuer Tab" = "แถบใหม่";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "ไม่พร้อมใช้งานในพื้นที่ทำงานระยะไกล: Software Factory และ Worktree มีเฉพาะสำหรับโฟลเดอร์บน Mac เครื่องนี้";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "การทดสอบจะทำงานบนเซิร์ฟเวอร์เมื่อคุณอนุญาต";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker จะทำงานบนเซิร์ฟเวอร์เมื่อคุณอนุญาต";
 "{} lässt sich nicht weiterleiten" = "ไม่สามารถส่งต่อ {} ได้";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "ตอนนี้มีสิ่งอื่นทำงานอยู่ในเทอร์มินัล";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "ไม่มีไคลเอนต์ Mac ใดส่งการตั้งค่าของเอเจนต์ในตัวมา";
 "Koppeln" = "จับคู่";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "ต่ออายุการจับคู่: เชื่อมต่อ Dango บน Mac กับเซิร์ฟเวอร์นี้หนึ่งครั้ง";
 "Kopplungscode" = "รหัสจับคู่";
 "Netzwerk" = "เครือข่าย";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "การเริ่มใหม่จะหยุดรอบและกระบวนการเบื้องหลังของเอเจนต์";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "เอา “{}” ออกหรือไม่";
 "„{}“ ist jetzt direkt erreichbar." = "ตอนนี้เข้าถึง “{}” ได้โดยตรงแล้ว";
 "„{}“ vergessen" = "ลืม “{}”";
-"Linux-Server ohne iCloud" = "เซิร์ฟเวอร์ Linux ที่ไม่มี iCloud";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "การปกป้องข้อมูลขั้นสูงกันข้อมูล iCloud ของคุณออกจากเว็บ ให้เปิด “เข้าถึงข้อมูล iCloud บนเว็บ” ในการตั้งค่าระบบ > บัญชี Apple ▸ iCloud เพื่อให้ iPhone มองเห็นเซิร์ฟเวอร์";
 "{} Server …" = "เซิร์ฟเวอร์ {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "เซิร์ฟเวอร์ {} บน {} ถูกติดตั้งโดยผู้อื่น";
 "{} entfernt ihn deshalb nicht." = "ดังนั้น {} จะไม่เอาออก";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "เริ่มใหม่ตอนนี้";
 "{} Server auf {} neu starten?" = "เริ่มเซิร์ฟเวอร์ {} บน {} ใหม่หรือไม่";
 "{} Server auf {} nicht neu gestartet" = "ไม่ได้เริ่มเซิร์ฟเวอร์ {} บน {} ใหม่";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory ไม่ทำงานในโฟลเดอร์หลักทั้งหมด";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "ทำงานได้เฉพาะในโฟลเดอร์โปรเจกต์: บน Mac ให้เปิดโฟลเดอร์ที่อยู่ข้างในเป็นพื้นที่ทำงานระยะไกลแยกต่างหาก Git การทดสอบ และ CI ยังคงทำงานบนเซิร์ฟเวอร์ในโฟลเดอร์หลัก";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "ไม่พร้อมใช้งานในพื้นที่ทำงานระยะไกล: Worktree มีเฉพาะสำหรับโฟลเดอร์บน Mac เครื่องนี้";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory ของพื้นที่ทำงานระยะไกลทำงานใน {} Server ที่นั่น ติดตั้งได้จากเมนูบริบทของพื้นที่ทำงาน";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory จะทำงานบนเซิร์ฟเวอร์ทันทีที่คุณอนุญาต “เรียกใช้บนเซิร์ฟเวอร์” ที่นั่น เช่น ในแผง Git";

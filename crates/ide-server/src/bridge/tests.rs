@@ -2,8 +2,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::cloud::{Error, Found, Save};
 use ide_cloud::{Priority, Value};
-use ide_cloud_web::{Error, Found, Save};
 use ide_companion::{Backing, FIELD, Kind, RECORD_TYPE, ReportedTab, ReportedWorkspace, Snapshot, Status};
 use ide_wire::{Endpoint, Event};
 

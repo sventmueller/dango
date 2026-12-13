@@ -2703,7 +2703,6 @@
 "verbindet" = "připojování";
 "verbunden" = "připojeno";
 "Neuer Tab" = "Nový panel";
-"In einem entfernten Arbeitsbereich nicht verfügbar: die Software Factory und Worktrees gibt es nur für Ordner auf diesem Mac." = "Ve vzdáleném pracovním prostoru není k dispozici: Software Factory a worktree jsou jen pro složky na tomto Macu.";
 "Tests laufen auf dem Server, sobald du das erlaubst" = "Testy poběží na serveru, jakmile to povolíš";
 "Docker läuft auf dem Server, sobald du das erlaubst." = "Docker poběží na serveru, jakmile to povolíš.";
 "{} lässt sich nicht weiterleiten" = "{} nelze přesměrovat";
@@ -3165,7 +3164,6 @@
 "Im Terminal läuft inzwischen etwas anderes." = "V terminálu teď běží něco jiného.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Žádný klient na Macu neposlal nastavení vlastního agenta.";
 "Koppeln" = "Spárovat";
-"Kopplung erneuern: Verbinde Dango auf einem Mac einmal mit diesem Server." = "Obnovit spárování: jednou připojte Dango na Macu k tomuto serveru.";
 "Kopplungscode" = "Párovací kód";
 "Netzwerk" = "Síť";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Restartování zastaví jejich kola i procesy na pozadí.";
@@ -3185,8 +3183,6 @@
 "„{}“ entfernen?" = "Odstranit „{}“?";
 "„{}“ ist jetzt direkt erreichbar." = "„{}“ je teď dostupný přímo.";
 "„{}“ vergessen" = "Zapomenout „{}“";
-"Linux-Server ohne iCloud" = "Linuxový server bez iCloudu";
-"Erweiterter Datenschutz hält deine iCloud-Daten vom Web fern. Schalte in den Systemeinstellungen unter Apple Account ▸ iCloud „Auf iCloud-Daten im Web zugreifen“ ein, damit das iPhone den Server sieht." = "Pokročilá ochrana dat drží tvá data na iCloudu mimo web. Zapni v Nastavení systému v části Účet Apple ▸ iCloud volbu „Přístup k datům na iCloudu přes web“, aby iPhone server viděl.";
 "{} Server …" = "Server {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Server {} na {} nainstaloval někdo jiný";
 "{} entfernt ihn deshalb nicht." = "{} ho proto neodstraní.";
@@ -3225,3 +3221,8 @@
 "Jetzt neu starten" = "Restartovat nyní";
 "{} Server auf {} neu starten?" = "Restartovat server {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Server {} na {} nebyl restartován";
+"Die Software Factory arbeitet nicht im ganzen Home-Ordner" = "Software Factory nepracuje v celé domovské složce";
+"Sie arbeitet nur in einem Projektordner: Öffne auf dem Mac einen Ordner darin als eigenen entfernten Arbeitsbereich. Git, Tests und CI laufen im Home-Ordner weiter auf dem Server." = "Pracuje jen ve složce projektu: na Macu otevři složku v ní jako samostatný vzdálený pracovní prostor. Git, testy a CI v domovské složce dál běží na serveru.";
+"In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Ve vzdáleném pracovním prostoru není k dispozici: worktree jsou jen pro složky na tomto Macu.";
+"Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory vzdáleného pracovního prostoru běží v tamním serveru {}. Nainstaluj ho z kontextové nabídky pracovního prostoru.";
+"Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory běží na serveru, jakmile tam povolíš „Spustit na serveru“, například v panelu Git.";
