@@ -1,17 +1,17 @@
 {
-  "version": "1.0.33",
+  "version": "1.0.36",
   "parts": [
     {
       "name": "bundle",
-      "bytes": 233965381
+      "bytes": 236442232
     },
     {
       "name": "program x86_64",
-      "bytes": 53046904
+      "bytes": 54667752
     },
     {
       "name": "program arm64",
-      "bytes": 47107632
+      "bytes": 48419888
     },
     {
       "name": "service Decoder",
@@ -19,7 +19,7 @@
     },
     {
       "name": "resources",
-      "bytes": 78219654
+      "bytes": 77652697
     },
     {
       "name": "resources/js",
@@ -33,19 +33,23 @@
   "crates": [
     {
       "name": "ide: core",
-      "bytes": 3939228
+      "bytes": 3961828
     },
     {
       "name": "ide: serde_core",
-      "bytes": 1889280
+      "bytes": 2224884
     },
     {
       "name": "ide: ide",
-      "bytes": 1716612
+      "bytes": 1828584
     },
     {
       "name": "ide: std",
-      "bytes": 1261424
+      "bytes": 1262184
+    },
+    {
+      "name": "ide: serde_json",
+      "bytes": 1175600
     },
     {
       "name": "ide: sqlite3 (C)",
@@ -53,47 +57,47 @@
     },
     {
       "name": "ide: ide_ui_agent",
-      "bytes": 1105928
-    },
-    {
-      "name": "ide: serde_json",
-      "bytes": 985568
+      "bytes": 1107316
     },
     {
       "name": "ide: ide_session",
-      "bytes": 956448
+      "bytes": 1065192
     },
     {
       "name": "ide: ide_core",
-      "bytes": 950600
+      "bytes": 952568
     },
     {
       "name": "ide: alloc",
-      "bytes": 884628
+      "bytes": 897744
     },
     {
       "name": "ide: ide_ui_editor",
-      "bytes": 702548
+      "bytes": 702580
     },
     {
       "name": "ide: ide_factory",
-      "bytes": 636820
+      "bytes": 640232
     },
     {
       "name": "ide: ide_codex",
-      "bytes": 532008
+      "bytes": 532016
     },
     {
       "name": "ide: dispatch2",
-      "bytes": 512584
+      "bytes": 525472
+    },
+    {
+      "name": "ide: ide_thread",
+      "bytes": 511716
     },
     {
       "name": "ide: ide_claude",
-      "bytes": 495504
+      "bytes": 495548
     },
     {
       "name": "ide: ide_lsp",
-      "bytes": 465548
+      "bytes": 465560
     },
     {
       "name": "ide: similar",
@@ -101,51 +105,51 @@
     },
     {
       "name": "ide: hashbrown",
-      "bytes": 435800
+      "bytes": 441568
     },
     {
       "name": "ide: ide_ui_git",
-      "bytes": 427256
-    },
-    {
-      "name": "ide: ide_ui_terminal",
-      "bytes": 401912
-    },
-    {
-      "name": "ide: ide_agent",
-      "bytes": 365392
+      "bytes": 427636
     },
     {
       "name": "ide: ide_leitstand",
-      "bytes": 363848
+      "bytes": 421620
+    },
+    {
+      "name": "ide: ide_ui_terminal",
+      "bytes": 401608
+    },
+    {
+      "name": "ide: ide_agent",
+      "bytes": 367796
     },
     {
       "name": "ide: rustls",
       "bytes": 358692
     },
     {
-      "name": "ide: regex_automata",
-      "bytes": 341840
+      "name": "ide: ide_git",
+      "bytes": 353284
     },
     {
-      "name": "ide: ide_git",
-      "bytes": 341008
+      "name": "ide: regex_automata",
+      "bytes": 341840
     },
     {
       "name": "ide-decoder: core",
       "bytes": 340780
     },
     {
-      "name": "ide: ide_thread",
-      "bytes": 338268
-    },
-    {
       "name": "ide: modalkit",
       "bytes": 336716
     },
     {
+      "name": "ide: serde",
+      "bytes": 326256
+    },
+    {
       "name": "ide: ide_ui_lsp",
-      "bytes": 323764
+      "bytes": 323768
     },
     {
       "name": "ide: rustfft",
@@ -169,19 +173,15 @@
     },
     {
       "name": "ide: agent_client_protocol",
-      "bytes": 279764
+      "bytes": 279796
     },
     {
       "name": "ide-decoder: skrifa",
       "bytes": 265364
     },
     {
-      "name": "ide: serde",
-      "bytes": 259740
-    },
-    {
       "name": "ide: [outlined]",
-      "bytes": 236924
+      "bytes": 237804
     },
     {
       "name": "ide-decoder: rustybuzz",
@@ -192,36 +192,36 @@
       "bytes": 230888
     },
     {
-      "name": "ide: comrak",
-      "bytes": 221596
-    },
-    {
       "name": "ide: ide_acp",
       "bytes": 221584
     },
     {
+      "name": "ide: comrak",
+      "bytes": 221572
+    },
+    {
       "name": "ide: ide_opencode",
-      "bytes": 213136
+      "bytes": 213172
+    },
+    {
+      "name": "ide: block2",
+      "bytes": 188168
     },
     {
       "name": "ide-decoder: image_webp",
       "bytes": 187492
     },
     {
-      "name": "ide: block2",
-      "bytes": 187224
-    },
-    {
       "name": "ide: agent_client_protocol_schema",
       "bytes": 167740
     },
     {
-      "name": "ide-decoder: tiny_skia",
-      "bytes": 160876
+      "name": "ide: ide_wire",
+      "bytes": 163096
     },
     {
-      "name": "ide: ide_wire",
-      "bytes": 160120
+      "name": "ide-decoder: tiny_skia",
+      "bytes": 160876
     },
     {
       "name": "ide-decoder: read_fonts",
@@ -241,27 +241,27 @@
     },
     {
       "name": "ide: ide_ui_settings",
-      "bytes": 144948
-    },
-    {
-      "name": "ide: ide_mirror",
-      "bytes": 142748
+      "bytes": 144952
     },
     {
       "name": "ide: ide_agent_core",
-      "bytes": 141372
+      "bytes": 143404
+    },
+    {
+      "name": "ide: ide_mirror",
+      "bytes": 142772
     },
     {
       "name": "ide: ide_ui_factory",
-      "bytes": 140288
-    },
-    {
-      "name": "ide: ide_ui_common",
-      "bytes": 140092
+      "bytes": 140696
     },
     {
       "name": "ide: ide_terminal",
       "bytes": 139476
+    },
+    {
+      "name": "ide: ide_ui_common",
+      "bytes": 138572
     },
     {
       "name": "ide: lsp_types",
@@ -269,11 +269,15 @@
     },
     {
       "name": "ide: splat_render",
-      "bytes": 132872
+      "bytes": 132892
+    },
+    {
+      "name": "ide: ide_companion",
+      "bytes": 132576
     },
     {
       "name": "ide: ide_ui_terminal_render",
-      "bytes": 129948
+      "bytes": 129932
     },
     {
       "name": "ide-decoder: krilla",
@@ -288,16 +292,12 @@
       "bytes": 121208
     },
     {
-      "name": "ide: ide_companion",
-      "bytes": 117104
-    },
-    {
       "name": "ide: ide_document",
       "bytes": 115052
     },
     {
       "name": "ide: indexmap",
-      "bytes": 111772
+      "bytes": 111796
     },
     {
       "name": "ide-decoder: ttf_parser",
@@ -309,11 +309,11 @@
     },
     {
       "name": "ide: ide_dap",
-      "bytes": 106456
+      "bytes": 106380
     },
     {
       "name": "ide: ide_process",
-      "bytes": 103944
+      "bytes": 103940
     },
     {
       "name": "ide-decoder: alloc",
@@ -345,15 +345,15 @@
     },
     {
       "name": "ide: splat_import",
-      "bytes": 85740
+      "bytes": 85748
+    },
+    {
+      "name": "ide: ide_ui_companion",
+      "bytes": 84200
     },
     {
       "name": "ide: tree-sitter (C)",
       "bytes": 81116
-    },
-    {
-      "name": "ide: ide_ui_companion",
-      "bytes": 80348
     },
     {
       "name": "ide: ide_ui_files",
@@ -365,19 +365,19 @@
     },
     {
       "name": "ide: ide_ui_debug",
-      "bytes": 78300
+      "bytes": 78252
     },
     {
       "name": "ide: objc2",
-      "bytes": 75684
+      "bytes": 75752
     },
     {
       "name": "ide: ide_ci",
-      "bytes": 75636
+      "bytes": 75708
     },
     {
       "name": "ide: ide_ui_preview",
-      "bytes": 72008
+      "bytes": 72012
     },
     {
       "name": "ide: ring",
@@ -385,7 +385,7 @@
     },
     {
       "name": "ide: ide_predict",
-      "bytes": 64120
+      "bytes": 64076
     },
     {
       "name": "ide: splat_preview",
@@ -393,7 +393,7 @@
     },
     {
       "name": "ide: ide_vim",
-      "bytes": 59560
+      "bytes": 59584
     },
     {
       "name": "ide: ide_ui_dictation",
@@ -401,19 +401,19 @@
     },
     {
       "name": "ide: ide_ui_remote",
-      "bytes": 51500
+      "bytes": 55760
+    },
+    {
+      "name": "ide: ide_remote",
+      "bytes": 51100
     },
     {
       "name": "ide: ide_ui_tests",
-      "bytes": 51020
+      "bytes": 51084
     },
     {
       "name": "ide-decoder: [outlined]",
       "bytes": 50100
-    },
-    {
-      "name": "ide: ide_remote",
-      "bytes": 49940
     },
     {
       "name": "ide: memchr_n",
@@ -425,15 +425,15 @@
     },
     {
       "name": "ide: splat_git",
-      "bytes": 47648
+      "bytes": 47592
     },
     {
       "name": "ide: ide_ui_browser",
-      "bytes": 46456
+      "bytes": 46460
     },
     {
       "name": "ide: ide_ui_ci",
-      "bytes": 45812
+      "bytes": 45796
     },
     {
       "name": "ide: futures_util",
@@ -473,7 +473,7 @@
     },
     {
       "name": "ide: objc2_foundation",
-      "bytes": 35700
+      "bytes": 36080
     },
     {
       "name": "ide-decoder: write_fonts",
@@ -516,16 +516,16 @@
       "bytes": 30548
     },
     {
+      "name": "ide: ide_test",
+      "bytes": 29728
+    },
+    {
       "name": "ide-decoder: miniz_oxide",
       "bytes": 29572
     },
     {
       "name": "ide: ide_net",
       "bytes": 29556
-    },
-    {
-      "name": "ide: ide_test",
-      "bytes": 29524
     },
     {
       "name": "ide: ide_wire_net",
@@ -537,11 +537,11 @@
     },
     {
       "name": "ide: ide_server",
-      "bytes": 26316
+      "bytes": 26980
     },
     {
       "name": "ide: grep_regex",
-      "bytes": 25648
+      "bytes": 25660
     },
     {
       "name": "ide: notify",
@@ -553,7 +553,7 @@
     },
     {
       "name": "ide: toml_edit",
-      "bytes": 24444
+      "bytes": 24468
     },
     {
       "name": "ide: tree-sitter-tsx (C)",
@@ -561,7 +561,7 @@
     },
     {
       "name": "ide: [C]",
-      "bytes": 23856
+      "bytes": 23820
     },
     {
       "name": "ide-decoder: fontdb",
@@ -581,7 +581,7 @@
     },
     {
       "name": "ide: ide_ui_containers",
-      "bytes": 21656
+      "bytes": 21628
     },
     {
       "name": "ide: keybindings",
@@ -621,7 +621,7 @@
     },
     {
       "name": "ide: ide_agent_host",
-      "bytes": 15552
+      "bytes": 15580
     },
     {
       "name": "ide-decoder: simplecss",
@@ -629,7 +629,7 @@
     },
     {
       "name": "ide: ide_cloud",
-      "bytes": 13620
+      "bytes": 13628
     },
     {
       "name": "ide: memchr",
@@ -657,7 +657,7 @@
     },
     {
       "name": "ide: ide_ui_export",
-      "bytes": 11908
+      "bytes": 11936
     },
     {
       "name": "ide: ide_terminal_config",
@@ -713,7 +713,7 @@
     },
     {
       "name": "ide: image",
-      "bytes": 8896
+      "bytes": 8892
     },
     {
       "name": "ide: tree-sitter-go (C)",
@@ -721,7 +721,7 @@
     },
     {
       "name": "ide: ide_restore",
-      "bytes": 8716
+      "bytes": 8712
     },
     {
       "name": "ide: walkdir",
