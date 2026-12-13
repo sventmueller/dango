@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory потребує bubblewrap (bwrap) на сервері; інсталюйте його й перезапустіть сервер.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Цей агент не інстальовано на сервері.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "У репозиторії зміни вже додано до індексу. Спершу закомітьте їх.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Цього облікового запису на Mac більше немає.";
+"Agentenkonten" = "Облікові записи агентів";
+"Keine Konten" = "Немає облікових записів";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "У Dango на Mac увімкни «Використовувати кілька облікових записів» у розділі Параметри > Агенти.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Перемикання діє для нових сеансів; запущені зберігають свій обліковий запис. Додавати й вилучати облікові записи можна в Dango на Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Вибери, з яким обліковим записом Claude або Codex запускаються нові сеанси на твоїх Mac, і подивися, скільки витратила кожна підписка.";
+"Konten wechseln …" = "Змінити обліковий запис…";

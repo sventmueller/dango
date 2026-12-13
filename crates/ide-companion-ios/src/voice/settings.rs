@@ -68,6 +68,11 @@ define_class!(
             guarded((), || crate::direct::screen::open(self));
         }
 
+        #[unsafe(method(openAccounts:))]
+        fn open_accounts(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.push_accounts());
+        }
+
         #[unsafe(method(cancel:))]
         fn cancel(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.close());
@@ -266,6 +271,9 @@ impl KeyController {
         stack.setCustomSpacing_afterView(8.0, &heading);
         if servers {
             stack.setCustomSpacing_afterView(32.0, &delete);
+            let accounts = self.accounts_section();
+            stack.addArrangedSubview(&accounts);
+            stack.setCustomSpacing_afterView(32.0, &accounts);
             stack.addArrangedSubview(&self.servers_section());
         }
         place(&view, &stack);
@@ -288,6 +296,50 @@ impl KeyController {
         let _ = self.ivars().delete.set(delete);
         let _ = self.ivars().note.set(note);
         self.refresh();
+    }
+
+    /// The heading, what the agent accounts are for, and the button to the screen that switches them.
+    fn accounts_section(&self) -> Retained<UIStackView> {
+        let mtm = self.mtm();
+        let heading = headline(mtm, t("Agentenkonten"));
+        let about = footnote(
+            mtm,
+            t(
+                "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat.",
+            ),
+        );
+        let configuration = UIButtonConfiguration::tintedButtonConfiguration(mtm);
+        configuration.setImage(UIImage::systemImageNamed(&ns("person.crop.circle")).as_deref());
+        configuration.setImagePadding(6.0);
+        let open = UIButton::buttonWithConfiguration_primaryAction(&configuration, None);
+        open.setTitle_forState(Some(&ns(t("Konten wechseln …"))), objc2_ui_kit::UIControlState::Normal);
+        // SAFETY: the controller is the target and outlives its view.
+        unsafe {
+            open.addTarget_action_forControlEvents(Some(self), sel!(openAccounts:), UIControlEvents::TouchUpInside);
+        }
+        let views: [&UIView; 3] = [&heading, &about, &open];
+        let stack = UIStackView::initWithArrangedSubviews(
+            UIStackView::alloc(mtm),
+            &objc2_foundation::NSArray::from_slice(&views),
+        );
+        stack.setAxis(UILayoutConstraintAxis::Vertical);
+        stack.setSpacing(8.0);
+        stack.setCustomSpacing_afterView(12.0, &about);
+        stack
+    }
+
+    /// Pushes the accounts screen with what the workspace list read last.
+    fn push_accounts(&self) {
+        let Some(navigation) = self.navigationController() else {
+            return;
+        };
+        let root = navigation.viewControllers().firstObject();
+        let list = root
+            .as_deref()
+            .and_then(|root| root.downcast_ref::<crate::workspaces::WorkspacesController>());
+        let offered = list.map(|list| list.offered_accounts()).unwrap_or_default();
+        let demo = list.is_some_and(|list| list.demo());
+        navigation.pushViewController_animated(&crate::accounts::controller(self.mtm(), &offered, demo), true);
     }
 
     /// The heading, what direct servers are for, and the button to the sheet that pairs and forgets them.

@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_companion::{Action, CiSummary, GitSummary, Session, Want};
+use ide_session::accounts::{Account, Harness};
 use ide_ui_common::workspace_host::{AsWorkspace, TabId, Workspace};
-use ide_ui_companion::{Answer, Remote, Terminal};
+use ide_ui_companion::{Answer, KeptAccounts, Remote, Terminal};
 use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
 
@@ -143,6 +144,26 @@ impl ide_ui_companion::Host for AppHost {
         match self.try_context() {
             Some(cx) => crate::companion::act(&cx, prefix, action, answer),
             None => drop(answer),
+        }
+    }
+
+    fn accounts(&self) -> Vec<KeptAccounts> {
+        match self.try_context() {
+            Some(cx) if crate::agent_accounts::enabled() => crate::window::account_menu::kept(&cx),
+            _ => Vec::new(),
+        }
+    }
+
+    fn use_account(&self, harness: Harness, id: &str) {
+        crate::agent_accounts::activate(harness, id);
+        if let Some(cx) = self.try_context() {
+            crate::window::account_menu::refresh_items(&cx);
+        }
+    }
+
+    fn read_usage(&self, account: &Account) {
+        if let Some(cx) = self.try_context() {
+            crate::window::account_menu::read_usage(&cx, account);
         }
     }
 

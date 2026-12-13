@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Session, Source, Workspace, mac_prefix};
+use crate::{Accounts, Session, Source, Workspace, mac_prefix};
 
 /// The record type of a Mac's publication; one record per running instance.
 pub const RECORD_TYPE: &str = "Mac";
@@ -35,6 +35,9 @@ pub struct Snapshot {
     /// takes: a Mac connecting to it renews the pairing (E298, R128).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub repair: bool,
+    /// The agent accounts the iPhone switches, while the user turned them on on this Mac (E238).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<Accounts>,
 }
 
 /// What kind of machine publishes a snapshot.
@@ -240,6 +243,14 @@ impl Snapshots {
     /// renewing.
     pub fn devices(&self) -> Vec<(Device, bool)> {
         self.0.iter().map(|s| (s.device, s.repair)).collect()
+    }
+
+    /// The agent accounts of each instance that offers them, with the name its section has.
+    pub fn accounts(&self) -> Vec<(String, Accounts)> {
+        (self.0.iter())
+            .filter_map(|s| Some((s.mac.clone(), s.accounts.clone()?)))
+            .filter(|(_, accounts)| !accounts.agents.is_empty())
+            .collect()
     }
 }
 

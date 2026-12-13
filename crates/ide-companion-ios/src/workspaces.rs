@@ -292,6 +292,24 @@ impl WorkspacesController {
         this
     }
 
+    /// Whether the list shows the demo's workspaces instead of the Macs'.
+    pub(crate) fn demo(&self) -> bool {
+        self.ivars().demo
+    }
+
+    /// The agent accounts the Macs offer, each with the name of its section (E238).
+    pub(crate) fn offered_accounts(&self) -> Vec<(String, ide_companion::Accounts)> {
+        if self.ivars().demo {
+            return Demo.accounts();
+        }
+        self.ivars()
+            .active
+            .borrow()
+            .as_ref()
+            .map(|active| active.accounts())
+            .unwrap_or_default()
+    }
+
     /// Reads every snapshot when a periodic reading was skipped, as this list or a workspace's sessions come to show.
     pub(crate) fn catch_up(&self) {
         if self.ivars().missed.replace(false) {
@@ -491,7 +509,7 @@ impl WorkspacesController {
         );
         let active = Rc::new(found);
         *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
-        let source: Rc<dyn Source> = active;
+        let source: Rc<dyn Source> = active.clone();
         self.ivars().loaded.set(true);
         *self.ivars().attention.borrow_mut() = attention(&*source);
         *self.ivars().source.borrow_mut() = Rc::clone(&source);
@@ -514,6 +532,8 @@ impl WorkspacesController {
             for shown in navigation.viewControllers() {
                 if let Some(sessions) = shown.downcast_ref::<SessionsController>() {
                     sessions.update(&*source);
+                } else if let Some(list) = shown.downcast_ref::<crate::list::ListController>() {
+                    list.snapshots_changed(&active);
                 }
             }
         }
@@ -528,6 +548,9 @@ impl WorkspacesController {
     /// Shows the sessions of workspace and, after a slash, session `path`, without animation.
     pub(crate) fn open(&self, path: &str) {
         let (workspace, session) = path.split_once('/').map_or((path, None), |(w, s)| (w, Some(s)));
+        if workspace == "settings" {
+            return self.open_settings_at(session);
+        }
         let found = self
             .ivars()
             .groups
@@ -542,6 +565,18 @@ impl WorkspacesController {
                 *self.ivars().pending.borrow_mut() = Some(Opening::Path(path.to_owned()));
             }
             None => {}
+        }
+    }
+
+    /// Shows the settings and, with `then` naming it, the accounts screen over them, without animation.
+    fn open_settings_at(&self, then: Option<&str>) {
+        let Some(navigation) = self.navigationController() else {
+            return;
+        };
+        navigation.pushViewController_animated(&crate::voice::settings_controller(self.mtm()), false);
+        if then == Some("accounts") {
+            let accounts = crate::accounts::controller(self.mtm(), &self.offered_accounts(), self.ivars().demo);
+            navigation.pushViewController_animated(&accounts, false);
         }
     }
 

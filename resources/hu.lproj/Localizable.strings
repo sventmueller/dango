@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "A Software Factorynak bubblewrap (bwrap) kell a szerveren; telepítse, és indítsa újra a szervert.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Ez az ügynök nincs telepítve a szerveren.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "A tárolóban már vannak előkészített módosítások. Kérjük, előbb commitolja őket.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "A fiók már nem létezik a Macen.";
+"Agentenkonten" = "Ügynökfiókok";
+"Keine Konten" = "Nincsenek fiókok";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "A Macen futó Dangóban kapcsold be a(z) „Több fiók használata” lehetőséget itt: Beállítások > Ügynökök.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "A váltás az új munkamenetekre vonatkozik; a futók megtartják a fiókjukat. Fiókot a Macen futó Dangóban adhatsz hozzá és távolíthatsz el.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Válaszd ki, melyik Claude- vagy Codex-fiókkal fussanak az új munkamenetek a Maceiden, és nézd meg, mennyit használt el az egyes előfizetésekből.";
+"Konten wechseln …" = "Fiókváltás…";

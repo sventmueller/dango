@@ -23,6 +23,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
         snapshot.sessions.extend(agents(workspace, &id));
         snapshot.sessions.extend(host().more_sessions(workspace, &id));
     }
+    snapshot.accounts = crate::accounts::shown(prefix);
     snapshot
 }
 

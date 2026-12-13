@@ -13,8 +13,8 @@ use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSObjectProtocol, NSStri
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIAction, UIBarButtonItem, UIContextMenuConfiguration, UIContextualAction,
     UIListContentConfiguration, UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollViewDelegate,
-    UISwipeActionsConfiguration, UITableView, UITableViewCell, UITableViewController, UITableViewDataSource,
-    UITableViewDelegate, UITableViewStyle, UIViewController,
+    UISwipeActionsConfiguration, UITableView, UITableViewCell, UITableViewCellAccessoryType, UITableViewController,
+    UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UIViewController,
 };
 
 use crate::look::{cell, guarded, ns, symbol};
@@ -24,6 +24,10 @@ use crate::screen::{self, change_symbol, counts, split_path};
 pub(crate) trait Screen {
     /// Fetches the content, and shows it in `list` once it is there.
     fn load(&self, list: &ListController);
+    /// The Macs' snapshots changed, which a list showing what they carry follows.
+    fn snapshots_changed(&self, list: &ListController, snapshots: &ide_companion::Snapshots) {
+        let _ = (list, snapshots);
+    }
 }
 
 /// What a tap on a row does.
@@ -35,6 +39,8 @@ pub(crate) struct Row {
     /// Runs on a tap; the row shows a disclosure arrow when it opens a screen.
     pub(crate) tap: Option<Tap>,
     pub(crate) opens: bool,
+    /// Shows a checkmark, as the chosen one of several rows.
+    pub(crate) checked: bool,
     pub(crate) swipes: Vec<Retained<UIContextualAction>>,
     pub(crate) menu: Vec<Retained<UIAction>>,
 }
@@ -46,6 +52,7 @@ impl Row {
             content,
             tap: None,
             opens: false,
+            checked: false,
             swipes: Vec::new(),
             menu: Vec::new(),
         }
@@ -159,8 +166,14 @@ define_class!(
         fn cell_at(&self, table: &UITableView, path: &NSIndexPath) -> Retained<UITableViewCell> {
             let mtm = self.mtm();
             guarded(UITableViewCell::new(mtm), || {
-                self.with_row(path, |row| cell(table, &row.content, row.opens, mtm))
-                    .unwrap_or_else(|| UITableViewCell::new(mtm))
+                self.with_row(path, |row| {
+                    let cell = cell(table, &row.content, row.opens, mtm);
+                    if row.checked {
+                        cell.setAccessoryType(UITableViewCellAccessoryType::Checkmark);
+                    }
+                    cell
+                })
+                .unwrap_or_else(|| UITableViewCell::new(mtm))
             })
         }
     }
@@ -232,6 +245,13 @@ impl ListController {
         }
         this.reload(true);
         this
+    }
+
+    /// Hands the Macs' new `snapshots` to the screen.
+    pub(crate) fn snapshots_changed(&self, snapshots: &ide_companion::Snapshots) {
+        if let Some(screen) = self.ivars().screen.get() {
+            screen.snapshots_changed(self, snapshots);
+        }
     }
 
     /// Fetches the content again; `cover` shows the waiting state, which the pull's own spinner makes unneeded.

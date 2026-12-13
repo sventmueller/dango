@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory are nevoie de bubblewrap (bwrap) pe server; instalați-l și reporniți serverul.";
 "Dieser Agent ist auf dem Server nicht installiert." = "Acest agent nu este instalat pe server.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "În depozit există deja modificări pregătite pentru commit. Faceți mai întâi commit.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "Contul nu mai există pe Mac.";
+"Agentenkonten" = "Conturile agenților";
+"Keine Konten" = "Niciun cont";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "În Dango pe Mac, activați „Folosiți mai multe conturi” în Configurări > Agenți.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Schimbarea se aplică sesiunilor noi; cele în curs își păstrează contul. Adăugați și eliminați conturi în Dango pe Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Alegeți cu ce cont Claude sau Codex rulează sesiunile noi pe Mac-urile dvs. și vedeți cât a consumat fiecare abonament.";
+"Konten wechseln …" = "Schimbați contul…";

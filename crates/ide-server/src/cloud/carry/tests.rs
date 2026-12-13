@@ -287,3 +287,47 @@ fn the_servers_own_session_takes_stops_and_refuses_answers_nothing_waits_for() {
     assert!(state::agents(&hub).is_empty(), "the session ended");
     assert!(hub.tabs().kept().workspaces.is_empty(), "its tab went with it");
 }
+
+#[test]
+fn a_switch_of_accounts_goes_to_the_client_that_offers_them_and_leaves_with_it() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let target = ide_companion::Accounts::target_of(&mac().ids().prefix);
+    let switch = Action::UseAccount {
+        target: target.clone(),
+        agent: "claude".into(),
+        account: "work".into(),
+    };
+    assert!(
+        matches!(carry(&hub, &mac(), &[], &switch), Handled::Refused(_)),
+        "no client offers accounts"
+    );
+    let mut offered = report(Vec::new());
+    offered.accounts = Some(ide_companion::Accounts {
+        target: "local-accounts".into(),
+        agents: Vec::new(),
+    });
+    hub.tabs().report(2, offered);
+    let snapshot = crate::cloud::snapshot::snapshot(&hub, &[], &mac());
+    assert_eq!(snapshot.accounts.map(|accounts| accounts.target), Some(target.clone()));
+    assert_eq!(
+        carry(&hub, &mac(), &[], &switch),
+        Handled::Forward {
+            connection: 2,
+            action: Action::UseAccount {
+                target: "local-accounts".into(),
+                agent: "claude".into(),
+                account: "work".into(),
+            }
+        }
+    );
+    hub.tabs().report(3, report(Vec::new()));
+    assert!(
+        hub.tabs().kept().accounts.is_some(),
+        "another client without accounts leaves them"
+    );
+    hub.tabs().client_gone(2);
+    assert!(matches!(
+        carry(&hub, &mac(), &[], &ide_companion::Action::ReadUsage { target }),
+        Handled::Refused(_)
+    ));
+}

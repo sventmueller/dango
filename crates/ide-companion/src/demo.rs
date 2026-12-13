@@ -372,6 +372,54 @@ impl Source for Demo {
     }
 }
 
+impl Demo {
+    /// Agent accounts of the MacBook Pro, with a second Claude subscription and an API key for Codex.
+    pub fn accounts(&self) -> Vec<(String, crate::Accounts)> {
+        use crate::{AccountShown, Accounts, AgentAccounts, UsageShown};
+        let usage = |five, week| {
+            vec![
+                UsageShown {
+                    window: "five_hour".into(),
+                    percent: five,
+                },
+                UsageShown {
+                    window: "seven_day".into(),
+                    percent: week,
+                },
+            ]
+        };
+        let account = |id: &str, name: &str, active, key, usage| AccountShown {
+            id: id.into(),
+            name: name.into(),
+            active,
+            key,
+            usage,
+        };
+        let accounts = Accounts {
+            target: Accounts::target_of("demo"),
+            agents: vec![
+                AgentAccounts {
+                    agent: "claude".into(),
+                    name: "Claude".into(),
+                    accounts: vec![
+                        account("own", "Private", false, false, usage(92, 61)),
+                        account("a1", "Work", true, false, usage(18, 34)),
+                    ],
+                },
+                AgentAccounts {
+                    agent: "codex".into(),
+                    name: "Codex".into(),
+                    accounts: vec![
+                        account("own", "ChatGPT Plus", true, false, usage(7, 22)),
+                        account("a2", "API", false, true, Vec::new()),
+                    ],
+                },
+            ],
+        };
+        vec![("MacBook Pro".into(), accounts)]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

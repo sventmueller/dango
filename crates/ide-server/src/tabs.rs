@@ -19,6 +19,9 @@ pub struct Kept {
     /// Whether the user lets the iPhone see this machine, as a Mac client said last; `None` before any did.
     #[serde(default)]
     pub companion: Option<bool>,
+    /// The agent accounts the Mac client of the connection offers, under its own ids, while it is connected (E238).
+    #[serde(skip)]
+    pub accounts: Option<(u64, ide_companion::Accounts)>,
 }
 
 /// One workspace.
@@ -230,6 +233,9 @@ impl Tabs {
                     }
                 }
             }
+            if kept.accounts.as_ref().is_some_and(|(by, _)| *by == connection) {
+                kept.accounts = None;
+            }
             kept.workspaces.retain(Workspace::stays);
         });
     }
@@ -329,6 +335,11 @@ impl Tabs {
 
 fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
     kept.companion = Some(report.companion);
+    match report.accounts {
+        Some(accounts) => kept.accounts = Some((connection, accounts)),
+        None if kept.accounts.as_ref().is_some_and(|(by, _)| *by == connection) => kept.accounts = None,
+        None => {}
+    }
     let mut old = std::mem::take(&mut kept.workspaces);
     let mut merged = Vec::new();
     for reported in report.workspaces {

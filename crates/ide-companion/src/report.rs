@@ -16,6 +16,9 @@ pub struct Report {
     /// The user lets the iPhone see this Mac, which the server's iCloud bridge follows.
     #[serde(default)]
     pub companion: bool,
+    /// The agent accounts the iPhone switches, their target under the client's own ids (E238).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<crate::Accounts>,
 }
 
 /// One workspace of a Mac client.
@@ -140,6 +143,10 @@ mod tests {
                 ..ReportedWorkspace::default()
             }],
             companion: true,
+            accounts: Some(crate::Accounts {
+                target: "local-accounts".into(),
+                agents: Vec::new(),
+            }),
         };
         let json = crate::to_json(&report);
         assert_eq!(crate::from_json::<Report>(&json), Some(report));

@@ -3210,3 +3210,10 @@
 "Die Software Factory braucht auf dem Server bubblewrap (bwrap); installiere es und starte den Server neu." = "Software Factory זקוק ל-bubblewrap (bwrap) בשרת; יש להתקין אותו ולהפעיל מחדש את השרת.";
 "Dieser Agent ist auf dem Server nicht installiert." = "הסוכן הזה אינו מותקן בשרת.";
 "Im Repository sind schon Änderungen vorgemerkt. Bitte sie zuerst committen." = "במאגר כבר סומנו שינויים ל-Commit. יש לבצע עבורם Commit תחילה.";
+"Das Konto gibt es auf dem Mac nicht mehr." = "החשבון כבר לא קיים ב-Mac.";
+"Agentenkonten" = "חשבונות סוכנים";
+"Keine Konten" = "אין חשבונות";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "ב-Dango ב-Mac, הפעל את „שימוש בכמה חשבונות“ בהגדרות > סוכנים.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "החלפה חלה על סשנים חדשים; סשנים פעילים שומרים על החשבון שלהם. הוסף והסר חשבונות ב-Dango ב-Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "בחר עם איזה חשבון Claude או Codex ירוצו סשנים חדשים במחשבי ה-Mac שלך, וראה כמה כל מינוי צרך.";
+"Konten wechseln …" = "החלפת חשבון…";
