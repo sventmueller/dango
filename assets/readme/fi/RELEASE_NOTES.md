@@ -1,9 +1,7 @@
-## Linux-palvelin
-- Linux-palvelin tarjoaa nyt iPhonelle kaiken saman kuin Mac, myös silloin kun Macisi on sammutettu: Gitin tilan, diffit, commitin ja pushin, tiedostojen selaamisen, esikatselun, luomisen ja tallentamisen, CI-ajot lokeineen, uudelleenkäynnistyksen ja korjauksen, jokaisen palvelimelle asennetun agentin kolmen kiinteän sijaan sekä Software Factoryn.
-- iPhone ilmoittaa sinulle, kun Linux-palvelimen agentti on valmis, työtilaus odottaa sinua tai pipeline on epäonnistunut, ja kysyy sinulta siellä agentin lupia.
-- Git, CI ja Software Factory käyttävät Linux-palvelimella palvelimen omia tunnistetietoja (gh, glab tai ympäristömuuttujat); Macistasi ei oteta mitään.
-- Software Factory suorittaa Linux-palvelimella tarkistuksensa ja agenttien komennot bubblewrap-hiekkalaatikossa. Ilman toimivaa bubblewrapia se pysyy pois päältä, ja iPhone kertoo miksi.
-- Linux 6.12:sta alkaen hiekkalaatikko estää myös yhteydet abstrakteihin socketteihin ja signaalit sen ulkopuolisille prosesseille sekä pitää piilossa tunnistetiedostot, jotka luodaan vasta käynnistyksen jälkeen.
-
 ## iPhone
-- Linux-palvelimen työtilat eivät enää näy kahdesti, kun ne ovat auki Macissasi.
+- Valitse iPhone-apin kohdassa Agenttien tilit, millä Claude- tai Codex-tilillä uudet istunnot Maceillasi toimivat, ja katso, paljonko kustakin tilauksesta on käytetty.
+- iPhone tavoittaa suoraan jokaisen palvelimen, johon Macisi on yhdistetty, ilman parinmuodostuskoodia.
+- Mac, jonka palvelin yhdisti iCloudiin myöhään, ei enää näy iPhonessa kahdesti.
+
+## Linux-palvelin
+- Software Factory ottaa vastaan työtilauksia Linux-palvelimen etätyötilassa, kun olet valinnut sille ”Suorita palvelimella”. Tähän asti palvelin ei koskaan pitänyt tällaista työtilaa luotettuna ja hylkäsi jokaisen työtilauksen.

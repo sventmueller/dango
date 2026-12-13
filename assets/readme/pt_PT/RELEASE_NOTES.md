@@ -1,9 +1,7 @@
-## Servidor Linux
-- Um servidor Linux oferece agora ao iPhone tudo o que um Mac oferece, também enquanto o Mac está desligado: estado do Git, diffs, commit e push, navegar, pré-visualizar, criar e guardar ficheiros, execuções de CI com os respetivos logs, reiniciar e corrigir, todos os agentes instalados no anfitrião em vez de três fixos, e a Software Factory.
-- O iPhone avisa quando um agente num servidor Linux terminou, uma ordem de trabalho está à sua espera ou um pipeline falhou, e pede aí as permissões de um agente.
-- O Git, o CI e a Software Factory num servidor Linux usam as credenciais do próprio anfitrião (gh, glab ou variáveis de ambiente); nada é obtido do Mac.
-- A Software Factory num servidor Linux executa as suas verificações e os comandos dos agentes numa sandbox do bubblewrap. Sem um bubblewrap funcional, fica desativada e o iPhone indica porquê.
-- No Linux 6.12 e posteriores, a sandbox bloqueia também ligações a sockets abstratos e sinais para processos fora dela, e mantém ocultos os ficheiros de credenciais criados apenas depois do arranque.
-
 ## iPhone
-- Os espaços de trabalho de um servidor Linux já não aparecem em duplicado enquanto o Mac os tem abertos.
+- Escolha em Contas dos agentes na app do iPhone com que conta do Claude ou do Codex as novas sessões são executadas nos seus Mac e veja quanto foi gasto de cada subscrição.
+- O iPhone chega diretamente a cada servidor a que o seu Mac está ligado, sem código de emparelhamento.
+- Um Mac cujo servidor se ligou tarde ao iCloud deixa de aparecer duas vezes no iPhone.
+
+## Servidor Linux
+- A Software Factory aceita ordens de trabalho num espaço de trabalho remoto num servidor Linux assim que escolher “Executar no servidor” para ele. Até agora, o servidor nunca o considerava fidedigno e recusava todas as ordens de trabalho.

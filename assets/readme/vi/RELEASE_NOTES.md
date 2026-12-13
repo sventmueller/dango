@@ -1,9 +1,7 @@
-## Máy chủ Linux
-- Giờ đây máy chủ Linux cung cấp cho iPhone mọi thứ mà Mac cung cấp, kể cả khi Mac của bạn đang tắt: trạng thái Git, diff, commit và push, duyệt, xem trước, tạo và lưu tệp, các lần chạy CI cùng nhật ký của chúng, khởi động lại và sửa lỗi, mọi tác nhân được cài trên máy chủ thay vì ba tác nhân cố định, và Software Factory.
-- iPhone báo cho bạn khi một tác nhân trên máy chủ Linux đã xong, một phiếu công việc đang chờ bạn hoặc một pipeline thất bại, và hỏi bạn tại đó về quyền của một tác nhân.
-- Git, CI và Software Factory trên máy chủ Linux dùng thông tin xác thực riêng của máy chủ (gh, glab hoặc biến môi trường); không có gì được lấy từ Mac của bạn.
-- Software Factory trên máy chủ Linux chạy các bước kiểm tra và lệnh của tác nhân trong một sandbox bubblewrap. Nếu không có bubblewrap hoạt động được, Software Factory vẫn tắt và iPhone cho biết lý do.
-- Trên Linux 6.12 trở lên, sandbox còn chặn kết nối tới socket trừu tượng và tín hiệu gửi tới các tiến trình bên ngoài nó, đồng thời giữ ẩn các tệp thông tin xác thực chỉ được tạo sau khi khởi động.
-
 ## iPhone
-- Không gian làm việc của máy chủ Linux không còn xuất hiện hai lần khi Mac của bạn đang mở chúng.
+- Chọn trong Tài khoản tác nhân của ứng dụng iPhone tài khoản Claude hoặc Codex mà các phiên mới trên máy Mac của bạn sử dụng, và xem mỗi gói đăng ký đã dùng bao nhiêu.
+- iPhone kết nối trực tiếp tới mọi máy chủ mà máy Mac của bạn đang kết nối, không cần mã ghép đôi.
+- Máy Mac có máy chủ kết nối iCloud muộn không còn xuất hiện hai lần trên iPhone.
+
+## Máy chủ Linux
+- Software Factory nhận phiếu công việc trong không gian làm việc từ xa trên máy chủ Linux ngay khi bạn chọn “Chạy trên máy chủ” cho nó. Trước đây máy chủ không bao giờ coi không gian làm việc đó là đáng tin cậy và từ chối mọi phiếu công việc.
