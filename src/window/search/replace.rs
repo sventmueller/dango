@@ -2,8 +2,13 @@
 //! file (E24), a tab restored from the last run but not shown yet loads its editor for it; a closed file is read,
 //! changed and written through the document model as saving writes it, keeping its encoding, byte order mark and line
 //! endings, on a thread of its own.
+//!
+//! Which files are open is found off the main thread, the paths of all open documents and replaced files resolved at
+//! once (E328); the replacement applies once the open documents still show what they showed then, else their paths
+//! are resolved again, and replacements apply in the order they were asked for (E322).
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -14,10 +19,16 @@ use objc2::MainThreadMarker;
 
 use ide_core::explain::Explain;
 use ide_document::{Document, Edit, EditError, ReadOnly, SaveError, Store};
+use ide_project::open_files::OpenFiles;
 use ide_project::{Replacement, SearchError, SearchOptions, replacements};
+use ide_ui_common::text_view::EditorSerial;
+use ide_ui_common::workspace_host::{TabId, WindowId};
+use objc2::DefinedClass;
 use objc2::rc::Retained;
 
-use super::model::Only;
+use super::model::{Due, Only};
+use super::panel::SearchPanel;
+use crate::context::AppContext;
 use crate::editor::EditorTextView;
 use crate::util::main_soon;
 use crate::window::documents;
@@ -179,30 +190,140 @@ fn in_closed(closed: Vec<PathBuf>, how: &How, gather: &Rc<Gather>) {
     }
 }
 
+/// What shows a file the replacement changes: an editor, or a restored tab whose editor loads once it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Holder {
+    Editor(EditorSerial),
+    Restored(WindowId, TabId),
+}
+
+/// Where the files of a replacement are, found off the main thread: the open documents' paths resolved, and what shows
+/// each file, by its place among the files.
+pub(super) struct Resolved {
+    open: OpenFiles<Holder>,
+    holders: Vec<Option<Holder>>,
+}
+
+/// A replacement asked for: in which files, how, and who hears what it did.
+pub(super) struct Job {
+    files: Vec<PathBuf>,
+    how: How,
+    done: Report,
+}
+
+/// The editors and restored tabs of `cx` with the paths of their files, editors first, as the main thread reads them
+/// without touching the file system.
+fn shown(cx: &AppContext) -> Vec<(Holder, PathBuf)> {
+    let editors = cx
+        .editors()
+        .live()
+        .into_iter()
+        .filter_map(|view| Some((Holder::Editor(view.serial()), view.document().path()?.to_path_buf())));
+    let restored = cx.windows().all().into_iter().flat_map(|window| {
+        let id = window.id();
+        documents::restored_pending(&window)
+            .into_iter()
+            .map(move |(tab, path)| (Holder::Restored(id, tab), path))
+    });
+    editors.chain(restored).collect()
+}
+
 /// Replaces in `files` as `how` says, in the editors of `cx` where one shows a file or a restored tab waits to show
-/// one; `done` runs on the main thread once every file is done.
+/// one, after the replacements `panel` asked for before; `done` runs on the main thread once every file is done.
 pub(super) fn replace(
-    cx: &crate::context::AppContext,
+    cx: &AppContext,
+    panel: &SearchPanel,
     files: Vec<PathBuf>,
     how: How,
     done: impl FnOnce(Done) + 'static,
 ) {
+    let job = Job {
+        files: files.clone(),
+        how,
+        done: Box::new(done),
+    };
+    let ticket = panel.ivars().replacing.borrow_mut().ask(job);
+    resolve(cx, panel.ivars().id, ticket, files);
+}
+
+/// Finds off the main thread where `files`, those of the replacement `ticket` of the panel `panel`, are open.
+fn resolve(cx: &AppContext, panel: u64, ticket: u64, files: Vec<PathBuf>) {
+    let shown = shown(cx);
+    let (back, refused) = (cx.back(), cx.back());
+    let queued = ide_core::lane::READS.ask(
+        move || {
+            let open = OpenFiles::resolve(shown);
+            let holders = files.iter().map(|file| open.find_resolved(file)).collect();
+            Resolved { open, holders }
+        },
+        move |resolved| {
+            main_soon(move || {
+                back.with(|cx| resolved_for(cx, panel, ticket, resolved));
+            });
+        },
+    );
+    if queued.is_err() {
+        main_soon(move || {
+            refused.with(|cx| resolved_for(cx, panel, ticket, None));
+        });
+    }
+}
+
+/// The paths of the replacement `ticket` of the panel `panel` were resolved, `None` when that failed: the
+/// replacements whose turn it is now apply. Those of a panel that closed meanwhile went with it.
+fn resolved_for(cx: &AppContext, panel: u64, ticket: u64, resolved: Option<Resolved>) {
+    let Some(panel) = super::panel(cx.search_panels(), panel) else {
+        return;
+    };
+    panel.ivars().replacing.borrow_mut().resolved(ticket, resolved);
+    loop {
+        let due = panel.ivars().replacing.borrow_mut().next_due();
+        let Some(Due { ticket, job, resolved }) = due else {
+            return;
+        };
+        match resolved {
+            None => (job.done)(Done {
+                problems: vec![splat_i18n::t("Die App ist gerade ausgelastet. Versuch es gleich noch einmal.").into()],
+                ..Done::default()
+            }),
+            Some(resolved) if !resolved.open.holds(&shown(cx)) => {
+                let files = job.files.clone();
+                panel.ivars().replacing.borrow_mut().again(ticket, job);
+                return resolve(cx, panel.ivars().id, ticket, files);
+            }
+            Some(resolved) => run(cx, job, &resolved),
+        }
+    }
+}
+
+/// Replaces as `job` says, in the editors and restored tabs `resolved` found, which still show the same files.
+fn run(cx: &AppContext, job: Job, resolved: &Resolved) {
+    let Job { files, how, done } = job;
     let gather = Rc::new(Gather {
         result: RefCell::new(Done::default()),
         waiting: Cell::new(1),
-        done: RefCell::new(Some(Box::new(done))),
+        done: RefCell::new(Some(done)),
     });
     let how = Rc::new(how);
     let mut closed = Vec::new();
-    let editors = with_files(cx.editors().live());
-    let windows = cx.windows().all();
-    for path in files {
-        if let Some(view) = editor_of(&editors, &path) {
+    let editors: HashMap<EditorSerial, Retained<EditorTextView>> = cx
+        .editors()
+        .live()
+        .into_iter()
+        .map(|view| (view.serial(), view))
+        .collect();
+    for (path, holder) in files.into_iter().zip(&resolved.holders) {
+        let view = match holder {
+            Some(Holder::Editor(serial)) => editors.get(serial),
+            _ => None,
+        };
+        let restored = match holder {
+            Some(Holder::Restored(window, tab)) => cx.windows().get(window.get()).map(|window| (window, *tab)),
+            _ => None,
+        };
+        if let Some(view) = view {
             gather.count(&path, in_editor(view, &how.options, &how.with, &how.only));
-        } else if let Some((window, id)) = windows
-            .iter()
-            .find_map(|window| documents::restored_waiting(window, &path).map(|id| (window, id)))
-        {
+        } else if let Some((window, tab)) = restored {
             gather.wait();
             let waiting = Waiting {
                 path: path.clone(),
@@ -210,37 +331,13 @@ pub(super) fn replace(
                 gather: Rc::clone(&gather),
                 used: false,
             };
-            documents::load_restored_now(window, id, move |view| waiting.take(view));
+            documents::load_restored_now(&window, tab, move |view| waiting.take(view));
         } else {
             closed.push(path);
         }
     }
     in_closed(closed, &how, &gather);
     gather.release();
-}
-
-/// The editors of files among `editors`, each with the resolved path of its file, read once for all the files of a
-/// replacement.
-fn with_files(editors: Vec<Retained<EditorTextView>>) -> Vec<(PathBuf, Retained<EditorTextView>)> {
-    editors
-        .into_iter()
-        .filter_map(|view| {
-            let path = view
-                .document()
-                .path()
-                .map(|p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))?;
-            Some((path, view))
-        })
-        .collect()
-}
-
-/// The editor among `editors` that shows the file at `path`, whose document all its editors share.
-fn editor_of<'a>(editors: &'a [(PathBuf, Retained<EditorTextView>)], path: &Path) -> Option<&'a EditorTextView> {
-    let wanted = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    editors
-        .iter()
-        .find(|(file, _)| *file == wanted)
-        .map(|(_, view)| &**view)
 }
 
 fn chosen(found: Vec<Replacement>, only: &Only) -> Vec<Replacement> {

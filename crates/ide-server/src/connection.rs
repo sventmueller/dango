@@ -102,8 +102,13 @@ impl Connection {
         }
     }
 
+    /// Answers call `id` in the room the transport keeps for answers, so it gets through behind a queue full of events.
     fn reply(&self, id: i64, reply: Reply) {
-        self.send(&Message::Reply { id, reply });
+        if let Some(transport) = self.transport.get()
+            && transport.send_control(Message::Reply { id, reply }.to_frame()).is_err()
+        {
+            self.close(transport);
+        }
     }
 
     fn answer(&self, hub: &Hub, id: i64, call: Call) -> Option<Ending> {
@@ -232,7 +237,7 @@ impl Connection {
             return;
         };
         let answer: crate::agents::Answer = Box::new(move |reply| {
-            let _ = transport.send(Message::Reply { id, reply }.to_frame());
+            let _ = transport.send_control(Message::Reply { id, reply }.to_frame());
         });
         let agents = hub.agents();
         match call {
@@ -250,7 +255,7 @@ impl Connection {
             return;
         };
         let answer = Box::new(move |reply: Option<String>| {
-            let _ = transport.send(
+            let _ = transport.send_control(
                 Message::Reply {
                     id,
                     reply: Reply::Answer(reply),
@@ -288,14 +293,14 @@ impl Connection {
         let (connection, kind) = (self.id(), self.info().map(|info| info.kind));
         if !crate::bridge::is_slow(&call) {
             let reply = crate::bridge::answer(&hub, connection, kind, call);
-            let _ = transport.send(Message::Reply { id, reply }.to_frame());
+            let _ = transport.send_control(Message::Reply { id, reply }.to_frame());
             return;
         }
         let spawned = std::thread::Builder::new()
             .name("server-companion".into())
             .spawn(move || {
                 let reply = crate::bridge::answer(&hub, connection, kind, call);
-                let _ = transport.send(Message::Reply { id, reply }.to_frame());
+                let _ = transport.send_control(Message::Reply { id, reply }.to_frame());
             });
         if let Err(error) = spawned {
             eprintln!("ide-server: no thread for the iPhone's call: {error}");

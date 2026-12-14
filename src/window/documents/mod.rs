@@ -10,7 +10,7 @@ mod split_mode;
 
 pub(super) use pane_commands::side_with_option;
 pub(in crate::window) use regroup::{merge_tabs, regroup_tabs, reshow_titles, tabs_apart};
-pub(in crate::window) use restored::{load_restored_now, restored_waiting};
+pub(in crate::window) use restored::{load_restored_now, restored_pending};
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;

@@ -9,6 +9,7 @@ use ide_lsp::lsp_types::{DocumentSymbol, Uri};
 use objc2::sel;
 
 use super::ViewState;
+use super::decorate::blocks::Ranged;
 use crate::editor::Editor;
 use crate::host as editor;
 use ide_ui_common::util::main_soon;
@@ -20,6 +21,21 @@ pub(crate) struct Crumb {
     /// Where the symbol's name starts, the line a sticky header shows.
     head: Range<usize>,
     name: String,
+}
+
+impl Ranged for Crumb {
+    fn range(&self) -> &Range<usize> {
+        &self.range
+    }
+
+    fn each_range(&mut self, mut f: impl FnMut(&mut Range<usize>)) {
+        f(&mut self.range);
+        f(&mut self.head);
+    }
+
+    fn span(&self) -> (usize, usize) {
+        (self.range.start.min(self.head.start), self.range.end.max(self.head.end))
+    }
 }
 
 /// The symbols as a list in which every symbol follows the one it is inside.
@@ -58,7 +74,7 @@ pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
             flatten(&*view, &symbols, &mut crumbs);
             let mut state = view.lsp().borrow_mut();
             state.server_crumbs = !crumbs.is_empty();
-            state.crumbs = crumbs;
+            state.crumbs = crumbs.into();
             drop(state);
             super::status::refresh(&*view);
             view.redraw_gutter();
@@ -93,7 +109,8 @@ pub fn take_parsed(view: &dyn Editor, symbols: Vec<(Range<usize>, Range<usize>, 
         state.crumbs = symbols
             .into_iter()
             .map(|(range, head, name)| Crumb { range, head, name })
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
     }
     view.later(sel!(ideBreadcrumbs), 0.0);
 }
@@ -113,15 +130,18 @@ pub fn parsed_differ<'a>(
             .crumbs
             .iter()
             .zip(&mut symbols)
-            .all(|(crumb, (range, head, name))| crumb.range == *range && crumb.head == *head && crumb.name == name)
+            .all(|(crumb, (range, head, name))| {
+                crumb.range() == *range && crumb.at(&crumb.item.head) == *head && crumb.item.name == name
+            })
 }
 
 /// Keeps the symbols on their text while it changes, until the server sends new ones.
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
-    for crumb in &mut state.crumbs {
+    state.crumbs.shift(change, |crumb| {
         super::decorate::follow(&mut crumb.range, change);
         super::decorate::follow(&mut crumb.head, change);
-    }
+        true
+    });
 }
 
 /// The cursor moved: the breadcrumbs follow once it rests.
@@ -138,8 +158,8 @@ pub(crate) fn breadcrumbs(view: &dyn Editor) -> Vec<String> {
         .borrow()
         .crumbs
         .iter()
-        .filter(|c| c.range.start <= cursor && cursor <= c.range.end)
-        .map(|c| c.name.clone())
+        .filter(|c| c.range().start <= cursor && cursor <= c.range().end)
+        .map(|c| c.item.name.clone())
         .collect()
 }
 
@@ -161,7 +181,10 @@ pub fn scopes(view: &dyn Editor) -> Option<Vec<(usize, usize)>> {
         state
             .crumbs
             .iter()
-            .filter_map(|c| Some((line(c.head.start)?, line(c.range.end)?)))
+            .filter_map(|c| Some((line(c.at(&c.item.head).start)?, line(c.range().end)?)))
             .collect(),
     )
 }
+
+#[cfg(test)]
+mod tests;

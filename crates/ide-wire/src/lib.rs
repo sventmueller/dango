@@ -22,7 +22,8 @@ mod peer;
 pub use endpoint::{Endpoint, Listening, MAX_SOCKET_PATH};
 pub use message::{
     Ask, Call, ClientInfo, ClientKind, CloudInfo, Event, HeldWorkspace, Hello, Message, OLDEST_PROTOCOL, PROTOCOL,
-    Reply, SERVER_SESSIONS, Status, TerminalFront, TerminalInfo, TerminalProgram, TerminalSpec, Welcome, negotiate,
+    Reach, Reply, SERVER_SESSIONS, Status, TerminalFront, TerminalInfo, TerminalProgram, TerminalSpec, Welcome,
+    negotiate,
 };
 pub use network::{
     DeviceCredentials, DeviceInfo, Listen, NetworkSettings, NetworkState, PairingCode, is_tailnet, listen_addresses,

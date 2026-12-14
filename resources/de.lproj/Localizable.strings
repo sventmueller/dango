@@ -145,3 +145,7 @@
 "{} Server auf {} nicht installiert" = "{} Server auf {} nicht installiert";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden.";
 "{} Server auf {} nicht entfernt" = "{} Server auf {} nicht entfernt";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier hat den Text nicht vollständig gelesen";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier hat keine vollständige Antwort gegeben";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker hat mehr ausgegeben, als sich anzeigen lässt.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "Die Antwort von Docker ließ sich nicht vollständig lesen.";

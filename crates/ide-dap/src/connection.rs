@@ -56,12 +56,12 @@ impl Recorder {
     }
 }
 
-/// Records `message` when recording, and queues it.
-fn send(transport: &Transport<Waiting>, recorder: Option<&Recorder>, message: &Message) -> Result<(), Error> {
+/// Records the answer `message` when recording, and queues it in the room the transport keeps for answers.
+fn answer(transport: &Transport<Waiting>, recorder: Option<&Recorder>, message: &Message) -> Result<(), Error> {
     if let Some(recorder) = recorder {
         recorder.write("client", &message.to_json());
     }
-    transport.send(message.to_frame()).map_err(error_of)
+    transport.send_control(message.to_frame()).map_err(error_of)
 }
 
 fn error_of(error: SendError) -> Error {
@@ -233,7 +233,7 @@ impl Responder {
                 message,
                 body,
             };
-            let _ = send(&transport, recorder.as_deref(), &response);
+            let _ = self::answer(&transport, recorder.as_deref(), &response);
         };
         Responder(ide_rpc::Responder::new(answer, Refusal::Unanswered))
     }

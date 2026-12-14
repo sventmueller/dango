@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Távoli munkaterületen nem érhető el: a worktree-k csak a Mac mappáihoz léteznek.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "A távoli munkaterület Software Factoryja az ottani {} Serverben fut. Telepítsd a munkaterület helyi menüjéből.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "A Software Factory a szerveren fut, amint ott engedélyezed a „Futtatás a szerveren” lehetőséget, például a Git panelen.";
+"Prettier hat den Text nicht vollständig gelesen" = "A Prettier nem olvasta be a teljes szöveget";
+"Prettier hat keine vollständige Antwort gegeben" = "A Prettier nem adott teljes választ";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "A Docker több kimenetet adott, mint amennyi megjeleníthető.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "A Docker válaszát nem sikerült teljesen beolvasni.";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Jelenleg túl sok fájlművelet vár. A módosításai nincsenek mentve, és a szerkesztőben maradnak.";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Jelenleg nem lehet hozzáférni a fájlokhoz. A módosításai nincsenek mentve, és a szerkesztőben maradnak.";
 "Ohne Ergebnis" = "Eredmény nélkül";

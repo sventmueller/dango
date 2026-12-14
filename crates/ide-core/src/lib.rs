@@ -3,8 +3,8 @@
 //! threads with a limit on what may wait; and what every crate shares: locks that survive a panic, cancelling, threads
 //! for one piece of work, deadlines, the diagnostics hook, files replaced as a whole and answers kept while a file
 //! keeps its stamp, the `Spawner` that keeps child processes, thread priorities, signposts, the login shell's
-//! environment, the system's process table, the app's own logs, bounded reads of untrusted files and the main-thread
-//! hops of AppKit callbacks. The terminal's `term-base` merged into it in phase 15 stage 2b (E204).
+//! environment, the system's process table, the app's own logs, bounded reads of untrusted files, the main-thread
+//! hops of AppKit callbacks and the queue of updates that wait while the user gives input. The terminal's `term-base` merged into it in phase 15 stage 2b (E204).
 
 #![deny(unsafe_code)]
 
@@ -13,6 +13,7 @@ pub mod app_log;
 pub mod atomic_write;
 mod cancel;
 pub mod copy_mark;
+pub mod defer;
 pub mod diag;
 pub mod explain;
 pub mod git_files;

@@ -465,3 +465,120 @@ fn in_a_remote_copy_every_file_change_goes_through_its_server() {
         ]
     );
 }
+
+/// Editors whose folder the user stops trusting after `trusted` more questions.
+struct Revoking {
+    mock: Mock,
+    trusted: std::cell::Cell<usize>,
+}
+
+impl Editors for Revoking {
+    fn version(&self, path: &Path) -> Option<i32> {
+        self.mock.version(path)
+    }
+
+    fn edit(&mut self, path: &Path, edits: &[TextEdit]) -> Option<Result<(), StepError>> {
+        self.mock.edit(path, edits)
+    }
+
+    fn moved(&mut self, from: &Path, to: &Path) {
+        self.mock.moved(from, to);
+    }
+
+    fn trash(&mut self, path: &Path) -> Result<(), StepError> {
+        self.mock.trash(path)
+    }
+
+    fn permitted(&self, folder: &Path) -> Result<(), StepError> {
+        let left = self.trusted.get();
+        self.trusted.set(left.saturating_sub(1));
+        if left == 0 {
+            return Err(StepError::Untrusted(folder.to_path_buf()));
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn trust_taken_back_before_the_edit_runs_leaves_every_file_alone() {
+    let dir = scratch("untrusted-before");
+    let file = dir.join("a.rs");
+    std::fs::write(&file, "old\n").unwrap();
+    let mut editors = Revoking {
+        mock: Mock::default(),
+        trusted: std::cell::Cell::new(0),
+    };
+    let failure = apply(
+        &dir,
+        &operations(vec![change(&file, None, vec![replace(0, 3, "new")])]),
+        &mut editors,
+    );
+    let failure = failure.unwrap_err();
+    assert_eq!(failure.index, None);
+    assert!(failure.message.contains("Ordner nicht vertraut"), "{failure:?}");
+    assert_eq!(read(&file), "old\n");
+}
+
+#[test]
+fn trust_taken_back_midway_stops_at_the_next_change_and_names_what_changed() {
+    let dir = scratch("untrusted-midway");
+    let (first, second) = (dir.join("first.rs"), dir.join("second.rs"));
+    std::fs::write(&first, "old\n").unwrap();
+    std::fs::write(&second, "old\n").unwrap();
+    let mut editors = Revoking {
+        mock: Mock::default(),
+        trusted: std::cell::Cell::new(2),
+    };
+    let edit = operations(vec![
+        change(&first, None, vec![replace(0, 3, "new")]),
+        change(&second, None, vec![replace(0, 3, "new")]),
+    ]);
+    let failure = apply(&dir, &edit, &mut editors).unwrap_err();
+    assert_eq!(failure.index, Some(1));
+    assert!(failure.message.contains("Ordner nicht vertraut"), "{failure:?}");
+    assert!(failure.message.contains("Schon geändert: first.rs"), "{failure:?}");
+    assert_eq!((read(&first).as_str(), read(&second).as_str()), ("new\n", "old\n"));
+}
+
+/// Editors whose open file the user types into between the checks and the change.
+struct TypedMeanwhile(Mock);
+
+impl Editors for TypedMeanwhile {
+    fn version(&self, path: &Path) -> Option<i32> {
+        self.0.version(path)
+    }
+
+    fn edit(&mut self, path: &Path, _edits: &[TextEdit]) -> Option<Result<(), StepError>> {
+        self.0
+            .shown
+            .contains_key(path)
+            .then(|| Err(StepError::Changed(path.to_path_buf())))
+    }
+
+    fn moved(&mut self, from: &Path, to: &Path) {
+        self.0.moved(from, to);
+    }
+
+    fn trash(&mut self, path: &Path) -> Result<(), StepError> {
+        self.0.trash(path)
+    }
+}
+
+#[test]
+fn a_file_typed_into_after_the_checks_keeps_its_text_and_the_edit_ends_there() {
+    let dir = scratch("typed-meanwhile");
+    let (open, closed) = (dir.join("open.rs"), dir.join("closed.rs"));
+    std::fs::write(&open, "old\n").unwrap();
+    std::fs::write(&closed, "old\n").unwrap();
+    let mut editors = TypedMeanwhile(Mock::default());
+    editors.0.show(&open, "typed\n", 4);
+    let edit = operations(vec![
+        change(&open, Some(4), vec![replace(0, 3, "new")]),
+        change(&closed, None, vec![replace(0, 3, "new")]),
+    ]);
+    let failure = apply(&dir, &edit, &mut editors).unwrap_err();
+    assert_eq!(failure.index, Some(0));
+    assert!(failure.message.contains("inzwischen geändert"), "{failure:?}");
+    assert_eq!(editors.0.text(&open), "typed\n");
+    assert_eq!(read(&closed), "old\n", "nothing runs after it");
+}

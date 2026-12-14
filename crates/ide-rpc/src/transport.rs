@@ -2,16 +2,14 @@
 
 use std::collections::HashMap;
 use std::io::{self, BufReader, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
 use ide_process::framing;
 
-/// Frames that may wait for the writer; more means the other side stopped reading.
-const QUEUE: usize = 4096;
+use crate::queue::{Build, Held, Out, Queue, Room};
 
 /// The number of a call or message of one transport, which its answer carries back; never reused while the transport
 /// runs.
@@ -50,7 +48,7 @@ pub trait Receiver<C: Call>: Send + Sync + 'static {
 /// Why a frame was not queued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendError {
-    /// The writer queue is full: the other side stopped reading.
+    /// The writer queue is full, by count or by bytes: the other side stopped reading or reads too slowly.
     Congested,
     /// The transport is closed.
     Closed,
@@ -72,20 +70,9 @@ struct Pending<C> {
     closed: bool,
 }
 
-/// A frame the writer builds itself, in its turn; `None` writes nothing.
-pub(crate) type Build = Box<dyn FnOnce() -> Option<Vec<u8>> + Send>;
-
-enum Out {
-    Frame(Vec<u8>),
-    Built(Build),
-    EndOfInput,
-}
-
 /// One transport.
 pub struct Transport<C> {
-    out: SyncSender<Out>,
-    /// Set when the other side's input ends; the writer sees it even when the queue was too full for `EndOfInput`.
-    ending: Arc<AtomicBool>,
+    out: Arc<Queue>,
     pending: Mutex<Pending<C>>,
     next: AtomicI64,
     /// The transport itself, for the timers of its calls, which must not keep it alive.
@@ -102,12 +89,10 @@ impl<C: Call> Transport<C> {
         protocol: &str,
         label: &str,
     ) -> io::Result<Arc<Transport<C>>> {
-        let (out, queue) = sync_channel(QUEUE);
-        let ending = Arc::new(AtomicBool::new(false));
-        let ends = Arc::clone(&ending);
+        let out = Arc::new(Queue::default());
+        let queue = Arc::clone(&out);
         let transport = Arc::new_cyclic(|me| Transport {
             out,
-            ending,
             pending: Mutex::new(Pending {
                 calls: HashMap::new(),
                 closed: false,
@@ -119,7 +104,7 @@ impl<C: Call> Transport<C> {
         let failed = Weak::clone(&transport.me);
         let started = std::thread::Builder::new().name(writer_name.clone()).spawn(move || {
             ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
-            if write_all(output, &queue, &ends, &writer_name).is_err()
+            if write_all(output, &queue, &writer_name).is_err()
                 && let Some(transport) = failed.upgrade()
             {
                 transport.close();
@@ -148,6 +133,16 @@ impl<C: Call> Transport<C> {
     /// Queues `frame` and keeps `call` until its answer, `timeout` or the end of the transport. When this returns an
     /// error, `call` is dropped without any of its ends.
     pub fn call(&self, id: RequestId, frame: Vec<u8>, timeout: Duration, call: C) -> Result<(), SendError> {
+        self.call_in(Room::Regular, id, frame, timeout, call)
+    }
+
+    /// Queues a call as [`call`](Transport::call) does, in the room kept for calls that end or cancel something, so
+    /// it gets through while ordinary messages fill the queue.
+    pub fn call_control(&self, id: RequestId, frame: Vec<u8>, timeout: Duration, call: C) -> Result<(), SendError> {
+        self.call_in(Room::Reserved, id, frame, timeout, call)
+    }
+
+    fn call_in(&self, room: Room, id: RequestId, frame: Vec<u8>, timeout: Duration, call: C) -> Result<(), SendError> {
         {
             let mut pending = self.lock();
             if pending.closed {
@@ -155,7 +150,8 @@ impl<C: Call> Transport<C> {
             }
             pending.calls.insert(id, call);
         }
-        if let Err(error) = self.send(frame)
+        let held = Held::own(frame.len());
+        if let Err(error) = self.out.push(Out::Frame(frame), held, room)
             && self.lock().calls.remove(&id).is_some()
         {
             return Err(error);
@@ -171,24 +167,27 @@ impl<C: Call> Transport<C> {
 
     /// Queues `frame` without waiting for anything.
     pub fn send(&self, frame: Vec<u8>) -> Result<(), SendError> {
-        self.queue(Out::Frame(frame))
+        let held = Held::own(frame.len());
+        self.out.push(Out::Frame(frame), held, Room::Regular)
+    }
+
+    /// Queues `frame` in the room kept for cancelling a call and answering one of the other side, so it gets through
+    /// while ordinary messages fill the queue.
+    pub fn send_control(&self, frame: Vec<u8>) -> Result<(), SendError> {
+        let held = Held::own(frame.len());
+        self.out.push(Out::Frame(frame), held, Room::Reserved)
     }
 
     /// Queues a frame that `build` makes on the writer thread, in order with every other frame: for a large one,
-    /// such as a whole document, which the caller should not spend the time on.
-    pub fn send_built(&self, build: Build) -> Result<(), SendError> {
-        self.queue(Out::Built(build))
+    /// such as a whole document, which the caller should not spend the time on. `held` is what `build` keeps until
+    /// then, which the queue's bound on bytes counts.
+    pub fn send_built(&self, held: Held, build: Build) -> Result<(), SendError> {
+        self.out.push(Out::Built(build), held, Room::Regular)
     }
 
-    fn queue(&self, out: Out) -> Result<(), SendError> {
-        if self.ending.load(Ordering::Acquire) {
-            return Err(SendError::Closed);
-        }
-        match self.out.try_send(out) {
-            Ok(()) => Ok(()),
-            Err(TrySendError::Full(_)) => Err(SendError::Congested),
-            Err(TrySendError::Disconnected(_)) => Err(SendError::Closed),
-        }
+    /// The messages that wait for the writer and the payload bytes they hold, data they share counted once.
+    pub fn waiting(&self) -> (usize, usize) {
+        self.out.load()
     }
 
     /// The call `id` off the table, to answer or cancel it; `None` when it already ended.
@@ -198,8 +197,7 @@ impl<C: Call> Transport<C> {
 
     /// Closes the other side's input once everything queued is written.
     pub fn end_input(&self) {
-        self.ending.store(true, Ordering::Release);
-        let _ = self.out.try_send(Out::EndOfInput);
+        self.out.end();
     }
 
     /// Whether the transport still carries messages.
@@ -232,6 +230,12 @@ impl<C: Call> Transport<C> {
     }
 }
 
+impl<C> Drop for Transport<C> {
+    fn drop(&mut self) {
+        self.out.end();
+    }
+}
+
 fn read_all<C: Call>(input: impl Read, transport: &Arc<Transport<C>>, receiver: &dyn Receiver<C>, name: &str) {
     let mut input = BufReader::with_capacity(64 * 1024, input);
     loop {
@@ -248,42 +252,27 @@ fn read_all<C: Call>(input: impl Read, transport: &Arc<Transport<C>>, receiver: 
     contained(|| receiver.ended());
 }
 
-/// Writes what is queued until the input ends; an error when the output failed, so the transport closes.
-fn write_all(
-    mut output: impl Write,
-    queue: &std::sync::mpsc::Receiver<Out>,
-    ending: &AtomicBool,
-    name: &str,
-) -> io::Result<()> {
-    while let Ok(out) = queue.recv() {
-        if !write_out(&mut output, out, name)? {
-            return Ok(());
-        }
-        // The flag is set before `EndOfInput` is offered, so a queue that was full for it still holds this frame.
-        if ending.load(Ordering::Acquire) {
-            while let Ok(out) = queue.try_recv() {
-                if !write_out(&mut output, out, name)? {
-                    return Ok(());
-                }
-            }
-            return Ok(());
+/// Writes what is queued until the input ends; an error when the output failed, so the transport closes, after the
+/// queue let go of what waited.
+fn write_all(mut output: impl Write, queue: &Queue, name: &str) -> io::Result<()> {
+    while let Some(out) = queue.pop() {
+        if let Err(error) = write_out(&mut output, out, name) {
+            queue.abandon();
+            return Err(error);
         }
     }
     Ok(())
 }
 
-/// Writes one queued item; whether the writer goes on.
-fn write_out(output: &mut impl Write, out: Out, name: &str) -> io::Result<bool> {
+/// Writes one queued item.
+fn write_out(output: &mut impl Write, out: Out, name: &str) -> io::Result<()> {
     match out {
-        Out::Frame(bytes) => write_frame(output, &bytes, name).map(|()| true),
+        Out::Frame(bytes) => write_frame(output, &bytes, name),
         Out::Built(build) => {
             let mut built = None;
             contained(|| built = build());
-            built
-                .map_or(Ok(()), |bytes| write_frame(output, &bytes, name))
-                .map(|()| true)
+            built.map_or(Ok(()), |bytes| write_frame(output, &bytes, name))
         }
-        Out::EndOfInput => Ok(false),
     }
 }
 
@@ -377,12 +366,11 @@ mod tests {
     fn a_panicking_builder_skips_only_its_frame_and_the_writer_continues() {
         let mut bytes = Vec::new();
         let broken = Out::Built(Box::new(|| panic!("builder failed")));
-        assert!(write_out(&mut bytes, broken, "test").unwrap());
+        write_out(&mut bytes, broken, "test").unwrap();
         assert!(bytes.is_empty());
         let frame = framing::frame(b"next");
-        assert!(write_out(&mut bytes, Out::Frame(frame.clone()), "test").unwrap());
+        write_out(&mut bytes, Out::Frame(frame.clone()), "test").unwrap();
         assert_eq!(bytes, frame);
-        assert!(!write_out(&mut bytes, Out::EndOfInput, "test").unwrap());
     }
 
     #[test]
@@ -447,15 +435,17 @@ mod tests {
     }
 
     #[test]
-    fn the_writer_ends_after_the_queued_frames_when_the_queue_was_too_full_for_the_end() {
-        let (out, queue) = sync_channel(2);
-        out.try_send(Out::Frame(b"a".to_vec())).unwrap();
-        out.try_send(Out::Frame(b"b".to_vec())).unwrap();
-        assert!(out.try_send(Out::EndOfInput).is_err());
-        let ending = AtomicBool::new(true);
+    fn the_writer_ends_after_the_queued_frames_even_when_the_queue_was_full() {
+        let queue = Queue::default();
+        while queue
+            .push(Out::Frame(b"a".to_vec()), Held::own(1), Room::Regular)
+            .is_ok()
+        {}
+        queue.end();
         let mut written = Vec::new();
-        write_all(&mut written, &queue, &ending, "test").unwrap();
-        assert_eq!(written, b"ab");
+        write_all(&mut written, &queue, "test").unwrap();
+        assert_eq!(written.len(), crate::queue::FRAMES);
+        assert_eq!(queue.load(), (0, 0));
     }
 
     #[test]
@@ -463,9 +453,9 @@ mod tests {
         let (transport, mut peer, _) = connect();
         transport.send(framing::frame(b"first")).unwrap();
         transport
-            .send_built(Box::new(|| Some(framing::frame(b"built"))))
+            .send_built(Held::own(5), Box::new(|| Some(framing::frame(b"built"))))
             .unwrap();
-        transport.send_built(Box::new(|| None)).unwrap();
+        transport.send_built(Held::own(0), Box::new(|| None)).unwrap();
         transport.send(framing::frame(b"last")).unwrap();
         assert_eq!(peer.next(), b"first");
         assert_eq!(peer.next(), b"built");
@@ -531,13 +521,57 @@ mod tests {
             sent += 1;
             assert!(sent < 100_000, "the queue never filled");
         }
-        assert!(sent >= QUEUE);
+        assert!(sent >= crate::queue::FRAMES);
         let (tx, rx) = channel();
         let id = transport.next_id();
         assert_eq!(transport.call(id, frame, WAIT, Probe(tx)), Err(SendError::Congested));
         assert!(transport.take(id).is_none());
         assert!(rx.try_recv().is_err());
         assert!(transport.is_open());
+    }
+
+    #[test]
+    fn a_slow_reader_bounds_the_bytes_waiting_and_cancelling_and_ending_still_get_through() {
+        let (transport, mut peer, _) = connect();
+        let large = framing::frame(&vec![b'x'; 4 << 20]);
+        let mut sent = 0;
+        while transport.send(large.clone()) == Ok(()) {
+            sent += 1;
+            assert!(sent < 1000, "the bytes never filled the queue");
+        }
+        let (frames, bytes) = transport.waiting();
+        assert!(bytes <= crate::queue::BYTES, "{bytes} bytes wait");
+        assert!(frames < crate::queue::FRAMES);
+        let beyond = Held::own(crate::queue::BYTES - bytes + 1);
+        let late = transport.send_built(beyond, Box::new(|| Some(framing::frame(b"late"))));
+        assert_eq!(late, Err(SendError::Congested), "a lazily built message is bounded too");
+        let (tx, rx) = channel();
+        let refused = transport.next_id();
+        assert_eq!(
+            transport.call(
+                refused,
+                framing::frame(&vec![b'a'; crate::queue::BYTES - bytes + 1]),
+                WAIT,
+                Probe(tx.clone())
+            ),
+            Err(SendError::Congested)
+        );
+        let end = transport.next_id();
+        transport
+            .call_control(end, framing::frame(b"end"), WAIT, Probe(tx))
+            .expect("ending finds its room");
+        transport
+            .send_control(framing::frame(b"cancel"))
+            .expect("cancelling finds its room");
+        transport.end_input();
+        for _ in 0..sent {
+            assert_eq!(peer.next().len(), 4 << 20);
+        }
+        assert_eq!(peer.next(), b"end");
+        assert_eq!(peer.next(), b"cancel");
+        assert_eq!(transport.waiting(), (0, 0));
+        peer.send(&[u8::try_from(end.get()).unwrap(), b'!']);
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), End::Answered(vec![b'!']));
     }
 
     #[test]

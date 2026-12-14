@@ -4,10 +4,14 @@
 
 use std::ffi::OsString;
 use std::path::Path;
+use std::process::Command;
 use std::time::Instant;
 
-use ide_process::Supervisor;
-use ide_process::tool::Helper;
+use ide_process::complete::{Limits, Run};
+use ide_process::{Kind, Supervisor};
+
+/// The most a program may print for the suggestions; a longer list is no list of them.
+const OUTPUT: usize = 1024 * 1024;
 
 /// The programs of the suggestions, run as the app runs its helpers.
 pub(crate) struct Programs;
@@ -35,14 +39,27 @@ fn output_in(
     folder: &Path,
     deadline: Instant,
 ) -> Option<String> {
-    let helper = Helper {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env.iter().map(|(k, v)| (k, v)));
+    let run = Run {
         supervisor: Supervisor::global(),
-        env,
-        timeout: deadline.saturating_duration_since(Instant::now()),
+        limits: Limits {
+            stdout: OUTPUT,
+            ..Limits::new(deadline.saturating_duration_since(Instant::now()))
+        },
         cancel: None,
     };
-    let output = helper.run(program, args, folder, &mut |_| {}).ok()?;
-    output.succeeded().then_some(output.stdout)
+    let label = program
+        .file_name()
+        .map_or_else(|| program.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let finished = run.command(command, Kind::Tool, label, None).ok()?;
+    finished
+        .succeeded()
+        .then(|| String::from_utf8_lossy(&finished.stdout).into_owned())
 }
 
 #[cfg(test)]
@@ -87,5 +104,15 @@ mod tests {
         let folder = std::env::temp_dir();
         let soon = Instant::now() + Duration::from_millis(100);
         assert_eq!(output_in(&env(), Path::new("/bin/sleep"), &["5"], &folder, soon), None);
+    }
+
+    #[test]
+    fn a_list_longer_than_the_limit_answers_nothing_rather_than_a_part() {
+        let folder = std::env::temp_dir();
+        let later = Instant::now() + Duration::from_secs(20);
+        assert_eq!(
+            output_in(&env(), Path::new("/usr/bin/yes"), &["name"], &folder, later),
+            None
+        );
     }
 }

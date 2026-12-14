@@ -2,7 +2,8 @@
 //! Every store of a file shares one snapshot of it, which a write replaces at once; a store written behind hands the
 //! write to the upkeep lane, so the main thread never waits for the flush, not even when that lane is full. Below a
 //! folder the app watches, the snapshot stands without a `stat` until the watcher reports a change from outside;
-//! elsewhere each load asks the file's stamp.
+//! elsewhere each load asks the file's stamp. A store written in place shows its change to the other stores of the file
+//! only once it is on disk; until then they see what the file held before.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -57,7 +58,10 @@ struct Values {
 
 /// A file as the app knows it.
 struct Entry {
+    /// What the stores of the file see.
     values: Arc<Values>,
+    /// What a write in place is putting on disk, published as `values` once it is there.
+    pending: Option<Arc<Values>>,
     /// The file's stamp when `values` were read or last written; `None` until it is known.
     stamp: Option<Stamp>,
     /// How many changes were made, and how many of them are on disk.
@@ -71,6 +75,7 @@ impl Entry {
     fn read(values: Arc<Values>, stamp: Option<Stamp>) -> Entry {
         Entry {
             values,
+            pending: None,
             stamp,
             changed: 0,
             written: 0,
@@ -81,6 +86,11 @@ impl Entry {
     /// Whether the snapshot holds changes the file does not have yet, so it wins over the file.
     fn unwritten(&self) -> bool {
         self.written < self.changed
+    }
+
+    /// Whether the snapshot wins over the file: it holds changes the file lacks, or a write of the file is under way.
+    fn held(&self) -> bool {
+        self.unwritten() || self.pending.is_some()
     }
 }
 
@@ -95,7 +105,7 @@ pub(crate) fn watch(root: &Path) {
     let mut files = FILES.lock_ignoring_poison();
     files
         .entries
-        .retain(|path, entry| entry.unwritten() || !path.starts_with(root));
+        .retain(|path, entry| entry.held() || !path.starts_with(root));
     files.watched.push(root.to_path_buf());
 }
 
@@ -114,7 +124,7 @@ pub(crate) fn changed_outside(paths: &[&Path]) {
     let known: Vec<(PathBuf, Option<Stamp>)> = with_files(|files| {
         files
             .iter()
-            .filter(|(path, entry)| !entry.unwritten() && paths.iter().any(|changed| path.starts_with(changed)))
+            .filter(|(path, entry)| !entry.held() && paths.iter().any(|changed| path.starts_with(changed)))
             .map(|(path, entry)| (path.clone(), entry.stamp))
             .collect()
     });
@@ -126,7 +136,7 @@ pub(crate) fn changed_outside(paths: &[&Path]) {
         with_files(|files| {
             if files
                 .get(&path)
-                .is_some_and(|entry| !entry.unwritten() && entry.stamp == stamp)
+                .is_some_and(|entry| !entry.held() && entry.stamp == stamp)
             {
                 files.remove(&path);
             }
@@ -229,7 +239,7 @@ impl Store {
     /// Sets `name` and writes the file.
     pub(crate) fn set(&mut self, name: &str, value: Value, migrations: &[Migration]) -> io::Result<()> {
         self.update(migrations, |values| {
-            values.insert(name.to_string(), value);
+            values.insert(name.to_string(), value.clone());
         })
     }
 
@@ -242,39 +252,119 @@ impl Store {
 
     /// Makes `change` to what the file holds now, so that a write from another place of the app between this
     /// store's load and now is kept, and writes it: here, or on its lane for a store written behind.
-    fn update(&mut self, migrations: &[Migration], change: impl FnOnce(&mut Map<String, Value>)) -> io::Result<()> {
-        let _writing = self.behind.is_none().then(|| WRITING.lock_ignoring_poison());
-        let values = {
-            let _changing = CHANGING.lock_ignoring_poison();
-            let fresh = current(&self.path, migrations);
-            if let Some(locked) = fresh.locked.or(self.values.locked) {
-                return Err(io::Error::other(format!(
-                    "{} stays as it is: {locked:?}",
-                    self.path.display()
-                )));
-            }
-            let mut values = fresh.values.clone();
-            change(&mut values);
-            values.insert(VERSION_FIELD.to_string(), Value::from(current_version(migrations)));
-            let values = Arc::new(Values { values, locked: None });
-            with_files(|files| {
-                let entry = files
-                    .entry(self.path.clone())
-                    .or_insert_with(|| Entry::read(values.clone(), None));
-                entry.values = values.clone();
-                entry.changed += 1;
-            });
-            values
-        };
-        if let Some(lane) = self.behind {
-            schedule(&self.path, lane);
-        } else {
-            // The store takes the change only once it is on disk, so a failed write leaves it as the file is.
-            write_out(&self.path)?;
-        }
-        self.values = values;
-        Ok(())
+    fn update(&mut self, migrations: &[Migration], change: impl Fn(&mut Map<String, Value>)) -> io::Result<()> {
+        self.update_writing(migrations, change, |path, values| {
+            crate::atomic_write::write_json(path, values)
+        })
     }
+
+    /// `update`, whose write in place goes through `write`.
+    fn update_writing(
+        &mut self,
+        migrations: &[Migration],
+        change: impl Fn(&mut Map<String, Value>),
+        write: impl FnOnce(&Path, &Map<String, Value>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        if let Some(lane) = self.behind {
+            self.values = self.change_behind(migrations, &change)?;
+            schedule(&self.path, lane);
+            return Ok(());
+        }
+        let _writing = WRITING.lock_ignoring_poison();
+        let pending = self.stage(migrations, &change)?;
+        let written = write(&self.path, &pending.values);
+        if let Some(values) = settle(&self.path, written.is_ok()) {
+            self.values = values;
+        }
+        written
+    }
+
+    /// `base` with `change` made, unless the file stays as it is.
+    fn changed(
+        &self,
+        base: &Values,
+        migrations: &[Migration],
+        change: &dyn Fn(&mut Map<String, Value>),
+    ) -> io::Result<Arc<Values>> {
+        if let Some(locked) = base.locked.or(self.values.locked) {
+            return Err(io::Error::other(format!(
+                "{} stays as it is: {locked:?}",
+                self.path.display()
+            )));
+        }
+        Ok(Arc::new(with_change(&base.values, migrations, change)))
+    }
+
+    /// Puts the change in place as the file's snapshot at once; a write behind follows.
+    fn change_behind(
+        &self,
+        migrations: &[Migration],
+        change: &dyn Fn(&mut Map<String, Value>),
+    ) -> io::Result<Arc<Values>> {
+        let _changing = CHANGING.lock_ignoring_poison();
+        let fresh = current(&self.path, migrations);
+        let values = self.changed(&fresh, migrations, change)?;
+        with_files(|files| {
+            let entry = files
+                .entry(self.path.clone())
+                .or_insert_with(|| Entry::read(values.clone(), None));
+            entry.values = values.clone();
+            entry.changed += 1;
+            // A write in place under way publishes its values once on disk, so they take this change as well.
+            if let Some(pending) = &mut entry.pending {
+                *pending = Arc::new(with_change(&pending.values, migrations, change));
+            }
+        });
+        Ok(values)
+    }
+
+    /// Notes the change as the file's pending values, which the other stores of the file do not see yet.
+    fn stage(&self, migrations: &[Migration], change: &dyn Fn(&mut Map<String, Value>)) -> io::Result<Arc<Values>> {
+        let _changing = CHANGING.lock_ignoring_poison();
+        let fresh = current(&self.path, migrations);
+        let values = self.changed(&fresh, migrations, change)?;
+        with_files(|files| {
+            files
+                .entry(self.path.clone())
+                .or_insert_with(|| Entry::read(fresh.clone(), None))
+                .pending = Some(values.clone());
+        });
+        Ok(values)
+    }
+}
+
+fn with_change(
+    base: &Map<String, Value>,
+    migrations: &[Migration],
+    change: &dyn Fn(&mut Map<String, Value>),
+) -> Values {
+    let mut values = base.clone();
+    change(&mut values);
+    values.insert(VERSION_FIELD.to_string(), Value::from(current_version(migrations)));
+    Values { values, locked: None }
+}
+
+/// Ends the write in place of `path`: publishes its pending values if they reached the disk and returns them, else
+/// drops them, so the stores of the file keep what it held before.
+fn settle(path: &Path, written: bool) -> Option<Arc<Values>> {
+    let _changing = CHANGING.lock_ignoring_poison();
+    let mut files = FILES.lock_ignoring_poison();
+    let entry = files.entries.get_mut(path)?;
+    let pending = entry.pending.take();
+    if !written {
+        // The app then knows the file as it is on disk again, unless a change behind is still to be written.
+        if !entry.unwritten() {
+            files.entries.remove(path);
+        }
+        return None;
+    }
+    if let Some(values) = pending {
+        entry.values = values;
+    }
+    if !entry.unwritten() {
+        entry.stamp = Stamp::of(path);
+    }
+    Some(entry.values.clone())
 }
 
 /// What `path` holds now: the snapshot while it has changes the file lacks, is watched or the file kept its stamp,
@@ -286,7 +376,7 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
         files
             .entries
             .get(path)
-            .filter(|entry| entry.unwritten() || watched)
+            .filter(|entry| entry.held() || watched)
             .map(|entry| entry.values.clone())
     };
     if let Some(values) = known {
@@ -296,7 +386,7 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
     let kept = with_files(|files| {
         files
             .get(path)
-            .filter(|entry| entry.unwritten() || (stamp.is_some() && entry.stamp == stamp))
+            .filter(|entry| entry.held() || (stamp.is_some() && entry.stamp == stamp))
             .map(|entry| entry.values.clone())
     });
     if let Some(values) = kept {
@@ -309,7 +399,7 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
     // the watcher reports its creation.
     let keep = unchanged && (stamp.is_some() || files.watched(path));
     match files.entries.get_mut(path) {
-        Some(entry) if entry.unwritten() => entry.values.clone(),
+        Some(entry) if entry.held() => entry.values.clone(),
         Some(entry) if keep => {
             entry.values = read.clone();
             entry.stamp = stamp;
@@ -325,7 +415,7 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
     }
 }
 
-/// Writes `path`'s snapshot if it has changes the file lacks; the caller holds `WRITING`.
+/// Writes `path`'s snapshot if it has changes the file lacks, for a store written behind; the caller holds `WRITING`.
 fn write_out(path: &Path) -> io::Result<()> {
     let pending = with_files(|files| {
         files
@@ -420,273 +510,4 @@ fn migrate(values: &mut Map<String, Value>, found: u64, migrations: &[Migration]
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_write_leaves_the_store_as_the_file_is() {
-        let dir = scratch("failed-write");
-        // A folder where the file should be makes the move over it fail.
-        let path = dir.join("settings.json");
-        let mut store = Store::load(path.clone(), &[]);
-        std::fs::create_dir_all(path.join("blocker")).unwrap();
-        assert!(store.set("a", Value::from(1), &[]).is_err());
-        assert_eq!(store.get("a"), None);
-    }
-
-    #[test]
-    fn a_write_the_disk_refuses_keeps_the_old_file_and_the_store_and_leaves_no_temporary_file() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = scratch("refused-write");
-        let path = dir.join("settings.json");
-        let mut store = Store::load(path.clone(), &[]);
-        store.set("a", Value::from(1), &[]).unwrap();
-        let before = std::fs::read(&path).unwrap();
-        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
-        let refused = store.set("a", Value::from(2), &[]);
-        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(store.get("a"), Some(&Value::from(1)));
-        assert_eq!(std::fs::read(&path).unwrap(), before);
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    }
-
-    #[test]
-    fn a_write_keeps_what_another_store_of_the_file_wrote_since_its_load() {
-        let dir = scratch("read-modify-write");
-        let path = dir.join("settings.json");
-        let mut first = Store::load(path.clone(), &[]);
-        let mut second = Store::load(path.clone(), &[]);
-        first.set("a", Value::from(1), &[]).unwrap();
-        second.set("b", Value::from(2), &[]).unwrap();
-        let after = Store::load(path.clone(), &[]);
-        assert_eq!(after.get("a"), Some(&Value::from(1)));
-        assert_eq!(after.get("b"), Some(&Value::from(2)));
-        second.remove("a", &[]).unwrap();
-        assert_eq!(Store::load(path, &[]).get("a"), None);
-    }
-
-    pub(crate) use crate::testing::scratch;
-
-    fn rename_size(values: &mut Map<String, Value>) {
-        if let Some(size) = values.remove("size") {
-            values.insert("fontSize".into(), size);
-        }
-    }
-
-    #[test]
-    fn a_missing_file_is_an_empty_store_that_writes_itself() {
-        let scratch_dir = scratch("missing");
-        let path = scratch_dir.join("nested/settings.json");
-        let mut store = Store::load(path.clone(), &[]);
-        assert!(store.get("anything").is_none());
-        store.set("a", Value::from(1), &[]).unwrap();
-        let again = Store::load(path, &[]);
-        assert_eq!(again.get("a"), Some(&Value::from(1)));
-        assert_eq!(again.get(VERSION_FIELD), Some(&Value::from(1)));
-    }
-
-    #[test]
-    fn an_older_file_is_migrated_and_written_with_the_new_version() {
-        let scratch_dir = scratch("migrate");
-        let path = scratch_dir.join("settings.json");
-        std::fs::write(&path, r#"{"version": 1, "size": 13}"#).unwrap();
-        let migrations: &[Migration] = &[rename_size];
-        let mut store = Store::load(path.clone(), migrations);
-        assert_eq!(store.get("fontSize"), Some(&Value::from(13)));
-        assert!(store.get("size").is_none());
-        store.set("other", Value::Bool(true), migrations).unwrap();
-        let written: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(written[VERSION_FIELD], Value::from(2));
-    }
-
-    #[test]
-    fn a_file_from_a_newer_version_is_read_but_never_overwritten() {
-        let scratch_dir = scratch("newer");
-        let path = scratch_dir.join("settings.json");
-        let original = r#"{"version": 9, "future": "kept"}"#;
-        std::fs::write(&path, original).unwrap();
-        let mut store = Store::load(path.clone(), &[]);
-        assert_eq!(store.get("future"), Some(&Value::from("kept")));
-        assert_eq!(store.locked(), Some(Locked::Newer));
-        assert!(store.set("x", Value::from(1), &[]).is_err());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
-    }
-
-    #[test]
-    fn a_damaged_file_reads_as_empty_and_is_left_for_the_user_to_mend() {
-        let scratch_dir = scratch("damaged");
-        let path = scratch_dir.join("settings.json");
-        std::fs::write(&path, "{ not json").unwrap();
-        let mut store = Store::load(path.clone(), &[]);
-        assert!(store.get("anything").is_none());
-        assert_eq!(store.locked(), Some(Locked::Damaged));
-        assert!(store.set("a", Value::from("b"), &[]).is_err());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
-    }
-
-    #[test]
-    fn an_empty_file_left_by_a_power_loss_reads_as_empty_and_is_written_again() {
-        let scratch_dir = scratch("empty");
-        let path = scratch_dir.join("settings.json");
-        for torn in ["", "\n  \n", "\0\0\0\0"] {
-            std::fs::write(&path, torn).unwrap();
-            let mut store = Store::load(path.clone(), &[]);
-            assert_eq!(store.locked(), None);
-            store.set("a", Value::from(1), &[]).unwrap();
-            assert_eq!(Store::load(path.clone(), &[]).get("a"), Some(&Value::from(1)));
-        }
-    }
-
-    #[test]
-    fn a_file_that_cannot_be_read_is_never_overwritten() {
-        use std::os::unix::fs::PermissionsExt;
-        let scratch_dir = scratch("unreadable");
-        let path = scratch_dir.join("settings.json");
-        let original = r#"{"version": 1, "kept": true}"#;
-        std::fs::write(&path, original).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o200)).unwrap();
-        let mut store = Store::load(path.clone(), &[]);
-        assert_eq!(store.locked(), Some(Locked::Unreadable));
-        assert!(store.set("a", Value::from("b"), &[]).is_err());
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
-    }
-
-    #[test]
-    fn a_missing_file_is_written() {
-        let scratch_dir = scratch("missing");
-        let path = scratch_dir.join("settings.json");
-        let mut store = Store::load(path.clone(), &[]);
-        assert_eq!(store.locked(), None);
-        store.set("a", Value::from("b"), &[]).unwrap();
-        assert!(path.exists());
-    }
-
-    fn written_soon(path: &Path) {
-        let unwritten = format!("{} was not written", path.display());
-        crate::testing::eventually(std::time::Duration::from_secs(10), &unwritten, || {
-            !with_files(|files| files.get(path).is_some_and(Entry::unwritten))
-        });
-    }
-
-    #[test]
-    fn a_change_written_behind_shows_at_once_reaches_the_disk_and_yields_to_a_later_outside_change() {
-        let dir = scratch("behind");
-        let path = dir.join("state.json");
-        let mut store = Store::load_behind(path.clone(), &[]);
-        for n in 0..20 {
-            store.set("n", Value::from(n), &[]).unwrap();
-        }
-        assert_eq!(store.get("n"), Some(&Value::from(19)));
-        assert_eq!(Store::load(path.clone(), &[]).get("n"), Some(&Value::from(19)));
-        written_soon(&path);
-        let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(on_disk["n"], Value::from(19));
-        std::fs::write(&path, r#"{"version": 1, "n": "from outside"}"#).unwrap();
-        assert_eq!(
-            Store::load(path.clone(), &[]).get("n"),
-            Some(&Value::from("from outside"))
-        );
-        let mut other = Store::load_behind(path.clone(), &[]);
-        other.set("m", Value::from(1), &[]).unwrap();
-        written_soon(&path);
-        let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(
-            (&on_disk["n"], &on_disk["m"]),
-            (&Value::from("from outside"), &Value::from(1))
-        );
-    }
-
-    #[test]
-    fn a_full_lane_leaves_a_change_written_behind_to_later_instead_of_writing_it_on_the_caller() {
-        use std::sync::Barrier;
-        use std::sync::mpsc::channel;
-        static LANE: Lane = Lane::new("test-store-full", 1, 1);
-        let dir = scratch("behind-full");
-        let path = dir.join("settings.json");
-        let gate = Arc::new(Barrier::new(2));
-        let (started, running) = channel();
-        let held = gate.clone();
-        LANE.try_run(move || {
-            started.send(()).unwrap();
-            held.wait();
-        })
-        .unwrap();
-        running.recv_timeout(Duration::from_secs(5)).unwrap();
-        LANE.try_run(|| ()).unwrap();
-        let mut store = Store::load_behind_on(path.clone(), &[], &LANE);
-        for n in 0..5 {
-            store.set("n", Value::from(n), &[]).unwrap();
-        }
-        assert_eq!(store.get("n"), Some(&Value::from(4)));
-        assert!(!path.exists(), "nothing was written on the calling thread");
-        gate.wait();
-        written_soon(&path);
-        let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(on_disk["n"], Value::from(4));
-    }
-
-    #[test]
-    fn a_locked_file_refuses_a_change_written_behind_at_once() {
-        let dir = scratch("behind-locked");
-        let path = dir.join("settings.json");
-        std::fs::write(&path, "{ not json").unwrap();
-        let mut store = Store::load_behind(path.clone(), &[]);
-        assert!(store.set("a", Value::from(1), &[]).is_err());
-        assert_eq!(Store::load(path.clone(), &[]).get("a"), None);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
-    }
-
-    #[test]
-    fn below_a_watched_folder_the_snapshot_stands_until_a_change_from_outside_is_reported() {
-        let dir = scratch("watched");
-        let path = dir.join("settings.json");
-        let missing = dir.join("state.json");
-        std::fs::write(&path, r#"{"version": 1, "a": 1}"#).unwrap();
-        assert_eq!(Store::load(path.clone(), &[]).get("a"), Some(&Value::from(1)));
-        std::fs::write(&path, r#"{"version": 1, "a": 2, "padding": true}"#).unwrap();
-        watch(&dir);
-        assert_eq!(
-            Store::load(path.clone(), &[]).get("a"),
-            Some(&Value::from(2)),
-            "what changed before the watcher started is read again"
-        );
-        assert_eq!(Store::load(missing.clone(), &[]).get("b"), None);
-
-        std::fs::write(&path, r#"{"version": 1, "a": 3, "padding": false}"#).unwrap();
-        std::fs::write(&missing, r#"{"version": 1, "b": 1}"#).unwrap();
-        assert_eq!(
-            Store::load(path.clone(), &[]).get("a"),
-            Some(&Value::from(2)),
-            "no stat"
-        );
-        assert_eq!(Store::load(missing.clone(), &[]).get("b"), None, "no stat");
-        changed_outside(&[path.as_path(), missing.as_path()]);
-        assert_eq!(Store::load(path.clone(), &[]).get("a"), Some(&Value::from(3)));
-        assert_eq!(Store::load(missing.clone(), &[]).get("b"), Some(&Value::from(1)));
-
-        let mut store = Store::load(path.clone(), &[]);
-        store.set("a", Value::from(4), &[]).unwrap();
-        let shared = Store::load(path.clone(), &[]);
-        changed_outside(&[dir.path()]);
-        assert!(
-            Arc::ptr_eq(&shared.values, &Store::load(path.clone(), &[]).values),
-            "the app's own write is no change from outside"
-        );
-
-        unwatch(&dir);
-        std::fs::write(&path, r#"{"version": 1, "a": 5}"#).unwrap();
-        assert_eq!(Store::load(path, &[]).get("a"), Some(&Value::from(5)), "a stat again");
-    }
-
-    #[test]
-    fn stores_of_one_file_share_its_snapshot() {
-        let dir = scratch("shared");
-        let path = dir.join("settings.json");
-        std::fs::write(&path, r#"{"version": 1, "a": 1}"#).unwrap();
-        let first = Store::load(path.clone(), &[]);
-        let second = Store::load(path, &[]);
-        assert!(Arc::ptr_eq(&first.values, &second.values));
-    }
-}
+pub(crate) mod tests;

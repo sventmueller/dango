@@ -1,6 +1,7 @@
 //! Edits as AppKit makes them, what each did in the units of its consumers, and the fewest edits from one text to
 //! another.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -9,7 +10,7 @@ use similar::{Algorithm, DiffOp};
 
 use crate::disk::ReadOnly;
 use crate::document::Revision;
-use crate::text::{Point, PositionError};
+use crate::text::{Point, PositionError, Text};
 
 /// How long the line comparison behind `Document::replace_all` may search before it settles for larger edits.
 const DIFF_TIME: Duration = Duration::from_millis(100);
@@ -126,15 +127,105 @@ pub(crate) struct ByteEdit {
     pub(crate) text: String,
 }
 
+/// The text a comparison starts from: a string, or a document's text read in place, without a copy of it.
+pub(crate) trait Old {
+    /// The lines, each with the LF that ends it.
+    fn lines(&self) -> Vec<Cow<'_, str>>;
+    /// The bytes `range`, which lies on character boundaries.
+    fn piece(&self, range: Range<usize>) -> Cow<'_, str>;
+    /// How many bytes at the start of `range` are those at the start of `new`.
+    fn same_start(&self, range: Range<usize>, new: &str) -> usize;
+    /// How many bytes at the end of `range` are those at the end of `new`.
+    fn same_end(&self, range: Range<usize>, new: &str) -> usize;
+    /// Whether the text is `new`.
+    fn is(&self, new: &str) -> bool;
+}
+
+impl Old for str {
+    fn lines(&self) -> Vec<Cow<'_, str>> {
+        self.split_inclusive('\n').map(Cow::Borrowed).collect()
+    }
+
+    fn piece(&self, range: Range<usize>) -> Cow<'_, str> {
+        Cow::Borrowed(&self[range])
+    }
+
+    fn same_start(&self, range: Range<usize>, new: &str) -> usize {
+        self[range].bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count()
+    }
+
+    fn same_end(&self, range: Range<usize>, new: &str) -> usize {
+        self[range]
+            .bytes()
+            .rev()
+            .zip(new.bytes().rev())
+            .take_while(|(a, b)| a == b)
+            .count()
+    }
+
+    fn is(&self, new: &str) -> bool {
+        self == new
+    }
+}
+
+impl Old for Text {
+    fn lines(&self) -> Vec<Cow<'_, str>> {
+        let mut lines = Vec::new();
+        let mut across: Option<String> = None;
+        for chunk in self.chunks() {
+            let mut rest = chunk;
+            while let Some(at) = rest.find('\n') {
+                let (line, after) = rest.split_at(at + 1);
+                lines.push(match across.take() {
+                    Some(mut start) => {
+                        start.push_str(line);
+                        Cow::Owned(start)
+                    }
+                    None => Cow::Borrowed(line),
+                });
+                rest = after;
+            }
+            if !rest.is_empty() {
+                across.get_or_insert_with(String::new).push_str(rest);
+            }
+        }
+        lines.extend(across.map(Cow::Owned));
+        lines
+    }
+
+    fn piece(&self, range: Range<usize>) -> Cow<'_, str> {
+        self.rope().byte_slice(range).into()
+    }
+
+    fn same_start(&self, range: Range<usize>, new: &str) -> usize {
+        let slice = self.rope().byte_slice(range);
+        slice.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count()
+    }
+
+    fn same_end(&self, range: Range<usize>, new: &str) -> usize {
+        let slice = self.rope().byte_slice(range);
+        slice
+            .bytes_at(slice.len_bytes())
+            .reversed()
+            .zip(new.bytes().rev())
+            .take_while(|(a, b)| a == b)
+            .count()
+    }
+
+    fn is(&self, new: &str) -> bool {
+        self.rope() == new
+    }
+}
+
 /// Edits that turn `old` into `new`, from the end of the text to its start, so each keeps its offsets in `old`. Lines
 /// that stay are left alone, and a changed run of lines shrinks to what differs between its first and last byte.
-pub(crate) fn edits_between(old: &str, new: &str) -> Vec<ByteEdit> {
+pub(crate) fn edits_between<O: Old + ?Sized>(old: &O, new: &str) -> Vec<ByteEdit> {
     edits(old, new, false)
 }
 
 /// Edits like `edits_between`, but a changed run of lines splits further into the characters that differ, so a
 /// formatter that rewrote every line still leaves the cursor among the characters it kept.
-pub(crate) fn fine_edits_between(old: &str, new: &str) -> Vec<ByteEdit> {
+pub(crate) fn fine_edits_between<O: Old + ?Sized>(old: &O, new: &str) -> Vec<ByteEdit> {
     let fine = edits(old, new, true);
     if fine.len() > FINE_EDITS {
         return edits(old, new, false);
@@ -142,22 +233,24 @@ pub(crate) fn fine_edits_between(old: &str, new: &str) -> Vec<ByteEdit> {
     fine
 }
 
-fn edits(old: &str, new: &str, fine: bool) -> Vec<ByteEdit> {
-    if old == new {
+fn edits<O: Old + ?Sized>(old: &O, new: &str, fine: bool) -> Vec<ByteEdit> {
+    if old.is(new) {
         return Vec::new();
     }
-    let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
-    let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
+    let old_lines = old.lines();
+    let new_lines: Vec<Cow<'_, str>> = new.split_inclusive('\n').map(Cow::Borrowed).collect();
     let old_starts = line_starts(&old_lines);
     let new_starts = line_starts(&new_lines);
     let deadline = Instant::now() + DIFF_TIME;
     let ops = similar::capture_diff_slices_deadline(Algorithm::Myers, &old_lines, &new_lines, Some(deadline));
+    drop((old_lines, new_lines));
     let mut edits = Vec::new();
     for (o, n) in changed_runs(ops) {
         let old_bytes = old_starts[o.start]..old_starts[o.end];
         let new_bytes = new_starts[n.start]..new_starts[n.end];
         if fine && old_bytes.len() + new_bytes.len() <= FINE_BYTES {
-            edits.extend(by_characters(old, old_bytes, &new[new_bytes], deadline));
+            let before = old.piece(old_bytes.clone());
+            edits.extend(by_characters(&before, old_bytes.start, &new[new_bytes], deadline));
         } else {
             edits.push(narrowed(old, old_bytes, &new[new_bytes]));
         }
@@ -185,17 +278,16 @@ fn changed_runs(ops: Vec<DiffOp>) -> Vec<(Range<usize>, Range<usize>)> {
     runs
 }
 
-/// The edits that replace `range` of `old` by `new`, one for each run of characters that differ, from the start; a
-/// CR before an LF stays one with it.
-fn by_characters(old: &str, range: Range<usize>, new: &str, deadline: Instant) -> Vec<ByteEdit> {
-    let before = &old[range.clone()];
+/// The edits that replace `before`, the old text's bytes from `start` on, by `new`, one for each run of characters
+/// that differ, from the start; a CR before an LF stays one with it.
+fn by_characters(before: &str, start: usize, new: &str, deadline: Instant) -> Vec<ByteEdit> {
     let (old_at, old_units) = units(before);
     let (new_at, new_units) = units(new);
     let ops = similar::capture_diff_slices_deadline(Algorithm::Myers, &old_units, &new_units, Some(deadline));
     changed_runs(ops)
         .into_iter()
         .map(|(o, n)| ByteEdit {
-            range: range.start + old_at[o.start]..range.start + old_at[o.end],
+            range: start + old_at[o.start]..start + old_at[o.end],
             text: new[new_at[n.start]..new_at[n.end]].to_string(),
         })
         .collect()
@@ -218,7 +310,7 @@ fn units(text: &str) -> (Vec<usize>, Vec<&str>) {
     (starts, units)
 }
 
-fn line_starts(lines: &[&str]) -> Vec<usize> {
+fn line_starts(lines: &[Cow<'_, str>]) -> Vec<usize> {
     let mut starts = Vec::with_capacity(lines.len() + 1);
     let mut at = 0;
     starts.push(0);
@@ -229,21 +321,16 @@ fn line_starts(lines: &[&str]) -> Vec<usize> {
     starts
 }
 
-/// The edit that replaces `range` of `old` by `new`, without the bytes both share at its start and end.
-fn narrowed(old: &str, range: Range<usize>, new: &str) -> ByteEdit {
-    let before = &old[range.clone()];
-    let mut prefix = before.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count();
-    while !before.is_char_boundary(prefix) {
+/// The edit that replaces `range` of `old` by `new`, without the bytes both share at its start and end. Where equal
+/// bytes end, a character boundary in one text is one in the other, so `new` alone tells where characters start.
+fn narrowed<O: Old + ?Sized>(old: &O, range: Range<usize>, new: &str) -> ByteEdit {
+    let mut prefix = old.same_start(range.clone(), new);
+    while !new.is_char_boundary(prefix) {
         prefix -= 1;
     }
-    let (before_rest, new_rest) = (&before[prefix..], &new[prefix..]);
-    let mut suffix = before_rest
-        .bytes()
-        .rev()
-        .zip(new_rest.bytes().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
-    while !before_rest.is_char_boundary(before_rest.len() - suffix) {
+    let new_rest = &new[prefix..];
+    let mut suffix = old.same_end(range.start + prefix..range.end, new_rest);
+    while !new_rest.is_char_boundary(new_rest.len() - suffix) {
         suffix -= 1;
     }
     ByteEdit {
@@ -255,6 +342,7 @@ fn narrowed(old: &str, range: Range<usize>, new: &str) -> ByteEdit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn apply(old: &str, edits: &[ByteEdit]) -> String {
         let mut text = old.to_string();
@@ -334,8 +422,61 @@ mod tests {
     fn too_many_changed_characters_fall_back_to_the_lines() {
         let old = "a,".repeat(FINE_EDITS + 1) + "\n";
         let new = "a, ".repeat(FINE_EDITS + 1) + "\n";
-        assert_eq!(fine_edits_between(&old, &new), edits_between(&old, &new));
-        assert_eq!(apply(&old, &fine_edits_between(&old, &new)), new);
+        let old = old.as_str();
+        assert_eq!(fine_edits_between(old, &new), edits_between(old, &new));
+        assert_eq!(apply(old, &fine_edits_between(old, &new)), new);
+    }
+
+    /// Lines from pieces that differ in every unit and in line breaks, some longer than a chunk of the rope.
+    fn lines() -> impl Strategy<Value = Vec<String>> {
+        let piece = prop_oneof![
+            Just("a".to_string()),
+            Just("  xyz".to_string()),
+            Just("ä".to_string()),
+            Just("😀".to_string()),
+            Just("\r".to_string()),
+            Just("é".repeat(700)),
+        ];
+        let line = (
+            proptest::collection::vec(piece, 0..6),
+            prop_oneof![Just(""), Just("\n"), Just("\r\n")],
+        )
+            .prop_map(|(pieces, end)| pieces.concat() + end);
+        proptest::collection::vec(line, 0..60)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
+
+        /// The edits a document's text gets in place are those of its copy as a string, the path before E323.
+        #[test]
+        fn a_text_compared_in_place_gets_the_edits_of_its_copy(
+            old in lines(),
+            changes in proptest::collection::vec((any::<usize>(), lines()), 0..6),
+        ) {
+            let mut new = old.clone();
+            for (at, lines) in changes {
+                let at = at % (new.len() + 1);
+                let end = (at + lines.len() % 3).min(new.len());
+                new.splice(at..end, lines);
+            }
+            let (old, new) = (old.concat(), new.concat());
+            let text = Text::new(&old);
+            let copy = text.to_string();
+            prop_assert_eq!(edits_between(&text, &new), edits_between(copy.as_str(), &new));
+            let fine = fine_edits_between(&text, &new);
+            prop_assert_eq!(&fine, &fine_edits_between(copy.as_str(), &new));
+            prop_assert_eq!(apply(&old, &fine), new);
+        }
+    }
+
+    #[test]
+    fn lines_of_a_text_split_where_a_string_splits_them_also_across_its_chunks() {
+        let old = format!("{}\n{}\r\nend\r", "a".repeat(3000), "ö".repeat(2000));
+        let text = Text::new(&old);
+        assert!(text.chunks().count() > 2, "the text spans several chunks");
+        assert_eq!(Old::lines(&text), Old::lines(old.as_str()));
+        assert!(Old::is(&text, &old) && !Old::is(&text, "a"));
     }
 
     #[test]

@@ -174,3 +174,20 @@ fn new_output_reaches_copy_mode_and_the_cursor_stays_on_its_row() {
     keys(&mut copy, "G");
     assert_eq!(copy.cursor(), (15, 0));
 }
+
+#[test]
+fn copy_mode_holds_the_rows_once_and_output_that_changed_none_leaves_it_alone() {
+    let mut copy = CopyMode::new(rows_text(&["one", "two"], 10, 1), (0, 0));
+    assert_eq!(copy.held(), "one\ntwo".len(), "Vim's copy alone");
+    keys(&mut copy, "vl");
+    copy.refresh(rows_text(&["one", "two"], 10, 1));
+    assert_eq!(
+        copy.selection().map(|(_, from, to)| (from, to)),
+        Some(((10, 0), (10, 1))),
+        "the same rows keep the selection"
+    );
+    copy.refresh(rows_text(&["one", "two", "three"], 10, 2));
+    assert_eq!(copy.held(), "one\ntwo\nthree".len());
+    keys(&mut copy, "G");
+    assert_eq!(copy.cursor(), (12, 0), "new rows reach copy mode");
+}

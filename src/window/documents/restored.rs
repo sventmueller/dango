@@ -227,15 +227,10 @@ impl WindowController {
     }
 }
 
-/// The restored tab of `controller`'s window that waits to load the file at `path` until it shows.
-pub(in crate::window) fn restored_waiting(controller: &WindowController, path: &Path) -> Option<TabId> {
-    let resolved = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let wanted = resolved(path);
+/// The restored tabs of `controller`'s window that wait to load their file until they show, with the path of each.
+pub(in crate::window) fn restored_pending(controller: &WindowController) -> Vec<(TabId, PathBuf)> {
     let pending = controller.ivars().documents.restored.pending.borrow();
-    pending
-        .iter()
-        .find(|(_, file)| resolved(&file.path) == wanted)
-        .map(|(id, _)| *id)
+    pending.iter().map(|(id, file)| (*id, file.path.clone())).collect()
 }
 
 /// Loads the editor of `controller`'s restored tab `id` now, in front or not, and hands it to `ready`.

@@ -7,7 +7,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use ide_process::framing;
-use ide_rpc::{Call, RequestId, SendError, Transport, contained};
+use ide_rpc::{Call, Held, RequestId, SendError, Transport, contained};
 use serde_json::{Map, Value, json};
 
 use crate::error::Error;
@@ -32,7 +32,7 @@ impl Call for Waiting {
     }
 
     fn expired(self, id: RequestId, transport: &Transport<Self>) {
-        let _ = send(transport, &cancel_request(id));
+        let _ = send_control(transport, &cancel_request(id));
         (self.0)(Err(Error::Timeout));
     }
 }
@@ -81,35 +81,41 @@ impl Connection {
         send(&self.transport, &notification(method, params))
     }
 
-    /// Sends a notification whose parameters `build` makes on the writer thread, in order with every other message.
+    /// Sends a notification whose parameters `build` makes on the writer thread, in order with every other message;
+    /// `held` is what `build` keeps until then.
     pub(crate) fn notify_with(
         &self,
         method: &str,
+        held: Held,
         build: impl FnOnce() -> Value + Send + 'static,
     ) -> Result<(), Error> {
-        self.notify_if(method, move || Some(build()))
+        self.notify_if(method, held, move || Some(build()))
     }
 
     /// Sends a notification as `notify_with`, or nothing when `build` makes no parameters.
     pub(crate) fn notify_if(
         &self,
         method: &str,
+        held: Held,
         build: impl FnOnce() -> Option<Value> + Send + 'static,
     ) -> Result<(), Error> {
         let method = method.to_string();
         self.transport
-            .send_built(Box::new(move || {
-                encode(&notification(&method, build()?))
-                    .inspect_err(|error| ide_core::diag::report("lsp: notification", error))
-                    .ok()
-            }))
+            .send_built(
+                held,
+                Box::new(move || {
+                    encode(&notification(&method, build()?))
+                        .inspect_err(|error| ide_core::diag::report("lsp: notification", error))
+                        .ok()
+                }),
+            )
             .map_err(error_of)
     }
 
     /// Ends request `id` with `why` and asks the other side to stop working on it.
     pub(crate) fn cancel(&self, id: RequestId, why: Error) {
         if let Some(waiting) = self.transport.take(id) {
-            let _ = send(&self.transport, &cancel_request(id));
+            let _ = send_control(&self.transport, &cancel_request(id));
             contained(|| (waiting.0)(Err(why)));
         }
     }
@@ -141,6 +147,11 @@ fn encode(message: &Value) -> Result<Vec<u8>, Error> {
 
 fn send(transport: &Transport<Waiting>, message: &Value) -> Result<(), Error> {
     transport.send(encode(message)?).map_err(error_of)
+}
+
+/// Sends a cancellation or an answer, which the transport keeps room for.
+fn send_control(transport: &Transport<Waiting>, message: &Value) -> Result<(), Error> {
+    transport.send_control(encode(message)?).map_err(error_of)
 }
 
 fn error_of(error: SendError) -> Error {
@@ -224,7 +235,7 @@ impl Responder {
                     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
                 }
             };
-            let _ = send(&transport, &message);
+            let _ = send_control(&transport, &message);
         };
         Responder(ide_rpc::Responder::new(
             answer,

@@ -206,6 +206,7 @@ fn failures_are_sorted_by_what_git_said() {
         code: 128,
         stdout: Vec::new(),
         stderr: stderr.into(),
+        stderr_truncated: false,
         command: "git fetch".into(),
         dir: PathBuf::from("/r"),
         trace: None,
@@ -230,4 +231,66 @@ fn failures_are_sorted_by_what_git_said() {
         failure(&output("fatal: something else")),
         Error::Failed { code: Some(128), .. }
     ));
+}
+
+#[test]
+fn input_git_did_not_take_in_full_fails_a_call_that_exited_with_zero() {
+    let dir = std::env::temp_dir();
+    let input = vec![b'x'; 4 * 1024 * 1024];
+    let partial = Call::new(&dir, ["-c", "head -c 10 >/dev/null; echo applied"], Policy::Trusted).input(input.clone());
+    let result = shell().run_program(Path::new("/bin/sh"), partial);
+    assert!(
+        matches!(&result, Err(Error::Io(error)) if error.kind() == io::ErrorKind::UnexpectedEof),
+        "{result:?}"
+    );
+    let closed = Call::new(&dir, ["-c", "exec 0<&-; echo applied"], Policy::Trusted).input(input.clone());
+    assert!(matches!(
+        shell().run_program(Path::new("/bin/sh"), closed),
+        Err(Error::Io(_))
+    ));
+    let refused = Call::new(&dir, ["-c", "exec 0<&-; echo refused >&2; exit 1"], Policy::Trusted).input(input);
+    let output = shell().run_program(Path::new("/bin/sh"), refused).unwrap();
+    assert_eq!(
+        (output.code, output.stderr.as_str()),
+        (1, "refused\n"),
+        "a failing git says why in its own words"
+    );
+}
+
+#[test]
+fn output_past_the_limit_stops_git_and_fails_whatever_its_exit_code() {
+    let dir = std::env::temp_dir();
+    let mut out = Limited::new(4);
+    out.push(b"01234");
+    assert!(out.overflow);
+    let started = Instant::now();
+    let script = format!("head -c {} /dev/zero; exit 1", STDOUT_LIMIT + 1);
+    let result = shell().run_program(
+        Path::new("/bin/sh"),
+        Call::new(&dir, ["-c", script.as_str()], Policy::Trusted),
+    );
+    assert!(matches!(result, Err(Error::OutputTooLarge)), "{result:?}");
+    assert!(started.elapsed() < Duration::from_secs(60));
+}
+
+#[test]
+fn diagnostics_past_their_limit_are_marked_as_cut() {
+    let dir = std::env::temp_dir();
+    let script =
+        "i=0; while [ $i -lt 9000 ]; do echo \"warning $i\" >&2; i=$((i+1)); done; echo 'fatal: the end' >&2; exit 2";
+    let output = shell()
+        .run_program(Path::new("/bin/sh"), Call::new(&dir, ["-c", script], Policy::Trusted))
+        .unwrap();
+    assert!(output.stderr_truncated);
+    assert!(output.stderr.len() <= STDERR_LIMIT);
+    assert!(output.stderr.ends_with("fatal: the end\n"));
+    assert!(output.said().starts_with("…\nwarning "), "{}", &output.said()[..40]);
+    let short = shell()
+        .run_program(
+            Path::new("/bin/sh"),
+            Call::new(&dir, ["-c", "echo short >&2"], Policy::Trusted),
+        )
+        .unwrap();
+    assert!(!short.stderr_truncated);
+    assert_eq!(short.said(), "short\n");
 }

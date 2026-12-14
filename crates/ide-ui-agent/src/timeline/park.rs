@@ -57,11 +57,13 @@ impl Timeline {
         self.park();
     }
 
-    /// The entries, counted once however many timelines and bridges share them, and the layout kept for the rows.
+    /// The entries, counted once however many timelines, cards and bridges share them, a version the thread replaced
+    /// that a card still holds apart; and the layout kept for the rows.
     pub(crate) fn held(&self, parts: &mut Vec<Part>) {
         for entry in self.list.borrow().iter() {
             parts.push(Part::of_arc(Kind::Timelines, entry, json_bytes));
         }
+        self.inline.held(parts);
         let layout = self.heights.borrow().capacity() * size_of::<(u64, (f64, f64))>()
             + self.positions.borrow().capacity() * size_of::<(ide_thread::EntryId, usize)>()
             + self.rows.borrow().capacity() * size_of::<ide_thread::EntryId>();
@@ -83,8 +85,19 @@ impl Timeline {
         self.table.reloadData();
         self.live.borrow_mut().clear();
         self.kept.clear();
+        self.inline.clear();
         self.corrections.borrow_mut().clear();
         ide_core::memory::give_back_soon();
+    }
+
+    /// The tab closes: lets go of the cards and what they hold, which nothing shows again, even while something still
+    /// holds the tab (E327).
+    pub(crate) fn closed(&self) {
+        self.live.borrow_mut().clear();
+        self.kept.clear();
+        self.inline.clear();
+        self.corrections.borrow_mut().clear();
+        self.figures.by_entry.borrow_mut().clear();
     }
 
     /// In view again: builds the cards in view, at the end if it followed it, else where it was.

@@ -766,11 +766,12 @@ impl AgentTab {
         }
     }
 
-    /// Ends the session, as the tab closes.
+    /// Ends the session, as the tab closes, and lets go of the timeline's cards.
     pub(crate) fn close(&self) {
         self.persist();
         let source = self.state.borrow_mut().end();
         source.end();
+        self.timeline().closed();
     }
 
     /// Stops the current turn, as `by` asked; background work goes on. The window's foot says what stopped it.

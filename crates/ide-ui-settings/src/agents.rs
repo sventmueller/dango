@@ -443,7 +443,7 @@ impl AgentsSettings {
         views.extend(accounts::views(self));
         views.extend(self.ivars().rules.views());
         let content = form::stack(mtm, &views);
-        crate::scale::set_room_after(&content, ide_ui_common::style::space::XL, &groups[0]);
+        ide_ui_common::scale::set_room_after(&content, ide_ui_common::style::space::XL, &groups[0]);
         form::page(mtm, &content)
     }
 
@@ -718,7 +718,7 @@ fn show_register(state: &State, target: &AgentsSettings) {
         .widthAnchor()
         .constraintEqualToAnchor(&scroll.contentView().widthAnchor())
         .setActive(true);
-    crate::scale::follow(&document);
+    ide_ui_common::scale::follow(&document);
     let width = ide_ui_common::ui_size::scaled(REGISTER_WIDTH);
     let size = panel.contentRectForFrameRect(panel.frame()).size;
     if size.width < width {

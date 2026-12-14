@@ -8,6 +8,7 @@ use ide_document::Change;
 use ide_lsp::lsp_types::Diagnostic;
 use ide_ui_common::util::main_soon;
 
+use super::blocks::Blocks;
 use super::{LineMarks, Mark, lines_of_marks, marks_of, shift_marks, show_marks};
 use crate::EditorSerial;
 use crate::editor::Editor;
@@ -70,7 +71,7 @@ pub(crate) fn arrived(view: &dyn Editor, source: u64, diagnostics: Arc<[Diagnost
     let asked = ide_core::lane::WORK.ask(
         move || {
             let marks = marks_of(&text, source, &diagnostics);
-            let lines = lines_of_marks(&text, &marks);
+            let lines = lines_of_marks(&text, marks.iter().map(|m| (m.range.start, m)));
             (marks, lines)
         },
         move |converted| main_soon(move || converted_marks(serial, source, ticket, converted)),
@@ -88,13 +89,15 @@ fn converted_marks(serial: EditorSerial, source: u64, ticket: u64, converted: Op
     let Some(edits) = view.lsp().borrow_mut().arriving.finish(source, ticket) else {
         return;
     };
-    let Some((mut marks, lines)) = converted else {
+    let Some((marks, lines)) = converted else {
         ide_ui_common::diag::report("converting a language server's diagnostics", "the conversion panicked");
         return;
     };
+    let mut marks = Blocks::from(marks);
     for change in &edits {
         shift_marks(&mut marks, change);
     }
+    let marks = marks.into_vec();
     let same_lines = edits
         .iter()
         .all(|c| c.start.line == c.old_end.line && c.start.line == c.new_end.line);

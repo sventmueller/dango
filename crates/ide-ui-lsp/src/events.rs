@@ -3,6 +3,20 @@
 use super::*;
 use ide_lsp::Event;
 
+/// `event_arrived`, where a set of diagnostics waits while the user gives input and a newer set of the same document
+/// replaces it before it shows, as the server's newest set is the whole truth for the document (E331).
+pub(super) fn deliver(folder: PathBuf, id: u64, event: Event) {
+    let Event::Diagnostics { uri, .. } = &event else {
+        return event_arrived(&folder, id, event);
+    };
+    let key = ide_core::defer::Key::Diagnostics {
+        folder: folder.clone(),
+        slot: id,
+        uri: uri.as_str().to_string(),
+    };
+    host::defer(key, Box::new(move || event_arrived(&folder, id, event)));
+}
+
 /// What the server of slot `id` of the window of `folder` reported, taken in on the main thread.
 pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
     let state = host::state();

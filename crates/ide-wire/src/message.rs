@@ -117,6 +117,53 @@ pub enum Call {
     Factory(String),
 }
 
+/// Whether a call may come over the server's network listener, where paired devices connect (E293, E321).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Over the local socket, the ssh bridge and the network alike.
+    Anywhere,
+    /// Only over the local socket and the ssh bridge; over the network the server sees [`Call::NotOverNetwork`]
+    /// carrying this name of the call instead.
+    Local(&'static str),
+}
+
+impl Call {
+    /// Where the call may come from; every variant states it, so a new one does not compile without a decision.
+    pub fn reach(&self) -> Reach {
+        match self {
+            Call::Hello(_)
+            | Call::Status
+            | Call::Shutdown
+            | Call::Restart
+            | Call::OpenTerminal(_)
+            // As the first call of a connection of its own the server attaches it before it screens network calls.
+            | Call::Attach { .. }
+            | Call::Resize { .. }
+            | Call::Terminals
+            | Call::CloseTerminal { .. }
+            | Call::StartSession(_)
+            | Call::Session { .. }
+            | Call::SessionHandle { .. }
+            | Call::EndSession { .. }
+            | Call::Sessions
+            | Call::Answer { .. }
+            | Call::NotOverNetwork { .. }
+            | Call::ReportWorkspaces(_)
+            | Call::Workspaces
+            | Call::CompanionSnapshot
+            | Call::CompanionThread { .. }
+            | Call::CompanionCommand(_)
+            | Call::CompanionBridge
+            | Call::Factory(_) => Reach::Anywhere,
+            Call::PairingCode | Call::PairDevice { .. } => Reach::Local("pairing"),
+            Call::Devices => Reach::Local("the list of devices"),
+            Call::RevokeDevice { .. } => Reach::Local("revoking a device"),
+            Call::Network | Call::SetNetwork(_) => Reach::Local("the network settings"),
+            Call::HoldWorkspaces { .. } => Reach::Local("holding workspaces"),
+        }
+    }
+}
+
 /// A remote workspace a Mac has open on the server's machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeldWorkspace {
@@ -472,6 +519,139 @@ mod tests {
             ..Hello::new(ClientKind::Mac, "x")
         };
         assert!(negotiate(&backwards).is_err());
+    }
+
+    /// The variants of [`Call`], which [`variant`] numbers.
+    const VARIANTS: usize = 30;
+
+    /// The variant's place in [`network_rights`]; without a wildcard, a new variant fails to compile here too.
+    fn variant(call: &Call) -> usize {
+        match call {
+            Call::Hello(_) => 0,
+            Call::Status => 1,
+            Call::Shutdown => 2,
+            Call::Restart => 3,
+            Call::OpenTerminal(_) => 4,
+            Call::Attach { .. } => 5,
+            Call::Resize { .. } => 6,
+            Call::Terminals => 7,
+            Call::CloseTerminal { .. } => 8,
+            Call::StartSession(_) => 9,
+            Call::Session { .. } => 10,
+            Call::SessionHandle { .. } => 11,
+            Call::EndSession { .. } => 12,
+            Call::Sessions => 13,
+            Call::Answer { .. } => 14,
+            Call::PairingCode => 15,
+            Call::Devices => 16,
+            Call::RevokeDevice { .. } => 17,
+            Call::Network => 18,
+            Call::SetNetwork(_) => 19,
+            Call::PairDevice { .. } => 20,
+            Call::NotOverNetwork { .. } => 21,
+            Call::ReportWorkspaces(_) => 22,
+            Call::HoldWorkspaces { .. } => 23,
+            Call::Workspaces => 24,
+            Call::CompanionSnapshot => 25,
+            Call::CompanionThread { .. } => 26,
+            Call::CompanionCommand(_) => 27,
+            Call::CompanionBridge => 28,
+            Call::Factory(_) => 29,
+        }
+    }
+
+    /// Every variant once, with the rights it had when the mapping was made explicit (E321).
+    fn network_rights() -> Vec<(Call, Reach)> {
+        let spec = TerminalSpec {
+            program: TerminalProgram::LoginShell("/bin/zsh".into()),
+            cwd: "/".into(),
+            columns: 80,
+            rows: 24,
+            env: Vec::new(),
+            shell_integration: false,
+            ssh_integration: false,
+            scrollback: 0,
+            name: None,
+        };
+        let settings = crate::NetworkSettings {
+            listen: crate::Listen::Automatic,
+            port: 7341,
+        };
+        let any = Reach::Anywhere;
+        vec![
+            (Call::Hello(Hello::new(ClientKind::Phone, "1")), any),
+            (Call::Status, any),
+            (Call::Shutdown, any),
+            (Call::Restart, any),
+            (Call::OpenTerminal(spec), any),
+            (
+                Call::Attach {
+                    id: 1,
+                    columns: 80,
+                    rows: 24,
+                },
+                any,
+            ),
+            (
+                Call::Resize {
+                    id: 1,
+                    columns: 80,
+                    rows: 24,
+                },
+                any,
+            ),
+            (Call::Terminals, any),
+            (Call::CloseTerminal { id: 1 }, any),
+            (Call::StartSession("{}".into()), any),
+            (
+                Call::Session {
+                    id: 1,
+                    command: "{}".into(),
+                },
+                any,
+            ),
+            (
+                Call::SessionHandle {
+                    id: 1,
+                    call: "{}".into(),
+                },
+                any,
+            ),
+            (Call::EndSession { id: 1 }, any),
+            (Call::Sessions, any),
+            (Call::Answer { id: 1, answer: None }, any),
+            (Call::PairingCode, Reach::Local("pairing")),
+            (Call::Devices, Reach::Local("the list of devices")),
+            (Call::RevokeDevice { id: "d".into() }, Reach::Local("revoking a device")),
+            (Call::Network, Reach::Local("the network settings")),
+            (Call::SetNetwork(settings), Reach::Local("the network settings")),
+            (Call::PairDevice { name: "x".into() }, Reach::Local("pairing")),
+            (Call::NotOverNetwork { call: "pairing".into() }, any),
+            (Call::ReportWorkspaces("{}".into()), any),
+            (
+                Call::HoldWorkspaces {
+                    by: "mac".into(),
+                    workspaces: Vec::new(),
+                },
+                Reach::Local("holding workspaces"),
+            ),
+            (Call::Workspaces, any),
+            (Call::CompanionSnapshot, any),
+            (Call::CompanionThread { session: "1".into() }, any),
+            (Call::CompanionCommand("{}".into()), any),
+            (Call::CompanionBridge, any),
+            (Call::Factory("{}".into()), any),
+        ]
+    }
+
+    #[test]
+    fn every_call_keeps_the_network_rights_it_had() {
+        let rights = network_rights();
+        let places: Vec<usize> = rights.iter().map(|(call, _)| variant(call)).collect();
+        assert_eq!(places, (0..VARIANTS).collect::<Vec<_>>(), "each variant once, in order");
+        for (call, reach) in rights {
+            assert_eq!(call.reach(), reach, "{call:?}");
+        }
     }
 
     #[test]

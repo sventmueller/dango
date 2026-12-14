@@ -5,12 +5,16 @@
 //! register and one reaper. Signposts, thread priorities, the login shell's environment and the system's process table
 //! are in `ide_core`; [`shell_env`] reads that environment through the supervisor.
 //!
+//! [`complete`] runs a short-lived program such as Prettier or `docker` to its end within one deadline and limits on
+//! its output (E319, E326).
+//!
 //! For work orders (phase 13): [`gate`] runs a gate command as `Kind::Gate` with a deadline and an output cap and
 //! confirms the end of its whole process group; [`sandbox`] builds the `sandbox-exec` profiles of the own agent's shell
 //! tool and of gates; [`order_env`] narrows the login shell's environment to what an order may see. [`leftovers`]
 //! ends on the next launch the groups of long-lived children a crashed app left.
 
 mod agent_tree;
+pub mod complete;
 pub mod framing;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]

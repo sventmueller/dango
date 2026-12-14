@@ -246,6 +246,7 @@ impl Git {
         Ok(Output {
             code: ran.code,
             stdout: ran.stdout,
+            stderr_truncated: tail.dropped() > 0,
             stderr: tail.text(),
             command,
             dir: call.dir.to_path_buf(),

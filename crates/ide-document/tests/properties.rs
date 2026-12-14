@@ -4,7 +4,7 @@
 //! `properties.proptest-regressions` beside this file.
 
 use ide_document::merge::{self, Reconciliation};
-use ide_document::{Document, Edit, Text, Unit};
+use ide_document::{Document, Edit, Reformat, ReformatError, Text, Unit};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
@@ -122,6 +122,36 @@ proptest! {
             model.replace_range(change.bytes.clone(), &change.text);
         }
         prop_assert_eq!(model, new);
+    }
+
+    #[test]
+    fn a_formatting_planned_on_a_snapshot_makes_what_reformat_makes(old in text(), new in text()) {
+        let mut reference = Document::untitled(&old);
+        let expected = reference.reformat(&new).expect("a document that is not read-only");
+        let mut document = Document::untitled(&old);
+        let snapshot = document.snapshot();
+        let plan = Reformat::plan(snapshot.text(), snapshot.revision(), &new);
+        let changes = document.apply_reformat(plan).expect("the revision of the snapshot");
+        prop_assert_eq!(changes, expected);
+        prop_assert_eq!(document.text().to_string(), new);
+        prop_assert_eq!(document.revision(), reference.revision());
+    }
+
+    #[test]
+    fn typing_while_a_formatting_is_planned_keeps_what_was_typed(
+        old in text(),
+        new in text(),
+        (a, b, typed) in (any::<usize>(), any::<usize>(), text()),
+    ) {
+        let mut document = Document::untitled(&old);
+        let snapshot = document.snapshot();
+        let (edit, expected) = edit_of(&old, a, b, &typed);
+        document.apply(edit).expect("an edit between character boundaries");
+        let plan = Reformat::plan(snapshot.text(), snapshot.revision(), &new);
+        let revision = document.revision();
+        prop_assert_eq!(document.apply_reformat(plan), Err(ReformatError::Changed));
+        prop_assert_eq!(document.text().to_string(), expected);
+        prop_assert_eq!(document.revision(), revision);
     }
 
     #[test]

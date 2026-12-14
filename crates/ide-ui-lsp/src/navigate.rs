@@ -294,13 +294,17 @@ pub fn next_problem(view: &dyn Editor, forward: bool) {
     let cursor = view.selectedRange().location;
     let target = {
         let state = view.lsp().borrow();
-        let marks: Vec<_> = state.marks.iter().filter(|m| m.severity >= Severity::Warning).collect();
+        let marks: Vec<_> = state
+            .marks
+            .iter()
+            .filter(|m| m.item.severity >= Severity::Warning)
+            .collect();
         let found = if forward {
-            marks.iter().find(|m| m.range.start > cursor).or(marks.first())
+            marks.iter().find(|m| m.range().start > cursor).or(marks.first())
         } else {
-            marks.iter().rev().find(|m| m.range.start < cursor).or(marks.last())
+            marks.iter().rev().find(|m| m.range().start < cursor).or(marks.last())
         };
-        found.map(|m| (m.range.clone(), m.message.clone()))
+        found.map(|m| (m.range(), m.item.message.clone()))
     };
     let Some((range, message)) = target else {
         beep();

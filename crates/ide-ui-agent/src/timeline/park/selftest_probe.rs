@@ -8,6 +8,15 @@ impl Timeline {
         self.park();
     }
 
+    /// How many cards hold a version of their entry the thread replaced since, which counts twice (E327).
+    pub fn stale_cards(&self) -> usize {
+        let thread = self.thread.borrow();
+        self.inline.stale(|id| {
+            let (lane, index) = thread.place(id)?;
+            thread.entries(lane).get(index).cloned()
+        })
+    }
+
     /// How many rows the table shows, none while the timeline let go of its cards.
     pub fn rows_in_table(&self) -> usize {
         usize::try_from(self.table.numberOfRows()).unwrap_or(0)

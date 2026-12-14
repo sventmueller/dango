@@ -25,12 +25,14 @@ mod decorate;
 pub mod editor;
 mod edits;
 mod events;
+mod formatting;
 mod hierarchy;
 pub mod host;
 mod hover;
 pub mod inlay;
 mod install;
 mod joint;
+pub use joint::held as undo_held;
 mod kept;
 mod lease;
 mod lifecycle;
@@ -76,12 +78,12 @@ pub use agent::agent_diagnostics;
 pub use decorate::{
     Painted, Severity, follow, follow_squiggles, line_marks, line_messages, paint, paint_due, paint_tokens,
 };
-pub use host::{Host, State as LspState, install};
+pub use host::{AppearanceHost, CopyHost, EditorsHost, Host, State as LspState, install};
 pub use ide_ui_common::text_view::{EditorSerial, new_serial, text_range};
 
-/// The semantic tokens of an editor's language server state, by position.
-pub fn painted(state: &ViewState) -> &[Painted] {
-    &state.tokens
+/// The semantic tokens of an editor's language server state that reach into `range`, by position.
+pub fn painted(state: &ViewState, range: std::ops::Range<usize>) -> Vec<Painted> {
+    decorate::painted_in(state, &range)
 }
 pub use hierarchy::{Direction, Hierarchy, HierarchyKind, call_hierarchy, kind_symbol, type_hierarchy};
 pub use hover::{dismiss as dismiss_hover, hover_at_cursor, hover_rest, mouse_moved, rect_of, show as show_hover};
@@ -89,8 +91,8 @@ pub use navigate::{Goto, SymbolRow, definition, go_to, jump_to, next_problem, op
 pub use project_symbols::{FoundSymbol, SymbolAnswer, end_symbol_search, open_symbol, search_symbols};
 pub use rename::{format, rename, save};
 pub(crate) use {
-    actions::CodeActions, complete::Completion, navigate::LocationSheets, project_symbols::Leases, rename::Formatting,
-    signature::ShownSignature,
+    actions::CodeActions, complete::Completion, formatting::Formatting, navigate::LocationSheets,
+    project_symbols::Leases, signature::ShownSignature,
 };
 
 /// How long typing must pause before semantic tokens and pulled diagnostics are asked for again.
@@ -115,8 +117,8 @@ pub struct ViewState {
     /// The second servers beside the main one (E140): their slots and the document's language id for them.
     companions: Vec<(u64, String)>,
     uri: Option<Uri>,
-    marks: Vec<decorate::Mark>,
-    tokens: Vec<decorate::Painted>,
+    marks: decorate::blocks::Blocks<decorate::Mark>,
+    tokens: decorate::blocks::Blocks<decorate::Painted>,
     /// What edits since the last painting changed of the colours: the stretches to paint again, and whether the lines on
     /// screen need it as a whole, after scrolling.
     repaint: decorate::Repaint,
@@ -124,7 +126,7 @@ pub struct ViewState {
     status: Option<status::Bar>,
     hover: hover::State,
     squiggles: Option<objc2::rc::Weak<decorate::Squiggles>>,
-    crumbs: Vec<outline::Crumb>,
+    crumbs: decorate::blocks::Blocks<outline::Crumb>,
     /// Whether `crumbs` are the server's, which the editor's own parse then leaves alone (E233).
     server_crumbs: bool,
     actions: actions::State,
@@ -244,7 +246,7 @@ pub fn survey(done: fn(Vec<(String, String)>)) {
 
 fn survey_text(found: Result<PathBuf, NotFound>) -> String {
     match found {
-        Ok(program) => crate::host::display_path(&program),
+        Ok(program) => ide_ui_common::panel::display_path(&program),
         Err(missing) if missing.install.is_some() && missing.missing.is_none() => {
             tf("{} fehlt – im Editor installierbar", &[&missing.program])
         }
@@ -657,12 +659,12 @@ pub(crate) fn problem_counts(state: &LspState, view: &dyn Editor) -> Option<(usi
     let errors = view_state
         .marks
         .iter()
-        .filter(|m| m.severity == Severity::Error)
+        .filter(|m| m.item.severity == Severity::Error)
         .count();
     let warnings = view_state
         .marks
         .iter()
-        .filter(|m| m.severity == Severity::Warning)
+        .filter(|m| m.item.severity == Severity::Warning)
         .count();
     Some((errors, warnings))
 }

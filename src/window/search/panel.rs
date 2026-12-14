@@ -17,8 +17,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSRect};
 
-use super::model::{Model, Spot};
-use super::{ESCAPE_KEY, OUTDENT, RETURN_KEYS, hierarchy, rows, views};
+use super::model::{Model, Replacing, Spot};
+use super::{ESCAPE_KEY, OUTDENT, RETURN_KEYS, hierarchy, replace, rows, views};
 use crate::util::guarded;
 use crate::window::WindowController;
 
@@ -40,6 +40,8 @@ pub(crate) struct SearchIvars {
     replace: RefCell<(Option<rows::Replace>, u64)>,
     /// The widths of line numbers by their digits and the interface scale.
     number_widths: RefCell<HashMap<(usize, u64), f64>>,
+    /// The replacements asked for that wait for their paths or for those asked for before.
+    pub(super) replacing: RefCell<Replacing<replace::Job, replace::Resolved>>,
 }
 
 impl SearchIvars {
@@ -58,6 +60,7 @@ impl SearchIvars {
             cells: KeptCells::default(),
             replace: RefCell::new((None, 0)),
             number_widths: RefCell::new(HashMap::new()),
+            replacing: RefCell::default(),
         }
     }
 }

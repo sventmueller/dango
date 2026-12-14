@@ -56,6 +56,12 @@ pub struct Dictation {
 pub trait StateHost {
     /// The agent tabs' state in the running app.
     fn state(&self) -> Rc<crate::State>;
+    /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet
+    /// (E331); at once where the app has no such queue.
+    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+        let _ = key;
+        job();
+    }
 }
 
 /// What a prompt takes from the workspace: its terminal, editor selection, files and the pages of its windows.

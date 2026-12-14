@@ -62,7 +62,7 @@ where
 /// interface size.
 pub(crate) fn cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let cell = plain_cell(mtm, text);
-    crate::scale::follow(&cell);
+    ide_ui_common::scale::follow(&cell);
     cell
 }
 

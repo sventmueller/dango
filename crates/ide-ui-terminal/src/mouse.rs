@@ -455,13 +455,14 @@ impl MouseState {
         false
     }
 
-    /// Looks for the file at `named` on the disk lane; the pointer turns into a hand once it is found.
+    /// Looks for the file at `named` on the preview lane, so that a pointer over a terminal's output never holds up a
+    /// save (E331); the pointer turns into a hand once it is found.
     fn look_up(&self, view: &TerminalView, named: PathBuf) {
         self.files.borrow_mut().insert(named.clone(), FileLookup::Pending);
         let id = view.id();
         let path = named.clone();
         let result_path = named.clone();
-        let queued = ide_core::lane::DISK.ask(
+        let queued = ide_core::lane::PREVIEW.ask(
             move || existing_file(&path),
             move |result| {
                 let Some(found) = result else { return };
@@ -482,7 +483,7 @@ impl MouseState {
         );
         if queued.is_err() {
             self.files.borrow_mut().remove(&named);
-            ide_core::diag::report("looking for a file under the pointer", "the disk lane is full");
+            ide_core::diag::report("looking for a file under the pointer", "the preview lane is full");
         }
     }
 

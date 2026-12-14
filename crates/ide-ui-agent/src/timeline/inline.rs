@@ -76,9 +76,7 @@ impl Cards {
             return;
         }
         let mut cards = self.0.borrow_mut();
-        if cards.len() >= 64 {
-            cards.retain(|_, built| built.cell.load().is_some());
-        }
+        cards.retain(|_, built| built.cell.load().is_some());
         cards.insert(
             entry.id,
             Built {
@@ -89,6 +87,35 @@ impl Cards {
                 more: parts.more.as_deref().map(Weak::from),
             },
         );
+    }
+}
+
+impl Cards {
+    /// Lets go of the cards whose cells are gone, and with them the versions of the entries they were built from,
+    /// which the thread may have replaced since (E327).
+    pub(super) fn prune(&self) {
+        self.0.borrow_mut().retain(|_, built| built.cell.load().is_some());
+    }
+
+    /// Lets go of every card, as the timeline lets go of its cells.
+    pub(super) fn clear(&self) {
+        self.0.borrow_mut().clear();
+    }
+
+    /// The entries the cards were built from, for the app's account; one the timeline's rows hold too counts once.
+    pub(super) fn held(&self, parts: &mut Vec<ide_core::memory::held::Part>) {
+        use ide_core::memory::held::{Kind, Part as Held, json_bytes};
+        for built in self.0.borrow().values() {
+            parts.push(Held::of_arc(Kind::Timelines, &built.entry, json_bytes));
+        }
+    }
+
+    /// How many cards hold a version of their entry other than `current`'s, which the thread replaced.
+    #[cfg(feature = "selftest")]
+    pub(super) fn stale(&self, current: impl Fn(EntryId) -> Option<Arc<Entry>>) -> usize {
+        (self.0.borrow().iter())
+            .filter(|(id, built)| current(**id).is_some_and(|entry| !Arc::ptr_eq(&entry, &built.entry)))
+            .count()
     }
 }
 

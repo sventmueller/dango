@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "ไม่พร้อมใช้งานในพื้นที่ทำงานระยะไกล: Worktree มีเฉพาะสำหรับโฟลเดอร์บน Mac เครื่องนี้";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory ของพื้นที่ทำงานระยะไกลทำงานใน {} Server ที่นั่น ติดตั้งได้จากเมนูบริบทของพื้นที่ทำงาน";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory จะทำงานบนเซิร์ฟเวอร์ทันทีที่คุณอนุญาต “เรียกใช้บนเซิร์ฟเวอร์” ที่นั่น เช่น ในแผง Git";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier อ่านข้อความไม่ครบ";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier ไม่ได้ให้คำตอบที่ครบถ้วน";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker แสดงผลมากเกินกว่าที่จะแสดงได้";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "ไม่สามารถอ่านคำตอบของ Docker ได้ครบถ้วน";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "ขณะนี้มีการดำเนินการกับไฟล์รออยู่มากเกินไป การเปลี่ยนแปลงของคุณยังไม่ได้บันทึกและยังคงอยู่ในตัวแก้ไข";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "ขณะนี้ไม่สามารถเข้าถึงไฟล์ได้ การเปลี่ยนแปลงของคุณยังไม่ได้บันทึกและยังคงอยู่ในตัวแก้ไข";
 "Ohne Ergebnis" = "ไม่มีผลลัพธ์";

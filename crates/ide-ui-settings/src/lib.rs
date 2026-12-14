@@ -18,7 +18,6 @@ mod list_bar;
 pub mod model;
 mod orders;
 mod predict;
-mod scale;
 mod server;
 mod server_network;
 mod servers;

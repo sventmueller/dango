@@ -17,6 +17,7 @@ pub mod files_panel;
 pub mod fuzzing;
 pub mod fuzzy;
 pub mod index;
+pub mod open_files;
 pub mod order;
 #[cfg(feature = "prettier")]
 pub mod prettier;

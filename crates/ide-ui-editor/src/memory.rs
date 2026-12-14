@@ -9,13 +9,14 @@ use objc2::rc::Retained;
 use crate::State;
 use crate::view::EditorTextView;
 
-/// The parts every open editor holds: its document's text and its text system's copy, and the layout records it keeps.
+/// The parts every open editor holds: its document's text, its text system's copy and the committed text where that
+/// is not the saved text, and the layout records it keeps.
 pub fn held(state: &State) -> Vec<Part> {
     let mut parts = Vec::new();
     for view in state.editors().live() {
         let text = view.document().text().rope().len_bytes();
         let storage = view.storage().map_or(0, |storage| storage.length() * 2);
-        parts.push(Part::own(Kind::Editors, text + storage));
+        parts.push(Part::own(Kind::Editors, text + storage + crate::changes::held(&view)));
         let layout = view.ivars().viewport.held() + crate::minimap::held_lines(&view);
         parts.push(Part::own(Kind::Layout, layout));
     }
@@ -40,6 +41,14 @@ pub fn relieve(view: &EditorTextView) {
     if seen(view) {
         return;
     }
+    view.ivars().viewport.forget();
+    crate::minimap::release_lines(view);
+}
+
+/// Lets go of what a closing editor keeps beside its document, which nothing shows again even while something still
+/// holds the view: the committed text and its hunks, the layout records and the minimap's lines (E327).
+pub(crate) fn closed(view: &EditorTextView) {
+    crate::changes::release(view);
     view.ivars().viewport.forget();
     crate::minimap::release_lines(view);
 }

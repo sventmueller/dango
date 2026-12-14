@@ -1,13 +1,16 @@
 //! The `snappy-load` scenario (E317): typing into 10 000 lines, switching to a loaded tab and saving, each measured
 //! alone and again while an AI tab beside the editor streams, a terminal beside it prints and language-server
 //! diagnostics arrive, with main thread time, missed ticks, time to picture, the background's throughput and the
-//! memory of the app and of the server reported apart.
+//! memory of the app and of the server reported apart. The stream and the diagnostics reach the app as their sources'
+//! do, through the updates that wait for input (E331), and `together` sets each kind of input under load beside what
+//! the background got through meanwhile and alone.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use ide_core::defer::{Key, Stats};
 use ide_core::system::physical_footprint;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 use ide_ui_agent::AgentTab;
@@ -21,6 +24,7 @@ use crate::terminal::inspect;
 use crate::window::{TabId, WindowController};
 
 mod actions;
+mod together;
 
 const SCENARIO: &str = "snappy-load";
 const PROJECT: &str = "snappy-load-project";
@@ -39,6 +43,8 @@ const FEED_EVERY: Duration = Duration::from_millis(16);
 /// A part of the streamed answer.
 const CHUNK: &str =
     "Streaming **text** of an answer with `code`, a [link](https://example.com) and a list:\n\n- one\n- two\n\n";
+/// The key of the streamed answer's updates, as a session's.
+const STREAM: u64 = u64::MAX;
 /// The pause between two sets of diagnostics, as a language server publishes them while the user types.
 const LSP_EVERY: Duration = Duration::from_millis(100);
 /// The diagnostics of each set, spread over the file.
@@ -70,15 +76,30 @@ struct Mark {
     at: Instant,
     answer: usize,
     line: u64,
-    diagnostics: usize,
+    /// The sets of diagnostics applied.
+    applied: usize,
 }
 
 /// The background sources while they run.
 #[derive(Default)]
 struct Load {
     running: Cell<bool>,
+    /// The sets of diagnostics published.
     diagnostics: Cell<usize>,
+    applied: Cell<usize>,
+    /// The streamed text not yet taken in.
+    pending: RefCell<String>,
     from: Cell<Option<Mark>>,
+}
+
+/// What `together` keeps: the rates alone, where the kind of input under way began, what it said, and each kind's
+/// figures under load.
+#[derive(Default)]
+struct Together {
+    alone: Cell<Option<together::Rates>>,
+    from: Cell<Option<(Mark, Stats)>>,
+    input: RefCell<String>,
+    sections: RefCell<Vec<together::Section>>,
 }
 
 /// What the scenario works with, handed from step to step.
@@ -93,6 +114,7 @@ pub(super) struct Run {
     load: Load,
     /// The values of the inputs alone, for the comparison under load.
     alone: RefCell<Vec<(&'static str, f64)>>,
+    together: Together,
 }
 
 impl Run {
@@ -102,6 +124,11 @@ impl Run {
 
     fn editor(&self) -> Option<Retained<EditorTextView>> {
         editor::editor_for(&self.controller()?, &self.root.join(TYPED))
+    }
+
+    /// Notes what the kind of input under way came to, for `together`.
+    fn said(&self, figures: String) {
+        self.together.input.replace(figures);
     }
 
     /// Notes `value` of `what` alone, or says it beside the value under load.
@@ -209,6 +236,7 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
         terminal,
         load: Load::default(),
         alone: RefCell::default(),
+        together: Together::default(),
     });
     helpers::wait_within(
         PROMPT,
@@ -223,9 +251,13 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
 /// Types, switches to the loaded tab and saves, in that order, then hands the memory read after them to `then`.
 fn inputs(run: Rc<Run>, phase: Phase, then: fn(Rc<Run>, (bool, String))) {
     let (switching, saving, done) = (run.clone(), run.clone(), run.clone());
+    together::begin(&run);
     actions::typing(run, phase, move || {
-        actions::switching(switching, phase, move || {
-            actions::saving(saving, phase, move || {
+        together::end(&switching, phase, "typing");
+        actions::switching(switching.clone(), phase, move || {
+            together::end(&saving, phase, "switching to a loaded tab");
+            actions::saving(saving.clone(), phase, move || {
+                together::end(&done, phase, "saving");
                 let memory = memory(&done, phase);
                 then(done, memory);
             });
@@ -251,8 +283,10 @@ fn load(run: Rc<Run>, memory: (bool, String)) {
                 warm,
                 background(&run),
             );
-            run.load.from.set(Some(mark(&run)));
-            inputs(run, Phase::Loaded, loaded);
+            together::alone(run, |run| {
+                run.load.from.set(Some(mark(&run)));
+                inputs(run, Phase::Loaded, loaded);
+            });
         },
     );
 }
@@ -260,6 +294,7 @@ fn load(run: Rc<Run>, memory: (bool, String)) {
 fn loaded(run: Rc<Run>, memory: (bool, String)) {
     let run = &run;
     let throughput = throughput(run);
+    together::report(run);
     stop(run);
     check(
         "snappy-load: the background kept working while the inputs were measured",
@@ -289,22 +324,47 @@ fn stop(run: &Run) {
     }
 }
 
+/// Streams a part of the answer, which the tab takes in with whatever else arrived when its update's turn comes, as
+/// a session's wake does.
 fn feed(run: Rc<Run>) {
     if !run.load.running.get() {
         return;
     }
-    agent_perf::append(&run.agent, CHUNK);
+    run.load.pending.borrow_mut().push_str(CHUNK);
+    if let Some(controller) = run.controller() {
+        let streamed = run.clone();
+        let take_in = move || {
+            let text = streamed.load.pending.take();
+            if !text.is_empty() {
+                agent_perf::append(&streamed.agent, &text);
+            }
+        };
+        crate::defer::put(controller.context(), Key::Session(STREAM), Box::new(take_in));
+    }
     pace(FEED_EVERY, move || feed(run));
 }
 
+/// Publishes the next set of diagnostics, which replaces one not applied yet, as a language server's sets do.
 fn publish(run: Rc<Run>) {
     if !run.load.running.get() {
         return;
     }
-    if let Some(view) = run.editor() {
+    if let Some(controller) = run.controller() {
         let round = run.load.diagnostics.get();
-        ide_ui_lsp::show_diagnostics(&*view, &diagnostics(round));
         run.load.diagnostics.set(round + 1);
+        let key = Key::Diagnostics {
+            folder: run.root.clone(),
+            slot: 0,
+            uri: TYPED.into(),
+        };
+        let applied = run.clone();
+        let apply = move || {
+            if let Some(view) = applied.editor() {
+                ide_ui_lsp::show_diagnostics(&*view, &diagnostics(round));
+                applied.load.applied.set(applied.load.applied.get() + 1);
+            }
+        };
+        crate::defer::put(controller.context(), key, Box::new(apply));
     }
     pace(LSP_EVERY, move || publish(run));
 }
@@ -357,19 +417,20 @@ fn mark(run: &Run) -> Mark {
         at: Instant::now(),
         answer: answer(&run.agent),
         line: printed(run.terminal),
-        diagnostics: run.load.diagnostics.get(),
+        applied: run.load.applied.get(),
     }
 }
 
 fn warmed(run: &Run) -> bool {
-    printed(run.terminal) >= 1000 && answer(&run.agent) >= 30 * CHUNK.len() && run.load.diagnostics.get() >= 5
+    printed(run.terminal) >= 1000 && answer(&run.agent) >= 30 * CHUNK.len() && run.load.applied.get() >= 5
 }
 
 fn background(run: &Run) -> String {
     format!(
-        "terminal at line {}, answer {} bytes, {} sets of diagnostics",
+        "terminal at line {}, answer {} bytes, {} of {} sets of diagnostics applied",
         printed(run.terminal),
         answer(&run.agent),
+        run.load.applied.get(),
         run.load.diagnostics.get()
     )
 }
@@ -383,7 +444,7 @@ fn throughput(run: &Run) -> (bool, String) {
     let seconds = now.at.duration_since(from.at).as_secs_f64().max(f64::EPSILON);
     let lines = now.line.saturating_sub(from.line) as f64 / seconds;
     let kilobytes = now.answer.saturating_sub(from.answer) as f64 / 1024.0 / seconds;
-    let sets = now.diagnostics.saturating_sub(from.diagnostics) as f64 / seconds;
+    let sets = now.applied.saturating_sub(from.applied) as f64 / seconds;
     record_value("load: under load, terminal output", "lines/s", false, lines);
     record_value("load: under load, AI answer streamed", "KB/s", false, kilobytes);
     record_value("load: under load, diagnostics applied", "sets/s", false, sets);
@@ -391,7 +452,7 @@ fn throughput(run: &Run) -> (bool, String) {
         lines > 0.0 && kilobytes > 0.0 && sets > 0.0,
         format!(
             "over {seconds:.1} s the terminal printed {lines:.0} lines/s, the AI tab took {kilobytes:.1} KB/s and \
-             {sets:.1} sets of {DIAGNOSTICS} diagnostics/s arrived"
+             {sets:.1} sets of {DIAGNOSTICS} diagnostics/s were applied"
         ),
     )
 }

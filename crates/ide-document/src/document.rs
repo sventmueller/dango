@@ -180,47 +180,11 @@ impl Snapshot {
     pub fn revision(&self) -> Revision {
         self.revision
     }
-}
 
-/// What the document knows of its file, to look at the file from another thread.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DiskProbe {
-    path: PathBuf,
-    stamp: Stamp,
-    fingerprint: Fingerprint,
-}
-
-impl DiskProbe {
-    /// Looks at the file: the date and size decide whether to read it, the content whether it changed.
-    pub fn check(&self) -> io::Result<DiskCheck> {
-        let now = disk::stamp(&self.path);
-        if now == self.stamp {
-            return Ok(DiskCheck::Unchanged);
-        }
-        let content = match FileContent::read(&self.path) {
-            Ok(content) => content,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(DiskCheck::Missing),
-            Err(error) => return Err(error),
-        };
-        if content.fingerprint == self.fingerprint {
-            Ok(DiskCheck::Touched(content.stamp))
-        } else {
-            Ok(DiskCheck::Changed(content))
-        }
+    /// The text the file held when the document last read or wrote it, which a clone shares rather than copies.
+    pub fn base(&self) -> Option<&Text> {
+        self.base.as_ref().map(|(text, _)| text)
     }
-}
-
-/// What a look at the file found.
-#[derive(Debug, Clone)]
-pub enum DiskCheck {
-    /// The file has the date and size it had.
-    Unchanged,
-    /// The file holds what it held, under a new date.
-    Touched(Stamp),
-    /// The file holds something else.
-    Changed(FileContent),
-    /// There is no file at the path.
-    Missing,
 }
 
 /// What a document did about its file after `Document::take_disk`.
@@ -481,12 +445,16 @@ impl Document {
     }
 
     fn replace_text(&mut self, text: &str, fine: bool) -> Result<Vec<Change>, PositionError> {
-        let old = self.text.to_string();
         let edits = if fine {
-            fine_edits_between(&old, text)
+            fine_edits_between(&self.text, text)
         } else {
-            edits_between(&old, text)
+            edits_between(&self.text, text)
         };
+        self.make_edits(edits)
+    }
+
+    /// Makes `edits` of the text, which run from its end to its start.
+    fn make_edits(&mut self, edits: Vec<ByteEdit>) -> Result<Vec<Change>, PositionError> {
         let (mut changes, mut lines, mut failed) = (Vec::new(), Vec::new(), None);
         for edit in edits {
             match self.change_text(edit) {
@@ -777,10 +745,14 @@ fn detect(path: Option<&Path>, text: &Text) -> Option<Language> {
     Language::detect(path, &first_line)
 }
 
+mod probe;
+mod reformat;
 mod save;
 #[cfg(test)]
 mod tests;
 
+pub use probe::{DiskCheck, DiskProbe};
+pub use reformat::{Reformat, ReformatError};
 pub use save::{ChangedOnDisk, SaveError, SaveJob, Saved};
 
 /// Why a file with `text` opens as a large one, if it does (E235).

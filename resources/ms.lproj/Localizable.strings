@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Tidak tersedia dalam ruang kerja jauh: worktree hanya untuk folder pada Mac ini.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory ruang kerja jauh berjalan dalam {} Server di sana. Pasangnya daripada menu konteks ruang kerja.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory berjalan pada pelayan sebaik sahaja anda membenarkan “Jalankan pada Pelayan” di sana, contohnya dalam panel Git.";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier tidak membaca keseluruhan teks";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier tidak memberi jawapan yang lengkap";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker mengeluarkan lebih banyak daripada yang boleh dipaparkan.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "Jawapan Docker tidak dapat dibaca sepenuhnya.";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Terlalu banyak operasi fail sedang menunggu sekarang. Perubahan anda belum disimpan dan kekal dalam editor.";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Akses fail tidak dapat dilakukan sekarang. Perubahan anda belum disimpan dan kekal dalam editor.";
 "Ohne Ergebnis" = "Tiada hasil";

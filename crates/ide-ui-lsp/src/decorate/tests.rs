@@ -86,11 +86,11 @@ fn the_tokens_of_a_stretch_are_found_by_place() {
 #[test]
 fn an_edit_marks_its_text_and_the_tokens_it_took_for_painting_again() {
     let mut state = ViewState {
-        tokens: [0..2, 4..6, 8..10].into_iter().map(painted).collect(),
+        tokens: [0..2, 4..6, 8..10].into_iter().map(painted).collect::<Vec<_>>().into(),
         ..ViewState::default()
     };
     shift(&mut state, &change("0123456789", 5..5, "ab"));
-    let kept: Vec<Range<usize>> = state.tokens.iter().map(|p| p.range.clone()).collect();
+    let kept: Vec<Range<usize>> = state.tokens.iter().map(|p| p.range()).collect();
     assert_eq!(kept, [0..2, 10..12]);
     assert_eq!(
         state.repaint.edited,
@@ -115,14 +115,15 @@ fn shifting_by_place_moves_marks_and_tokens_as_following_each_one_does() {
             for new in ["", "x", "abc"] {
                 let edit = change(text, start..end, new);
                 let mut state = ViewState {
-                    tokens: tokens.iter().cloned().map(painted).collect(),
+                    tokens: tokens.iter().cloned().map(painted).collect::<Vec<_>>().into(),
                     marks: marks
                         .iter()
                         .map(|range| Mark {
                             range: range.clone(),
                             ..mark(1, "")
                         })
-                        .collect(),
+                        .collect::<Vec<_>>()
+                        .into(),
                     ..ViewState::default()
                 };
                 shift(&mut state, &edit);
@@ -132,8 +133,8 @@ fn shifting_by_place_moves_marks_and_tokens_as_following_each_one_does() {
                 for range in &mut expected_marks {
                     follow(range, &edit);
                 }
-                let got_tokens: Vec<_> = state.tokens.iter().map(|p| p.range.clone()).collect();
-                let got_marks: Vec<_> = state.marks.iter().map(|m| m.range.clone()).collect();
+                let got_tokens: Vec<_> = state.tokens.iter().map(|p| p.range()).collect();
+                let got_marks: Vec<_> = state.marks.iter().map(|m| m.range()).collect();
                 assert_eq!(got_tokens, expected_tokens, "tokens after {start}..{end} → {new:?}");
                 assert_eq!(got_marks, expected_marks, "marks after {start}..{end} → {new:?}");
             }

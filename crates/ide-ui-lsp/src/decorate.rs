@@ -24,6 +24,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 use splat_markdown::highlight::Token;
 
+use self::blocks::{Blocks, Ranged};
 use super::ViewState;
 use crate::editor::Editor;
 use ide_ui_common::constant;
@@ -91,6 +92,16 @@ pub(crate) struct Mark {
     pub(crate) source: u64,
 }
 
+impl Ranged for Mark {
+    fn range(&self) -> &Range<usize> {
+        &self.range
+    }
+
+    fn each_range(&mut self, mut f: impl FnMut(&mut Range<usize>)) {
+        f(&mut self.range);
+    }
+}
+
 /// A stretch the server gave a colour of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Painted {
@@ -98,6 +109,16 @@ pub struct Painted {
     pub range: Range<usize>,
     /// The palette colour it shows in.
     pub token: Token,
+}
+
+impl Ranged for Painted {
+    fn range(&self) -> &Range<usize> {
+        &self.range
+    }
+
+    fn each_range(&mut self, mut f: impl FnMut(&mut Range<usize>)) {
+        f(&mut self.range);
+    }
 }
 
 /// The palette colour of a semantic token type; variables, parameters and, where the editor's lexer colours the text
@@ -140,25 +161,21 @@ fn union(a: Option<Range<usize>>, b: Range<usize>) -> Range<usize> {
 /// Keeps diagnostics and colours on their text while the user types, until the server sends new ones.
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     let old = &change.utf16;
-    let (removed, added) = (old.end - old.start, change.text_utf16);
     shift_marks(&mut state.marks, change);
     arriving::edited(&mut state.arriving, change);
     let moved = state.repaint.edited.take().map(|mut range| {
         follow(&mut range, change);
         range
     });
-    let mut edited = union(moved, old.start..old.start + added);
-    let tokens = &mut state.tokens;
-    let first = tokens.partition_point(|p| p.range.end <= old.start);
-    let behind = first + tokens[first..].partition_point(|p| p.range.start < old.end);
-    for painted in tokens.drain(first..behind) {
-        let mut range = painted.range;
-        follow(&mut range, change);
-        edited = union(Some(edited), range);
-    }
-    for painted in &mut tokens[first..] {
-        painted.range = painted.range.start - removed + added..painted.range.end - removed + added;
-    }
+    let mut edited = union(moved, old.start..old.start + change.text_utf16);
+    state.tokens.shift(change, |painted| {
+        let taken = painted.range.end > old.start && painted.range.start < old.end;
+        follow(&mut painted.range, change);
+        if taken {
+            edited = union(Some(edited.clone()), painted.range.clone());
+        }
+        !taken
+    });
     state.repaint.edited = Some(edited);
     // An edit within one line leaves every diagnostic on its line, so their lines need not be found again.
     let within_line = change.start.line == change.old_end.line && change.start.line == change.new_end.line;
@@ -169,20 +186,17 @@ pub(crate) fn shift(state: &mut ViewState, change: &Change) {
         .map(|(_, lines)| (change.revision, lines));
 }
 
-/// Moves `marks`, ordered by start, with an edit.
-fn shift_marks(marks: &mut [Mark], change: &Change) {
-    let old = &change.utf16;
-    let (removed, added) = (old.end - old.start, change.text_utf16);
-    let behind = marks.partition_point(|m| m.range.start < old.end);
-    for mark in &mut marks[..behind] {
+/// Moves `marks` with an edit.
+fn shift_marks(marks: &mut Blocks<Mark>, change: &Change) {
+    marks.shift(change, |mark| {
         follow(&mut mark.range, change);
-    }
-    for mark in &mut marks[behind..] {
-        // An empty mark where nothing was removed stays in front of what is typed there, as `follow` keeps it.
-        if mark.range.end > old.start {
-            mark.range = mark.range.start - removed + added..mark.range.end - removed + added;
-        }
-    }
+        true
+    });
+}
+
+/// The tokens of `state` that reach into `range`, with their ranges where their text is now.
+pub(crate) fn painted_in(state: &ViewState, range: &Range<usize>) -> Vec<Painted> {
+    overlapping(&state.tokens.near(range), range).to_vec()
 }
 
 /// The tokens of `tokens`, ordered by place and apart from each other, that reach into `range`.
@@ -234,10 +248,11 @@ fn sort_marks(marks: &mut [Mark]) {
 /// are their lines, if they were found for the text as it is.
 fn show_marks(view: &dyn Editor, source: u64, marks: Vec<Mark>, lines: Option<LineMarks>) {
     // A server sends its list again after each edit, mostly unchanged, and painting the screen anew costs milliseconds.
-    if same_marks(&view.lsp().borrow().marks, source, &marks) {
+    let old = std::mem::take(&mut view.lsp().borrow_mut().marks).into_vec();
+    if same_marks(&old, source, &marks) {
+        view.lsp().borrow_mut().marks = old.into();
         return;
     }
-    let old = std::mem::take(&mut view.lsp().borrow_mut().marks);
     let mut marks = replaced(old, source, marks);
     // The other servers' marks follow the new ones in order, which the stable sort merges in one pass.
     sort_marks(&mut marks);
@@ -245,7 +260,7 @@ fn show_marks(view: &dyn Editor, source: u64, marks: Vec<Mark>, lines: Option<Li
     let revision = view.document().revision();
     {
         let mut state = view.lsp().borrow_mut();
-        state.marks = marks;
+        state.marks = marks.into();
         state.line_marks = lines.filter(|_| alone).map(|lines| (revision, Rc::new(lines)));
     }
     paint(view);
@@ -284,8 +299,10 @@ pub(crate) fn set_tokens(view: &dyn Editor, painted: Vec<Painted>) {
     let visible = view.visible_utf16();
     let (changed, due) = {
         let mut state = view.lsp().borrow_mut();
-        let old = std::mem::replace(&mut state.tokens, painted);
-        let changed = (old != state.tokens).then(|| changed_within(&old, &state.tokens, &visible));
+        let old = &state.tokens;
+        let same = old.len() == painted.len() && old.iter().zip(&painted).all(|(o, n)| o.resolved() == *n);
+        let changed = (!same).then(|| changed_within(&old.near(&visible), &painted, &visible));
+        state.tokens = painted.into();
         (changed, std::mem::take(&mut state.repaint))
     };
     let stale = if due.screen {
@@ -343,15 +360,14 @@ pub fn line_messages(view: &dyn Editor) -> BTreeMap<usize, (usize, Vec<(Severity
     let document = view.document();
     let text = document.text();
     let mut lines: BTreeMap<usize, (usize, Vec<(Severity, String)>)> = BTreeMap::new();
-    for mark in state.marks.iter().filter(|m| m.severity >= Severity::Info) {
-        let Ok(byte) = text.utf16_to_byte(mark.range.start.min(text.len_utf16())) else {
+    for placed in state.marks.iter().filter(|m| m.item.severity >= Severity::Info) {
+        let (start, mark) = (placed.range().start, placed.item);
+        let Ok(byte) = text.utf16_to_byte(start.min(text.len_utf16())) else {
             continue;
         };
-        let entry = lines
-            .entry(text.line_of(byte))
-            .or_insert_with(|| (mark.range.start, Vec::new()));
+        let entry = lines.entry(text.line_of(byte)).or_insert_with(|| (start, Vec::new()));
         if entry.1.first().is_none_or(|(top, _)| mark.severity > *top) {
-            entry.0 = mark.range.start;
+            entry.0 = start;
         }
         entry.1.push((mark.severity, mark.message.clone()));
     }
@@ -381,14 +397,15 @@ pub fn line_marks(view: &dyn Editor) -> Rc<LineMarks> {
 
 fn find_line_marks(view: &dyn Editor) -> LineMarks {
     let state = view.lsp().borrow();
-    lines_of_marks(view.document().text(), &state.marks)
+    let marks = state.marks.iter().map(|placed| (placed.range().start, placed.item));
+    lines_of_marks(view.document().text(), marks)
 }
 
-/// `marks`, ordered by `sort_marks`, by the line of `text` they start on.
-fn lines_of_marks(text: &Text, marks: &[Mark]) -> LineMarks {
+/// `marks`, each with where it starts, ordered by `sort_marks`, by the line of `text` they start on.
+fn lines_of_marks<'a>(text: &Text, marks: impl Iterator<Item = (usize, &'a Mark)>) -> LineMarks {
     let mut lines = LineMarks::new();
-    for mark in marks.iter().filter(|m| m.severity >= Severity::Info) {
-        let Ok(byte) = text.utf16_to_byte(mark.range.start.min(text.len_utf16())) else {
+    for (start, mark) in marks.filter(|(_, m)| m.severity >= Severity::Info) {
+        let Ok(byte) = text.utf16_to_byte(start.min(text.len_utf16())) else {
             continue;
         };
         let entry = lines
@@ -442,7 +459,7 @@ pub fn paint_tokens(view: &dyn Editor, range: &Range<usize>) {
         return;
     };
     let foreground = constant!(NSForegroundColorAttributeName);
-    for painted in overlapping(&state.tokens, range) {
+    for painted in overlapping(&state.tokens.near(range), range) {
         if let Some(range) = text_range(&content, &painted.range) {
             let color: Retained<AnyObject> = crate::host::palette_color(painted.token).into();
             // SAFETY: The value of the foreground colour attribute is a colour.
@@ -536,11 +553,12 @@ impl Squiggles {
         let visible = editor.visible_utf16();
         let length = editor.document().text().len_utf16();
         let state = editor.lsp().borrow();
-        let reaching = state.marks.partition_point(|m| m.range.start <= visible.end);
-        let marks: Vec<(Range<usize>, Severity)> = state.marks[..reaching]
+        let marks: Vec<(Range<usize>, Severity)> = state
+            .marks
             .iter()
-            .filter(|m| m.severity >= Severity::Info)
-            .map(|m| (shown_range(&m.range, length), m.severity))
+            .take_while(|m| m.range().start <= visible.end)
+            .filter(|m| m.item.severity >= Severity::Info)
+            .map(|m| (shown_range(&m.range(), length), m.item.severity))
             .filter(|(range, _)| range.end > visible.start && range.start < visible.end)
             .filter(|(range, _)| !editor.hidden_by_fold(range.start))
             .collect();
@@ -608,7 +626,11 @@ fn wave(frame: &NSRect) {
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod equivalence;
+
 pub(crate) mod arriving;
+pub(crate) mod blocks;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
