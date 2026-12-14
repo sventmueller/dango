@@ -1288,6 +1288,7 @@ dependencies = [
  "serde_json",
  "similar",
  "splat-i18n",
+ "zeroize",
 ]
 
 [[package]]
@@ -1539,6 +1540,7 @@ dependencies = [
  "ide-product",
  "ide-workspace-hack",
  "serde_json",
+ "sha2",
  "splat-i18n",
 ]
 
@@ -1648,6 +1650,7 @@ dependencies = [
  "ide-workspace-hack",
  "security-framework",
  "splat-i18n",
+ "zeroize",
 ]
 
 [[package]]
@@ -1872,6 +1875,7 @@ dependencies = [
  "regex-automata",
  "regex-syntax",
  "rustix",
+ "rustls",
  "security-framework-sys",
  "serde",
  "serde_core",
@@ -1885,6 +1889,7 @@ dependencies = [
  "toml_datetime",
  "toml_parser",
  "toml_writer",
+ "typenum",
  "ureq",
  "winnow",
  "yoke",
@@ -3245,6 +3250,7 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
