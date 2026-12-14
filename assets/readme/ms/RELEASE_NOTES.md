@@ -1,5 +1,2 @@
-## Ruang Kerja Jauh
-- Terminal ruang kerja jauh kini bermula dalam foldernya; pelayan meletakkannya di bawah ruang kerja itu dan iPhone tidak lagi menunjukkannya sebagai ruang kerja folder rumah.
-
-## iPhone
-- Pelayan Linux yang dicapai iPhone secara terus tidak lagi menunjukkan “Pelayan tidak membalas”: ia dikira boleh dicapai apabila bacaan terus terakhir sampai kepadanya.
+## Dango Server
+- Dango Server kini menggunakan jauh lebih sedikit memori: ia tidak lagi menyalin seluruh perbualan setiap ejen setiap kali mengumpul apa yang ditunjukkan iPhone, yang dahulu menyebabkan memorinya melonjak beberapa ratus megabait dalam sesi panjang.

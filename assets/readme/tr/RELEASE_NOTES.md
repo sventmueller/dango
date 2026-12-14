@@ -1,5 +1,2 @@
-## Uzak Çalışma Alanları
-- Uzak bir çalışma alanının terminali kendi klasöründe başlıyor; sunucu onu çalışma alanına bağlıyor ve iPhone artık onu ana klasörün çalışma alanı olarak göstermiyor.
-
-## iPhone
-- iPhone’un doğrudan ulaştığı bir Linux sunucusu artık “Sunucu yanıt vermiyor” göstermiyor: son doğrudan okuma ona ulaştıysa erişilebilir sayılıyor.
+## Dango Server
+- Dango Server çok daha az bellek kullanıyor: iPhone’un gösterdiklerini her topladığında artık her ajanın tüm konuşmasını kopyalamıyor; bu, uzun oturumlarda belleğin birkaç yüz megabayt sıçramasına yol açıyordu.

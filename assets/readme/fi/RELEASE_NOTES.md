@@ -1,5 +1,2 @@
-## Etätyötilat
-- Etätyötilan pääte käynnistyy sen kansiossa; palvelin kirjaa sen työtilaan, eikä iPhone enää näytä sitä kotikansion työtilana.
-
-## iPhone
-- Linux-palvelin, jonka iPhone tavoittaa suoraan, ei enää näytä ilmoitusta ”Palvelin ei vastaa”: se lasketaan tavoitettavaksi, kun viimeisin suora luku tavoitti sen.
+## Dango Server
+- Dango Server tarvitsee paljon vähemmän muistia: se ei enää kopioi jokaisen agentin koko keskustelua aina kootessaan iPhonen näyttämät tiedot, mikä nosti muistinkäyttöä pitkissä istunnoissa satoja megatavuja.
