@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use ide_product::{NAME, SERVER_BUNDLE_ID};
 
 use super::{Build, MINIMUM_SYSTEM, PLIST_HEAD};
+use crate::ICON_NAME;
 use crate::icloud::Grant;
 
 /// The program of the app's package that the server app runs.
@@ -56,6 +57,9 @@ pub(crate) fn assemble(app: &Path, build: Build, version: &str, program: &Path) 
     let executable = executable(app, build);
     crate::files::create_dir_all(executable.parent().ok_or("no MacOS folder")?)?;
     crate::files::copy(program, &executable)?;
+    let resources = bundle(app, build).join("Contents/Resources");
+    crate::files::create_dir_all(&resources)?;
+    crate::copy_icon(&resources)?;
     let plist = bundle(app, build).join("Contents/Info.plist");
     crate::files::write(&plist, info_plist(build, version))?;
     crate::run(std::process::Command::new("plutil").args(["-lint", "-s"]).arg(&plist))
@@ -74,6 +78,10 @@ pub(crate) fn info_plist(build: Build, version: &str) -> String {
 	<string>en</string>
 	<key>CFBundleExecutable</key>
 	<string>{PROGRAM}</string>
+	<key>CFBundleIconFile</key>
+	<string>{ICON_NAME}</string>
+	<key>CFBundleIconName</key>
+	<string>{ICON_NAME}</string>
 	<key>CFBundleIdentifier</key>
 	<string>{bundle_id}</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -120,6 +128,7 @@ mod tests {
         let plist = info_plist(Build::Release, "1.2.3");
         assert!(plist.contains("<key>LSUIElement</key>\n\t<true/>"));
         assert!(plist.contains(SERVER_BUNDLE_ID));
+        assert!(plist.contains("<key>CFBundleIconName</key>\n\t<string>AppIcon</string>"));
         assert!(plist.contains("<key>NSMicrophoneUsageDescription</key>"));
     }
 
