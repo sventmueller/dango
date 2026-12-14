@@ -277,6 +277,7 @@ fn order(session: &str) -> OrderView {
         fingerprint: Some("e1f2a3".into()),
         needs_diff: true,
         actions: vec![OrderAction::Accept, OrderAction::Back, OrderAction::Abort],
+        draft: None,
     }
 }
 
@@ -303,6 +304,7 @@ fn specification() -> OrderView {
         fingerprint: None,
         needs_diff: false,
         actions: vec![OrderAction::Approve, OrderAction::Comment, OrderAction::Abort],
+        draft: None,
     }
 }
 
@@ -332,6 +334,7 @@ fn failed_build() -> OrderView {
         fingerprint: None,
         needs_diff: false,
         actions: vec![OrderAction::Resume, OrderAction::Back, OrderAction::Abort],
+        draft: None,
     }
 }
 

@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Το συνημμένο «{}» δεν μπορεί να διαβαστεί.";
 "Direkt" = "Άμεσα";
 "Entwurf „{}“ verwerfen?" = "Απόρριψη του πρόχειρου «{}»;";
+"Anhänge änderst du am Mac." = "Αλλάζεις τα συνημμένα στο Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Οι αλλαγές αποθηκεύονται όταν επιστρέφεις.";
+"Entwurf nicht gesichert" = "Το πρόχειρο δεν αποθηκεύτηκε";
+"Der Entwurf läuft schon als Auftrag." = "Το πρόχειρο εκτελείται ήδη ως δελτίο εργασίας.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Αυτό γίνεται μόνο αφού το πρόχειρο ξεκινήσει ως δελτίο εργασίας.";
 "Entwürfe" = "Πρόχειρα";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Λείπει δεύτερος κατασκευαστής για τον αξιολογητή.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Λείπει δεύτερος κατασκευαστής για τον αξιολογητή: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Η διεύθυνση του διακομιστή στο tailnet ή αυτή ενός tunnel, με θύρα, αν δεν είναι η 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Η εφαρμογή στο Mac δεν γνωρίζει αυτή την εντολή.";
 "Die Server-App fehlt im Programmpaket." = "Η εφαρμογή διακομιστή λείπει από το πακέτο της εφαρμογής.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "Το macOS δεν επιτρέπει στο {} να εκτελείται στο παρασκήνιο. Επιτρέψτε το στις Ρυθμίσεις συστήματος, στην ενότητα Γενικά > Στοιχεία σύνδεσης και επεκτάσεις, και μετά ενεργοποιήστε ξανά την επιλογή.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Η συνεδρία δεν υπάρχει πια στον διακομιστή.";
 "Diese Sitzung kann nicht im Server laufen." = "Αυτή η συνεδρία δεν μπορεί να εκτελεστεί στον διακομιστή.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Ένας απομακρυσμένος χώρος εργασίας το ξεκινά μόνο όσο το Dango είναι ανοιχτό στο Mac.";

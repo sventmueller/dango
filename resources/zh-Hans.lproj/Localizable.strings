@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "无法读取附件“{}”。";
 "Direkt" = "直接";
 "Entwurf „{}“ verwerfen?" = "要放弃草稿“{}”吗？";
+"Anhänge änderst du am Mac." = "附件在 Mac 上更改。";
+"Änderungen werden gesichert, wenn du zurückgehst." = "返回时会保存更改。";
+"Entwurf nicht gesichert" = "草稿未保存";
+"Der Entwurf läuft schon als Auftrag." = "草稿已作为工单运行。";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "只有在草稿作为工单启动后才能这样做。";
 "Entwürfe" = "草稿";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "审查者缺少第二家厂商。";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "审查者缺少第二家厂商：{}。";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "服务器在 tailnet 中的地址或隧道的地址；端口不是 7341 时需附上端口。";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac 上的 App 不认识此命令。";
 "Die Server-App fehlt im Programmpaket." = "应用程序包中缺少服务器 App。";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS 不允许 {} 在后台运行。请在“系统设置”>“通用”>“登录项与扩展”中允许，然后重新打开此选项。";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "该会话在服务器上已不存在。";
 "Diese Sitzung kann nicht im Server laufen." = "此会话无法在服务器中运行。";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "远程工作区只有在 Mac 上打开 Dango 时才会启动它。";

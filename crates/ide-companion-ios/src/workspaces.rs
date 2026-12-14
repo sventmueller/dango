@@ -1,6 +1,8 @@
 //! The first screen: what needs the user across every Mac (E256), then the workspaces open on the user's Macs, one
 //! section per Mac.
 
+mod servers;
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -54,6 +56,12 @@ pub(crate) struct Ivars {
     /// A periodic reading of every snapshot was skipped while neither this list nor a workspace's sessions showed.
     missed: Cell<bool>,
     footer: Footer,
+    /// What the iPhone keeps of the servers it reads directly (E306).
+    kept: RefCell<crate::kept::Kept>,
+    /// The records shown from what was kept until the first direct read, with when each server last answered.
+    provisional: RefCell<Vec<(String, f64)>>,
+    /// A direct read of the paired servers has ended since launch, so one missing from it does not answer.
+    direct_read: Cell<bool>,
 }
 
 /// A screen to show once the snapshots are there.
@@ -174,9 +182,8 @@ define_class!(
                 let prefix = mac_prefix(&workspaces.first()?.id);
                 match device {
                     // A Linux server writes nothing to iCloud; whether it answers is whether the last direct read reached it.
-                    Device::Linux => {
-                        crate::direct::route(prefix).is_none().then(|| ns(t("Der Server antwortet nicht.")))
-                    }
+                    Device::Linux => (self.ivars().direct_read.get() && crate::direct::route(prefix).is_none())
+                        .then(|| ns(t("Der Server antwortet nicht."))),
                     Device::Mac => matches!(crate::reach::reachable(self.mtm(), prefix), Some((false, _)))
                         .then(|| ns(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?"))),
                 }
@@ -232,6 +239,9 @@ impl WorkspacesController {
             pending: RefCell::new(None),
             missed: Cell::new(false),
             footer: Footer::new(mtm, demo),
+            kept: RefCell::default(),
+            provisional: RefCell::default(),
+            direct_read: Cell::new(demo),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -284,6 +294,7 @@ impl WorkspacesController {
                     None,
                 );
             }
+            this.show_kept();
         }
         this
     }
@@ -353,53 +364,6 @@ impl WorkspacesController {
         });
     }
 
-    /// Takes in the servers a Mac handed this iPhone (E304) and reads them directly once a new one came.
-    fn take_grants(&self) {
-        let mtm = self.mtm();
-        let this = MainThreadBound::new(Weak::from(self), mtm);
-        with_cloud(mtm, |cloud| {
-            link::grants(cloud, move |grants| {
-                if grants.is_empty() || !crate::direct::take_grants(&grants) {
-                    return;
-                }
-                DispatchQueue::main().exec_async(move || {
-                    let Some(mtm) = MainThreadMarker::new() else { return };
-                    if let Some(this) = this.get(mtm).load() {
-                        guarded((), || this.load_direct());
-                    }
-                });
-            });
-        });
-    }
-
-    /// Reads the paired servers that answer directly and shows their snapshots in place of what iCloud brings of them.
-    fn load_direct(&self) {
-        let this = MainThreadBound::new(Weak::from(self), self.mtm());
-        let spawned = std::thread::Builder::new()
-            .name("companion-direct".into())
-            .spawn(move || {
-                let servers = crate::direct::saved();
-                if servers.is_empty() {
-                    return;
-                }
-                let found = crate::direct::read_all(&servers, ide_product::VERSION, link::now() / 1000.0);
-                DispatchQueue::main().exec_async(move || {
-                    let Some(mtm) = MainThreadMarker::new() else { return };
-                    if let Some(this) = this.get(mtm).load() {
-                        guarded((), || {
-                            for publication in found {
-                                let record = publication.record.clone();
-                                this.take_in(&record, Some(publication));
-                            }
-                        });
-                    }
-                });
-            });
-        if let Err(error) = spawned {
-            eprintln!("companion: cannot reach the servers directly: {error}");
-        }
-    }
-
     /// Reads the snapshot of record `record` by name, as a push about it names it, and shows it; a query may not see
     /// the change yet. A read that fails falls back to the query.
     fn load_one(&self, record: &str) {
@@ -434,7 +398,7 @@ impl WorkspacesController {
             let mut records = self.ivars().publications.borrow_mut();
             Publication::take_in(&mut records, record, found);
             records.retain(|record| record.is_active(now));
-            Snapshots::active(&records, now, ide_product::NAME)
+            self.active_of(&mut records, now)
         };
         self.show_active(active);
     }
@@ -446,7 +410,7 @@ impl WorkspacesController {
             let mut records = self.ivars().publications.borrow_mut();
             let before = records.len();
             records.retain(|record| record.is_active(now));
-            (records.len() != before).then(|| Snapshots::active(&records, now, ide_product::NAME))
+            (records.len() != before).then(|| self.active_of(&mut records, now))
         };
         if let Some(active) = active {
             self.show_active(active);
@@ -482,9 +446,9 @@ impl WorkspacesController {
         footer::keep_current(self);
         let now = link::now() / 1000.0;
         let kept = std::mem::take(&mut *self.ivars().publications.borrow_mut());
-        found = Publication::newest(kept, found);
+        found = crate::kept::with_query(kept, found);
         found.retain(|record| record.is_active(now));
-        let active = Snapshots::active(&found, now, ide_product::NAME);
+        let active = self.active_of(&mut found, now);
         *self.ivars().publications.borrow_mut() = found;
         self.show_active(active);
     }

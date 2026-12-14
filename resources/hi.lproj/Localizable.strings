@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "अटैचमेंट “{}” पढ़ा नहीं जा सकता।";
 "Direkt" = "सीधे";
 "Entwurf „{}“ verwerfen?" = "ड्राफ़्ट “{}” त्यागें?";
+"Anhänge änderst du am Mac." = "अटैचमेंट Mac पर बदले जाते हैं।";
+"Änderungen werden gesichert, wenn du zurückgehst." = "वापस जाने पर बदलाव सहेजे जाते हैं।";
+"Entwurf nicht gesichert" = "ड्राफ़्ट सहेजा नहीं गया";
+"Der Entwurf läuft schon als Auftrag." = "ड्राफ़्ट पहले से वर्क ऑर्डर के रूप में चल रहा है।";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "यह तभी संभव है जब ड्राफ़्ट वर्क ऑर्डर के रूप में शुरू हो चुका हो।";
 "Entwürfe" = "ड्राफ़्ट";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "समीक्षक के लिए दूसरा वेंडर नहीं है।";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "समीक्षक के लिए दूसरा वेंडर नहीं है : {}।";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Tailnet में सर्वर का पता या किसी टनल का पता, पोर्ट के साथ, यदि वह 7341 नहीं है।";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac पर ऐप इस कमांड को नहीं जानता।";
 "Die Server-App fehlt im Programmpaket." = "ऐप बंडल में सर्वर ऐप नहीं है।";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS {} को बैकग्राउंड में चलने नहीं देता। सिस्टम सेटिंग्ज़ में सामान्य > लॉगिन आइटम और एक्सटेंशन के अंतर्गत इसकी अनुमति दें, फिर विकल्प को दोबारा चालू करें।";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "सेशन अब सर्वर पर मौजूद नहीं है।";
 "Diese Sitzung kann nicht im Server laufen." = "यह सेशन सर्वर में नहीं चल सकता।";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "रिमोट वर्कस्पेस इसे केवल तभी शुरू करता है जब Mac पर Dango खुला हो।";

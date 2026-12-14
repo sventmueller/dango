@@ -122,6 +122,11 @@ impl ServerSettings {
 
     /// Lets the server start at login or no longer; turning it off asks first, since macOS then ends the server.
     fn set_login(&self, on: bool) {
+        // A switch set back after a refused login item can report "off" although nothing was registered to end.
+        if on == crate::host::host().server_starts_at_login() {
+            self.reload();
+            return;
+        }
         if on {
             self.store_login(true);
             return;

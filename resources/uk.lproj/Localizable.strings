@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Не вдається прочитати вкладення «{}».";
 "Direkt" = "Напряму";
 "Entwurf „{}“ verwerfen?" = "Відкинути чернетку «{}»?";
+"Anhänge änderst du am Mac." = "Вкладення змінюються на Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Зміни зберігаються, коли ви повертаєтеся назад.";
+"Entwurf nicht gesichert" = "Чернетку не збережено";
+"Der Entwurf läuft schon als Auftrag." = "Чернетка вже виконується як замовлення.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Це можливо лише після запуску чернетки як замовлення.";
 "Entwürfe" = "Чернетки";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Для рецензента бракує другого виробника.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Для рецензента бракує другого виробника: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Адреса сервера в tailnet або адреса тунелю, з портом, якщо він не 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Програма на Mac не знає цієї команди.";
 "Die Server-App fehlt im Programmpaket." = "У пакеті програми немає серверної програми.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS не дозволяє {} працювати у фоновому режимі. Дозвольте це в Системних параметрах: Загальні > Елементи входу та розширення, а потім знову увімкніть параметр.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Сеансу на сервері більше не існує.";
 "Diese Sitzung kann nicht im Server laufen." = "Цей сеанс не може виконуватися на сервері.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Віддалений робочий простір запускає це, лише коли Dango відкрито на Mac.";

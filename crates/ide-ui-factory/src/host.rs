@@ -108,6 +108,8 @@ pub trait DraftsHost {
     fn draft_context(&self, root: &Path) -> DraftContext;
     /// The drafts of orders of `root`, oldest first (E219).
     fn drafts(&self, root: &Path) -> Vec<Draft>;
+    /// The drafts of `root` as [`DraftsHost::drafts`] reads them, `None` while they cannot be read.
+    fn read_drafts(&self, root: &Path) -> Option<Vec<Draft>>;
     /// An id for a new draft of `root`.
     fn new_draft_id(&self, root: &Path) -> String;
     /// Keeps `draft` of `root` as it reads now, across restarts.

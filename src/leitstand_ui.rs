@@ -327,6 +327,13 @@ impl ide_ui_factory::DraftsHost for Orders {
             .unwrap_or_default()
     }
 
+    fn read_drafts(&self, root: &Path) -> Option<Vec<Draft>> {
+        if let Some(drafts) = self.served(|| Call::Drafts(root.into())) {
+            return drafts;
+        }
+        self.0.with(|cx| crate::leitstand::drafts(cx.leitstand(), root))
+    }
+
     fn new_draft_id(&self, root: &Path) -> String {
         if let Some(id) = self.served(|| Call::DraftId(root.into())) {
             return id.unwrap_or_default();

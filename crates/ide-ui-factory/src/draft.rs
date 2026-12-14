@@ -53,6 +53,8 @@ pub(crate) struct DraftIvars {
     cx: RefCell<DraftContext>,
     /// What kept the last start back, until the user changes something.
     refused: RefCell<Vec<String>>,
+    /// Its start is on its way, so the draft going is its order starting, not a discard elsewhere.
+    starting: std::cell::Cell<bool>,
     ui: OnceCell<DraftUi>,
 }
 
@@ -230,6 +232,7 @@ impl DraftTab {
             draft: RefCell::new(draft),
             cx: RefCell::new(cx),
             refused: RefCell::new(Vec::new()),
+            starting: std::cell::Cell::new(false),
             ui: OnceCell::new(),
         };
         // SAFETY: NSView's initializer, called once on the newly allocated object.
@@ -375,6 +378,29 @@ impl DraftTab {
         ui.side.fill(&draft);
     }
 
+    /// Takes in a change to the draft made elsewhere, such as on the iPhone, and closes the tab once it was discarded
+    /// there.
+    pub(crate) fn take_outside_change(&self) {
+        let Some(drafts) = host().read_drafts(self.root()) else {
+            return;
+        };
+        let kept = drafts.into_iter().find(|d| d.id() == self.id());
+        match kept {
+            None if !self.ivars().starting.get() => self.close(),
+            Some(kept) if kept != *self.ivars().draft.borrow() => {
+                if let Some(tab) = self.ivars().tab.get() {
+                    self.window_of().set_tab_title(tab, &kept.label());
+                }
+                *self.ivars().draft.borrow_mut() = kept;
+                for line in self.ui().criteria.arrangedSubviews().iter() {
+                    line.removeFromSuperview();
+                }
+                self.fill();
+            }
+            _ => {}
+        }
+    }
+
     /// A criterion's line with its field and a button that removes it; the field.
     fn add_criterion(&self, text: &str) -> Retained<NSTextField> {
         let mtm = self.mtm();
@@ -458,6 +484,7 @@ impl DraftTab {
             return;
         }
         self.ui().side.starting();
+        self.ivars().starting.set(true);
         host().start_draft(self.root(), draft);
     }
 
@@ -471,6 +498,7 @@ impl DraftTab {
                 crate::order::open(&target, &order);
             }
             Err(lines) => {
+                self.ivars().starting.set(false);
                 *self.ivars().refused.borrow_mut() = lines;
                 self.show_state();
             }

@@ -41,7 +41,7 @@ pub(super) fn orders(factory: &ServerFactory, root: &Path, call: OrderCall) -> O
     Some(match call {
         OrderCall::Sessions { workspace } => OrderAnswer::Sessions(order_core::sessions(leitstand, root, &workspace)),
         OrderCall::View { workspace, session } => {
-            detail(order(&workspace, &session).and_then(|id| order_core::view(leitstand, root, &id)))
+            detail(order_core::view_session(leitstand, root, &workspace, &session))
         }
         OrderCall::Diff {
             workspace,
@@ -52,14 +52,14 @@ pub(super) fn orders(factory: &ServerFactory, root: &Path, call: OrderCall) -> O
             workspace,
             session,
             act,
-        } => done(order(&workspace, &session).and_then(|id| order_core::act(factory, root, &id, &act))),
+        } => done(order_core::act_session(factory, root, &workspace, &session, &act)),
         OrderCall::New(text) => done(order_core::new_order(factory, root, &text)),
     })
 }
 
 fn detail(detail: Result<ide_companion::Detail, Explained>) -> OrderAnswer {
     match detail {
-        Ok(detail) => OrderAnswer::Detail(detail),
+        Ok(detail) => OrderAnswer::Detail(Box::new(detail)),
         Err(Explained(why)) => OrderAnswer::Refused(why),
     }
 }
@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn a_read_detail_goes_to_the_iphone_and_a_failure_with_its_words() {
         let tail = Detail::Text(TextTail::of("log", vec!["line".to_owned()], 10));
-        assert_eq!(detail(Ok(tail.clone())), OrderAnswer::Detail(tail));
+        assert_eq!(detail(Ok(tail.clone())), OrderAnswer::Detail(Box::new(tail)));
         assert_eq!(
             detail(Err(Explained("gone".to_owned()))),
             OrderAnswer::Refused("gone".to_owned())

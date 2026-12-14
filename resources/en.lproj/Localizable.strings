@@ -2785,6 +2785,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "The attachment “{}” can’t be read.";
 "Direkt" = "Direct";
 "Entwurf „{}“ verwerfen?" = "Discard the draft “{}”?";
+"Anhänge änderst du am Mac." = "You change attachments on the Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Changes are saved when you go back.";
+"Entwurf nicht gesichert" = "Draft Not Saved";
+"Der Entwurf läuft schon als Auftrag." = "The draft is already running as a work order.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "That only works once the draft has started as a work order.";
 "Entwürfe" = "Drafts";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "The reviewer needs a second vendor.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "The reviewer needs a second vendor: {}.";
@@ -3209,6 +3214,7 @@
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Connected over {}, version {}: {} sessions in {} workspaces.";
 "Nicht direkt erreichbar, es bleibt iCloud: {}" = "Not reachable directly, iCloud remains: {}";
 "Die Server-App fehlt im Programmpaket." = "The server app is missing from the bundle.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS does not let {} run in the background. Allow it in System Settings under General > Login Items & Extensions, then turn the option on again.";
 "Der Server ist nicht erreichbar. Die Aufträge laufen dort weiter und erscheinen, sobald er wieder antwortet." = "The server cannot be reached. The orders keep running there and appear as soon as it answers again.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "No Mac client sent the settings of the own agent.";
 "Diese Sitzung kann nicht im Server laufen." = "This session cannot run in the server.";

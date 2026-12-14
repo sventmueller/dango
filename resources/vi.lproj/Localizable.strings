@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Không thể đọc tệp đính kèm “{}”.";
 "Direkt" = "Trực tiếp";
 "Entwurf „{}“ verwerfen?" = "Loại bỏ bản nháp “{}”?";
+"Anhänge änderst du am Mac." = "Bạn thay đổi tệp đính kèm trên Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Thay đổi được lưu khi bạn quay lại.";
+"Entwurf nicht gesichert" = "Chưa lưu bản nháp";
+"Der Entwurf läuft schon als Auftrag." = "Bản nháp đã chạy dưới dạng phiếu công việc.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Chỉ làm được sau khi bản nháp đã bắt đầu dưới dạng phiếu công việc.";
 "Entwürfe" = "Bản nháp";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Người xem xét còn thiếu một hãng thứ hai.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Người xem xét còn thiếu một hãng thứ hai: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Địa chỉ của máy chủ trong tailnet hoặc địa chỉ của đường hầm, kèm cổng nếu không phải 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Ứng dụng trên Mac không biết lệnh này.";
 "Die Server-App fehlt im Programmpaket." = "Gói ứng dụng thiếu ứng dụng máy chủ.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS không cho phép {} chạy trong nền. Hãy cho phép trong Cài đặt hệ thống > Cài đặt chung > Mục đăng nhập & Tiện ích mở rộng, rồi bật lại tùy chọn.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Phiên không còn trên máy chủ.";
 "Diese Sitzung kann nicht im Server laufen." = "Phiên này không thể chạy trong máy chủ.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Không gian làm việc từ xa chỉ khởi động việc này khi Dango đang mở trên Mac.";

@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Nie można odczytać załącznika „{}”.";
 "Direkt" = "Bezpośrednio";
 "Entwurf „{}“ verwerfen?" = "Odrzucić wersję roboczą „{}”?";
+"Anhänge änderst du am Mac." = "Załączniki zmieniasz na Macu.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Zmiany są zachowywane, gdy wracasz.";
+"Entwurf nicht gesichert" = "Wersja robocza nie została zachowana";
+"Der Entwurf läuft schon als Auftrag." = "Wersja robocza działa już jako zlecenie.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "To możliwe dopiero po uruchomieniu wersji roboczej jako zlecenia.";
 "Entwürfe" = "Wersje robocze";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Dla recenzenta brakuje drugiego producenta.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Dla recenzenta brakuje drugiego producenta: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Adres serwera w tailnecie lub adres tunelu, z portem, jeśli nie jest to 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Aplikacja na Macu nie zna tego polecenia.";
 "Die Server-App fehlt im Programmpaket." = "W pakiecie aplikacji brakuje aplikacji serwera.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS nie pozwala {} działać w tle. Pozwól na to w Ustawieniach systemowych > Ogólne > Rzeczy otwierane podczas logowania i rozszerzenia, a potem ponownie włącz tę opcję.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Sesja już nie istnieje na serwerze.";
 "Diese Sitzung kann nicht im Server laufen." = "Ta sesja nie może działać na serwerze.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Zdalny obszar roboczy uruchamia to tylko wtedy, gdy Dango jest otwarte na Macu.";
