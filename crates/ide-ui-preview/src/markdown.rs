@@ -286,7 +286,7 @@ impl Preview {
         }
         let Some(wanted) = self.links.to_ask(again) else { return };
         let key = self.key;
-        let asked = ide_core::lane::DISK.ask(
+        let asked = ide_core::lane::PREVIEW.ask(
             move || super::links::look(wanted),
             move |found| {
                 let found = found.unwrap_or_default();

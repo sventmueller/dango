@@ -14,6 +14,8 @@ use super::{format, style, ui};
 use ide_ui_common::constant;
 use ide_ui_common::util::ns;
 
+mod read;
+
 /// The most of a file outside the project or of a terminal's output that goes along, in characters.
 const MAX_FILE: usize = 100_000;
 
@@ -110,18 +112,15 @@ pub(crate) fn classify(attachment: Attachment, cwd: &Path) -> Attachment {
     }
 }
 
-/// The text of the file at `path`, or lines `lines` of it, as outside text; `None` when it is no text.
+/// The text of the file at `path`, or lines `lines` of it, as outside text; `None` when it is no text. It reads the
+/// disk, so it runs off the main thread.
 pub(crate) fn file(path: &Path, lines: Option<(u32, u32)>, cwd: &Path) -> Option<Attachment> {
-    let content = std::fs::read_to_string(path).ok()?;
     let mut label = format::short_path(&path.to_string_lossy(), cwd);
     let (text, source) = match lines {
         Some((first, last)) => {
             label.push_str(&format!(":{first}–{last}"));
-            let skip = usize::try_from(first.saturating_sub(1)).unwrap_or(0);
-            let take = usize::try_from(last.saturating_sub(first) + 1).unwrap_or(0);
-            let text: Vec<&str> = content.lines().skip(skip).take(take).collect();
             (
-                text.join("\n"),
+                read::lines(path, first, last)?,
                 format!(
                     "lines {first}-{last} of the file {}, which is outside the project",
                     path.display()
@@ -129,8 +128,8 @@ pub(crate) fn file(path: &Path, lines: Option<(u32, u32)>, cwd: &Path) -> Option
             )
         }
         None => {
-            let mut text: String = content.chars().take(MAX_FILE).collect();
-            if content.chars().count() > MAX_FILE {
+            let (mut text, more) = read::whole(path, MAX_FILE)?;
+            if more {
                 text.push_str("\n[… cut]");
             }
             (
@@ -232,6 +231,26 @@ mod tests {
         let binary = base.join("x.bin");
         std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
         assert_eq!(classify(file(&binary, None), &project), file(&binary, None));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_large_file_outside_goes_along_up_to_its_limit_and_says_it_was_cut() {
+        let base = ide_core::testing::scratch("outside-large");
+        let project = base.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let large = base.join("large.log");
+        std::fs::write(&large, format!("{}tail", "ä".repeat(MAX_FILE))).unwrap();
+        let Some(Attachment::External { text, .. }) = file(&large, None, &project) else {
+            panic!()
+        };
+        assert_eq!(text, format!("{}\n[… cut]", "ä".repeat(MAX_FILE)));
+        let exact = base.join("exact.log");
+        std::fs::write(&exact, "x".repeat(MAX_FILE)).unwrap();
+        let Some(Attachment::External { text, .. }) = file(&exact, None, &project) else {
+            panic!()
+        };
+        assert_eq!(text.chars().count(), MAX_FILE, "a file of exactly the limit is not cut");
         let _ = std::fs::remove_dir_all(&base);
     }
 

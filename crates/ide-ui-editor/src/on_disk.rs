@@ -45,23 +45,27 @@ pub(super) fn look(cx: &State, view: &EditorTextView, why: Look) {
     let asked = view.ivars().file.disk_asked.get() + 1;
     view.ivars().file.disk_asked.set(asked);
     let serial = view.ivars().serial;
-    let (sent, kept) = (probe.clone(), probe.clone());
-    let queued = ide_core::lane::DISK.ask(
-        move || sent.check(),
-        move |check| {
-            main_soon(move || {
-                take_turn(Some(Finding {
-                    serial,
-                    asked,
-                    probe,
-                    why,
-                    check,
-                }));
-            });
-        },
-    );
-    if queued.is_err() {
-        follow(cx, view, why, Some(kept.check()));
+    let lanes = [&ide_core::lane::DISK, &ide_core::lane::READS];
+    let queued = lanes.into_iter().any(|lane| {
+        let (sent, probe) = (probe.clone(), probe.clone());
+        lane.ask(
+            move || sent.check(),
+            move |check| {
+                main_soon(move || {
+                    take_turn(Some(Finding {
+                        serial,
+                        asked,
+                        probe,
+                        why,
+                        check,
+                    }));
+                });
+            },
+        )
+        .is_ok()
+    });
+    if !queued {
+        follow(cx, view, why, None);
     }
 }
 

@@ -558,6 +558,7 @@ fn a_server_without_its_app_tells_the_iphone_that_a_pipeline_failed_once() {
             git: None,
             ci: Some(ide_companion::CiSummary {
                 status,
+                end: ide_companion::CiEnd::Success,
                 text: String::new(),
             }),
         }],

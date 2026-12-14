@@ -107,6 +107,22 @@ pub(crate) struct Cache {
     generation: Cell<u64>,
 }
 
+impl Cache {
+    /// About the bytes of the view's own record of the fragments read last, leaving out TextKit's layout it keeps.
+    pub(crate) fn held(&self) -> usize {
+        self.seen.borrow().as_ref().map_or(0, |seen| {
+            seen.places.capacity() * size_of::<Place>()
+                + seen.fragments.capacity() * size_of::<Retained<NSTextLayoutFragment>>()
+        })
+    }
+
+    /// Lets go of the fragments read last, which the next layout pass reads again, as under memory pressure (E315).
+    pub(crate) fn forget(&self) {
+        self.seen.take();
+        self.generation.set(self.generation.get() + 1);
+    }
+}
+
 fn key(view: &EditorTextView) -> Option<Key> {
     let revision = view.ivars().document.try_borrow().ok()?.revision();
     // SAFETY: A text view keeps its text container alive as long as it lives.

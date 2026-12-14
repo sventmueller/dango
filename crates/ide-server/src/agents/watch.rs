@@ -50,8 +50,7 @@ pub(super) fn observe(book: &mut Book, session: SessionId) {
             Moment::Settle { epoch, after } => {
                 let jobs = book.jobs.clone();
                 ide_core::timer::after(after, move || {
-                    let job: Job = Box::new(move |book| settled(book, session, epoch));
-                    let _ = jobs.send(job);
+                    jobs.send(Box::new(move |book| settled(book, session, epoch)));
                 });
             }
         }
@@ -105,10 +104,17 @@ pub(super) fn consider_parking(book: &mut Book) {
             park(book, session);
         }
     }
-    let jobs = book.jobs.clone();
-    ide_core::timer::after(CHECK_AFTER, move || {
-        let _ = jobs.send(Box::new(consider_parking));
-    });
+    let (jobs, again) = (book.jobs.clone(), parking(book.generation));
+    ide_core::timer::after(CHECK_AFTER, move || jobs.send(again));
+}
+
+/// [`consider_parking`] as a job for the book of `generation`, which a later book ignores as it runs its own.
+pub(super) fn parking(generation: u64) -> Job {
+    Box::new(move |book| {
+        if book.generation == generation {
+            consider_parking(book);
+        }
+    })
 }
 
 /// Whether the session's CLI rests: nothing runs, not even a process it started, and it has an id to resume by.
@@ -125,7 +131,7 @@ fn releasable(book: &Book, session: SessionId) -> bool {
             .is_some_and(|handle| handle.process_id().is_some() && !handle.has_process_work())
 }
 
-fn park(book: &mut Book, session: SessionId) {
+pub(super) fn park(book: &mut Book, session: SessionId) {
     let (Some(mut launch), Some(driver)) = (book.launches.get(&session).cloned(), book.registry.get(session)) else {
         return;
     };

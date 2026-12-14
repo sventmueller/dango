@@ -208,7 +208,7 @@ pub fn apply(env: &mut Vec<(String, String)>, account: &Account, accounts: &Path
 
 /// The account a session that starts now runs with, as the app hands it over: with the folder that holds the login
 /// accounts' configuration folders, and the key of an API key account.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Chosen {
     /// The account.
     pub account: Account,
@@ -216,6 +216,22 @@ pub struct Chosen {
     pub accounts: PathBuf,
     /// The key of an API key account, read from the keychain.
     pub key: Option<String>,
+}
+
+impl std::fmt::Debug for Chosen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Chosen")
+            .field("account", &self.account)
+            .field("accounts", &self.accounts)
+            .field("key", &self.key.as_ref().map(|_| "…"))
+            .finish()
+    }
+}
+
+impl Drop for Chosen {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.key);
+    }
 }
 
 impl Chosen {

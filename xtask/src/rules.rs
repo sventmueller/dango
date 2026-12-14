@@ -71,7 +71,7 @@ const STATE_LOOKUPS: usize = 232;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 57;
+const FS_CALLS: usize = 55;
 
 /// How many `.recv()` calls the app's production code may make, which wait for a channel without a limit, a ratchet
 /// like `APP_LOOKUPS` (E197).
@@ -79,7 +79,7 @@ const RECV_CALLS: usize = 1;
 
 /// How many fixed pauses (`helpers::after`, `sleep`) the self-test may make, each a duration the step is about, such
 /// as a key held, and none where it could wait for a state; a ratchet like `APP_LOOKUPS`.
-const SELFTEST_PAUSES: usize = 31;
+const SELFTEST_PAUSES: usize = 32;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();

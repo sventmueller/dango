@@ -245,19 +245,23 @@ impl LogTab {
         let job = self.ivars().job.borrow().clone();
         let id = self.ivars().id;
         let before = self.ivars().shown.get();
+        let skipped = job.state == State::Skipped;
         let queued = work::run(
             move || {
                 client
                     .log(&job)
-                    .map(|raw| Prepared::of(ide_ci::log::lines(&raw), before))
+                    .map(|raw| (raw.is_empty(), Prepared::of(ide_ci::log::lines(&raw), before)))
             },
             move |result| {
                 with_tab(id, |tab| {
                     tab.ivars().loading.set(false);
                     match result {
-                        Some(Ok(Some(prepared))) => tab.show_lines(prepared),
+                        Some(Ok((true, _))) if skipped => {
+                            tab.show_message(t("Der Job wurde übersprungen und hat kein Log."));
+                        }
+                        Some(Ok((_, Some(prepared)))) => tab.show_lines(prepared),
                         Some(Err(error)) => tab.show_message(&model::problem(&error)),
-                        Some(Ok(None)) | None => {}
+                        Some(Ok((_, None))) | None => {}
                     }
                 });
             },

@@ -82,13 +82,13 @@ impl ide_core::layout::Kind for KeptCli {
 pub(crate) fn install() {
     ide_suggest::install_programs(&processes::Programs);
     let old = ide_core::cache_dir().join(OLD_FISH_INTEGRATION);
-    let queued = ide_core::lane::DISK.try_run(move || {
+    let queued = ide_core::lane::UPKEEP.try_run(move || {
         if let Err(error) = ide_core::atomic_write::remove(&old) {
             crate::diag::report("removing the old fish integration", error);
         }
     });
     if queued.is_err() {
-        crate::diag::report("removing the old fish integration", "the disk lane is full");
+        crate::diag::report("removing the old fish integration", "the upkeep lane is full");
     }
 }
 

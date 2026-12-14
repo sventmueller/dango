@@ -384,6 +384,8 @@
 "Sichern" = "Save";
 "Sichern fehlgeschlagen" = "Saving Failed";
 "Das Schreiben der Datei ist abgebrochen." = "Writing the file was aborted.";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Too many file operations are waiting right now. Your changes are not saved and stay in the editor.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "No file access is possible right now. Your changes are not saved and stay in the editor.";
 "Sichern unter …" = "Save As…";
 "Sichern überschreibt diese Änderungen." = "Saving overwrites these changes.";
 "Suchen" = "Find";
@@ -998,10 +1000,12 @@
 "Zu viele Anfragen; versuch es gleich noch einmal." = "Too many requests; try again in a moment.";
 "erfolgreich" = "succeeded";
 "ohne Ergebnis" = "no result";
+"Ohne Ergebnis" = "No result";
 "wartet auf Start von Hand" = "waits to be started by hand";
 "{} nimmt den Token nicht an." = "{} does not accept the token.";
 "{}, {}" = "{}, {}";
 "übersprungen" = "skipped";
+"Der Job wurde übersprungen und hat kein Log." = "The job was skipped and has no log.";
 "„{} #{}“ abbrechen?" = "Cancel “{} #{}”?";
 "Anmelden …" = "Sign In…";
 "Anmeldung abgeschlossen. Du kannst dieses Fenster schließen und zur App zurückkehren." = "Signed in. You can close this window and return to the app.";

@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "Server {} Tidak Diinstal di {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Komputer tidak menjalankan program dari ~/.local/state; folder tersebut kemungkinan dipasang dengan “noexec”.";
 "{} Server auf {} nicht entfernt" = "Server {} Tidak Dihapus dari {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Pembaruan sudah terinstal, tetapi server masih menjalankan versi lama.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Mulai ulang akan menghentikan yang sedang berjalan di dalamnya: {}.";
+"Jetzt neu starten" = "Mulai Ulang Sekarang";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Terminal, agen, dan order kerja yang berjalan akan berakhir bersamanya.";
+"Später" = "Nanti";
+"Wenn fertig" = "Setelah Selesai";
+"{} Server auf {} neu starten?" = "Mulai Ulang Server {} di {}?";
+"{} Server auf {} nicht neu gestartet" = "Server {} Tidak Dimulai Ulang di {}";

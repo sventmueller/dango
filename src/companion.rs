@@ -11,7 +11,7 @@ pub(crate) mod server;
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_companion::{Action, CiSummary, Session, Status, Want};
+use ide_companion::{Action, CiEnd, CiSummary, Session, Status, Want};
 use ide_core::settings::{Declared, Key, Settings, Sharing};
 use ide_ui_companion::Answer;
 use objc2::MainThreadMarker;
@@ -73,6 +73,7 @@ pub(crate) fn fetch(cx: &Rc<AppContext>, prefix: &str, want: &Want, answer: Answ
 pub(crate) fn ci_summary(controller: &WindowController) -> Option<CiSummary> {
     crate::ci_panel::head_state(controller).map(|(state, word)| CiSummary {
         status: ci_status(state),
+        end: ci_end(state),
         text: word.to_owned(),
     })
 }
@@ -86,6 +87,20 @@ pub(crate) fn ci_status(state: ide_ci::State) -> Status {
         ide_ci::State::Success | ide_ci::State::Cancelled | ide_ci::State::Skipped | ide_ci::State::Neutral => {
             Status::Idle
         }
+    }
+}
+
+/// How a finished CI run or job ended, as the iPhone tells success from the rest.
+pub(crate) fn ci_end(state: ide_ci::State) -> CiEnd {
+    match state {
+        ide_ci::State::Cancelled => CiEnd::Cancelled,
+        ide_ci::State::Skipped => CiEnd::Skipped,
+        ide_ci::State::Neutral => CiEnd::Neutral,
+        ide_ci::State::Success
+        | ide_ci::State::Queued
+        | ide_ci::State::Running
+        | ide_ci::State::Failed
+        | ide_ci::State::Manual => CiEnd::Success,
     }
 }
 

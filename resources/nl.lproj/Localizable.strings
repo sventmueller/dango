@@ -3238,3 +3238,7 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Niet beschikbaar in een externe werkruimte: worktrees zijn er alleen voor mappen op deze Mac.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "De Software Factory van een externe werkruimte draait in de {} Server daar. Installeer hem via het contextmenu van de werkruimte.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "De Software Factory draait op de server zodra je daar ‘Voer uit op server’ toestaat, bijvoorbeeld in het Git-paneel.";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Er wachten op dit moment te veel bestandsbewerkingen. Je wijzigingen zijn niet bewaard en blijven in de editor.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Op dit moment is geen toegang tot bestanden mogelijk. Je wijzigingen zijn niet bewaard en blijven in de editor.";
+"Ohne Ergebnis" = "Zonder resultaat";
+"Der Job wurde übersprungen und hat kein Log." = "De job is overgeslagen en heeft geen log.";

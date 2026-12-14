@@ -3238,3 +3238,7 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Indisponível num espaço de trabalho remoto: os worktrees existem só para pastas deste Mac.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "A Software Factory de um espaço de trabalho remoto corre no servidor {} de lá. Instale-o a partir do menu de contexto do espaço de trabalho.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "A Software Factory corre no servidor assim que permitir “Executar no servidor” lá, por exemplo no painel Git.";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Há demasiadas operações de ficheiro em espera neste momento. As suas alterações não foram guardadas e permanecem no editor.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Neste momento não é possível aceder aos ficheiros. As suas alterações não foram guardadas e permanecem no editor.";
+"Ohne Ergebnis" = "Sem resultado";
+"Der Job wurde übersprungen und hat kein Log." = "O job foi ignorado e não tem log.";

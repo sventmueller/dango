@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "שרת {} לא הותקן ב-{}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "המחשב לא מריץ תוכנות מתוך ~/.local/state; כנראה שהתיקייה מחוברת עם ״noexec״.";
 "{} Server auf {} nicht entfernt" = "שרת {} לא הוסר מ-{}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "העדכון הותקן, אבל השרת עדיין פועל בגרסה הישנה.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "הפעלה מחדש מסיימת את מה שרץ בו כרגע: {}.";
+"Jetzt neu starten" = "הפעלה מחדש עכשיו";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "מסופים, סוכנים והזמנות עבודה שפועלים יסתיימו יחד איתו.";
+"Später" = "מאוחר יותר";
+"Wenn fertig" = "בסיום";
+"{} Server auf {} neu starten?" = "להפעיל מחדש את שרת {} ב-{}?";
+"{} Server auf {} nicht neu gestartet" = "שרת {} לא הופעל מחדש ב-{}";

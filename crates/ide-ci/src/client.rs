@@ -87,8 +87,12 @@ impl Client {
             Kind::GitHub => github::log_url(self, job),
             Kind::GitLab => gitlab::log_url(self, job),
         };
-        let response = self.get(&url, "log")?;
-        Ok(response.text())
+        match self.get(&url, "log") {
+            Ok(response) => Ok(response.text()),
+            // GitHub keeps no log for a job that never started, such as a skipped one, and redirects to a missing blob.
+            Err(Error::NotFound { .. }) if self.forge.kind == Kind::GitHub && job.steps.is_empty() => Ok(String::new()),
+            Err(error) => Err(error),
+        }
     }
 
     /// Starts the failed jobs of `run` again.

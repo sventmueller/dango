@@ -152,3 +152,24 @@ fn output_that_never_pauses_keeps_the_history_packed_but_its_newest_rows() {
     assert!(packed * 2 < unpacked, "{packed} of {unpacked} bytes");
     same(&open, &flooded, "flooded");
 }
+
+#[test]
+fn the_held_history_follows_packing_and_clearing_and_keeps_its_rows() {
+    let (open, mut packed) = pair(&output(3000));
+    assert_eq!(open.history_bytes(), open.grid().history().bytes());
+    assert!(packed.history_bytes() < open.history_bytes());
+    assert_eq!(
+        packed.grid().history().len(),
+        open.grid().history().len(),
+        "packing keeps every row"
+    );
+    let held = packed.history_bytes();
+    packed.advance(b"\x1b[?1049h");
+    assert_eq!(
+        packed.history_bytes(),
+        held,
+        "the main screen's history counts while the alternate one shows"
+    );
+    packed.advance(b"\x1b[?1049l\x1b[3J");
+    assert_eq!(packed.history_bytes(), 0);
+}

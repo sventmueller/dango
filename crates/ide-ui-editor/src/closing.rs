@@ -88,7 +88,7 @@ pub(super) fn save_for(view: &EditorTextView, again: &Again) -> Answer {
     saving::save_then(
         view,
         false,
-        Box::new(move |view, written| again(written && !view.document().is_dirty())),
+        Box::new(move |view, outcome| again(outcome.written() && !view.document().is_dirty())),
     );
     Answer::Later
 }
@@ -253,8 +253,8 @@ pub(crate) fn save_each(views: Vec<Retained<EditorTextView>>, then: Again) -> An
         saving::save_then(
             view,
             false,
-            Box::new(move |view, written| {
-                all.set(all.get() && written && !view.document().is_dirty());
+            Box::new(move |view, outcome| {
+                all.set(all.get() && outcome.written() && !view.document().is_dirty());
                 left.set(left.get() - 1);
                 if left.get() == 0 {
                     then(all.get());

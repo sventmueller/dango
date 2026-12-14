@@ -84,8 +84,8 @@ impl Ci {
     fn run(&self, mtm: MainThreadMarker, list: &ListController, run: &CiRun) -> Section {
         let failed = run.status == Status::Failed;
         let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
-        content.setText(Some(&ns(ci_text(run.status))));
-        let (name, tint) = ci_symbol(run.status);
+        content.setText(Some(&ns(ci_text(run.status, run.end))));
+        let (name, tint) = ci_symbol(run.status, run.end);
         content.textProperties().setColor(&tint);
         let mut line = run.commit.clone();
         if let Some(at) = run.at {
@@ -139,8 +139,8 @@ impl Ci {
     fn job(&self, mtm: MainThreadMarker, list: &ListController, job: &CiJob) -> Row {
         let content = UIListContentConfiguration::valueCellConfiguration(mtm);
         content.setText(Some(&ns(&job.name)));
-        content.setSecondaryText(Some(&ns(&crate::look::lowercase_first(ci_text(job.status)))));
-        let (name, tint) = ci_symbol(job.status);
+        content.setSecondaryText(Some(&ns(&crate::look::lowercase_first(ci_text(job.status, job.end)))));
+        let (name, tint) = ci_symbol(job.status, job.end);
         symbol(&content, name, &tint);
         let me = self.clone();
         let shown = job.clone();

@@ -15,14 +15,17 @@
 #![forbid(unsafe_code)]
 
 mod bounded;
+mod remembered;
 
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Mutex;
 
 use ide_core::LockIgnoringPoison;
+use zeroize::Zeroizing;
 
 pub use bounded::{Bounded, Read, keychain_lane};
+pub use remembered::Remembered;
 
 /// errSecItemNotFound.
 #[cfg(target_vendor = "apple")]
@@ -69,6 +72,10 @@ pub trait SecretStore: Send + Sync {
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError>;
     /// Forgets the secret of `account`; nothing to forget is no error.
     fn delete(&self, account: &str) -> Result<(), SecretError>;
+    /// Whether a secret is saved for `account`, for callers that only show that, as a menu does.
+    fn has(&self, account: &str) -> Result<bool, SecretError> {
+        Ok(self.get(account)?.map(Zeroizing::new).is_some())
+    }
 }
 
 /// The login keychain under one service name.
@@ -94,7 +101,9 @@ impl Keychain {
 impl SecretStore for Keychain {
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
         match security_framework::passwords::get_generic_password(&self.service, account) {
-            Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+            Ok(bytes) => Ok(Some(String::from_utf8(bytes).unwrap_or_else(|invalid| {
+                String::from_utf8_lossy(&Zeroizing::new(invalid.into_bytes())).into_owned()
+            }))),
             Err(e) if e.code() == NOT_FOUND => Ok(None),
             Err(e) => Err(e.into()),
         }
@@ -112,6 +121,22 @@ impl SecretStore for Keychain {
         match security_framework::passwords::delete_generic_password(&self.service, account) {
             Err(e) if e.code() != NOT_FOUND => Err(e.into()),
             _ => Ok(()),
+        }
+    }
+
+    /// Asks for the item's attributes only, which the keychain answers without decrypting the secret.
+    fn has(&self, account: &str) -> Result<bool, SecretError> {
+        use security_framework::item::{ItemClass, ItemSearchOptions};
+        let found = ItemSearchOptions::new()
+            .class(ItemClass::generic_password())
+            .service(&self.service)
+            .account(account)
+            .load_attributes(true)
+            .search();
+        match found {
+            Ok(items) => Ok(!items.is_empty()),
+            Err(e) if e.code() == NOT_FOUND => Ok(false),
+            Err(e) => Err(e.into()),
         }
     }
 }
@@ -172,18 +197,22 @@ impl SecretStore for NotReady {
 /// Secrets kept in memory, for tests and the self-test, which leave the keychain alone.
 #[derive(Default)]
 pub struct Memory {
-    secrets: Mutex<HashMap<String, String>>,
+    secrets: Mutex<HashMap<String, Zeroizing<String>>>,
 }
 
 impl SecretStore for Memory {
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
-        Ok(self.secrets.lock_ignoring_poison().get(account).cloned())
+        Ok(self
+            .secrets
+            .lock_ignoring_poison()
+            .get(account)
+            .map(|kept| kept.to_string()))
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
         self.secrets
             .lock_ignoring_poison()
-            .insert(account.to_string(), secret.to_string());
+            .insert(account.to_string(), Zeroizing::new(secret.to_string()));
         Ok(())
     }
 
@@ -191,110 +220,15 @@ impl SecretStore for Memory {
         self.secrets.lock_ignoring_poison().remove(account);
         Ok(())
     }
-}
 
-/// Another store with what it answered and was given remembered, so each secret is read from it once: the keychain
-/// answers through another process, too slow for a menu that asks for the keys of every endpoint as it opens. A change
-/// made outside the app, as in Keychain Access, shows after the next launch.
-pub struct Remembered<S> {
-    store: S,
-    known: Mutex<HashMap<String, Option<String>>>,
-}
-
-impl<S: SecretStore> Remembered<S> {
-    /// `store`, remembering.
-    pub fn new(store: S) -> Remembered<S> {
-        Remembered {
-            store,
-            known: Mutex::new(HashMap::new()),
-        }
-    }
-}
-
-impl<S: SecretStore> SecretStore for Remembered<S> {
-    fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
-        if let Some(known) = self.known.lock_ignoring_poison().get(account) {
-            return Ok(known.clone());
-        }
-        let read = self.store.get(account)?;
-        self.known
-            .lock_ignoring_poison()
-            .insert(account.to_string(), read.clone());
-        Ok(read)
-    }
-
-    fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
-        let result = self.store.set(account, secret);
-        let mut known = self.known.lock_ignoring_poison();
-        match &result {
-            Ok(()) => known.insert(account.to_string(), Some(secret.to_string())),
-            Err(_) => known.remove(account),
-        };
-        result
-    }
-
-    fn delete(&self, account: &str) -> Result<(), SecretError> {
-        let result = self.store.delete(account);
-        let mut known = self.known.lock_ignoring_poison();
-        match &result {
-            Ok(()) => known.insert(account.to_string(), None),
-            Err(_) => known.remove(account),
-        };
-        result
+    fn has(&self, account: &str) -> Result<bool, SecretError> {
+        Ok(self.secrets.lock_ignoring_poison().contains_key(account))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Memory that counts how often it was read.
-    #[derive(Default)]
-    struct Counted {
-        memory: Memory,
-        reads: std::sync::atomic::AtomicUsize,
-    }
-
-    impl SecretStore for Counted {
-        fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
-            self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            self.memory.get(account)
-        }
-
-        fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
-            self.memory.set(account, secret)
-        }
-
-        fn delete(&self, account: &str) -> Result<(), SecretError> {
-            self.memory.delete(account)
-        }
-    }
-
-    #[test]
-    fn a_remembered_store_reads_each_secret_once_and_knows_what_it_was_given() {
-        let store = Remembered::new(Counted::default());
-        assert_eq!(store.get("a").unwrap(), None);
-        assert_eq!(store.get("a").unwrap(), None);
-        assert_eq!(store.store.reads.load(std::sync::atomic::Ordering::Relaxed), 1);
-        store.set("a", "1").unwrap();
-        assert_eq!(store.get("a").unwrap().as_deref(), Some("1"));
-        store.delete("a").unwrap();
-        assert_eq!(store.get("a").unwrap(), None);
-        assert_eq!(store.store.reads.load(std::sync::atomic::Ordering::Relaxed), 1);
-        assert_eq!(
-            store.store.memory.get("a").unwrap(),
-            None,
-            "the change reached the store"
-        );
-    }
-
-    #[test]
-    fn a_remembered_store_that_refuses_is_asked_again() {
-        let store = Remembered::new(NotReady);
-        assert!(store.get("a").is_err());
-        assert!(store.set("a", "1").is_err());
-        assert!(store.get("a").is_err(), "nothing was remembered");
-    }
 
     #[test]
     fn a_refusal_names_its_status() {
@@ -311,9 +245,11 @@ mod tests {
         store.set("a", "1").unwrap();
         store.set("a", "2").unwrap();
         assert_eq!(store.get("a").unwrap().as_deref(), Some("2"));
+        assert!(store.has("a").unwrap());
         store.delete("a").unwrap();
         store.delete("a").unwrap();
         assert_eq!(store.get("a").unwrap(), None);
+        assert!(!store.has("a").unwrap());
     }
 
     #[test]

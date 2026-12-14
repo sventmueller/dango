@@ -1,12 +1,13 @@
-//! Reading on a lane of its own what an editor needs from a file: the main thread waits a frame at most, so a slow volume
-//! never holds it up; what comes later is taken when it comes, and what wanted the editor of a file gets it then.
+//! Reading on `READS`, apart from the writes on `DISK`, what an editor needs from a file: the main thread waits a frame
+//! at most, so a slow volume never holds it up; what comes later is taken when it comes, and what wanted the editor of
+//! a file gets it then.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dispatch2::MainThreadBound;
-use ide_core::lane::{Answer, Lane};
+use ide_core::lane::{Answer, READS};
 use ide_core::signpost;
 use ide_document::{DiskCheck, Document};
 use ide_ui_common::workspace_host::{Tabs, Workspace, WorkspaceId};
@@ -24,10 +25,6 @@ const BUDGET: Duration = Duration::from_millis(8);
 /// How long a read the full lane refused waits before it asks again, and how often it asks before it gives up.
 const RETRY: Duration = Duration::from_millis(50);
 const RETRIES: u32 = 100;
-
-/// Reading files for editors, apart from the disk lane that writes them: a file slow to come, such as one iCloud
-/// evicted, holds up neither the saves nor the reads of other files.
-static READS: Lane = Lane::with_start("ide-editor-reads", 3, 64, ide_core::priority::user_initiated);
 
 /// The files whose read for a tab still runs, with what waits for their editor.
 #[derive(Default)]

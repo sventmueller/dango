@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "「{}」：合併時產生 1 個衝突";
 "„{}“: {} Konflikte beim Zusammenführen" = "「{}」：合併時產生 {} 個衝突";
 "… {} weitere Zeilen" = "… 還有 {} 行";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "目前等待中的檔案操作過多。你的變更尚未儲存，仍保留在編輯器中。";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "目前無法存取檔案。你的變更尚未儲存，仍保留在編輯器中。";

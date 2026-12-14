@@ -33,7 +33,7 @@ pub(super) fn folder(cx: &State, prefix: &str, workspace: &str, path: &str, answ
         Ok(place) => place,
         Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(Off::Lane(&ide_core::lane::DISK), move || listing(&root, path));
+    answer.detail_after(Off::Lane(&ide_core::lane::READS), move || listing(&root, path));
 }
 
 pub(super) fn file(cx: &State, prefix: &str, workspace: &str, path: &str, answer: Answer) {
@@ -42,7 +42,7 @@ pub(super) fn file(cx: &State, prefix: &str, workspace: &str, path: &str, answer
         Ok(place) => place,
         Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(Off::Lane(&ide_core::lane::DISK), move || {
+    answer.detail_after(Off::Lane(&ide_core::lane::READS), move || {
         file_text(&root, &path, writable, Here::Mac)
     });
 }

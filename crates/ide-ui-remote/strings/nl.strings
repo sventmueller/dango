@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "{}-server niet geïnstalleerd op {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "De computer voert geen programma's uit vanuit ~/.local/state; de map is waarschijnlijk met 'noexec' aangekoppeld.";
 "{} Server auf {} nicht entfernt" = "{}-server niet verwijderd van {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "De update is geïnstalleerd, maar de server draait nog de oude versie.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Een herstart beëindigt wat er nu in draait: {}.";
+"Jetzt neu starten" = "Herstart nu";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Actieve terminals, agents en werkorders stoppen met hem.";
+"Später" = "Later";
+"Wenn fertig" = "Als het klaar is";
+"{} Server auf {} neu starten?" = "{}-server op {} herstarten?";
+"{} Server auf {} nicht neu gestartet" = "{}-server niet herstart op {}";

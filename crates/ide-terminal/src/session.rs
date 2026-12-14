@@ -28,6 +28,7 @@ use crate::{integration, io as reader, sys};
 mod blocks;
 mod copy;
 mod format;
+mod held;
 mod marks;
 mod restored;
 #[cfg(test)]

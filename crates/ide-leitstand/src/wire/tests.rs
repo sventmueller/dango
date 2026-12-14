@@ -76,7 +76,7 @@ fn a_forge_and_an_account_cross_without_the_keychain() {
         key: Some("sk".into()),
     };
     let back = across(&Account::of(&chosen)).chosen(harness).unwrap();
-    assert_eq!((back.account, back.key), (own, Some("sk".into())));
+    assert_eq!((&back.account, back.key.as_deref()), (&own, Some("sk")));
 }
 
 /// A host of a runtime no app bound, for what answers without starting work.

@@ -112,8 +112,25 @@ pub struct GitSummary {
 pub struct CiSummary {
     /// Where it stands.
     pub status: Status,
+    /// How it ended, when it is [`Status::Idle`].
+    #[serde(default)]
+    pub end: CiEnd,
     /// What the Mac's CI panel says about it, such as „2 of 5 jobs failed“.
     pub text: String,
+}
+
+/// How a CI run or job that is [`Status::Idle`] ended; a Mac that does not send it means success.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CiEnd {
+    /// It passed.
+    #[default]
+    Success,
+    /// Someone stopped it.
+    Cancelled,
+    /// It did not run, as its condition was false.
+    Skipped,
+    /// It ended without a verdict.
+    Neutral,
 }
 
 /// An agent a workspace offers for a new thread.

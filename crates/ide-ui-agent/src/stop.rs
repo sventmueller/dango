@@ -55,13 +55,13 @@ pub(crate) fn record(by: Stop, agent: &str, thread: &str) {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     let line = line(seconds, by, agent, thread);
-    let queued = ide_core::lane::DISK.try_run(move || {
+    let queued = ide_core::lane::UPKEEP.try_run(move || {
         if let Err(error) = write(&ide_core::logs_dir().join(LOG), &line) {
             ide_core::diag::report("writing down a stop", error);
         }
     });
     if queued.is_err() {
-        ide_core::diag::report("writing down a stop", "the disk lane is full");
+        ide_core::diag::report("writing down a stop", "the upkeep lane is full");
     }
 }
 

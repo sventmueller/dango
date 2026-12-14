@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Status;
+use crate::{CiEnd, Status};
 
 /// The record type of what a Mac fetched for a `Fetch` command; one record per command, named [`detail_record`].
 pub const DETAIL_TYPE: &str = "Detail";
@@ -352,6 +352,9 @@ pub struct CiJob {
     pub name: String,
     /// Where it stands.
     pub status: Status,
+    /// How it ended, when it is [`Status::Idle`].
+    #[serde(default)]
+    pub end: CiEnd,
 }
 
 /// A CI run of the workspace's branch.
@@ -363,6 +366,9 @@ pub struct CiRun {
     pub title: String,
     /// Where it stands.
     pub status: Status,
+    /// How it ended, when it is [`Status::Idle`].
+    #[serde(default)]
+    pub end: CiEnd,
     /// The commit it ran on, shortened.
     pub commit: String,
     /// When it started, in milliseconds since 1970.
@@ -770,5 +776,18 @@ mod tests {
             job: "9".into(),
         };
         assert_eq!(want.target(), "abcd1234-7");
+    }
+
+    #[test]
+    fn a_ci_job_says_it_was_skipped_and_one_from_an_older_mac_counts_as_success() {
+        let job = CiJob {
+            id: "5-51".into(),
+            name: "contract".into(),
+            status: Status::Idle,
+            end: CiEnd::Skipped,
+        };
+        assert_eq!(from_json::<CiJob>(&to_json(&job)), Some(job));
+        let older = r#"{"id":"5-51","name":"contract","status":"Idle"}"#;
+        assert_eq!(from_json::<CiJob>(older).map(|job| job.end), Some(CiEnd::Success));
     }
 }

@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "Ο διακομιστής {} δεν εγκαταστάθηκε στο {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Ο υπολογιστής δεν εκτελεί προγράμματα από το ~/.local/state· ο φάκελος είναι μάλλον προσαρτημένος με «noexec».";
 "{} Server auf {} nicht entfernt" = "Ο διακομιστής {} δεν αφαιρέθηκε από το {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Η ενημέρωση εγκαταστάθηκε, αλλά ο διακομιστής εκτελεί ακόμη την παλιά έκδοση.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Η επανεκκίνηση τερματίζει ό,τι εκτελείται σε αυτόν τώρα: {}.";
+"Jetzt neu starten" = "Επανεκκίνηση τώρα";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Τα τερματικά, οι πράκτορες και τα δελτία εργασίας που εκτελούνται τερματίζονται μαζί του.";
+"Später" = "Αργότερα";
+"Wenn fertig" = "Όταν τελειώσει";
+"{} Server auf {} neu starten?" = "Επανεκκίνηση του διακομιστή {} στο {};";
+"{} Server auf {} nicht neu gestartet" = "Ο διακομιστής {} δεν επανεκκινήθηκε στο {}";

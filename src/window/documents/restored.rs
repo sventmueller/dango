@@ -133,7 +133,7 @@ impl WindowController {
             file.path.clone()
         };
         let window = MainThreadBound::new(Weak::from(self), self.mtm());
-        let queued = ide_core::lane::DISK.ask(
+        let queued = ide_core::lane::READS.ask(
             move || Document::open(&path),
             move |result| {
                 main_soon(move || {

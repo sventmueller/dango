@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "“{}”: un conflicte en fusionar";
 "„{}“: {} Konflikte beim Zusammenführen" = "“{}”: {} conflictes en fusionar";
 "… {} weitere Zeilen" = "… {} línies més";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Ara mateix hi ha massa operacions de fitxer en espera. Els teus canvis no s’han desat i es queden a l’editor.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Ara mateix no es pot accedir als fitxers. Els teus canvis no s’han desat i es queden a l’editor.";

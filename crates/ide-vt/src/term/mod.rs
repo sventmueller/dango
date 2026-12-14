@@ -384,6 +384,11 @@ impl Terminal {
         &self.grid
     }
 
+    /// The bytes the histories of both screens take, as `History::bytes` counts them.
+    pub fn history_bytes(&self) -> usize {
+        self.grid.history().bytes() + self.inactive.grid.history().bytes()
+    }
+
     /// The screen in use and its history, for scrolling the view.
     pub fn grid_mut(&mut self) -> &mut Grid {
         &mut self.grid

@@ -1628,6 +1628,7 @@ dependencies = [
  "serde_json",
  "similar",
  "splat-i18n",
+ "zeroize",
 ]
 
 [[package]]
@@ -1964,6 +1965,7 @@ dependencies = [
  "sha2 0.11.3",
  "splat-i18n",
  "toml_edit",
+ "zeroize",
 ]
 
 [[package]]
@@ -2045,6 +2047,7 @@ dependencies = [
  "ide-product",
  "ide-workspace-hack",
  "serde_json",
+ "sha2 0.11.3",
  "splat-i18n",
 ]
 
@@ -2123,6 +2126,7 @@ dependencies = [
  "ide-workspace-hack",
  "security-framework",
  "splat-i18n",
+ "zeroize",
 ]
 
 [[package]]
@@ -2181,6 +2185,7 @@ dependencies = [
  "serde",
  "serde_json",
  "splat-i18n",
+ "zeroize",
 ]
 
 [[package]]

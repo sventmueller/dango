@@ -3238,3 +3238,7 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "リモートワークスペースでは使用できません：ワークツリーはこの Mac 上のフォルダでのみ使用できます。";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "リモートワークスペースの Software Factory は向こうの {} Server で動作します。ワークスペースのコンテキストメニューからインストールしてください。";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "向こうで「サーバで実行」を許可すると（Git パネルなどで）、Software Factory はサーバ上で動作します。";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "現在、待機中のファイル操作が多すぎます。変更は保存されておらず、エディタに残っています。";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "現在、ファイルにアクセスできません。変更は保存されておらず、エディタに残っています。";
+"Ohne Ergebnis" = "結果なし";
+"Der Job wurde übersprungen und hat kein Log." = "このジョブはスキップされたため、ログがありません。";

@@ -48,7 +48,7 @@ struct State {
     file: PathBuf,
     /// The leaders of the recorded groups, whose numbers are the groups' too.
     groups: BTreeMap<ProcessId, Known>,
-    /// Whether a write of the file waits on the disk lane.
+    /// Whether a write of the file waits on the upkeep lane.
     scheduled: bool,
 }
 
@@ -98,13 +98,13 @@ fn changed(state: &Arc<Mutex<State>>, event: &Event) {
     }
 }
 
-/// Has the disk lane write the file, unless a write waits there already.
+/// Has the upkeep lane write the file, unless a write waits there already.
 fn schedule(state: &Arc<Mutex<State>>) {
     if std::mem::replace(&mut state.lock_ignoring_poison().scheduled, true) {
         return;
     }
     let queued = state.clone();
-    if ide_core::lane::DISK.try_run(move || write(&queued)).is_err() {
+    if ide_core::lane::UPKEEP.try_run(move || write(&queued)).is_err() {
         // The next change schedules again; until then the file names groups that ended, which the next launch skips.
         state.lock_ignoring_poison().scheduled = false;
     }

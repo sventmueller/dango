@@ -108,6 +108,22 @@ pub(crate) fn redraw(view: &EditorTextView) {
     }
 }
 
+/// About the bytes the minimap of `view` keeps of the lines no fold hides.
+pub(crate) fn held_lines(view: &EditorTextView) -> usize {
+    of(view).map_or(0, |map| {
+        map.ivars().unfolded.borrow().as_ref().map_or(0, |(_, folds, runs)| {
+            folds.capacity() * size_of::<Range<usize>>() + runs.len() * size_of::<Run>()
+        })
+    })
+}
+
+/// Lets the minimap of `view` go of the lines no fold hides, which it finds again as it draws next.
+pub(crate) fn release_lines(view: &EditorTextView) {
+    if let Some(map) = of(view) {
+        map.ivars().unfolded.borrow_mut().take();
+    }
+}
+
 /// The lines no fold hides, with the revision and the folded ranges they belong to.
 type Unfolded = (ide_document::Revision, Vec<Range<usize>>, Rc<[Run]>);
 

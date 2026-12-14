@@ -2,8 +2,8 @@
 
 use super::{
     Editor, LspState, REFRESH_DELAY, Slot, State, Workspace, actions, build_tags, complete, decorate, events, host,
-    hover, language_of, lease, next_id, outline, project_symbols, registry, servers_of, serving_root, signature, slot,
-    state_of, status, text, version, workspace, workspace_or_new,
+    hover, language_of, lease, navigate, next_id, outline, project_symbols, registry, servers_of, serving_root,
+    signature, slot, state_of, status, text, version, workspace, workspace_or_new,
 };
 use ide_core::settings::Settings;
 use ide_document::Change;
@@ -245,6 +245,7 @@ pub fn changed(view: &dyn Editor, change: &Change) {
         outline::shift(&mut state, change);
     }
     let state = state_of(view);
+    navigate::forget(&state, view);
     let servers = servers_of(&state, view);
     for (_, server, uri) in &servers {
         let event = TextDocumentContentChangeEvent {
@@ -322,6 +323,7 @@ pub fn closed(view: &dyn Editor) {
         server.close(&uri);
     }
     release(&state, view);
+    navigate::forget(&state, view);
     complete::dismiss_for(&state.completion, view);
     hover::dismiss(view);
     signature::dismiss_for(&state.signature_help, view);

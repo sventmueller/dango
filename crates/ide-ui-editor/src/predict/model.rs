@@ -199,19 +199,19 @@ pub(crate) struct Proposal {
     pub(crate) prediction: Prediction,
 }
 
-/// The line of byte `at` in `text`, counted from 0.
-fn line_of(text: &str, at: usize) -> usize {
-    text.as_bytes()[..at.min(text.len())]
-        .iter()
-        .filter(|b| **b == b'\n')
-        .count()
+/// A copy of the bytes `range` of `text` and nothing more, if the range lies on character boundaries within it.
+fn piece(text: &Text, range: Range<usize>) -> Option<String> {
+    let bounded =
+        range.start <= range.end && text.byte_to_utf16(range.start).is_ok() && text.byte_to_utf16(range.end).is_ok();
+    bounded.then(|| text.rope().byte_slice(range).to_string())
 }
 
 /// The range of `prediction` and its text in `text`, less the start and end they share with what the range holds;
 /// `None` when it is out of bounds, not on character boundaries, or changes nothing.
-pub(crate) fn normalize(text: &str, prediction: &Prediction) -> Option<(Range<usize>, String)> {
+pub(crate) fn normalize(text: &Text, prediction: &Prediction) -> Option<(Range<usize>, String)> {
     let range = prediction.range.clone();
-    let old = text.get(range.clone())?;
+    let old = piece(text, range.clone())?;
+    let old = old.as_str();
     let new = prediction.text.as_str();
     let prefix: usize = old
         .chars()
@@ -233,7 +233,7 @@ pub(crate) fn normalize(text: &str, prediction: &Prediction) -> Option<(Range<us
 }
 
 /// How a change of `range` to `new` in `text` shows with the caret or selection at `selection`.
-pub(crate) fn kind(text: &str, selection: &Range<usize>, range: &Range<usize>, new: &str) -> Kind {
+pub(crate) fn kind(text: &Text, selection: &Range<usize>, range: &Range<usize>, new: &str) -> Kind {
     if range.is_empty() && selection.is_empty() && range.start == selection.start {
         return match new.split_once('\n') {
             Some((first, rest)) => Kind::Insert {
@@ -246,9 +246,9 @@ pub(crate) fn kind(text: &str, selection: &Range<usize>, range: &Range<usize>, n
             },
         };
     }
-    let line = line_of(text, range.start);
-    let caret = line_of(text, selection.start);
-    let last = line_of(text, range.end);
+    let line = text.line_of(range.start);
+    let caret = text.line_of(selection.start);
+    let last = text.line_of(range.end);
     if (line..=last).contains(&caret) {
         Kind::Change
     } else {
@@ -257,9 +257,10 @@ pub(crate) fn kind(text: &str, selection: &Range<usize>, range: &Range<usize>, n
 }
 
 impl Proposal {
-    /// The first of `predictions` that changes something in `text`, as asked at `revision` with `selection`.
+    /// The first of `predictions` that changes something in `text`, as asked at `revision` with `selection`; reads only
+    /// the ranges the predictions replace, so it runs on the snapshot the question was asked about.
     pub(crate) fn first(
-        text: &str,
+        text: &Text,
         revision: Revision,
         selection: Range<usize>,
         predictions: Vec<Prediction>,
@@ -270,7 +271,7 @@ impl Proposal {
                 revision,
                 kind: kind(text, &selection, &range, &new),
                 selection: selection.clone(),
-                old: text[range.clone()].to_string(),
+                old: piece(text, range.clone())?,
                 range,
                 text: new,
                 prediction,
@@ -284,7 +285,7 @@ impl Proposal {
     }
 
     /// The same proposal after the caret went to it on purpose, as the first Tab does: bound to `selection` now.
-    pub(crate) fn moved(&self, text: &str, selection: Range<usize>) -> Proposal {
+    pub(crate) fn moved(&self, text: &Text, selection: Range<usize>) -> Proposal {
         Proposal {
             kind: kind(text, &selection, &self.range, &self.text),
             selection,
@@ -299,7 +300,7 @@ impl Proposal {
 
     /// What is left of an insertion after its first `taken` bytes went into the text, which made `text` of revision
     /// `revision`; `None` when nothing is left.
-    pub(crate) fn rest(&self, taken: usize, text: &str, revision: Revision) -> Option<Proposal> {
+    pub(crate) fn rest(&self, taken: usize, text: &Text, revision: Revision) -> Option<Proposal> {
         let left = self.text.get(taken..).filter(|rest| !rest.is_empty())?;
         let at = self.range.start + taken;
         let selection = at..at;
@@ -336,6 +337,15 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    fn first(
+        text: &str,
+        revision: Revision,
+        selection: Range<usize>,
+        predictions: Vec<Prediction>,
+    ) -> Option<Proposal> {
+        Proposal::first(&Text::new(text), revision, selection, predictions)
+    }
 
     fn prediction(range: Range<usize>, text: &str) -> Prediction {
         Prediction {
@@ -412,17 +422,29 @@ mod tests {
     #[test]
     fn a_proposal_loses_what_it_repeats_of_the_text_around_it() {
         let text = "let total = sc;\n";
-        let (range, new) = normalize(text, &prediction(4..15, "total = scale(21, 2);")).unwrap();
+        let (range, new) = normalize(&Text::new(text), &prediction(4..15, "total = scale(21, 2);")).unwrap();
         assert_eq!((range, new.as_str()), (14..14, "ale(21, 2)"));
-        assert_eq!(normalize(text, &prediction(0..3, "let")), None, "changes nothing");
-        assert_eq!(normalize(text, &prediction(10..99, "x")), None, "out of bounds");
-        assert_eq!(normalize("ä", &prediction(1..2, "x")), None, "inside a character");
+        assert_eq!(
+            normalize(&Text::new(text), &prediction(0..3, "let")),
+            None,
+            "changes nothing"
+        );
+        assert_eq!(
+            normalize(&Text::new(text), &prediction(10..99, "x")),
+            None,
+            "out of bounds"
+        );
+        assert_eq!(
+            normalize(&Text::new("ä"), &prediction(1..2, "x")),
+            None,
+            "inside a character"
+        );
     }
 
     #[test]
     fn an_insertion_at_the_caret_splits_into_its_line_and_the_lines_below() {
         let text = "fn main() {\n    \n}\n";
-        let one = Proposal::first(text, Revision::new(3), 16..16, vec![prediction(16..16, "run();")]).unwrap();
+        let one = first(text, Revision::new(3), 16..16, vec![prediction(16..16, "run();")]).unwrap();
         assert_eq!(
             one.kind,
             Kind::Insert {
@@ -430,7 +452,7 @@ mod tests {
                 rest: None
             }
         );
-        let more = Proposal::first(
+        let more = first(
             text,
             Revision::new(3),
             16..16,
@@ -449,14 +471,14 @@ mod tests {
     #[test]
     fn replacing_and_deleting_near_the_caret_is_a_change_and_further_away_a_jump() {
         let text = "let a = 1;\nlet b = 2;\nlet c = a + b;\n";
-        let replace = Proposal::first(text, Revision::new(1), 4..4, vec![prediction(4..5, "x")]).unwrap();
+        let replace = first(text, Revision::new(1), 4..4, vec![prediction(4..5, "x")]).unwrap();
         assert_eq!(replace.kind, Kind::Change);
         assert_eq!(replace.old, "a");
-        let delete = Proposal::first(text, Revision::new(1), 0..0, vec![prediction(8..10, "")]).unwrap();
+        let delete = first(text, Revision::new(1), 0..0, vec![prediction(8..10, "")]).unwrap();
         assert_eq!((delete.kind, delete.text.as_str()), (Kind::Change, ""));
-        let away = Proposal::first(text, Revision::new(1), 0..0, vec![prediction(30..35, "a * b")]).unwrap();
+        let away = first(text, Revision::new(1), 0..0, vec![prediction(30..35, "a * b")]).unwrap();
         assert_eq!(away.kind, Kind::Elsewhere { line: 2 });
-        let there = away.moved(text, 30..30);
+        let there = away.moved(&Text::new(text), 30..30);
         assert_eq!(there.kind, Kind::Change, "after the jump the caret is on its line");
         assert_eq!(there.selection, 30..30);
     }
@@ -464,7 +486,7 @@ mod tests {
     #[test]
     fn a_proposal_holds_only_for_its_revision_selection_and_text() {
         let text = "let a = 1;\n";
-        let proposal = Proposal::first(text, Revision::new(7), 10..10, vec![prediction(10..10, " // one")]).unwrap();
+        let proposal = first(text, Revision::new(7), 10..10, vec![prediction(10..10, " // one")]).unwrap();
         let whole = Text::new(text);
         assert!(proposal.holds(Revision::new(7), &(10..10), &whole));
         assert!(
@@ -472,7 +494,7 @@ mod tests {
             "an answer that arrives after a further edit is dropped"
         );
         assert!(!proposal.holds(Revision::new(7), &(9..9), &whole), "the caret moved");
-        let replace = Proposal::first(text, Revision::new(7), 4..4, vec![prediction(4..5, "b")]).unwrap();
+        let replace = first(text, Revision::new(7), 4..4, vec![prediction(4..5, "b")]).unwrap();
         assert!(replace.holds(Revision::new(7), &(4..4), &whole));
         assert!(
             !replace.holds(Revision::new(7), &(4..4), &Text::new("let x = 1;\n")),
@@ -491,17 +513,21 @@ mod tests {
         assert_eq!(first_word("\n    x"), "\n");
         assert_eq!(first_word("größe"), "größe");
         let text = "let t = sc\n";
-        let proposal = Proposal::first(text, Revision::new(1), 10..10, vec![prediction(10..10, "ale(21, 2)")]).unwrap();
+        let proposal = first(text, Revision::new(1), 10..10, vec![prediction(10..10, "ale(21, 2)")]).unwrap();
         assert_eq!(proposal.word(), Some("ale"));
         let after = "let t = scale\n";
-        let rest = proposal.rest(3, after, Revision::new(2)).unwrap();
+        let rest = proposal.rest(3, &Text::new(after), Revision::new(2)).unwrap();
         assert_eq!(
             (rest.range.clone(), rest.text.as_str(), rest.revision),
             (13..13, "(21, 2)", Revision::new(2))
         );
         assert!(rest.holds(Revision::new(2), &(13..13), &Text::new(after)));
-        assert_eq!(proposal.rest(10, "", Revision::new(2)), None, "nothing left");
-        let replace = Proposal::first("let a;\n", Revision::new(1), 4..4, vec![prediction(4..5, "b")]).unwrap();
+        assert_eq!(
+            proposal.rest(10, &Text::new(""), Revision::new(2)),
+            None,
+            "nothing left"
+        );
+        let replace = first("let a;\n", Revision::new(1), 4..4, vec![prediction(4..5, "b")]).unwrap();
         assert_eq!(replace.word(), None);
     }
 }

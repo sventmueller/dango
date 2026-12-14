@@ -276,7 +276,7 @@ fn scroll_by(scroll: &NSScrollView, screens: f64) {
 }
 
 /// The `percent` percentile of `sorted`.
-fn percentile(sorted: &[Duration], percent: usize) -> Duration {
+pub(super) fn percentile(sorted: &[Duration], percent: usize) -> Duration {
     let index = (sorted.len().saturating_sub(1) * percent + 50) / 100;
     sorted.get(index).copied().unwrap_or_default()
 }

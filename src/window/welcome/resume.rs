@@ -92,7 +92,7 @@ fn orders(controller: &WindowController) -> Vec<(OrderId, String, Station)> {
         .collect()
 }
 
-/// Reads the sessions of the window's folder on the disk lane; the answer finds the window by a weak reference.
+/// Reads the sessions of the window's folder on the read lane; the answer finds the window by a weak reference.
 fn read_sessions(controller: &WindowController) {
     let Some(root) = controller.project_root().or_else(|| controller.project()) else {
         return;
@@ -101,7 +101,7 @@ fn read_sessions(controller: &WindowController) {
     state(controller).reads.set(read);
     let env = crate::environment::get().map(<[_]>::to_vec).unwrap_or_default();
     let window = MainThreadBound::new(Weak::from(controller), controller.mtm());
-    let queued = ide_core::lane::DISK.ask(
+    let queued = ide_core::lane::READS.ask(
         move || past(&env, &root),
         move |past| {
             main_soon(move || {

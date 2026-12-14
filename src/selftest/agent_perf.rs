@@ -88,7 +88,7 @@ fn frame(event: Value) -> String {
     json!({"type":"stream_event", "event":event, "parent_tool_use_id":null}).to_string()
 }
 
-fn begin(tab: &AgentTab) {
+pub(super) fn begin(tab: &AgentTab) {
     tab.probe().feed(&frame(
         json!({"type":"message_start", "message":{"id":"live", "role":"assistant", "usage":{}}}),
     ));
@@ -98,7 +98,7 @@ fn begin(tab: &AgentTab) {
     tab.timeline().scroll_to_end();
 }
 
-fn append(tab: &AgentTab, text: &str) {
+pub(super) fn append(tab: &AgentTab, text: &str) {
     tab.probe().feed(&frame(
         json!({"type":"content_block_delta", "index":0, "delta":{"type":"text_delta", "text":text}}),
     ));

@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "«{}»: un conflicto al fusionar";
 "„{}“: {} Konflikte beim Zusammenführen" = "«{}»: {} conflictos al fusionar";
 "… {} weitere Zeilen" = "… {} líneas más";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Ahora mismo hay demasiadas operaciones de archivo en espera. Tus cambios no se han guardado y se quedan en el editor.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Ahora mismo no se puede acceder a los archivos. Tus cambios no se han guardado y se quedan en el editor.";

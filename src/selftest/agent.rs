@@ -778,65 +778,13 @@ pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
             }
             let offered =
                 move || tab_of(key).is_some_and(|tab| tab.probe().suggestion_labels().iter().any(|l| l == "README.md"));
-            helpers::wait_until(offered, move |_| mentions(root, key, first));
+            helpers::wait_until(offered, move |_| super::agent_mentions::mentions(root, key, first));
         });
     });
 }
 
-/// Completing `@` mentions, the editor's selection as context, and a terminal for `@terminal`.
-fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
-    let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
-        return give_up(NAME, "the folder's window and the AI tab are open");
-    };
-    let labels = tab.probe().suggestion_labels();
-    check(
-        "typing @ offers the project's files",
-        labels.iter().any(|l| l == "README.md"),
-        labels.join(", "),
-    );
-    tab.submit();
-    tab.probe()
-        .type_in_composer(&format!("{}@ter", tab.probe().composer_text()));
-    let labels = tab.probe().suggestion_labels();
-    tab.submit();
-    check(
-        "a chosen completion becomes a mention",
-        tab.probe().composer_text() == "schau dir @README.md @terminal ",
-        format!("{:?} after {}", tab.probe().composer_text(), labels.join(", ")),
-    );
-    let readme = root.join("README.md");
-    controller.open_file(&readme);
-    if let Some(editor) = crate::editor::editor_for(&controller, &readme) {
-        editor.setSelectedRange(objc2_foundation::NSRange::new(0, 7));
-    }
-    tab.select();
-    tab.focus_composer();
-    check(
-        "the editor's selection is offered as context",
-        tab.probe().has_offer(),
-        "",
-    );
-    tab.use_selection();
-    let names = tab.probe().attachment_names();
-    check(
-        "the offered selection becomes an attachment",
-        names.iter().any(|n| n.ends_with("README.md")),
-        names.join(", "),
-    );
-    crate::terminal::open_tab(&controller, Some(&root));
-    tab.select();
-    when_drawn(root, move |root| {
-        if let Some(controller) = controller_of(&root) {
-            picture(&controller, "agent-context");
-        }
-        let shell = root.clone();
-        let output = move || controller_of(&shell).is_some_and(|c| ide_ui_agent::terminal_context(&c));
-        helpers::wait_until(output, move |_| terminal(root, first));
-    });
-}
-
 /// The terminal's output for `@terminal`, its tab for its process, and a session's own task overview.
-fn terminal(root: PathBuf, first: AgentKey) {
+pub(super) fn terminal(root: PathBuf, first: AgentKey) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };

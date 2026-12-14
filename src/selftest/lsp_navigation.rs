@@ -260,7 +260,8 @@ fn ask_implementations() {
     };
     let at = text[..byte].encode_utf16().count() + "trait Pos".len();
     view.setSelectedRange(NSRange::new(at, 0));
-    if ide_ui_lsp::listed().is_empty() {
+    // A new request cancels the one still waiting, so a server slower than `AGAIN` would never answer.
+    if ide_ui_lsp::listed().is_empty() && !ide_ui_lsp::searching() {
         ide_ui_lsp::go_to(&*view, ide_ui_lsp::Goto::Implementation);
     }
 }

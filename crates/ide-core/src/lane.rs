@@ -2,12 +2,23 @@
 
 use std::io;
 use std::sync::mpsc::{SyncSender, TrySendError};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::sync::{IgnoringPoison, LockIgnoringPoison};
 
+mod in_order;
+mod timings;
+
+pub use in_order::InOrder;
+pub use timings::{BUCKETS, Spread, Timings};
+
 type Job = Box<dyn FnOnce() + Send>;
+
+struct Queued {
+    at: Instant,
+    job: Job,
+}
 
 /// Threads that run jobs one after the other, started by the first job. A job that panics ends only itself.
 pub struct Lane {
@@ -15,7 +26,14 @@ pub struct Lane {
     workers: usize,
     capacity: usize,
     start: fn(),
-    jobs: Mutex<Option<SyncSender<Job>>>,
+    jobs: Mutex<Option<SyncSender<Queued>>>,
+    clock: OnceLock<Arc<timings::Clock>>,
+}
+
+impl std::fmt::Debug for Lane {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lane").field("name", &self.name).finish_non_exhaustive()
+    }
 }
 
 /// Why a lane took no job.
@@ -41,7 +59,17 @@ impl Lane {
             capacity,
             start,
             jobs: Mutex::new(None),
+            clock: OnceLock::new(),
         }
+    }
+
+    /// How long the lane's jobs waited and ran so far, and how many wait now.
+    pub fn timings(&self) -> Timings {
+        self.clock().read()
+    }
+
+    fn clock(&self) -> &Arc<timings::Clock> {
+        self.clock.get_or_init(Arc::default)
     }
 
     /// Queues `job`; `Full` when `capacity` jobs are already waiting, so the caller can drop or merge work instead
@@ -114,31 +142,48 @@ impl Lane {
     }
 
     fn try_run_with(&self, job: Job, spawn: impl Fn(String, Job) -> io::Result<()>) -> Result<(), Refused> {
+        self.offer_with(job, spawn).map_err(|(refused, _)| refused)
+    }
+
+    /// Queues `job`, or gives it back with the reason the lane refused it.
+    fn offer(&self, job: Job) -> Result<(), (Refused, Job)> {
+        self.offer_with(job, spawn)
+    }
+
+    fn offer_with(&self, job: Job, spawn: impl Fn(String, Job) -> io::Result<()>) -> Result<(), (Refused, Job)> {
         let mut jobs = self.jobs.lock_ignoring_poison();
         if jobs.is_none() {
             *jobs = self.start_workers(spawn);
         }
         let Some(sender) = jobs.as_ref() else {
-            return Err(Refused::Stopped);
+            return Err((Refused::Stopped, job));
         };
-        match sender.try_send(job) {
-            Ok(()) => Ok(()),
-            Err(TrySendError::Full(_)) => Err(Refused::Full),
-            Err(TrySendError::Disconnected(_)) => {
+        let clock = self.clock();
+        clock.queued();
+        let refused = match sender.try_send(Queued {
+            at: Instant::now(),
+            job,
+        }) {
+            Ok(()) => return Ok(()),
+            Err(TrySendError::Full(queued)) => (Refused::Full, queued.job),
+            Err(TrySendError::Disconnected(queued)) => {
                 *jobs = None;
-                Err(Refused::Stopped)
+                (Refused::Stopped, queued.job)
             }
-        }
+        };
+        clock.taken_back();
+        Err(refused)
     }
 
     /// The lane's queue with its threads running, or `None` when not one of them started.
-    fn start_workers(&self, spawn: impl Fn(String, Job) -> io::Result<()>) -> Option<SyncSender<Job>> {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<Job>(self.capacity);
+    fn start_workers(&self, spawn: impl Fn(String, Job) -> io::Result<()>) -> Option<SyncSender<Queued>> {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Queued>(self.capacity);
         let rx = Arc::new(Mutex::new(rx));
         let mut started = 0;
         for n in 0..self.workers.max(1) {
             let rx = rx.clone();
             let start = self.start;
+            let clock = self.clock().clone();
             let name = if self.workers <= 1 {
                 self.name.to_string()
             } else {
@@ -146,11 +191,14 @@ impl Lane {
             };
             let worker: Job = Box::new(move || {
                 start();
-                while let Ok(Ok(job)) = rx.lock().map(|rx| {
+                while let Ok(Ok(queued)) = rx.lock().map(|rx| {
                     crate::main_guard::blocking("a lane's next job");
                     rx.recv()
                 }) {
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                    let taken = Instant::now();
+                    clock.taken(taken.saturating_duration_since(queued.at));
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(queued.job));
+                    clock.ran(taken.elapsed());
                 }
             });
             match spawn(name, worker) {
@@ -223,8 +271,21 @@ pub fn contained<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }
 
-/// Reading and writing the user's files: a network volume that stops answering may hold it for minutes.
+/// Writing the user's files, and the reads that must stay in order with those writes: a network volume that stops
+/// answering may hold it for minutes. Previews and upkeep stay off it, so that they never hold up an explicit save.
 pub static DISK: Lane = Lane::new("ide-disk", 1, 256);
+
+/// Reading files the user opens or brings back, each independent of the others and of writes, a few at a time: one
+/// file slow to come holds up neither the saves on `DISK` nor the reads of other files.
+pub static READS: Lane = Lane::with_start("ide-reads", 3, 64, crate::priority::user_initiated);
+
+/// What previews ask of the disk, such as whether their links lead anywhere: a preview walking a large folder holds up
+/// neither opening nor saving.
+pub static PREVIEW: Lane = Lane::with_start("ide-preview-disk", 2, 32, crate::priority::utility);
+
+/// Upkeep of the app's own files: settings and state written behind, the record of the windows, pruning old logs.
+/// Utility rather than background, as macOS throttles the disk access of background threads, which a quit waits for.
+pub static UPKEEP: Lane = Lane::with_start("ide-upkeep", 1, 256, crate::priority::utility);
 
 /// Computation off the main thread.
 pub static WORK: Lane = Lane::new("ide-work", 3, 256);
@@ -271,7 +332,7 @@ mod tests {
     #[test]
     fn a_lane_whose_threads_are_gone_says_so_instead_of_full() {
         static LANE: Lane = Lane::new("test-gone", 1, 4);
-        let (tx, rx) = std::sync::mpsc::sync_channel::<Job>(4);
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Queued>(4);
         drop(rx);
         *LANE.jobs.lock_ignoring_poison() = Some(tx);
         assert_eq!(LANE.try_run(|| ()), Err(Refused::Stopped));
@@ -317,6 +378,64 @@ mod tests {
         let (tx, rx) = channel();
         pending.then(move |answer| tx.send(answer).unwrap());
         assert_eq!(rx.try_recv().unwrap(), Some(8), "then ran on the calling thread");
+    }
+
+    #[test]
+    fn a_blocked_preview_holds_up_neither_opening_nor_saving() {
+        let gate = Arc::new(Barrier::new(3));
+        let (started, running) = channel();
+        for _ in 0..2 {
+            let (held, started) = (gate.clone(), started.clone());
+            PREVIEW
+                .try_run(move || {
+                    started.send(()).unwrap();
+                    held.wait();
+                })
+                .unwrap();
+        }
+        running.recv_timeout(Duration::from_secs(5)).unwrap();
+        running.recv_timeout(Duration::from_secs(5)).unwrap();
+        while PREVIEW.try_run(|| ()).is_ok() {}
+        assert_eq!(PREVIEW.try_run(|| ()), Err(Refused::Full));
+        let Ok(Answer::Now(read)) = READS.ask_within(Duration::from_secs(5), || "opened") else {
+            panic!("the read runs beside the blocked preview");
+        };
+        assert_eq!(read, Some("opened"));
+        let Ok(Answer::Now(saved)) = DISK.ask_within(Duration::from_secs(5), || "saved") else {
+            panic!("the save runs beside the blocked preview");
+        };
+        assert_eq!(saved, Some("saved"));
+        gate.wait();
+    }
+
+    #[test]
+    fn waiting_and_running_are_counted_apart() {
+        static LANE: Lane = Lane::new("test-timings", 1, 4);
+        let gate = Arc::new(Barrier::new(2));
+        let held = gate.clone();
+        let (started, running) = channel();
+        LANE.try_run(move || {
+            started.send(()).unwrap();
+            held.wait();
+            std::thread::sleep(Duration::from_millis(30));
+        })
+        .unwrap();
+        running.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (done, finished) = channel();
+        LANE.try_run(move || done.send(()).unwrap()).unwrap();
+        assert_eq!(LANE.timings().waiting, 1, "the second job waits behind the first");
+        std::thread::sleep(Duration::from_millis(20));
+        gate.wait();
+        finished.recv_timeout(Duration::from_secs(5)).unwrap();
+        let timings = LANE.timings();
+        assert_eq!(timings.waiting, 0);
+        assert_eq!(timings.waited.count, 2);
+        assert!(timings.waited.longest >= Duration::from_millis(50), "{timings:?}");
+        assert!(timings.ran.longest >= Duration::from_millis(30), "{timings:?}");
+        assert!(
+            timings.ran.at_most(500) < Duration::from_millis(10),
+            "the second job's quick run counts apart from its wait: {timings:?}"
+        );
     }
 
     #[test]

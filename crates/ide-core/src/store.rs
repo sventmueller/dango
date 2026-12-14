@@ -1,15 +1,18 @@
 //! A JSON object in a file, with a version number, replaced as a whole so a crash leaves the old file or the new one.
 //! Every store of a file shares one snapshot of it, which a write replaces at once; a store written behind hands the
-//! write to the disk lane, so the main thread never waits for the flush. Below a folder the app watches, the snapshot
-//! stands without a `stat` until the watcher reports a change from outside; elsewhere each load asks the file's stamp.
+//! write to the upkeep lane, so the main thread never waits for the flush, not even when that lane is full. Below a
+//! folder the app watches, the snapshot stands without a `stat` until the watcher reports a change from outside;
+//! elsewhere each load asks the file's stamp.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+use crate::lane::Lane;
 use crate::stamp::Stamp;
 use crate::sync::LockIgnoringPoison;
 
@@ -60,7 +63,7 @@ struct Entry {
     /// How many changes were made, and how many of them are on disk.
     changed: u64,
     written: u64,
-    /// A write of the file waits on the disk lane.
+    /// A write of the file waits for its lane.
     scheduled: bool,
 }
 
@@ -136,8 +139,8 @@ pub(crate) fn changed_outside(paths: &[&Path]) {
 pub(crate) struct Store {
     path: PathBuf,
     values: Arc<Values>,
-    /// Whether a change returns before it is on disk, which the disk lane then writes.
-    behind: bool,
+    /// The lane that writes a change after it returned, for a store written behind.
+    behind: Option<&'static Lane>,
 }
 
 /// Why a settings or state file is not written.
@@ -163,15 +166,19 @@ impl Store {
         Store {
             path,
             values,
-            behind: false,
+            behind: None,
         }
     }
 
-    /// `load`, whose changes are written on the disk lane: they show in every store of the file at once, a locked
+    /// `load`, whose changes are written on the upkeep lane: they show in every store of the file at once, a locked
     /// file still refuses them at once, and a failed write is reported.
     pub(crate) fn load_behind(path: PathBuf, migrations: &[Migration]) -> Store {
+        Store::load_behind_on(path, migrations, &crate::lane::UPKEEP)
+    }
+
+    fn load_behind_on(path: PathBuf, migrations: &[Migration], lane: &'static Lane) -> Store {
         Store {
-            behind: true,
+            behind: Some(lane),
             ..Store::load(path, migrations)
         }
     }
@@ -234,9 +241,9 @@ impl Store {
     }
 
     /// Makes `change` to what the file holds now, so that a write from another place of the app between this
-    /// store's load and now is kept, and writes it: here, or on the disk lane for a store written behind.
+    /// store's load and now is kept, and writes it: here, or on its lane for a store written behind.
     fn update(&mut self, migrations: &[Migration], change: impl FnOnce(&mut Map<String, Value>)) -> io::Result<()> {
-        let _writing = (!self.behind).then(|| WRITING.lock_ignoring_poison());
+        let _writing = self.behind.is_none().then(|| WRITING.lock_ignoring_poison());
         let values = {
             let _changing = CHANGING.lock_ignoring_poison();
             let fresh = current(&self.path, migrations);
@@ -259,8 +266,8 @@ impl Store {
             });
             values
         };
-        if self.behind {
-            schedule(&self.path);
+        if let Some(lane) = self.behind {
+            schedule(&self.path, lane);
         } else {
             // The store takes the change only once it is on disk, so a failed write leaves it as the file is.
             write_out(&self.path)?;
@@ -349,8 +356,15 @@ fn write_out(path: &Path) -> io::Result<()> {
     result
 }
 
-/// Has the disk lane write `path`'s snapshot, unless a write of it waits there already; here if the lane takes none.
-fn schedule(path: &Path) {
+/// How long a write behind that its lane refused waits before it asks again.
+const RETRY: Duration = Duration::from_millis(50);
+
+/// How often a write behind asks a lane that keeps refusing, about 30 s, before the timer thread writes it itself.
+const TRIES: u32 = 600;
+
+/// Has `lane` write `path`'s snapshot, unless a write of it waits already; never here, as the caller may be a UI
+/// callback and the disk may be slow.
+fn schedule(path: &Path, lane: &'static Lane) {
     let first = with_files(|files| {
         files
             .get_mut(path)
@@ -359,10 +373,21 @@ fn schedule(path: &Path) {
     if !first {
         return;
     }
-    let queued = path.to_path_buf();
-    if crate::lane::DISK.try_run(move || write_behind(&queued)).is_err() {
-        write_behind(path);
+    offer(path.to_path_buf(), lane, 0);
+}
+
+/// Hands the write of `path` to `lane`, or asks again later from the timer thread; the snapshot written then holds
+/// every change made meanwhile.
+fn offer(path: PathBuf, lane: &'static Lane, tries: u32) {
+    let queued = path.clone();
+    if lane.try_run(move || write_behind(&queued)).is_ok() {
+        return;
     }
+    if tries >= TRIES {
+        write_behind(&path);
+        return;
+    }
+    crate::timer::after(RETRY, move || offer(path, lane, tries + 1));
 }
 
 fn write_behind(path: &Path) {
@@ -571,6 +596,35 @@ pub(crate) mod tests {
             (&on_disk["n"], &on_disk["m"]),
             (&Value::from("from outside"), &Value::from(1))
         );
+    }
+
+    #[test]
+    fn a_full_lane_leaves_a_change_written_behind_to_later_instead_of_writing_it_on_the_caller() {
+        use std::sync::Barrier;
+        use std::sync::mpsc::channel;
+        static LANE: Lane = Lane::new("test-store-full", 1, 1);
+        let dir = scratch("behind-full");
+        let path = dir.join("settings.json");
+        let gate = Arc::new(Barrier::new(2));
+        let (started, running) = channel();
+        let held = gate.clone();
+        LANE.try_run(move || {
+            started.send(()).unwrap();
+            held.wait();
+        })
+        .unwrap();
+        running.recv_timeout(Duration::from_secs(5)).unwrap();
+        LANE.try_run(|| ()).unwrap();
+        let mut store = Store::load_behind_on(path.clone(), &[], &LANE);
+        for n in 0..5 {
+            store.set("n", Value::from(n), &[]).unwrap();
+        }
+        assert_eq!(store.get("n"), Some(&Value::from(4)));
+        assert!(!path.exists(), "nothing was written on the calling thread");
+        gate.wait();
+        written_soon(&path);
+        let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(on_disk["n"], Value::from(4));
     }
 
     #[test]

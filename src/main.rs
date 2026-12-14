@@ -26,6 +26,7 @@ mod identity;
 mod leitstand;
 mod leitstand_ui;
 mod markdown;
+mod memory;
 mod menu;
 mod navigation;
 mod preview;

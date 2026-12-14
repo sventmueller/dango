@@ -4,7 +4,7 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::{Action, Change, Detail, Status, Want};
+use ide_companion::{Action, Change, CiEnd, Detail, Status, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message, msg_send, sel};
@@ -378,22 +378,28 @@ pub(crate) fn change_symbol(change: Change) -> (&'static str, Retained<UIColor>)
 }
 
 /// How a CI run or job went, in words.
-pub(crate) fn ci_text(status: Status) -> &'static str {
-    match status {
-        Status::Running => t("Läuft"),
-        Status::Waiting => t("Wartet"),
-        Status::Idle => t("Erfolgreich"),
-        Status::Failed => t("Fehlgeschlagen"),
+pub(crate) fn ci_text(status: Status, end: CiEnd) -> &'static str {
+    match (status, end) {
+        (Status::Running, _) => t("Läuft"),
+        (Status::Waiting, _) => t("Wartet"),
+        (Status::Failed, _) => t("Fehlgeschlagen"),
+        (Status::Idle, CiEnd::Success) => t("Erfolgreich"),
+        (Status::Idle, CiEnd::Cancelled) => t("Abgebrochen"),
+        (Status::Idle, CiEnd::Skipped) => t("Übersprungen"),
+        (Status::Idle, CiEnd::Neutral) => t("Ohne Ergebnis"),
     }
 }
 
-/// The SF Symbol and colour of how a CI run or job went.
-pub(crate) fn ci_symbol(status: Status) -> (&'static str, Retained<UIColor>) {
-    match status {
-        Status::Running => ("arrow.triangle.2.circlepath.circle.fill", UIColor::systemBlueColor()),
-        Status::Waiting => ("pause.circle.fill", UIColor::systemOrangeColor()),
-        Status::Idle => ("checkmark.circle.fill", UIColor::systemGreenColor()),
-        Status::Failed => ("xmark.circle.fill", UIColor::systemRedColor()),
+/// The SF Symbol and colour of how a CI run or job went; only success is green.
+pub(crate) fn ci_symbol(status: Status, end: CiEnd) -> (&'static str, Retained<UIColor>) {
+    match (status, end) {
+        (Status::Running, _) => ("arrow.triangle.2.circlepath.circle.fill", UIColor::systemBlueColor()),
+        (Status::Waiting, _) => ("pause.circle.fill", UIColor::systemOrangeColor()),
+        (Status::Failed, _) => ("xmark.circle.fill", UIColor::systemRedColor()),
+        (Status::Idle, CiEnd::Success) => ("checkmark.circle.fill", UIColor::systemGreenColor()),
+        (Status::Idle, CiEnd::Cancelled) => ("slash.circle.fill", UIColor::systemGrayColor()),
+        (Status::Idle, CiEnd::Skipped) => ("arrow.uturn.right.circle.fill", UIColor::systemGrayColor()),
+        (Status::Idle, CiEnd::Neutral) => ("minus.circle.fill", UIColor::systemGrayColor()),
     }
 }
 

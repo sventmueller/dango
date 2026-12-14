@@ -2,8 +2,10 @@
 //! the uses of a symbol in a list, to a symbol of the file through a menu at the cursor, and from problem to problem.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use ide_core::LockIgnoringPoison;
 
 use ide_lsp::lsp_types::{DocumentSymbol, Location, Range as LspRange, SymbolKind};
 use objc2::rc::Retained;
@@ -23,10 +25,15 @@ use crate::editor::Editor;
 use crate::host as editor;
 use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns, set_action};
 use ide_ui_common::workspace_host::{Files, Workspace, WorkspaceId};
+mod listing;
+mod search;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+use listing::Entry;
+use search::{Asked, Ended, Ending, Now, SearchId};
 
 /// Goes to the definition of the symbol at the cursor.
 pub fn definition(view: &dyn Editor) {
@@ -106,21 +113,27 @@ fn go_to_at(state: &LspState, view: &dyn Editor, index: usize, goto: Goto) {
     let Some(position) = text::position(view.document().text(), index) else {
         return;
     };
-    let serial = view.lsp().borrow().serial;
+    let (id, serial) = begin(state, view);
     let reply = move |answer: Result<Vec<ide_lsp::lsp_types::LocationLink>, ide_lsp::Error>| {
-        let links = answer.unwrap_or_default();
+        let links = answer.ok();
         main_soon(move || {
-            let Some(view) = editor::find_editor(serial) else {
+            let Some((view, state)) = answered(serial, id) else {
                 return;
+            };
+            let Some(links) = links else {
+                return end(&state, id, Ending::Error);
             };
             let locations: Vec<Location> = links
                 .into_iter()
                 .map(|l| Location::new(l.target_uri, l.target_selection_range))
                 .collect();
             match locations.as_slice() {
-                [] => beep(),
-                [one] => go(&*view, one),
-                _ => list(&*view, &goto.title(locations.len()), locations),
+                [] => end(&state, id, Ending::Empty),
+                [one] => {
+                    end(&state, id, Ending::Shown);
+                    go(&*view, one);
+                }
+                _ => list(&state, &*view, id, &goto.title(locations.len()), locations),
             }
         });
     };
@@ -130,38 +143,110 @@ fn go_to_at(state: &LspState, view: &dyn Editor, index: usize, goto: Goto) {
         Goto::TypeDefinition => server.type_definition(&uri, position, reply),
         Goto::Declaration => server.declaration(&uri, position, reply),
     };
-    if asked.is_err() {
-        beep();
-    }
+    hold(state, id, asked);
 }
 
 /// Lists the uses of the symbol at the cursor.
 pub fn references(view: &dyn Editor) {
-    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
+    let state = crate::state_of(view);
+    let Some((server, uri)) = server_of(&state, view) else {
         return;
     };
     let index = view.selectedRange().location;
     let Some(position) = text::position(view.document().text(), index) else {
         return;
     };
-    let serial = view.lsp().borrow().serial;
-    let _ = server.references(&uri, position, true, move |answer| {
-        let locations = answer.unwrap_or_default();
+    let (id, serial) = begin(&state, view);
+    let asked = server.references(&uri, position, true, move |answer| {
+        let locations = answer.ok();
         main_soon(move || {
-            let Some(view) = editor::find_editor(serial) else {
+            let Some((view, state)) = answered(serial, id) else {
                 return;
             };
-            if locations.is_empty() {
-                beep();
-                return;
-            }
+            let locations = match locations {
+                None => return end(&state, id, Ending::Error),
+                Some(found) if found.is_empty() => return end(&state, id, Ending::Empty),
+                Some(found) => found,
+            };
             let title = match locations.len() {
                 1 => t("1 Verwendung").to_string(),
                 n => tf("{} Verwendungen", &[&n.to_string()]),
             };
-            list(&*view, &title, locations);
+            list(&state, &*view, id, &title, locations);
         });
     });
+    hold(&state, id, asked);
+}
+
+/// Starts a search for `view`, which aborts the one before; its id, and the editor's serial for the answer.
+fn begin(state: &LspState, view: &dyn Editor) -> (SearchId, crate::EditorSerial) {
+    let serial = view.lsp().borrow().serial;
+    let asked = Asked {
+        serial,
+        revision: view.document().revision(),
+    };
+    let (id, aborted) = state.location_sheet.searches.borrow_mut().begin(asked);
+    finish(aborted);
+    (id, serial)
+}
+
+/// Keeps the server request of search `id` to cancel with the search, or ends the search when the server could not
+/// be asked.
+fn hold(state: &LspState, id: SearchId, asked: Result<ide_lsp::Ticket, ide_lsp::Error>) {
+    let Ok(ticket) = asked else {
+        return end(state, id, Ending::Error);
+    };
+    let late = state.location_sheet.searches.borrow_mut().hold(id, ticket);
+    if let Some(ticket) = late {
+        ticket.cancel();
+    }
+}
+
+/// The editor `serial` and the crate's state while an answer to search `id` still counts: the editor's text is
+/// unchanged and its tab in front; else the search ends as stale, unless it ended before.
+fn answered(serial: crate::EditorSerial, id: SearchId) -> Option<(Box<dyn Editor>, std::rc::Rc<LspState>)> {
+    let view = editor::find_editor(serial)?;
+    let state = crate::state_of(&*view);
+    let now = Now {
+        revision: view.document().revision(),
+        in_view: !ide_ui_common::panel::out_of_view(&view),
+    };
+    let checked = state.location_sheet.searches.borrow_mut().check(id, Some(now));
+    match checked {
+        Ok(()) => Some((view, state)),
+        Err(ended) => {
+            finish(ended);
+            None
+        }
+    }
+}
+
+/// Ends search `id` as `ending`, unless it ended before.
+fn end(state: &LspState, id: SearchId, ending: Ending) {
+    let ended = state.location_sheet.searches.borrow_mut().end(id, ending);
+    finish(ended);
+}
+
+/// The document of `view` changed or its editor closes: an answer to its search would no longer fit.
+pub(crate) fn forget(state: &LspState, view: &dyn Editor) {
+    let serial = view.lsp().borrow().serial;
+    let ended = state
+        .location_sheet
+        .searches
+        .borrow_mut()
+        .end_for(serial, Ending::Stale);
+    finish(ended);
+}
+
+/// Cancels the request of a search that ended, and beeps when it ended without anything to show.
+fn finish(ended: Option<Ended>) {
+    let Some(ended) = ended else { return };
+    if let Some(ticket) = ended.ticket {
+        ticket.cancel();
+    }
+    if matches!(ended.ending, Ending::Empty | Ending::Error | Ending::Overloaded) {
+        beep();
+    }
 }
 
 fn beep() {
@@ -229,24 +314,31 @@ pub fn next_problem(view: &dyn Editor, forward: bool) {
 /// The symbols of the file in a menu at the cursor; choosing one goes there. They come from the server, and from the
 /// editor's own parse when no server serves the file or the server knows none (E233).
 pub fn symbols(view: &dyn Editor) {
-    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
+    let state = crate::state_of(view);
+    let Some((server, uri)) = server_of(&state, view) else {
         parsed_symbols(view);
         return;
     };
-    let serial = view.lsp().borrow().serial;
-    let _ = server.document_symbols(&uri, move |answer| {
+    let (id, serial) = begin(&state, view);
+    let asked = server.document_symbols(&uri, move |answer| {
         let symbols = answer.unwrap_or_default();
         main_soon(move || {
-            let Some(view) = editor::find_editor(serial) else {
+            let Some((view, state)) = answered(serial, id) else {
                 return;
             };
-            if symbols.is_empty() {
-                parsed_symbols(&*view);
-                return;
+            let rows = if symbols.is_empty() {
+                view.parsed_symbols()
+            } else {
+                symbol_rows(&*view, &symbols)
+            };
+            if rows.is_empty() {
+                return end(&state, id, Ending::Empty);
             }
-            symbol_menu(&*view, &symbols);
+            end(&state, id, Ending::Shown);
+            show_symbols(&*view, &rows);
         });
     });
+    hold(&state, id, asked);
 }
 
 /// The symbols of the editor's own parse in the menu, or a beep when it found none.
@@ -271,11 +363,11 @@ pub struct SymbolRow {
     pub offset: usize,
 }
 
-fn symbol_menu(view: &dyn Editor, symbols: &[DocumentSymbol]) {
+fn symbol_rows(view: &dyn Editor, symbols: &[DocumentSymbol]) -> Vec<SymbolRow> {
     let mut entries = vec![];
     flatten(symbols, 0, &mut entries);
     let text = view.document();
-    let rows: Vec<SymbolRow> = entries
+    entries
         .into_iter()
         .map(|(depth, symbol)| SymbolRow {
             depth,
@@ -283,9 +375,7 @@ fn symbol_menu(view: &dyn Editor, symbols: &[DocumentSymbol]) {
             name: symbol.name.clone(),
             offset: text::offset(text.text(), symbol.selection_range.start),
         })
-        .collect();
-    drop(text);
-    show_symbols(view, &rows);
+        .collect()
 }
 
 /// `rows` in a menu at the cursor; choosing one goes there.
@@ -339,12 +429,6 @@ pub fn jump_to(view: &dyn Editor, offset: usize) {
     let range = NSRange::new(offset.min(view.document().text().len_utf16()), 0);
     view.setSelectedRange(range);
     view.scrollRangeToVisible(range);
-}
-
-struct Entry {
-    path: PathBuf,
-    range: LspRange,
-    title: String,
 }
 
 pub(crate) struct SheetIvars {
@@ -407,94 +491,68 @@ define_class!(
 #[derive(Default)]
 pub(crate) struct LocationSheets {
     sheet: RefCell<Option<Retained<LocationSheet>>>,
+    /// The navigation request on its way, whose answer is about to show.
+    searches: RefCell<search::Searches>,
     /// The last menu of symbols, which the self-test reads instead of tracking it.
     #[cfg(feature = "selftest")]
     symbols: RefCell<Option<Retained<NSMenu>>>,
 }
 
-/// The line `line` of `path`, from `files`, which holds the texts of the open editors; another file is read once,
-/// when `read` allows it.
-fn line_text(path: &Path, line: u32, files: &mut HashMap<PathBuf, Option<String>>, read: bool) -> String {
-    let text = files
-        .entry(path.to_path_buf())
-        .or_insert_with(|| read.then(|| std::fs::read_to_string(path).ok()).flatten());
-    text.as_deref()
-        .and_then(|t| t.lines().nth(usize::try_from(line).unwrap_or(usize::MAX)))
-        .map(|l| l.trim().chars().take(140).collect())
-        .unwrap_or_default()
-}
-
-/// The rows of the sheet for `locations`, each with its line's text; files no editor shows are read when `read`
-/// allows it, so only off the main thread.
-fn entries(
-    root: &Path,
-    locations: Vec<Location>,
-    mut files: HashMap<PathBuf, Option<String>>,
-    read: bool,
-) -> Vec<Entry> {
-    locations
-        .into_iter()
-        .filter_map(|location| {
-            let path = ide_lsp::uri::to_path(&location.uri)?;
-            let shown = path.strip_prefix(root).unwrap_or(&path).display().to_string();
-            let line = location.range.start.line;
-            let title = format!("{shown}:{}   {}", line + 1, line_text(&path, line, &mut files, read));
-            Some(Entry {
-                path,
-                range: location.range,
-                title,
-            })
-        })
-        .collect()
-}
-
-/// Lists `locations` in a sheet of `view`'s window; Return or a double click goes to one. The lines of files no
-/// editor shows are read on the disk lane first.
-fn list(view: &dyn Editor, title: &str, mut locations: Vec<Location>) {
+/// Lists `locations`, the answer to search `id`, in a sheet of `view`'s window; Return or a double click goes to one.
+/// The rows are prepared on the disk lane, which reads the lines of files no editor shows, or when it has no room on
+/// the work lane without them.
+fn list(state: &LspState, view: &dyn Editor, id: SearchId, title: &str, locations: Vec<Location>) {
     if view.workspace_id().is_none() {
-        return;
+        return end(state, id, Ending::Stale);
     }
     let root = view.project_root().unwrap_or_default();
-    locations.sort_by(|a, b| {
-        (a.uri.as_str(), a.range.start.line, a.range.start.character).cmp(&(
-            b.uri.as_str(),
-            b.range.start.line,
-            b.range.start.character,
-        ))
-    });
+    let serial = view.lsp().borrow().serial;
+    let job = Arc::new(Mutex::new(Some((root, locations, open_texts()))));
+    for (lane, read) in [(&ide_core::lane::DISK, true), (&ide_core::lane::WORK, false)] {
+        let (job, title) = (Arc::clone(&job), title.to_string());
+        let prepare = move || {
+            let taken = job.lock_ignoring_poison().take();
+            taken.map(|(root, locations, open)| listing::entries(&root, locations, &open, read))
+        };
+        let queued = lane.ask(prepare, move |found| {
+            main_soon(move || prepared(serial, id, &title, found.flatten()));
+        });
+        if queued.is_ok() {
+            return;
+        }
+    }
+    end(state, id, Ending::Overloaded);
+}
 
-    let wanted: HashSet<PathBuf> = locations.iter().filter_map(|l| ide_lsp::uri::to_path(&l.uri)).collect();
-    let mut open = HashMap::new();
+/// The texts of the open editors by their file, each shared with its editor in constant time.
+fn open_texts() -> listing::Open {
+    let mut open = listing::Open::new();
     for editor in editor::all_editors() {
         let document = editor.document();
         if let Some(path) = document.path()
-            && wanted.contains(path)
             && !open.contains_key(path)
         {
-            open.insert(path.to_path_buf(), Some(document.text().to_string()));
+            open.insert(path.to_path_buf(), document.text().clone());
         }
     }
-    let serial = view.lsp().borrow().serial;
-    let shown_title = title.to_string();
-    let read = {
-        let (root, locations, open) = (root.clone(), locations.clone(), open.clone());
-        move || entries(&root, locations, open, true)
-    };
-    let queued = ide_core::lane::DISK.ask(read, move |found| {
-        main_soon(move || {
-            if let (Some(view), Some(found)) = (editor::find_editor(serial), found) {
-                show_sheet(&*view, &shown_title, found);
-            }
-        });
-    });
-    if queued.is_err() {
-        show_sheet(view, title, entries(&root, locations, open, false));
-    }
+    open
 }
 
-fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) {
-    let (Some(id), Some(window)) = (view.workspace_id(), view.window()) else {
+/// The rows of search `id` are ready, or `None` after a panic; they show while the answer still counts.
+fn prepared(serial: crate::EditorSerial, id: SearchId, title: &str, found: Option<Vec<Entry>>) {
+    let Some((view, state)) = answered(serial, id) else {
         return;
+    };
+    let Some(found) = found else {
+        return end(&state, id, Ending::Error);
+    };
+    let shown = show_sheet(&*view, title, found);
+    end(&state, id, if shown { Ending::Shown } else { Ending::Stale });
+}
+
+fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) -> bool {
+    let (Some(id), Some(window)) = (view.workspace_id(), view.window()) else {
+        return false;
     };
     let mtm = view.mtm();
     let state = crate::state_of(view);
@@ -513,6 +571,7 @@ fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) {
     if let Some(table) = sheet.ivars().table.borrow().as_ref() {
         panel.makeFirstResponder(Some(table));
     }
+    true
 }
 
 impl LocationSheet {

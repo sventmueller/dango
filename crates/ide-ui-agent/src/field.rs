@@ -34,7 +34,7 @@ pub(crate) use view::{FieldTarget, FieldText};
 
 /// What a compose field tells the view that holds it, which has no agent behind it.
 pub trait ComposerOwner {
-    /// The text or the attachments changed, by the user or as a picture arrived.
+    /// The text or the attachments changed, by the user or as an attachment arrived.
     fn changed(&self);
     /// ⌘Return, and Return where the field's setup has it send.
     fn submit(&self) {}
@@ -296,7 +296,13 @@ impl ComposeField {
         self.attached.borrow().has_any()
     }
 
-    /// Whether the message waits for a picture on its way; the owner's `submit` then runs once it is there.
+    /// How many pastes and drops still wait for their attachments.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn arrivals(&self) -> usize {
+        self.attached.borrow().arrivals()
+    }
+
+    /// Whether the message waits for an attachment on its way; the owner's `submit` then runs once it is there.
     pub(crate) fn holds_send(&self) -> bool {
         self.attached.borrow_mut().holds_send()
     }

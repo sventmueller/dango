@@ -13,12 +13,8 @@ use super::{conflict, saving};
 pub(crate) struct File {
     /// The dirty state the tab shows, to update it only on a change.
     pub(super) shown_dirty: Cell<bool>,
-    /// Whether a save writes its file on the disk lane.
-    pub(super) writing: Cell<saving::Writing>,
-    /// What hears of the running write once it is over.
-    pub(super) after_write: RefCell<Vec<saving::Then>>,
-    /// The saves that wait for the running write.
-    pub(super) waiting: RefCell<Vec<saving::Waiting>>,
+    /// The writes of the document to its file, who hears of them and the saves that wait for them.
+    pub(super) writes: RefCell<saving::Writes<saving::Then>>,
     /// The user gave up the unsaved text for a close that still waits for another editor's save.
     pub(super) given_up: Cell<bool>,
     /// Counts the looks at the file on disk, so that only the answer to the latest is followed.
@@ -34,9 +30,7 @@ impl File {
     pub(super) fn new(recovery: RecoveryId) -> File {
         File {
             shown_dirty: Cell::new(false),
-            writing: Cell::new(saving::Writing::Idle),
-            after_write: RefCell::default(),
-            waiting: RefCell::default(),
+            writes: RefCell::default(),
             given_up: Cell::new(false),
             disk_asked: Cell::new(0),
             recovery,

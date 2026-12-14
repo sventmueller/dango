@@ -171,6 +171,22 @@ impl State {
     pub fn image_budget(&self) -> &ide_terminal::graphics::ImageBudget {
         &self.images
     }
+
+    /// What the terminals hold, for the app's account of its memory (E315): each history, read off the main thread,
+    /// and the images and transmissions under way of all terminals together. A hidden terminal's surface and atlas
+    /// need no relief under pressure, since it parks them within `metal::warm::KEEP_WARM` anyway.
+    pub fn held(&self) -> Vec<ide_core::memory::held::Part> {
+        use ide_core::memory::held::{Kind, Part};
+        let views: Vec<Retained<TerminalView>> = self.views.borrow().values().filter_map(Weak::load).collect();
+        let mut parts: Vec<Part> = views
+            .iter()
+            .filter_map(|view| view.with_session(ide_terminal::Session::history_bytes))
+            .map(|bytes| Part::later(Kind::TerminalHistory, move || bytes() as u64))
+            .collect();
+        parts.push(Part::own(Kind::Images, self.images.used()));
+        parts.push(Part::own(Kind::Transfers, self.images.loading()));
+        parts
+    }
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);

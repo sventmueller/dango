@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ide_ci::{Auth, FolderCi, Job, Network, Run, State, Supervised, Unavailable};
-use ide_companion::{Action, CiJob, CiRun, CiSummary, CiView, Detail, Status, TextTail, Want};
+use ide_companion::{Action, CiEnd, CiJob, CiRun, CiSummary, CiView, Detail, Status, TextTail, Want};
 use ide_core::explain::Explained;
 use ide_git::{Repository, StatusOptions, Untracked};
 use ide_thread::Attachment;
@@ -82,6 +82,7 @@ pub(crate) fn summary(hub: &Hub, folder: &Path) -> Option<CiSummary> {
         let state = open(hub, &repo).ok()?.summary().ok()??;
         Some(CiSummary {
             status: status(state),
+            end: end(state),
             text: word(state).to_owned(),
         })
     })
@@ -145,6 +146,9 @@ fn log(ci: &FolderCi, run: u64, job: u64) -> Handled {
             ide_core::redact::redact_lines(&mut lines);
             let mut text = TextTail::of(&job.name, lines, LOG_LINES);
             text.truncated |= tail.truncated;
+            if text.lines.is_empty() && job.state == State::Skipped {
+                text.reason = Some(t("Der Job wurde übersprungen und hat kein Log.").to_owned());
+            }
             Handled::Detail(Detail::Text(text))
         }
         Err(why) => unavailable(&why),
@@ -203,6 +207,7 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
         id: run.id.to_string(),
         title: format!("{} #{}", run.name, run.number),
         status: status(run.state),
+        end: end(run.state),
         commit: run.sha.chars().take(8).collect(),
         at: run.created.and_then(|s| u64::try_from(s).ok()).map(|s| s * 1000),
         jobs: jobs
@@ -211,6 +216,7 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
                 id: format!("{}-{}", job.run, job.id),
                 name: job.name.clone(),
                 status: status(job.state),
+                end: end(job.state),
             })
             .collect(),
     }
@@ -229,6 +235,16 @@ fn status(state: State) -> Status {
         State::Failed => Status::Failed,
         State::Manual => Status::Waiting,
         State::Success | State::Cancelled | State::Skipped | State::Neutral => Status::Idle,
+    }
+}
+
+/// How a finished CI run or job ended, as the iPhone tells success from the rest.
+fn end(state: State) -> CiEnd {
+    match state {
+        State::Cancelled => CiEnd::Cancelled,
+        State::Skipped => CiEnd::Skipped,
+        State::Neutral => CiEnd::Neutral,
+        State::Success | State::Queued | State::Running | State::Failed | State::Manual => CiEnd::Success,
     }
 }
 

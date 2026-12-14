@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "”{}”: yksi yhdistämisen ristiriita";
 "„{}“: {} Konflikte beim Zusammenführen" = "”{}”: {} yhdistämisen ristiriitaa";
 "… {} weitere Zeilen" = "… {} riviä lisää";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Liian moni tiedostotoiminto odottaa juuri nyt. Muutoksiasi ei ole tallennettu, ja ne pysyvät editorissa.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Tiedostoja ei voi käyttää juuri nyt. Muutoksiasi ei ole tallennettu, ja ne pysyvät editorissa.";

@@ -54,6 +54,12 @@ impl<K: Eq + Hash, V: Clone> ByStamp<K, V> {
 
     /// What `work` makes of `file` for `key`, from what was kept if the file did not change since.
     pub fn get(&self, file: &Path, key: K, work: impl FnOnce() -> V) -> V {
+        let Ok(value) = self.try_get(file, key, || Ok::<V, std::convert::Infallible>(work()));
+        value
+    }
+
+    /// Like [`ByStamp::get`], but a failed `work` keeps nothing, so the next question tries again.
+    pub fn try_get<E>(&self, file: &Path, key: K, work: impl FnOnce() -> Result<V, E>) -> Result<V, E> {
         let Some(stamp) = Stamp::of(file) else {
             return work();
         };
@@ -61,9 +67,9 @@ impl<K: Eq + Hash, V: Clone> ByStamp<K, V> {
             && *seen == stamp
             && let Some(value) = values.get(&key)
         {
-            return value.clone();
+            return Ok(value.clone());
         }
-        let value = work();
+        let value = work()?;
         // A file that changed while it was read keeps no entry, so the next question reads it again.
         if Stamp::of(file) == Some(stamp) {
             let mut files = self.files.lock_ignoring_poison();
@@ -77,7 +83,7 @@ impl<K: Eq + Hash, V: Clone> ByStamp<K, V> {
             }
             values.insert(key, value.clone());
         }
-        value
+        Ok(value)
     }
 }
 
@@ -114,6 +120,17 @@ mod tests {
         std::fs::rename(&other, &path).unwrap();
         assert_eq!(ask("a"), 5);
         assert_eq!(ask("b"), 6);
+    }
+
+    #[test]
+    fn failed_work_is_never_kept() {
+        let dir = crate::testing::scratch("by-stamp-failed");
+        let path = dir.join("trust.json");
+        std::fs::write(&path, "{}").unwrap();
+        let kept: ByStamp<(), usize> = ByStamp::new();
+        assert_eq!(kept.try_get(&path, (), || Err::<usize, ()>(())), Err(()));
+        assert_eq!(kept.try_get(&path, (), || Ok::<usize, ()>(1)), Ok(1));
+        assert_eq!(kept.try_get(&path, (), || Err::<usize, ()>(())), Ok(1));
     }
 
     #[test]

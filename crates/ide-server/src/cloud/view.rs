@@ -24,7 +24,7 @@ pub(crate) fn status(thread: &Thread) -> Status {
     match thread.status() {
         ide_thread::Status::RequiresAction => Status::Waiting,
         ide_thread::Status::Running => Status::Running,
-        ide_thread::Status::Idle if thread.busy() => Status::Running,
+        ide_thread::Status::Idle if thread.busy() || ide_agent_host::finish::delegates(thread) => Status::Running,
         ide_thread::Status::Idle => Status::Idle,
     }
 }

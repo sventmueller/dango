@@ -28,7 +28,11 @@ pub fn run_until(done: impl Fn() -> bool, limit: Duration) -> bool {
 pub fn save(view: &EditorTextView, save_as: bool) -> bool {
     let written = Rc::new(Cell::new(None));
     let heard = Rc::clone(&written);
-    super::save_then(view, save_as, Box::new(move |_, done| heard.set(Some(done))));
+    super::save_then(
+        view,
+        save_as,
+        Box::new(move |_, done: super::Outcome| heard.set(Some(done.written()))),
+    );
     run_until(|| written.get().is_some(), SAVE_WAIT);
     written.get() == Some(true)
 }

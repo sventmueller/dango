@@ -309,6 +309,23 @@ fn background_tasks_are_listed_without_the_ambient_ones() {
 }
 
 #[test]
+fn a_thread_whose_turn_ended_works_while_its_background_agents_run() {
+    let mut thread = Thread::new(ide_thread::ThreadId::new(), "claude", "/w");
+    thread.apply(ide_thread::Update::Background(vec![
+        item("1", BackgroundKind::Subagent, TaskStatus::Running, false),
+        item("2", BackgroundKind::Shell, TaskStatus::Running, true),
+    ]));
+    assert_eq!(status(&thread), Status::Running);
+    thread.apply(ide_thread::Update::Background(vec![item(
+        "1",
+        BackgroundKind::Subagent,
+        TaskStatus::Completed,
+        false,
+    )]));
+    assert_eq!(status(&thread), Status::Idle, "ended work leaves it idle");
+}
+
+#[test]
 fn one_image_is_counted_in_the_singular_and_none_leaves_the_text() {
     let one = UserMessage {
         text: "see".into(),

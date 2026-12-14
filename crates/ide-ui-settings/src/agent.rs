@@ -370,7 +370,7 @@ impl AgentSettings {
 fn key_state(endpoint: &Endpoint) -> String {
     if !endpoint.kind.takes_key() {
         t("nicht nötig").to_string()
-    } else if own_agent::key(endpoint).is_some() {
+    } else if own_agent::has_key(endpoint) {
         t("im Schlüsselbund").to_string()
     } else {
         "—".to_string()

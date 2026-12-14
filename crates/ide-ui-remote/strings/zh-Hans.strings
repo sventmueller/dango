@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "{} 服务器未能安装到 {} 上";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "这台电脑不运行 ~/.local/state 中的程序；该文件夹可能以“noexec”方式挂载。";
 "{} Server auf {} nicht entfernt" = "{} 服务器未能从 {} 移除";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "更新已安装，但服务器仍在运行旧版本。";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "重新启动会结束其中正在运行的内容：{}。";
+"Jetzt neu starten" = "立即重新启动";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "正在运行的终端、智能体和工单会随之结束。";
+"Später" = "稍后";
+"Wenn fertig" = "完成后";
+"{} Server auf {} neu starten?" = "要重新启动 {} 服务器（位于 {}）吗？";
+"{} Server auf {} nicht neu gestartet" = "{} 服务器未能在 {} 上重新启动";

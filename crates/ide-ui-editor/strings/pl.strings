@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "„{}”: jeden konflikt po scalaniu";
 "„{}“: {} Konflikte beim Zusammenführen" = "„{}”: konflikty po scalaniu: {}";
 "… {} weitere Zeilen" = "… dalsze wiersze: {}";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "W tej chwili czeka zbyt wiele operacji na plikach. Twoje zmiany nie zostały zachowane i pozostają w edytorze.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "W tej chwili dostęp do plików nie jest możliwy. Twoje zmiany nie zostały zachowane i pozostają w edytorze.";

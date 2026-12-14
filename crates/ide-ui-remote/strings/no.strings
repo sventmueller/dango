@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "{}-tjener ble ikke installert på {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Datamaskinen kjører ikke programmer fra ~/.local/state; mappen er trolig montert med «noexec».";
 "{} Server auf {} nicht entfernt" = "{}-tjener ble ikke fjernet fra {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Oppdateringen er installert, men tjeneren kjører fortsatt den gamle versjonen.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "En omstart avslutter det som kjører i den nå: {}.";
+"Jetzt neu starten" = "Start på nytt nå";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Terminaler, agenter og arbeidsordrer som kjører, avsluttes med den.";
+"Später" = "Senere";
+"Wenn fertig" = "Når det er ferdig";
+"{} Server auf {} neu starten?" = "Starte {}-tjeneren på {} på nytt?";
+"{} Server auf {} nicht neu gestartet" = "{}-tjener ble ikke startet på nytt på {}";

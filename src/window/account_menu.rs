@@ -215,9 +215,10 @@ pub(crate) fn read_usage(cx: &AppContext, account: &Account) {
     if !ide_ui_agent::ask_usage(cx.agent(), &usage) {
         return;
     }
-    let chosen = agent_accounts::chosen_for(&*cx.secrets().store(), account);
     let (harness, asked) = (account.harness, usage.clone());
+    let (secrets, account) = (cx.secrets().store(), account.clone());
     let spawned = ide_ui_common::util::spawn("account-usage", move || {
+        let chosen = agent_accounts::chosen_for(&*secrets, &account);
         let mut env = ide_ui_common::workspace_host::environment(std::time::Duration::from_secs(15));
         if let Some(chosen) = &chosen {
             let _ = chosen.prepare(&mut env);

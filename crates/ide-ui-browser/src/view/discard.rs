@@ -148,6 +148,12 @@ impl BrowserView {
 
     /// Notes whether the tab is in view, and lets its web view go once it stayed out of view `DISCARD_AFTER`.
     fn look(&self) {
+        self.look_after(DISCARD_AFTER);
+    }
+
+    /// Lets the web view go if the tab stayed out of view for `after`, as under memory pressure (E315); a tab not
+    /// yet seen out of view starts its time now.
+    pub(crate) fn look_after(&self, after: Duration) {
         let discard = &self.ivars().discard;
         let Some(web) = self.live_web() else { return };
         if on_screen(self) {
@@ -156,7 +162,7 @@ impl BrowserView {
         }
         let since = discard.away_since.get().unwrap_or_else(Instant::now);
         discard.away_since.set(Some(since));
-        if since.elapsed() < DISCARD_AFTER || discard.probing.get() || self.ivars().failure.borrow().is_some() {
+        if since.elapsed() < after || discard.probing.get() || self.ivars().failure.borrow().is_some() {
             return;
         }
         discard.probing.set(true);

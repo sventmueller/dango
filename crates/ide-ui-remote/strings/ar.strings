@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "لم يتم تثبيت خادم {} على {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "لا يشغّل الكمبيوتر البرامج من ~/.local/state؛ ربما رُكّب المجلد بخيار “noexec”.";
 "{} Server auf {} nicht entfernt" = "لم تتم إزالة خادم {} من {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "تم تثبيت التحديث، لكن الخادم لا يزال يعمل بالإصدار القديم.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "تؤدي إعادة التشغيل إلى إنهاء ما يعمل فيه الآن: {}.";
+"Jetzt neu starten" = "إعادة التشغيل الآن";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "تنتهي معه الوحدات الطرفية والوكلاء وأوامر العمل قيد التشغيل.";
+"Später" = "لاحقًا";
+"Wenn fertig" = "عند الانتهاء";
+"{} Server auf {} neu starten?" = "هل تريد إعادة تشغيل خادم {} على {}؟";
+"{} Server auf {} nicht neu gestartet" = "لم تتم إعادة تشغيل خادم {} على {}";

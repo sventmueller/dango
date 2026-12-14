@@ -13,6 +13,11 @@ pub fn listed() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether a navigation request waits for the server's answer, for the self-test.
+pub fn searching() -> bool {
+    crate::host::state().location_sheet.searches.borrow().running()
+}
+
 /// Closes the open location sheet, for the self-test.
 pub fn close_list() {
     let sheet = crate::host::state().location_sheet.sheet.borrow().clone();
