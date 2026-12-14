@@ -119,7 +119,6 @@ impl Timeline {
             self.figures.by_entry.borrow_mut().remove(id);
         }
         drop(old);
-        self.inline.prune();
         // A correction waiting for its flush would otherwise be lost, and its card stay squeezed into the old height.
         let corrections = std::mem::take(&mut *self.corrections.borrow_mut());
         *self.corrections.borrow_mut() = corrections
@@ -183,7 +182,6 @@ impl Timeline {
             self.forget_card(row);
             self.backlog.note(row);
         }
-        self.inline.prune();
     }
 
     pub(super) fn is_visible(&self) -> bool {

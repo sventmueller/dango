@@ -76,7 +76,9 @@ impl Cards {
             return;
         }
         let mut cards = self.0.borrow_mut();
-        cards.retain(|_, built| built.cell.load().is_some());
+        if cards.len() >= 64 {
+            cards.retain(|_, built| built.cell.load().is_some());
+        }
         cards.insert(
             entry.id,
             Built {
@@ -91,12 +93,6 @@ impl Cards {
 }
 
 impl Cards {
-    /// Lets go of the cards whose cells are gone, and with them the versions of the entries they were built from,
-    /// which the thread may have replaced since (E327).
-    pub(super) fn prune(&self) {
-        self.0.borrow_mut().retain(|_, built| built.cell.load().is_some());
-    }
-
     /// Lets go of every card, as the timeline lets go of its cells.
     pub(super) fn clear(&self) {
         self.0.borrow_mut().clear();
