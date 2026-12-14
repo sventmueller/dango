@@ -61,6 +61,9 @@ pub struct ReportedTab {
     pub agent: Option<String>,
     pub finished: u64,
     pub backing: Backing,
+    /// The id of an agent tab's thread, which the server's session for it shares before the agent named it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
 }
 
 /// What runs behind a tab.
@@ -141,6 +144,7 @@ mod tests {
                     agent: Some("claude".into()),
                     finished: 2,
                     backing: Backing::Agent("abc".into()),
+                    thread: Some("t1".into()),
                 }],
                 unsaved: vec!["/w/app/src/main.rs".into()],
                 ..ReportedWorkspace::default()

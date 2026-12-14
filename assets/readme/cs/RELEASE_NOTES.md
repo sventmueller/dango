@@ -1,22 +1,22 @@
 ## Editor
-- Text napsaný během ukládání souboru se po pádu už nemůže ztratit: záložní kopie pro obnovení se odstraní až ve chvíli, kdy je dokument opravdu uložený, a starší úloha kopírování nemůže smazat novější kopii ani vrátit odstraněnou.
-- Ukládání vždy skončí: když je disk vytížený nebo nedostupný, Dango to po omezenou dobu zkouší znovu, aniž by zamrzl, potom vám řekne proč a ponechá neuložené změny v editoru, místo aby se zasekl nebo hlásil úspěch.
-- Otevírání a ukládání souborů má přednost před náhledy a údržbou na pozadí, takže pomalý náhled Markdownu nebo vytížená složka už nezdržují ⌘S; nastavení a rozvržení oken se při vytíženém disku už nezapisují v hlavním vlákně.
-- Přejít na definici, Hledat použití a seznam symbolů připravují výsledky mimo hlavní vlákno, každý řádek vyhledají přímo, místo aby soubor četly znovu, a ignorují odpovědi, které dorazí poté, co jste psali nebo přepnuli panel.
-- Po přijetí návrhu předpovědi se nahradí jen změněná část dokumentu a kontrola tajných údajů před odesláním textu externímu poskytovateli se nyní týká přesně odesílaného textu, i když se soubor znovu otevře s jiným obsahem.
+- Prettier změní váš text jen tehdy, když přečetl celý soubor a odpověděl úplně; jinak text zůstane, jak byl, a Dango vám řekne proč. Formátování se počítá na pozadí a použije se jako jeden krok, který lze odvolat, a co mezitím napíšete, se nikdy nepřepíše.
+- Formátování velkého souboru a odvolání přejmenování napříč soubory zabírají mnohem méně paměti: formátování souboru o velikosti 6 MB potřebuje ve špičce zhruba o třetinu méně.
+- Diagnostika, sémantické barvy a osnova drží krok s psaním na začátku velkého souboru, aniž by posouvaly každou značku zvlášť.
+- Nahrazení v projektu a změny jazykových serverů napříč soubory vyhledávají své soubory mimo hlavní vlákno a před použitím znovu ověří, že se žádný soubor nezměnil a jeho složce stále důvěřujete, takže můžete dál psát a neuložené změny zůstanou zachovány.
 
-## Agenti
-- Připojení souborů ke zprávě je už nečte v hlavním vlákně; velké soubory a výňatky řádků se čtou jen v nutném rozsahu a přílohy si zachovají pořadí bez ohledu na to, jak dlouho která trvá.
-- Klíče API se čtou z Klíčenky až při použití, místo aby zůstávaly v paměti po celou relaci, potom se z paměti vymažou a do diagnostického výstupu se nedostanou.
-- Dango sleduje, kolik paměti zabírají jeho terminály, editory, průběhy agentů a obrázky, a při nedostatku paměti uvolní data panelů, které chvíli nebyly vidět, aniž by sáhl na historii, scrollback, výběry nebo neuložený text.
+## Agenti a terminály
+- Zatímco agent streamuje, terminál vypisuje a přicházejí diagnostiky, mají vaše psaní a kliknutí přednost; aktualizace na pozadí čekají nejvýše několik snímků a stále postupují.
+- Zavřené editory, panely AI a terminály uvolní svou paměť okamžitě a průběhy agentů a režim kopírování terminálu už neuchovávají druhou kopii toho, co zobrazují.
 
-## Zabezpečení
-- Důvěra v projekt nyní sleduje složku, na kterou odkaz ukazuje: odkaz přesunutý do jiné složky se zkontroluje znovu a nečitelný soubor důvěry zablokuje změny, místo aby byl přepsán.
+## Docker, Git a Prettier
+- Zkrácený výstup nebo výstup větší než jeho limit se počítá jako chyba místo částečného úspěchu a program, který nechává svůj výstup otevřený, se po uplynutí své lhůty ukončí.
+
+## Nastavení
+- Změněné nastavení platí, jakmile je uloženo; pokud se uložení nezdaří, zůstane všude předchozí hodnota.
 
 ## Dango Server
-- Požadavky na agenty vždy dostanou odpověď: neúspěšné spuštění, pád během požadavku nebo ztracené spojení ukončí čekající požadavky se srozumitelným důvodem, práci převezme nový proces a žádný příkaz neproběhne dvakrát; fronta má omezenou velikost a vždy v ní zbývá místo pro zastavení relace.
+- Zprávy mezi Dangem a serverem a výstup terminálů jsou omezeny nejen počtem, ale i velikostí, takže pomalé připojení nemůže zaplnit paměť, a ukončení relace vždy projde.
+- Pro každý druh požadavku je výslovně určeno, zda smí přijít přes síť.
 
 ## iPhone
-- Vlákno se počítá jako pracující, dokud běží jeho agenti na pozadí, i když jeho vlastní odpověď už skončila.
-- Běhy a joby CI, které byly přeskočeny, zrušeny nebo skončily bez výsledku, se zobrazují jako takové šedě místo jako úspěšné a přeskočený job uvádí, že nemá log, místo aby tvrdil, že repozitář neexistuje.
-- Koncepty Software Factory lze na iPhonu zobrazit, upravit, spustit a zahodit; otevřený panel konceptu převezme úpravy z iPhonu a iPhone se připojí k restartovanému serveru místo k zastaralému.
+- Na žádosti o povolení z relací Claude lze odpovědět z iPhonu kteroukoli možností, kterou karta nabízí, například povolit příkaz pro celou relaci, a to i dříve, než agent svou relaci pojmenuje.

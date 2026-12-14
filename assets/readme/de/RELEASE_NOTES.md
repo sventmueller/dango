@@ -1,22 +1,22 @@
 ## Editor
-- Text, den du tippst, während eine Datei gesichert wird, geht nach einem Absturz nicht mehr verloren: Die Wiederherstellungskopie wird erst entfernt, wenn das Dokument wirklich gesichert ist, und ein älterer Kopierauftrag kann weder eine neuere Kopie löschen noch eine entfernte zurückbringen.
-- Sichern kommt immer zu einem Ende: Ist die Platte ausgelastet oder nicht erreichbar, versucht Dango es eine begrenzte Zeit lang erneut, ohne einzufrieren, sagt dir dann, warum, und behält deine ungesicherten Änderungen im Editor, statt zu hängen oder Erfolg zu melden.
-- Öffnen und Sichern von Dateien haben Vorrang vor Vorschauen und Pflegearbeiten im Hintergrund, sodass eine langsame Markdown-Vorschau oder ein ausgelasteter Ordner ⌘S nicht mehr aufhält; Einstellungen und Fensteranordnungen werden bei ausgelasteter Platte nicht mehr auf dem Hauptthread geschrieben.
-- Gehe zu Definition, Verwendungen suchen und die Symbolliste bereiten ihre Ergebnisse abseits des Hauptthreads vor, schlagen jede Zeile direkt nach, statt die Datei neu zu lesen, und verwerfen Antworten, die eintreffen, nachdem du getippt oder den Tab gewechselt hast.
-- Beim Annehmen eines Vorschlags der Vorhersage wird nur der geänderte Teil des Dokuments ersetzt, und die Secrets-Prüfung vor dem Senden an einen externen Anbieter gilt jetzt genau dem Text, der gesendet wird, auch wenn eine Datei mit anderem Inhalt neu geöffnet wird.
+- Prettier ändert deinen Text nur noch, wenn es die ganze Datei gelesen und vollständig geantwortet hat; sonst bleibt der Text, wie er war, und Dango sagt dir, warum. Die Formatierung wird im Hintergrund berechnet und als ein Rückgängig-Schritt übernommen, und was du zwischendurch tippst, wird nie überschrieben.
+- Das Formatieren einer großen Datei und das Rückgängigmachen einer Umbenennung über mehrere Dateien belegen deutlich weniger Speicher: Eine 6-MB-Datei braucht beim Formatieren in der Spitze etwa ein Drittel weniger.
+- Diagnosen, semantische Farben und die Gliederung halten mit dem Tippen am Anfang einer großen Datei Schritt, ohne jede Markierung einzeln zu verschieben.
+- Im Projekt ersetzen und dateiübergreifende Änderungen von Sprachservern suchen ihre Dateien abseits des Hauptthreads und prüfen vor dem Anwenden erneut, dass jede Datei unverändert und ihr Ordner noch vertraut ist; du kannst dabei weiter tippen, und ungesicherte Änderungen bleiben erhalten.
 
-## Agenten
-- Dateien an eine Nachricht anzuhängen liest sie nicht mehr auf dem Hauptthread; große Dateien und Zeilenausschnitte werden nur so weit gelesen wie nötig, und Anhänge behalten ihre Reihenfolge, wie lange jeder auch braucht.
-- API-Schlüssel werden aus dem Schlüsselbund gelesen, wenn sie gebraucht werden, statt die ganze Sitzung über im Speicher zu bleiben, danach aus dem Speicher gelöscht und aus Diagnoseausgaben herausgehalten.
-- Dango behält im Blick, wie viel Arbeitsspeicher seine Terminals, Editoren, Agenten-Verläufe und Bilder belegen, und gibt bei Speicherknappheit Daten von Tabs frei, die eine Weile nicht zu sehen waren, ohne Verlauf, Scrollback, Auswahl oder ungesicherten Text anzurühren.
+## Agenten und Terminals
+- Während ein Agent streamt, ein Terminal ausgibt und Diagnosen eintreffen, haben deine Eingaben Vorrang; die Aktualisierungen im Hintergrund warten höchstens ein paar Frames und kommen weiter voran.
+- Geschlossene Editoren, AI-Tabs und Terminals geben ihren Speicher sofort frei, und Agenten-Verläufe und der Kopiermodus des Terminals halten keine zweite Kopie ihres Inhalts mehr.
 
-## Sicherheit
-- Das Vertrauen in ein Projekt folgt jetzt dem Ordner, auf den ein Link zeigt: Ein Link, der in einen anderen Ordner verschoben wird, wird erneut geprüft, und eine unlesbare Vertrauensdatei blockiert Änderungen, statt überschrieben zu werden.
+## Docker, Git und Prettier
+- Eine abgeschnittene oder zu große Ausgabe gilt als Fehler statt als Teilerfolg, und ein Programm, das seine Ausgabe offen hält, wird nach seiner Frist beendet.
+
+## Einstellungen
+- Eine geänderte Einstellung gilt, sobald sie gesichert ist; schlägt das Sichern fehl, bleibt überall der bisherige Wert.
 
 ## Dango Server
-- Anfragen an Agenten bekommen immer eine Antwort: Ein fehlgeschlagener Start, ein Absturz in einer Anfrage oder eine verlorene Verbindung beendet die wartenden Anfragen mit einem klaren Grund, ein neuer Worker übernimmt, und kein Befehl läuft doppelt; die Warteschlange ist in der Größe begrenzt und hat immer Platz, um eine Sitzung zu stoppen.
+- Nachrichten zwischen Dango und dem Server sowie Terminalausgaben sind nicht nur nach Anzahl, sondern auch nach Größe begrenzt, sodass eine langsame Verbindung den Speicher nicht füllen kann, und das Beenden einer Sitzung kommt immer durch.
+- Für jede Art von Anfrage ist ausdrücklich festgelegt, ob sie über das Netzwerk kommen darf.
 
 ## iPhone
-- Ein Thread gilt als arbeitend, solange seine Agenten im Hintergrund laufen, auch nachdem seine eigene Antwort zu Ende ist.
-- CI-Läufe und Jobs, die übersprungen, abgebrochen oder ohne Ergebnis beendet wurden, erscheinen als solche in Grau statt als erfolgreich, und ein übersprungener Job sagt, dass er kein Log hat, statt zu behaupten, das Repository existiere nicht.
-- Entwürfe der Software Factory lassen sich auf dem iPhone anzeigen, bearbeiten, starten und verwerfen; ein offener Entwurfs-Tab übernimmt die Änderungen vom iPhone, und das iPhone verbindet sich mit einem neu gestarteten Server statt mit dem veralteten.
+- Berechtigungsanfragen von Claude-Sitzungen lassen sich auf dem iPhone mit jeder Option der Karte beantworten, etwa einen Befehl für die ganze Sitzung zu erlauben, auch bevor der Agent seine Sitzung benannt hat.

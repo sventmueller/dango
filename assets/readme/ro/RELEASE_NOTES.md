@@ -1,22 +1,22 @@
 ## Editor
-- Textul tastat în timp ce un fișier este salvat nu se mai poate pierde după o terminare neașteptată: copia de recuperare este eliminată abia când documentul este salvat cu adevărat, iar o activitate de copiere mai veche nu poate nici șterge o copie mai nouă, nici readuce una eliminată.
-- Salvarea ajunge întotdeauna la capăt: când discul este ocupat sau indisponibil, Dango reîncearcă un timp limitat fără să se blocheze, apoi vă spune de ce și păstrează modificările nesalvate în editor, în loc să rămână agățat sau să raporteze succes.
-- Deschiderea și salvarea fișierelor au prioritate față de previzualizări și de întreținerea din fundal, astfel încât o previzualizare Markdown lentă sau un dosar foarte ocupat nu mai întârzie ⌘S; configurările și aranjamentele ferestrelor nu mai sunt scrise pe firul principal când discul este ocupat.
-- Mergeți la definiție, Găsiți utilizările și lista de simboluri își pregătesc rezultatele în afara firului principal, caută fiecare rând direct în loc să recitească fișierul și ignoră răspunsurile care sosesc după ce ați tastat sau ați schimbat fila.
-- La acceptarea unei propuneri a predicției se înlocuiește doar partea modificată a documentului, iar verificarea secretelor înainte de trimiterea textului către un furnizor extern se aplică acum exact textului trimis, chiar și când un fișier este redeschis cu alt conținut.
+- Prettier vă modifică textul doar dacă a citit întregul fișier și a răspuns complet; altfel textul rămâne cum era, iar Dango vă spune de ce. Formatarea este calculată în fundal și aplicată ca un singur pas de infirmare, iar ce tastați între timp nu este niciodată suprascris.
+- Formatarea unui fișier mare și infirmarea unei redenumiri în mai multe fișiere ocupă mult mai puțină memorie: formatarea unui fișier de 6 MB are nevoie la vârf de aproximativ o treime mai puțin.
+- Diagnosticele, culorile semantice și structura țin pasul cu tastarea la începutul unui fișier mare, fără a muta fiecare marcaj pe rând.
+- Înlocuirea în proiect și modificările serverelor de limbaj în mai multe fișiere își caută fișierele în afara firului principal și, înainte de aplicare, verifică din nou că fiecare fișier este neschimbat și că dosarul său este în continuare de încredere, astfel încât puteți tasta în continuare, iar modificările nesalvate se păstrează.
 
-## Agenți
-- Atașarea fișierelor la un mesaj nu le mai citește pe firul principal; fișierele mari și extrasele de rânduri sunt citite doar cât este nevoie, iar atașamentele își păstrează ordinea, oricât ar dura fiecare.
-- Cheile API sunt citite din portchei în momentul folosirii, în loc să rămână în memorie pe toată durata sesiunii, apoi sunt șterse din memorie și lăsate în afara rezultatelor de diagnosticare.
-- Dango urmărește câtă memorie ocupă terminalele, editoarele, istoricele agenților și imaginile sale și, când memoria se împuținează, eliberează datele filelor care nu au mai fost vizibile de o vreme, fără să atingă istoricul, derularea înapoi, selecțiile sau textul nesalvat.
+## Agenți și terminale
+- În timp ce un agent transmite în flux, un terminal afișează ieșire și sosesc diagnostice, tastarea și clicurile dvs. au prioritate; actualizările din fundal așteaptă cel mult câteva cadre și continuă să avanseze.
+- Editoarele, filele IA și terminalele închise își eliberează memoria imediat, iar istoricul agenților și modul copiere al terminalului nu mai păstrează o a doua copie a ceea ce afișează.
 
-## Securitate
-- Încrederea într-un proiect urmează acum dosarul către care indică un link: un link mutat în alt dosar este verificat din nou, iar un fișier de încredere ilizibil blochează modificările în loc să fie suprascris.
+## Docker, Git și Prettier
+- O ieșire trunchiată sau mai mare decât limita sa contează ca eroare în loc de succes parțial, iar un program care își ține ieșirea deschisă este oprit la expirarea termenului său.
+
+## Configurări
+- O configurare modificată are efect de îndată ce este salvată; dacă salvarea eșuează, valoarea anterioară rămâne peste tot.
 
 ## Dango Server
-- Cererile către agenți primesc întotdeauna un răspuns: o pornire eșuată, o terminare neașteptată în timpul unei cereri sau o conexiune pierdută încheie cererile în așteptare cu un motiv clar, un proces nou preia lucrul și nicio comandă nu rulează de două ori; coada are o dimensiune limitată și păstrează întotdeauna loc pentru oprirea unei sesiuni.
+- Mesajele dintre Dango și server, precum și ieșirea terminalelor sunt limitate nu doar ca număr, ci și ca dimensiune, astfel încât o conexiune lentă nu poate umple memoria, iar oprirea unei sesiuni ajunge întotdeauna la destinație.
+- Pentru fiecare tip de cerere este stabilit explicit dacă poate veni prin rețea.
 
 ## iPhone
-- O conversație contează ca fiind în lucru cât timp rulează agenții ei din fundal, chiar și după ce propriul ei răspuns s-a încheiat.
-- Rulările și joburile CI omise, anulate sau încheiate fără rezultat apar ca atare, cu gri, în loc să apară reușite, iar un job omis spune că nu are jurnal în loc să susțină că depozitul nu există.
-- Ciornele Software Factory pot fi afișate, editate, pornite și eliminate pe iPhone; o filă de ciornă deschisă preia modificările făcute pe iPhone, iar iPhone-ul se conectează la un server repornit în loc de cel învechit.
+- La cererile de permisiune ale sesiunilor Claude puteți răspunde de pe iPhone cu orice opțiune oferită de card, cum ar fi permiterea unei comenzi pentru întreaga sesiune, chiar înainte ca agentul să-și fi numit sesiunea.

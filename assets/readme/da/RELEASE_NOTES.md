@@ -1,22 +1,22 @@
 ## Editor
-- Tekst, du skriver, mens et arkiv gemmes, kan ikke længere gå tabt efter et nedbrud: gendannelseskopien fjernes først, når dokumentet virkelig er gemt, og et ældre kopijob kan hverken slette en nyere kopi eller bringe en fjernet tilbage.
-- Gem når altid til ende: når disken er optaget eller utilgængelig, prøver Dango igen i et begrænset tidsrum uden at fryse, fortæller dig derefter hvorfor og beholder dine ikke-gemte ændringer i editoren i stedet for at hænge eller melde, at det lykkedes.
-- Åbning og arkivering af arkiver går forud for eksempelvisninger og vedligeholdelse i baggrunden, så en langsom Markdown-eksempelvisning eller en travl mappe ikke længere holder ⌘S tilbage; indstillinger og vindueslayout skrives ikke længere på hovedtråden, når disken er optaget.
-- Gå til definition, Find anvendelser og symbollisten forbereder deres resultater uden for hovedtråden, slår hver linje op direkte i stedet for at læse arkivet igen og ignorerer svar, der kommer, efter du har skrevet eller skiftet fane.
-- Når du accepterer et forslag fra forudsigelsen, erstattes kun den ændrede del af dokumentet, og kontrollen af secrets, før tekst sendes til en ekstern udbyder, gælder nu præcis den tekst, der sendes, også når et arkiv åbnes igen med andet indhold.
+- Prettier ændrer kun din tekst, når det har læst hele arkivet og svaret fuldstændigt; ellers forbliver teksten, som den var, og Dango fortæller dig hvorfor. Formateringen beregnes i baggrunden og anvendes som ét fortryd-trin, og det, du skriver i mellemtiden, bliver aldrig overskrevet.
+- Formatering af et stort arkiv og fortrydelse af en omdøbning på tværs af arkiver bruger meget mindre hukommelse: Et arkiv på 6 MB kræver på sit højeste omkring en tredjedel mindre under formatering.
+- Diagnoser, semantiske farver og dispositionen holder trit med skrivningen i begyndelsen af et stort arkiv uden at flytte hver markering en ad gangen.
+- Erstat i projekt og sprogserveres ændringer på tværs af arkiver slår deres arkiver op uden for hovedtråden og kontrollerer igen, før de anvendes, at hvert arkiv er uændret og dets mappe stadig betroet, så du kan blive ved med at skrive, og ikke-gemte ændringer bevares.
 
-## Agenter
-- Når du vedhæfter arkiver til en besked, læses de ikke længere på hovedtråden; store arkiver og linjeuddrag læses kun så langt som nødvendigt, og bilag beholder deres rækkefølge, uanset hvor lang tid hvert enkelt tager.
-- API-nøgler læses fra nøgleringen, når de bruges, i stedet for at blive i hukommelsen hele sessionen, slettes bagefter fra hukommelsen og holdes ude af diagnoseoutput.
-- Dango holder øje med, hvor meget hukommelse dets terminaler, editorer, agenttidslinjer og billeder bruger, og frigiver ved hukommelsesmangel data fra faner, der ikke har været synlige et stykke tid, uden at røre historik, scrollback, markeringer eller ikke-gemt tekst.
+## Agenter og terminaler
+- Mens en agent streamer, en terminal skriver output, og diagnoser ankommer, går dine tastetryk og klik først; opdateringerne i baggrunden venter højst nogle få frames og kommer stadig videre.
+- Lukkede editorer, AI-faner og terminaler frigiver straks deres hukommelse, og agenters tidslinjer og terminalens kopitilstand gemmer ikke længere en ekstra kopi af det, de viser.
 
-## Sikkerhed
-- Tillid til et projekt følger nu den mappe, et link peger på: et link, der flyttes til en anden mappe, kontrolleres igen, og et ulæseligt tillidsarkiv blokerer ændringer i stedet for at blive overskrevet.
+## Docker, Git og Prettier
+- Output, der er afkortet eller større end sin grænse, tæller som en fejl i stedet for en delvis succes, og et program, der holder sit output åbent, stoppes ved sin frist.
+
+## Indstillinger
+- En ændret indstilling træder i kraft, så snart den er gemt; mislykkes det at gemme, bliver den hidtidige værdi overalt.
 
 ## Dango Server
-- Anmodninger til agenter får altid et svar: en mislykket start, et nedbrud under en anmodning eller en mistet forbindelse afslutter de ventende anmodninger med en klar årsag, en ny proces tager over, og ingen kommando køres to gange; køen er begrænset i størrelse og har altid plads til at stoppe en session.
+- Beskeder mellem Dango og serveren samt terminaloutput er begrænset efter størrelse og ikke kun efter antal, så en langsom forbindelse ikke kan fylde hukommelsen, og stop af en session kommer altid igennem.
+- For hver slags anmodning er det udtrykkeligt bestemt, om den må komme over netværket.
 
 ## iPhone
-- En tråd tæller som i gang, mens dens agenter kører i baggrunden, også efter at dens eget svar er slut.
-- CI-kørsler og jobs, der blev sprunget over, annulleret eller sluttede uden resultat, vises som sådan i gråt i stedet for som gennemført, og et oversprunget job siger, at det ikke har nogen log, i stedet for at påstå, at repositoryet ikke findes.
-- Kladder fra Software Factory kan vises, redigeres, startes og kasseres på iPhonen; en åben kladdefane tager iPhonens ændringer til sig, og iPhonen forbinder til en genstartet server i stedet for den forældede.
+- Tilladelsesanmodninger fra Claude-sessioner kan besvares på iPhone med alle kortets muligheder, f.eks. at tillade en kommando for hele sessionen, også før agenten har navngivet sin session.

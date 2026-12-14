@@ -1,22 +1,22 @@
 ## Düzenleyici
-- Bir dosya kaydedilirken yazdığınız metin artık bir çökmeden sonra kaybolamaz: kurtarma kopyası ancak belge gerçekten kaydedildiğinde kaldırılır ve daha eski bir kopyalama işi ne daha yeni bir kopyayı silebilir ne de kaldırılmış bir kopyayı geri getirebilir.
-- Kaydetme her zaman sonuçlanır: disk meşgul ya da erişilemez olduğunda Dango donmadan sınırlı bir süre yeniden dener, ardından nedenini size söyler ve takılıp kalmak ya da başarı bildirmek yerine kaydedilmemiş değişikliklerinizi düzenleyicide tutar.
-- Dosyaları açmak ve kaydetmek önizlemelerin ve arka plandaki bakım işlerinin önüne geçer; böylece yavaş bir Markdown önizlemesi ya da yoğun bir klasör artık ⌘S’yi bekletmez, disk meşgulken ayarlar ve pencere düzenleri artık ana iş parçacığında yazılmaz.
-- Tanıma Git, Kullanımları Bul ve simge listesi sonuçlarını ana iş parçacığının dışında hazırlar, dosyayı yeniden okumak yerine her satıra doğrudan bakar ve siz yazdıktan ya da sekme değiştirdikten sonra gelen yanıtları yok sayar.
-- Tahminin bir önerisini kabul ettiğinizde belgenin yalnızca değişen kısmı değiştirilir ve metin harici bir sağlayıcıya gönderilmeden önceki gizli bilgi denetimi artık tam olarak gönderilen metne uygulanır; bir dosya farklı içerikle yeniden açıldığında bile.
+- Prettier metninizi artık yalnızca dosyanın tamamını okuyup eksiksiz yanıt verdiğinde değiştirir; aksi halde metin olduğu gibi kalır ve Dango size nedenini söyler. Biçimlendirme arka planda hesaplanır ve tek bir geri alma adımı olarak uygulanır; bu arada yazdıklarınızın üzerine asla yazılmaz.
+- Büyük bir dosyayı biçimlendirmek ve birden çok dosyaya yayılan bir yeniden adlandırmayı geri almak çok daha az bellek kullanır: 6 MB’lık bir dosyayı biçimlendirmek en yoğun anında yaklaşık üçte bir daha az bellek gerektirir.
+- Tanılamalar, anlamsal renkler ve ana hat, büyük bir dosyanın başında her işareti tek tek kaydırmadan yazma hızına ayak uydurur.
+- Projede Değiştir ve dil sunucularının birden çok dosyaya yayılan değişiklikleri dosyalarını ana iş parçacığının dışında arar ve uygulamadan önce her dosyanın değişmediğini ve klasörüne hâlâ güvenildiğini yeniden denetler; böylece yazmaya devam edebilirsiniz ve kaydedilmemiş değişiklikler korunur.
 
-## Ajanlar
-- Bir mesaja dosya eklemek artık dosyaları ana iş parçacığında okumaz; büyük dosyalar ve satır alıntıları yalnızca gerektiği kadar okunur, ekler de her biri ne kadar sürerse sürsün sıralarını korur.
-- API anahtarları oturum boyunca bellekte tutulmak yerine kullanıldıkları anda Anahtar Zinciri’nden okunur, ardından bellekten silinir ve tanılama çıktısına alınmaz.
-- Dango terminallerinin, düzenleyicilerinin, ajan zaman çizelgelerinin ve görüntülerinin ne kadar bellek tuttuğunu izler ve bellek sıkıştığında bir süredir görünmeyen sekmelerin verilerini geçmişe, geri kaydırma arabelleğine, seçimlere ya da kaydedilmemiş metne dokunmadan serbest bırakır.
+## Ajanlar ve terminaller
+- Bir ajan akış yaparken, bir terminal çıktı yazarken ve tanılamalar gelirken yazdıklarınız ve tıklamalarınız önce gelir; arka plandaki güncellemeler en fazla birkaç kare bekler ve ilerlemeyi sürdürür.
+- Kapatılan düzenleyiciler, AI sekmeleri ve terminaller belleklerini hemen serbest bırakır; ajanların zaman çizelgeleri ve terminalin kopyalama modu artık gösterdikleri şeyin ikinci bir kopyasını tutmaz.
 
-## Güvenlik
-- Bir projeye duyulan güven artık bir bağlantının işaret ettiği klasörü izler: başka bir klasöre taşınan bağlantı yeniden denetlenir ve okunamayan bir güven dosyası üzerine yazılmak yerine değişiklikleri engeller.
+## Docker, Git ve Prettier
+- Kesilmiş ya da sınırından büyük bir çıktı kısmi başarı yerine hata sayılır ve çıktısını açık tutan bir program süresi dolduğunda durdurulur.
+
+## Ayarlar
+- Değiştirilen bir ayar kaydedilir kaydedilmez geçerli olur; kaydetme başarısız olursa her yerde önceki değer kalır.
 
 ## Dango Server
-- Ajanlara giden istekler her zaman yanıt alır: başarısız bir başlatma, bir istek sırasında çökme ya da kopan bir bağlantı bekleyen istekleri açık bir nedenle sonlandırır, işi yeni bir işlem devralır ve hiçbir komut iki kez çalışmaz; kuyruğun boyutu sınırlıdır ve bir oturumu durdurmak için her zaman yer ayırır.
+- Dango ile sunucu arasındaki mesajlar ve terminal çıktıları yalnızca sayıyla değil boyutla da sınırlanır; böylece yavaş bir bağlantı belleği dolduramaz ve bir oturumu durdurma isteği her zaman ulaşır.
+- Her istek türü için ağ üzerinden gelip gelemeyeceği açıkça belirlenmiştir.
 
 ## iPhone
-- Bir sohbet, kendi yanıtı bittikten sonra da arka plandaki ajanları çalıştığı sürece çalışıyor sayılır.
-- Atlanan, iptal edilen ya da sonuçsuz biten CI çalıştırmaları ve işleri başarılı gibi değil, gerçekte oldukları gibi gri gösterilir; atlanan bir iş de deponun var olmadığını iddia etmek yerine günlüğü olmadığını söyler.
-- Software Factory taslakları iPhone’da gösterilebilir, düzenlenebilir, başlatılabilir ve atılabilir; açık bir taslak sekmesi iPhone’daki düzenlemeleri alır ve iPhone eski sunucu yerine yeniden başlatılan sunucuya bağlanır.
+- Claude oturumlarının izin isteklerine, ajan oturumuna ad vermeden önce de, iPhone’dan kartın sunduğu her seçenekle yanıt verilebilir; örneğin bir komuta tüm oturum boyunca izin verilebilir.

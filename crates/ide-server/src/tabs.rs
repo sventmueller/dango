@@ -112,6 +112,8 @@ pub struct ClientTab {
     pub detail: String,
     pub status: Status,
     pub finished: u64,
+    /// The id of an agent tab's thread.
+    pub thread: Option<String>,
 }
 
 impl Tab {
@@ -141,6 +143,7 @@ impl Tab {
                 detail: tab.detail,
                 status: tab.status,
                 finished: tab.finished,
+                thread: tab.thread,
             }),
         }
     }

@@ -1,22 +1,22 @@
 ## Éditeur
-- Le texte saisi pendant l’enregistrement d’un fichier ne peut plus être perdu après un plantage : la copie de récupération n’est supprimée qu’une fois le document réellement enregistré, et une ancienne tâche de copie ne peut ni effacer une copie plus récente ni faire revenir une copie supprimée.
-- L’enregistrement aboutit toujours : lorsque le disque est occupé ou indisponible, Dango réessaie pendant un temps limité sans se figer, puis vous en indique la raison et garde vos modifications non enregistrées dans l’éditeur au lieu de rester bloqué ou d’annoncer un succès.
-- L’ouverture et l’enregistrement des fichiers passent avant les aperçus et l’entretien en arrière-plan : un aperçu Markdown lent ou un dossier très sollicité ne retarde plus ⌘S, et les réglages et la disposition des fenêtres ne sont plus écrits sur le fil principal quand le disque est occupé.
-- Aller à la définition, Rechercher les utilisations et la liste des symboles préparent leurs résultats hors du fil principal, lisent chaque ligne directement au lieu de relire le fichier et ignorent les réponses qui arrivent après que vous avez tapé ou changé d’onglet.
-- Les suggestions de la prédiction ne remplacent que la partie modifiée du document quand vous les acceptez, et la vérification des secrets avant l’envoi de texte à un fournisseur externe porte désormais exactement sur le texte envoyé, même lorsqu’un fichier est rouvert avec un autre contenu.
+- Prettier ne modifie plus votre texte que s’il a lu tout le fichier et répondu entièrement ; sinon, le texte reste tel quel et Dango vous en indique la raison. La mise en forme est calculée en arrière-plan et appliquée en une seule étape d’annulation, et ce que vous tapez entre-temps n’est jamais écrasé.
+- Formater un gros fichier et annuler un renommage sur plusieurs fichiers occupent beaucoup moins de mémoire : formater un fichier de 6 Mo demande environ un tiers de moins au plus fort.
+- Les diagnostics, les couleurs sémantiques et la structure suivent la saisie au début d’un gros fichier, sans déplacer chaque marque une à une.
+- Remplacer dans le projet et les modifications des serveurs de langage sur plusieurs fichiers recherchent leurs fichiers hors du fil principal et vérifient à nouveau avant de les appliquer que chaque fichier est inchangé et que son dossier est toujours de confiance ; vous pouvez continuer à taper, et les modifications non enregistrées sont conservées.
 
-## Agents
-- Joindre des fichiers à un message ne les lit plus sur le fil principal ; les gros fichiers et les extraits de lignes ne sont lus que dans la mesure nécessaire, et les pièces jointes gardent leur ordre, quel que soit le temps que prend chacune.
-- Les clés d’API sont lues dans le trousseau au moment où elles servent au lieu de rester en mémoire toute la session, sont effacées de la mémoire ensuite et n’apparaissent pas dans les sorties de diagnostic.
-- Dango suit la mémoire qu’occupent ses terminaux, éditeurs, fils d’agents et images et, en cas de manque de mémoire, libère les données des onglets restés hors de vue depuis un moment, sans toucher à l’historique, au défilement arrière, aux sélections ni au texte non enregistré.
+## Agents et terminaux
+- Pendant qu’un agent diffuse sa réponse, qu’un terminal affiche sa sortie et que des diagnostics arrivent, votre saisie et vos clics passent en premier ; les mises à jour en arrière-plan attendent au plus quelques images et continuent d’avancer.
+- Les éditeurs, onglets IA et terminaux fermés libèrent aussitôt leur mémoire, et les chronologies des agents et le mode copie du terminal ne gardent plus de seconde copie de ce qu’ils affichent.
 
-## Sécurité
-- La confiance accordée à un projet suit désormais le dossier vers lequel pointe un lien : un lien déplacé vers un autre dossier est vérifié à nouveau, et un fichier de confiance illisible bloque les modifications au lieu d’être écrasé.
+## Docker, Git et Prettier
+- Une sortie tronquée ou dépassant sa limite compte comme une erreur et non comme un succès partiel, et un programme qui garde sa sortie ouverte est arrêté à son échéance.
+
+## Réglages
+- Un réglage modifié prend effet dès qu’il est enregistré ; si l’enregistrement échoue, l’ancienne valeur reste partout en vigueur.
 
 ## Dango Server
-- Les demandes aux agents reçoivent toujours une réponse : un démarrage manqué, un plantage pendant une demande ou une connexion perdue termine les demandes en attente avec une raison claire, un nouveau processus prend le relais et aucune commande ne s’exécute deux fois ; la file d’attente a une taille limitée et garde toujours de la place pour arrêter une session.
+- Les messages entre Dango et le serveur ainsi que la sortie des terminaux sont limités en taille et pas seulement en nombre, de sorte qu’une connexion lente ne peut pas remplir la mémoire, et l’arrêt d’une session passe toujours.
+- Pour chaque type de demande, il est défini explicitement si elle peut arriver par le réseau.
 
 ## iPhone
-- Un fil compte comme actif tant que ses agents en arrière-plan tournent, même après la fin de sa propre réponse.
-- Les exécutions et jobs CI ignorés, annulés ou terminés sans résultat s’affichent comme tels, en gris, au lieu d’apparaître réussis, et un job ignoré indique qu’il n’a pas de journal au lieu de prétendre que le dépôt n’existe pas.
-- Les brouillons de la Software Factory peuvent être affichés, modifiés, lancés et supprimés sur l’iPhone ; un onglet de brouillon ouvert reprend les modifications faites sur l’iPhone, et l’iPhone se connecte à un serveur redémarré plutôt qu’à l’ancien.
+- Les demandes d’autorisation des sessions Claude peuvent recevoir une réponse depuis l’iPhone avec toutes les options de la carte, par exemple autoriser une commande pour toute la session, même avant que l’agent ait nommé sa session.

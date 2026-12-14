@@ -9,7 +9,7 @@ use ide_agent_core::{AgentError, AgentSession, PermissionAnswer};
 use ide_thread::{PermissionRequest, Thread, UserMessage};
 
 /// What the model reads when a refusal carries no reason of its own; for the model, so not translated.
-const DENIED: &str = "The user denied this tool call.";
+pub(crate) const DENIED: &str = "The user denied this tool call.";
 
 /// How long a stopped process gets to end on its own before the supervisor's signals.
 pub(crate) const GRACE: Duration = Duration::from_secs(2);

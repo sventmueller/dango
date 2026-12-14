@@ -1,22 +1,22 @@
 ## Redigerare
-- Text som du skriver medan en fil sparas kan inte längre gå förlorad efter en krasch: återställningskopian tas bort först när dokumentet verkligen har sparats, och ett äldre kopieringsjobb kan varken radera en nyare kopia eller ta tillbaka en borttagen.
-- Sparandet blir alltid klart: när disken är upptagen eller otillgänglig försöker Dango igen under en begränsad tid utan att frysa, berättar sedan varför och behåller dina osparade ändringar i redigeraren i stället för att hänga sig eller rapportera att det lyckades.
-- Att öppna och spara filer går före förhandsvisningar och underhåll i bakgrunden, så en långsam Markdown-förhandsvisning eller en upptagen mapp håller inte längre upp ⌘S; inställningar och fönsterlayouter skrivs inte längre på huvudtråden när disken är upptagen.
-- Gå till definition, Sök användningar och symbollistan förbereder sina resultat utanför huvudtråden, slår upp varje rad direkt i stället för att läsa om filen och ignorerar svar som kommer efter att du har skrivit eller bytt flik.
-- När du accepterar ett förslag från förutsägelsen ersätts bara den ändrade delen av dokumentet, och kontrollen av hemligheter innan text skickas till en extern leverantör gäller nu exakt den text som skickas, även när en fil öppnas igen med annat innehåll.
+- Prettier ändrar bara din text när det har läst hela filen och svarat fullständigt; annars förblir texten som den var och Dango berättar varför. Formateringen beräknas i bakgrunden och tillämpas som ett enda ångra-steg, och det du skriver under tiden skrivs aldrig över.
+- Att formatera en stor fil och ångra ett namnbyte över flera filer tar mycket mindre minne: att formatera en fil på 6 MB kräver ungefär en tredjedel mindre när det är som mest.
+- Diagnostik, semantiska färger och dispositionen hänger med i skrivandet i början av en stor fil, utan att flytta varje markering en i taget.
+- Ersätt i projekt och språkservrars ändringar över flera filer slår upp sina filer utanför huvudtråden och kontrollerar igen innan de tillämpas att varje fil är oförändrad och dess mapp fortfarande betrodd, så att du kan fortsätta skriva och osparade ändringar behålls.
 
-## Agenter
-- Att bifoga filer till ett meddelande läser dem inte längre på huvudtråden; stora filer och radutdrag läses bara så långt som behövs, och bilagorna behåller sin ordning hur lång tid var och en än tar.
-- API-nycklar läses från nyckelringen när de används i stället för att ligga kvar i minnet hela sessionen, raderas sedan ur minnet och hålls utanför diagnostikutdata.
-- Dango håller koll på hur mycket minne dess terminaler, redigerare, agenttidslinjer och bilder tar upp och frigör vid minnesbrist data från flikar som inte har synts på ett tag, utan att röra historik, scrollback, markeringar eller osparad text.
+## Agenter och terminaler
+- Medan en agent strömmar, en terminal skriver ut och diagnostik kommer in går dina tangenttryckningar och klick först; uppdateringarna i bakgrunden väntar högst några bildrutor och fortsätter framåt.
+- Stängda redigerare, AI-flikar och terminaler frigör sitt minne direkt, och agenternas tidslinjer och terminalens kopieringsläge behåller inte längre en andra kopia av det de visar.
 
-## Säkerhet
-- Förtroendet för ett projekt följer nu den mapp som en länk pekar på: en länk som flyttas till en annan mapp kontrolleras igen, och en oläsbar förtroendefil blockerar ändringar i stället för att skrivas över.
+## Docker, Git och Prettier
+- Utdata som har kapats eller är större än sin gräns räknas som ett fel i stället för en delvis framgång, och ett program som håller sina utdata öppna stoppas vid sin tidsgräns.
+
+## Inställningar
+- En ändrad inställning gäller så snart den har sparats; om sparandet misslyckas finns det tidigare värdet kvar överallt.
 
 ## Dango Server
-- Förfrågningar till agenter får alltid ett svar: en misslyckad start, en krasch i en förfrågan eller en förlorad anslutning avslutar de väntande förfrågningarna med ett tydligt skäl, en ny process tar över och inget kommando körs två gånger; kön är begränsad i storlek och har alltid plats för att stoppa en session.
+- Meddelanden mellan Dango och servern samt terminalutdata begränsas efter storlek och inte bara efter antal, så att en långsam anslutning inte kan fylla minnet, och att stoppa en session går alltid igenom.
+- För varje slags förfrågan är det uttryckligen bestämt om den får komma över nätverket.
 
 ## iPhone
-- En tråd räknas som aktiv medan dess bakgrundsagenter körs, även efter att dess eget svar har tagit slut.
-- CI-körningar och jobb som hoppades över, avbröts eller slutade utan resultat visas som sådana i grått i stället för som lyckade, och ett överhoppat jobb säger att det saknar logg i stället för att påstå att repot inte finns.
-- Utkast i Software Factory kan visas, redigeras, startas och slängas på iPhonen; en öppen utkastflik tar in ändringarna från iPhonen, och iPhonen ansluter till en omstartad server i stället för den inaktuella.
+- Behörighetsförfrågningar från Claude-sessioner kan besvaras på iPhone med alla alternativ som kortet erbjuder, till exempel att tillåta ett kommando för hela sessionen, även innan agenten har namngett sin session.

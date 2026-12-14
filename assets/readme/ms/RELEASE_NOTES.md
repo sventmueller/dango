@@ -1,22 +1,22 @@
 ## Editor
-- Teks yang anda taip semasa fail sedang disimpan tidak boleh hilang lagi selepas ranap: salinan pemulihan hanya dibuang apabila dokumen benar-benar disimpan, dan tugas penyalinan yang lebih lama tidak boleh memadam salinan yang lebih baharu atau mengembalikan salinan yang telah dibuang.
-- Penyimpanan sentiasa selesai: apabila cakera sibuk atau tidak tersedia, Dango mencuba semula untuk tempoh terhad tanpa membeku, kemudian memberitahu anda sebabnya dan mengekalkan perubahan yang belum disimpan dalam editor dan bukannya tergantung atau melaporkan kejayaan.
-- Membuka dan menyimpan fail kini didahulukan berbanding pratonton dan penyelenggaraan latar belakang, jadi pratonton Markdown yang perlahan atau folder yang sibuk tidak lagi melambatkan ⌘S; seting dan susun atur tetingkap tidak lagi ditulis pada thread utama apabila cakera sibuk.
-- Pergi ke Definisi, Cari Penggunaan dan senarai simbol menyediakan hasilnya di luar thread utama, mencari setiap baris secara terus dan bukannya membaca semula fail, dan mengabaikan jawapan yang tiba selepas anda menaip atau menukar tab.
-- Apabila anda menerima cadangan ramalan, hanya bahagian dokumen yang berubah diganti, dan semakan rahsia sebelum teks dihantar kepada penyedia luaran kini terpakai tepat pada teks yang dihantar, walaupun fail dibuka semula dengan kandungan berbeza.
+- Prettier hanya mengubah teks anda apabila ia telah membaca seluruh fail dan menjawab dengan lengkap; jika tidak, teks kekal seperti asal dan Dango memberitahu anda sebabnya. Pemformatan dikira di latar belakang dan digunakan sebagai satu langkah buat asal, dan apa-apa yang anda taip sementara itu tidak akan sekali-kali ditulis ganti.
+- Memformat fail besar dan membuat asal penamaan semula merentas fail kini menggunakan jauh kurang memori: memformat fail 6 MB memerlukan kira-kira satu pertiga kurang pada puncaknya.
+- Diagnostik, warna semantik dan rangka mengikuti penaipan di permulaan fail besar tanpa mengalihkan setiap tanda satu demi satu.
+- Ganti dalam Projek dan perubahan pelayan bahasa merentas fail mencari failnya di luar thread utama dan, sebelum digunakan, menyemak semula bahawa setiap fail tidak berubah dan foldernya masih dipercayai, jadi anda boleh terus menaip dan perubahan yang belum disimpan dikekalkan.
 
-## Ejen
-- Melampirkan fail pada mesej tidak lagi membacanya pada thread utama; fail besar dan petikan baris hanya dibaca setakat yang perlu, dan lampiran mengekalkan susunannya tidak kira berapa lama setiap satu mengambil masa.
-- Kunci API dibaca daripada Rantai Kunci ketika digunakan dan bukannya disimpan dalam memori sepanjang sesi, kemudian dipadam daripada memori dan tidak dimasukkan ke dalam output diagnostik.
-- Dango memantau memori yang digunakan oleh terminal, editor, garis masa ejen dan imejnya, dan apabila memori tertekan membebaskan data tab yang sudah agak lama tidak kelihatan, tanpa menyentuh sejarah, scrollback, pilihan atau teks yang belum disimpan.
+## Ejen dan terminal
+- Semasa ejen menstrim, terminal mencetak output dan diagnostik tiba, taipan dan klik anda didahulukan; kemas kini di latar belakang menunggu paling lama beberapa bingkai dan terus bergerak.
+- Editor, tab AI dan terminal yang ditutup membebaskan memorinya serta-merta, dan garis masa ejen serta mod salin terminal tidak lagi menyimpan salinan kedua bagi apa yang dipaparkan.
 
-## Keselamatan
-- Kepercayaan terhadap projek kini mengikut folder yang ditunjuk oleh pautan: pautan yang dipindahkan ke folder lain disemak semula, dan fail kepercayaan yang tidak boleh dibaca menyekat perubahan dan bukannya ditimpa.
+## Docker, Git dan Prettier
+- Output yang terpotong atau melebihi hadnya dikira sebagai ralat dan bukan kejayaan separa, dan program yang membiarkan outputnya terbuka dihentikan apabila tempohnya tamat.
+
+## Seting
+- Seting yang diubah berkuat kuasa sebaik sahaja disimpan; jika penyimpanan gagal, nilai sebelumnya kekal di mana-mana.
 
 ## Dango Server
-- Permintaan kepada ejen sentiasa mendapat jawapan: permulaan yang gagal, ranap semasa permintaan atau sambungan yang terputus menamatkan permintaan yang menunggu dengan sebab yang jelas, proses baharu mengambil alih, dan tiada arahan dijalankan dua kali; baris gilir terhad saiznya dan sentiasa menyimpan ruang untuk menghentikan sesi.
+- Mesej antara Dango dan pelayan serta output terminal dihadkan mengikut saiz dan bukan hanya bilangan, supaya sambungan yang perlahan tidak dapat memenuhkan memori, dan menghentikan sesi sentiasa sampai.
+- Bagi setiap jenis permintaan, telah ditetapkan secara jelas sama ada ia boleh datang melalui rangkaian.
 
 ## iPhone
-- Thread dikira sedang bekerja selagi ejen latar belakangnya berjalan, juga selepas jawapannya sendiri tamat.
-- Larian dan job CI yang dilangkau, dibatalkan atau tamat tanpa keputusan ditunjukkan sebagaimana adanya dalam warna kelabu dan bukannya sebagai berjaya, dan job yang dilangkau menyatakan bahawa ia tiada log dan bukannya mendakwa repositori tidak wujud.
-- Draf Software Factory boleh ditunjukkan, diedit, dimulakan dan dibuang pada iPhone; tab draf yang terbuka menerima suntingan daripada iPhone, dan iPhone bersambung ke pelayan yang dimulakan semula dan bukannya pelayan yang lapuk.
+- Permintaan keizinan daripada sesi Claude boleh dijawab dari iPhone dengan setiap pilihan yang ditawarkan oleh kad, seperti membenarkan arahan untuk seluruh sesi, termasuk sebelum ejen menamakan sesinya.

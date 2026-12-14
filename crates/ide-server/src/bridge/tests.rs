@@ -60,6 +60,7 @@ fn report(tab: Backing) -> Report {
                 agent: None,
                 finished: 0,
                 backing: tab,
+                thread: None,
             }],
             ..ReportedWorkspace::default()
         }],

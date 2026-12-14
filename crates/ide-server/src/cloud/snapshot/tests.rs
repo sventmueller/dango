@@ -37,6 +37,7 @@ pub(crate) fn tab(client: &str, kind: Kind, backing: Backing) -> ReportedTab {
         agent: None,
         finished: 3,
         backing,
+        thread: None,
     }
 }
 
@@ -392,4 +393,23 @@ fn a_remote_workspace_carries_the_id_its_own_server_shows_it_by() {
         shown.workspaces.iter().all(|w| w.served.is_none()),
         "only a client knows it"
     );
+}
+
+#[test]
+fn a_new_tab_is_one_row_with_its_session_before_the_agent_named_it() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let starting = agent(9, "claude", "/w/app", None, "New");
+    let mut opened = tab("a-9", Kind::Agent, Backing::Client);
+    opened.thread = Some(starting.thread.id().to_string());
+    hub.tabs().report(1, report(vec![opened]));
+    let agents = vec![starting];
+    let ids = ids();
+    let shown = snapshot(&hub, &agents, &identity(Device::Mac));
+    let sessions: Vec<String> = shown.sessions.iter().map(|s| s.id.clone()).collect();
+    assert_eq!(sessions, [ids.agent(9)], "not the tab and the session apart");
+    assert_eq!(
+        client_target(&hub, &agents, &ids, &ids.agent(9)),
+        Some((1, "a-9".into()))
+    );
+    assert_eq!(shown_id(&hub, &agents, &ids, "a-9"), Some(ids.agent(9)));
 }
