@@ -1,22 +1,22 @@
 ## Editor
-- O texto escrito enquanto um ficheiro é guardado já não se pode perder após uma falha: a cópia de recuperação só é removida quando o documento está realmente guardado, e uma tarefa de cópia mais antiga não pode apagar uma cópia mais recente nem repor uma cópia removida.
-- Guardar chega sempre ao fim: quando o disco está ocupado ou indisponível, o Dango tenta novamente durante um tempo limitado sem bloquear, depois indica o motivo e mantém as alterações não guardadas no editor em vez de ficar parado ou comunicar sucesso.
-- Abrir e guardar ficheiros tem prioridade sobre as pré-visualizações e a manutenção em segundo plano, pelo que uma pré-visualização de Markdown lenta ou uma pasta sobrecarregada já não atrasam ⌘S; as definições e a disposição das janelas já não são escritas no thread principal quando o disco está ocupado.
-- Ir para definição, Procurar utilizações e a lista de símbolos preparam os resultados fora do thread principal, consultam cada linha diretamente em vez de reler o ficheiro e ignoram respostas que chegam depois de ter escrito ou mudado de separador.
-- Ao aceitar uma proposta da previsão, só a parte alterada do documento é substituída, e a verificação de segredos antes de enviar texto a um fornecedor externo aplica-se agora exatamente ao texto enviado, mesmo quando um ficheiro é reaberto com outro conteúdo.
+- O Prettier só altera o texto quando leu o ficheiro inteiro e respondeu por completo; caso contrário, o texto fica como estava e o Dango indica porquê. A formatação é calculada em segundo plano e aplicada como um único passo de anulação, e o que escrever entretanto nunca é substituído.
+- Formatar um ficheiro grande e desfazer uma mudança de nome em vários ficheiros ocupam muito menos memória: formatar um ficheiro de 6 MB precisa de cerca de um terço a menos no pico.
+- Os diagnósticos, as cores semânticas e a estrutura acompanham a escrita no início de um ficheiro grande, sem mover cada marca uma a uma.
+- Substituir no projeto e as alterações dos servidores de linguagem em vários ficheiros procuram os ficheiros fora do thread principal e, antes de as aplicar, verificam de novo que cada ficheiro está inalterado e que a sua pasta continua a ser de confiança, pelo que pode continuar a escrever e as alterações não guardadas são mantidas.
 
-## Agentes
-- Anexar ficheiros a uma mensagem já não os lê no thread principal; os ficheiros grandes e os excertos de linhas só são lidos na medida do necessário, e os anexos mantêm a ordem, independentemente do tempo que cada um demore.
-- As chaves da API são lidas do Porta-chaves no momento em que são usadas, em vez de ficarem na memória durante toda a sessão, depois são apagadas da memória e ficam fora da saída de diagnóstico.
-- O Dango acompanha a memória ocupada pelos seus terminais, editores, históricos de agentes e imagens e, quando a memória escasseia, liberta dados dos separadores que estão fora de vista há algum tempo, sem tocar no histórico, no scrollback, nas seleções ou no texto não guardado.
+## Agentes e terminais
+- Enquanto um agente transmite, um terminal escreve e chegam diagnósticos, o que escreve e os seus cliques têm prioridade; as atualizações em segundo plano esperam no máximo alguns fotogramas e continuam a avançar.
+- Editores, separadores de IA e terminais fechados libertam a memória de imediato, e as cronologias dos agentes e o modo de cópia do terminal já não guardam uma segunda cópia do que mostram.
 
-## Segurança
-- A confiança num projeto segue agora a pasta para onde aponta uma ligação: uma ligação movida para outra pasta é verificada novamente, e um ficheiro de confiança ilegível bloqueia alterações em vez de ser substituído.
+## Docker, Git e Prettier
+- Uma saída cortada ou maior do que o seu limite conta como erro em vez de sucesso parcial, e um programa que mantém a saída aberta é terminado no prazo.
+
+## Definições
+- Uma definição alterada tem efeito assim que é guardada; se guardar falhar, o valor anterior mantém-se em todo o lado.
 
 ## Dango Server
-- Os pedidos aos agentes recebem sempre resposta: um arranque falhado, uma falha durante um pedido ou uma ligação perdida terminam os pedidos em espera com um motivo claro, um novo processo assume e nenhum comando é executado duas vezes; a fila tem tamanho limitado e reserva sempre espaço para parar uma sessão.
+- As mensagens entre o Dango e o servidor e a saída dos terminais são limitadas em tamanho, e não só em número, para que uma ligação lenta não possa encher a memória, e terminar uma sessão chega sempre ao destino.
+- Para cada tipo de pedido está definido explicitamente se pode chegar pela rede.
 
 ## iPhone
-- Uma thread conta como em curso enquanto os seus agentes em segundo plano estão a correr, mesmo depois de a sua própria resposta ter terminado.
-- As execuções e jobs de CI ignorados, cancelados ou terminados sem resultado aparecem como tal, a cinzento, em vez de como bem-sucedidos, e um job ignorado indica que não tem log em vez de afirmar que o repositório não existe.
-- Os rascunhos da Software Factory podem ser mostrados, editados, iniciados e descartados no iPhone; um separador de rascunho aberto recebe as edições feitas no iPhone, e o iPhone liga-se a um servidor reiniciado em vez do desatualizado.
+- Os pedidos de permissão das sessões do Claude podem ser respondidos no iPhone com todas as opções do cartão, como permitir um comando para toda a sessão, mesmo antes de o agente ter dado nome à sessão.

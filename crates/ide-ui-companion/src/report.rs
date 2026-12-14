@@ -50,6 +50,7 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
             agent: session.agent,
             finished: session.finished,
             backing: Backing::Client,
+            thread: None,
         }),
     );
     ReportedWorkspace {
@@ -83,6 +84,7 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
             backing: host()
                 .server_terminal(workspace, terminal.tab)
                 .map_or(Backing::Client, Backing::Terminal),
+            thread: None,
         })
         .collect()
 }
@@ -102,6 +104,7 @@ fn agents(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
                 agent: Some(thread.agent().to_owned()),
                 finished: ide_ui_agent::finished(tab),
                 backing: tab.session_id().map_or(Backing::Client, Backing::Agent),
+                thread: Some(thread.id().to_string()),
             })
         })
         .collect()

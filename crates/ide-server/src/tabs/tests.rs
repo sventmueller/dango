@@ -12,6 +12,7 @@ fn reported_tab(client: &str, kind: Kind, backing: Backing) -> ReportedTab {
         agent: (kind == Kind::Agent).then(|| "claude".into()),
         finished: 0,
         backing,
+        thread: None,
     }
 }
 

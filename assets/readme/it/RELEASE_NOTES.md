@@ -1,22 +1,22 @@
 ## Editor
-- Il testo digitato mentre un file viene salvato non può più andare perso dopo un arresto anomalo: la copia di ripristino viene rimossa solo quando il documento è davvero salvato, e un vecchio processo di copia non può né eliminare una copia più recente né riportare indietro una copia rimossa.
-- Il salvataggio arriva sempre a una conclusione: quando il disco è occupato o non disponibile, Dango riprova per un tempo limitato senza bloccarsi, poi ti dice perché e tiene le modifiche non salvate nell’editor invece di restare sospeso o segnalare un successo.
-- L’apertura e il salvataggio dei file hanno la precedenza sulle anteprime e sulla manutenzione in background, così un’anteprima Markdown lenta o una cartella molto occupata non trattengono più ⌘S; impostazioni e disposizione delle finestre non vengono più scritte sul thread principale quando il disco è occupato.
-- Vai alla definizione, Trova utilizzi e l’elenco dei simboli preparano i risultati fuori dal thread principale, leggono ogni riga direttamente invece di rileggere il file e ignorano le risposte che arrivano dopo che hai digitato o cambiato pannello.
-- Quando accetti una proposta della previsione viene sostituita solo la parte modificata del documento, e il controllo dei segreti prima di inviare testo a un provider esterno si applica ora esattamente al testo inviato, anche quando un file viene riaperto con un contenuto diverso.
+- Prettier modifica il tuo testo solo se ha letto l’intero file e ha risposto per intero; altrimenti il testo resta com’era e Dango ti spiega il motivo. La formattazione viene calcolata in background e applicata come un unico passaggio da annullare, e ciò che digiti nel frattempo non viene mai sovrascritto.
+- Formattare un file grande e annullare una rinomina su più file occupano molta meno memoria: formattare un file da 6 MB richiede al picco circa un terzo in meno.
+- Diagnostica, colori semantici e struttura tengono il passo con la digitazione all’inizio di un file grande, senza spostare ogni segno uno per uno.
+- Sostituisci nel progetto e le modifiche dei server di linguaggio su più file cercano i loro file fuori dal thread principale e, prima di applicarle, controllano di nuovo che ogni file sia invariato e che la sua cartella sia ancora attendibile, così puoi continuare a digitare e le modifiche non salvate restano.
 
-## Agenti
-- Allegare file a un messaggio non li legge più sul thread principale; i file grandi e gli estratti di righe vengono letti solo quanto serve, e gli allegati mantengono il loro ordine indipendentemente da quanto impiega ciascuno.
-- Le chiavi API vengono lette dal Portachiavi al momento dell’uso invece di restare in memoria per tutta la sessione, poi vengono cancellate dalla memoria e escluse dall’output diagnostico.
-- Dango tiene traccia della memoria occupata da terminali, editor, cronologie degli agenti e immagini e, quando la memoria scarseggia, libera i dati dei pannelli rimasti nascosti per un po’, senza toccare cronologia, scrollback, selezioni o testo non salvato.
+## Agenti e terminali
+- Mentre un agente trasmette, un terminale scrive e arrivano diagnostiche, la tua digitazione e i tuoi clic hanno la precedenza; gli aggiornamenti in background aspettano al massimo pochi fotogrammi e continuano ad avanzare.
+- Editor, pannelli AI e terminali chiusi liberano subito la loro memoria, e le cronologie degli agenti e la modalità copia del terminale non tengono più una seconda copia di ciò che mostrano.
 
-## Sicurezza
-- La fiducia in un progetto ora segue la cartella a cui punta un link: un link spostato in un’altra cartella viene controllato di nuovo, e un file di fiducia illeggibile blocca le modifiche invece di essere sovrascritto.
+## Docker, Git e Prettier
+- Un output troncato o che supera il suo limite conta come errore invece che come successo parziale, e un programma che tiene aperto il suo output viene interrotto alla scadenza.
+
+## Impostazioni
+- Un’impostazione modificata ha effetto non appena viene salvata; se il salvataggio non riesce, resta ovunque il valore precedente.
 
 ## Dango Server
-- Le richieste agli agenti ricevono sempre una risposta: un avvio fallito, un arresto anomalo durante una richiesta o una connessione persa chiudono le richieste in attesa con un motivo chiaro, un nuovo processo subentra e nessun comando viene eseguito due volte; la coda ha una dimensione limitata e lascia sempre spazio per fermare una sessione.
+- I messaggi tra Dango e il server e l’output dei terminali sono limitati per dimensione oltre che per numero, così una connessione lenta non può riempire la memoria, e l’interruzione di una sessione arriva sempre a destinazione.
+- Per ogni tipo di richiesta è stabilito esplicitamente se può arrivare dalla rete.
 
 ## iPhone
-- Un thread risulta al lavoro finché i suoi agenti in background sono in esecuzione, anche dopo che la sua risposta è terminata.
-- Le esecuzioni e i job CI saltati, annullati o terminati senza risultato vengono mostrati come tali in grigio invece che come riusciti, e un job saltato dice di non avere un log invece di sostenere che il repository non esiste.
-- Le bozze della Software Factory si possono mostrare, modificare, avviare ed eliminare sull’iPhone; un pannello di bozza aperto recepisce le modifiche fatte sull’iPhone, e l’iPhone si collega a un server riavviato invece che a quello obsoleto.
+- Alle richieste di permesso delle sessioni Claude si può rispondere dall’iPhone con tutte le opzioni della scheda, ad esempio consentire un comando per l’intera sessione, anche prima che l’agente abbia dato un nome alla sua sessione.

@@ -23,19 +23,25 @@ struct Running<'a> {
 }
 
 impl Running<'_> {
-    /// The server's session behind `tab`, by the number it keeps or the agent's id for it.
+    /// The server's session behind `tab`.
     fn agent(&self, tab: &Tab) -> Option<&Agent> {
-        if let Some(found) = tab
-            .session
-            .and_then(|id| self.agents.iter().find(|agent| agent.id == id))
-        {
-            return Some(found);
-        }
-        let Backing::Agent(conversation) = &tab.backing else {
-            return None;
-        };
-        (self.agents.iter()).find(|agent| !conversation.is_empty() && agent.thread.session() == Some(conversation))
+        self.agents.iter().find(|agent| backs(agent, tab))
     }
+}
+
+/// Whether `agent` runs behind `tab`: by the number the server keeps, the agent's id for it, or, before the agent
+/// named it, the thread the client's tab shares with it.
+fn backs(agent: &Agent, tab: &Tab) -> bool {
+    if tab.kind != Kind::Agent {
+        return false;
+    }
+    let named = match &tab.backing {
+        Backing::Agent(conversation) => !conversation.is_empty() && agent.thread.session() == Some(conversation),
+        Backing::Terminal(_) => return false,
+        Backing::Client => false,
+    };
+    let thread = (tab.client.as_ref()).and_then(|client| client.thread.as_deref());
+    tab.session == Some(agent.id) || named || thread == Some(agent.thread.id().to_string().as_str())
 }
 
 /// The server's snapshot under `identity`.
@@ -106,7 +112,7 @@ fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut 
             }
             Some(session)
         }
-        Backing::Agent(_) if running.agent(tab).is_some() => {
+        Backing::Agent(_) | Backing::Client if running.agent(tab).is_some() => {
             let agent = running.agent(tab)?;
             let number = agent.id;
             session.id = ids.agent(number);
@@ -257,13 +263,9 @@ pub(crate) fn client_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str
             let Some(client) = &tab.client else { continue };
             let found = match &tab.backing {
                 Backing::Terminal(number) => ids.terminal_of(target) == Some(*number),
-                Backing::Agent(conversation) => ids.agent_of(target).is_some_and(|number| {
-                    tab.session == Some(number)
-                        || agents
-                            .iter()
-                            .any(|a| a.id == number && a.thread.session() == Some(conversation))
-                }),
-                Backing::Client => false,
+                Backing::Agent(_) | Backing::Client => ids
+                    .agent_of(target)
+                    .is_some_and(|number| agents.iter().any(|a| a.id == number && backs(a, tab))),
             };
             if found || ids.is_client(target, &client.client) {
                 return Some((live.connection, client.client.clone()));
@@ -286,10 +288,9 @@ pub(crate) fn shown_id(hub: &Hub, agents: &[Agent], ids: &Ids, client: &str) -> 
     };
     Some(match &tab.backing {
         Backing::Terminal(number) => ids.terminal(*number),
-        Backing::Agent(_) => running
+        Backing::Agent(_) | Backing::Client => running
             .agent(tab)
             .map_or_else(|| ids.client(client), |agent| ids.agent(agent.id)),
-        Backing::Client => ids.client(client),
     })
 }
 

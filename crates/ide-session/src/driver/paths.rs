@@ -1,10 +1,11 @@
 //! What only one path offers to the user's session: its session by type and its handle, for its overlays, models,
 //! modes and management, and permission answers with any option a request offers.
 
-use ide_agent_core::{AgentError, AgentSession, Choice};
-use ide_thread::EntryKind;
+use ide_agent_core::{AgentError, AgentSession, Choice, PermissionAnswer};
+use ide_thread::{EntryKind, PermissionOption, PermissionRequest};
 
 use super::{AnswerError, Driver};
+use crate::PathKind;
 
 impl Driver {
     /// The session as its path's own type `S`, such as `ide_claude::Session`, for what only that path offers;
@@ -34,12 +35,17 @@ impl Driver {
 
     /// Answers the permission request `request` with the option at `option` in its list, such as allowing a command
     /// for the whole session, or with none, which dismisses it; on the paths whose answer is one of the request's
-    /// options.
+    /// options, and on Claude's, whose answer allows or refuses, as the option says.
     pub fn answer_option(&mut self, request: &str, option: Option<usize>) -> Result<(), AnswerError> {
-        let Some(EntryKind::PermissionRequest(_)) = self.pending(request) else {
+        let Some(EntryKind::PermissionRequest(asked)) = self.pending(request) else {
             return Err(AnswerError::NoRequest(request.into()));
         };
         let choice = option.map_or(Choice::Dismiss, Choice::Option);
+        if matches!(self.kind, PathKind::Claude | PathKind::Scripted)
+            && let Some(answer) = claude_answer(&asked, choice)
+        {
+            return self.answer_permission_as(request, answer);
+        }
         self.backend.answer_option(request, choice).map_err(AnswerError::Path)
     }
 
@@ -57,5 +63,90 @@ impl Driver {
     /// Sets the setting `option` of its settings to `value`; the path's words where it cannot.
     pub fn set_option(&self, option: &str, value: &str) -> Result<(), AgentError> {
         self.backend.set_option(option, value)
+    }
+}
+
+/// The answer Claude takes for `choice` among the options of `asked`; dismissing refuses this once, as declining the
+/// card does, and an option Claude never offers has none.
+fn claude_answer(asked: &PermissionRequest, choice: Choice) -> Option<PermissionAnswer> {
+    let deny = || PermissionAnswer::Deny {
+        message: crate::backend::DENIED.to_owned(),
+        interrupt: false,
+    };
+    let Choice::Option(index) = choice else {
+        return Some(deny());
+    };
+    match asked.options.get(index)? {
+        PermissionOption::AllowOnce => Some(PermissionAnswer::allow()),
+        PermissionOption::AllowAlways { suggestion, .. } => Some(PermissionAnswer::Allow {
+            updated_input: None,
+            always: vec![*suggestion],
+        }),
+        PermissionOption::Deny => Some(deny()),
+        PermissionOption::DenyAlways => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_thread::{RequestState, RuleScope};
+
+    use super::*;
+
+    fn asked(options: Vec<PermissionOption>) -> PermissionRequest {
+        PermissionRequest {
+            request_id: "r1".into(),
+            tool_call: None,
+            tool_name: "Bash".into(),
+            title: None,
+            description: None,
+            reason: None,
+            blocked_path: None,
+            input: serde_json::json!({ "command": "cargo test" }),
+            options,
+            default_to_no: false,
+            state: RequestState::Pending,
+        }
+    }
+
+    #[test]
+    fn claude_takes_an_option_as_allowing_or_refusing() {
+        let asked = asked(vec![
+            PermissionOption::AllowOnce,
+            PermissionOption::AllowAlways {
+                suggestion: 2,
+                rule: "Bash(cargo test:*)".into(),
+                scope: RuleScope::Project,
+            },
+            PermissionOption::Deny,
+            PermissionOption::DenyAlways,
+        ]);
+        let deny = PermissionAnswer::Deny {
+            message: crate::backend::DENIED.to_owned(),
+            interrupt: false,
+        };
+        assert_eq!(
+            claude_answer(&asked, Choice::Option(0)),
+            Some(PermissionAnswer::allow())
+        );
+        assert_eq!(
+            claude_answer(&asked, Choice::Option(1)),
+            Some(PermissionAnswer::Allow {
+                updated_input: None,
+                always: vec![2],
+            })
+        );
+        assert_eq!(claude_answer(&asked, Choice::Option(2)), Some(deny.clone()));
+        assert_eq!(
+            claude_answer(&asked, Choice::Dismiss),
+            Some(deny),
+            "declined without stopping the turn"
+        );
+        assert_eq!(
+            claude_answer(&asked, Choice::Option(3)),
+            None,
+            "Claude offers no lasting refusal"
+        );
+        assert_eq!(claude_answer(&asked, Choice::Option(9)), None);
     }
 }

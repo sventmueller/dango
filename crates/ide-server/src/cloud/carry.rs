@@ -272,6 +272,10 @@ fn answer(hub: &Hub, ids: &Ids, session: &str, entry: u64, token: &str, given: &
     };
     match state::command(hub, id, &command) {
         Some(SessionReply::Answered(Ok(()))) => Handled::Done,
+        Some(SessionReply::Answered(Err(error))) => {
+            ide_core::diag::report("answering a request from the iPhone", &error);
+            refused(t("Der Agent hat die Antwort nicht angenommen."))
+        }
         Some(_) => refused(t("Der Agent hat die Antwort nicht angenommen.")),
         None => gone(),
     }

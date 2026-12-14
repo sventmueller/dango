@@ -1,22 +1,22 @@
 ## Urejevalnik
-- Besedilo, ki ga vnesete med shranjevanjem datoteke, se po sesutju ne more več izgubiti: kopija za obnovitev se odstrani šele, ko je dokument res shranjen, starejše opravilo kopiranja pa ne more izbrisati novejše kopije niti vrniti odstranjene.
-- Shranjevanje se vedno konča: ko je disk zaseden ali nedosegljiv, Dango omejen čas poskuša znova, ne da bi zamrznil, nato vam pove, zakaj, in obdrži neshranjene spremembe v urejevalniku, namesto da bi obvisel ali sporočil uspeh.
-- Odpiranje in shranjevanje datotek imata prednost pred predogledi in vzdrževanjem v ozadju, zato počasen predogled Markdowna ali zasedena mapa ne zadržujeta več ⌘S; nastavitve in postavitve oken se pri zasedenem disku ne zapisujejo več v glavni niti.
-- Pojdi na definicijo, Poišči uporabe in seznam simbolov pripravijo rezultate zunaj glavne niti, vsako vrstico poiščejo neposredno, namesto da bi datoteko prebrali znova, in prezrejo odgovore, ki prispejo, ko ste že tipkali ali zamenjali zavihek.
-- Ko sprejmete predlog napovedovanja, se zamenja samo spremenjeni del dokumenta, preverjanje skrivnosti pred pošiljanjem besedila zunanjemu ponudniku pa zdaj velja natanko za poslano besedilo, tudi ko se datoteka znova odpre z drugo vsebino.
+- Prettier spremeni vaše besedilo le, ko je prebral celotno datoteko in v celoti odgovoril; sicer besedilo ostane, kakršno je bilo, in Dango vam pove, zakaj. Oblikovanje se izračuna v ozadju in uporabi kot en korak razveljavitve, in kar medtem natipkate, se nikoli ne prepiše.
+- Oblikovanje velike datoteke in razveljavitev preimenovanja v več datotekah zasedeta veliko manj pomnilnika: oblikovanje datoteke s 6 MB potrebuje na vrhuncu približno tretjino manj.
+- Diagnostika, semantične barve in oris sledijo tipkanju na začetku velike datoteke, ne da bi premikali vsako oznako posebej.
+- Zamenjava v projektu in spremembe jezikovnih strežnikov v več datotekah poiščejo svoje datoteke zunaj glavne niti in pred uporabo znova preverijo, da je vsaka datoteka nespremenjena in da njeni mapi še vedno zaupate, tako da lahko tipkate naprej in neshranjene spremembe ostanejo.
 
-## Agenti
-- Pripenjanje datotek sporočilu jih ne bere več v glavni niti; velike datoteke in izseki vrstic se preberejo le toliko, kolikor je treba, priponke pa ohranijo vrstni red ne glede na to, koliko časa potrebuje posamezna.
-- Ključi API se preberejo iz verige ključev šele ob uporabi, namesto da bi ostali v pomnilniku vso sejo, nato se izbrišejo iz pomnilnika in izpustijo iz diagnostičnega izpisa.
-- Dango spremlja, koliko pomnilnika zasedajo njegovi terminali, urejevalniki, poteki agentov in slike, ob pomanjkanju pomnilnika pa sprosti podatke zavihkov, ki nekaj časa niso bili vidni, ne da bi se dotaknil zgodovine, pomikanja nazaj, izbir ali neshranjenega besedila.
+## Agenti in terminali
+- Medtem ko agent pretaka odgovor, terminal izpisuje in prihaja diagnostika, imajo vaše tipkanje in kliki prednost; posodobitve v ozadju počakajo največ nekaj sličic in še naprej napredujejo.
+- Zaprti urejevalniki, zavihki AI in terminali takoj sprostijo svoj pomnilnik, časovnice agentov in način kopiranja terminala pa ne hranijo več druge kopije tega, kar prikazujejo.
 
-## Varnost
-- Zaupanje v projekt zdaj sledi mapi, na katero kaže povezava: povezava, premaknjena v drugo mapo, se znova preveri, neberljiva datoteka zaupanja pa blokira spremembe, namesto da bi bila prepisana.
+## Docker, Git in Prettier
+- Prirezan izhod ali izhod, večji od svoje omejitve, šteje kot napaka namesto kot delni uspeh, program, ki drži svoj izhod odprt, pa se ustavi ob izteku svojega roka.
+
+## Nastavitve
+- Spremenjena nastavitev velja, takoj ko je shranjena; če shranjevanje ne uspe, povsod ostane prejšnja vrednost.
 
 ## Dango Server
-- Zahteve agentom vedno dobijo odgovor: neuspel zagon, sesutje med zahtevo ali izgubljena povezava končajo čakajoče zahteve z jasnim razlogom, delo prevzame nov proces in noben ukaz se ne izvede dvakrat; čakalna vrsta ima omejeno velikost in vedno pusti prostor za ustavitev seje.
+- Sporočila med Dangom in strežnikom ter izhod terminalov so omejeni ne le po številu, temveč tudi po velikosti, tako da počasna povezava ne more napolniti pomnilnika, ustavitev seje pa vedno pride skozi.
+- Za vsako vrsto zahteve je izrecno določeno, ali sme priti prek omrežja.
 
 ## iPhone
-- Nit velja za dejavno, dokler tečejo njeni agenti v ozadju, tudi ko se je njen lastni odgovor že končal.
-- Zagoni in jobi CI, ki so bili preskočeni, preklicani ali končani brez rezultata, so prikazani kot taki v sivi barvi namesto kot uspešni, preskočeni job pa pove, da nima dnevnika, namesto da bi trdil, da repozitorij ne obstaja.
-- Osnutke Software Factory je mogoče na iPhonu prikazati, urejati, zagnati in zavreči; odprt zavihek osnutka sprejme spremembe z iPhona, iPhone pa se poveže s ponovno zagnanim strežnikom namesto z zastarelim.
+- Na prošnje za dovoljenje iz sej Claude lahko odgovorite z iPhona s katero koli možnostjo, ki jo ponuja kartica, na primer dovolite ukaz za celotno sejo, tudi preden agent poimenuje svojo sejo.

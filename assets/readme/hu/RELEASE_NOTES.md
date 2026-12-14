@@ -1,22 +1,22 @@
 ## Szerkesztő
-- A fájl mentése közben begépelt szöveg összeomlás után már nem veszhet el: a helyreállítási másolat csak akkor törlődik, amikor a dokumentum ténylegesen el van mentve, és egy régebbi másolási feladat sem egy újabb másolatot nem törölhet, sem egy törölt másolatot nem hozhat vissza.
-- A mentés mindig véget ér: ha a lemez foglalt vagy nem érhető el, a Dango korlátozott ideig újrapróbálkozik lefagyás nélkül, majd közli az okát, és a nem mentett módosításokat a szerkesztőben tartja ahelyett, hogy elakadna vagy sikert jelentene.
-- A fájlok megnyitása és mentése elsőbbséget élvez az előnézetekkel és a háttérben végzett karbantartással szemben, így egy lassú Markdown-előnézet vagy egy leterhelt mappa már nem tartja fel a ⌘S-t; a beállítások és az ablakelrendezések foglalt lemez esetén már nem a fő szálon íródnak.
-- Az Ugrás a definícióra, a Használatok keresése és a szimbólumlista a fő szálon kívül készíti elő az eredményeit, minden sort közvetlenül keres ki a fájl újraolvasása helyett, és figyelmen kívül hagyja azokat a válaszokat, amelyek azután érkeznek, hogy gépelt vagy lapot váltott.
-- Az előrejelzés javaslatának elfogadásakor csak a dokumentum módosult része cserélődik, és a titkos adatok ellenőrzése, mielőtt szöveg megy egy külső szolgáltatóhoz, most pontosan az elküldött szövegre vonatkozik, akkor is, ha egy fájlt más tartalommal nyitnak meg újra.
+- A Prettier csak akkor módosítja a szöveget, ha az egész fájlt beolvasta és teljes választ adott; különben a szöveg változatlan marad, és a Dango megmondja, miért. A formázás a háttérben készül el, és egyetlen visszavonható lépésként kerül alkalmazásra, a közben begépelt szöveget pedig soha nem írja felül.
+- Egy nagy fájl formázása és egy több fájlra kiterjedő átnevezés visszavonása sokkal kevesebb memóriát foglal: egy 6 MB-os fájl formázása a csúcson nagyjából egyharmadával kevesebbet igényel.
+- A diagnosztika, a szemantikus színek és a vázlat lépést tart a gépeléssel egy nagy fájl elején, anélkül hogy minden jelölést egyenként áthelyezne.
+- A Csere a projektben és a nyelvi szerverek több fájlra kiterjedő módosításai a fő szálon kívül keresik meg a fájljaikat, és alkalmazás előtt újra ellenőrzik, hogy minden fájl változatlan-e és a mappája még mindig megbízható-e, így tovább gépelhet, a nem mentett módosítások pedig megmaradnak.
 
-## Ügynökök
-- A fájlok üzenethez csatolása már nem a fő szálon olvassa be őket; a nagy fájlokat és a sorrészleteket csak a szükséges mértékig olvassa, a mellékletek pedig megtartják a sorrendjüket, akármennyi ideig tart is az egyes elemek beolvasása.
-- Az API-kulcsokat a kulcskarikából olvassa ki a használatuk pillanatában ahelyett, hogy a teljes munkamenet alatt a memóriában tartaná őket, utána törli őket a memóriából, és kihagyja őket a diagnosztikai kimenetből.
-- A Dango nyomon követi, mennyi memóriát foglalnak a termináljai, szerkesztői, ügynök-idővonalai és képei, és memóriahiány esetén felszabadítja azoknak a lapoknak az adatait, amelyek egy ideje nem látszottak, az előzmények, a visszagörgetési puffer, a kijelölések és a nem mentett szöveg érintése nélkül.
+## Ügynökök és terminálok
+- Miközben egy ügynök streamel, egy terminál kimenetet ír, és diagnosztika érkezik, a gépelés és a kattintások élveznek elsőbbséget; a háttérben futó frissítések legfeljebb néhány képkockát várnak, és közben haladnak tovább.
+- A bezárt szerkesztők, AI-lapok és terminálok azonnal felszabadítják a memóriájukat, az ügynökök idővonalai és a terminál másolási módja pedig már nem tartanak második másolatot abból, amit megjelenítenek.
 
-## Biztonság
-- A projekt iránti bizalom most azt a mappát követi, amelyre egy hivatkozás mutat: egy másik mappába áthelyezett hivatkozást újra ellenőriz, egy olvashatatlan bizalmi fájl pedig felülírás helyett letiltja a módosításokat.
+## Docker, Git és Prettier
+- A csonkolt vagy a korlátjánál nagyobb kimenet hibának számít részleges siker helyett, és az a program, amely nyitva tartja a kimenetét, a határideje lejártakor leáll.
+
+## Beállítások
+- A módosított beállítás azonnal érvénybe lép, amint mentésre került; ha a mentés nem sikerül, mindenhol az előző érték marad.
 
 ## Dango Server
-- Az ügynököknek szóló kérések mindig választ kapnak: egy sikertelen indítás, egy kérés közbeni összeomlás vagy egy megszakadt kapcsolat egyértelmű indoklással lezárja a várakozó kéréseket, egy új folyamat veszi át a munkát, és egyetlen parancs sem fut le kétszer; a sor mérete korlátozott, és mindig marad benne hely egy munkamenet leállításához.
+- A Dango és a szerver közötti üzenetek, valamint a terminálok kimenete nemcsak darabszám, hanem méret szerint is korlátozott, így egy lassú kapcsolat nem töltheti meg a memóriát, egy munkamenet leállítása pedig mindig átjut.
+- Minden kéréstípusnál kifejezetten meg van határozva, hogy érkezhet-e a hálózaton keresztül.
 
 ## iPhone
-- Egy szál addig számít dolgozónak, amíg a háttérben futó ügynökei futnak, akkor is, ha a saját válasza már véget ért.
-- A kihagyott, megszakított vagy eredmény nélkül véget ért CI-futások és jobok ennek megfelelően szürkén jelennek meg, nem sikeresként, és egy kihagyott job közli, hogy nincs naplója, ahelyett hogy azt állítaná, hogy a tároló nem létezik.
-- A Software Factory piszkozatai megjeleníthetők, szerkeszthetők, elindíthatók és elvethetők az iPhone-on; egy megnyitott piszkozatlap átveszi az iPhone-on végzett módosításokat, és az iPhone az újraindított szerverhez csatlakozik az elavult helyett.
+- A Claude-munkamenetek engedélykéréseire az iPhone-ról is válaszolhat a kártya bármely lehetőségével, például egy parancs engedélyezésével a teljes munkamenetre, akár még azelőtt, hogy az ügynök elnevezte volna a munkamenetét.
