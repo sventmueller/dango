@@ -66,8 +66,11 @@ pub(crate) struct CopyMode {
     cells: HashMap<usize, Vec<usize>>,
     first: u64,
     rows: usize,
-    /// The rows' text as copy mode took it last, so that output that changed none of it leaves copy mode alone.
-    text: Vec<String>,
+    /// A digest of the rows' text as copy mode took it last, so that output that changed none of it leaves copy mode
+    /// alone without a second copy of the whole history beside Vim's (E327).
+    digest: u64,
+    /// About the bytes of Vim's copy of the rows, for the app's account.
+    bytes: usize,
     awaiting: Awaiting,
     note: Option<Note>,
 }
@@ -88,7 +91,8 @@ impl CopyMode {
         let rows = text.rows.len().max(1);
         let row = row.min(rows - 1);
         let length = text.rows.get(row).map_or(0, |r| r.chars().count());
-        let mut vim = Vim::new(&text.rows.join("\n"));
+        let joined = text.rows.join("\n");
+        let mut vim = Vim::new(&joined);
         let column = char_of(&text.cells, row, cell).min(length.saturating_sub(1));
         vim.set_cursor(row, column);
         CopyMode {
@@ -96,7 +100,8 @@ impl CopyMode {
             cells: text.cells,
             first: text.first,
             rows,
-            text: text.rows,
+            digest: digest(&text.rows),
+            bytes: joined.len(),
             awaiting: Awaiting::Nothing,
             note: None,
         }
@@ -104,15 +109,23 @@ impl CopyMode {
 
     /// Takes the session's rows anew after output, the cursor and the selection staying on the rows they were on.
     pub(crate) fn refresh(&mut self, text: RowsText) {
-        if text.first == self.first && text.rows == self.text {
+        let digest = digest(&text.rows);
+        if text.first == self.first && digest == self.digest {
             return;
         }
         let gone = usize::try_from(text.first.saturating_sub(self.first)).unwrap_or(usize::MAX);
-        self.vim.replace_lines(&text.rows.join("\n"), gone);
+        let joined = text.rows.join("\n");
+        self.vim.replace_lines(&joined, gone);
         self.rows = text.rows.len().max(1);
         self.cells = text.cells;
         self.first = text.first;
-        self.text = text.rows;
+        self.digest = digest;
+        self.bytes = joined.len();
+    }
+
+    /// About the bytes copy mode holds: Vim's copy of the rows.
+    pub(crate) fn held(&self) -> usize {
+        self.bytes
     }
 
     /// Carries out `key`; `page` is how many rows the view shows.
@@ -325,6 +338,14 @@ fn named_key(name: &str) -> Option<CopyKey> {
         "PageDown" => CopyKey::PageDown,
         _ => return None,
     })
+}
+
+/// A digest of `rows`, their number and every character.
+fn digest(rows: &[String]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    rows.hash(&mut hasher);
+    hasher.finish()
 }
 
 #[cfg(test)]

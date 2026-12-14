@@ -57,6 +57,10 @@ pub enum StepError {
         /// Why it was not written.
         error: SaveError,
     },
+    /// The editor that shows the file changed since the checks saw it, or closed with changes the edit was meant for.
+    Changed(PathBuf),
+    /// The user no longer trusts the folder the edit is for (E22).
+    Untrusted(PathBuf),
     /// The Trash did not take the file.
     Trash {
         /// The file concerned.
@@ -70,6 +74,8 @@ impl Explain for StepError {
     fn explain(&self) -> String {
         let (path, why) = match self {
             StepError::Refused(path) => return tf("{} lässt sich nicht ändern", &[&path.display().to_string()]),
+            StepError::Changed(path) => (path, t("Die Datei hat sich inzwischen geändert").to_string()),
+            StepError::Untrusted(path) => (path, t("Ordner nicht vertraut").to_string()),
             StepError::Io { path, error } => (path, error.explain()),
             StepError::Edit { path, error } => (path, error.explain()),
             StepError::Save { path, error } => (path, error.explain()),
@@ -99,17 +105,27 @@ pub trait Editors {
     fn written(&mut self, path: &Path, bytes: Option<(Vec<u8>, Vec<u8>)>) {
         let _ = (path, bytes);
     }
+    /// Whether the edit may still change files of `folder`, asked before the checks and before each change (E328).
+    fn permitted(&self, folder: &Path) -> Result<(), StepError> {
+        let _ = folder;
+        Ok(())
+    }
 }
-/// Writes each file's wanted bytes, given as path, bytes found and bytes wanted, if every file still holds the bytes
-/// found; whether it did. Takes an edit back in the files no editor showed, or brings it back.
-pub fn write_back(files: &[(PathBuf, Vec<u8>, Vec<u8>)]) -> bool {
-    let unchanged = files
+
+/// Rewrites each of `paths` with what `wanted` makes of its bytes, if every file can be read and `wanted` has an
+/// answer for each; whether all were written. Takes an edit back in the files no editor showed, or brings it back.
+pub fn rewrite(paths: &[&Path], wanted: impl Fn(usize, &[u8]) -> Option<Vec<u8>>) -> bool {
+    let wanted: Option<Vec<Vec<u8>>> = paths
         .iter()
-        .all(|(path, found, _)| std::fs::read(path).is_ok_and(|bytes| bytes == *found));
-    unchanged
-        && files
+        .enumerate()
+        .map(|(index, path)| wanted(index, &std::fs::read(path).ok()?))
+        .collect();
+    wanted.is_some_and(|wanted| {
+        paths
             .iter()
-            .all(|(path, _, wanted)| std::fs::write(path, wanted).is_ok())
+            .zip(wanted)
+            .all(|(path, bytes)| std::fs::write(path, bytes).is_ok())
+    })
 }
 
 /// One change of a workspace edit.
@@ -141,6 +157,10 @@ enum Step {
 pub fn apply(folder: &Path, edit: &WorkspaceEdit, editors: &mut impl Editors) -> Result<(), Failure> {
     let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
     let steps = steps(edit)?;
+    editors.permitted(&folder).map_err(|error| Failure {
+        message: error.explain(),
+        index: None,
+    })?;
     let planned = check(&folder, steps, editors)?;
     execute(&folder, planned, editors)
 }
@@ -406,7 +426,10 @@ struct Changed {
 fn execute(folder: &Path, planned: Vec<(usize, Step)>, editors: &mut impl Editors) -> Result<(), Failure> {
     let mut changed: Vec<Changed> = vec![];
     for (index, step) in planned {
-        if let Err(error) = run(&step, editors, &mut changed) {
+        let ran = editors
+            .permitted(folder)
+            .and_then(|()| run(&step, editors, &mut changed));
+        if let Err(error) = ran {
             return Err(Failure::at(index, partial(folder, &error.explain(), &changed)));
         }
     }

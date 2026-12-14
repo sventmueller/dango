@@ -1,5 +1,6 @@
-//! The app as the language servers reach it beyond one editor (E99): the editors there are, a window's call hierarchy,
-//! the editor's font and colours, trust, and the state this crate keeps in the running app.
+//! The app as the language servers reach it beyond one editor (E99): the editors there are, the editor's font and
+//! colours, the copies of remote workspaces, a window's call hierarchy, trust, and the state this crate keeps in the
+//! running app.
 
 use crate::EditorSerial;
 use ide_ui_common::workspace_host::WorkspaceId;
@@ -25,12 +26,11 @@ pub struct State {
     pub(crate) signature_help: crate::ShownSignature,
     pub(crate) code_actions: crate::CodeActions,
     pub(crate) location_sheet: crate::LocationSheets,
+    pub(crate) joints: crate::joint::Joints,
 }
 
-/// What the language servers need of the app.
-pub trait Host {
-    /// The crate's state in the running app.
-    fn state(&self) -> Rc<State>;
+/// The open editors, as the language servers find them.
+pub trait EditorsHost {
     /// The open editor with `serial`.
     fn find_editor(&self, serial: EditorSerial) -> Option<Box<dyn Editor>>;
     /// Every open editor, in every window.
@@ -39,16 +39,18 @@ pub trait Host {
     fn editor_in(&self, window: WorkspaceId, path: &Path) -> Option<Box<dyn Editor>>;
     /// Queues a callback to a restored editor still loading, if there is one.
     fn when_editor_ready(&self, window: WorkspaceId, path: &Path, ready: Ready) -> bool;
-    /// Shows `hierarchy` in the window `window`.
-    fn show_hierarchy(&self, window: WorkspaceId, hierarchy: Hierarchy);
+}
+
+/// How code looks in the editor, which hovers, completions and tokens take on.
+pub trait AppearanceHost {
     /// The editor's font of code at `size` points.
     fn code_font(&self, size: f64) -> Retained<NSFont>;
     /// The colour of tokens of kind `token`.
     fn palette_color(&self, token: splat_markdown::highlight::Token) -> Retained<NSColor>;
-    /// Whether the user trusts `folder` (E22).
-    fn is_trusted(&self, folder: &Path) -> bool;
-    /// `path` as the app shows it to the user, with the home folder as `~`.
-    fn display_path(&self, path: &Path) -> String;
+}
+
+/// The copies of remote workspaces on this Mac, which an app without remote workspaces does not have.
+pub trait CopyHost {
     /// How a workspace edit changes `path` when it is in the copy of a remote workspace: on its server (E211).
     fn store(&self, path: &Path) -> Option<Arc<dyn ide_document::Store>> {
         let _ = path;
@@ -64,6 +66,22 @@ pub trait Host {
     fn prettier_there(&self, root: &Path) -> Option<Arc<dyn crate::FormatThere>> {
         let _ = root;
         None
+    }
+}
+
+/// What the language servers need of the app.
+pub trait Host: EditorsHost + AppearanceHost + CopyHost {
+    /// The crate's state in the running app.
+    fn state(&self) -> Rc<State>;
+    /// Shows `hierarchy` in the window `window`.
+    fn show_hierarchy(&self, window: WorkspaceId, hierarchy: Hierarchy);
+    /// Whether the user trusts `folder` (E22).
+    fn is_trusted(&self, folder: &Path) -> bool;
+    /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet
+    /// (E331); at once where the app has no such queue.
+    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+        let _ = key;
+        job();
     }
 }
 
@@ -118,10 +136,6 @@ pub(crate) fn is_trusted(folder: &Path) -> bool {
     host().is_trusted(folder)
 }
 
-pub(crate) fn display_path(path: &Path) -> String {
-    host().display_path(path)
-}
-
 pub(crate) fn store(path: &Path) -> Option<Arc<dyn ide_document::Store>> {
     host().store(path)
 }
@@ -132,4 +146,8 @@ pub(crate) fn copy_of(folder: &Path) -> Option<ide_lsp::InCopy> {
 
 pub(crate) fn prettier_there(root: &Path) -> Option<Arc<dyn crate::FormatThere>> {
     host().prettier_there(root)
+}
+
+pub(crate) fn defer(key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+    host().defer(key, job);
 }

@@ -333,7 +333,6 @@ impl Minimap {
         let paused = crate::host::tools().paused_line(&editor);
         let diagnostics = crate::lsp::line_marks(&*editor);
         let lsp = editor.ivars().lsp.borrow();
-        let painted = crate::lsp::painted(&lsp);
         let document = editor.document();
         let columns = index((size.width - LEFT - MARK) / COLUMN);
         for row in first..last.min(rows.lines.len()) {
@@ -349,7 +348,8 @@ impl Minimap {
                 continue;
             };
             let start = editor_line_start(&document, line);
-            for (range, color) in runs(&text, document.spans(line), painted, start, columns) {
+            let painted = crate::lsp::painted(&lsp, start..start + text.encode_utf16().count());
+            for (range, color) in runs(&text, document.spans(line), &painted, start, columns) {
                 color.colorWithAlphaComponent(0.75).setFill();
                 objc2_app_kit::NSRectFill(NSRect::new(
                     NSPoint::new(LEFT + range.start as f64 * COLUMN, y),

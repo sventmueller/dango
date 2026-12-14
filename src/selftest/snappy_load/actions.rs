@@ -201,6 +201,13 @@ fn report_typing(run: &Run, phase: Phase, samples: &[Sample], grew: usize) {
     snappy::record(&format!("load: typing {what}, key to picture p99"), &[picture99]);
     let ticks = ticks(run);
     snappy_scroll::record_ticks(&format!("load: typing {what}"), ticks);
+    run.said(format!(
+        "key to picture p95 {:.1} ms, p99 {:.1} ms, main thread p95 {:.2} ms, {}",
+        ms(picture95),
+        ms(picture99),
+        ms(main95),
+        snappy_scroll::said(ticks)
+    ));
     let timed = snappy::timed_run();
     let counted = samples.len() == KEYS && grew >= KEYS / 2;
     check(
@@ -281,6 +288,12 @@ fn report_switching(run: &Run, phase: Phase, samples: &[Sample]) {
     );
     let ticks = ticks(run);
     snappy_scroll::record_ticks(&format!("load: switching to a loaded tab {what}"), ticks);
+    run.said(format!(
+        "to picture p95 {:.1} ms, main thread p95 {:.1} ms, {}",
+        ms(picture95),
+        ms(main95),
+        snappy_scroll::said(ticks)
+    ));
     let bound = snappy::appkit_budget();
     let timed = snappy::timed_run();
     check(
@@ -365,6 +378,12 @@ fn report_saving(run: &Run, phase: Phase, saves: &[Saved]) {
     );
     snappy::record(&format!("load: saving {what}, main thread"), &main);
     snappy::record(&format!("load: saving {what}, until written"), &written);
+    run.said(format!(
+        "⌘S main thread median {:.2} ms, until written median {:.1} ms, longest {:.1} ms",
+        ms(main50),
+        ms(written50),
+        ms(written_max)
+    ));
     check(
         names.saving,
         written.len() == SAVES,

@@ -454,7 +454,7 @@ impl SearchPanel {
             only,
             store,
         };
-        replace::replace(controller.context(), files, how, move |done| {
+        replace::replace(controller.context(), self, files, how, move |done| {
             if let Some(panel) = panel(crate::context::app().search_panels(), id) {
                 panel.replaced(&done);
             }

@@ -11,6 +11,9 @@ use ide_core::explain::Explain;
 use crate::{Cancel, FileResult, LineResult, SearchError, SearchOptions, Summary};
 use splat_i18n::{t, tf};
 
+mod replacing;
+pub use replacing::{Due, Replacing};
+
 /// Matches one search shows at most; beyond them the user is asked to narrow it.
 pub const LIMIT: usize = 5_000;
 

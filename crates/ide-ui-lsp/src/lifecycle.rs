@@ -182,7 +182,7 @@ fn found_server(folder: &Path, id: u64, found: Result<ServerConfig, NotFound>) {
             let root = folder.to_path_buf();
             let sink = move |event: Event| {
                 let root = root.clone();
-                main_soon(move || events::event_arrived(&root, id, event));
+                main_soon(move || events::deliver(root, id, event));
             };
             match Server::start(Supervisor::global(), config, sink) {
                 Ok(server) => State::Running(server),
@@ -323,6 +323,8 @@ pub fn closed(view: &dyn Editor) {
         server.close(&uri);
     }
     release(&state, view);
+    state.formatting.forget(view.lsp().borrow().serial);
+    state.joints.closed(view.serial());
     navigate::forget(&state, view);
     complete::dismiss_for(&state.completion, view);
     hover::dismiss(view);

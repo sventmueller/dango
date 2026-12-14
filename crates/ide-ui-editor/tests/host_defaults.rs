@@ -181,11 +181,7 @@ impl Host for Stub {
 }
 
 #[cfg(feature = "lsp")]
-impl ide_ui_lsp::Host for Stub {
-    fn state(&self) -> Rc<ide_ui_lsp::LspState> {
-        LSP.with(Rc::clone)
-    }
-
+impl ide_ui_lsp::EditorsHost for Stub {
     fn find_editor(&self, serial: EditorSerial) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
         ide_ui_editor::find_editor(serial).map(ide_ui_editor::lsp_editor)
     }
@@ -204,9 +200,10 @@ impl ide_ui_lsp::Host for Stub {
     fn when_editor_ready(&self, _window: WorkspaceId, _path: &Path, _ready: ide_ui_lsp::editor::Ready) -> bool {
         false
     }
+}
 
-    fn show_hierarchy(&self, _window: WorkspaceId, _hierarchy: ide_ui_lsp::Hierarchy) {}
-
+#[cfg(feature = "lsp")]
+impl ide_ui_lsp::AppearanceHost for Stub {
     fn code_font(&self, size: f64) -> Retained<objc2_app_kit::NSFont> {
         ide_ui_editor::code_font(size)
     }
@@ -214,13 +211,21 @@ impl ide_ui_lsp::Host for Stub {
     fn palette_color(&self, token: splat_markdown::highlight::Token) -> Retained<NSColor> {
         ide_ui_editor::palette_color(token)
     }
+}
+
+#[cfg(feature = "lsp")]
+impl ide_ui_lsp::CopyHost for Stub {}
+
+#[cfg(feature = "lsp")]
+impl ide_ui_lsp::Host for Stub {
+    fn state(&self) -> Rc<ide_ui_lsp::LspState> {
+        LSP.with(Rc::clone)
+    }
+
+    fn show_hierarchy(&self, _window: WorkspaceId, _hierarchy: ide_ui_lsp::Hierarchy) {}
 
     fn is_trusted(&self, _folder: &Path) -> bool {
         false
-    }
-
-    fn display_path(&self, path: &Path) -> String {
-        path.display().to_string()
     }
 }
 

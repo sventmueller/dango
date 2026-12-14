@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Nije dostupno u udaljenom radnom prostoru: worktreeji postoje samo za mape na ovom Macu.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory udaljenog radnog prostora radi u tamošnjem poslužitelju {}. Instaliraj ga iz kontekstnog izbornika radnog prostora.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory radi na poslužitelju čim ondje dopustiš „Pokreni na poslužitelju”, primjerice u Git panelu.";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier nije pročitao cijeli tekst";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier nije dao potpun odgovor";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker je ispisao više nego što se može prikazati.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "Odgovor Dockera nije se mogao pročitati u cijelosti.";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Trenutačno čeka previše operacija s datotekama. Vaše promjene nisu spremljene i ostaju u uredniku.";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Trenutačno pristup datotekama nije moguć. Vaše promjene nisu spremljene i ostaju u uredniku.";
 "Ohne Ergebnis" = "Bez rezultata";

@@ -1,8 +1,9 @@
 //! The transport language servers and debug adapters share: `Content-Length` frames over a pair of byte streams,
 //! calls that wait for an answer until a deadline, and requests from the other side that are always answered.
 //!
-//! Two threads per transport: one reads and hands each frame's body to a [`Receiver`], one writes from a bounded
-//! queue so a caller never waits on a full pipe; a write that fails closes the transport. Calls whose deadline passed
+//! Two threads per transport: one reads and hands each frame's body to a [`Receiver`], one writes from a queue bounded
+//! by count and by payload bytes so a caller never waits on a full pipe, with room kept for cancelling and answering;
+//! a write that fails closes the transport. Calls whose deadline passed
 //! expire on the app's one timer thread (`ide_core::timer`). What a body means — JSON-RPC for `ide-lsp`, the Debug
 //! Adapter Protocol for `ide-dap` — is the receiver's business.
 //!
@@ -50,8 +51,10 @@
 #![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 
+mod queue;
 mod responder;
 mod transport;
 
+pub use queue::Held;
 pub use responder::Responder;
 pub use transport::{Call, Receiver, RequestId, SendError, Transport, contained};

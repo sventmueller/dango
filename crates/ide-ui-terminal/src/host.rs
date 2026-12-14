@@ -118,6 +118,12 @@ pub trait Host {
         let _ = view;
         Vec::new()
     }
+    /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet
+    /// (E331); at once where the app has no such queue.
+    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+        let _ = key;
+        job();
+    }
 }
 
 /// A terminal whose program runs in the app's server.
@@ -173,8 +179,9 @@ impl State {
     }
 
     /// What the terminals hold, for the app's account of its memory (E315): each history, read off the main thread,
-    /// and the images and transmissions under way of all terminals together. A hidden terminal's surface and atlas
-    /// need no relief under pressure, since it parks them within `metal::warm::KEEP_WARM` anyway.
+    /// copy mode's copy of it while that is on, and the images and transmissions under way of all terminals together.
+    /// A hidden terminal's surface and atlas need no relief under pressure, since it parks them within
+    /// `metal::warm::KEEP_WARM` anyway.
     pub fn held(&self) -> Vec<ide_core::memory::held::Part> {
         use ide_core::memory::held::{Kind, Part};
         let views: Vec<Retained<TerminalView>> = self.views.borrow().values().filter_map(Weak::load).collect();
@@ -183,6 +190,11 @@ impl State {
             .filter_map(|view| view.with_session(ide_terminal::Session::history_bytes))
             .map(|bytes| Part::later(Kind::TerminalHistory, move || bytes() as u64))
             .collect();
+        parts.extend(
+            views
+                .iter()
+                .map(|view| Part::own(Kind::TerminalHistory, view.ivars().copy.held())),
+        );
         parts.push(Part::own(Kind::Images, self.images.used()));
         parts.push(Part::own(Kind::Transfers, self.images.loading()));
         parts
@@ -232,13 +244,22 @@ pub fn all_views() -> Vec<Retained<TerminalView>> {
     state().views.borrow().values().filter_map(Weak::load).collect()
 }
 
-/// Hands the session's events, which arrive on its reader thread, to the view on the main thread.
+/// Hands the session's events, which arrive on its reader thread, to the view on the main thread; the new screen of a
+/// view without the keyboard focus may wait while the user gives input elsewhere (E331).
 pub(super) fn listener(id: u64) -> impl Fn(Event) + Send + Sync + 'static {
     move |event| {
         main_soon(move || {
-            if let Some(view) = find(id) {
-                view.ivars().process.handle(&view, event);
+            let Some(view) = find(id) else { return };
+            if event == Event::Redraw && !view.ivars().state.focused.get() {
+                let view = Weak::from(&*view);
+                let redraw = move || {
+                    if let Some(view) = view.load() {
+                        view.ivars().process.handle(&view, Event::Redraw);
+                    }
+                };
+                return host().defer(ide_core::defer::Key::Terminal(id), Box::new(redraw));
             }
+            view.ivars().process.handle(&view, event);
         });
     }
 }

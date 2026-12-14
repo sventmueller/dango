@@ -129,8 +129,8 @@ fn ask(view: &dyn Editor, index: usize) {
         .borrow()
         .marks
         .iter()
-        .filter(|m| m.range.contains(&index) || m.range.start == index)
-        .map(|m| m.message.clone())
+        .filter(|m| m.range().contains(&index) || m.range().start == index)
+        .map(|m| m.item.message.clone())
         .collect();
     let _ = server.hover(&uri, position, move |answer| {
         let hover = answer.ok().flatten();

@@ -73,13 +73,23 @@ fn line(root: PathBuf, then: fn(PathBuf)) {
     );
 }
 
-/// The replace button of a file replaces in its open editor, unsaved, as one step that one undo takes back.
+/// The replace button of a file replaces in its open editor, unsaved, as one step that one undo takes back; the
+/// editor's file is found off the main thread first (E328), so the replacement arrives a moment later.
 fn file(root: PathBuf, then: fn(PathBuf)) {
     let before = main_text(&root);
     let on_disk = std::fs::read_to_string(root.join("src/main.rs")).unwrap_or_default();
     let clicked = panel(&root).is_some_and(|p| search::click_replace(&p, "src/main.rs", None));
+    let probe = root.clone();
+    let replaced = |text: &str| !text.to_lowercase().contains("needle") && text.contains("pin");
+    wait_until(
+        move || replaced(&main_text(&probe)),
+        move |arrived| file_undone(root, then, (before, on_disk), clicked && arrived),
+    );
+}
+
+/// The replacement in the open editor left the file on disk alone, and one undo takes it back.
+fn file_undone(root: PathBuf, then: fn(PathBuf), (before, on_disk): (String, String), replaced: bool) {
     let after = main_text(&root);
-    let replaced = !after.to_lowercase().contains("needle") && after.contains("pin");
     let unsaved = std::fs::read_to_string(root.join("src/main.rs")).unwrap_or_default() == on_disk;
     let editor = window::for_project(&root).and_then(|c| crate::editor::editor_of(&c, &root.join("src/main.rs")));
     if let Some(undo) = editor.as_ref().and_then(|e| e.undoManager()) {
@@ -88,7 +98,7 @@ fn file(root: PathBuf, then: fn(PathBuf)) {
     let undone = main_text(&root) == before;
     check(
         "a file's replace button replaces in its open editor, unsaved, as one undo step",
-        clicked && replaced && unsaved && undone,
+        replaced && unsaved && undone,
         format!("replaced {replaced}, unsaved {unsaved}, undone {undone}: {after:?}"),
     );
     // The matches follow the undo once it rests.

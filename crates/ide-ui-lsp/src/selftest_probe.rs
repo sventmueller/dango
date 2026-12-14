@@ -35,11 +35,12 @@ pub fn show_diagnostics(view: &dyn Editor, diagnostics: &[ide_lsp::lsp_types::Di
     decorate::set_diagnostics(view, diagnostics);
 }
 
-/// Applies `edit` to the files under `folder` and to every open editor, as a server's workspace edit does.
+/// Applies `edit` to the files under `folder` and to every open editor, as a server's workspace edit does, also in a
+/// folder the user does not trust, where no server could ask for it.
 pub fn apply_workspace_edit(
     folder: &Path,
     edit: &ide_lsp::lsp_types::WorkspaceEdit,
     done: impl FnOnce(Result<(), crate::apply::Failure>) + Send + 'static,
 ) {
-    super::edits::apply_workspace_edit(&crate::host::state(), folder, edit, done);
+    super::edits::apply_edit(&crate::host::state(), folder, edit, false, done);
 }

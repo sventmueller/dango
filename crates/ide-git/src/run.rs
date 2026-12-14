@@ -12,7 +12,6 @@ use std::time::{Duration, Instant, SystemTime};
 use ide_core::LockIgnoringPoison;
 use ide_core::git_files::Found;
 use ide_process::pipes::{Pipes, Stream};
-use ide_process::tail::Tail;
 use ide_process::tool;
 use ide_process::{Ending, Kind, ProcessId, Spawned, Supervisor};
 
@@ -422,60 +421,27 @@ impl Git {
         let supervisor = &self.inner.supervisor;
         let pipes = Pipes::new(spawned.stdin, call.input.take(), spawned.stdout, spawned.stderr);
         let (mut stdout, mut stderr) = (Limited::new(STDOUT_LIMIT), Errors::new(STDERR_LIMIT));
-        let served = pipes.and_then(|mut pipes| {
-            let deadline = match (call.timeout.map(|t| Instant::now() + t), self.inner.deadline) {
-                (Some(own), Some(overall)) => Some(own.min(overall)),
-                (own, overall) => own.or(overall),
-            };
-            let mut stopped = None;
-            let mut ended: Option<(Ending, Instant)> = None;
-            while pipes.open() {
-                let look = match ended {
-                    Some((_, until)) => match until.checked_duration_since(Instant::now()) {
-                        Some(left) if !left.is_zero() => left,
-                        _ => break,
-                    },
-                    None => next_look(&call, deadline, stopped.is_some()).map_or(END_LOOK, |look| look.min(END_LOOK)),
-                };
-                pipes.step(Some(look), &mut |stream, bytes| match stream {
-                    Stream::Stdout => stdout.push(bytes),
-                    Stream::Stderr => stderr.push(bytes, call.progress.as_deref_mut()),
-                })?;
-                if ended.is_none() {
-                    self.check_stop(id, &call, deadline, &mut stopped);
-                    ended = supervisor
-                        .wait(id, Duration::ZERO)
-                        .map(|ending| (ending, Instant::now() + AFTERMATH));
-                }
-            }
-            stderr.finish(call.progress.as_deref_mut());
-            let ending = match ended {
-                Some((ending, _)) => ending,
-                None => loop {
-                    let look = next_look(&call, deadline, stopped.is_some()).unwrap_or(STOPPED_LOOK);
-                    if let Some(ending) = supervisor.wait(id, look) {
-                        break ending;
-                    }
-                    self.check_stop(id, &call, deadline, &mut stopped);
-                },
-            };
-            Ok((ending, stopped))
-        });
-        let (ending, stopped) = match served {
+        let served = pipes.and_then(|mut pipes| self.serve(id, &mut pipes, &mut call, &mut stdout, &mut stderr));
+        let Served {
+            ending,
+            stopped,
+            input_taken,
+        } = match served {
             Ok(served) => served,
             Err(error) => {
-                // The process already runs; without its pipes served nobody would end it or collect its end.
+                // The process may still run; without its pipes served nobody would end it or collect its end.
                 supervisor.stop(id, Duration::from_millis(200));
                 supervisor.release(id);
                 return Err(Error::Io(error));
             }
         };
-        let Limited {
-            kept: stdout, overflow, ..
-        } = stdout;
         if let Some(error) = stopped {
             return Err(error);
         }
+        if stdout.overflow {
+            return Err(Error::OutputTooLarge);
+        }
+        let stderr_truncated = stderr.tail.dropped() > 0;
         let stderr = stderr.tail.text();
         let code = match ending {
             Ending::Code(code) => code,
@@ -490,24 +456,94 @@ impl Git {
                 });
             }
         };
-        if overflow {
-            return Err(Error::OutputTooLarge);
+        if code == 0 && !input_taken {
+            return Err(Error::Io(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                format!("{command} did not take all of its input"),
+            )));
         }
         Ok(Output {
             code,
-            stdout,
+            stdout: stdout.kept,
             stderr,
+            stderr_truncated,
             command,
             dir: call.dir.to_path_buf(),
             trace: None,
         })
     }
 
-    fn check_stop(&self, id: ProcessId, call: &Call<'_>, deadline: Option<Instant>, stopped: &mut Option<Error>) {
+    /// Serves the pipes of the process `id` on this thread until it ended and they closed, or [`AFTERMATH`] after its
+    /// end; stops it once it is cancelled, past its time or past the output limit.
+    fn serve(
+        &self,
+        id: ProcessId,
+        pipes: &mut Pipes,
+        call: &mut Call<'_>,
+        stdout: &mut Limited,
+        stderr: &mut Errors,
+    ) -> io::Result<Served> {
+        let supervisor = &self.inner.supervisor;
+        let deadline = match (call.timeout.map(|t| Instant::now() + t), self.inner.deadline) {
+            (Some(own), Some(overall)) => Some(own.min(overall)),
+            (own, overall) => own.or(overall),
+        };
+        let mut stopped = None;
+        let mut ended: Option<(Ending, Instant)> = None;
+        while pipes.open() {
+            let look = match ended {
+                Some((_, until)) => match until.checked_duration_since(Instant::now()) {
+                    Some(left) if !left.is_zero() => left,
+                    _ => break,
+                },
+                None => next_look(call, deadline, stopped.is_some()).map_or(END_LOOK, |look| look.min(END_LOOK)),
+            };
+            pipes.step(Some(look), &mut |stream, bytes| match stream {
+                Stream::Stdout => stdout.push(bytes),
+                Stream::Stderr => stderr.push(bytes, call.progress.as_deref_mut()),
+            })?;
+            if let Some(error) = pipes.take_output_error() {
+                return Err(error);
+            }
+            if ended.is_none() {
+                self.check_stop(id, call, deadline, stdout.overflow, &mut stopped);
+                ended = supervisor
+                    .wait(id, Duration::ZERO)
+                    .map(|ending| (ending, Instant::now() + AFTERMATH));
+            }
+        }
+        stderr.finish(call.progress.as_deref_mut());
+        let ending = match ended {
+            Some((ending, _)) => ending,
+            None => loop {
+                let look = next_look(call, deadline, stopped.is_some()).unwrap_or(STOPPED_LOOK);
+                if let Some(ending) = supervisor.wait(id, look) {
+                    break ending;
+                }
+                self.check_stop(id, call, deadline, stdout.overflow, &mut stopped);
+            },
+        };
+        Ok(Served {
+            ending,
+            stopped,
+            input_taken: pipes.input_complete(),
+        })
+    }
+
+    fn check_stop(
+        &self,
+        id: ProcessId,
+        call: &Call<'_>,
+        deadline: Option<Instant>,
+        outgrown: bool,
+        stopped: &mut Option<Error>,
+    ) {
         if stopped.is_some() {
             return;
         }
-        if call.cancel.is_some_and(Cancel::is_cancelled) {
+        if outgrown {
+            *stopped = Some(Error::OutputTooLarge);
+        } else if call.cancel.is_some_and(Cancel::is_cancelled) {
             *stopped = Some(Error::Cancelled);
         } else if deadline.is_some_and(|d| Instant::now() >= d) {
             *stopped = Some(Error::TimedOut);
@@ -516,6 +552,13 @@ impl Git {
         }
         self.inner.supervisor.stop(id, STOP_GRACE);
     }
+}
+
+/// How a served process ended: its end, why it was stopped, and whether it took all of its input.
+struct Served {
+    ending: Ending,
+    stopped: Option<Error>,
+    input_taken: bool,
 }
 
 /// One git command: its arguments, folder, extra environment, input, limits and listeners.
@@ -611,7 +654,10 @@ impl<'a> Call<'a> {
 pub(crate) struct Output {
     pub(crate) code: i32,
     pub(crate) stdout: Vec<u8>,
+    /// The end of standard error, from a whole line once its start was dropped.
     pub(crate) stderr: String,
+    /// Whether the start of standard error was dropped for its limit.
+    pub(crate) stderr_truncated: bool,
     pub(crate) command: String,
     pub(crate) dir: PathBuf,
     /// The trace2 events of a git there that was asked for them.
@@ -624,13 +670,19 @@ impl Output {
         String::from_utf8_lossy(&self.stdout).trim().to_string()
     }
 
-    /// Standard error, then standard output, for errors that show what git said.
+    /// Standard error, then standard output, for errors that show what git said; a line of `…` stands for the start
+    /// of standard error that was dropped.
     pub(crate) fn said(&self) -> String {
         let stdout = String::from_utf8_lossy(&self.stdout);
-        match (self.stderr.trim().is_empty(), stdout.trim().is_empty()) {
-            (_, true) => self.stderr.clone(),
+        let stderr = if self.stderr_truncated {
+            format!("…\n{}", self.stderr)
+        } else {
+            self.stderr.clone()
+        };
+        match (stderr.trim().is_empty(), stdout.trim().is_empty()) {
+            (_, true) => stderr,
             (true, false) => stdout.into_owned(),
-            (false, false) => format!("{}\n{}", self.stderr.trim_end(), stdout.trim_end()),
+            (false, false) => format!("{}\n{}", stderr.trim_end(), stdout.trim_end()),
         }
     }
 }
@@ -716,76 +768,9 @@ pub(crate) fn label(program: &Path, args: &[OsString]) -> String {
     words.join(" ")
 }
 
-/// Standard output up to a limit, and whether more came; what is kept is the output's start, without gaps.
-struct Limited {
-    kept: Vec<u8>,
-    limit: usize,
-    overflow: bool,
-}
+mod streams;
 
-impl Limited {
-    fn new(limit: usize) -> Limited {
-        Limited {
-            kept: Vec::new(),
-            limit,
-            overflow: false,
-        }
-    }
-
-    fn push(&mut self, bytes: &[u8]) {
-        if self.overflow {
-            return;
-        }
-        let room = self.limit.saturating_sub(self.kept.len());
-        if bytes.len() > room {
-            self.kept.extend_from_slice(&bytes[..room]);
-            self.overflow = true;
-        } else {
-            self.kept.extend_from_slice(bytes);
-        }
-    }
-}
-
-/// Standard error: its tail, and the pieces between line ends or carriage returns for a progress listener.
-struct Errors {
-    tail: Tail,
-    pending: Vec<u8>,
-}
-
-impl Errors {
-    fn new(limit: usize) -> Errors {
-        Errors {
-            tail: Tail::new(limit),
-            pending: Vec::new(),
-        }
-    }
-
-    fn push<'p>(&mut self, bytes: &[u8], progress: Option<&mut (dyn FnMut(&str) + 'p)>) {
-        self.tail.push(bytes);
-        let Some(progress) = progress else {
-            return;
-        };
-        for &byte in bytes {
-            if byte == b'\n' || byte == b'\r' {
-                if !self.pending.is_empty() {
-                    progress(&String::from_utf8_lossy(&self.pending));
-                    self.pending.clear();
-                }
-            } else if self.pending.len() < 4096 {
-                self.pending.push(byte);
-            }
-        }
-    }
-
-    fn finish<'p>(&mut self, progress: Option<&mut (dyn FnMut(&str) + 'p)>) {
-        if let Some(progress) = progress
-            && !self.pending.is_empty()
-        {
-            progress(&String::from_utf8_lossy(&self.pending));
-            self.pending.clear();
-        }
-    }
-}
+use streams::{Errors, Limited};
 
 #[cfg(test)]
 mod tests;

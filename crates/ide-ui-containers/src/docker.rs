@@ -11,11 +11,19 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ide_core::explain::{Explain, Explained};
+use ide_process::complete::{self, Failure, Limits};
+use ide_process::tail::Tail;
 use ide_process::{Ending, Kind, Supervisor};
 use splat_i18n::t;
 
 /// How long a single call may take.
 const LIMIT: Duration = Duration::from_secs(120);
+
+/// The most a call may answer with; lists of containers, images and volumes stay far below it.
+const OUTPUT: usize = 64 * 1024 * 1024;
+
+/// The most of what docker printed that a message about its failure keeps.
+const SAID: usize = 64 * 1024;
 
 /// The `docker` program on the login shell's PATH.
 pub(crate) fn program(env: &[(String, String)]) -> Option<std::path::PathBuf> {
@@ -48,6 +56,10 @@ pub(crate) enum DockerError {
     NoThread(Explained),
     /// It ran past its time limit and was stopped.
     TimedOut,
+    /// Its answer was larger than the most a call may answer with.
+    TooLarge,
+    /// Its answer could not be read to its end.
+    Incomplete,
     /// It ended with an error, which it printed in its own words.
     Failed(String),
 }
@@ -59,6 +71,8 @@ impl Explain for DockerError {
             DockerError::Start(error) => error.explain(),
             DockerError::NoThread(why) => why.explain(),
             DockerError::TimedOut => t("Docker hat nicht rechtzeitig geantwortet.").to_string(),
+            DockerError::TooLarge => t("Docker hat mehr ausgegeben, als sich anzeigen lässt.").to_string(),
+            DockerError::Incomplete => t("Die Antwort von Docker ließ sich nicht vollständig lesen.").to_string(),
             DockerError::Failed(said) => said.clone(),
         }
     }
@@ -66,36 +80,59 @@ impl Explain for DockerError {
 
 /// Runs `args` to its end on the calling thread: its output, or what went wrong.
 pub(crate) fn run(args: &ide_docker::Command, env: &[(String, String)]) -> Result<String, DockerError> {
+    run_with(Supervisor::global(), args, env, limits())
+}
+
+/// How far a call may go: [`LIMIT`] for the whole call, [`OUTPUT`] of answer.
+fn limits() -> Limits {
+    Limits {
+        stdout: OUTPUT,
+        ..Limits::new(LIMIT)
+    }
+}
+
+fn run_with(
+    supervisor: &Supervisor,
+    args: &ide_docker::Command,
+    env: &[(String, String)],
+    limits: Limits,
+) -> Result<String, DockerError> {
     let program = program(env).ok_or(DockerError::Missing)?;
     let label = format!("docker {}", args.args.get(2).cloned().unwrap_or_default());
-    let mut spawned = Supervisor::global()
-        .spawn(command(&program, args, env), Kind::Tool, label)
-        .map_err(DockerError::Start)?;
-    let read = |pipe: Option<Box<dyn Read + Send>>| {
-        ide_ui_common::util::spawn_joined("docker-output", move || {
-            let mut out = String::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_string(&mut out);
-            }
-            out
-        })
+    let complete = complete::Run {
+        supervisor,
+        limits,
+        cancel: None,
     };
-    let stdout = read(spawned.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
-    let stderr = read(spawned.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
-    let ending = Supervisor::global().wait(spawned.id, LIMIT);
-    if ending.is_none() {
-        Supervisor::global().stop(spawned.id, Duration::from_secs(1));
+    let finished = complete
+        .command(command(&program, args, env), Kind::Tool, label, None)
+        .map_err(DockerError::from)?;
+    let out = String::from_utf8_lossy(&finished.stdout).into_owned();
+    match finished.ending {
+        Ending::Code(0) => Ok(out),
+        _ => Err(DockerError::Failed(said(if finished.stderr.text.trim().is_empty() {
+            &out
+        } else {
+            &finished.stderr.text
+        }))),
     }
-    let output = |read: Result<ide_ui_common::util::Joined<String>, Explained>| {
-        read.ok().and_then(|r| r.join()).unwrap_or_default()
-    };
-    let (out, err) = (output(stdout), output(stderr));
-    match ending {
-        Some(Ending::Code(0)) => Ok(out),
-        None => Err(DockerError::TimedOut),
-        Some(_) => Err(DockerError::Failed(
-            if err.trim().is_empty() { out } else { err }.trim().to_string(),
-        )),
+}
+
+/// The end of what a failed call printed, as long as a message may be.
+fn said(text: &str) -> String {
+    let mut tail = Tail::new(SAID);
+    tail.push(text.trim().as_bytes());
+    tail.text().trim().to_string()
+}
+
+impl From<Failure> for DockerError {
+    fn from(failure: Failure) -> DockerError {
+        match failure {
+            Failure::Start(error) => DockerError::Start(error),
+            Failure::Timeout => DockerError::TimedOut,
+            Failure::TooLarge { .. } => DockerError::TooLarge,
+            Failure::Input(_) | Failure::Output(_) | Failure::Cancelled => DockerError::Incomplete,
+        }
     }
 }
 
@@ -123,11 +160,16 @@ pub(crate) fn watch(
                 }
             }
         }
-        let mut error = String::new();
+        let mut error = Tail::new(SAID);
         if let Some(stderr) = stderr.as_mut() {
-            let _ = stderr.read_to_string(&mut error);
+            let mut buffer = [0u8; 8192];
+            while let Ok(n) = stderr.read(&mut buffer)
+                && n > 0
+            {
+                error.push(&buffer[..n]);
+            }
         }
-        ended(error.trim().to_string());
+        ended(error.text().trim().to_string());
     })
     .map_err(DockerError::NoThread)?;
     Ok(id)
@@ -146,7 +188,10 @@ mod tests {
         std::fs::write(
             &script,
             "#!/bin/sh\ncase \"$3\" in\n  ps) echo \"web running in $PWD\" ;;\n  rm) echo 'no such container' >&2; exit 1 ;;\n  \
-             quiet) echo 'said on stdout'; exit 2 ;;\n  events) echo start; echo stop; echo 'daemon gone' >&2 ;;\nesac\n",
+             quiet) echo 'said on stdout'; exit 2 ;;\n  events) echo start; echo stop; echo 'daemon gone' >&2 ;;\n  \
+             big) /usr/bin/yes ;;\n  hold) /usr/bin/perl -e 'setpgrp(0, 0); sleep 4' & echo started ;;\n  \
+             noisy) i=0; while [ $i -lt 8000 ]; do echo \"warning $i\" >&2; i=$((i+1)); done; echo 'the end' >&2; \
+             exit 1 ;;\nesac\n",
         )
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -176,6 +221,47 @@ mod tests {
             quiet.explain(),
             "said on stdout",
             "without words on stderr the output says why"
+        );
+    }
+
+    #[test]
+    fn an_answer_past_the_limit_or_a_pipe_held_open_gives_no_answer_in_bounded_time() {
+        let scratch = ide_core::testing::scratch("docker-bounds");
+        let env = stand_in(&scratch);
+        let supervisor = Supervisor::new();
+        let small = Limits {
+            stdout: 64 * 1024,
+            ..Limits::new(Duration::from_secs(20))
+        };
+        let too_large = run_with(&supervisor, &call("big", None), &env, small).unwrap_err();
+        assert!(matches!(too_large, DockerError::TooLarge), "{too_large:?}");
+        assert_eq!(
+            too_large.explain(),
+            t("Docker hat mehr ausgegeben, als sich anzeigen lässt.")
+        );
+        let deadline = Duration::from_millis(1200);
+        let started = std::time::Instant::now();
+        let held = run_with(&supervisor, &call("hold", None), &env, Limits::new(deadline)).unwrap_err();
+        assert!(matches!(held, DockerError::TimedOut), "{held:?}");
+        assert!(started.elapsed() < deadline + Duration::from_secs(2));
+        assert_eq!(
+            DockerError::from(Failure::Output(std::io::ErrorKind::BrokenPipe.into())).explain(),
+            t("Die Antwort von Docker ließ sich nicht vollständig lesen.")
+        );
+    }
+
+    #[test]
+    fn a_long_failure_keeps_its_last_words_within_bounds() {
+        let scratch = ide_core::testing::scratch("docker-noisy");
+        let env = stand_in(&scratch);
+        let failed = run(&call("noisy", None), &env).unwrap_err();
+        let DockerError::Failed(said) = failed else {
+            panic!("{failed:?}")
+        };
+        assert!(said.len() <= SAID, "{} bytes", said.len());
+        assert!(
+            said.starts_with("warning ") && said.ends_with("the end"),
+            "kept from a whole line to the end"
         );
     }
 

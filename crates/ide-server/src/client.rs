@@ -163,10 +163,17 @@ const HANDSHAKE: Duration = Duration::from_secs(5);
 fn call(transport: &Transport<Waiting>, call: Call, timeout: Duration) -> Result<Reply, CallError> {
     let (tx, rx) = mpsc::channel();
     let id = transport.next_id();
+    let ends = matches!(
+        call,
+        Call::EndSession { .. } | Call::CloseTerminal { .. } | Call::Answer { .. }
+    );
     let frame = Message::Call { id: id.get(), call }.to_frame();
-    transport
-        .call(id, frame, timeout, Waiting(tx))
-        .map_err(|_| CallError::Closed)?;
+    let queued = if ends {
+        transport.call_control(id, frame, timeout, Waiting(tx))
+    } else {
+        transport.call(id, frame, timeout, Waiting(tx))
+    };
+    queued.map_err(|_| CallError::Closed)?;
     match rx.recv().map_err(|_| CallError::Closed)?? {
         Reply::Refused { reason } => Err(CallError::Refused(reason)),
         reply => Ok(reply),

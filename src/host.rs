@@ -127,6 +127,10 @@ impl ide_ui_terminal::Host for TerminalHost {
         self.0.with(|cx| cx.terminals().suggest(view, prefix)).flatten()
     }
 
+    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+        crate::defer::hand_in(&self.0, key, job);
+    }
+
     fn context(&self, view: u64) -> Option<ide_suggest::Context> {
         self.0.with(|cx| cx.terminals().context(view)).flatten()
     }
@@ -647,6 +651,9 @@ impl ide_ui_agent::StateHost for AppHost {
     fn state(&self) -> Rc<ide_ui_agent::State> {
         self.context().agent().clone()
     }
+    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+        crate::defer::hand_in(&self.0, key, job);
+    }
 }
 
 impl ide_ui_agent::ContextHost for AppHost {
@@ -869,11 +876,7 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
     }
 }
 
-impl ide_ui_lsp::Host for AppHost {
-    fn state(&self) -> Rc<ide_ui_lsp::LspState> {
-        self.context().lsp().clone()
-    }
-
+impl ide_ui_lsp::EditorsHost for AppHost {
     fn find_editor(&self, serial: ide_ui_lsp::EditorSerial) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
         crate::editor::find_editor(serial).map(crate::editor::lsp_editor)
     }
@@ -897,13 +900,9 @@ impl ide_ui_lsp::Host for AppHost {
                 .is_ok()
         })
     }
+}
 
-    fn show_hierarchy(&self, window: WorkspaceId, hierarchy: ide_ui_lsp::Hierarchy) {
-        if let Some(controller) = self.window(window) {
-            controller.show_hierarchy(hierarchy);
-        }
-    }
-
+impl ide_ui_lsp::AppearanceHost for AppHost {
     fn code_font(&self, size: f64) -> Retained<objc2_app_kit::NSFont> {
         crate::editor::code_font(size)
     }
@@ -911,15 +910,9 @@ impl ide_ui_lsp::Host for AppHost {
     fn palette_color(&self, token: splat_markdown::highlight::Token) -> Retained<objc2_app_kit::NSColor> {
         crate::editor::palette_color(token)
     }
+}
 
-    fn is_trusted(&self, folder: &Path) -> bool {
-        crate::project::is_trusted(folder)
-    }
-
-    fn display_path(&self, path: &Path) -> String {
-        crate::app::display_path(path)
-    }
-
+impl ide_ui_lsp::CopyHost for AppHost {
     fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
         ide_ui_remote::store_of(path)
     }
@@ -935,5 +928,25 @@ impl ide_ui_lsp::Host for AppHost {
 
     fn prettier_there(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_ui_lsp::FormatThere>> {
         crate::remote::prettier_there(root)
+    }
+}
+
+impl ide_ui_lsp::Host for AppHost {
+    fn state(&self) -> Rc<ide_ui_lsp::LspState> {
+        self.context().lsp().clone()
+    }
+
+    fn show_hierarchy(&self, window: WorkspaceId, hierarchy: ide_ui_lsp::Hierarchy) {
+        if let Some(controller) = self.window(window) {
+            controller.show_hierarchy(hierarchy);
+        }
+    }
+
+    fn is_trusted(&self, folder: &Path) -> bool {
+        crate::project::is_trusted(folder)
+    }
+
+    fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
+        crate::defer::hand_in(&self.0, key, job);
     }
 }

@@ -21,6 +21,7 @@ pub mod file_outline;
 pub mod notify;
 pub mod panel;
 pub mod registry;
+pub mod scale;
 pub mod style;
 pub mod text_view;
 pub mod ui_size;

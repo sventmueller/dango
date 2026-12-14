@@ -383,6 +383,7 @@ impl Server {
             let text = doc.text.clone();
             state.notify_document_with(
                 "textDocument/didSave",
+                sync::held_text(&uri, &text),
                 move || json!({"textDocument": {"uri": uri}, "text": text.text()}),
             );
         } else {
@@ -453,7 +454,8 @@ impl Server {
         if registered.is_empty() {
             return Ok(());
         }
-        state.notify_if("workspace/didChangeWatchedFiles", move || {
+        let held = ide_rpc::Held::of_arc(&files, files.keys().map(|path| path.as_os_str().len() + 32).sum());
+        state.notify_if("workspace/didChangeWatchedFiles", held, move || {
             let changes = crate::file_watch::events(&registered, &files);
             (!changes.is_empty()).then(|| json!({ "changes": changes }))
         })

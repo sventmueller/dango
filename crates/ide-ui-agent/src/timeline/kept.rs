@@ -1,10 +1,11 @@
 //! The row views and cards of rows scrolled away, kept so scrolling back hands the table the same row view with the
 //! same cell in it instead of building the card again; a kept card counts only for the entry it was built from, at
-//! the width it was built for, while an entry's row view serves whatever card it shows.
+//! the width it was built for, while an entry's row view serves whatever card it shows. A card holds its entry only
+//! weakly, so a version of an entry the thread replaced does not stay in memory beside the new one for its card (E327).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use ide_thread::{Entry, EntryId};
 
@@ -14,8 +15,8 @@ const KEPT: usize = 40;
 const AHEAD: usize = 2 * super::rows::AHEAD;
 
 struct Card<C> {
-    /// Held so the pointer the card is matched by cannot be reused by another entry.
-    entry: Arc<Entry>,
+    /// A weak reference keeps the allocation, so the pointer the card is matched by cannot be reused by another entry.
+    entry: Weak<Entry>,
     width: f64,
     height: f64,
     cell: C,
@@ -69,7 +70,7 @@ impl<R: Clone, C: Clone> Kept<R, C> {
         let mut slots = self.slots.borrow_mut();
         let slot = slots.get_mut(&entry.id)?;
         let card = slot.card.as_ref()?;
-        if !Arc::ptr_eq(&card.entry, entry) || (card.width - width).abs() >= 0.5 {
+        if !std::ptr::eq(card.entry.as_ptr(), Arc::as_ptr(entry)) || (card.width - width).abs() >= 0.5 {
             return None;
         }
         slot.used = used;
@@ -95,7 +96,7 @@ impl<R: Clone, C: Clone> Kept<R, C> {
         });
         slot.used = used;
         slot.card = Some(Card {
-            entry: entry.clone(),
+            entry: Arc::downgrade(entry),
             width,
             height,
             cell: cell.clone(),
@@ -111,7 +112,7 @@ impl<R: Clone, C: Clone> Kept<R, C> {
             .get_mut(&entry.id)
             .and_then(|slot| slot.card.as_mut())
         {
-            card.entry = entry.clone();
+            card.entry = Arc::downgrade(entry);
             card.height = height;
         }
     }
@@ -201,6 +202,29 @@ mod tests {
         );
         kept.forget(entry.id);
         assert_eq!(kept.get(&entry, 300.0), None);
+    }
+
+    #[test]
+    fn a_kept_card_lets_go_of_a_version_of_its_entry_the_thread_replaced() {
+        let kept: Kept<usize, usize> = Kept::default();
+        let entry = entries(1).remove(0);
+        kept.put(&entry, 300.0, 40.0, &7, never);
+        assert_eq!(Arc::strong_count(&entry), 1, "the card holds no second copy");
+        let weak = Arc::downgrade(&entry);
+        let changed = Arc::new((*entry).clone());
+        drop(entry);
+        assert!(
+            weak.upgrade().is_none(),
+            "the replaced version is gone though its card is kept"
+        );
+        assert_eq!(
+            kept.get(&changed, 300.0),
+            None,
+            "and the card does not count for the new one"
+        );
+        kept.renew(&changed, 44.0);
+        assert_eq!(kept.get(&changed, 300.0), Some((7, 44.0)));
+        assert_eq!(Arc::strong_count(&changed), 1);
     }
 
     #[test]

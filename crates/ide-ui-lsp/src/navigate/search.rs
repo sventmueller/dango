@@ -68,6 +68,7 @@ struct Running {
 
 impl Searches {
     /// Whether a search waits for its answer.
+    #[cfg(feature = "selftest")]
     pub(crate) fn running(&self) -> bool {
         self.running.is_some()
     }

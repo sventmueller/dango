@@ -205,8 +205,9 @@ impl OutputTab {
         let has_file = look.agent_file.as_deref().is_some_and(Path::is_file);
         look.session = if has_file { None } else { agent.session() };
         let notice = notice(agent, &self.ivars().task, ended);
+        // A background task's output is read on the preview lane, so that its polling never holds up a save (E331).
         let found = move |text: String, look: Look| {
-            let _ = ide_core::lane::DISK.try_run(move || {
+            let _ = ide_core::lane::PREVIEW.try_run(move || {
                 let at = file.as_ref().map(|(path, read)| (path.as_path(), *read));
                 let found = task_output::find(look.agent_file.as_deref(), text, &look.logs, look.started, at);
                 main_soon(move || {

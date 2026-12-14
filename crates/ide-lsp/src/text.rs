@@ -41,6 +41,10 @@ impl Text {
         self.rope.to_string()
     }
 
+    pub(crate) fn len_bytes(&self) -> usize {
+        self.rope.len_bytes()
+    }
+
     /// `position`, counted in `from`, recounted in `to`.
     pub(crate) fn convert(&self, position: Position, from: Encoding, to: Encoding) -> Position {
         let character = self.line(position.line).map_or(position.character, |line| {

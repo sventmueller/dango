@@ -1,11 +1,23 @@
 //! Keeping the server in step with the open documents, as far as its capabilities ask for.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use ide_rpc::Held;
 use lsp_types::{TextDocumentContentChangeEvent, Uri};
 use serde_json::{Value, json};
 
 use super::{Doc, State, Status, Told};
 use crate::capabilities;
 use crate::error::Error;
+use crate::text::Text;
+
+/// What a message carrying the whole `text` of `uri` holds while it waits: the snapshots of one document share their
+/// pieces, so the queue counts them once per document.
+pub(super) fn held_text(uri: &Uri, text: &Text) -> Held {
+    let mut hasher = DefaultHasher::new();
+    uri.hash(&mut hasher);
+    Held::shared(usize::try_from(hasher.finish()).unwrap_or_default(), text.len_bytes())
+}
 
 /// What the server wants to hear about documents.
 pub(crate) struct SyncOptions {
@@ -114,6 +126,7 @@ impl State {
     pub(super) fn notify_with(
         &self,
         method: &str,
+        held: Held,
         build: impl FnOnce() -> Value + Send + 'static,
     ) -> Result<(), Error> {
         if self.status != Status::Running {
@@ -122,13 +135,14 @@ impl State {
         self.connection
             .as_ref()
             .ok_or(Error::NotRunning)?
-            .notify_with(method, build)
+            .notify_with(method, held, build)
     }
 
     /// Sends a notification as `notify_with`, or nothing when `build` makes no parameters.
     pub(super) fn notify_if(
         &self,
         method: &str,
+        held: Held,
         build: impl FnOnce() -> Option<Value> + Send + 'static,
     ) -> Result<(), Error> {
         if self.status != Status::Running {
@@ -137,7 +151,7 @@ impl State {
         self.connection
             .as_ref()
             .ok_or(Error::NotRunning)?
-            .notify_if(method, build)
+            .notify_if(method, held, build)
     }
 
     /// The file watchers the server registered, as `DidChangeWatchedFilesRegistrationOptions`.
@@ -155,9 +169,14 @@ impl State {
         }
     }
 
-    pub(super) fn notify_document_with(&self, method: &str, build: impl FnOnce() -> Value + Send + 'static) {
+    pub(super) fn notify_document_with(
+        &self,
+        method: &str,
+        held: Held,
+        build: impl FnOnce() -> Value + Send + 'static,
+    ) {
         if self.sync_options().open_close {
-            let _ = self.notify_with(method, build);
+            let _ = self.notify_with(method, held, build);
         }
     }
 
@@ -173,6 +192,7 @@ impl State {
                 let text = doc.text.clone();
                 self.notify_with(
                     "textDocument/didChange",
+                    held_text(uri, &text),
                     move || json!({"textDocument": document, "contentChanges": [{"text": text.text()}]}),
                 )
             }
@@ -205,7 +225,7 @@ impl State {
                     json!({"uri": uri, "languageId": doc.language, "version": doc.version}),
                     doc.text.clone(),
                 );
-                self.notify_with("textDocument/didOpen", move || {
+                self.notify_with("textDocument/didOpen", held_text(uri, &text), move || {
                     let mut document = document;
                     document["text"] = Value::String(text.text());
                     json!({"textDocument": document})
@@ -217,6 +237,7 @@ impl State {
                 let (document, text) = (json!({"uri": uri, "version": doc.version}), doc.text.clone());
                 self.notify_with(
                     "textDocument/didChange",
+                    held_text(uri, &text),
                     move || json!({"textDocument": document, "contentChanges": [{"text": text.text()}]}),
                 )
                 .is_ok()

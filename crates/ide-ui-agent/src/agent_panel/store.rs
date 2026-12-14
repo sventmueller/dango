@@ -1,5 +1,5 @@
-//! The thread index, the bookmarks and the folders' past sessions as the main thread sees them. Changes go to the disk
-//! lane in the order they were made, a thread's newer record taking the place of one still waiting; what is read
+//! The thread index, the bookmarks and the folders' past sessions as the main thread sees them. Changes go to the
+//! upkeep lane in the order they were made, a thread's newer record taking the place of one still waiting; what is read
 //! there is kept here for the main thread.
 
 use std::cell::{Cell, RefCell};
@@ -85,7 +85,7 @@ pub(super) struct Store {
     /// Changes made while the ones before are still being written.
     waiting: RefCell<Vec<Change>>,
     writing: Cell<bool>,
-    /// Batches sent to the disk lane and not written yet, which quitting waits for.
+    /// Batches sent to the upkeep lane and not written yet, which quitting waits for.
     unwritten: Arc<AtomicUsize>,
     writes: std::cell::OnceCell<ide_core::lane::InOrder>,
     bookmarks: RefCell<Option<BTreeSet<String>>>,
@@ -134,7 +134,7 @@ pub(crate) fn is_bookmarked_in(state: &crate::State, id: &ThreadId) -> bool {
     })
 }
 
-/// Reads the bookmarks `state` keeps on the disk lane unless they were read.
+/// Reads the bookmarks `state` keeps on the upkeep lane unless they were read.
 pub(super) fn read_bookmarks(state: &crate::State) {
     let s = &state.agent_panels.store;
     let unread =
@@ -249,8 +249,8 @@ fn change_in(state: &crate::State, change: Change) {
     send(state);
 }
 
-/// Sends the changes `state` waits to write to the disk lane unless a batch is being written, which sends them once
-/// it is done.
+/// Sends the changes `state` waits to write to the upkeep lane, the app's own files, unless a batch is being written,
+/// which sends them once it is done; a session's bookkeeping never holds up a save on the disk lane this way (E331).
 fn send(state: &crate::State) {
     let s = &state.agent_panels.store;
     if s.writing.get() || s.waiting.borrow().is_empty() {
@@ -261,7 +261,7 @@ fn send(state: &crate::State) {
     let (changes, unwritten) = (std::mem::take(&mut *s.waiting.borrow_mut()), s.unwritten.clone());
     let folders = touched(&changes, s.past.borrow().keys().cloned());
     s.writes
-        .get_or_init(|| ide_core::lane::InOrder::new(&ide_core::lane::DISK))
+        .get_or_init(|| ide_core::lane::InOrder::new(&ide_core::lane::UPKEEP))
         .run(move || {
             let marks = ide_core::lane::contained(|| apply(changes)).flatten();
             unwritten.fetch_sub(1, Ordering::SeqCst);

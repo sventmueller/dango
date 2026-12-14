@@ -477,7 +477,7 @@ fn space(stack: &NSStackView) {
         } else {
             GAP
         };
-        crate::scale::set_room_after(stack, room, before);
+        ide_ui_common::scale::set_room_after(stack, room, before);
     }
     super::list_bar::attach(stack);
 }

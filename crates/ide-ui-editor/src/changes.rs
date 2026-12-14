@@ -5,11 +5,10 @@
 
 use std::ops::Range;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 use dispatch2::MainThreadBound;
-use ide_document::Snapshot;
+use ide_document::{Snapshot, Text};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
@@ -46,7 +45,28 @@ const PADDING: NSEdgeInsets = NSEdgeInsets {
 struct Head {
     /// The commit's hash.
     commit: String,
-    text: Arc<str>,
+    text: Text,
+    /// The bytes `text` holds beside the document: none where it is the text the file held, as it mostly is.
+    apart: usize,
+}
+
+impl Head {
+    /// `decoded` committed as `commit`, sharing `saved`, the text the file held when the document read it, where the
+    /// file did not change since the commit (E327).
+    fn new(commit: String, decoded: &str, saved: Option<&Text>) -> Head {
+        match saved {
+            Some(saved) if *saved.rope() == decoded => Head {
+                commit,
+                text: saved.clone(),
+                apart: 0,
+            },
+            _ => Head {
+                commit,
+                text: Text::new(decoded),
+                apart: decoded.len(),
+            },
+        }
+    }
 }
 
 /// What an editor knows about its file's last commit and where its text differs.
@@ -110,9 +130,9 @@ fn decode(bytes: Vec<u8>) -> Option<String> {
 
 /// The file's repository, commit and committed text; `None` outside a repository, before the first commit, for a file
 /// the commit does not hold, and for a repository this reader cannot read.
-fn read_head(path: &Path, known: Option<Head>, place: &ide_git::Where) -> Option<Head> {
+fn read_head(path: &Path, known: Option<Head>, place: &ide_git::Where, saved: Option<&Text>) -> Option<Head> {
     let server = match place {
-        ide_git::Where::Here => return read_head_here(path, known),
+        ide_git::Where::Here => return read_head_here(path, known, saved),
         ide_git::Where::There(server) => server.clone(),
         ide_git::Where::Waits => return None,
     };
@@ -122,25 +142,27 @@ fn read_head(path: &Path, known: Option<Head>, place: &ide_git::Where) -> Option
     if let Some(known) = known.filter(|known| known.commit == commit) {
         return Some(known);
     }
-    let text: Arc<str> = decode(bytes)?.into();
-    Some(Head { commit, text })
+    Some(Head::new(commit, &decode(bytes)?, saved))
 }
 
-fn read_head_here(path: &Path, known: Option<Head>) -> Option<Head> {
+fn read_head_here(path: &Path, known: Option<Head>, saved: Option<&Text>) -> Option<Head> {
     let repository = splat_git::find(path)?;
     let commit = repository.head_commit().ok()??.to_string();
     if let Some(known) = known.filter(|known| known.commit == commit) {
         return Some(known);
     }
     let bytes = repository.head_version(path).ok()??;
-    let text: Arc<str> = decode(bytes)?.into();
-    Some(Head { commit, text })
+    Some(Head::new(commit, &decode(bytes)?, saved))
 }
 
-fn hunks_of(head: &str, snapshot: &Snapshot) -> (Vec<Hunk>, usize, ide_document::Revision) {
+fn hunks_of(head: &Text, snapshot: &Snapshot) -> (Vec<Hunk>, usize, ide_document::Revision) {
     let text = snapshot.text().to_string();
     let lines = text.split_inclusive('\n').count();
-    (splat_git::diff::hunks(head, &text), lines, snapshot.revision())
+    (
+        splat_git::diff::hunks(&head.to_string(), &text),
+        lines,
+        snapshot.revision(),
+    )
 }
 
 /// Reads the file's last commit again and compares; `force` reads it even when the commit is the one already known.
@@ -208,8 +230,8 @@ fn start(view: &EditorTextView) {
         move || {
             let head = match request {
                 Request::Compare => head,
-                Request::Reload => path.and_then(|path| read_head(&path, head, &place)),
-                Request::Force => path.and_then(|path| read_head(&path, None, &place)),
+                Request::Reload => path.and_then(|path| read_head(&path, head, &place, snapshot.base())),
+                Request::Force => path.and_then(|path| read_head(&path, None, &place, snapshot.base())),
             }?;
             let (hunks, lines, revision) = hunks_of(&head.text, &snapshot);
             Some((head, hunks, lines, revision))
@@ -266,6 +288,22 @@ fn deliver(view: &EditorTextView, asked: u64, answer: Option<Option<Diff>>) {
         super::blame::marks_changed(view);
     }
     start(view);
+}
+
+/// Lets go of the committed text and the hunks of an editor that closes (E327).
+pub(crate) fn release(view: &EditorTextView) {
+    dismiss(view);
+    let mut marks = view.ivars().marks.borrow_mut();
+    marks.asked += 1;
+    marks.pending = None;
+    marks.head = None;
+    marks.hunks = Vec::new();
+    marks.shown = None;
+}
+
+/// The bytes of the committed text the editor holds beside its document, for the app's account (E315).
+pub(crate) fn held(view: &EditorTextView) -> usize {
+    view.ivars().marks.borrow().head.as_ref().map_or(0, |head| head.apart)
 }
 
 fn clear(view: &EditorTextView) {
@@ -388,7 +426,7 @@ pub(crate) fn draw(mark: Mark, row: NSRect, width: f64) {
 
 /// The column was clicked on `line`, counted from 0, at `at` in `column`: shows the committed lines of its hunk.
 pub(crate) fn clicked(view: &EditorTextView, line: usize, column: &NSView, at: NSRect) -> bool {
-    let Some(head) = view.ivars().marks.borrow().head.as_ref().map(|h| h.text.clone()) else {
+    let Some(head) = view.ivars().marks.borrow().head.as_ref().map(|h| h.text.to_string()) else {
         return false;
     };
     let (hunks, lines, revision) = {
@@ -499,7 +537,7 @@ pub(crate) fn revert(view: &EditorTextView) {
     let shown = view.ivars().marks.borrow_mut().shown.take();
     dismiss(view);
     let Some((hunk, revision)) = shown else { return };
-    let Some(head) = view.ivars().marks.borrow().head.as_ref().map(|h| h.text.clone()) else {
+    let Some(head) = view.ivars().marks.borrow().head.as_ref().map(|h| h.text.to_string()) else {
         return;
     };
     let edit = {
@@ -565,6 +603,23 @@ mod tests {
             Some(Mark::RemovedBelow),
             "a removal behind the last line marks that line"
         );
+    }
+
+    #[test]
+    fn the_committed_text_shares_the_saved_text_where_the_file_did_not_change() {
+        let saved = Text::new("fn main() {}\n");
+        let same = Head::new("c1".into(), "fn main() {}\n", Some(&saved));
+        assert_eq!(same.apart, 0, "one copy, counted once");
+        assert_eq!(same.text.to_string(), "fn main() {}\n");
+        let changed = Head::new("c1".into(), "fn old() {}\n", Some(&saved));
+        assert_eq!(
+            changed.apart,
+            "fn old() {}\n".len(),
+            "a committed text of its own counts apart"
+        );
+        assert_eq!(changed.text.to_string(), "fn old() {}\n");
+        let unsaved = Head::new("c1".into(), "x\n", None);
+        assert_eq!(unsaved.apart, 2);
     }
 
     #[test]

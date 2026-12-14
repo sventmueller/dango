@@ -1,5 +1,6 @@
 //! The registry the agent tabs run their sessions in: one per app, its processes under the app's supervisor, its
-//! flushes on the main thread, after which the tabs on the flushed session take in their feeds.
+//! flushes on the main thread, after the input waiting (E331), after which the tabs on the flushed session take in
+//! their feeds.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -18,7 +19,12 @@ pub(crate) struct Local {
 impl Local {
     /// An empty registry whose sessions start under the app's supervisor.
     pub(crate) fn new() -> Rc<Local> {
-        let wake = |session: SessionId| main_soon(move || flush(session));
+        let wake = |session: SessionId| {
+            main_soon(move || {
+                let key = ide_core::defer::Key::Session(session.get());
+                crate::host::host().defer(key, Box::new(move || flush(session)));
+            });
+        };
         Rc::new(Local {
             registry: RefCell::new(Registry::new(Supervisor::global().clone(), Arc::new(wake))),
         })

@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Ve vzdáleném pracovním prostoru není k dispozici: worktree jsou jen pro složky na tomto Macu.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory vzdáleného pracovního prostoru běží v tamním serveru {}. Nainstaluj ho z kontextové nabídky pracovního prostoru.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory běží na serveru, jakmile tam povolíš „Spustit na serveru“, například v panelu Git.";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier nepřečetl celý text";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier nevrátil úplnou odpověď";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker vypsal víc, než lze zobrazit.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "Odpověď Dockeru se nepodařilo přečíst celou.";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Právě čeká příliš mnoho operací se soubory. Vaše změny nejsou uložené a zůstávají v editoru.";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Právě teď není možný přístup k souborům. Vaše změny nejsou uložené a zůstávají v editoru.";
 "Ohne Ergebnis" = "Bez výsledku";

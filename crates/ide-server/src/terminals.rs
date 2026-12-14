@@ -6,7 +6,6 @@ use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
@@ -16,10 +15,12 @@ use ide_wire::{Event, Message, Reply, TerminalFront, TerminalInfo, TerminalProgr
 
 use crate::hub::Hub;
 
+mod views;
+
+use views::{Account, View};
+
 /// The output kept for a view that attaches later, about a screenful of history for a busy program.
 const BACKLOG: usize = 2 * 1024 * 1024;
-/// Chunks of output waiting for one view; a view that falls this far behind is let go rather than slowing the program.
-const VIEW_QUEUE: usize = 4096;
 /// How long capturing the login shell's environment may take before the server's own environment is used.
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often the server looks what runs in front of its terminals.
@@ -32,6 +33,7 @@ pub(crate) struct Terminals {
     held: Mutex<HashMap<u64, Arc<Held>>>,
     environment: OnceLock<Vec<(String, String)>>,
     watching: OnceLock<()>,
+    account: Arc<Account>,
 }
 
 struct Held {
@@ -43,25 +45,44 @@ struct Held {
     front: Mutex<Option<(TerminalFront, bool)>>,
 }
 
-#[derive(Default)]
 struct Relay {
     backlog: VecDeque<u8>,
-    views: Vec<(u64, SyncSender<Arc<[u8]>>)>,
+    views: Vec<(u64, Arc<View>)>,
     ended: bool,
+    account: Arc<Account>,
 }
 
 impl Relay {
-    /// Adds view `view`, unless the terminal ended, whose views are gone, so the dropped `sender` ends its connection.
-    fn join(&mut self, view: u64, sender: SyncSender<Arc<[u8]>>) {
-        if !self.ended {
-            self.views.push((view, sender));
+    fn new(account: &Arc<Account>) -> Relay {
+        Relay {
+            backlog: VecDeque::new(),
+            views: Vec::new(),
+            ended: false,
+            account: Arc::clone(account),
         }
     }
 
-    /// The terminal ended: its views go, and one attaching late does not stay.
+    /// Adds view `id`, unless the terminal ended, whose views are gone, so `view` sends what waits and ends.
+    fn join(&mut self, id: u64, view: Arc<View>) {
+        if self.ended {
+            view.finish();
+        } else {
+            self.views.push((id, view));
+        }
+    }
+
+    /// The terminal ended: its views send what waits for them and go, and one attaching late does not stay.
     fn end(&mut self) {
         self.ended = true;
-        self.views.clear();
+        for (_, view) in self.views.drain(..) {
+            view.finish();
+        }
+    }
+
+    /// Takes view `id` out, whose client went away.
+    fn leave(&mut self, id: u64) -> Option<Arc<View>> {
+        let at = self.views.iter().position(|(view, _)| *view == id)?;
+        Some(self.views.remove(at).1)
     }
 
     fn hear(&mut self, bytes: &[u8]) {
@@ -74,7 +95,8 @@ impl Relay {
             self.backlog.drain(..cut.min(self.backlog.len()));
         }
         let chunk: Arc<[u8]> = Arc::from(bytes);
-        self.views.retain(|(_, view)| view.try_send(Arc::clone(&chunk)).is_ok());
+        self.views.retain(|(_, view)| view.offer(&chunk));
+        self.account.relieve();
     }
 }
 
@@ -87,6 +109,7 @@ impl Terminals {
             held: Mutex::new(HashMap::new()),
             environment: OnceLock::new(),
             watching: OnceLock::new(),
+            account: Arc::new(Account::default()),
         }
     }
 
@@ -98,7 +121,7 @@ impl Terminals {
             cwd: spec.cwd.clone(),
             name: spec.name.clone(),
             title: Mutex::new(String::new()),
-            relay: Mutex::new(Relay::default()),
+            relay: Mutex::new(Relay::new(&self.account)),
             front: Mutex::new(None),
         });
         let environment = if spec.env.is_empty() {
@@ -327,27 +350,28 @@ impl Terminals {
             }
             .to_frame(),
         )?;
-        let view = self.next_view.fetch_add(1, Ordering::Relaxed);
-        let (sender, queue) = sync_channel(VIEW_QUEUE);
+        let id = self.next_view.fetch_add(1, Ordering::Relaxed);
+        let view = View::new(&self.account, stream.try_clone()?);
         {
             let mut relay = held.relay.lock_ignoring_poison();
             let mut first: Vec<u8> = relay.backlog.iter().copied().collect();
             if let Some(session) = held.session.get() {
                 first.extend(session.input_modes().restoring());
             }
-            let _ = sender.try_send(Arc::from(first));
-            relay.join(view, sender);
+            view.offer(&Arc::from(first));
+            relay.join(id, Arc::clone(&view));
         }
+        self.account.relieve();
         if let Some(session) = held.session.get() {
             session.set_answers(false);
             redraw(session, size);
         }
         std::thread::Builder::new()
             .name("terminal-view-out".into())
-            .spawn(move || send_out(queue, out))?;
+            .spawn(move || send_out(&view, out))?;
         std::thread::Builder::new()
             .name("terminal-view-in".into())
-            .spawn(move || take_in(&held, view, stream, &early))?;
+            .spawn(move || take_in(&held, id, stream, &early))?;
         Ok(())
     }
 }
@@ -398,12 +422,13 @@ fn redraw(session: &Session, (columns, rows): (u16, u16)) {
     session.resize(size(columns, rows));
 }
 
-fn send_out(queue: Receiver<Arc<[u8]>>, mut out: UnixStream) {
-    for chunk in queue {
+fn send_out(view: &View, mut out: UnixStream) {
+    while let Some(chunk) = view.next() {
         if out.write_all(&chunk).is_err() {
             break;
         }
     }
+    view.let_go();
     let _ = out.shutdown(std::net::Shutdown::Both);
 }
 
@@ -423,10 +448,16 @@ fn take_in(held: &Held, view: u64, mut stream: UnixStream, early: &[u8]) {
             }
         }
     }
-    let mut relay = held.relay.lock_ignoring_poison();
-    relay.views.retain(|(id, _)| *id != view);
-    if relay.views.is_empty() {
-        session.set_answers(true);
+    let gone = {
+        let mut relay = held.relay.lock_ignoring_poison();
+        let gone = relay.leave(view);
+        if relay.views.is_empty() {
+            session.set_answers(true);
+        }
+        gone
+    };
+    if let Some(gone) = gone {
+        gone.let_go();
     }
     let _ = stream.shutdown(std::net::Shutdown::Both);
 }
@@ -455,14 +486,24 @@ mod tests {
 
     #[test]
     fn a_view_joining_an_ended_terminal_is_let_go() {
-        let mut relay = Relay::default();
-        let (early, early_queue) = sync_channel(1);
-        relay.join(1, early);
+        let account = Arc::new(Account::default());
+        let mut relay = Relay::new(&account);
+        let (stream, _client) = UnixStream::pair().unwrap();
+        let early = View::new(&account, stream);
+        relay.join(1, Arc::clone(&early));
+        relay.hear(b"last words");
         relay.end();
-        assert!(early_queue.recv().is_err(), "the view there at the end goes");
-        let (late, late_queue) = sync_channel(1);
-        relay.join(2, late);
+        assert_eq!(
+            early.next().as_deref(),
+            Some(&b"last words"[..]),
+            "what waited still goes out"
+        );
+        assert!(early.next().is_none(), "the view there at the end goes");
+        let (stream, _client) = UnixStream::pair().unwrap();
+        let late = View::new(&account, stream);
+        relay.join(2, Arc::clone(&late));
         assert!(relay.views.is_empty());
-        assert!(late_queue.recv().is_err(), "a late view's connection ends too");
+        assert!(late.next().is_none(), "a late view's connection ends too");
+        assert_eq!(account.bytes(), 0);
     }
 }

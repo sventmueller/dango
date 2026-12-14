@@ -164,6 +164,11 @@ impl CopyState {
         self.on.borrow().is_some()
     }
 
+    /// About the bytes copy mode holds while it is on: its copy of the rows.
+    pub(crate) fn held(&self) -> usize {
+        self.on.borrow().as_ref().map_or(0, |copy| copy.mode.held())
+    }
+
     /// Hands a key press to copy mode while it is on; whether it took it.
     pub(crate) fn key(&self, view: &TerminalView, event: &NSEvent) -> bool {
         if !self.is_on() {

@@ -2,14 +2,14 @@
 //! connection once the user let it run programs there, with the copy's paths of Compose files named as the ones there,
 //! and nothing of this Mac's environment; its contexts are the server's.
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
+use ide_process::complete;
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
 use ide_ui_remote::{Mirror, Start};
 
-use super::{DockerError, LIMIT};
+use super::DockerError;
 
 /// Where `docker` runs: on this Mac with the login shell's environment, or on a remote workspace's server.
 pub(crate) enum Place {
@@ -92,28 +92,43 @@ fn run_there(mirror: &Mirror, start: &Start, args: &ide_docker::Command) -> Resu
     let started = mirror
         .start_there(start, Kind::Tool, &label(args))
         .map_err(DockerError::Start)?;
-    let mut stdout = started.stdout;
-    let reader = ide_ui_common::util::spawn_joined("docker-output", move || {
-        let mut out = String::new();
-        let _ = stdout.read_to_string(&mut out);
-        out
-    });
-    let ending = Supervisor::global().wait(started.id, LIMIT);
-    drop(started.stdin);
-    if ending.is_none() {
-        Supervisor::global().stop(started.id, Duration::from_secs(1));
-    }
-    let out = reader.ok().and_then(|r| r.join()).unwrap_or_default();
-    answer(ending, out)
+    // The end of the session's input ends the program there, so it stays open until the call is done.
+    let input = started.stdin;
+    let complete = complete::Run {
+        supervisor: Supervisor::global(),
+        limits: super::limits(),
+        cancel: None,
+    };
+    let served = complete.serve(
+        complete::Started {
+            id: started.id,
+            group: None,
+            stdin: None,
+            stdout: Some(started.stdout),
+            stderr: Some(started.stderr),
+        },
+        None,
+    );
+    drop(input);
+    let finished = served.map_err(DockerError::from)?;
+    answer(
+        finished.ending,
+        String::from_utf8_lossy(&finished.stdout).into_owned(),
+        &finished.stderr.text,
+    )
 }
 
-/// What a call there that ended with `ending` and printed `out`, its errors among it, gives.
-fn answer(ending: Option<Ending>, out: String) -> Result<String, DockerError> {
+/// What a call there that ended with `ending` gives: `out` is what the program printed, its errors among it, `err`
+/// what went wrong before it started.
+fn answer(ending: Ending, out: String, err: &str) -> Result<String, DockerError> {
     match ending {
-        Some(Ending::Code(0)) => Ok(out),
-        Some(Ending::Code(NOT_FOUND)) => Err(DockerError::Missing),
-        None => Err(DockerError::TimedOut),
-        Some(_) => Err(DockerError::Failed(out.trim().to_string())),
+        Ending::Code(0) => Ok(out),
+        Ending::Code(NOT_FOUND) => Err(DockerError::Missing),
+        _ => Err(DockerError::Failed(super::said(if out.trim().is_empty() {
+            err
+        } else {
+            &out
+        }))),
     }
 }
 
@@ -150,26 +165,33 @@ mod tests {
 
     #[test]
     fn a_call_there_answers_with_its_output_or_why_it_failed() {
-        assert_eq!(answer(Some(Ending::Code(0)), "ok\n".into()).unwrap(), "ok\n");
+        assert_eq!(answer(Ending::Code(0), "ok\n".into(), "").unwrap(), "ok\n");
         assert!(matches!(
-            answer(Some(Ending::Code(NOT_FOUND)), "sh: docker: not found".into()),
+            answer(Ending::Code(NOT_FOUND), "sh: docker: not found".into(), ""),
             Err(DockerError::Missing)
         ));
         assert!(matches!(
-            answer(Some(Ending::Code(1)), "Cannot connect to the Docker daemon\n".into()),
+            answer(Ending::Code(1), "Cannot connect to the Docker daemon\n".into(), ""),
             Err(DockerError::Failed(said)) if said == "Cannot connect to the Docker daemon"
         ));
-        assert!(matches!(answer(None, String::new()), Err(DockerError::TimedOut)));
+        assert!(matches!(
+            answer(Ending::Code(255), String::new(), "ssh: connection closed\n"),
+            Err(DockerError::Failed(said)) if said == "ssh: connection closed"
+        ));
+        assert!(matches!(
+            DockerError::from(complete::Failure::Timeout),
+            DockerError::TimedOut
+        ));
     }
 
     #[test]
     fn a_call_there_ended_by_a_signal_fails_with_what_it_printed() {
         assert!(matches!(
-            answer(Some(Ending::Signal(9)), "  killed \n".into()),
+            answer(Ending::Signal(9), "  killed \n".into(), ""),
             Err(DockerError::Failed(said)) if said == "killed"
         ));
         assert!(
-            matches!(answer(Some(Ending::Unknown), String::new()), Err(DockerError::Failed(said)) if said.is_empty())
+            matches!(answer(Ending::Unknown, String::new(), ""), Err(DockerError::Failed(said)) if said.is_empty())
         );
     }
 
@@ -180,6 +202,7 @@ mod tests {
     }
 
     use std::sync::mpsc;
+    use std::time::Duration;
 
     use crate::testing::Bench;
 

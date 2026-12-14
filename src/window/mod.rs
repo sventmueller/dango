@@ -701,8 +701,9 @@ impl WindowController {
     }
 
     /// Marks an action whose input came now, which misses its tick unless its frame is committed within a refresh
-    /// (SN-M2).
+    /// (SN-M2), and which the updates that may wait let go first (E331).
     pub(crate) fn mark_action(&self) {
+        self.context().deferred().input();
         if let Some(view) = self.window().and_then(|window| window.contentView()) {
             self.ivars().ticks.mark(&view);
         }

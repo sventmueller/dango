@@ -3,11 +3,16 @@
 //! is still as the edit left it, and otherwise only that step goes back. Redoing works the same way forward. The
 //! edit's record lives in the undo handlers of its steps, and the steps' undo groups carry its mark, so that only its
 //! own steps are undone along.
+//!
+//! The record is compact (E324): an open editor's texts before and after are rope snapshots that share what the edit
+//! left unchanged, a closed file's part is a [`Delta`].
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use block2::RcBlock;
 use dispatch2::MainThreadBound;
@@ -19,16 +24,21 @@ use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::NSTextView;
 use objc2_foundation::{NSNumber, NSObjectProtocol, NSString, NSUndoManager};
 
+use ide_core::memory::held::{Kind, Part};
+use ide_document::Text;
+
 use crate::editor::Editor;
-use crate::edits::names;
 use crate::host as editor;
+
+mod delta;
+pub(crate) use delta::Delta;
 
 /// An open editor's part of the edit.
 struct Open {
     serial: EditorSerial,
     path: PathBuf,
-    before: String,
-    after: String,
+    before: Text,
+    after: Text,
     /// Whether its step is undone.
     back: Cell<bool>,
 }
@@ -36,8 +46,7 @@ struct Open {
 /// A file no editor showed, as the edit wrote it.
 struct Closed {
     path: PathBuf,
-    before: Vec<u8>,
-    after: Vec<u8>,
+    delta: Arc<Delta>,
 }
 
 /// What a workspace edit changed, for undoing it as a whole.
@@ -87,7 +96,7 @@ impl Joint {
     }
 
     /// `view` took its part of the edit and changed from `before`; called inside the edit's undo group of `view`.
-    pub(crate) fn opened(self: &Rc<Self>, view: &dyn Editor, before: String) {
+    pub(crate) fn opened(self: &Rc<Self>, view: &dyn Editor, before: Text) {
         let manager = view.undoManager().filter(|manager| marks(manager));
         let path = view.document().path().map(Path::to_path_buf);
         let serial = view.serial();
@@ -104,7 +113,7 @@ impl Joint {
             serial,
             path,
             before,
-            after: view.document().text().to_string(),
+            after: view.document().text().clone(),
             back: Cell::new(false),
         });
         let index = open.len() - 1;
@@ -112,16 +121,53 @@ impl Joint {
         self.register(&manager, view, index);
     }
 
-    /// A file no editor showed was written, with `bytes` before and after unless they could not be read.
-    pub(crate) fn written(&self, path: &Path, bytes: Option<(Vec<u8>, Vec<u8>)>) {
-        match bytes {
-            Some((before, after)) => self.closed.borrow_mut().push(Closed {
+    /// A file no editor showed was written as `delta` says, `None` when its bytes could not be read.
+    pub(crate) fn written(&self, path: &Path, delta: Option<Delta>) {
+        match delta {
+            Some(delta) => self.closed.borrow_mut().push(Closed {
                 path: path.to_path_buf(),
-                before,
-                after,
+                delta: Arc::new(delta),
             }),
             None => self.possible.set(false),
         }
+    }
+
+    /// The editor `serial` closed: when it took part, the edit can no longer go back as a whole, so the texts and
+    /// changes kept for that go.
+    fn closed_editor(&self, serial: EditorSerial) {
+        let took_part = self.open.borrow().iter().any(|step| step.serial == serial);
+        if !took_part {
+            return;
+        }
+        self.whole.set(false);
+        self.possible.set(false);
+        for step in self.open.borrow_mut().iter_mut() {
+            step.before = Text::default();
+            step.after = Text::default();
+        }
+        self.closed.borrow_mut().clear();
+    }
+
+    /// What the record holds beyond the documents' texts, measured where the reading is taken: the closed files'
+    /// changes, and the parts of each open file's snapshots shared neither with each other nor with `now`, the text its
+    /// editor shows now, absent for an editor that closed.
+    fn held(&self, now: impl Fn(EditorSerial) -> Option<Text>) -> Part {
+        let closed: usize = self.closed.borrow().iter().map(|file| file.delta.held()).sum();
+        let open: Vec<(Text, Text, Option<Text>)> = self
+            .open
+            .borrow()
+            .iter()
+            .map(|step| (step.before.clone(), step.after.clone(), now(step.serial)))
+            .collect();
+        Part::later(Kind::Editors, move || {
+            let snapshots: usize = open
+                .iter()
+                .map(|(before, after, now)| {
+                    unshared(before, &[after]) + now.as_ref().map_or(0, |now| unshared(after, &[before, now]))
+                })
+                .sum();
+            (closed + snapshots) as u64
+        })
     }
 
     /// The edit ran out, in full when `ran` is true.
@@ -175,27 +221,25 @@ impl Joint {
         if !self.others_as_left(index, undoing) {
             return;
         }
-        let writes: Vec<(PathBuf, Vec<u8>, Vec<u8>)> = self
+        let files: Vec<(PathBuf, Arc<Delta>)> = self
             .closed
             .borrow()
             .iter()
-            .map(|file| {
-                let (found, wanted) = if undoing {
-                    (&file.after, &file.before)
-                } else {
-                    (&file.before, &file.after)
-                };
-                (file.path.clone(), found.clone(), wanted.clone())
-            })
+            .map(|file| (file.path.clone(), file.delta.clone()))
             .collect();
-        if writes.is_empty() {
+        if files.is_empty() {
             self.follow_soon(index, undoing);
             return;
         }
+        let dirty: Vec<PathBuf> = editor::all_editors()
+            .iter()
+            .filter(|view| view.document().is_dirty())
+            .filter_map(|view| view.document().path().map(Path::to_path_buf))
+            .collect();
         self.writing.set(true);
         let joint = MainThreadBound::new(self.clone(), mtm);
         let queued = ide_core::lane::DISK.ask(
-            move || ide_lsp::workspace_edit::write_back(&writes),
+            move || delta::write_back(&files, undoing, &dirty),
             move |written| {
                 main_soon(move || {
                     let Some(mtm) = MainThreadMarker::new() else { return };
@@ -213,6 +257,7 @@ impl Joint {
         );
         if queued.is_err() {
             self.writing.set(false);
+            self.queued.set(None);
         }
     }
 
@@ -231,7 +276,9 @@ impl Joint {
         });
     }
 
-    /// Whether every part of the edit but step `index` is as the edit left it, or as its undo did when not `undoing`.
+    /// Whether every open part of the edit but step `index` is as the edit left it, or as its undo did when not
+    /// `undoing`, and the closed files were last written the other way; whether they still hold that, and no editor
+    /// with unsaved changes shows one, is for the disk lane to tell.
     fn others_as_left(&self, index: usize, undoing: bool) -> bool {
         let open = self.open.borrow();
         let open_left = open.iter().enumerate().filter(|(i, _)| *i != index).all(|(_, step)| {
@@ -239,20 +286,10 @@ impl Joint {
             step.back.get() != undoing
                 && editor::find_editor(step.serial).is_some_and(|view| {
                     let document = view.document();
-                    document.path() == Some(step.path.as_path()) && document.text().to_string() == *expected
+                    document.path() == Some(step.path.as_path()) && document.text() == expected
                 })
         });
-        let closed = self.closed.borrow();
-        let untouched = || {
-            let shown = editor::all_editors();
-            closed.iter().all(|file| {
-                !shown.iter().any(|view| {
-                    let document = view.document();
-                    document.is_dirty() && document.path().is_some_and(|shown| names(shown, &file.path))
-                })
-            })
-        };
-        open_left && (closed.is_empty() || self.closed_back.get() != undoing) && untouched()
+        open_left && (self.closed.borrow().is_empty() || self.closed_back.get() != undoing)
     }
 
     /// Undoes, or redoes when not `undoing`, the steps of the edit other than `index` in their editors.
@@ -301,5 +338,84 @@ impl Joint {
             }
         }
         self.following.set(false);
+    }
+}
+
+/// The bytes of `text` in pieces none of `others` shares: a rope snapshot shares the leaves an edit left alone.
+fn unshared(text: &Text, others: &[&Text]) -> usize {
+    let shared: HashSet<*const u8> = others
+        .iter()
+        .flat_map(|other| other.rope().chunks().map(str::as_ptr))
+        .collect();
+    text.rope()
+        .chunks()
+        .filter(|chunk| !shared.contains(&chunk.as_ptr()))
+        .map(str::len)
+        .sum()
+}
+
+/// The workspace edits whose undo may still go back as a whole, for letting go of what an edit keeps once an editor
+/// it changed closes, and for the app's account of its memory (E315).
+#[derive(Default)]
+pub(crate) struct Joints(RefCell<Vec<Weak<Joint>>>);
+
+impl Joints {
+    /// Follows `joint` while its undo steps keep it.
+    pub(crate) fn add(&self, joint: &Rc<Joint>) {
+        let mut all = self.0.borrow_mut();
+        all.retain(|joint| joint.strong_count() > 0);
+        all.push(Rc::downgrade(joint));
+    }
+
+    /// The editor `serial` closed.
+    pub(crate) fn closed(&self, serial: EditorSerial) {
+        let live: Vec<Rc<Joint>> = self.0.borrow().iter().filter_map(Weak::upgrade).collect();
+        for joint in live {
+            joint.closed_editor(serial);
+        }
+    }
+
+    /// What the workspace edits' records hold, one part each.
+    pub(crate) fn held(&self) -> Vec<Part> {
+        let live: Vec<Rc<Joint>> = self.0.borrow().iter().filter_map(Weak::upgrade).collect();
+        let now = |serial| editor::find_editor(serial).map(|view| view.document().text().clone());
+        live.iter().map(|joint| joint.held(now)).collect()
+    }
+}
+
+/// What the records of workspace edits whose undo may go back as a whole hold, for the app's account of its memory.
+pub fn held(state: &crate::LspState) -> Vec<Part> {
+    state.joints.held()
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_document::{Document, Edit};
+
+    use super::unshared;
+
+    #[test]
+    fn the_snapshots_of_an_open_file_hold_little_beyond_its_text() {
+        let line = "let value = compute(input, other_input);\n";
+        let mut document = Document::untitled(&line.repeat(25_000));
+        let full = document.text().to_string().len();
+        let before = document.text().clone();
+        for at in [40, 500_000, 990_000] {
+            let edit = Edit {
+                range_utf16: at..at + 5,
+                text: "renamed".into(),
+            };
+            document.apply(edit).unwrap();
+        }
+        let after = document.text().clone();
+        assert_eq!(after.to_string().len(), full + 6);
+        let kept = unshared(&before, &[&after]);
+        assert!(kept < 16 * 1024, "{kept} of {full} bytes kept apart");
+        assert_eq!(
+            unshared(&after, &[&before, &after]),
+            0,
+            "the document shares the text after"
+        );
+        assert_eq!(unshared(&before, &[]), full);
     }
 }

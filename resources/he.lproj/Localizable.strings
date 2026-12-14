@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "לא זמין בסביבת עבודה מרוחקת: Worktree קיימים רק עבור תיקיות ב-Mac הזה.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory של סביבת עבודה מרוחקת רץ בשרת {} שם. התקן אותו מתפריט ההקשר של סביבת העבודה.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory רץ על השרת ברגע שתאפשר שם „הרצה בשרת”, למשל בחלונית Git.";
+"Prettier hat den Text nicht vollständig gelesen" = "‏Prettier לא קרא את כל הטקסט";
+"Prettier hat keine vollständige Antwort gegeben" = "‏Prettier לא החזיר תשובה מלאה";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "‏Docker הפיק יותר פלט ממה שניתן להציג.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "לא ניתן היה לקרוא את התשובה של Docker במלואה.";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "יותר מדי פעולות קבצים ממתינות כרגע. השינויים שלך לא נשמרו ונשארים בעורך.";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "אין גישה לקבצים כרגע. השינויים שלך לא נשמרו ונשארים בעורך.";
 "Ohne Ergebnis" = "ללא תוצאה";

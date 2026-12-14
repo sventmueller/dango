@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Ikke tilgængelig i et fjernarbejdsområde: worktrees findes kun for mapper på denne Mac.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory for et fjernarbejdsområde kører i {} Server dér. Installer den fra arbejdsområdets genvejsmenu.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory kører på serveren, når du tillader “Kør på serveren” dér, f.eks. i Git-panelet.";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier læste ikke hele teksten";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier gav ikke et fuldstændigt svar";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker udskrev mere, end der kan vises.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "Dockers svar kunne ikke læses helt.";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Der venter for mange arkivhandlinger lige nu. Dine ændringer er ikke gemt og bliver i editoren.";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Der er ingen adgang til arkiver lige nu. Dine ændringer er ikke gemt og bliver i editoren.";
 "Ohne Ergebnis" = "Uden resultat";

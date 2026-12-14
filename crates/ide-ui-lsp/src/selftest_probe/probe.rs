@@ -13,7 +13,7 @@ pub fn marks_of(view: &dyn Editor) -> Vec<(std::ops::Range<usize>, String)> {
         .borrow()
         .marks
         .iter()
-        .map(|m| (m.range.clone(), m.message.clone()))
+        .map(|m| (m.range(), m.item.message.clone()))
         .collect()
 }
 

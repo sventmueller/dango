@@ -3280,3 +3280,7 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Not available in a remote workspace: worktrees are only for folders on this Mac.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "The Software Factory of a remote workspace runs in the {} Server there. Install it from the workspace's context menu.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "The Software Factory runs on the server once you allow “Run on the Server” there, for example in the Git panel.";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier did not read the whole text";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier did not give a complete answer";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker printed more than can be shown.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "Docker's answer could not be read in full.";

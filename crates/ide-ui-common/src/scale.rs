@@ -1,5 +1,5 @@
-//! The settings window at the interface size the user chose (`ide_ui_common::ui_size`): the pages are built at the
-//! default size, and [`follow`] keeps every view of a page at the chosen one from the moment it first meets it — text,
+//! A window's pages at the interface size the user chose ([`crate::ui_size`]), such as the settings window's: the pages
+//! are built at the default size, and [`follow`] keeps every view of a page at the chosen one from the moment it first meets it — text,
 //! controls, the room between and around views, lists and the lengths of the layout — so a row a page builds anew
 //! follows as well as the ones it was built with.
 
@@ -13,8 +13,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSNumber;
 
-use ide_ui_common::ui_size::{self, Aspect};
-use ide_ui_common::util::{Observation, main_soon, observe};
+use crate::ui_size::{self, Aspect};
+use crate::util::{Observation, main_soon, observe};
 
 /// One byte per value a view or constraint carries, whose addresses are the keys: that it follows already, and the
 /// room after it in its stack.
@@ -23,7 +23,7 @@ const FOLLOWED: usize = 0;
 const ROOM_AFTER: usize = 1;
 
 /// Keeps `root` and every view below it at the interface size; views that follow already stay as they are.
-pub(crate) fn follow(root: &NSView) {
+pub fn follow(root: &NSView) {
     if first_time(root) {
         adopt(root);
     }
@@ -38,13 +38,13 @@ pub(crate) fn follow(root: &NSView) {
 }
 
 /// Follows what a page builds after it was first followed: whenever `page` changes its size, as new rows make it.
-pub(crate) fn watch(page: &NSView) -> Observation {
+pub fn watch(page: &NSView) -> Observation {
     page.setPostsFrameChangedNotifications(true);
     let mtm = MainThreadMarker::from(page);
     let weak = objc2::rc::Weak::new(page);
     observe(
         mtm,
-        ide_ui_common::constant!(NSViewFrameDidChangeNotification),
+        crate::constant!(NSViewFrameDidChangeNotification),
         Some(page),
         move |_| {
             let weak = MainThreadBound::new(weak.clone(), mtm);
@@ -59,7 +59,7 @@ pub(crate) fn watch(page: &NSView) -> Observation {
 }
 
 /// The room `room`, drawn for the default size, after `view` in `stack`, at the interface size now and after a change.
-pub(crate) fn set_room_after(stack: &NSStackView, room: f64, view: &NSView) {
+pub fn set_room_after(stack: &NSStackView, room: f64, view: &NSView) {
     stack.setCustomSpacing_afterView(ui_size::scaled(room), view);
     associate(view, ROOM_AFTER, &NSNumber::new_f64(room));
 }

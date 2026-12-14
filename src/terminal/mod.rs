@@ -150,6 +150,7 @@ pub(crate) fn closing(controller: &WindowController, tab: TabId) {
         if let (Some(name), Some(remote)) = (view.joined().remote, crate::window::remote_of(controller)) {
             crate::remote::close_terminal(&remote, name);
         }
+        ide_ui_terminal::release_session(&view);
     }
     signals::forget(controller, tab);
 }

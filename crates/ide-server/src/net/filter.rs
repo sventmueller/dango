@@ -1,10 +1,11 @@
 use std::io::{self, BufReader, Read};
 
 use ide_process::framing;
-use ide_wire::{Call, Message};
+use ide_wire::{Call, Message, Reach};
 
-/// The frames a network connection sends, with every call that manages the server's devices and listener replaced by
-/// [`Call::NotOverNetwork`], so a paired device can neither pair others nor outlive its own revocation.
+/// The frames a network connection sends, with every call [`Call::reach`] keeps local, those that manage the server's
+/// devices and listener, replaced by [`Call::NotOverNetwork`], so a paired device can neither pair others nor outlive
+/// its own revocation.
 pub(crate) struct Filter<R: Read> {
     input: BufReader<R>,
     pending: io::Cursor<Vec<u8>>,
@@ -35,14 +36,8 @@ fn screen(body: Vec<u8>) -> Vec<u8> {
     let Ok(Message::Call { id, call }) = Message::from_body(&body) else {
         return body;
     };
-    let name = match call {
-        Call::PairingCode => "pairing",
-        Call::Devices => "the list of devices",
-        Call::RevokeDevice { .. } => "revoking a device",
-        Call::Network | Call::SetNetwork(_) => "the network settings",
-        Call::PairDevice { .. } => "pairing",
-        Call::HoldWorkspaces { .. } => "holding workspaces",
-        _ => return body,
+    let Reach::Local(name) = call.reach() else {
+        return body;
     };
     Message::Call {
         id,
@@ -86,5 +81,40 @@ mod tests {
         assert_eq!(calls[0], Call::Status);
         assert!(matches!(calls[1], Call::NotOverNetwork { .. }));
         assert_eq!(calls[2], Call::Terminals);
+    }
+
+    #[test]
+    fn the_filter_names_each_local_call_and_passes_the_others_unchanged() {
+        let calls = [
+            Call::Attach {
+                id: 1,
+                columns: 80,
+                rows: 24,
+            },
+            Call::Shutdown,
+            Call::Factory("{}".into()),
+            Call::Devices,
+            Call::RevokeDevice { id: "d".into() },
+            Call::Network,
+            Call::HoldWorkspaces {
+                by: "mac".into(),
+                workspaces: Vec::new(),
+            },
+        ];
+        for call in calls {
+            let body = Message::Call {
+                id: 3,
+                call: call.clone(),
+            }
+            .to_body();
+            let expected = match call.reach() {
+                Reach::Anywhere => call,
+                Reach::Local(name) => Call::NotOverNetwork { call: name.into() },
+            };
+            assert_eq!(
+                Message::from_body(&screen(body)).unwrap(),
+                Message::Call { id: 3, call: expected }
+            );
+        }
     }
 }

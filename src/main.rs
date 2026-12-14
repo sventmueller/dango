@@ -15,6 +15,7 @@ mod containers_panel;
 mod context;
 mod data_watch;
 mod debug;
+mod defer;
 mod diag;
 #[cfg(feature = "dictation")]
 mod dictation;

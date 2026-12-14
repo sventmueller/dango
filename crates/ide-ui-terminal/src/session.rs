@@ -455,3 +455,10 @@ impl TerminalView {
         });
     }
 }
+
+/// Lets go of the session of `view`, a terminal that closes, and with it the screen and history it holds, even while
+/// something still holds the view (E327).
+pub fn release_session(view: &TerminalView) {
+    let session = view.ivars().process.session.borrow_mut().take();
+    drop(session);
+}

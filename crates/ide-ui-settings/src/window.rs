@@ -55,9 +55,12 @@ pub(crate) fn build(
     pages.push(Page::of(ivars.dictation.view(), t("Diktat"), "mic"));
     pages.push(Page::of(predict::view(state, mtm), t("Vorhersage"), "text.cursor"));
     for page in &pages {
-        crate::scale::follow(&page.view);
+        ide_ui_common::scale::follow(&page.view);
     }
-    let watches = pages.iter().map(|page| crate::scale::watch(&page.view)).collect();
+    let watches = pages
+        .iter()
+        .map(|page| ide_ui_common::scale::watch(&page.view))
+        .collect();
     let tabs = NSTabViewController::new(mtm);
     tabs.setTabStyle(NSTabViewControllerTabStyle::Unspecified);
     tabs.setTransitionOptions(NSViewControllerTransitionOptions::None);
@@ -353,7 +356,7 @@ impl Sidebar {
         let mtm = self.mtm();
         for item in self.ivars().tabs.tabViewItems().iter() {
             if let Some(page) = item.viewController(mtm) {
-                crate::scale::follow(&page.view());
+                ide_ui_common::scale::follow(&page.view());
             }
         }
     }
@@ -403,7 +406,7 @@ fn sidebar_cell(mtm: MainThreadMarker, title: &str, image: &str) -> Retained<NSV
         text.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
     ]);
     let cell = cell.into_super();
-    crate::scale::follow(&cell);
+    ide_ui_common::scale::follow(&cell);
     cell
 }
 

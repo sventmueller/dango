@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "在遠端工作區中無法使用：工作樹僅適用於此 Mac 上的檔案夾。";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "遠端工作區的 Software Factory 在那裡的 {} 伺服器中執行。請從工作區的快速選單安裝它。";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "在那裡允許「在伺服器上執行」（例如在 Git 面板中）後，Software Factory 就會在伺服器上執行。";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier 未讀取完整文字";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier 未給出完整的回應";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker 的輸出超出了可顯示的範圍。";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "無法完整讀取 Docker 的回應。";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "目前等待中的檔案操作過多。你的變更尚未儲存，仍保留在編輯器中。";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "目前無法存取檔案。你的變更尚未儲存，仍保留在編輯器中。";
 "Ohne Ergebnis" = "無結果";

@@ -38,11 +38,13 @@ struct Access {
     server: crate::server_link::Link,
 }
 
-/// What the app keeps beside its windows: the files asked to open before launch ended, and the watch on its memory.
+/// What the app keeps beside its windows: the files asked to open before launch ended, the watch on its memory and the
+/// updates that wait for input to go first.
 #[derive(Default)]
 struct Housekeeping {
     early_opens: crate::app::EarlyOpens,
     memory: crate::memory::Memory,
+    deferred: crate::defer::Deferred,
 }
 
 /// The panels of a folder's tests, containers and CI runs, with the CI's log tabs.
@@ -270,6 +272,11 @@ impl AppContext {
 
     pub(crate) fn memory(&self) -> &crate::memory::Memory {
         &self.housekeeping.memory
+    }
+
+    /// The updates that may wait while the user gives input (E331).
+    pub(crate) fn deferred(&self) -> &crate::defer::Deferred {
+        &self.housekeeping.deferred
     }
 
     pub(crate) fn remotes(&self) -> &ide_ui_remote::Remotes {

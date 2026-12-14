@@ -3238,6 +3238,10 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Không có trong không gian làm việc từ xa: worktree chỉ dành cho thư mục trên máy Mac này.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory của không gian làm việc từ xa chạy trong {} Server ở đó. Hãy cài đặt nó từ menu ngữ cảnh của không gian làm việc.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory chạy trên máy chủ ngay khi bạn cho phép “Chạy trên máy chủ” ở đó, ví dụ trong bảng Git.";
+"Prettier hat den Text nicht vollständig gelesen" = "Prettier không đọc hết văn bản";
+"Prettier hat keine vollständige Antwort gegeben" = "Prettier không đưa ra câu trả lời đầy đủ";
+"Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker xuất ra nhiều hơn mức có thể hiển thị.";
+"Die Antwort von Docker ließ sich nicht vollständig lesen." = "Không thể đọc hết câu trả lời của Docker.";
 "Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Hiện có quá nhiều thao tác tệp đang chờ. Các thay đổi của bạn chưa được lưu và vẫn nằm trong trình soạn thảo.";
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Hiện không thể truy cập tệp. Các thay đổi của bạn chưa được lưu và vẫn nằm trong trình soạn thảo.";
 "Ohne Ergebnis" = "Không có kết quả";

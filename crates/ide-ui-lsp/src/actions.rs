@@ -221,14 +221,12 @@ fn diagnostics(view: &dyn Editor, range: &Range<usize>, source: u64) -> Vec<Diag
     state
         .marks
         .iter()
-        .filter(|mark| mark.source == source)
-        .filter(|mark| mark.range.start <= range.end && range.start <= mark.range.end)
+        .filter(|mark| mark.item.source == source)
+        .filter(|mark| mark.range().start <= range.end && range.start <= mark.range().end)
         .filter_map(|mark| {
-            let mut diagnostic = mark.diagnostic.clone();
-            diagnostic.range = LspRange::new(
-                text::position(text, mark.range.start)?,
-                text::position(text, mark.range.end)?,
-            );
+            let at = mark.range();
+            let mut diagnostic = mark.item.diagnostic.clone();
+            diagnostic.range = LspRange::new(text::position(text, at.start)?, text::position(text, at.end)?);
             Some(diagnostic)
         })
         .collect()

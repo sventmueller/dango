@@ -33,7 +33,7 @@ pub fn seen(view: &EditorTextView) -> Seen {
         .filter(|p| p.isShown())
         .and(marks.shown.as_ref())
         .zip(marks.head.as_ref())
-        .map(|((hunk, _), head)| committed_lines(&head.text, &hunk.old_lines));
+        .map(|((hunk, _), head)| committed_lines(&head.text.to_string(), &hunk.old_lines));
     Seen {
         head: marks.head.is_some(),
         hunks,

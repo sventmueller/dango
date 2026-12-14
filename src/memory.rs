@@ -129,6 +129,7 @@ pub(crate) fn read(cx: &AppContext, then: impl FnOnce(Reading) + 'static) {
     let mut parts: Vec<Part> = cx.terminals().views().held();
     parts.extend(ide_ui_agent::memory::held(cx.agent()));
     parts.extend(ide_ui_editor::memory::held(cx.editor()));
+    parts.extend(ide_ui_lsp::undo_held(cx.lsp()));
     let back = cx.back();
     let then = dispatch2::MainThreadBound::new(then, mtm);
     let _ = ide_core::lane::WORK.ask(

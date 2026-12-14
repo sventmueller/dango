@@ -490,6 +490,7 @@ pub fn closing(workspace: &(impl AsWorkspace + ?Sized), id: TabId) {
         multi::end_typing(view);
         saving::closed(view);
         lsp::closed(view);
+        memory::closed(view);
         host::host().closing(view.serial());
         cx.editors()
             .retain(|w| w.load().is_some_and(|v| !std::ptr::eq(&*v, view)));

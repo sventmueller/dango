@@ -3,14 +3,16 @@
 //! as memory pressure does. After the warm-up rounds what stays held once the workspace closed must stop growing, in
 //! the app's own account and in its footprint, and each round's peak is reported beside its time to usable again, so
 //! relief that lowers the peak shows what it costs on return. Relief keeps the editor's selection and the AI tab's
-//! conversation.
+//! conversation. For E327 each round also reads the account while the workspace is open and once it closed, by kind:
+//! what is shared counts once, so the open account must not climb from round to round, no card may hold a version of
+//! its entry the thread replaced, and what the closed workspace's editors, timelines and terminals held must be gone.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use ide_core::memory::held::{Round, verdict};
+use ide_core::memory::held::{Kind, Reading, Round, verdict};
 use ide_core::system::physical_footprint;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -43,7 +45,15 @@ struct Run {
     account: RefCell<Vec<Round>>,
     /// The highest footprint read in the round under way.
     peak: RefCell<u64>,
+    /// The app's account before the first round.
+    before: RefCell<Option<Reading>>,
+    /// Per round: the app's account while the workspace was open, and once it closed.
+    open: RefCell<Vec<Reading>>,
+    closed: RefCell<Vec<Reading>>,
 }
+
+/// The kinds the round's workspace alone holds: its editors, timelines and terminals.
+const OWN_KINDS: [Kind; 3] = [Kind::Editors, Kind::Timelines, Kind::TerminalHistory];
 
 fn relieved(n: usize) -> bool {
     n % 2 == 1
@@ -62,6 +72,9 @@ pub(super) fn run() {
         footprint: RefCell::default(),
         account: RefCell::default(),
         peak: RefCell::new(0),
+        before: RefCell::default(),
+        open: RefCell::default(),
+        closed: RefCell::default(),
     });
     open_folder(&run.base);
     let probe = run.base.clone();
@@ -71,6 +84,10 @@ pub(super) fn run() {
             if !opened {
                 return give_up(NAME, "the base workspace opens");
             }
+            let before = run.clone();
+            crate::memory::read(&crate::context::app(), move |reading| {
+                before.before.replace(Some(reading));
+            });
             round(run, 0);
         },
     );
@@ -104,6 +121,15 @@ fn round(run: Rc<Run>, n: usize) {
             tab.probe().feed(&super::agent::long_session());
             settled(move || {
                 peak(&run);
+                check(
+                    "no card of an open AI tab holds a version of its entry the thread replaced",
+                    tab.timeline().stale_cards() == 0,
+                    format!("round {}: {} cards", n + 1, tab.timeline().stale_cards()),
+                );
+                let open = run.clone();
+                crate::memory::read(&crate::context::app(), move |reading| {
+                    open.open.borrow_mut().push(reading)
+                });
                 hide(run, n, controller);
             });
         },
@@ -203,6 +229,7 @@ fn close(run: Rc<Run>, n: usize, controller: Retained<WindowController>, usable:
                         peak,
                         usable,
                     });
+                    run.closed.borrow_mut().push(reading);
                     after(n)(run, n + 1);
                 });
             });
@@ -256,12 +283,59 @@ fn report(run: &Run) {
         "a restored workspace is usable again soon, relieved or not",
         !after.is_empty() && slowest <= USABLE_MOST,
         format!(
-            "slowest {} ms of at most {} ms",
+            "slowest {} ms of at most {} ms; median {} ms relieved, {} ms kept",
             slowest.as_millis(),
-            USABLE_MOST.as_millis()
+            USABLE_MOST.as_millis(),
+            median_usable(after, true).as_millis(),
+            median_usable(after, false).as_millis()
         ),
     );
+    report_kinds(run);
     finish(NAME);
+}
+
+/// What the account held by kind while the workspace was open and once it closed, round by round (E327).
+fn report_kinds(run: &Run) {
+    let (open, closed) = (run.open.borrow(), run.closed.borrow());
+    let mib = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
+    let own = |reading: &Reading| OWN_KINDS.iter().map(|kind| reading.get(*kind)).sum::<u64>();
+    let rounds: Vec<String> = (open.iter().zip(closed.iter()).enumerate())
+        .map(|(n, (open, closed))| format!("{}: open {open}; closed {closed}", n + 1))
+        .collect();
+    let opened = open.get(WARM_UP..).unwrap_or_default();
+    let open_growth = opened.first().zip(opened.last()).map_or(0, |(first, last)| {
+        last.total().cast_signed() - first.total().cast_signed()
+    });
+    check(
+        "an open workspace holds no more round after round, as what it shares counts once",
+        opened.len() >= 2 && open_growth <= ACCOUNT_SLACK.cast_signed(),
+        format!(
+            "growth {:.2} MiB after warm-up; {}",
+            open_growth as f64 / (1024.0 * 1024.0),
+            rounds.join("; ")
+        ),
+    );
+    let before = run.before.borrow().as_ref().map_or(0, own);
+    let left = closed.iter().map(own).max().unwrap_or(u64::MAX);
+    check(
+        "what the closed workspace's editors, timelines and terminals held is let go once it closed",
+        closed.len() == ROUNDS && left <= before + ACCOUNT_SLACK,
+        format!(
+            "at most {:.2} MiB left, {:.2} MiB before the first round",
+            mib(left),
+            mib(before)
+        ),
+    );
+}
+
+/// The median time back to usable of the rounds after warm-up that were `relieved`, or were not.
+fn median_usable(after: &[Round], relieved_too: bool) -> Duration {
+    let mut times: Vec<Duration> = (after.iter().enumerate())
+        .filter(|(n, _)| relieved(n + WARM_UP) == relieved_too)
+        .map(|(_, round)| round.usable)
+        .collect();
+    times.sort();
+    times.get(times.len() / 2).copied().unwrap_or_default()
 }
 
 /// Notes the footprint as a candidate for the round's peak.
