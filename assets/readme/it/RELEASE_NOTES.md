@@ -1,5 +1,2 @@
-## Spazi di lavoro remoti
-- Un terminale di uno spazio di lavoro remoto parte nella sua cartella; il server lo assegna allo spazio di lavoro e l'iPhone non lo mostra più come spazio di lavoro della cartella home.
-
-## iPhone
-- Un server Linux che l'iPhone raggiunge direttamente non mostra più «Il server non risponde»: conta come raggiungibile quando l'ultima lettura diretta lo ha raggiunto.
+## Dango Server
+- Dango Server richiede molta meno memoria: non copia più l'intera conversazione di ogni agente ogni volta che raccoglie ciò che mostra l'iPhone, cosa che nelle sessioni lunghe faceva salire la memoria di diverse centinaia di megabyte.

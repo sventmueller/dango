@@ -1,5 +1,2 @@
-## Fjärrarbetsytor
-- En terminal i en fjärrarbetsyta startar i dess mapp; servern för den under arbetsytan och iPhonen visar den inte längre som en arbetsyta för hemmappen.
-
-## iPhone
-- En Linux-server som iPhonen når direkt visar inte längre ”Servern svarar inte”: den räknas som nåbar när den senaste direkta läsningen nådde den.
+## Dango Server
+- Dango Server använder betydligt mindre minne: den kopierar inte längre hela konversationen för varje agent varje gång den samlar ihop det iPhonen visar, vilket fick minnet att hoppa flera hundra megabyte under långa sessioner.

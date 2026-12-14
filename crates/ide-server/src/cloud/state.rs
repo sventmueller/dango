@@ -111,22 +111,30 @@ pub(crate) fn checkpoints(hub: &Hub, id: u64) -> Option<crate::agents::Kept> {
 
 /// Agent session `id` with its thread, while the server runs it.
 pub(crate) fn agent(hub: &Hub, id: u64) -> Option<Agent> {
-    match command(hub, id, &Command::Thread)? {
-        SessionReply::Thread(thread) => Some(Agent {
-            id,
-            thread: *thread,
-            finished: hub.agents().finished(id),
-        }),
-        _ => None,
-    }
+    threads(hub, Some(vec![id])).pop()
 }
 
 /// The agent sessions the server runs, with their threads.
 pub(crate) fn agents(hub: &Hub) -> Vec<Agent> {
-    let Some(Reply::Sessions(ids)) = ask(|answer| hub.agents().list(answer)) else {
-        return Vec::new();
-    };
-    ids.into_iter().filter_map(|id| agent(hub, id)).collect()
+    threads(hub, None)
+}
+
+fn threads(hub: &Hub, ids: Option<Vec<u64>>) -> Vec<Agent> {
+    let (sender, receiver) = mpsc::channel();
+    hub.agents().threads(
+        ids,
+        Box::new(move |threads| {
+            let _ = sender.send(threads);
+        }),
+    );
+    let threads = receiver.recv_timeout(ASK).unwrap_or_default();
+    (threads.into_iter())
+        .map(|(id, thread)| Agent {
+            id,
+            thread,
+            finished: hub.agents().finished(id),
+        })
+        .collect()
 }
 
 pub(crate) fn folder_name(folder: &Path) -> String {

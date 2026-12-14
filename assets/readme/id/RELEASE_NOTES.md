@@ -1,5 +1,2 @@
-## Ruang Kerja Jarak Jauh
-- Terminal ruang kerja jarak jauh kini dimulai di foldernya; server mencatatnya di ruang kerja itu dan iPhone tidak lagi menampilkannya sebagai ruang kerja folder beranda.
-
-## iPhone
-- Server Linux yang dijangkau iPhone secara langsung tidak lagi menampilkan “Server tidak merespons”: server dianggap terjangkau jika pembacaan langsung terakhir berhasil.
+## Dango Server
+- Dango Server kini memakai jauh lebih sedikit memori: server tidak lagi menyalin seluruh percakapan setiap agen setiap kali mengumpulkan apa yang ditampilkan iPhone, yang dulu membuat memorinya melonjak beberapa ratus megabyte dalam sesi panjang.

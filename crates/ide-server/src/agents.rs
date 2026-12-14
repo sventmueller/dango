@@ -23,6 +23,9 @@ mod watch;
 
 type Job = Box<dyn FnOnce(&mut Book) + Send>;
 
+/// Where the threads of sessions go, each with its session's number.
+pub(crate) type Threads = Box<dyn FnOnce(Vec<(u64, ide_thread::Thread)>) + Send>;
+
 /// Where an answer goes once the registry's thread has it.
 pub(crate) type Answer = Box<dyn FnOnce(Reply) + Send>;
 
@@ -242,6 +245,32 @@ impl Agents {
                 .collect();
             ids.sort_unstable();
             answer(Reply::Sessions(ids));
+        }));
+    }
+
+    /// The threads of the sessions `ids` names, or of all sessions without `ids`, handed over without serializing them;
+    /// a parked session gives its last thread and stays asleep.
+    pub(crate) fn threads(&self, ids: Option<Vec<u64>>, done: Threads) {
+        self.post(Box::new(move |book| {
+            let ids = ids.unwrap_or_else(|| {
+                let mut all: Vec<u64> = (book.registry.ids().into_iter())
+                    .chain(book.parked.keys().copied())
+                    .map(SessionId::get)
+                    .collect();
+                all.sort_unstable();
+                all
+            });
+            let threads = (ids.into_iter())
+                .filter_map(|id| {
+                    let session = SessionId::new(id);
+                    let thread = match book.parked.get(&session) {
+                        Some(parked) => parked.thread(),
+                        None => book.registry.get(session).map(|driver| driver.thread().clone()),
+                    };
+                    thread.map(|thread| (id, thread))
+                })
+                .collect();
+            done(threads);
         }));
     }
 

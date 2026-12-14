@@ -1,5 +1,2 @@
-## Espaces de travail distants
-- Un terminal d'un espace de travail distant démarre dans son dossier ; le serveur le range sous l'espace de travail et l'iPhone ne l'affiche plus comme espace de travail du dossier personnel.
-
-## iPhone
-- Un serveur Linux que l'iPhone atteint directement n'affiche plus « Le serveur ne répond pas » : il est considéré comme joignable quand la dernière lecture directe l'a atteint.
+## Dango Server
+- Dango Server utilise beaucoup moins de mémoire : il ne copie plus toute la conversation de chaque agent à chaque fois qu'il rassemble ce que l'iPhone affiche, ce qui faisait bondir sa mémoire de plusieurs centaines de mégaoctets lors de longues sessions.
