@@ -29,10 +29,10 @@ pub use control::{
 pub use demo::Demo;
 pub use fetch::{
     Change, Changes, Checkpoint, CiJob, CiRun, CiView, DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES,
-    DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, DiffKind, DiffLine, Entry, FileChange, FileDiff, FileText, GitView,
-    LIVE_WATCH_MS, Listing, MAX_FILE_BYTES, MAX_LINES, OrderAct, OrderAction, OrderCheck, OrderRequest, OrderView,
-    Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want, detail_record, is_secret_file,
-    live_record, receipt_record, relative_path,
+    DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, DiffKind, DiffLine, DraftEdit, Entry, FileChange, FileDiff, FileText,
+    GitView, LIVE_WATCH_MS, Listing, MAX_FILE_BYTES, MAX_LINES, OrderAct, OrderAction, OrderCheck, OrderDraft,
+    OrderRequest, OrderView, Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want,
+    detail_record, is_secret_file, live_record, receipt_record, relative_path,
 };
 pub use grant::{GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, grant_record, granted_fingerprint};
 pub use overview::{Activity, Attention, activity, attention};

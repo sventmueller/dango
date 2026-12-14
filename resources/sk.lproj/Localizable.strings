@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Prílohu „{}“ sa nedá prečítať.";
 "Direkt" = "Priamo";
 "Entwurf „{}“ verwerfen?" = "Zahodiť koncept „{}“?";
+"Anhänge änderst du am Mac." = "Prílohy zmeníš na Macu.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Zmeny sa uložia, keď sa vrátiš späť.";
+"Entwurf nicht gesichert" = "Koncept nebol uložený";
+"Der Entwurf läuft schon als Auftrag." = "Koncept už beží ako zákazka.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "To ide až po spustení konceptu ako zákazky.";
 "Entwürfe" = "Koncepty";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Pre recenzenta chýba druhý výrobca.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Pre recenzenta chýba druhý výrobca: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Adresa servera v tailnete alebo adresa tunela, s portom, ak nie je 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Aplikácia na Macu tento príkaz nepozná.";
 "Die Server-App fehlt im Programmpaket." = "V balíku aplikácie chýba serverová aplikácia.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS nedovoľuje {} bežať na pozadí. Povoľte to v Systémových nastaveniach v časti Všeobecné > Položky pri prihlásení a rozšírenia a potom voľbu znova zapnite.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Relácia už na serveri neexistuje.";
 "Diese Sitzung kann nicht im Server laufen." = "Táto relácia nemôže bežať na serveri.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Vzdialený pracovný priestor to spustí, len keď je Dango na Macu otvorené.";

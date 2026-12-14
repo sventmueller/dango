@@ -53,7 +53,7 @@ pub enum OrderCall {
 #[derive(Debug, Clone, PartialEq)]
 pub enum OrderAnswer {
     Sessions(Vec<Session>),
-    Detail(Detail),
+    Detail(Box<Detail>),
     Done,
     /// Not carried out, with why in one sentence.
     Refused(String),

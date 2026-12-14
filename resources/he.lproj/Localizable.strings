@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "לא ניתן לקרוא את הקובץ המצורף ״{}״.";
 "Direkt" = "ישיר";
 "Entwurf „{}“ verwerfen?" = "לבטל את הטיוטה ״{}״?";
+"Anhänge änderst du am Mac." = "את הקבצים המצורפים משנים ב‑Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "השינויים נשמרים כשחוזרים אחורה.";
+"Entwurf nicht gesichert" = "הטיוטה לא נשמרה";
+"Der Entwurf läuft schon als Auftrag." = "הטיוטה כבר רצה כהזמנת עבודה.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "זה אפשרי רק אחרי שהטיוטה הופעלה כהזמנת עבודה.";
 "Entwürfe" = "טיוטות";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "חסר יצרן שני עבור הסוקר.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "חסר יצרן שני עבור הסוקר: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "כתובת השרת ב-Tailnet או כתובת של מנהרה, עם הפורט אם הוא אינו 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "היישום ב-Mac אינו מכיר פקודה זו.";
 "Die Server-App fehlt im Programmpaket." = "יישום השרת חסר בחבילת היישום.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS לא מאפשרת ל-{} לפעול ברקע. ניתן לאשר זאת בהגדרות המערכת, תחת ״כללי״ > ״פריטי התחברות והרחבות״, ואז להפעיל שוב את האפשרות.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "הסשן כבר אינו קיים בשרת.";
 "Diese Sitzung kann nicht im Server laufen." = "סשן זה אינו יכול לרוץ בשרת.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "סביבת עבודה מרוחקת מפעילה זאת רק כאשר Dango פתוח ב-Mac.";

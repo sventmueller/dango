@@ -1,28 +1,32 @@
 //! The order screen (E254): an order of the Software Factory as its Mac reads it on demand, with its state,
-//! description, criteria, open requests, checks and changed files, and what the user can do with it now.
+//! description, criteria, open requests, checks and changed files, and what the user can do with it now. A draft
+//! shows a form to edit and start it instead.
 
 mod cells;
+mod draft;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::{Action, Detail, OrderAct, OrderAction, OrderView, Want};
+use ide_companion::{Action, Detail, DraftEdit, OrderAct, OrderAction, OrderView, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_foundation::{NSIndexPath, NSInteger, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIActivityIndicatorView, UIActivityIndicatorViewStyle, UIAlertAction,
-    UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIBarButtonItem, UIContentUnavailableConfiguration,
-    UIControlEvents, UIImage, UIRefreshControl, UIResponder, UIScrollViewDelegate, UITableView, UITableViewCell,
-    UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UIView, UIViewController,
+    UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIBarButtonItem, UIButton,
+    UIContentUnavailableConfiguration, UIControlEvents, UIImage, UIRefreshControl, UIResponder, UIScrollViewDelegate,
+    UIScrollViewKeyboardDismissMode, UISwipeActionsConfiguration, UITableView, UITableViewCell, UITableViewController,
+    UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UITextView, UITextViewDelegate, UIView,
+    UIViewController,
 };
 use splat_i18n::{t, tf};
 
 use crate::look::{guarded, ns};
-use crate::order_model::{Part, can_accept, others, parts, primary};
+use crate::order_model::{Part, adopt, can_accept, others, parts, primary};
 use crate::{remote, tap, writing};
 
 pub(crate) struct Ivars {
@@ -40,6 +44,10 @@ pub(crate) struct Ivars {
     drafts: RefCell<HashMap<String, String>>,
     /// The description's text and its set view, so scrolling it back in does not set the markdown again.
     description: RefCell<Option<(String, Retained<UIView>)>>,
+    /// A draft as the user edits it, which differs from the Mac's until it is saved.
+    form: RefCell<Option<DraftEdit>>,
+    /// A draft's start button, enabled as the edits go.
+    start: RefCell<Option<Weak<UIButton>>>,
 }
 
 define_class!(
@@ -57,9 +65,27 @@ define_class!(
         fn refresh(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.load());
         }
+
+        #[unsafe(method(viewWillDisappear:))]
+        fn will_disappear(&self, animated: bool) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewWillDisappear: animated] };
+            guarded((), || {
+                if self.isMovingFromParentViewController() {
+                    self.save_on_leaving();
+                }
+            });
+        }
     }
 
     unsafe impl UIScrollViewDelegate for OrderController {}
+
+    unsafe impl UITextViewDelegate for OrderController {
+        #[unsafe(method(textViewDidChange:))]
+        fn text_changed(&self, text: &UITextView) {
+            guarded((), || self.description_changed(text));
+        }
+    }
 
     unsafe impl UITableViewDataSource for OrderController {
         #[unsafe(method(numberOfSectionsInTableView:))]
@@ -95,7 +121,8 @@ define_class!(
             guarded(false, || match self.part(path.section()) {
                 Some(Part::Files) => true,
                 Some(Part::Actions) => !self.ivars().busy.get(),
-                _ => false,
+                Some(part) => self.draft_highlights(part, path),
+                None => false,
             })
         }
 
@@ -106,6 +133,11 @@ define_class!(
                 self.selected(path);
             });
         }
+
+        #[unsafe(method_id(tableView:trailingSwipeActionsConfigurationForRowAtIndexPath:))]
+        fn swipes(&self, _table: &UITableView, path: &NSIndexPath) -> Option<Retained<UISwipeActionsConfiguration>> {
+            guarded(None, || self.draft_swipes(path))
+        }
     }
 );
 
@@ -115,12 +147,15 @@ fn count(n: usize) -> NSInteger {
 
 fn header(part: Part) -> Option<&'static str> {
     Some(match part {
-        Part::State | Part::Primary | Part::Actions => return None,
+        Part::State | Part::Primary | Part::Actions | Part::DraftStart | Part::DraftDiscard => return None,
         Part::Requests => t("Rückfragen"),
-        Part::Description => t("Beschreibung"),
-        Part::Criteria => t("Kriterien"),
+        Part::Description | Part::DraftDescription => t("Beschreibung"),
+        Part::Criteria | Part::DraftCriteria => t("Kriterien"),
         Part::Checks => t("Prüfungen"),
         Part::Files => t("Geänderte Dateien"),
+        Part::DraftTitle => t("Titel"),
+        Part::DraftCourse => t("Ablauf"),
+        Part::DraftFiles => t("Anhänge"),
     })
 }
 
@@ -150,6 +185,8 @@ impl OrderController {
             diff_opened: Cell::new(false),
             drafts: RefCell::new(HashMap::new()),
             description: RefCell::new(None),
+            form: RefCell::new(None),
+            start: RefCell::new(None),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -187,17 +224,30 @@ impl OrderController {
                     control.endRefreshing();
                 }
                 match found {
-                    Ok(Detail::Order(view)) => {
-                        this.setTitle(Some(&ns(&view.title)));
-                        *this.ivars().view.borrow_mut() = Some(view);
-                        *this.ivars().error.borrow_mut() = None;
-                    }
+                    Ok(Detail::Order(view)) => this.show_order(view),
                     Ok(_) => *this.ivars().error.borrow_mut() = Some(t("Die Antwort des Macs passt nicht.").to_owned()),
                     Err(why) => *this.ivars().error.borrow_mut() = Some(why),
                 }
                 this.redraw();
             },
         );
+    }
+
+    /// Takes `view` as the order to show, keeping a draft's unsaved edits.
+    fn show_order(&self, view: OrderView) {
+        let before = self.ivars().view.borrow_mut().take();
+        let form = self.ivars().form.take();
+        *self.ivars().form.borrow_mut() = adopt(form, before.as_ref(), &view);
+        if view.draft.is_some() {
+            self.setTitle(Some(&ns(t("Entwurf"))));
+            if let Some(table) = self.tableView() {
+                table.setKeyboardDismissMode(UIScrollViewKeyboardDismissMode::Interactive);
+            }
+        } else {
+            self.setTitle(Some(&ns(&view.title)));
+        }
+        *self.ivars().view.borrow_mut() = Some(view);
+        *self.ivars().error.borrow_mut() = None;
     }
 
     fn redraw(&self) {
@@ -269,6 +319,7 @@ impl OrderController {
             Part::Checks => view.checks.len(),
             Part::Files => view.files.len(),
             Part::Actions => others(view).len(),
+            _ => self.draft_rows(part, view),
         }
     }
 
@@ -285,7 +336,7 @@ impl OrderController {
                 Some(t("Öffne vor der Abnahme den Diff einer geänderten Datei.").to_owned())
             }
             Part::Files => Some(t("Tippe auf eine Datei, um ihren Diff zu sehen.").to_owned()),
-            _ => None,
+            _ => draft::footer(part, view),
         }
     }
 
@@ -333,6 +384,7 @@ impl OrderController {
                 Some(action) => cells::action_row(table, *action, busy, mtm),
                 None => UITableViewCell::new(mtm),
             },
+            _ => self.draft_cell(table, view, part, row),
         }
     }
 
@@ -351,6 +403,7 @@ impl OrderController {
                     self.perform(*action);
                 }
             }
+            Some(part) if !self.ivars().busy.get() => self.draft_selected(part, row, &view),
             _ => {}
         }
     }
@@ -462,6 +515,11 @@ impl OrderController {
 
     /// Sends `act`, shows a refusal and reads the order again.
     fn send(&self, act: OrderAct) {
+        self.send_then(act, |this, _| this.load());
+    }
+
+    /// Sends `act`, shows a refusal and hands whether the Mac carried it out to `then`.
+    fn send_then(&self, act: OrderAct, then: impl FnOnce(&Self, bool) + 'static) {
         self.ivars().busy.set(true);
         self.redraw();
         let weak = Weak::from(self);
@@ -477,11 +535,15 @@ impl OrderController {
             move |_, done| {
                 let Some(this) = weak.load() else { return };
                 this.ivars().busy.set(false);
-                if let Err(why) = done {
-                    tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
-                }
+                let done = match done {
+                    Ok(()) => true,
+                    Err(why) => {
+                        tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
+                        false
+                    }
+                };
                 this.redraw();
-                this.load();
+                then(&this, done);
             },
         );
     }

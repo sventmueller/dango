@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "“{}” eki okunamıyor.";
 "Direkt" = "Doğrudan";
 "Entwurf „{}“ verwerfen?" = "“{}” taslağı atılsın mı?";
+"Anhänge änderst du am Mac." = "Ekleri Mac’te değiştirirsiniz.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Geri döndüğünüzde değişiklikler kaydedilir.";
+"Entwurf nicht gesichert" = "Taslak Kaydedilmedi";
+"Der Entwurf läuft schon als Auftrag." = "Taslak zaten iş emri olarak çalışıyor.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Bu, ancak taslak iş emri olarak başlatıldıktan sonra mümkün.";
 "Entwürfe" = "Taslaklar";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "İnceleyici için ikinci bir üretici eksik.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "İnceleyici için ikinci bir üretici eksik: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Sunucunun tailnet’teki adresi veya bir tünelin adresi; port 7341 değilse portla birlikte.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac’teki uygulama bu komutu tanımıyor.";
 "Die Server-App fehlt im Programmpaket." = "Sunucu uygulaması uygulama paketinde yok.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS, {} uygulamasının arka planda çalışmasına izin vermiyor. Sistem Ayarları > Genel > Giriş Öğeleri ve Uzantılar bölümünden izin verin, ardından seçeneği yeniden açın.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Oturum artık sunucuda yok.";
 "Diese Sitzung kann nicht im Server laufen." = "Bu oturum sunucuda çalışamaz.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Uzak çalışma alanı bunu yalnızca Dango Mac’te açıkken başlatır.";

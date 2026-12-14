@@ -518,6 +518,37 @@ pub struct OrderView {
     pub needs_diff: bool,
     /// What the user can do now.
     pub actions: Vec<OrderAction>,
+    /// What the user may still change, while it is a draft that has not started (E219); `None` for an order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<OrderDraft>,
+}
+
+/// An order's draft as the iPhone edits it: texts and criteria in [`OrderView`], the course and what holds it back here.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderDraft {
+    /// It runs with the planner first, else straight to the builder (E220).
+    pub planned: bool,
+    /// The folder can run the course with planning.
+    pub can_plan: bool,
+    /// It can start as it reads now.
+    pub startable: bool,
+    /// What holds it back first, then its notes, in words.
+    pub messages: Vec<String>,
+    /// The names of the files it brings along, which only the Mac changes.
+    pub files: Vec<String>,
+}
+
+/// What a draft reads after the iPhone changed it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftEdit {
+    /// Its title.
+    pub title: String,
+    /// What it asks for.
+    pub description: String,
+    /// Its acceptance criteria.
+    pub criteria: Vec<String>,
+    /// It runs with the planner first.
+    pub planned: bool,
 }
 
 /// What an [`crate::Action::Order`] does.
@@ -556,8 +587,12 @@ pub enum OrderAct {
     Resume,
     /// Aborts the order.
     Abort,
-    /// Deletes the order once it finished, aborting it first while it is still open (E270).
+    /// Deletes the order once it finished, aborting it first while it is still open (E270); discards a draft.
     Delete,
+    /// Keeps a draft as the edit reads.
+    EditDraft(DraftEdit),
+    /// Keeps a draft as the edit reads and starts it as an order.
+    StartDraft(DraftEdit),
 }
 
 /// How a command ended.
@@ -718,6 +753,7 @@ mod tests {
                 text: "Which database?".into(),
             }],
             actions: vec![OrderAction::Approve, OrderAction::Abort],
+            draft: None,
             ..OrderView::default()
         });
         assert_eq!(from_json::<Detail>(&to_json(&detail)), Some(detail));

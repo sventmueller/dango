@@ -112,6 +112,7 @@ pub fn changed(state: &State, root: &Path) {
         tab.reload();
     }
     for tab in state.drafts.live().into_iter().filter(|tab| tab.root() == root) {
+        tab.take_outside_change();
         tab.show_state();
     }
     let notices = state

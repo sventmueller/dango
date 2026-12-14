@@ -1,6 +1,6 @@
 //! What the order screen shows of an order and in which order (E254), without UIKit.
 
-use ide_companion::{OrderAction, OrderView};
+use ide_companion::{DraftEdit, OrderAction, OrderDraft, OrderView};
 
 /// A section of the order screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,10 +15,27 @@ pub(crate) enum Part {
     Primary,
     /// The other actions, aborting last.
     Actions,
+    /// A draft's title field.
+    DraftTitle,
+    /// A draft's description field.
+    DraftDescription,
+    /// A draft's criteria fields and the row that adds one.
+    DraftCriteria,
+    /// Whether a draft runs with planning.
+    DraftCourse,
+    /// The files a draft brings along.
+    DraftFiles,
+    /// A draft's start button.
+    DraftStart,
+    /// The row that discards a draft.
+    DraftDiscard,
 }
 
 /// The sections `view` fills, in the order the screen shows them.
 pub(crate) fn parts(view: &OrderView) -> Vec<Part> {
+    if let Some(draft) = &view.draft {
+        return draft_parts(draft);
+    }
     let filled = [
         (Part::State, true),
         (Part::Requests, !view.requests.is_empty()),
@@ -30,6 +47,58 @@ pub(crate) fn parts(view: &OrderView) -> Vec<Part> {
         (Part::Actions, !others(view).is_empty()),
     ];
     filled.into_iter().filter(|(_, f)| *f).map(|(p, _)| p).collect()
+}
+
+fn draft_parts(draft: &OrderDraft) -> Vec<Part> {
+    let filled = [
+        (Part::DraftTitle, true),
+        (Part::DraftDescription, true),
+        (Part::DraftCriteria, true),
+        (Part::DraftCourse, draft.can_plan),
+        (Part::DraftFiles, !draft.files.is_empty()),
+        (Part::DraftStart, true),
+        (Part::DraftDiscard, true),
+    ];
+    filled.into_iter().filter(|(_, f)| *f).map(|(p, _)| p).collect()
+}
+
+/// The draft of `view` as the Mac keeps it, none for an order.
+pub(crate) fn saved_edit(view: &OrderView) -> Option<DraftEdit> {
+    let draft = view.draft.as_ref()?;
+    Some(DraftEdit {
+        title: view.title.clone(),
+        description: view.description.clone(),
+        criteria: view.criteria.clone(),
+        planned: draft.planned,
+    })
+}
+
+/// `edit` as it goes to the Mac: its criteria trimmed and the empty ones dropped.
+pub(crate) fn cleaned(edit: &DraftEdit) -> DraftEdit {
+    DraftEdit {
+        criteria: edit
+            .criteria
+            .iter()
+            .map(|c| c.trim())
+            .filter(|c| !c.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        ..edit.clone()
+    }
+}
+
+/// Whether `edit` differs from the draft the Mac keeps in `view`.
+pub(crate) fn unsaved(edit: &DraftEdit, view: &OrderView) -> bool {
+    saved_edit(view).is_some_and(|saved| cleaned(edit) != cleaned(&saved))
+}
+
+/// What the form holds once `next` arrives: the user's edits while they differ from `before`, else the Mac's draft.
+pub(crate) fn adopt(form: Option<DraftEdit>, before: Option<&OrderView>, next: &OrderView) -> Option<DraftEdit> {
+    let saved = saved_edit(next)?;
+    match (form, before) {
+        (Some(form), Some(before)) if unsaved(&form, before) => Some(form),
+        _ => Some(saved),
+    }
 }
 
 /// The action the screen offers as its prominent button: the gate's, else going on.
@@ -115,6 +184,69 @@ mod tests {
         );
         order.actions.push(OrderAction::Approve);
         assert_eq!(parts(&order)[parts(&order).len() - 2..], [Part::Primary, Part::Actions]);
+    }
+
+    fn draft(criteria: &[&str]) -> OrderView {
+        OrderView {
+            title: "Export".into(),
+            criteria: criteria.iter().map(|c| (*c).to_owned()).collect(),
+            draft: Some(OrderDraft {
+                can_plan: true,
+                files: vec!["a.png".into()],
+                ..OrderDraft::default()
+            }),
+            ..OrderView::default()
+        }
+    }
+
+    #[test]
+    fn a_draft_shows_its_form_and_the_course_only_where_planning_works() {
+        let mut order = draft(&[]);
+        assert_eq!(
+            parts(&order),
+            [
+                Part::DraftTitle,
+                Part::DraftDescription,
+                Part::DraftCriteria,
+                Part::DraftCourse,
+                Part::DraftFiles,
+                Part::DraftStart,
+                Part::DraftDiscard
+            ]
+        );
+        if let Some(d) = order.draft.as_mut() {
+            d.can_plan = false;
+            d.files.clear();
+        }
+        assert!(!parts(&order).contains(&Part::DraftCourse));
+        assert!(!parts(&order).contains(&Part::DraftFiles));
+        assert_eq!(saved_edit(&view(&[])), None);
+    }
+
+    #[test]
+    fn empty_criteria_are_dropped_and_do_not_count_as_edits() {
+        let order = draft(&["Exports CSV"]);
+        let mut edit = saved_edit(&order).unwrap_or_default();
+        edit.criteria.push("  ".into());
+        assert!(!unsaved(&edit, &order));
+        assert_eq!(cleaned(&edit).criteria, ["Exports CSV"]);
+        edit.criteria[0] = "Exports CSV ".into();
+        assert!(!unsaved(&edit, &order));
+        edit.title = "Export all".into();
+        assert!(unsaved(&edit, &order));
+    }
+
+    #[test]
+    fn a_reload_keeps_unsaved_edits_and_takes_the_macs_copy_otherwise() {
+        let before = draft(&["a"]);
+        let next = draft(&["a", "b"]);
+        let untouched = saved_edit(&before);
+        assert_eq!(adopt(untouched, Some(&before), &next), saved_edit(&next));
+        let mut edited = saved_edit(&before).unwrap_or_default();
+        edited.title = "Mine".into();
+        assert_eq!(adopt(Some(edited.clone()), Some(&before), &next), Some(edited));
+        assert_eq!(adopt(None, None, &next), saved_edit(&next));
+        assert_eq!(adopt(None, None, &view(&[])), None);
     }
 
     #[test]

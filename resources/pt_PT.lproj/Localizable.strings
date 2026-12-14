@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Não é possível ler o anexo “{}”.";
 "Direkt" = "Direto";
 "Entwurf „{}“ verwerfen?" = "Descartar o rascunho “{}”?";
+"Anhänge änderst du am Mac." = "Os anexos são alterados no Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "As alterações são guardadas quando voltar atrás.";
+"Entwurf nicht gesichert" = "Rascunho não guardado";
+"Der Entwurf läuft schon als Auftrag." = "O rascunho já está em curso como ordem de trabalho.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Isso só funciona depois de o rascunho ser iniciado como ordem de trabalho.";
 "Entwürfe" = "Rascunhos";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Falta um segundo fabricante para o revisor.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Falta um segundo fabricante para o revisor: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "O endereço do servidor na tailnet ou o de um túnel, com a porta se não for 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "A aplicação no Mac não conhece este comando.";
 "Die Server-App fehlt im Programmpaket." = "A aplicação do servidor está em falta no pacote da aplicação.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "O macOS não permite que {} seja executado em segundo plano. Permita-o em Definições do Sistema > Geral > Elementos de início de sessão e extensões e volte a ativar a opção.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "A sessão já não existe no servidor.";
 "Diese Sitzung kann nicht im Server laufen." = "Esta sessão não pode ser executada no servidor.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Um espaço de trabalho remoto só inicia isso enquanto o Dango estiver aberto no Mac.";

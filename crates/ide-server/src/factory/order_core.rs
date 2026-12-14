@@ -6,13 +6,15 @@ use std::path::Path;
 
 use ide_agent_host::diff;
 use ide_companion::{
-    Detail, Kind, OrderAct, OrderAction, OrderCheck, OrderRequest, OrderView, Session, Status, relative_path,
+    Detail, DraftEdit, Kind, OrderAct, OrderAction, OrderCheck, OrderDraft, OrderRequest, OrderView, Session, Status,
+    relative_path,
 };
 use ide_core::explain::Explained;
+use ide_factory::options::Flow;
 use ide_factory::panel::Row;
 use ide_factory::{Condition, Order, OrderId, RequestId, Station, WaitReason};
 use ide_leitstand::model::detail::{AcceptBlock, Command as Can, Detail as Tab};
-use ide_leitstand::model::draft::Draft;
+use ide_leitstand::model::draft::{Draft, DraftFile};
 use ide_leitstand::model::words;
 use ide_leitstand::{Command, Host, Leitstand};
 use splat_i18n::t;
@@ -41,17 +43,131 @@ pub fn status_of(station: Station, condition: &Condition) -> Status {
     }
 }
 
-/// The orders of the folder `root`, as sessions of workspace `workspace`.
+/// The orders of the folder `root` and its drafts after them, as sessions of workspace `workspace`.
 pub fn sessions(leitstand: &Leitstand, root: &Path, workspace: &str) -> Vec<Session> {
     let Some(panel) = leitstand.panel(root) else {
         return Vec::new();
     };
-    panel
-        .groups()
-        .iter()
+    let orders = (panel.groups().iter())
         .flat_map(|(_, rows)| rows)
-        .filter_map(|row| session(row, workspace))
+        .filter_map(|row| session(row, workspace));
+    let drafts = ide_leitstand::drafts(leitstand, root);
+    orders
+        .chain(drafts.iter().map(|draft| draft_session(draft, workspace)))
         .collect()
+}
+
+/// A draft as the iPhone lists it, by an id that order ids, which start with `o-`, never take.
+fn draft_session(draft: &Draft, workspace: &str) -> Session {
+    Session {
+        id: format!("{workspace}-order-{}", draft.id()),
+        workspace: workspace.to_owned(),
+        kind: Kind::Order,
+        title: draft.label(),
+        detail: t("Entwurf").to_owned(),
+        status: Status::Idle,
+        agent: None,
+        finished: 0,
+    }
+}
+
+/// The draft of `root` the iPhone knows as `session` in workspace `workspace`, while the folder keeps it.
+fn draft_of(leitstand: &Leitstand, root: &Path, workspace: &str, session: &str) -> Option<Draft> {
+    let id = session.strip_prefix(&format!("{workspace}-order-"))?;
+    ide_leitstand::drafts(leitstand, root)
+        .into_iter()
+        .find(|d| d.id() == id)
+}
+
+/// The order or draft the iPhone knows as `session`, as it shows it.
+pub fn view_session(leitstand: &Leitstand, root: &Path, workspace: &str, session: &str) -> Result<Detail, Explained> {
+    if let Some(draft) = draft_of(leitstand, root, workspace, session) {
+        return Ok(Detail::Order(draft_view(leitstand, root, &draft)));
+    }
+    let id = order_of(leitstand, root, workspace, session).ok_or_else(|| Explained(gone()))?;
+    view(leitstand, root, &id)
+}
+
+/// A draft as the iPhone edits it: its texts and criteria, its course and what holds it back.
+fn draft_view(leitstand: &Leitstand, root: &Path, draft: &Draft) -> OrderView {
+    let cx = ide_leitstand::draft_context(leitstand, root);
+    OrderView {
+        title: draft.title().to_owned(),
+        status: Status::Idle,
+        state: t("Entwurf").to_owned(),
+        description: draft.description().to_owned(),
+        criteria: draft.criteria().to_vec(),
+        draft: Some(OrderDraft {
+            planned: draft.flow(&cx) == Flow::Planned,
+            can_plan: cx.can_plan(),
+            startable: draft.can_start(&cx),
+            messages: draft.messages(&cx),
+            files: draft.files().iter().map(DraftFile::name).collect(),
+        }),
+        ..OrderView::default()
+    }
+}
+
+/// Does `act` with the order or draft the iPhone knows as `session`.
+pub fn act_session(
+    cx: &dyn Host,
+    root: &Path,
+    workspace: &str,
+    session: &str,
+    act: &OrderAct,
+) -> Result<(), Explained> {
+    let leitstand = cx.leitstand();
+    if let Some(draft) = draft_of(leitstand, root, workspace, session) {
+        return draft_act(leitstand, root, draft, act);
+    }
+    let id = order_of(leitstand, root, workspace, session).ok_or_else(|| Explained(gone()))?;
+    self::act(cx, root, &id, act)
+}
+
+/// Keeps, starts or discards `draft` of `root` as the iPhone asks; a draft has nothing else to do yet.
+fn draft_act(leitstand: &Leitstand, root: &Path, draft: Draft, act: &OrderAct) -> Result<(), Explained> {
+    match act {
+        OrderAct::EditDraft(edit) => {
+            keep(leitstand, root, edited(draft, edit));
+            Ok(())
+        }
+        OrderAct::StartDraft(edit) => {
+            let draft = edited(draft, edit);
+            keep(leitstand, root, draft.clone());
+            let context = ide_leitstand::draft_context(leitstand, root);
+            if !draft.can_start(&context) {
+                return Err(Explained(draft.messages(&context).join(" ")));
+            }
+            ide_leitstand::start_draft(leitstand, root, draft);
+            Ok(())
+        }
+        OrderAct::Delete => {
+            ide_leitstand::discard_draft(leitstand, root, draft.id());
+            Ok(())
+        }
+        _ => Err(Explained(
+            t("Das geht erst, wenn der Entwurf als Auftrag gestartet ist.").to_owned(),
+        )),
+    }
+}
+
+/// Keeps `draft` and has the Mac's views of `root` read it again, so an open draft tab shows the iPhone's edit.
+fn keep(leitstand: &Leitstand, root: &Path, draft: Draft) {
+    ide_leitstand::save_draft(leitstand, root, draft);
+    leitstand.changed_elsewhere(root);
+}
+
+/// `draft` as `edit` reads; criteria left empty go.
+fn edited(mut draft: Draft, edit: &DraftEdit) -> Draft {
+    draft.set_texts(edit.title.trim(), &edit.description);
+    let criteria = (edit.criteria.iter())
+        .map(|criterion| criterion.trim())
+        .filter(|criterion| !criterion.is_empty())
+        .map(str::to_owned)
+        .collect();
+    draft.set_criteria(criteria);
+    draft.set_flow(if edit.planned { Flow::Planned } else { Flow::Direct });
+    draft
 }
 
 fn session(row: &Row, workspace: &str) -> Option<Session> {
@@ -144,6 +260,7 @@ pub fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, 
         fingerprint: o.evidence().map(|e| e.fingerprint().to_owned()),
         needs_diff: tab.accept_block() == Some(AcceptBlock::OpenDiffFirst),
         actions: actions_of(&tab),
+        draft: None,
     });
     view.map(Detail::Order).ok_or_else(|| Explained(gone()))
 }
@@ -210,6 +327,9 @@ fn command_of(o: &Order, act: &OrderAct, gates: Option<(String, bool)>) -> Resul
         OrderAct::Abort => Command::Abort(id),
         OrderAct::Delete if o.finished() => Command::Delete(id),
         OrderAct::Delete => Command::Abort(id),
+        OrderAct::EditDraft(_) | OrderAct::StartDraft(_) => {
+            return Err(Explained(t("Der Entwurf läuft schon als Auftrag.").to_owned()));
+        }
         OrderAct::Answer { request, text } => match o.condition() {
             // One answer from the iPhone stands for every question the planner asked.
             Condition::Waiting(WaitReason::Clarification { questions }) if request == QUESTIONS => {
@@ -336,6 +456,62 @@ mod tests {
 
     fn refused(result: Result<Command, Explained>) -> bool {
         matches!(result, Err(Explained(why)) if why == no_request())
+    }
+
+    #[test]
+    fn a_draft_is_listed_as_an_order_by_an_id_no_order_takes() {
+        let mut draft = Draft::new("d-5", 1);
+        draft.set_texts("Export", "Export the table.");
+        let session = draft_session(&draft, "w");
+        assert_eq!(session.id, "w-order-d-5");
+        assert_eq!(session.kind, Kind::Order);
+        assert_eq!(session.status, Status::Idle);
+        assert_eq!(session.title, "Export");
+        assert_eq!(session.detail, t("Entwurf"));
+    }
+
+    #[test]
+    fn the_iphones_edit_keeps_the_texts_and_drops_empty_criteria() {
+        let edit = DraftEdit {
+            title: "  Export  ".into(),
+            description: "Export the table.".into(),
+            criteria: vec![" CSV ".into(), "  ".into(), "Header".into()],
+            planned: false,
+        };
+        let draft = edited(Draft::new("d-1", 1), &edit);
+        assert_eq!(draft.title(), "Export");
+        assert_eq!(draft.description(), "Export the table.");
+        assert_eq!(draft.criteria(), ["CSV", "Header"]);
+        let cx = ide_leitstand::model::draft::DraftContext::default();
+        assert_eq!(draft.flow(&cx), Flow::Direct);
+    }
+
+    #[test]
+    fn a_draft_shows_what_the_iphone_may_change_and_nothing_an_order_does() {
+        let mut draft = Draft::new("d-1", 1);
+        draft.set_texts("Export", "Export the table.");
+        draft.set_criteria(vec!["CSV".into()]);
+        let view = draft_view(&Leitstand::default(), Path::new("/w"), &draft);
+        assert_eq!(
+            (view.title.as_str(), view.description.as_str()),
+            ("Export", "Export the table.")
+        );
+        assert_eq!(view.criteria, ["CSV"]);
+        assert!(view.actions.is_empty() && view.requests.is_empty());
+        let shown = view.draft.unwrap_or_default();
+        assert!(
+            !shown.can_plan && !shown.planned,
+            "a folder without a runtime cannot plan"
+        );
+        assert_eq!(shown.startable, draft.can_start(&Default::default()));
+    }
+
+    #[test]
+    fn a_started_order_is_no_draft_to_edit_any_more() {
+        let edit = DraftEdit::default();
+        for act in [OrderAct::EditDraft(edit.clone()), OrderAct::StartDraft(edit)] {
+            assert!(command_of(&order(Vec::new()), &act, None).is_err());
+        }
     }
 
     #[test]

@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Privitak “{}” nije moguće pročitati.";
 "Direkt" = "Izravno";
 "Entwurf „{}“ verwerfen?" = "Odbaciti skicu “{}”?";
+"Anhänge änderst du am Mac." = "Privitke mijenjaš na Macu.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Promjene se spremaju kad se vratiš natrag.";
+"Entwurf nicht gesichert" = "Skica nije spremljena";
+"Der Entwurf läuft schon als Auftrag." = "Skica se već izvodi kao radni nalog.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "To je moguće tek kad se skica pokrene kao radni nalog.";
 "Entwürfe" = "Skice";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Recenzentu nedostaje drugi proizvođač.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Recenzentu nedostaje drugi proizvođač: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Adresa poslužitelja u tailnetu ili adresa tunela, s priključkom ako on nije 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Aplikacija na Macu ne poznaje ovu naredbu.";
 "Die Server-App fehlt im Programmpaket." = "Aplikacija poslužitelja nedostaje u paketu aplikacije.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS ne dopušta da {} radi u pozadini. Dozvolite to u Postavkama sustava pod Općenito > Stavke za prijavu i proširenja, a zatim ponovno uključite opciju.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Sesija više ne postoji na poslužitelju.";
 "Diese Sitzung kann nicht im Server laufen." = "Ova sesija ne može raditi na poslužitelju.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Udaljeni radni prostor to pokreće samo dok je Dango otvoren na Macu.";

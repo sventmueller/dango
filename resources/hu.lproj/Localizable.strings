@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "A(z) „{}” melléklet nem olvasható.";
 "Direkt" = "Közvetlen";
 "Entwurf „{}“ verwerfen?" = "Elveti a(z) „{}” piszkozatot?";
+"Anhänge änderst du am Mac." = "A mellékleteket a Macen módosíthatod.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "A módosítások mentésre kerülnek, amikor visszalépsz.";
+"Entwurf nicht gesichert" = "A piszkozat nincs mentve";
+"Der Entwurf läuft schon als Auftrag." = "A piszkozat már munkarendelésként fut.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Ez csak akkor lehetséges, ha a piszkozat munkarendelésként elindult.";
 "Entwürfe" = "Piszkozatok";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Az ellenőrhöz hiányzik egy második gyártó.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Az ellenőrhöz hiányzik egy második gyártó: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "A szerver címe a tailneten vagy egy alagút címe, a porttal együtt, ha az nem 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "A Macen futó app nem ismeri ezt a parancsot.";
 "Die Server-App fehlt im Programmpaket." = "A szerverapp hiányzik az alkalmazáscsomagból.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "A macOS nem engedi, hogy a(z) {} a háttérben fusson. Engedélyezze a Rendszerbeállítások Általános > Bejelentkezési elemek és bővítmények részében, majd kapcsolja be újra a beállítást.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "A munkamenet már nem létezik a szerveren.";
 "Diese Sitzung kann nicht im Server laufen." = "Ez a munkamenet nem futhat a szerveren.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Egy távoli munkaterület ezt csak akkor indítja el, ha a Dango nyitva van a Mac gépen.";

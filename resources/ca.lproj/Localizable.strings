@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "No es pot llegir l’adjunt “{}”.";
 "Direkt" = "Directe";
 "Entwurf „{}“ verwerfen?" = "Vols descartar l’esborrany “{}”?";
+"Anhänge änderst du am Mac." = "Els adjunts es canvien al Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Els canvis es desen quan tornes enrere.";
+"Entwurf nicht gesichert" = "L’esborrany no s’ha desat";
+"Der Entwurf läuft schon als Auftrag." = "L’esborrany ja s’està executant com a ordre de treball.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Això només és possible quan l’esborrany s’hagi iniciat com a ordre de treball.";
 "Entwürfe" = "Esborranys";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Al revisor li falta un segon fabricant.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Al revisor li falta un segon fabricant: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "L’adreça del servidor a la tailnet o la d’un túnel, amb el port si no és el 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "L’app del Mac no coneix aquesta ordre.";
 "Die Server-App fehlt im Programmpaket." = "Falta l’app del servidor al paquet de l’aplicació.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "El macOS no deixa que {} s’executi en segon pla. Permet‑ho a Configuració del Sistema, a General > Ítems d’inici de sessió i extensions, i després torna a activar l’opció.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "La sessió ja no existeix al servidor.";
 "Diese Sitzung kann nicht im Server laufen." = "Aquesta sessió no es pot executar al servidor.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Un espai de treball remot només ho inicia mentre Dango està obert al Mac.";

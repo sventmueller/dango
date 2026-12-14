@@ -62,6 +62,11 @@ mod feed;
 mod files;
 #[cfg(target_os = "ios")]
 mod git;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod kept;
 #[cfg(target_os = "ios")]
 mod kit;
 #[cfg(target_os = "ios")]

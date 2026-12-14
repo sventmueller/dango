@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "La pièce jointe « {} » est illisible.";
 "Direkt" = "Direct";
 "Entwurf „{}“ verwerfen?" = "Abandonner le brouillon « {} » ?";
+"Anhänge änderst du am Mac." = "Les pièces jointes se modifient sur le Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Les modifications sont enregistrées quand tu reviens en arrière.";
+"Entwurf nicht gesichert" = "Brouillon non enregistré";
+"Der Entwurf läuft schon als Auftrag." = "Le brouillon est déjà lancé comme ordre de travail.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Ce n’est possible qu’une fois le brouillon lancé comme ordre de travail.";
 "Entwürfe" = "Brouillons";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Il manque un second fabricant pour le relecteur.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Il manque un second fabricant pour le relecteur : {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "L’adresse du serveur sur le tailnet ou celle d’un tunnel, avec le port s’il n’est pas 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "L’app sur le Mac ne connaît pas cette commande.";
 "Die Server-App fehlt im Programmpaket." = "L’app serveur manque dans le paquet de l’application.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS n’autorise pas {} à s’exécuter en arrière-plan. Autorisez-le dans Réglages Système, sous Général > Ouverture et extensions, puis réactivez l’option.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "La session n’existe plus sur le serveur.";
 "Diese Sitzung kann nicht im Server laufen." = "Cette session ne peut pas s’exécuter dans le serveur.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Un espace de travail distant ne le démarre que si Dango est ouvert sur le Mac.";

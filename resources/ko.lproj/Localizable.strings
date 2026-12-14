@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "첨부 파일 ‘{}’을(를) 읽을 수 없습니다.";
 "Direkt" = "직접";
 "Entwurf „{}“ verwerfen?" = "초안 ‘{}’을(를) 폐기하겠습니까?";
+"Anhänge änderst du am Mac." = "첨부 파일은 Mac에서 변경합니다.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "뒤로 돌아가면 변경 사항이 저장됩니다.";
+"Entwurf nicht gesichert" = "초안이 저장되지 않음";
+"Der Entwurf läuft schon als Auftrag." = "초안이 이미 작업 주문으로 실행 중입니다.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "초안을 작업 주문으로 시작한 뒤에만 할 수 있습니다.";
 "Entwürfe" = "초안";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "검토자에게 필요한 두 번째 벤더가 없습니다.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "검토자에게 필요한 두 번째 벤더가 없습니다: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "tailnet에서의 서버 주소 또는 터널 주소이며, 포트가 7341이 아니면 포트도 포함합니다.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac의 앱이 이 명령을 알지 못합니다.";
 "Die Server-App fehlt im Programmpaket." = "앱 번들에 서버 앱이 없습니다.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS가 {}의 백그라운드 실행을 허용하지 않습니다. 시스템 설정 > 일반 > 로그인 항목 및 확장 프로그램에서 허용한 다음 옵션을 다시 켜십시오.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "세션이 더 이상 서버에 없습니다.";
 "Diese Sitzung kann nicht im Server laufen." = "이 세션은 서버에서 실행할 수 없습니다.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "원격 작업 공간은 Mac에서 Dango가 열려 있는 동안에만 이를 시작합니다.";

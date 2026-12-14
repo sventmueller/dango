@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "De bijlage '{}' kan niet worden gelezen.";
 "Direkt" = "Direct";
 "Entwurf „{}“ verwerfen?" = "Concept '{}' weggooien?";
+"Anhänge änderst du am Mac." = "Bijlagen wijzig je op de Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Wijzigingen worden bewaard als je teruggaat.";
+"Entwurf nicht gesichert" = "Concept niet bewaard";
+"Der Entwurf läuft schon als Auftrag." = "Het concept loopt al als werkorder.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Dat kan pas als het concept als werkorder is gestart.";
 "Entwürfe" = "Concepten";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Voor de reviewer ontbreekt een tweede leverancier.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Voor de reviewer ontbreekt een tweede leverancier: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Het adres van de server in het tailnet of dat van een tunnel, met poort als die niet 7341 is.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "De app op de Mac kent dit commando niet.";
 "Die Server-App fehlt im Programmpaket." = "De server-app ontbreekt in de programmabundel.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS laat {} niet op de achtergrond draaien. Sta het toe in Systeeminstellingen > Algemeen > Inloguitvoer en extensies en zet de optie daarna weer aan.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "De sessie bestaat op de server niet meer.";
 "Diese Sitzung kann nicht im Server laufen." = "Deze sessie kan niet in de server draaien.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Een werkruimte op afstand start dat alleen als Dango op de Mac geopend is.";

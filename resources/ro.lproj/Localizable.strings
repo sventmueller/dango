@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Atașamentul „{}” nu poate fi citit.";
 "Direkt" = "Direct";
 "Entwurf „{}“ verwerfen?" = "Renunțați la ciorna „{}”?";
+"Anhänge änderst du am Mac." = "Atașamentele se modifică pe Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Modificările se salvează când reveniți.";
+"Entwurf nicht gesichert" = "Ciorna nu a fost salvată";
+"Der Entwurf läuft schon als Auftrag." = "Ciorna rulează deja ca ordin de lucru.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Acest lucru este posibil doar după ce ciorna a pornit ca ordin de lucru.";
 "Entwürfe" = "Ciorne";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Pentru evaluator lipsește un al doilea producător.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Pentru evaluator lipsește un al doilea producător: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Adresa serverului în tailnet sau cea a unui tunel, cu portul, dacă nu este 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Aplicația de pe Mac nu cunoaște această comandă.";
 "Die Server-App fehlt im Programmpaket." = "Aplicația server lipsește din pachetul aplicației.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS nu permite ca {} să ruleze în fundal. Permiteți acest lucru în Configurări sistem > General > Articole de autentificare și extensii, apoi activați din nou opțiunea.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Sesiunea nu mai există pe server.";
 "Diese Sitzung kann nicht im Server laufen." = "Această sesiune nu poate rula în server.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Un spațiu de lucru la distanță pornește acest lucru doar cât timp Dango este deschis pe Mac.";

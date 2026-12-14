@@ -13,6 +13,7 @@ use ide_wire::{Call, ClientKind, Reply, Status};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSWorkspace, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSBundle, NSDictionary, NSString, NSURL};
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 use crate::context::AppContext;
 use crate::leitstand::Back;
@@ -157,23 +158,46 @@ fn look(back: Back, start: bool, replace: bool) {
         });
         return;
     };
-    let status = match client.call(Call::Status, ASK) {
-        Ok(Reply::Status(status)) => Some(status),
-        _ => None,
-    };
+    let status = status_of(&client);
     if replace
-        && status
-            .as_ref()
-            .is_some_and(|status| is_stale(status) && update::restarts_at_once(status))
+        && let Some(old) = status.as_ref()
+        && is_stale(old)
+        && update::restarts_at_once(old)
     {
         let _ = client.call(Call::Restart, ASK);
         drop(client);
-        std::thread::sleep(RETRY);
-        return look(back, start, false);
+        return replaced(back, start, old.pid);
     }
     ide_core::main_thread::main_soon(move || {
         back.with(|cx| connected(cx, client, status));
     });
+}
+
+/// Connects to the server that follows the one of process `old` once that answers; the old one answers for a moment
+/// after agreeing to restart, and connecting to it would ask the user about the outdated server again.
+fn replaced(back: Back, start: bool, old: u32) {
+    let endpoint = ide_server::endpoint();
+    let deadline = std::time::Instant::now() + STARTUP;
+    while std::time::Instant::now() < deadline {
+        std::thread::sleep(RETRY);
+        let Ok(client) = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION) else {
+            continue;
+        };
+        if let Some(status) = status_of(&client).filter(|status| status.pid != old) {
+            ide_core::main_thread::main_soon(move || {
+                back.with(|cx| connected(cx, client, Some(status)));
+            });
+            return;
+        }
+    }
+    look(back, start, false);
+}
+
+fn status_of(client: &Client) -> Option<Status> {
+    match client.call(Call::Status, ASK) {
+        Ok(Reply::Status(status)) => Some(status),
+        _ => None,
+    }
 }
 
 /// Whether the server runs an executable other than the one in this app's bundle.
@@ -263,10 +287,7 @@ fn refresh(cx: &AppContext) {
     };
     let back = cx.back();
     off_main(move || {
-        let status = match client.call(Call::Status, ASK) {
-            Ok(Reply::Status(status)) => Some(status),
-            _ => None,
-        };
+        let status = status_of(&client);
         ide_core::main_thread::main_soon(move || {
             back.with(|cx| {
                 *cx.server().status.borrow_mut() = status;
@@ -334,12 +355,12 @@ fn start_server() {
 }
 
 /// The login item of this build's server app, which `SMAppService` knows by the server app's bundle id.
-fn login_item() -> Option<objc2::rc::Retained<objc2_service_management::SMAppService>> {
+fn login_item() -> Option<objc2::rc::Retained<SMAppService>> {
     let app = server_app()?;
     let bundle = NSBundle::bundleWithPath(&NSString::from_str(&app.to_string_lossy()))?;
     let id = bundle.bundleIdentifier()?;
     // SAFETY: Any bundle id is a valid identifier; an unknown one yields a service whose status says so.
-    Some(unsafe { objc2_service_management::SMAppService::loginItemServiceWithIdentifier(&id) })
+    Some(unsafe { SMAppService::loginItemServiceWithIdentifier(&id) })
 }
 
 /// Whether the server starts when the user logs in.
@@ -347,7 +368,7 @@ pub(crate) fn starts_at_login() -> bool {
     login_item().is_some_and(|service| {
         // SAFETY: Reading a service's status has no preconditions.
         let status = unsafe { service.status() };
-        status == objc2_service_management::SMAppServiceStatus::Enabled
+        status == SMAppServiceStatus::Enabled
     })
 }
 
@@ -364,7 +385,28 @@ pub(crate) fn set_starts_at_login(on: bool) -> Result<(), Explained> {
             service.unregisterAndReturnError()
         }
     };
+    // SAFETY: Reading a service's status has no preconditions.
+    let denied = on && unsafe { service.status() } == SMAppServiceStatus::RequiresApproval;
+    let refused = result.as_ref().err().is_some_and(|error| refused_by_user(error));
+    if denied || (on && refused) {
+        // SAFETY: Opening System Settings at the login items has no preconditions.
+        unsafe { SMAppService::openSystemSettingsLoginItems() };
+        return Err(Explained(splat_i18n::tf(
+            "macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein.",
+            &[ide_product::NAME],
+        )));
+    }
     result.map_err(|error| Explained(error.localizedDescription().to_string()))
+}
+
+/// Whether macOS turned a login item down because the user does not let the app run in the background; it answers
+/// EPERM then rather than `kSMErrorLaunchDeniedByUser`.
+fn refused_by_user(error: &objc2_foundation::NSError) -> bool {
+    // SAFETY: The constant is an immutable string Foundation defines for the process's lifetime.
+    let posix = unsafe { objc2_foundation::NSPOSIXErrorDomain };
+    let code = error.code();
+    (code == libc::EPERM as isize && *error.domain() == *posix)
+        || isize::try_from(objc2_service_management::kSMErrorLaunchDeniedByUser) == Ok(code)
 }
 
 pub(crate) mod network;

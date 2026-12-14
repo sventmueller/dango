@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Liitettä ”{}” ei voi lukea.";
 "Direkt" = "Suoraan";
 "Entwurf „{}“ verwerfen?" = "Hylätäänkö luonnos ”{}”?";
+"Anhänge änderst du am Mac." = "Liitteitä muutetaan Macissa.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Muutokset tallennetaan, kun palaat takaisin.";
+"Entwurf nicht gesichert" = "Luonnosta ei tallennettu";
+"Der Entwurf läuft schon als Auftrag." = "Luonnos on jo käynnissä työtilauksena.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Se onnistuu vasta, kun luonnos on käynnistetty työtilauksena.";
 "Entwürfe" = "Luonnokset";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Katselmoijalta puuttuu toinen valmistaja.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Katselmoijalta puuttuu toinen valmistaja: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Palvelimen osoite tailnetissä tai tunnelin osoite, portin kanssa, jos se ei ole 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Macin appi ei tunne tätä komentoa.";
 "Die Server-App fehlt im Programmpaket." = "Palvelinappi puuttuu ohjelmapaketista.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS ei anna {}:n toimia taustalla. Salli se kohdassa Järjestelmäasetukset > Yleiset > Sisäänkirjautumiskohteet ja laajennukset ja laita valinta sitten uudelleen päälle.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Istuntoa ei ole enää palvelimella.";
 "Diese Sitzung kann nicht im Server laufen." = "Tätä istuntoa ei voi ajaa palvelimessa.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Etätyötila käynnistää sen vain, kun Dango on auki Macissa.";

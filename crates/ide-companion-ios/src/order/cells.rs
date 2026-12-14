@@ -46,7 +46,7 @@ pub(super) fn state(table: &UITableView, view: &OrderView, mtm: MainThreadMarker
 }
 
 /// A cell without reuse that holds `view` inside its margins.
-fn holding(view: &UIView, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
+pub(super) fn holding(view: &UIView, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
     let cell = UITableViewCell::initWithStyle_reuseIdentifier(
         UITableViewCell::alloc(mtm),
         UITableViewCellStyle::Default,

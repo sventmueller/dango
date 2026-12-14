@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "添付ファイル“{}”を読み込めません。";
 "Direkt" = "直接";
 "Entwurf „{}“ verwerfen?" = "下書き“{}”を破棄しますか?";
+"Anhänge änderst du am Mac." = "添付ファイルはMacで変更します。";
+"Änderungen werden gesichert, wenn du zurückgehst." = "戻ると変更が保存されます。";
+"Entwurf nicht gesichert" = "下書きを保存できませんでした";
+"Der Entwurf läuft schon als Auftrag." = "下書きはすでに作業指示として実行中です。";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "下書きを作業指示として開始してから行えます。";
 "Entwürfe" = "下書き";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "レビュアーに2つ目のベンダーがありません。";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "レビュアーに2つ目のベンダーがありません: {}。";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "tailnet上のサーバのアドレス、またはトンネルのアドレスです。ポートが7341でない場合はポートも付けます。";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac上のアプリはこのコマンドを認識しません。";
 "Die Server-App fehlt im Programmpaket." = "アプリケーションバンドルにサーバアプリがありません。";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOSは{}のバックグラウンドでの実行を許可していません。“システム設定” > “一般” > “ログイン項目と機能拡張”で許可してから、もう一度オプションをオンにしてください。";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "セッションはサーバにもう存在しません。";
 "Diese Sitzung kann nicht im Server laufen." = "このセッションはサーバ内で実行できません。";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "リモートのワークスペースは、MacでDangoが開いている間のみこれを起動します。";

@@ -128,7 +128,7 @@ pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled
         _ => return None,
     };
     Some(match hub.orders(&root, call) {
-        Some(OrderAnswer::Detail(detail)) => Handled::Detail(detail),
+        Some(OrderAnswer::Detail(detail)) => Handled::Detail(*detail),
         Some(OrderAnswer::Done) => Handled::Done,
         Some(OrderAnswer::Refused(why)) => Handled::Refused(why),
         Some(OrderAnswer::Sessions(_)) | None => refused(t("Die Software Factory läuft für diesen Ordner nicht.")),

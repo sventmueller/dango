@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "ไม่สามารถอ่านไฟล์แนบ “{}” ได้";
 "Direkt" = "โดยตรง";
 "Entwurf „{}“ verwerfen?" = "ละทิ้งฉบับร่าง “{}” หรือไม่";
+"Anhänge änderst du am Mac." = "เปลี่ยนไฟล์แนบได้บน Mac";
+"Änderungen werden gesichert, wenn du zurückgehst." = "การเปลี่ยนแปลงจะถูกบันทึกเมื่อคุณย้อนกลับ";
+"Entwurf nicht gesichert" = "ไม่ได้บันทึกฉบับร่าง";
+"Der Entwurf läuft schon als Auftrag." = "ฉบับร่างกำลังทำงานเป็นใบสั่งงานอยู่แล้ว";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "ทำได้หลังจากเริ่มฉบับร่างเป็นใบสั่งงานแล้วเท่านั้น";
 "Entwürfe" = "ฉบับร่าง";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "ผู้ตรวจทานยังขาดผู้ผลิตรายที่สอง";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "ผู้ตรวจทานยังขาดผู้ผลิตรายที่สอง: {}";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "ที่อยู่ของเซิร์ฟเวอร์ใน Tailnet หรือที่อยู่ของทันเนล พร้อมพอร์ตหากไม่ใช่ 7341";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "แอปบน Mac ไม่รู้จักคำสั่งนี้";
 "Die Server-App fehlt im Programmpaket." = "ไม่มีแอปเซิร์ฟเวอร์ในแพ็คเกจแอป";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS ไม่อนุญาตให้ {} ทำงานในเบื้องหลัง ให้อนุญาตในการตั้งค่าระบบ > ทั่วไป > รายการเข้าสู่ระบบและส่วนขยาย แล้วเปิดตัวเลือกนี้อีกครั้ง";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "ไม่มีเซสชันนี้บนเซิร์ฟเวอร์แล้ว";
 "Diese Sitzung kann nicht im Server laufen." = "เซสชันนี้ทำงานในเซิร์ฟเวอร์ไม่ได้";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "พื้นที่ทำงานระยะไกลจะเริ่มสิ่งนี้เฉพาะเมื่อเปิด Dango บน Mac อยู่";

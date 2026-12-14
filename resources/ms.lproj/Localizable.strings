@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Lampiran “{}” tidak dapat dibaca.";
 "Direkt" = "Terus";
 "Entwurf „{}“ verwerfen?" = "Buang draf “{}”?";
+"Anhänge änderst du am Mac." = "Lampiran diubah pada Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Perubahan disimpan apabila anda kembali.";
+"Entwurf nicht gesichert" = "Draf Tidak Disimpan";
+"Der Entwurf läuft schon als Auftrag." = "Draf sudah berjalan sebagai pesanan kerja.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Itu hanya boleh selepas draf dimulakan sebagai pesanan kerja.";
 "Entwürfe" = "Draf";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Penyemak memerlukan vendor kedua.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Penyemak memerlukan vendor kedua: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Alamat pelayan dalam tailnet atau alamat terowong, dengan port jika ia bukan 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "App pada Mac tidak mengenali perintah ini.";
 "Die Server-App fehlt im Programmpaket." = "App pelayan tiada dalam pakej aplikasi.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS tidak membenarkan {} berjalan di latar belakang. Benarkannya dalam Seting Sistem > Umum > Item Log Masuk & Sambungan, kemudian aktifkan pilihan ini semula.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Sesi itu tidak lagi wujud pada pelayan.";
 "Diese Sitzung kann nicht im Server laufen." = "Sesi ini tidak boleh berjalan dalam pelayan.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Ruang kerja jauh hanya memulakannya semasa Dango dibuka pada Mac.";

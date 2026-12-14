@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "لا يمكن قراءة المرفق “{}”.";
 "Direkt" = "مباشر";
 "Entwurf „{}“ verwerfen?" = "هل تريد تجاهل المسودة “{}”؟";
+"Anhänge änderst du am Mac." = "تُغيّر المرفقات على الـ Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "يتم حفظ التغييرات عند الرجوع.";
+"Entwurf nicht gesichert" = "لم يتم حفظ المسودة";
+"Der Entwurf läuft schon als Auftrag." = "المسودة قيد التنفيذ بالفعل كأمر عمل.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "لا يمكن ذلك إلا بعد بدء المسودة كأمر عمل.";
 "Entwürfe" = "المسودات";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "يحتاج المراجِع إلى مورّد ثانٍ.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "يحتاج المراجِع إلى مورّد ثانٍ: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "عنوان الخادم في الـ tailnet أو عنوان نفق، مع المنفذ إذا لم يكن 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "لا يعرف التطبيق على Mac هذا الأمر.";
 "Die Server-App fehlt im Programmpaket." = "تطبيق الخادم مفقود من حزمة التطبيق.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "لا يسمح macOS بتشغيل {} في الخلفية. اسمح به في إعدادات النظام ضمن عام > عناصر تسجيل الدخول والامتدادات، ثم شغّل الخيار مرة أخرى.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "لم تعد الجلسة موجودة على الخادم.";
 "Diese Sitzung kann nicht im Server laufen." = "لا يمكن تشغيل هذه الجلسة في الخادم.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "لا تبدأ مساحة العمل البعيدة ذلك إلا عندما يكون Dango مفتوحًا على Mac.";

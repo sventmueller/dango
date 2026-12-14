@@ -2746,6 +2746,11 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Vedlegget «{}» kan ikke leses.";
 "Direkt" = "Direkte";
 "Entwurf „{}“ verwerfen?" = "Vil du forkaste utkastet «{}»?";
+"Anhänge änderst du am Mac." = "Du endrer vedlegg på Macen.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Endringer lagres når du går tilbake.";
+"Entwurf nicht gesichert" = "Utkastet ble ikke lagret";
+"Der Entwurf läuft schon als Auftrag." = "Utkastet kjører allerede som arbeidsordre.";
+"Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Det går først når utkastet er startet som arbeidsordre.";
 "Entwürfe" = "Utkast";
 "Für den Prüfer fehlt ein zweiter Hersteller." = "Kontrolløren mangler en annen produsent.";
 "Für den Prüfer fehlt ein zweiter Hersteller: {}." = "Kontrolløren mangler en annen produsent: {}.";
@@ -3157,6 +3162,7 @@
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "Adressen til tjeneren i tailnettet eller adressen til en tunnel, med port hvis den ikke er 7341.";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Appen på Macen kjenner ikke denne kommandoen.";
 "Die Server-App fehlt im Programmpaket." = "Tjenerappen mangler i programpakken.";
+"macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS lar ikke {} kjøre i bakgrunnen. Tillat det under Systeminnstillinger > Generelt > Påloggingsobjekter og utvidelser, og slå deretter på valget igjen.";
 "Die Sitzung gibt es auf dem Server nicht mehr." = "Økten finnes ikke lenger på tjeneren.";
 "Diese Sitzung kann nicht im Server laufen." = "Denne økten kan ikke kjøre i tjeneren.";
 "Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist." = "Et eksternt arbeidsområde starter dette bare når Dango er åpen på Macen.";
