@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "ไม่ได้ติดตั้งเซิร์ฟเวอร์ {} บน {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "คอมพิวเตอร์ไม่เรียกใช้โปรแกรมจาก ~/.local/state โฟลเดอร์อาจถูกเมานท์ด้วย “noexec”";
 "{} Server auf {} nicht entfernt" = "ไม่ได้เอาเซิร์ฟเวอร์ {} ออกจาก {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "ติดตั้งอัปเดตแล้ว แต่เซิร์ฟเวอร์ยังทำงานด้วยเวอร์ชันเก่าอยู่";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "การเริ่มใหม่จะหยุดสิ่งที่กำลังทำงานอยู่ในเซิร์ฟเวอร์ตอนนี้: {}";
+"Jetzt neu starten" = "เริ่มใหม่ตอนนี้";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "เทอร์มินัล เอเจนต์ และใบสั่งงานที่กำลังทำงานจะสิ้นสุดไปพร้อมกัน";
+"Später" = "ภายหลัง";
+"Wenn fertig" = "เมื่อเสร็จ";
+"{} Server auf {} neu starten?" = "เริ่มเซิร์ฟเวอร์ {} บน {} ใหม่หรือไม่";
+"{} Server auf {} nicht neu gestartet" = "ไม่ได้เริ่มเซิร์ฟเวอร์ {} บน {} ใหม่";

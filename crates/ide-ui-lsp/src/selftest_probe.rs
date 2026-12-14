@@ -23,7 +23,7 @@ pub use super::rename::rename_to;
 
 pub use super::signature::selftest as signatures;
 
-pub use {navigate::close_list, navigate::listed, navigate::shown_symbols};
+pub use {navigate::close_list, navigate::listed, navigate::searching, navigate::shown_symbols};
 
 /// The id of the main slot of `view`, the source of its own diagnostics.
 pub(crate) fn main_slot(view: &dyn Editor) -> u64 {

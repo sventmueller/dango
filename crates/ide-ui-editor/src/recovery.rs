@@ -3,10 +3,11 @@
 //! are sealed; without an answer no copy is written, and while the key has not come the copies wait for it.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::sync::mpsc;
+use std::collections::BTreeSet;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use ide_core::lane::Lane;
+use ide_core::lane::{Lane, Refused};
 use ide_document::recovery::{Debounce, Recovery, RecoveryId};
 use objc2::DefinedClass;
 
@@ -14,6 +15,12 @@ use super::view::EditorTextView;
 use crate::State;
 use crate::host::NoCopies;
 use crate::util::main_after;
+
+mod order;
+#[cfg(test)]
+mod tests;
+
+use order::{Act, Content, Order};
 
 /// Writes the copies into the app's own data folder, apart from the disk lane, where a volume that stopped answering
 /// may hold up every job behind it for minutes.
@@ -23,6 +30,11 @@ static COPIES: Lane = Lane::with_start("ide-recovery", 1, 64, ide_core::priority
 const QUIET: Duration = Duration::from_secs(2);
 /// How long steady typing goes on before a copy is written all the same.
 const LONGEST: Duration = Duration::from_secs(10);
+/// How long a removal the copies' lane refused waits before it asks again.
+const RETRY: Duration = Duration::from_millis(500);
+
+/// A job for the copies' lane.
+type Job = Box<dyn FnOnce() + Send>;
 
 /// The copies of unsaved text that are due and when the timer that writes them fires.
 pub(crate) struct RecoveryCopies {
@@ -33,6 +45,10 @@ pub(crate) struct RecoveryCopies {
     place: OnceCell<Option<Recovery>>,
     /// Whether a copy waiting for the key was reported.
     waiting_told: Cell<bool>,
+    order: Arc<Order>,
+    /// The copies whose removal the lane refused, asked again from the timer rather than done on the main thread.
+    removals: RefCell<BTreeSet<RecoveryId>>,
+    lane: Box<dyn Fn(Job) -> Result<(), Refused>>,
 }
 
 /// Why no copy can be written now.
@@ -82,11 +98,21 @@ fn settle(
 
 impl Default for RecoveryCopies {
     fn default() -> Self {
+        RecoveryCopies::on(Box::new(|job| COPIES.try_run(job)))
+    }
+}
+
+impl RecoveryCopies {
+    /// Copies whose jobs go to `lane`.
+    fn on(lane: Box<dyn Fn(Job) -> Result<(), Refused>>) -> RecoveryCopies {
         RecoveryCopies {
             due: RefCell::new(Debounce::new(QUIET, LONGEST)),
             timer: Cell::new(None),
             place: OnceCell::new(),
             waiting_told: Cell::new(false),
+            order: Arc::default(),
+            removals: RefCell::default(),
+            lane,
         }
     }
 }
@@ -99,8 +125,25 @@ pub(crate) fn changed(cx: &State, view: &EditorTextView) {
     arm(copies);
 }
 
+/// A save of `view`, an editor of `cx`, ended: its copy goes once the text is saved, and otherwise the text typed
+/// meanwhile is copied anew with the text just written as its base.
+pub(crate) fn saved(cx: &State, view: &EditorTextView) {
+    let dirty = view.document().is_dirty();
+    after_save(&cx.editor().recovery_copies, &view.ivars().file.recovery, dirty);
+}
+
+fn after_save(copies: &RecoveryCopies, id: &RecoveryId, dirty: bool) {
+    if dirty {
+        copies.due.borrow_mut().changed(id, Instant::now());
+        arm(copies);
+    } else {
+        drop_copy(copies, id.clone());
+    }
+}
+
 fn arm(copies: &RecoveryCopies) {
-    let Some(next) = copies.due.borrow().next_due() else {
+    let retry = (!copies.removals.borrow().is_empty()).then(|| Instant::now() + RETRY);
+    let Some(next) = copies.due.borrow().next_due().into_iter().chain(retry).min() else {
         return;
     };
     if copies.timer.get().is_some_and(|set| set <= next) {
@@ -114,6 +157,10 @@ fn fire() {
     let cx = crate::state();
     let copies = &cx.editor().recovery_copies;
     copies.timer.set(None);
+    let removals = std::mem::take(&mut *copies.removals.borrow_mut());
+    for id in removals {
+        drop_copy(copies, id);
+    }
     let due = copies.due.borrow_mut().due(Instant::now());
     if !due.is_empty() {
         for view in cx.editors().live() {
@@ -129,40 +176,47 @@ fn fire() {
 /// happens on the copies' lane, in the order asked for.
 pub(crate) fn store(cx: &State, view: &EditorTextView) {
     let id = view.ivars().file.recovery.clone();
+    let copies = &cx.editor().recovery_copies;
     let document = view.document();
     if !document.is_dirty() {
         drop(document);
-        drop_copy(&cx.editor().recovery_copies, id);
+        drop_copy(copies, id);
         return;
     }
-    let copies = &cx.editor().recovery_copies;
-    let place = match sealing(copies) {
-        Ok(place) => place,
-        Err(Unsealed::Waiting) => {
-            drop(document);
-            if !copies.waiting_told.replace(true) {
-                ide_core::diag::report("recovery copy", "waiting for the key");
-            }
-            copies.due.borrow_mut().changed(&id, Instant::now());
-            arm(copies);
-            return;
-        }
-        Err(Unsealed::Never) => return,
+    let Some(place) = place_or_wait(copies, &id) else {
+        return;
     };
     let snapshot = document.snapshot();
     let title = document.path().map(|path| path.display().to_string());
     drop(document);
     let project = view.workspace().and_then(|workspace| workspace.project());
-    let job = {
-        let id = id.clone();
-        move || {
-            let stored = place.store(&id, &snapshot, title.as_deref(), project.as_deref());
-            if let Err(error) = stored {
-                ide_core::diag::report("recovery copy", error);
-            }
-        }
+    let content = Content {
+        snapshot,
+        title,
+        project,
     };
-    if COPIES.try_run(job).is_err() {
+    write_copy(copies, place, id, content);
+}
+
+/// Where the copies go; `None` without a place, then waiting for the key with the copy `id` due again.
+fn place_or_wait(copies: &RecoveryCopies, id: &RecoveryId) -> Option<Recovery> {
+    match sealing(copies) {
+        Ok(place) => Some(place),
+        Err(Unsealed::Waiting) => {
+            if !copies.waiting_told.replace(true) {
+                ide_core::diag::report("recovery copy", "waiting for the key");
+            }
+            copies.due.borrow_mut().changed(id, Instant::now());
+            arm(copies);
+            None
+        }
+        Err(Unsealed::Never) => None,
+    }
+}
+
+fn write_copy(copies: &RecoveryCopies, place: Recovery, id: RecoveryId, content: Content) {
+    copies.removals.borrow_mut().remove(&id);
+    if submit(copies, place, id.clone(), Act::Store(content)).is_err() {
         copies.due.borrow_mut().changed(&id, Instant::now());
         arm(copies);
     }
@@ -176,19 +230,21 @@ pub(crate) fn discard(cx: &State, view: &EditorTextView) {
 fn drop_copy(copies: &RecoveryCopies, id: RecoveryId) {
     copies.due.borrow_mut().forget(&id);
     let Ok(place) = sealing(copies) else { return };
-    let job = {
-        let (id, place) = (id.clone(), place.clone());
-        move || {
-            if let Err(error) = place.discard(&id) {
-                ide_core::diag::report("recovery copy", error);
-            }
-        }
-    };
-    if COPIES.try_run(job).is_err()
-        && let Err(error) = place.discard(&id)
-    {
-        ide_core::diag::report("recovery copy", error);
+    if submit(copies, place, id.clone(), Act::Discard).is_err() {
+        copies.removals.borrow_mut().insert(id);
+        arm(copies);
     }
+}
+
+/// Queues `act` for the copy `id` on the lane, in a turn that every earlier request of the copy gives way to.
+fn submit(copies: &RecoveryCopies, place: Recovery, id: RecoveryId, act: Act) -> Result<(), Refused> {
+    let turn = copies.order.claim(&id);
+    let order = Arc::clone(&copies.order);
+    (copies.lane)(Box::new(move || {
+        if let Err(error) = order.run(&place, &id, turn, &act) {
+            ide_core::diag::report("recovery copy", error);
+        }
+    }))
 }
 
 /// What a quit waits for of the copies: the copies' lane to have written and removed what it was asked to.
@@ -207,13 +263,14 @@ pub(crate) fn quit(cx: &State) -> QuitCopies {
         .iter()
         .map(|view| view.ivars().file.recovery.clone())
         .collect();
+    let copies = &cx.editor().recovery_copies;
     for id in &ids {
-        drop_copy(&cx.editor().recovery_copies, id.clone());
+        drop_copy(copies, id.clone());
     }
     let (done, finished) = mpsc::channel();
-    let queued = COPIES.try_run(move || {
+    let queued = (copies.lane)(Box::new(move || {
         let _ = done.send(());
-    });
+    }));
     QuitCopies {
         ids,
         place: place(cx),
@@ -238,56 +295,5 @@ impl QuitCopies {
                 ide_core::diag::report("recovery copy", error);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use ide_document::recovery::Sealer;
-
-    use super::*;
-
-    struct Plain;
-
-    impl Sealer for Plain {
-        fn seal(&self, plain: &[u8]) -> std::io::Result<Vec<u8>> {
-            Ok(plain.to_vec())
-        }
-
-        fn open(&self, sealed: &[u8]) -> std::io::Result<Vec<u8>> {
-            Ok(sealed.to_vec())
-        }
-    }
-
-    /// A keychain that refused the key, as when the user denied access, is asked once a session, not on every copy,
-    /// save and close; one that has not answered yet is asked again.
-    #[test]
-    fn only_a_key_still_to_come_is_asked_for_again() {
-        let asked = Cell::new(0);
-        let place = OnceCell::new();
-        let waiting = || {
-            asked.set(asked.get() + 1);
-            Err(NoCopies::Waiting)
-        };
-        assert_eq!(settle(&place, waiting).err(), Some(Unsealed::Waiting));
-        assert_eq!(settle(&place, waiting).err(), Some(Unsealed::Waiting));
-        assert_eq!(asked.get(), 2);
-        let refused = || {
-            asked.set(asked.get() + 1);
-            Err(NoCopies::Never(String::from("denied")))
-        };
-        for _ in 0..3 {
-            assert_eq!(settle(&place, refused).err(), Some(Unsealed::Never));
-        }
-        assert_eq!(asked.get(), 3, "the refusal stays");
-        let place = OnceCell::new();
-        let found = || {
-            let dir = std::env::temp_dir().join("ide-ui-editor-sealing");
-            Ok(Recovery::sealed(dir, Arc::new(Plain)))
-        };
-        assert!(settle(&place, found).is_ok());
-        assert!(settle(&place, || -> Result<Recovery, NoCopies> { panic!("asked again") }).is_ok());
     }
 }

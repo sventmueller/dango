@@ -55,8 +55,8 @@ fn written(view: &EditorTextView) {
     crate::save_then(
         view,
         false,
-        Box::new(|view, written| {
-            if written && !view.document().is_dirty() {
+        Box::new(|view, outcome| {
+            if outcome.written() && !view.document().is_dirty() {
                 close(view, true);
             }
         }),

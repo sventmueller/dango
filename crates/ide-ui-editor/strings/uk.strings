@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "«{}» — один конфлікт злиття";
 "„{}“: {} Konflikte beim Zusammenführen" = "«{}» — конфліктів злиття: {}";
 "… {} weitere Zeilen" = "… ще рядків: {}";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Зараз у черзі забагато операцій із файлами. Ваші зміни не збережено, вони залишаються в редакторі.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Зараз доступ до файлів неможливий. Ваші зміни не збережено, вони залишаються в редакторі.";

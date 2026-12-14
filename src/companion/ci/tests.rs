@@ -126,6 +126,35 @@ fn a_run_shows_its_name_number_short_commit_and_jobs() {
 }
 
 #[test]
+fn a_skipped_run_and_job_reach_the_iphone_as_skipped_rather_than_success() {
+    let mut skipped = run(None);
+    skipped.state = ide_ci::State::Skipped;
+    let view = run_view(
+        &skipped,
+        &[job(1, 7, ide_ci::State::Skipped), job(2, 7, ide_ci::State::Success)],
+    );
+    assert_eq!((view.status, view.end), (Status::Idle, ide_companion::CiEnd::Skipped));
+    let ends: Vec<_> = view.jobs.iter().map(|job| job.end).collect();
+    assert_eq!(ends, [ide_companion::CiEnd::Skipped, ide_companion::CiEnd::Success]);
+    assert_eq!(ci_end(ide_ci::State::Cancelled), ide_companion::CiEnd::Cancelled);
+    assert_eq!(ci_end(ide_ci::State::Neutral), ide_companion::CiEnd::Neutral);
+}
+
+#[test]
+fn a_skipped_job_without_a_log_says_so_instead_of_a_missing_repository() {
+    let missing = "<Error><Code>BlobNotFound</Code></Error>";
+    let recorded = Arc::new(Recorded::new().answer(Method::Get, &log_of(42), 404, missing, &[]));
+    let Detail::Text(tail) = log_tail(&client(&recorded), &job(42, 7, ide_ci::State::Skipped)).unwrap() else {
+        panic!("a log is text");
+    };
+    assert!(tail.lines.is_empty());
+    assert_eq!(
+        tail.reason.as_deref(),
+        Some(t("Der Job wurde übersprungen und hat kein Log."))
+    );
+}
+
+#[test]
 fn a_run_without_a_sensible_time_has_none() {
     assert_eq!(run_view(&run(None), &[]).at, None);
     assert_eq!(

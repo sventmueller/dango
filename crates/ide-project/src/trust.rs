@@ -4,8 +4,8 @@
 use ide_core::LockIgnoringPoison;
 use ide_core::stamp::ByStamp;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -20,9 +20,9 @@ const VERSION: u64 = 1;
 /// Keeps two windows that trust folders at the same moment from losing one of the two.
 static WRITING: Mutex<()> = Mutex::new(());
 
-/// Whether each folder asked about was trusted, by trust file: the main thread asks on every caret rest and every
-/// redraw of some views, and each answer otherwise reads the file and resolves every path in it on disk.
-static ANSWERS: ByStamp<PathBuf, bool> = ByStamp::new();
+/// The trusted folders as last read, by trust file: the main thread asks on every caret rest and every redraw of some
+/// views. Answers are not kept, since a link on the way to a folder or a root can change without the file changing.
+static ROOTS: ByStamp<(), Arc<[PathBuf]>> = ByStamp::new();
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Stored {
@@ -43,6 +43,8 @@ enum Read {
     Missing,
     Found(Stored),
     Damaged,
+    /// The file is there but cannot be read, so what it holds is unknown.
+    Unreadable(io::Error),
 }
 
 impl TrustStore {
@@ -63,21 +65,20 @@ impl TrustStore {
         }
     }
 
-    /// Whether `folder` or a folder above it is trusted; nothing is while the file cannot be read.
+    /// Whether `folder` or a folder above it is trusted, as `folder` and the trusted folders resolve on disk now;
+    /// nothing is while the file cannot be read or a path does not resolve unambiguously.
     pub fn is_trusted(&self, folder: &Path) -> bool {
-        ANSWERS.get(&self.file, folder.to_path_buf(), || self.ask(folder))
-    }
-
-    fn ask(&self, folder: &Path) -> bool {
         let roots = self.roots();
         if roots.is_empty() {
             return false;
         }
-        let folder = canonical(folder);
+        let Some(folder) = resolve(folder) else {
+            return false;
+        };
         if self.is_remote(&folder) {
             return false;
         }
-        roots.iter().map(|root| canonical(root)).any(|root| {
+        roots.iter().filter_map(|root| resolve(root)).any(|root| {
             // Older versions stored such folders; they hold whatever lands in them, so they no longer count.
             !too_broad(&root, &self.home) && folder.starts_with(root)
         })
@@ -85,19 +86,22 @@ impl TrustStore {
 
     /// Whether `folder` holds too much to trust as a whole, so [`TrustStore::trust`] refuses it.
     pub fn refuses(&self, folder: &Path) -> bool {
-        let folder = canonical(folder);
-        too_broad(&folder, &self.home) || self.is_remote(&folder)
+        resolve(folder).is_none_or(|folder| too_broad(&folder, &self.home) || self.is_remote(&folder))
     }
 
-    /// Whether the canonical `folder` stands for a remote workspace, whose programs run on the other machine only.
+    /// Whether the resolved `folder` stands for a remote workspace, whose programs run on the other machine only.
     fn is_remote(&self, folder: &Path) -> bool {
-        let remote = canonical(&self.remote);
-        folder.starts_with(&remote) || remote.starts_with(folder)
+        resolve(&self.remote).is_none_or(|remote| folder.starts_with(&remote) || remote.starts_with(folder))
     }
 
     /// Trusts `folder` and everything below it; refuses a folder that is [`too_broad`].
     pub fn trust(&self, folder: &Path) -> io::Result<()> {
-        let folder = canonical(folder);
+        let folder = resolve(folder).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} does not resolve to one folder", folder.display()),
+            )
+        })?;
         folder
             .to_str()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path is not UTF-8"))?;
@@ -142,19 +146,23 @@ impl TrustStore {
     /// The folders trusted with everything below them, in the order of their paths.
     #[cfg(test)]
     pub(crate) fn list(&self) -> Vec<PathBuf> {
-        self.roots()
+        self.roots().to_vec()
     }
 
-    fn roots(&self) -> Vec<PathBuf> {
-        match self.read() {
-            Read::Found(stored) => stored.roots,
-            Read::Missing | Read::Damaged => Vec::new(),
-        }
+    fn roots(&self) -> Arc<[PathBuf]> {
+        ROOTS
+            .try_get(&self.file, (), || match self.read() {
+                Read::Found(stored) => Ok(Arc::from(stored.roots)),
+                Read::Missing | Read::Damaged => Ok(Arc::from([])),
+                Read::Unreadable(error) => Err(error),
+            })
+            .unwrap_or_default()
     }
 
     fn read(&self) -> Read {
         match std::fs::read(&self.file) {
-            Err(_) => Read::Missing,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Read::Missing,
+            Err(error) => Read::Unreadable(error),
             Ok(bytes) => serde_json::from_slice(&bytes).map_or(Read::Damaged, Read::Found),
         }
     }
@@ -170,6 +178,12 @@ impl TrustStore {
                 )));
             }
             Read::Found(stored) => stored,
+            Read::Unreadable(error) => {
+                return Err(io::Error::new(
+                    error.kind(),
+                    format!("{} cannot be read and stays as it is: {error}", self.file.display()),
+                ));
+            }
             Read::Missing => Stored::default(),
             Read::Damaged => {
                 // Trust is only ever granted by the file, so a damaged one is kept for inspection and replaced.
@@ -207,20 +221,27 @@ pub fn too_broad(path: &Path, home: &Path) -> bool {
 
 /// `path` absolute, with links resolved and each name in the case it has on disk, as far as the path exists.
 fn canonical(path: &Path) -> PathBuf {
-    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    resolve(path).unwrap_or_else(|| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
+}
+
+/// `path` as [`canonical`] resolves it, or `None` if where it leads is unclear: a part that exists but cannot be
+/// resolved, such as a dangling link or an unreadable folder, or a `..` after the part that exists.
+fn resolve(path: &Path) -> Option<PathBuf> {
+    let absolute = std::path::absolute(path).ok()?;
     let mut existing = absolute.as_path();
     let mut missing = Vec::new();
     loop {
-        if let Ok(real) = existing.canonicalize() {
-            return missing.iter().rev().fold(real, |path, name| path.join(name));
+        match existing.canonicalize() {
+            Ok(real) => return Some(missing.iter().rev().fold(real, |path, name| path.join(name))),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return None,
+            Err(_) if existing.symlink_metadata().is_ok() => return None,
+            Err(_) => {}
         }
-        match (existing.parent(), existing.file_name()) {
-            (Some(parent), Some(name)) => {
-                missing.push(name.to_os_string());
-                existing = parent;
-            }
-            _ => return absolute,
-        }
+        let Some(Component::Normal(name)) = existing.components().next_back() else {
+            return None;
+        };
+        missing.push(name.to_os_string());
+        existing = existing.parent()?;
     }
 }
 
@@ -378,5 +399,93 @@ mod tests {
         assert!(store.is_trusted(&projects.join("app/src")));
         assert!(store.trust(&projects.join("other")).is_err());
         assert_eq!(std::fs::read_to_string(&store.file).unwrap(), original);
+    }
+
+    #[test]
+    fn a_link_whose_target_changed_is_judged_anew_while_the_file_stays_the_same() {
+        let (store, projects, _base) = setup("trust-relinked");
+        store.trust(&projects.join("app")).unwrap();
+        let before = std::fs::read(&store.file).unwrap();
+        let link = projects.join("link");
+        symlink(projects.join("app"), &link).unwrap();
+        assert!(store.is_trusted(&link.join("src")));
+        std::fs::remove_file(&link).unwrap();
+        symlink(projects.join("other"), &link).unwrap();
+        assert!(!store.is_trusted(&link.join("src")));
+        assert!(!store.is_trusted(&link));
+        assert_eq!(std::fs::read(&store.file).unwrap(), before);
+    }
+
+    #[test]
+    fn a_trusted_link_counts_for_the_folder_it_leads_to_now() {
+        let (store, projects, _base) = setup("trust-root-relinked");
+        let link = projects.join("root-link");
+        symlink(projects.join("app"), &link).unwrap();
+        let stored = serde_json::json!({"version": 1, "roots": [link]});
+        std::fs::create_dir_all(store.file.parent().unwrap()).unwrap();
+        std::fs::write(&store.file, stored.to_string()).unwrap();
+        assert!(store.is_trusted(&projects.join("app/src")));
+        std::fs::remove_file(&link).unwrap();
+        symlink(projects.join("other"), &link).unwrap();
+        assert!(!store.is_trusted(&projects.join("app/src")));
+        assert!(store.is_trusted(&projects.join("other")));
+    }
+
+    #[test]
+    fn an_edited_file_is_read_again() {
+        let (store, projects, _base) = setup("trust-edited");
+        store.trust(&projects.join("app")).unwrap();
+        assert!(store.is_trusted(&projects.join("app")));
+        let stored = serde_json::json!({"version": 1, "roots": [canonical(&projects.join("other"))]});
+        std::fs::write(&store.file, stored.to_string()).unwrap();
+        assert!(!store.is_trusted(&projects.join("app")));
+        assert!(store.is_trusted(&projects.join("other")));
+    }
+
+    #[test]
+    fn a_path_that_leads_nowhere_clear_is_never_trusted() {
+        let (store, projects, base) = setup("trust-unclear");
+        store.trust(&projects).unwrap();
+        let outside = base.join("outside");
+        symlink(&outside, projects.join("dangling")).unwrap();
+        assert!(!store.is_trusted(&projects.join("dangling")));
+        assert!(!store.is_trusted(&projects.join("dangling/src")));
+        assert!(store.trust(&projects.join("dangling")).is_err());
+        assert!(!store.is_trusted(&projects.join("app/missing/../../../outside")));
+        assert!(store.is_trusted(&projects.join("app/../other")));
+    }
+
+    #[test]
+    fn a_link_into_a_remote_workspaces_copy_is_never_trusted() {
+        let (store, projects, base) = setup("trust-remote-link");
+        let copy = base.join("data/remote/0123456789abcdef/project");
+        std::fs::create_dir_all(&copy).unwrap();
+        store.trust(&projects.join("app")).unwrap();
+        symlink(&copy, projects.join("app/copy")).unwrap();
+        assert!(!store.is_trusted(&projects.join("app/copy")));
+        assert!(store.is_trusted(&projects.join("app/src")));
+    }
+
+    #[test]
+    fn an_unreadable_file_trusts_nothing_and_is_never_overwritten() {
+        use std::os::unix::fs::PermissionsExt;
+        let (store, projects, _base) = setup("trust-unreadable");
+        store.trust(&projects.join("app")).unwrap();
+        let before = std::fs::read(&store.file).unwrap();
+        let mode = |mode| std::fs::set_permissions(&store.file, std::fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o000);
+        if std::fs::read(&store.file).is_ok() {
+            mode(0o644);
+            return; // Root reads the file regardless, so there is no read error to test.
+        }
+        assert!(!store.is_trusted(&projects.join("app")));
+        let error = store.trust(&projects.join("other")).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(store.revoke(&projects.join("app")).is_err());
+        assert!(!store.file.with_file_name(DAMAGED).exists());
+        mode(0o644);
+        assert_eq!(std::fs::read(&store.file).unwrap(), before);
+        assert!(store.is_trusted(&projects.join("app")));
+        assert!(!store.is_trusted(&projects.join("other")));
     }
 }

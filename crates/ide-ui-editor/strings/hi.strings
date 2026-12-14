@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "“{}” : मर्ज करने से 1 कॉन्फ़्लिक्ट";
 "„{}“: {} Konflikte beim Zusammenführen" = "“{}” : मर्ज करने से {} कॉन्फ़्लिक्ट";
 "… {} weitere Zeilen" = "… {} और पंक्तियाँ";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "अभी बहुत सारे फ़ाइल ऑपरेशन प्रतीक्षा में हैं। आपके बदलाव सहेजे नहीं गए हैं और एडिटर में बने रहेंगे।";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "अभी फ़ाइलों तक पहुँच संभव नहीं है। आपके बदलाव सहेजे नहीं गए हैं और एडिटर में बने रहेंगे।";

@@ -184,7 +184,7 @@ pub fn save_view(view: &EditorTextView) {
 
 /// Whether a save of `view` still writes its file on the disk lane.
 pub fn writing(view: &EditorTextView) -> bool {
-    view.ivars().file.writing.get() != crate::saving::Writing::Idle
+    view.ivars().file.writes.borrow().is_writing()
 }
 
 pub use crate::changes::{

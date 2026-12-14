@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, Weak, mpsc};
+use std::sync::{Arc, Mutex, Weak};
 
 use ide_agent_host::notify::{Notice, Notifier};
 use ide_process::Supervisor;
@@ -18,8 +18,9 @@ impl Notifier for Told {
     }
 }
 
-fn book(hub: Weak<Hub>, told: &Arc<Told>) -> (Book, mpsc::Receiver<Job>) {
-    let (jobs, inbox) = mpsc::channel::<Job>();
+fn book(hub: Weak<Hub>, told: &Arc<Told>) -> (Book, Arc<super::super::Queue>) {
+    let inbox = Arc::new(super::super::Queue::default());
+    let jobs = super::super::Poster::of(&inbox);
     let notifier: Arc<dyn Notifier> = told.clone();
     let book = Book {
         registry: Registry::new(Supervisor::global().clone(), Arc::new(|_: SessionId| {}))
@@ -35,6 +36,8 @@ fn book(hub: Weak<Hub>, told: &Arc<Told>) -> (Book, mpsc::Receiver<Job>) {
         notifier: Arc::new(Mutex::new(notifier)),
         finishes: Arc::default(),
         login: None,
+        generation: 0,
+        numbered: Arc::default(),
     };
     (book, inbox)
 }

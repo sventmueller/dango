@@ -137,6 +137,14 @@ pub fn key(endpoint: &Endpoint) -> Option<ApiKey> {
     })
 }
 
+/// Whether a key is kept for `endpoint`, for what only shows that; the key itself stays in the keychain.
+pub fn has_key(endpoint: &Endpoint) -> bool {
+    ide_agent::keys::has_key(&*secrets(), endpoint).unwrap_or_else(|error| {
+        ide_ui_common::diag::report("reading an agent key", error);
+        false
+    })
+}
+
 /// Keeps `text` as the key of `endpoint`, or forgets its key when `text` is blank.
 pub fn set_key(endpoint: &Endpoint, text: &str) -> Result<(), ide_agent::SecretError> {
     let account = ide_agent::keys::account(endpoint);
@@ -150,7 +158,7 @@ pub fn set_key(endpoint: &Endpoint, text: &str) -> Result<(), ide_agent::SecretE
 
 /// Whether `endpoint` can be asked: it has a key, or needs none.
 pub fn usable(endpoint: &Endpoint) -> bool {
-    !endpoint.kind.takes_key() || key(endpoint).is_some() || !endpoint.is_first_party()
+    !endpoint.kind.takes_key() || has_key(endpoint) || !endpoint.is_first_party()
 }
 
 fn models_cache() -> &'static Mutex<HashMap<String, Vec<ModelInfo>>> {
@@ -197,7 +205,7 @@ pub fn default_choice() -> Option<ModelChoice> {
     }
     endpoints()
         .into_iter()
-        .filter(|e| e.is_first_party() && e.kind.takes_key() && key(e).is_some())
+        .filter(|e| e.is_first_party() && e.kind.takes_key() && has_key(e))
         .find_map(|e| {
             Some(ModelChoice {
                 model: e.kind.default_model()?.to_string(),

@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "“{}”: satu konflik dari penggabungan";
 "„{}“: {} Konflikte beim Zusammenführen" = "“{}”: {} konflik dari penggabungan";
 "… {} weitere Zeilen" = "… {} baris lagi";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Terlalu banyak operasi file yang sedang menunggu. Perubahan Anda belum disimpan dan tetap ada di editor.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Saat ini file tidak dapat diakses. Perubahan Anda belum disimpan dan tetap ada di editor.";

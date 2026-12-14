@@ -52,6 +52,7 @@ mod host;
 mod in_view;
 mod links;
 mod markdown;
+pub mod memory;
 mod mention;
 mod menus;
 mod model;

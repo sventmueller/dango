@@ -38,6 +38,13 @@ struct Access {
     server: crate::server_link::Link,
 }
 
+/// What the app keeps beside its windows: the files asked to open before launch ended, and the watch on its memory.
+#[derive(Default)]
+struct Housekeeping {
+    early_opens: crate::app::EarlyOpens,
+    memory: crate::memory::Memory,
+}
+
 /// The panels of a folder's tests, containers and CI runs, with the CI's log tabs.
 #[derive(Default)]
 struct ToolPanels {
@@ -86,7 +93,7 @@ pub(crate) struct AppContext {
     access: Access,
     leitstand: crate::leitstand::Runtime,
     feedback: crate::feedback::Opened,
-    early_opens: crate::app::EarlyOpens,
+    housekeeping: Housekeeping,
     #[cfg(feature = "dictation")]
     dictation: Rc<ide_ui_dictation::State>,
 }
@@ -258,7 +265,11 @@ impl AppContext {
     }
 
     pub(crate) fn early_opens(&self) -> &crate::app::EarlyOpens {
-        &self.early_opens
+        &self.housekeeping.early_opens
+    }
+
+    pub(crate) fn memory(&self) -> &crate::memory::Memory {
+        &self.housekeeping.memory
     }
 
     pub(crate) fn remotes(&self) -> &ide_ui_remote::Remotes {

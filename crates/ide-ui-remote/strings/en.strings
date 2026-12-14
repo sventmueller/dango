@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "{} Server Not Installed on {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "The machine doesn’t run programs from ~/.local/state; the folder is probably mounted “noexec”.";
 "{} Server auf {} nicht entfernt" = "{} Server Not Removed from {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "The update is installed, but the server still runs the old version.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "A restart ends what runs in it right now: {}.";
+"Jetzt neu starten" = "Restart Now";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Running terminals, agents and orders end with it.";
+"Später" = "Later";
+"Wenn fertig" = "When Done";
+"{} Server auf {} neu starten?" = "Restart {} Server on {}?";
+"{} Server auf {} nicht neu gestartet" = "{} Server Not Restarted on {}";

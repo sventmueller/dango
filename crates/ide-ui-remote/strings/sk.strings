@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "Server {} na {} nebol nainštalovaný";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Počítač nespúšťa programy z ~/.local/state; priečinok je zrejme pripojený s voľbou „noexec“.";
 "{} Server auf {} nicht entfernt" = "Server {} nebol z {} odstránený";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizácia je nainštalovaná, ale server stále beží v starej verzii.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Reštart ukončí, čo v ňom práve beží: {}.";
+"Jetzt neu starten" = "Reštartovať teraz";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Bežiace terminály, agenti a zákazky skončia s ním.";
+"Später" = "Neskôr";
+"Wenn fertig" = "Keď to skončí";
+"{} Server auf {} neu starten?" = "Reštartovať server {} na {}?";
+"{} Server auf {} nicht neu gestartet" = "Server {} na {} nebol reštartovaný";

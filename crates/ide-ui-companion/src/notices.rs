@@ -94,6 +94,7 @@ mod tests {
             git: None,
             ci: ci.map(|status| CiSummary {
                 status,
+                end: ide_companion::CiEnd::Success,
                 text: String::new(),
             }),
         };

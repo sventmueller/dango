@@ -8,11 +8,10 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc;
 use std::time::Duration;
 
-use ide_core::LockIgnoringPoison;
-
+use ide_core::lane::InOrder;
 use ide_core::settings::{Settings, State, keys, remembered};
 use ide_document::recovery::{Pending, Recovery, RecoveryId};
 use objc2::MainThreadMarker;
@@ -58,12 +57,23 @@ pub(crate) struct WindowRecord {
 pub(crate) use ide_restore::SavedDocument as TabRecord;
 
 /// Where writing down the record stands.
-#[derive(Default)]
 pub(crate) struct Saving {
     write_pending: Cell<bool>,
     quitting: Cell<bool>,
     /// Whether a launch is still putting workspaces back, before which the record of the last run stays.
     restoring: Cell<bool>,
+    writes: InOrder,
+}
+
+impl Default for Saving {
+    fn default() -> Saving {
+        Saving {
+            write_pending: Cell::default(),
+            quitting: Cell::default(),
+            restoring: Cell::default(),
+            writes: InOrder::new(&ide_core::lane::UPKEEP),
+        }
+    }
 }
 
 /// The app quits: what it wrote down last stays, as the terminals and agents that end now change their tabs.
@@ -114,22 +124,19 @@ impl Saving {
         self.restoring.set(restoring);
     }
 
-    /// Runs `write` on the disk lane after the writes queued before it, or here when the lane is full; a failure is
-    /// reported as `what`. A quit waits for the lane to reach a job queued after it.
+    /// Runs `write` on the upkeep lane after the writes given before it, later when the lane is full and never here;
+    /// a failure is reported as `what`. A quit waits for [`Saving::all_written`].
     pub(crate) fn write_soon(&self, what: &'static str, write: impl FnOnce() -> std::io::Result<()> + Send + 'static) {
-        let job = Arc::new(Mutex::new(Some(write)));
-        let queued = job.clone();
-        let sent = ide_core::lane::DISK.try_run(move || {
-            if let Some(write) = queued.lock_ignoring_poison().take() {
-                written(what, ide_core::lane::contained(write));
-            }
+        self.writes.run(move || written(what, ide_core::lane::contained(write)));
+    }
+
+    /// Answers once every write given so far is done.
+    pub(crate) fn all_written(&self) -> mpsc::Receiver<()> {
+        let (done, written) = mpsc::channel();
+        self.writes.run(move || {
+            let _ = done.send(());
         });
-        if sent.is_err() {
-            let write = job.lock_ignoring_poison().take();
-            if let Some(write) = write {
-                written(what, Some(write()));
-            }
-        }
+        written
     }
 }
 

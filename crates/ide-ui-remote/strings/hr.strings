@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "Poslužitelj {} nije instaliran na {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Računalo ne pokreće programe iz ~/.local/state; mapa je vjerojatno montirana s “noexec”.";
 "{} Server auf {} nicht entfernt" = "Poslužitelj {} nije uklonjen s {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Ažuriranje je instalirano, ali poslužitelj i dalje radi sa starom verzijom.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Ponovno pokretanje prekida ono što se u njemu trenutačno izvodi: {}.";
+"Jetzt neu starten" = "Ponovno pokreni sada";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Pokrenuti terminali, agenti i radni nalozi završavaju s njim.";
+"Später" = "Kasnije";
+"Wenn fertig" = "Kad završi";
+"{} Server auf {} neu starten?" = "Ponovno pokrenuti poslužitelj {} na {}?";
+"{} Server auf {} nicht neu gestartet" = "Poslužitelj {} nije ponovno pokrenut na {}";

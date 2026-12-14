@@ -1,9 +1,12 @@
 //! How a compose field takes attachments: pictures, files and text from a web page by pasting and dragging, files
-//! from an open panel, and pictures read or converted off the main thread.
+//! from an open panel, all read, classified or converted off the main thread.
 
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use dispatch2::MainThreadBound;
+use ide_core::small_file::{self, Links};
 use ide_thread::Attachment;
 use objc2::ClassType;
 use objc2_app_kit::{
@@ -30,12 +33,12 @@ impl ComposeField {
                 Some(PathBuf::from(url.path()?.to_string()))
             })
             .collect();
-        let pictures = paths.iter().any(|p| picture_type(p).is_some());
-        let mut taken = self.take_files(paths);
-        if taken.is_empty() && !pictures {
-            taken.extend(outside::web_paste(pasteboard));
+        if !paths.is_empty() {
+            self.take_files(paths);
+            return true;
         }
-        if taken.is_empty() && !pictures {
+        let mut taken: Vec<Attachment> = outside::web_paste(pasteboard).into_iter().collect();
+        if taken.is_empty() {
             for kind in image_types() {
                 if let Some(data) = pasteboard.dataForType(kind) {
                     let data = data.to_vec();
@@ -51,7 +54,7 @@ impl ComposeField {
             }
         }
         if taken.is_empty() {
-            return pictures;
+            return false;
         }
         self.push(taken);
         self.attachments_changed();
@@ -74,43 +77,41 @@ impl ComposeField {
             .filter_map(|u| u.path())
             .map(|p| PathBuf::from(p.to_string()))
             .collect();
-        let picked = self.take_files(paths);
-        self.push(picked);
-        self.attachments_changed();
+        self.take_files(paths);
     }
 
-    /// Attaches the files at `paths` at once, pictures read here rather than on the disk lane, as a self-test wants.
+    /// Attaches the files at `paths` at once, read here rather than on the disk lane, as a self-test wants.
     pub fn attach_files(&self, paths: Vec<PathBuf>) {
-        let (cwd, as_files) = (&self.setup.cwd, self.setup.outside_as_files);
-        self.push(paths.iter().map(|path| kept(file_attachment(path), cwd, as_files)));
+        self.push(files(&paths, &self.setup.cwd, self.setup.outside_as_files));
         self.attachments_changed();
     }
 
-    /// The files at `paths` as attachments, but for the pictures, which are read on the disk lane and come later.
-    fn take_files(&self, paths: Vec<PathBuf>) -> Vec<Attachment> {
-        let (pictures, files): (Vec<PathBuf>, Vec<PathBuf>) =
-            paths.into_iter().partition(|path| picture_type(path).is_some());
-        let (cwd, as_files) = (self.setup.cwd.clone(), self.setup.outside_as_files);
-        let attach = |path: PathBuf| kept(Attachment::File { path, lines: None }, &cwd, as_files);
-        let files = files.into_iter().map(attach).collect();
-        if !pictures.is_empty() {
-            let read = move || {
-                let attach = |path: &PathBuf| kept(file_attachment(path), &cwd, as_files);
-                Some(pictures.iter().map(attach).collect())
-            };
-            self.take_later(&ide_core::lane::DISK, read);
-        }
-        files
+    /// Attaches `attachment` once [`outside::classify`] has looked on the disk whether it lies outside the project.
+    pub(crate) fn attach_classified(&self, attachment: Attachment) {
+        let cwd = self.setup.cwd.clone();
+        self.take_later(&ide_core::lane::READS, move || {
+            Some(vec![outside::classify(attachment, &cwd)])
+        });
     }
 
-    /// Attaches the pictures `read` makes on `lane` once they are there.
+    /// Attaches the files at `paths` in their order once the read lane has read them, as a stalled volume may take
+    /// minutes.
+    fn take_files(&self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        let (cwd, as_files) = (self.setup.cwd.clone(), self.setup.outside_as_files);
+        self.take_later(&ide_core::lane::READS, move || Some(files(&paths, &cwd, as_files)));
+    }
+
+    /// Attaches what `read` makes on `lane` once it is there, in the place the attachments have now.
     fn take_later(
         &self,
         lane: &'static ide_core::lane::Lane,
         read: impl FnOnce() -> Option<Vec<Attachment>> + Send + 'static,
     ) {
         let me = MainThreadBound::new(self.me(), self.mtm);
-        self.attached.borrow_mut().arriving();
+        let id = self.attached.borrow_mut().arriving();
         self.attachments_changed();
         let queued = lane.ask(read, move |read| {
             main_soon(move || {
@@ -118,26 +119,34 @@ impl ComposeField {
                     return;
                 };
                 if let Some(field) = me.get(mtm).upgrade() {
-                    field.arrived(read.flatten());
+                    field.arrived(id, read.flatten());
                 }
             });
         });
         if queued.is_err() {
-            self.arrived(None);
+            self.arrived(id, None);
         }
     }
 
-    fn arrived(&self, pictures: Option<Vec<Attachment>>) {
-        if pictures.is_none() {
-            ide_core::diag::report("attaching a picture", "it could not be read");
+    fn arrived(&self, id: u64, attachments: Option<Vec<Attachment>>) {
+        if attachments.is_none() {
+            ide_core::diag::report("attaching a file or picture", "it could not be read");
             objc2_app_kit::NSBeep();
         }
-        let send = self.attached.borrow_mut().arrived(pictures);
+        let send = self.attached.borrow_mut().arrived(id, attachments);
         self.attachments_changed();
         if send && let Some(hooks) = self.hooks() {
             hooks.submit();
         }
     }
+}
+
+/// The files at `paths` as the field keeps them, in their order; it reads the disk.
+fn files(paths: &[PathBuf], cwd: &Path, as_files: bool) -> Vec<Attachment> {
+    paths
+        .iter()
+        .map(|path| kept(file_attachment(path), cwd, as_files))
+        .collect()
 }
 
 /// `attachment` as the field keeps it: a file outside the project at `cwd` goes along as outside text, unless the
@@ -173,18 +182,32 @@ fn picture_type(path: &Path) -> Option<&'static str> {
 /// A file as an attachment: pictures as images, read from disk, anything else as a mention of its path.
 fn file_attachment(path: &Path) -> Attachment {
     if let Some(media_type) = picture_type(path)
-        && let Ok(data) = std::fs::read(path)
+        && let Ok(data) = picture(path)
     {
         return Attachment::Image {
             name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
             media_type: media_type.into(),
-            data: data.into(),
+            data,
         };
     }
     Attachment::File {
         path: path.to_path_buf(),
         lines: None,
     }
+}
+
+/// The bytes of the regular file `path`, refused rather than cut when its size changes while it is read.
+fn picture(path: &Path) -> io::Result<Arc<[u8]>> {
+    let (mut file, length) = small_file::open(path, Links::Follow)?;
+    let length = usize::try_from(length).map_err(|_| io::Error::from(io::ErrorKind::FileTooLarge))?;
+    // Collecting an iterator of known length allocates the shared slice once, where `Arc::from(Vec)` would copy it.
+    let mut data: Arc<[u8]> = std::iter::repeat_n(0, length).collect();
+    let buffer = Arc::get_mut(&mut data).ok_or(io::ErrorKind::Other)?;
+    file.read_exact(buffer)?;
+    if file.read(&mut [0])? != 0 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(data)
 }
 
 fn is_png(data: &[u8]) -> bool {
@@ -235,6 +258,53 @@ mod tests {
         std::fs::write(&picture, [0x89, b'P', b'N', b'G']).unwrap();
         assert!(matches!(file_attachment(&picture), Attachment::Image { .. }));
         assert!(matches!(file_attachment(&dir.join("main.rs")), Attachment::File { .. }));
+    }
+
+    #[test]
+    fn dropped_files_and_pictures_keep_their_order_and_outside_text_its_mark() {
+        let base = ide_core::testing::scratch("attach-order");
+        let project = base.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let (inside, shot, notes, photo) = (
+            project.join("main.rs"),
+            project.join("shot.png"),
+            base.join("notes.md"),
+            base.join("photo.jpg"),
+        );
+        std::fs::write(&inside, "fn main() {}\n").unwrap();
+        std::fs::write(&shot, [0x89, b'P', b'N', b'G']).unwrap();
+        std::fs::write(&notes, "outside\n").unwrap();
+        std::fs::write(&photo, [0xff, 0xd8, 0xff]).unwrap();
+        let taken = files(&[shot, inside.clone(), notes, photo], &project, false);
+        assert!(matches!(&taken[0], Attachment::Image { data, .. } if data[..] == [0x89, b'P', b'N', b'G']));
+        assert_eq!(
+            taken[1],
+            Attachment::File {
+                path: inside,
+                lines: None
+            }
+        );
+        assert!(matches!(&taken[2], Attachment::External { text, .. } if text == "outside\n"));
+        assert!(matches!(&taken[3], Attachment::Image { media_type, .. } if media_type == "image/jpeg"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_picture_that_is_a_named_pipe_is_refused_without_waiting_for_a_writer() {
+        let dir = ide_core::testing::scratch("attach-fifo");
+        let path = dir.join("slow.png");
+        ide_core::testing::named_pipe(&path);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let read = path.clone();
+        std::thread::spawn(move || sender.send(file_attachment(&read)));
+        let taken = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the read waited for a writer");
+        assert_eq!(
+            taken,
+            Attachment::File { path, lines: None },
+            "the agent reads it itself"
+        );
     }
 
     #[test]

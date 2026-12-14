@@ -50,6 +50,7 @@ mod lsp;
 #[cfg(feature = "lsp")]
 mod lsp_editor;
 pub mod markdown;
+pub mod memory;
 #[cfg(feature = "minimap")]
 mod minimap;
 #[cfg(not(feature = "minimap"))]
@@ -487,6 +488,7 @@ pub fn closing(workspace: &(impl AsWorkspace + ?Sized), id: TabId) {
     if let Some(view) = tab_editor(&cx, &workspace.as_workspace(), id) {
         let view: &EditorTextView = &view;
         multi::end_typing(view);
+        saving::closed(view);
         lsp::closed(view);
         host::host().closing(view.serial());
         cx.editors()

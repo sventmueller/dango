@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "No s’ha instal·lat el servidor del {} a {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "L’ordinador no executa programes des de ~/.local/state; probablement la carpeta està muntada amb “noexec”.";
 "{} Server auf {} nicht entfernt" = "No s’ha eliminat el servidor del {} de {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "L’actualització està instal·lada, però el servidor encara executa la versió antiga.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Un reinici acaba el que s’hi executa ara mateix: {}.";
+"Jetzt neu starten" = "Reinicia ara";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Els terminals, agents i ordres de treball en execució acaben amb ell.";
+"Später" = "Més tard";
+"Wenn fertig" = "Quan acabi";
+"{} Server auf {} neu starten?" = "Vols reiniciar el servidor del {} a {}?";
+"{} Server auf {} nicht neu gestartet" = "No s’ha reiniciat el servidor del {} a {}";

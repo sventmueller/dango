@@ -3,7 +3,7 @@
 mod details;
 
 use crate::{
-    AgentOffer, Asked, Choice, CiSummary, GitSummary, Kind, Line, Offered, Request, RequestKind, Role, Session,
+    AgentOffer, Asked, Choice, CiEnd, CiSummary, GitSummary, Kind, Line, Offered, Request, RequestKind, Role, Session,
     Setting, Source, Status, Step, Task, TaskKind, TaskState, ThreadView, Workspace,
 };
 
@@ -52,10 +52,12 @@ fn workspace(id: &str, name: &str, path: &str, mac: &str, remote: Option<&str>) 
         ci: match id {
             "app" => Some(CiSummary {
                 status: Status::Running,
+                end: CiEnd::Success,
                 text: "Build · 3 of 5 jobs done".into(),
             }),
             "api" => Some(CiSummary {
                 status: Status::Failed,
+                end: CiEnd::Success,
                 text: "test failed".into(),
             }),
             _ => None,

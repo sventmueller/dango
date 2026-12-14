@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "Serverul {} nu a fost instalat pe {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Computerul nu rulează programe din ~/.local/state; probabil dosarul este montat cu „noexec”.";
 "{} Server auf {} nicht entfernt" = "Serverul {} nu a fost eliminat de pe {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Actualizarea este instalată, dar serverul rulează încă versiunea veche.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "O repornire oprește ce rulează acum în el: {}.";
+"Jetzt neu starten" = "Reporniți acum";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Terminalele, agenții și ordinele de lucru care rulează se încheie odată cu el.";
+"Später" = "Mai târziu";
+"Wenn fertig" = "Când se termină";
+"{} Server auf {} neu starten?" = "Reporniți serverul {} pe {}?";
+"{} Server auf {} nicht neu gestartet" = "Serverul {} nu a fost repornit pe {}";

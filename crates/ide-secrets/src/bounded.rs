@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use ide_core::lane::{Answer, Lane, contained};
 use ide_core::{IgnoringPoison, LockIgnoringPoison};
 
+use zeroize::Zeroizing;
+
 use crate::{SecretError, SecretStore};
 
 /// What reading an account's secret gave: the secret, none kept, or the keychain's refusal.
@@ -41,13 +43,41 @@ pub struct Bounded(Arc<Kept>);
 struct Kept {
     lane: &'static Lane,
     store: Arc<dyn SecretStore>,
-    reads: Mutex<HashMap<String, State>>,
+    reads: Mutex<Reads>,
     answered: Condvar,
 }
 
+#[derive(Default)]
+struct Reads {
+    states: HashMap<String, State>,
+    /// The last write handed out per account, so an earlier write that ends late does not bring its secret back.
+    writes: HashMap<String, u64>,
+    written: u64,
+}
+
+/// What was read or written for an account, wiped when it is forgotten.
+type Known = Result<Option<Zeroizing<String>>, SecretError>;
+
 enum State {
     Asking(Vec<Then>),
-    Answered(Read),
+    Answered(Known),
+}
+
+impl Reads {
+    fn latest(&self, account: &str, ticket: u64) -> bool {
+        self.writes.get(account) == Some(&ticket)
+    }
+}
+
+fn read_of(known: &Known) -> Read {
+    known
+        .as_ref()
+        .map(|secret| secret.as_ref().map(|secret| secret.to_string()))
+        .map_err(Clone::clone)
+}
+
+fn known_of(read: Read) -> Known {
+    read.map(|secret| secret.map(Zeroizing::new))
 }
 
 impl Bounded {
@@ -61,7 +91,7 @@ impl Bounded {
         Bounded(Arc::new(Kept {
             lane,
             store,
-            reads: Mutex::new(HashMap::new()),
+            reads: Mutex::new(Reads::default()),
             answered: Condvar::new(),
         }))
     }
@@ -73,8 +103,8 @@ impl Bounded {
         self.0.ask(account);
         let mut reads = self.0.reads.lock_ignoring_poison();
         loop {
-            match reads.get(account) {
-                Some(State::Answered(read)) => return Some(read.clone()),
+            match reads.states.get(account) {
+                Some(State::Answered(known)) => return Some(read_of(known)),
                 Some(State::Asking(_)) => {}
                 None => return None,
             }
@@ -98,7 +128,7 @@ impl Bounded {
     pub fn when(&self, account: &str, then: impl FnOnce() + Send + 'static) {
         self.0.ask(account);
         let mut reads = self.0.reads.lock_ignoring_poison();
-        if let Some(State::Asking(waiting)) = reads.get_mut(account) {
+        if let Some(State::Asking(waiting)) = reads.states.get_mut(account) {
             waiting.push(Box::new(then));
             return;
         }
@@ -109,7 +139,9 @@ impl Bounded {
     /// Keeps `secret` for `account`, or forgets the one kept for `None`, waiting at most `limit` for the keychain: its
     /// answer, else `None`, when the change counts as made and a later refusal is reported.
     pub fn write(&self, account: &str, secret: Option<&str>, limit: Duration) -> Option<Result<(), SecretError>> {
-        let (account, secret) = (account.to_string(), secret.map(str::to_string));
+        let account = account.to_string();
+        let secret = secret.map(|secret| Zeroizing::new(secret.to_string()));
+        let ticket = self.0.issue(&account);
         let kept = Arc::clone(&self.0);
         let job = {
             let (account, secret) = (account.clone(), secret.clone());
@@ -118,23 +150,21 @@ impl Bounded {
                     Some(secret) => kept.store.set(&account, secret),
                     None => kept.store.delete(&account),
                 };
-                if written.is_ok() {
-                    kept.remember(&account, Ok(secret));
-                }
+                kept.settle(&account, ticket, written.is_ok().then_some(secret));
                 written
             }
         };
         match self.0.lane.ask_within(limit, job) {
             Ok(Answer::Now(written)) => Some(written.unwrap_or_else(|| Err(broken()))),
             Ok(Answer::Later(pending)) => {
-                self.0.remember(&account, Ok(secret));
+                self.0.settle(&account, ticket, Some(secret));
                 let kept = Arc::clone(&self.0);
                 pending.then(move |written| {
                     if let Some(Ok(())) = written {
                         return;
                     }
                     ide_core::diag::report("writing to the keychain", format!("{account}: {written:?}"));
-                    kept.reads.lock_ignoring_poison().remove(&account);
+                    kept.settle(&account, ticket, None);
                 });
                 None
             }
@@ -150,7 +180,7 @@ impl Kept {
     /// Has the lane read `account` unless that was asked already.
     fn ask(self: &Arc<Self>, account: &str) {
         let mut reads = self.reads.lock_ignoring_poison();
-        if reads.contains_key(account) {
+        if reads.states.contains_key(account) {
             return;
         }
         let (kept, asked) = (Arc::clone(self), account.to_string());
@@ -165,7 +195,7 @@ impl Kept {
             kept.answer(&asked, read);
         });
         match queued {
-            Ok(()) => drop(reads.insert(account.to_string(), State::Asking(Vec::new()))),
+            Ok(()) => drop(reads.states.insert(account.to_string(), State::Asking(Vec::new()))),
             Err(refused) => {
                 ide_core::diag::report("reading from the keychain", format!("its lane refused: {refused:?}"));
             }
@@ -176,10 +206,12 @@ impl Kept {
     fn answer(&self, account: &str, read: Read) {
         let waiting = {
             let mut reads = self.reads.lock_ignoring_poison();
-            match reads.get_mut(account) {
+            match reads.states.get_mut(account) {
                 Some(State::Asking(waiting)) => {
                     let waiting = std::mem::take(waiting);
-                    reads.insert(account.to_string(), State::Answered(read));
+                    reads
+                        .states
+                        .insert(account.to_string(), State::Answered(known_of(read)));
                     waiting
                 }
                 Some(State::Answered(_)) | None => return,
@@ -188,11 +220,29 @@ impl Kept {
         self.tell(waiting);
     }
 
-    fn remember(&self, account: &str, read: Read) {
-        let before = self
-            .reads
-            .lock_ignoring_poison()
-            .insert(account.to_string(), State::Answered(read));
+    /// A ticket for a write of `account`, which supersedes every earlier one.
+    fn issue(&self, account: &str) -> u64 {
+        let mut reads = self.reads.lock_ignoring_poison();
+        reads.written += 1;
+        let ticket = reads.written;
+        reads.writes.insert(account.to_string(), ticket);
+        ticket
+    }
+
+    /// Takes in what write `ticket` left for `account`, the secret or none kept, or that it is unclear for `None`; a
+    /// write superseded meanwhile changes nothing, as the later one settles it.
+    fn settle(&self, account: &str, ticket: u64, written: Option<Option<Zeroizing<String>>>) {
+        let mut reads = self.reads.lock_ignoring_poison();
+        if !reads.latest(account, ticket) {
+            return;
+        }
+        let before = match written {
+            Some(secret) => reads.states.insert(account.to_string(), State::Answered(Ok(secret))),
+            // On the lane's one thread a read still under way was asked after the write, so it reads what the store kept.
+            None if matches!(reads.states.get(account), Some(State::Answered(_))) => reads.states.remove(account),
+            None => None,
+        };
+        drop(reads);
         if let Some(State::Asking(waiting)) = before {
             self.tell(waiting);
         }
@@ -216,17 +266,20 @@ fn broken() -> SecretError {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc::{Receiver, Sender, channel};
 
     use super::*;
     use crate::Memory;
 
-    /// A keychain that answers each question once `open` is sent to, counting the questions, or refuses at once.
+    /// A keychain that answers each question once `open` is sent to, counting the questions and the writes begun, or
+    /// refuses at once; a delete waits too once `deletes_wait` is set.
     struct Slow {
         asked: AtomicUsize,
+        begun: AtomicUsize,
         opened: Mutex<Receiver<()>>,
         refuses: bool,
+        deletes_wait: AtomicBool,
         kept: Memory,
     }
 
@@ -235,11 +288,22 @@ mod tests {
             let (open, opened) = channel();
             let slow = Slow {
                 asked: AtomicUsize::new(0),
+                begun: AtomicUsize::new(0),
                 opened: Mutex::new(opened),
                 refuses,
+                deletes_wait: AtomicBool::new(false),
                 kept: Memory::default(),
             };
             (Arc::new(slow), open)
+        }
+
+        /// Waits until the lane began write `n`, which on its one thread means the writes before it ended.
+        fn wait_begun(&self, n: usize) {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while self.begun.load(Ordering::SeqCst) < n {
+                assert!(Instant::now() < deadline, "the keychain was not written to");
+                std::thread::yield_now();
+            }
         }
     }
 
@@ -254,11 +318,16 @@ mod tests {
         }
 
         fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
+            self.begun.fetch_add(1, Ordering::SeqCst);
             let _ = self.opened.lock_ignoring_poison().recv();
             self.kept.set(account, secret)
         }
 
         fn delete(&self, account: &str) -> Result<(), SecretError> {
+            self.begun.fetch_add(1, Ordering::SeqCst);
+            if self.deletes_wait.load(Ordering::SeqCst) {
+                let _ = self.opened.lock_ignoring_poison().recv();
+            }
             self.kept.delete(account)
         }
     }
@@ -309,5 +378,62 @@ mod tests {
             );
         }
         assert_eq!(slow.asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_read_answered_after_a_write_does_not_bring_the_old_secret_back() {
+        static LANE: Lane = Lane::new("test-bounded-read-then-write", 1, 8);
+        let (slow, open) = Slow::new(false);
+        slow.kept.set("a", "old").unwrap();
+        let store: Arc<dyn SecretStore> = slow.clone();
+        let secrets = Bounded::on(&LANE, store);
+        let short = Duration::from_millis(50);
+        assert_eq!(secrets.get("a", Some(short)), None, "the read waits for the keychain");
+        assert_eq!(
+            secrets.write("a", Some("new"), short),
+            None,
+            "the write waits behind it"
+        );
+        open.send(()).unwrap();
+        let (told, heard) = channel();
+        secrets.when("a", move || told.send(()).unwrap());
+        heard.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(slow.asked.load(Ordering::SeqCst), 1);
+        assert_eq!(secrets.get("a", Some(Duration::ZERO)), Some(Ok(Some("new".into()))));
+        open.send(()).unwrap();
+        assert_eq!(secrets.get("a", Some(Duration::ZERO)), Some(Ok(Some("new".into()))));
+    }
+
+    #[test]
+    fn a_superseded_write_that_ends_late_undoes_neither_a_replace_nor_a_delete() {
+        static LANE: Lane = Lane::new("test-bounded-superseded", 1, 8);
+        let (slow, open) = Slow::new(false);
+        slow.deletes_wait.store(true, Ordering::SeqCst);
+        let store: Arc<dyn SecretStore> = slow.clone();
+        let secrets = Bounded::on(&LANE, store);
+        let short = Duration::from_millis(50);
+        assert_eq!(secrets.write("a", Some("1"), short), None);
+        assert_eq!(secrets.write("a", Some("2"), short), None);
+        assert_eq!(secrets.write("b", Some("1"), short), None);
+        assert_eq!(secrets.write("b", None, short), None);
+        open.send(()).unwrap();
+        slow.wait_begun(2);
+        assert_eq!(
+            secrets.get("a", Some(Duration::ZERO)),
+            Some(Ok(Some("2".into()))),
+            "replace undone"
+        );
+        open.send(()).unwrap();
+        open.send(()).unwrap();
+        slow.wait_begun(4);
+        assert_eq!(secrets.get("b", Some(Duration::ZERO)), Some(Ok(None)), "delete undone");
+        open.send(()).unwrap();
+        assert_eq!(secrets.get("a", Some(Duration::ZERO)), Some(Ok(Some("2".into()))));
+        assert_eq!(secrets.get("b", Some(Duration::ZERO)), Some(Ok(None)));
+        assert_eq!(
+            slow.asked.load(Ordering::SeqCst),
+            0,
+            "every answer came from the writes"
+        );
     }
 }

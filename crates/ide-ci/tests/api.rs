@@ -102,6 +102,54 @@ fn github_runs_jobs_over_two_pages_steps_and_the_log_of_a_failed_job() {
 }
 
 #[test]
+fn a_skipped_github_job_has_an_empty_log_where_github_answers_404_but_a_job_that_ran_still_fails() {
+    let runs = r#"{"workflow_runs": [{"id": 5, "name": "Newest Claude CLI", "run_number": 25, "status": "completed",
+        "conclusion": "skipped", "head_sha": "abc", "html_url": "https://github.com/acme/widget/actions/runs/5"}]}"#;
+    let jobs = r#"{"jobs": [
+        {"id": 51, "run_id": 5, "name": "contract", "status": "completed", "conclusion": "skipped", "steps": []},
+        {"id": 52, "run_id": 5, "name": "build", "status": "completed", "conclusion": "success",
+         "steps": [{"name": "Run", "number": 1, "status": "completed", "conclusion": "success"}]}]}"#;
+    let missing = "<Error><Code>BlobNotFound</Code><Message>The specified blob does not exist.</Message></Error>";
+    let (client, _) = github(
+        Recorded::new()
+            .answer(
+                Method::Get,
+                &format!("{GITHUB}/actions/runs?head_sha=abc&per_page=30"),
+                200,
+                runs,
+                &[],
+            )
+            .answer(
+                Method::Get,
+                &format!("{GITHUB}/actions/runs/5/jobs?filter=latest&per_page=100"),
+                200,
+                jobs,
+                &[],
+            )
+            .answer(
+                Method::Get,
+                &format!("{GITHUB}/actions/jobs/51/logs"),
+                404,
+                missing,
+                &[],
+            )
+            .answer(
+                Method::Get,
+                &format!("{GITHUB}/actions/jobs/52/logs"),
+                404,
+                missing,
+                &[],
+            ),
+        Some("gho_secret"),
+    );
+    let runs = client.runs(None, "abc").unwrap();
+    let jobs = client.jobs(&runs[0]).unwrap();
+    assert_eq!(jobs[0].state, State::Skipped);
+    assert_eq!(client.log(&jobs[0]), Ok(String::new()));
+    assert!(matches!(client.log(&jobs[1]), Err(Error::NotFound { .. })));
+}
+
+#[test]
 fn a_commit_without_runs_shows_its_branchs_latest_and_no_token_sends_none() {
     let (client, recorded) = github(
         Recorded::new()

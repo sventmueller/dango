@@ -4,6 +4,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use ide_core::memory::held::{Kind, Part, json_bytes};
+
 use super::Timeline;
 use crate::tab::AgentTab;
 
@@ -43,6 +45,27 @@ impl Timeline {
     /// Whether the timeline let go of its cards.
     pub(crate) fn is_parked(&self) -> bool {
         self.backlog.is_parked()
+    }
+
+    /// Whether some of the timeline shows on a screen, for the app's watch of tabs out of view.
+    pub(crate) fn seen(&self) -> bool {
+        self.is_seen()
+    }
+
+    /// Lets go of the cards now, as staying out of view does, under memory pressure; a timeline in view keeps them.
+    pub(crate) fn relieve(&self) {
+        self.park();
+    }
+
+    /// The entries, counted once however many timelines and bridges share them, and the layout kept for the rows.
+    pub(crate) fn held(&self, parts: &mut Vec<Part>) {
+        for entry in self.list.borrow().iter() {
+            parts.push(Part::of_arc(Kind::Timelines, entry, json_bytes));
+        }
+        let layout = self.heights.borrow().capacity() * size_of::<(u64, (f64, f64))>()
+            + self.positions.borrow().capacity() * size_of::<(ide_thread::EntryId, usize)>()
+            + self.rows.borrow().capacity() * size_of::<ide_thread::EntryId>();
+        parts.push(Part::own(Kind::Layout, layout));
     }
 
     /// Whether some of the timeline shows on a screen: in front, and its window not covered or on another Space.

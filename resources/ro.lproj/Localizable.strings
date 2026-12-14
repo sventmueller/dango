@@ -3238,3 +3238,7 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Indisponibil într-un spațiu de lucru la distanță: worktree-urile există doar pentru dosarele de pe acest Mac.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Software Factory a unui spațiu de lucru la distanță rulează în serverul {} de acolo. Instalează-l din meniul contextual al spațiului de lucru.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory rulează pe server de îndată ce permiți acolo „Rulați pe server”, de exemplu în panoul Git.";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Prea multe operații cu fișiere așteaptă în acest moment. Modificările dvs. nu sunt salvate și rămân în editor.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "În acest moment nu este posibil accesul la fișiere. Modificările dvs. nu sunt salvate și rămân în editor.";
+"Ohne Ergebnis" = "Fără rezultat";
+"Der Job wurde übersprungen und hat kein Log." = "Jobul a fost omis și nu are jurnal.";

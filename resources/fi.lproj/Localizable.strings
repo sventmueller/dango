@@ -3238,3 +3238,7 @@
 "In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac." = "Ei käytettävissä etätyötilassa: worktreet ovat vain tämän Macin kansioille.";
 "Die Software Factory eines entfernten Arbeitsbereichs läuft im {} Server dort. Installiere ihn über das Kontextmenü des Arbeitsbereichs." = "Etätyötilan Software Factory toimii siellä olevassa {} Serverissä. Asenna se työtilan kontekstivalikosta.";
 "Die Software Factory läuft auf dem Server, sobald du dort „Auf dem Server ausführen“ erlaubst, etwa im Git-Panel." = "Software Factory toimii palvelimella, kun sallit siellä ”Suorita palvelimella”, esimerkiksi Git-paneelissa.";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Liian moni tiedostotoiminto odottaa juuri nyt. Muutoksiasi ei ole tallennettu, ja ne pysyvät editorissa.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Tiedostoja ei voi käyttää juuri nyt. Muutoksiasi ei ole tallennettu, ja ne pysyvät editorissa.";
+"Ohne Ergebnis" = "Ei tulosta";
+"Der Job wurde übersprungen und hat kein Log." = "Työ ohitettiin, eikä sillä ole lokia.";

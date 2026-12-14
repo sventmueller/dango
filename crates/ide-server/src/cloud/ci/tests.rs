@@ -23,6 +23,43 @@ fn ci_states_map_onto_what_the_iphone_shows() {
 }
 
 #[test]
+fn a_skipped_run_or_job_reaches_the_iphone_as_skipped_rather_than_success() {
+    assert_eq!(
+        (status(State::Skipped), end(State::Skipped)),
+        (Status::Idle, CiEnd::Skipped)
+    );
+    assert_eq!(end(State::Cancelled), CiEnd::Cancelled);
+    assert_eq!(end(State::Neutral), CiEnd::Neutral);
+    assert_eq!(end(State::Success), CiEnd::Success);
+    let skipped = Job {
+        id: 51,
+        run: 5,
+        name: "contract".into(),
+        stage: None,
+        state: State::Skipped,
+        url: String::new(),
+        started: None,
+        finished: None,
+        steps: Vec::new(),
+    };
+    let run = Run {
+        id: 5,
+        name: "Newest Claude CLI".into(),
+        state: State::Skipped,
+        url: String::new(),
+        branch: Some("main".into()),
+        sha: "d7a8b2f2a8c2".into(),
+        event: None,
+        number: 25,
+        created: None,
+        updated: None,
+    };
+    let view = run_view(&run, &[skipped]);
+    assert_eq!(view.end, CiEnd::Skipped);
+    assert_eq!(view.jobs[0].end, CiEnd::Skipped);
+}
+
+#[test]
 fn an_untrusted_folder_does_not_talk_to_the_service() {
     let scratch = ide_core::testing::Scratch::new("server-ci-untrusted");
     let hub = Hub::new("9.9.9", |_| {});

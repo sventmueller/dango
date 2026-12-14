@@ -290,6 +290,11 @@ impl Probe<'_> {
         self.tab.state.borrow().offer().is_some()
     }
 
+    /// How many pastes and drops still wait for their attachments to be read.
+    pub fn attachments_arriving(&self) -> usize {
+        self.tab.composer.field.arrivals()
+    }
+
     /// The attachments of the next message.
     pub fn attachment_names(&self) -> Vec<String> {
         self.tab

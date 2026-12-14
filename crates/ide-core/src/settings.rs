@@ -340,7 +340,7 @@ fn changed(path: &Path, names: &[String]) {
     }
 }
 
-/// Whether every change of the user's settings and state is on disk, which the disk lane writes after the change
+/// Whether every change of the user's settings and state is on disk, which the upkeep lane writes after the change
 /// returned; a quit waits for it.
 pub fn all_written() -> bool {
     crate::store::all_written()

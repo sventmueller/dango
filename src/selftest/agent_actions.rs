@@ -861,15 +861,14 @@ fn paste(tab: &AgentTab, root: &std::path::Path) {
     let web = tab.take_pasteboard(&pasteboard);
     let names = tab.probe().attachment_names();
     check(
-        "a pasted file, picture and page from a browser become attachments, an empty paste does nothing",
+        "a pasted picture and page from a browser become attachments, a file once read, an empty paste does nothing",
         wrote
             && file
             && image
             && web
             && !nothing
-            && names.len() == 3
-            && names[1] == "image"
-            && names[2] == "Text von docs.example.org (external)",
+            && tab.probe().attachments_arriving() == 1
+            && names == ["image", "Text von docs.example.org (external)"],
         format!("{file} {image} {web} {nothing}: {names:?}"),
     );
 }

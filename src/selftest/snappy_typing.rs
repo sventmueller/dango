@@ -57,7 +57,7 @@ const FIXTURES: [Fixture; 2] = [
     },
 ];
 
-fn ten_thousand_lines() -> String {
+pub(super) fn ten_thousand_lines() -> String {
     (0..10_000)
         .map(|n| format!("    let value_{n} = compute({n}, \"name {n}\"); // {n}\n"))
         .collect()
@@ -88,7 +88,7 @@ fn minified_line() -> String {
 
 /// The place keys go to: the middle of the text, a few columns into its line; the texts are ASCII, so a byte is a
 /// UTF-16 code unit.
-fn caret_in(text: &str) -> usize {
+pub(super) fn caret_in(text: &str) -> usize {
     let middle = text.len() / 2;
     match text[..middle].rfind('\n') {
         Some(newline) => newline + 1 + 8,
@@ -190,7 +190,7 @@ fn start(view: &Retained<EditorTextView>, carets: Rc<Vec<usize>>, n: usize) {
 
 /// The key event of the `k`th key: mostly letters, a Backspace every eighth and, where the file takes it, a Return
 /// every twentieth.
-fn key_event(window_number: isize, k: usize, newline: bool) -> Option<Retained<NSEvent>> {
+pub(super) fn key_event(window_number: isize, k: usize, newline: bool) -> Option<Retained<NSEvent>> {
     const LETTERS: [(&str, u16); 6] = [
         ("e", 0x0e),
         ("t", 0x11),

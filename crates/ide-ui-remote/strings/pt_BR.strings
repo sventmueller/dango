@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "Servidor do {} Não Instalado em {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "O computador não executa programas de ~/.local/state; a pasta provavelmente está montada com “noexec”.";
 "{} Server auf {} nicht entfernt" = "Servidor do {} Não Removido de {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "A atualização está instalada, mas o servidor ainda executa a versão antiga.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Reiniciar encerra o que está sendo executado nele agora: {}.";
+"Jetzt neu starten" = "Reiniciar Agora";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Terminais, agentes e ordens de serviço em execução terminam com ele.";
+"Später" = "Mais Tarde";
+"Wenn fertig" = "Ao Terminar";
+"{} Server auf {} neu starten?" = "Reiniciar Servidor do {} em {}?";
+"{} Server auf {} nicht neu gestartet" = "Servidor do {} Não Reiniciado em {}";

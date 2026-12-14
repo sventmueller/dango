@@ -5,11 +5,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use ide_core::LockIgnoringPoison;
 use ide_thread::{IndexEntry, ThreadId, ThreadIndex};
 
 use crate::{Agent, Resume};
@@ -88,6 +87,7 @@ pub(super) struct Store {
     writing: Cell<bool>,
     /// Batches sent to the disk lane and not written yet, which quitting waits for.
     unwritten: Arc<AtomicUsize>,
+    writes: std::cell::OnceCell<ide_core::lane::InOrder>,
     bookmarks: RefCell<Option<BTreeSet<String>>>,
     /// The past sessions of each folder, newest first, as read last.
     past: RefCell<HashMap<PathBuf, Vec<(Resume, SystemTime)>>>,
@@ -260,23 +260,13 @@ fn send(state: &crate::State) {
     s.unwritten.fetch_add(1, Ordering::SeqCst);
     let (changes, unwritten) = (std::mem::take(&mut *s.waiting.borrow_mut()), s.unwritten.clone());
     let folders = touched(&changes, s.past.borrow().keys().cloned());
-    // The lane drops a job it has no room for, so the changes stay reachable to write them here then.
-    let job = Arc::new(Mutex::new(Some(changes)));
-    let queued = job.clone();
-    let counted = unwritten.clone();
-    let refused = folders.clone();
-    let sent = ide_core::lane::DISK.try_run(move || {
-        let changes = queued.lock_ignoring_poison().take().unwrap_or_default();
-        let marks = ide_core::lane::contained(|| apply(changes)).flatten();
-        counted.fetch_sub(1, Ordering::SeqCst);
-        main_soon(move || written(&crate::host::state(), marks, folders));
-    });
-    if sent.is_err() {
-        let changes = job.lock_ignoring_poison().take().unwrap_or_default();
-        let marks = apply(changes);
-        unwritten.fetch_sub(1, Ordering::SeqCst);
-        written(state, marks, refused);
-    }
+    s.writes
+        .get_or_init(|| ide_core::lane::InOrder::new(&ide_core::lane::DISK))
+        .run(move || {
+            let marks = ide_core::lane::contained(|| apply(changes)).flatten();
+            unwritten.fetch_sub(1, Ordering::SeqCst);
+            main_soon(move || written(&crate::host::state(), marks, folders));
+        });
 }
 
 /// Takes in a written batch and the bookmarks it read: the panels and the sessions of `folders`, which the batch may

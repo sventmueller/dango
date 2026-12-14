@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "“{}”: một xung đột khi hợp nhất";
 "„{}“: {} Konflikte beim Zusammenführen" = "“{}”: {} xung đột khi hợp nhất";
 "… {} weitere Zeilen" = "… {} dòng nữa";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Hiện có quá nhiều thao tác tệp đang chờ. Các thay đổi của bạn chưa được lưu và vẫn nằm trong trình soạn thảo.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Hiện không thể truy cập tệp. Các thay đổi của bạn chưa được lưu và vẫn nằm trong trình soạn thảo.";

@@ -210,7 +210,7 @@ pub struct Notices {
 }
 
 /// An account of an agent with its key, as the client chose it for the server's sessions.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
     /// `ide_session::accounts::Account::to_json`.
     pub account: serde_json::Value,
@@ -218,6 +218,22 @@ pub struct Account {
     pub accounts: PathBuf,
     /// The key of an API key account.
     pub key: Option<String>,
+}
+
+impl std::fmt::Debug for Account {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Account")
+            .field("account", &self.account)
+            .field("accounts", &self.accounts)
+            .field("key", &self.key.as_ref().map(|_| "…"))
+            .finish()
+    }
+}
+
+impl Drop for Account {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.key);
+    }
 }
 
 impl Account {

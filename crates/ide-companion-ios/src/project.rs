@@ -51,7 +51,7 @@ pub(crate) fn rows(workspace: &Workspace) -> Vec<Row> {
         subtitle_tint: None,
     }];
     if let Some(summary) = &workspace.ci {
-        let (_, tint) = ci_symbol(summary.status);
+        let (_, tint) = ci_symbol(summary.status, summary.end);
         rows.push(Row {
             place: Place::Ci,
             title: t("CI"),

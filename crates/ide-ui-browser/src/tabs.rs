@@ -238,6 +238,19 @@ fn tabs_of(tabs: &BrowserTabs, workspace: WorkspaceId) -> Vec<Retained<BrowserVi
         .collect()
 }
 
+/// Has every browser tab out of view for at least `after` let its web view and WebContent process go where its page
+/// allows it, as one out of view for long does; it builds them again once it shows (E315).
+pub fn relieve(state: &crate::State, after: std::time::Duration) {
+    let views: Vec<Retained<BrowserView>> = {
+        let mut tabs = state.tabs.tabs.borrow_mut();
+        tabs.retain(|tab| tab.load().is_some());
+        tabs.iter().filter_map(Weak::load).collect()
+    };
+    for view in views {
+        view.look_after(after);
+    }
+}
+
 /// A key for a tab of `tabs` that shows no particular address, which no address ever has.
 fn unique_key(tabs: &BrowserTabs) -> String {
     tabs.serial.set(tabs.serial.get() + 1);

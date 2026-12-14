@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 ide-core.workspace = true
 splat-i18n.workspace = true
+zeroize = "1.9.2"
 ide-workspace-hack.workspace = true
 
 [target.'cfg(target_vendor = "apple")'.dependencies]

@@ -10,7 +10,7 @@ use splat_i18n::t;
 
 use ide_ui_companion::{Answer, At, Off, no_workspace, not_trusted};
 
-use super::{ci_status, find_controller};
+use super::{ci_end, ci_status, find_controller};
 use crate::context::AppContext;
 
 /// How many runs of the branch the iPhone lists.
@@ -130,6 +130,9 @@ fn log_tail(client: &Client, job: &Job) -> Result<Detail, Explained> {
     ide_core::redact::redact_lines(&mut lines);
     let mut tail = TextTail::of(&job.name, lines, LOG_LINES);
     tail.truncated |= all.len() > LOG_LINES;
+    if tail.lines.is_empty() && job.state == ide_ci::State::Skipped {
+        tail.reason = Some(t("Der Job wurde übersprungen und hat kein Log.").to_owned());
+    }
     Ok(Detail::Text(tail))
 }
 
@@ -174,6 +177,7 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
         id: run.id.to_string(),
         title: format!("{} #{}", run.name, run.number),
         status: ci_status(run.state),
+        end: ci_end(run.state),
         commit: run.sha.chars().take(8).collect(),
         at: run.created.and_then(|s| u64::try_from(s).ok()).map(|s| s * 1000),
         jobs: jobs
@@ -182,6 +186,7 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
                 id: job_id(job),
                 name: job.name.clone(),
                 status: ci_status(job.state),
+                end: ci_end(job.state),
             })
             .collect(),
     }

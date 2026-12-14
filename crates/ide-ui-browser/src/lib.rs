@@ -27,7 +27,9 @@ mod view;
 mod web;
 
 pub use host::{FilesRead, Host, Keys, Limits, State, install};
-pub use tabs::{open_restored_page, open_restored_tab, open_tab, perform, reload_matching, url_of_tab, urls, validate};
+pub use tabs::{
+    open_restored_page, open_restored_tab, open_tab, perform, relieve, reload_matching, url_of_tab, urls, validate,
+};
 pub use trust::may_accept;
 pub use view::Loader;
 pub use web::set_local_cookie;

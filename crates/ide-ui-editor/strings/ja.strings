@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "“{}”: マージによる競合が1件あります";
 "„{}“: {} Konflikte beim Zusammenführen" = "“{}”: マージによる競合が{}件あります";
 "… {} weitere Zeilen" = "… さらに{}行";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "現在、待機中のファイル操作が多すぎます。変更は保存されておらず、エディタに残っています。";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "現在、ファイルにアクセスできません。変更は保存されておらず、エディタに残っています。";

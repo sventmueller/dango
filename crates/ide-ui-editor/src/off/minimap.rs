@@ -20,6 +20,12 @@ pub(crate) fn follow_setting(_cx: &State, _view: &EditorTextView) {}
 
 pub(crate) fn forget(_cx: &State) {}
 
+pub(crate) fn held_lines(_view: &EditorTextView) -> usize {
+    0
+}
+
+pub(crate) fn release_lines(_view: &EditorTextView) {}
+
 pub(crate) fn validate(_cx: &State, _item: &NSMenuItem) -> Option<bool> {
     None
 }

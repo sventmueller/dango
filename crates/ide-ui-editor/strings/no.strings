@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "«{}»: én konflikt fra sammenslåing";
 "„{}“: {} Konflikte beim Zusammenführen" = "«{}»: {} konflikter fra sammenslåing";
 "… {} weitere Zeilen" = "… {} linjer til";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "For mange filoperasjoner venter akkurat nå. Endringene dine er ikke lagret og blir værende i editoren.";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Filtilgang er ikke mulig akkurat nå. Endringene dine er ikke lagret og blir værende i editoren.";

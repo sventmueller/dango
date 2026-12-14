@@ -95,7 +95,7 @@ define_class!(
                 crate::companion::launched(mtm);
                 crate::server_link::launched(&cx);
                 let traffic = ide_core::logs_dir().join(ide_claude::record::FOLDER);
-                let _ = ide_core::lane::DISK.try_run(move || ide_claude::record::prune(&traffic));
+                let _ = ide_core::lane::UPKEEP.try_run(move || ide_claude::record::prune(&traffic));
                 // Loading Sparkle takes longer than the first frame may wait.
                 crate::util::after_frame(move || crate::updates::start(mtm));
                 #[cfg(feature = "dictation")]
@@ -328,6 +328,7 @@ impl AppDelegate {
         crate::preview::PreviewHost::install(context.back());
         crate::editor::EditorHost::install(context.back());
         crate::terminal::keys::watch(&context);
+        crate::memory::start(&context);
         let views = context.factory_ui().clone();
         context
             .leitstand()
@@ -417,6 +418,8 @@ struct Quit {
     orders: Box<dyn FnOnce() + Send>,
     /// Answers once the disk lane reached every write queued before the quit; `None` if the lane took no job.
     written: Option<mpsc::Receiver<()>>,
+    /// Answers once the record of the windows and the layouts given before the quit are written.
+    remembered: mpsc::Receiver<()>,
     /// Whether processes the app started still run.
     stops: bool,
     server: Box<dyn FnOnce() + Send>,
@@ -437,6 +440,7 @@ impl Quit {
             copies,
             orders: Box::new(move || orders.wait()),
             written: queued.is_ok().then_some(written),
+            remembered: cx.session().all_written(),
             stops: Supervisor::global().has_managed_processes(),
             server: crate::server_link::ending_with_app(cx),
         }
@@ -459,6 +463,9 @@ impl Quit {
         if let Some(written) = self.written {
             let _ = written.recv_timeout(until.saturating_duration_since(Instant::now()));
         }
+        let _ = self
+            .remembered
+            .recv_timeout(until.saturating_duration_since(Instant::now()));
         while !ide_core::settings::all_written() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }

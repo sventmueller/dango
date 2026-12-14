@@ -125,6 +125,9 @@ unsafe impl std::alloc::GlobalAlloc for Allocator {
     }
 }
 
+pub mod held;
+pub mod pressure;
+
 #[cfg(test)]
 mod tests {
     use std::alloc::{GlobalAlloc, Layout};

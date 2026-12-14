@@ -2,8 +2,8 @@
 
 use super::Demo;
 use crate::{
-    Change, Changes, Checkpoint, CiJob, CiRun, CiView, Detail, Entry, FileChange, FileDiff, FileText, GitView, Listing,
-    OrderAction, OrderCheck, OrderRequest, OrderView, Status, TextTail, Want,
+    Change, Changes, Checkpoint, CiEnd, CiJob, CiRun, CiView, Detail, Entry, FileChange, FileDiff, FileText, GitView,
+    Listing, OrderAction, OrderCheck, OrderRequest, OrderView, Status, TextTail, Want,
 };
 
 const HEAD: &str = "3f9c2a1e8b7d4c6f0a5e9d2b1c8f7e6a5d4c3b2a";
@@ -59,6 +59,7 @@ fn job(id: &str, name: &str, status: Status) -> CiJob {
         id: id.into(),
         name: name.into(),
         status,
+        end: CiEnd::Success,
     }
 }
 
@@ -151,6 +152,7 @@ fn ci() -> CiView {
                 id: "812".into(),
                 title: "Limit requests per token".into(),
                 status: Status::Failed,
+                end: CiEnd::Success,
                 commit: "3f9c2a1".into(),
                 at: Some(ago(12)),
                 jobs: vec![
@@ -163,6 +165,7 @@ fn ci() -> CiView {
                 id: "809".into(),
                 title: "Count requests in Redis".into(),
                 status: Status::Idle,
+                end: CiEnd::Success,
                 commit: "9a8b7c6".into(),
                 at: Some(ago(95)),
                 jobs: vec![job("4390", "lint", Status::Idle), job("4391", "build", Status::Idle)],

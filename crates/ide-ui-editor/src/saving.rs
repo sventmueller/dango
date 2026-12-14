@@ -5,9 +5,10 @@
 
 use ide_ui_common::workspace_host::Tabs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::Instant;
 
 use ide_core::explain::Explain;
+use ide_core::lane::Refused;
 use ide_document::{ChangedOnDisk, SaveError, SaveJob, Saved};
 use ide_ui_common::alert::{confirm, warn};
 use ide_ui_common::text_view::EditorSerial;
@@ -20,45 +21,44 @@ use super::{EditorTextView, display_name, indent};
 use crate::State;
 use crate::util::{after_frame, main_after, main_on_run_loop, ns};
 
+mod outcome;
+mod writes;
+
+use outcome::Refusals;
+pub(crate) use outcome::{Failure, Outcome};
+pub(crate) use writes::{SaveId, Waiting, Writes};
+
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
 
-/// Whether a write of the editor's document runs on the disk lane, and whether ⌘S asked for another meanwhile.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Writing {
-    #[default]
-    Idle,
-    Running,
-    /// Running, and the document saves again once it is done.
-    Again,
-}
-
-/// What runs on the main thread once a save is over, with whether it wrote the file: not when the user cancelled or
-/// the write failed, which the user was told.
-pub(crate) type Then = Box<dyn FnOnce(&EditorTextView, bool)>;
-
-/// A save that waits for the write still running, so that the writes of a document keep their order.
-pub(super) type Waiting = Box<dyn FnOnce(&EditorTextView)>;
+/// What runs on the main thread once a save is over, told how it ended.
+pub(crate) type Then = Box<dyn FnOnce(&EditorTextView, Outcome)>;
 
 /// Saves `view` on the disk lane, behind a write of it that still runs, and calls `then` once the file is written or
 /// the save is over; `save_as` always asks for a file, at once.
 pub(crate) fn save_then(view: &EditorTextView, save_as: bool, then: Then) {
     match pick(view, save_as) {
         Some(target) => write_then(view, target, then),
-        None => answer(view, then, false),
+        None => answer(view, then, Outcome::Cancelled),
     }
 }
 
 /// Saves `view` as ⌘S does: the write runs on the disk lane, and the editor takes note when it is done.
 pub(crate) fn save_soon(view: &EditorTextView, save_as: bool) {
-    let writing = &view.ivars().file.writing;
-    if writing.get() != Writing::Idle && !save_as {
-        writing.set(Writing::Again);
+    if !save_as && view.ivars().file.writes.borrow_mut().again() {
         return;
     }
     save_then(view, save_as, Box::new(|_, _| {}));
+}
+
+/// The editor `view` closes: whoever still waits for a save of it hears that it was aborted.
+pub(crate) fn closed(view: &EditorTextView) {
+    let thens = view.ivars().file.writes.borrow_mut().close();
+    for then in thens {
+        answer(view, then, Outcome::Failed(Failure::Aborted));
+    }
 }
 
 /// The file to save to: `Some` with a new one the user picked, `None` for the document's own; `None` outside when the
@@ -75,34 +75,29 @@ fn pick(view: &EditorTextView, save_as: bool) -> Option<Option<PathBuf>> {
 /// Writes `view` to `target`, or to its own file for `None`, once no other write of it runs.
 fn write_then(view: &EditorTextView, target: Option<PathBuf>, then: Then) {
     let file = &view.ivars().file;
-    if file.writing.get() != Writing::Idle {
-        file.waiting.borrow_mut().push(Box::new(move |view| {
-            if target.is_none() && !view.document().is_dirty() {
-                answer(view, then, true);
-            } else {
-                write_then(view, target, then);
-            }
-        }));
+    if file.writes.borrow().is_writing() {
+        file.writes.borrow_mut().wait(Waiting { target, then });
         return;
     }
     indent::before_save(view, target.as_deref());
     match begin(view, target.as_deref(), ChangedOnDisk::Refuse) {
-        Some(job) => {
-            file.after_write.borrow_mut().push(then);
+        Ok(job) => {
+            file.writes.borrow_mut().listen(then);
             write_soon(view, job, target);
         }
-        None => answer(view, then, false),
+        Err(outcome) => answer(view, then, outcome),
     }
 }
 
 /// Calls `then` once the run loop is done with what it handles now, so a caller never hears of its save before it
 /// returned.
-fn answer(view: &EditorTextView, then: Then, written: bool) {
+fn answer(view: &EditorTextView, then: Then, outcome: Outcome) {
     let view = Retained::from(view);
-    after_frame(move || then(&view, written));
+    after_frame(move || then(&view, outcome));
 }
 
-fn begin(view: &EditorTextView, target: Option<&Path>, changed: ChangedOnDisk) -> Option<SaveJob> {
+/// The job that writes `view` to `target`; how the save ended, which the user was told, if there is none.
+fn begin(view: &EditorTextView, target: Option<&Path>, changed: ChangedOnDisk) -> Result<SaveJob, Outcome> {
     let host = crate::host::host();
     let job = match target {
         Some(path) => view.document().begin_save_as(path.to_path_buf(), host.store(path)),
@@ -111,36 +106,30 @@ fn begin(view: &EditorTextView, target: Option<&Path>, changed: ChangedOnDisk) -
             view.document().begin_save(changed, store)
         }
     };
-    job.map_err(|error| failed(view, &error)).ok()
+    job.map_err(|error| {
+        failed(view, &error);
+        Outcome::Failed(Failure::of(&error))
+    })
 }
 
+/// Starts the write `job` of `view` to `target`. A lane that refuses it is asked again from a timer for a bounded
+/// time, never waited for on the main thread; meanwhile the document stays writing, so later saves keep their order.
 fn write_soon(view: &EditorTextView, job: SaveJob, target: Option<PathBuf>) {
-    let remote = job.store().is_some();
-    view.ivars().file.writing.set(Writing::Running);
-    let Some(refused) = queue_write(view.ivars().serial, job, target.clone()) else {
-        return;
-    };
-    if remote {
-        // A full queue of a server's changes refuses, as no write there may wait on the main thread.
-        view.ivars().file.writing.set(Writing::Idle);
-        let done = finish(
-            view.cx(),
-            view,
-            target,
-            Some(Err(SaveError::Io(ide_document::store::refused()))),
-            remote,
-        );
-        ended(view, done);
-    } else {
-        write_later(view.ivars().serial, refused, target);
+    let id = view.ivars().file.writes.borrow_mut().start();
+    let serial = view.ivars().serial;
+    if let Err((job, why)) = queue_write(serial, id, job, target.clone()) {
+        retry(view, id, job, target, Refusals::first(Instant::now(), why));
     }
 }
 
-/// How long a write the full disk lane refused waits before it asks again.
-const RETRY: Duration = Duration::from_millis(50);
-
-/// Queues the write `job` of the editor `serial` to `target` on its lane; the job back if the lane refused it.
-fn queue_write(serial: EditorSerial, job: SaveJob, target: Option<PathBuf>) -> Option<SaveJob> {
+/// Queues the write `id` of the editor `serial` to `target` on its lane; the job back with the reason if the lane
+/// refused it.
+fn queue_write(
+    serial: EditorSerial,
+    id: SaveId,
+    job: SaveJob,
+    target: Option<PathBuf>,
+) -> Result<(), (Box<SaveJob>, Refused)> {
     let store = job.store();
     let remote = store.is_some();
     let lane = store.as_deref().map_or(&ide_core::lane::DISK, |store| store.lane());
@@ -148,77 +137,131 @@ fn queue_write(serial: EditorSerial, job: SaveJob, target: Option<PathBuf>) -> O
     lane.ask(
         move || job.run(),
         // The run loop, not the main queue: a wait that turns the run loop inside a block of that queue hears it too.
-        move |written| main_on_run_loop(move || written_soon(serial, target, written, remote)),
+        move |written| main_on_run_loop(move || step(serial, id, target, Step::Written(written, remote))),
     )
-    .err()
-    .map(|_| pending)
+    .map_err(|why| (Box::new(pending), why))
 }
 
-/// Asks the disk lane again for the write `job` until it takes it; the editor stays `Writing::Running` meanwhile, so
-/// later saves of it wait behind this one and keep their order.
-fn write_later(serial: EditorSerial, job: SaveJob, target: Option<PathBuf>) {
-    main_after(RETRY, move || {
-        if let Some(job) = queue_write(serial, job, target.clone()) {
-            write_later(serial, job, target);
+/// What happened to a write of an editor, heard on the main thread.
+enum Step {
+    /// The lane ran it, on the server where `remote`; `None` if it panicked.
+    Written(Option<Result<Saved, SaveError>>, bool),
+    /// It is time to ask the lane again for the job it refused.
+    Retry(Box<SaveJob>, Refusals),
+}
+
+/// Asks the lane again for the refused write `id` of `view` after the wait `refusals` calls for, or ends the save once
+/// they used up its patience.
+fn retry(view: &EditorTextView, id: SaveId, job: Box<SaveJob>, target: Option<PathBuf>, refusals: Refusals) {
+    match refusals.next(Instant::now()) {
+        Ok(wait) => {
+            let serial = view.ivars().serial;
+            main_after(wait, move || step(serial, id, target, Step::Retry(job, refusals)));
         }
-    });
+        Err(failure) => gave_up(view, id, failure),
+    }
 }
 
-/// The write started for the editor `serial` is done, on the server where `remote`; `None` if it panicked.
-fn written_soon(
-    serial: EditorSerial,
-    target: Option<PathBuf>,
-    written: Option<Result<Saved, SaveError>>,
-    remote: bool,
-) {
+/// Takes `happened` to the write `id` of the editor `serial` to `target`; nothing if the editor closed, whose callers
+/// heard of it then, or if another write of it runs by now.
+fn step(serial: EditorSerial, id: SaveId, target: Option<PathBuf>, happened: Step) {
     let cx = crate::state();
     let Some(view) = super::find_editor_in(&cx, serial) else {
         return;
     };
-    let again = view.ivars().file.writing.replace(Writing::Idle) == Writing::Again;
-    let done = finish(&cx, &view, target, written, remote);
-    ended(&view, done);
-    if again && view.document().is_dirty() {
-        save_soon(&view, false);
-    }
-}
-
-/// A write of `view` is over, `done` if it wrote the file: unless it starts again, the saves that waited for it begin
-/// and those that started it hear of it.
-fn ended(view: &EditorTextView, done: bool) {
-    let file = &view.ivars().file;
-    if file.writing.get() != Writing::Idle {
+    if !view.ivars().file.writes.borrow().is_running(id) {
+        ide_core::diag::report("save", "an answer for a write that no longer runs");
         return;
     }
-    let thens = std::mem::take(&mut *file.after_write.borrow_mut());
-    let waiting = std::mem::take(&mut *file.waiting.borrow_mut());
-    for save in waiting {
-        save(view);
-    }
-    for then in thens {
-        answer(view, then, done);
+    match happened {
+        Step::Written(written, remote) => written_now(&cx, &view, id, target, written, remote),
+        Step::Retry(job, refusals) => {
+            if let Err((job, why)) = queue_write(serial, id, *job, target.clone()) {
+                retry(&view, id, job, target, refusals.again(why));
+            }
+        }
     }
 }
 
-/// Takes what the write of `view`, an editor of `cx`, to `target` brought, on the server where `remote`; whether the
-/// file is written, which the write that overwrites a file changed on disk is not yet.
+/// The lane refused the write `id` of `view` for longer than a save waits: the text stays unsaved, the user hears why
+/// and so does everyone who waits for the save.
+fn gave_up(view: &EditorTextView, id: SaveId, failure: Failure) {
+    if view.ivars().file.writes.borrow_mut().finish(id).is_none() {
+        return;
+    }
+    ended(view, Outcome::Failed(failure));
+    let detail = failure.refusal_text();
+    // A modal alert inside a block of the main queue would hold up every other block until it closes.
+    main_on_run_loop(move || {
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            warn(mtm, t("Sichern fehlgeschlagen"), detail);
+        }
+    });
+}
+
+/// The write `id` of `view`, an editor of `cx`, is done.
+fn written_now(
+    cx: &State,
+    view: &EditorTextView,
+    id: SaveId,
+    target: Option<PathBuf>,
+    written: Option<Result<Saved, SaveError>>,
+    remote: bool,
+) {
+    let Some(again) = view.ivars().file.writes.borrow_mut().finish(id) else {
+        return;
+    };
+    let Some(outcome) = finish(cx, view, target, written, remote) else {
+        if again {
+            view.ivars().file.writes.borrow_mut().again();
+        }
+        return;
+    };
+    ended(view, outcome);
+    // A ⌘S while a write that failed ran was answered by its failure, which the user was told.
+    if again && outcome.written() && view.document().is_dirty() {
+        save_soon(view, false);
+    }
+}
+
+/// A write of `view` is over with `outcome`: unless another one runs, those that started it hear of it, and the saves
+/// that waited for it begin, or share a lane or server out of reach, which they would only meet again.
+fn ended(view: &EditorTextView, outcome: Outcome) {
+    let (thens, waiting) = view.ivars().file.writes.borrow_mut().release();
+    let refused = matches!(outcome, Outcome::Failed(Failure::Overloaded | Failure::Unavailable));
+    for save in waiting {
+        if refused {
+            answer(view, save.then, outcome);
+        } else if save.target.is_none() && !view.document().is_dirty() {
+            answer(view, save.then, Outcome::Written);
+        } else {
+            write_then(view, save.target, save.then);
+        }
+    }
+    for then in thens {
+        answer(view, then, outcome);
+    }
+}
+
+/// Takes what the write of `view`, an editor of `cx`, to `target` brought, on the server where `remote`: how the save
+/// ended, or `None` when it goes on with a write that overwrites a file changed on disk.
 fn finish(
     cx: &State,
     view: &EditorTextView,
     target: Option<PathBuf>,
     written: Option<Result<Saved, SaveError>>,
     remote: bool,
-) -> bool {
+) -> Option<Outcome> {
     match written {
         Some(Ok(done)) => {
             view.document_mut().end_save(done);
             saved(cx, view, target.as_deref());
-            true
+            Some(Outcome::Written)
         }
         Some(Err(SaveError::ChangedOnDisk)) if remote => {
             // The copy holds the file there by now, which the conflict bar offers as it does a change on disk (E211).
             crate::on_disk::look(cx, view, crate::on_disk::Look::Changed);
-            false
+            Some(Outcome::Failed(Failure::Stale))
         }
         Some(Err(SaveError::ChangedOnDisk)) => {
             let name = view.document().path().map(display_name).unwrap_or_default();
@@ -229,17 +272,19 @@ fn finish(
                 t("Überschreiben"),
             );
             if !agreed {
-                return false;
+                return Some(Outcome::Cancelled);
             }
-            let Some(job) = begin(view, None, ChangedOnDisk::Overwrite) else {
-                return false;
-            };
-            write_soon(view, job, None);
-            false
+            match begin(view, None, ChangedOnDisk::Overwrite) {
+                Ok(job) => {
+                    write_soon(view, job, None);
+                    None
+                }
+                Err(outcome) => Some(outcome),
+            }
         }
         Some(Err(error)) => {
             failed(view, &error);
-            false
+            Some(Outcome::Failed(Failure::of(&error)))
         }
         None => {
             warn(
@@ -247,7 +292,7 @@ fn finish(
                 t("Sichern fehlgeschlagen"),
                 t("Das Schreiben der Datei ist abgebrochen."),
             );
-            false
+            Some(Outcome::Failed(Failure::Aborted))
         }
     }
 }
@@ -258,7 +303,7 @@ fn failed(view: &EditorTextView, error: &SaveError) {
 
 fn saved(cx: &State, view: &EditorTextView, new_path: Option<&Path>) {
     super::update_dirty(view);
-    super::recovery::discard(cx, view);
+    super::recovery::saved(cx, view);
     super::conflict::saved(view);
     if let (Some(path), Some(workspace)) = (new_path, view.workspace()) {
         if let Some(tab) = view.ivars().tab.get() {

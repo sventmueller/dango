@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "{} 서버를 {}에 설치하지 못함";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "컴퓨터가 ~/.local/state에서 프로그램을 실행하지 않습니다. 폴더가 ‘noexec’로 마운트된 것으로 보입니다.";
 "{} Server auf {} nicht entfernt" = "{} 서버를 {}에서 제거하지 못함";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "업데이트가 설치되었지만 서버는 아직 이전 버전으로 실행 중입니다.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "재시작하면 지금 서버에서 실행 중인 항목이 종료됩니다: {}.";
+"Jetzt neu starten" = "지금 재시작";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "실행 중인 터미널, 에이전트 및 작업 주문도 함께 종료됩니다.";
+"Später" = "나중에";
+"Wenn fertig" = "완료되면";
+"{} Server auf {} neu starten?" = "{} 서버를 {}에서 재시작하겠습니까?";
+"{} Server auf {} nicht neu gestartet" = "{} 서버를 {}에서 재시작하지 못함";

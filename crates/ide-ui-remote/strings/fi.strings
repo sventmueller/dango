@@ -51,3 +51,11 @@
 "{} Server auf {} nicht installiert" = "{}-palvelinta ei asennettu kohteeseen {}";
 "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden." = "Tietokone ei suorita ohjelmia sijainnista ~/.local/state; kansio on luultavasti liitetty ”noexec”-asetuksella.";
 "{} Server auf {} nicht entfernt" = "{}-palvelinta ei poistettu kohteesta {}";
+"Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Päivitys on asennettu, mutta palvelin käyttää yhä vanhaa versiota.";
+"Ein Neustart beendet, was gerade in ihm läuft: {}." = "Uudelleenkäynnistys lopettaa sen, mitä siinä juuri nyt on käynnissä: {}.";
+"Jetzt neu starten" = "Käynnistä uudelleen nyt";
+"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Käynnissä olevat päätteet, agentit ja työtilaukset päättyvät sen mukana.";
+"Später" = "Myöhemmin";
+"Wenn fertig" = "Kun valmis";
+"{} Server auf {} neu starten?" = "Käynnistetäänkö {}-palvelin uudelleen kohteessa {}?";
+"{} Server auf {} nicht neu gestartet" = "{}-palvelinta ei käynnistetty uudelleen kohteessa {}";

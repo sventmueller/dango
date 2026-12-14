@@ -216,7 +216,7 @@ fn comparison(measured: &[Measurement], baseline: &Baseline, machine: &str) -> (
         let accepted = baseline.measurements.iter().find(|a| a.name == current.name);
         let value = format!("{:.2} {}", current.value, current.unit);
         let line = match (verdict(current, accepted), accepted) {
-            (Verdict::New, _) | (_, None) => format!("  new       {value:>14}  {}", current.name),
+            (Verdict::New, _) | (_, None) => format!("  new       {value:>14}  {} (no baseline)", current.name),
             (Verdict::Within, Some(a)) => {
                 format!("  ok        {value:>14}  {} (baseline {:.2})", current.name, a.value)
             }

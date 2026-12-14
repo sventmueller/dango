@@ -9,6 +9,7 @@
 pub use ide_predict::guard;
 pub mod model;
 pub mod provider;
+mod question;
 mod shown;
 
 use ide_ui_common::workspace_host::Trust;
@@ -16,7 +17,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ide_predict::{Cancel, Error, Indent, Prediction, Provider, Request};
+use ide_predict::{Error, Indent, Provider, Request};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
@@ -54,8 +55,8 @@ const STATUS: isize = 5;
 pub(crate) struct ViewState {
     /// The proposal on view, with the provider that made it.
     shown: Option<(Proposal, Arc<dyn Provider>)>,
-    /// The question under way: its id and how to stop it.
-    asking: Option<(u64, Cancel)>,
+    /// The question under way, if any.
+    questions: question::Questions,
     /// Set while the editor itself moves the caret or edits for a proposal, which then neither drops nor asks.
     quiet: bool,
     /// What the provider last said instead of proposals, for the status bar.
@@ -142,13 +143,11 @@ fn quietly<R>(view: &EditorTextView, f: impl FnOnce() -> R) -> R {
 
 /// Takes the proposal away and stops the question under way.
 pub(super) fn forget(view: &EditorTextView) {
-    let (had, asking) = {
+    let had = {
         let mut state = view.ivars().predict.borrow_mut();
-        (state.shown.take().is_some(), state.asking.take())
+        state.questions.abort();
+        state.shown.take().is_some()
     };
-    if let Some((_, cancel)) = asking {
-        cancel.cancel();
-    }
     if had {
         shown::clear(view);
     }
@@ -156,16 +155,14 @@ pub(super) fn forget(view: &EditorTextView) {
 
 /// The document of `view`, an editor of `cx`, changed: the proposal goes, and once typing pauses the provider is asked.
 pub(crate) fn changed(cx: &State, view: &EditorTextView) {
-    let (had, asking) = match view.ivars().predict.try_borrow_mut() {
+    let had = match view.ivars().predict.try_borrow_mut() {
         Ok(mut state) if !state.quiet => {
             state.warning = None;
-            (state.shown.take().is_some(), state.asking.take())
+            state.questions.abort();
+            state.shown.take().is_some()
         }
         _ => return,
     };
-    if let Some((_, cancel)) = asking {
-        cancel.cancel();
-    }
     if had {
         // TextKit is still processing the edit, which an attribute change of the insets must not disturb.
         let serial = view.ivars().serial;
@@ -262,28 +259,37 @@ fn request_in(cx: &State, view: &EditorTextView) {
     };
     let predictions = cx.predictions();
     let id = predictions.next_question();
-    let cancel = Cancel::new();
-    if let Some((_, old)) = view.ivars().predict.borrow_mut().asking.replace((id, cancel.clone())) {
-        old.cancel();
-    }
+    let asked = question::Asked {
+        path: request.path.clone(),
+        revision: ide_document::Revision::new(request.revision),
+        selection: request.selection.clone(),
+    };
+    let cancel = view.ivars().predict.borrow_mut().questions.start(id, asked.clone());
     let serial = view.ivars().serial;
-    let (revision, asked) = (ide_document::Revision::new(request.revision), request.selection.clone());
     let from = provider.clone();
-    let reply: ide_predict::Reply = Box::new(move |answer| {
-        main_soon(move || arrived(serial, id, revision, asked, from, answer));
+    let prepared_on = snapshot.clone();
+    let reply = question::once(move |answer| {
+        let prepared =
+            answer.map(|predictions| Proposal::first(&prepared_on, asked.revision, asked.selection, predictions));
+        main_soon(move || arrived(serial, id, from, prepared));
     });
-    let reach = predictions.reach();
-    let (scans, scan) = (predictions.scans(), provider::gitleaks());
+    let check = guard::Check {
+        reach: predictions.reach(),
+        scans: predictions.scans(),
+        scan: provider::gitleaks(),
+        order: id,
+    };
     let checking = crate::util::spawn("prediction-request", move || {
         let request = Request {
             text: snapshot.to_string(),
             ..request
         };
-        let guard::Reach::Outside { unchecked } = reach else {
+        let revision = request.revision;
+        let guard::Reach::Outside { unchecked } = check.reach else {
             return provider.predict(request, cancel, reply);
         };
-        if let Some(verdict) = guard::send(request, reach, &scans, &scan, &*provider, cancel, reply) {
-            main_soon(move || checked(serial, &verdict, unchecked));
+        if let Some(verdict) = guard::send(request, &check, &*provider, cancel, reply) {
+            main_soon(move || checked(serial, revision, &verdict, unchecked));
         }
     });
     if let Err(error) = checking {
@@ -293,11 +299,15 @@ fn request_in(cx: &State, view: &EditorTextView) {
 
 /// The secrets check of a request of the editor `serial` said `verdict`: a missing gitleaks holds requests back or, once
 /// the user chose to send `unchecked`, shows in the status bar, as a failed check does; a finding pauses the file there.
-fn checked(serial: ide_ui_common::text_view::EditorSerial, verdict: &guard::Verdict, unchecked: bool) {
+/// A check of an earlier `revision` than the document's adds no warning.
+fn checked(serial: ide_ui_common::text_view::EditorSerial, revision: u64, verdict: &guard::Verdict, unchecked: bool) {
     let cx = crate::state();
     let Some(view) = super::find_editor_in(&cx, serial) else {
         return;
     };
+    if view.document().revision().get() != revision {
+        return refresh_status(&cx, &view);
+    }
     let warning = match verdict {
         guard::Verdict::NotInstalled if unchecked && !cx.predictions().told_missing.replace(true) => Some(tf(
             "Ohne gitleaks geht der Code ungeprüft hinaus. Installiere es mit „{}“.",
@@ -312,37 +322,38 @@ fn checked(serial: ide_ui_common::text_view::EditorSerial, verdict: &guard::Verd
     refresh_status(&cx, &view);
 }
 
+/// The answer to question `id` of the editor `serial` came, prepared on the text it was asked about: it shows only while
+/// the question is the one under way and the document still stands where it was asked.
 fn arrived(
     serial: ide_ui_common::text_view::EditorSerial,
     id: u64,
-    revision: ide_document::Revision,
-    asked: Range<usize>,
     provider: Arc<dyn Provider>,
-    answer: Result<Vec<Prediction>, Error>,
+    prepared: Result<Option<Proposal>, Error>,
 ) {
     let cx = crate::state();
     let Some(view) = super::find_editor_in(&cx, serial) else {
         return;
     };
-    {
+    let asked = {
         let mut state = view.ivars().predict.borrow_mut();
-        if state.asking.as_ref().map(|(asking, _)| *asking) != Some(id) {
+        let Some(asked) = state.questions.finish(id) else {
             return;
-        }
-        state.asking = None;
+        };
         state.note = None;
-    }
-    match answer {
-        Ok(predictions) => {
-            if view.document().revision() != revision || selection(&view) != asked {
-                return;
-            }
-            let text = view.document().text().to_string();
-            if let Some(proposal) = Proposal::first(&text, revision, asked, predictions) {
+        asked
+    };
+    match prepared {
+        Ok(Some(proposal)) => {
+            let holds = {
+                let document = view.document();
+                document.path() == Some(asked.path.as_path())
+                    && proposal.holds(document.revision(), &selection(&view), document.text())
+            };
+            if holds {
                 show(&view, proposal, provider);
             }
         }
-        Err(Error::Cancelled) => {}
+        Ok(None) | Err(Error::Cancelled) => {}
         Err(Error::SignIn) => view.ivars().predict.borrow_mut().note = Some(t("Copilot: Anmeldung nötig").to_string()),
         Err(Error::Unavailable(text)) => view.ivars().predict.borrow_mut().note = Some(text),
         Err(Error::Malformed(text)) => ide_core::diag::report("an edit prediction", text),
@@ -421,8 +432,7 @@ fn take(view: &EditorTextView, proposal: Proposal, provider: &Arc<dyn Provider>)
             view.setSelectedRange(NSRange::new(at, 0));
             view.scrollRangeToVisible(NSRange::new(at, 0));
         });
-        let text = view.document().text().to_string();
-        let there = proposal.moved(&text, selection(view));
+        let there = proposal.moved(view.document().text(), selection(view));
         show(view, there, provider.clone());
         return;
     }
@@ -442,11 +452,11 @@ fn take_word(view: &EditorTextView, proposal: &Proposal, provider: &Arc<dyn Prov
     let at = utf16(view, proposal.range.start);
     forget(view);
     quietly(view, || replace(view, at..at, &word));
-    let (text, revision) = {
+    let rest = {
         let document = view.document();
-        (document.text().to_string(), document.revision())
+        proposal.rest(word.len(), document.text(), document.revision())
     };
-    match proposal.rest(word.len(), &text, revision) {
+    match rest {
         Some(rest) => show(view, rest, provider.clone()),
         None => {
             provider.accepted(&proposal.prediction);

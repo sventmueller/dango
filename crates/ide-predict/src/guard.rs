@@ -1,16 +1,18 @@
-//! The secrets check before code leaves the Mac (R15): a request for a provider outside the Mac goes out only after
-//! gitleaks found nothing in its text, checked on a worker thread right before sending and once per revision of a
-//! file. A file with a finding stays paused until a later revision checks clean; without gitleaks nothing goes out
-//! until the user chose to send unchecked (B104).
+//! The secrets check before code leaves the Mac (R15, E308): a request for a provider outside the Mac goes out only
+//! after gitleaks found nothing in its text, checked on a worker thread right before sending. A verdict belongs to the
+//! SHA-256 of the very text it checked, and the text that goes out is that same text, so a file reopened with other
+//! content at the same revision is checked anew. A file with a finding stays paused until a later check is clean;
+//! without gitleaks nothing goes out until the user chose to send unchecked (B104).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+use sha2::{Digest as _, Sha256};
 
 use crate::{Cancel, Error, Provider, Reply, Request};
 
-/// What the secrets check said about the text of one revision.
+/// What the secrets check said about one text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     /// gitleaks found nothing.
@@ -50,61 +52,96 @@ pub enum Reach {
 /// app, a fake in tests.
 pub type Scan = Arc<dyn Fn(&str) -> Verdict + Send + Sync>;
 
-/// The last verdict of each file with the revision it belongs to, and whether the last check found no gitleaks, shared
-/// with the worker threads.
+/// The SHA-256 of a checked text.
+type Digest = [u8; 32];
+
+fn digest(text: &str) -> Digest {
+    Sha256::digest(text.as_bytes()).into()
+}
+
+/// The last verdict of a file, for the text it checked and the question that asked for it.
+struct Checked {
+    order: u64,
+    digest: Digest,
+    verdict: Verdict,
+}
+
+#[derive(Default)]
+struct Kept {
+    files: HashMap<PathBuf, Checked>,
+    /// Whether the latest check that could tell found no gitleaks, with the question that asked for it.
+    missing: (u64, bool),
+}
+
+/// The last verdict of each file with the text it belongs to, and whether the last check found no gitleaks, shared
+/// with the worker threads. A check that ends after one asked for later leaves both as the later one set them.
 #[derive(Default, Clone)]
-pub struct Scans(Arc<Mutex<HashMap<PathBuf, (u64, Verdict)>>>, Arc<AtomicBool>);
+pub struct Scans(Arc<Mutex<Kept>>);
 
 impl Scans {
-    fn cached(&self, path: &Path, revision: u64) -> Option<Verdict> {
-        let all = self.0.lock().ok()?;
-        all.get(path).filter(|(at, _)| *at == revision).map(|(_, v)| v.clone())
+    fn cached(&self, path: &Path, digest: &Digest) -> Option<Verdict> {
+        let kept = self.0.lock().ok()?;
+        kept.files
+            .get(path)
+            .filter(|checked| checked.digest == *digest)
+            .map(|checked| checked.verdict.clone())
     }
 
-    fn keep(&self, path: &Path, revision: u64, verdict: Verdict) {
-        self.1.store(verdict == Verdict::NotInstalled, Ordering::Relaxed);
-        if let Ok(mut all) = self.0.lock() {
-            all.insert(path.to_path_buf(), (revision, verdict));
+    fn keep(&self, path: &Path, order: u64, digest: Digest, verdict: Verdict) {
+        let Ok(mut kept) = self.0.lock() else { return };
+        if order >= kept.missing.0 {
+            kept.missing = (order, verdict == Verdict::NotInstalled);
         }
+        if kept.files.get(path).is_some_and(|checked| checked.order > order) {
+            return;
+        }
+        kept.files
+            .insert(path.to_path_buf(), Checked { order, digest, verdict });
     }
 
     /// Whether the last check of `path` found a secret, which keeps its proposals paused.
     pub fn paused(&self, path: &Path) -> bool {
         self.0
             .lock()
-            .is_ok_and(|all| all.get(path).is_some_and(|(_, v)| *v == Verdict::Found))
+            .is_ok_and(|kept| kept.files.get(path).is_some_and(|c| c.verdict == Verdict::Found))
     }
 
     /// Whether the last check found no gitleaks, which holds every request for a provider outside the Mac back until
     /// the user chooses to send unchecked.
     pub fn missing(&self) -> bool {
-        self.1.load(Ordering::Relaxed)
+        self.0.lock().is_ok_and(|kept| kept.missing.1)
     }
 }
 
-/// Hands `request` to `provider`, checking its text first when the provider is outside the Mac; what the check said,
-/// if one was made. Blocks for the check, so it runs on a worker thread. A request that may not go out is answered
-/// [`Error::Cancelled`], so the question ends.
-pub fn send(
-    request: Request,
-    reach: Reach,
-    scans: &Scans,
-    scan: &Scan,
-    provider: &dyn Provider,
-    cancel: Cancel,
-    reply: Reply,
-) -> Option<Verdict> {
-    let Reach::Outside { unchecked } = reach else {
+/// How one question's text is checked before it may leave the Mac.
+#[derive(Clone)]
+pub struct Check {
+    /// Where the question goes.
+    pub reach: Reach,
+    /// The verdicts so far.
+    pub scans: Scans,
+    /// The check itself.
+    pub scan: Scan,
+    /// The question's number, higher for later questions, so that a check that ends late does not overrule a later one.
+    pub order: u64,
+}
+
+/// Hands `request` to `provider`, checking its text first as `check` says when the provider is outside the Mac; what
+/// the check said, if one was made. Blocks for the check, so it runs on a worker thread. A request that may not go out
+/// is answered [`Error::Cancelled`], so the question ends.
+pub fn send(request: Request, check: &Check, provider: &dyn Provider, cancel: Cancel, reply: Reply) -> Option<Verdict> {
+    let Reach::Outside { unchecked } = check.reach else {
         provider.predict(request, cancel, reply);
         return None;
     };
-    let verdict = match scans.cached(&request.path, request.revision) {
+    let digest = digest(&request.text);
+    let verdict = match check.scans.cached(&request.path, &digest) {
         Some(verdict) => verdict,
         None => {
-            let verdict = scan(&request.text);
+            let verdict = (check.scan)(&request.text);
             // A failed check is tried again at the next question.
             if !matches!(verdict, Verdict::Failed(_)) {
-                scans.keep(&request.path, request.revision, verdict.clone());
+                check.scans.keep(&request.path, check.order, digest, verdict.clone());
             }
             verdict
         }
@@ -119,7 +156,7 @@ pub fn send(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
@@ -128,11 +165,13 @@ mod tests {
 
     use super::*;
 
-    fn request(revision: u64) -> Request {
+    const TOKEN: &str = "let token = \"…\";\n";
+
+    fn request(revision: u64, text: &str) -> Request {
         Request {
             path: PathBuf::from("/p/src/main.rs"),
             language: "rust".into(),
-            text: "let token = \"…\";\n".into(),
+            text: text.into(),
             revision,
             selection: 0..0,
             indent: Indent::Spaces(4),
@@ -150,15 +189,39 @@ mod tests {
         (scan, runs)
     }
 
+    /// A fake check that finds a secret in every text holding `secret`.
+    fn finds(secret: &'static str) -> Scan {
+        Arc::new(move |text: &str| {
+            if text.contains(secret) {
+                Verdict::Found
+            } else {
+                Verdict::Clean
+            }
+        })
+    }
+
     const OUTSIDE: Reach = Reach::Outside { unchecked: false };
 
-    fn ask(stub: &Stub, reach: Reach, scans: &Scans, scan: &Scan, revision: u64) -> Option<Verdict> {
+    /// Asks `stub` about `text` at `revision` as question `order`; what the check said.
+    fn ask_text(
+        stub: &Stub,
+        reach: Reach,
+        scans: &Scans,
+        scan: &Scan,
+        revision: u64,
+        text: &str,
+        order: u64,
+    ) -> Option<Verdict> {
         let (tx, rx) = channel();
-        let verdict = send(
-            request(revision),
+        let check = Check {
             reach,
-            scans,
-            scan,
+            scans: scans.clone(),
+            scan: scan.clone(),
+            order,
+        };
+        let verdict = send(
+            request(revision, text),
+            &check,
             stub,
             Cancel::new(),
             Box::new(move |answer| tx.send(answer).unwrap()),
@@ -166,6 +229,10 @@ mod tests {
         let answered = rx.recv_timeout(Duration::from_secs(5));
         assert!(answered.is_ok(), "the question ends with an answer");
         verdict
+    }
+
+    fn ask(stub: &Stub, reach: Reach, scans: &Scans, scan: &Scan, revision: u64) -> Option<Verdict> {
+        ask_text(stub, reach, scans, scan, revision, TOKEN, revision)
     }
 
     #[test]
@@ -180,22 +247,84 @@ mod tests {
         assert_eq!(
             ask(&stub, OUTSIDE, &scans, &clean, 1),
             Some(Verdict::Found),
-            "the same revision stays found"
+            "the same text stays found"
         );
         assert!(stub.asked().is_empty());
-        assert_eq!(ask(&stub, OUTSIDE, &scans, &clean, 2), Some(Verdict::Clean));
+        let later = ask_text(&stub, OUTSIDE, &scans, &clean, 2, "let token = env();\n", 2);
+        assert_eq!(later, Some(Verdict::Clean));
         assert_eq!(stub.asked().len(), 1, "a clean later revision goes out");
         assert!(!scans.paused(Path::new("/p/src/main.rs")));
     }
 
     #[test]
-    fn a_clean_text_goes_out_and_is_checked_once_per_revision() {
+    fn a_clean_text_goes_out_and_is_checked_once() {
         let stub = Stub::new(vec![], Duration::ZERO);
         let scans = Scans::default();
         let (clean, runs) = fake(Verdict::Clean);
         ask(&stub, OUTSIDE, &scans, &clean, 4);
         ask(&stub, OUTSIDE, &scans, &clean, 4);
         assert_eq!((stub.asked().len(), runs.load(Ordering::SeqCst)), (2, 1));
+    }
+
+    #[test]
+    fn the_same_path_at_the_same_revision_with_other_text_is_checked_anew() {
+        let stub = Stub::new(vec![], Duration::ZERO);
+        let scans = Scans::default();
+        let scan = finds("ghp_");
+        assert_eq!(
+            ask_text(&stub, OUTSIDE, &scans, &scan, 0, "fn main() {}\n", 1),
+            Some(Verdict::Clean)
+        );
+        assert_eq!(stub.asked().len(), 1);
+        let reopened = ask_text(&stub, OUTSIDE, &scans, &scan, 0, "const KEY: &str = \"ghp_x\";\n", 2);
+        assert_eq!(
+            reopened,
+            Some(Verdict::Found),
+            "the reopened file's text has a check of its own"
+        );
+        assert_eq!(stub.asked().len(), 1, "the provider got nothing of it");
+        assert!(stub.asked().iter().all(|asked| !asked.text.contains("ghp_")));
+        assert!(scans.paused(Path::new("/p/src/main.rs")));
+    }
+
+    #[test]
+    fn a_failed_check_sends_nothing() {
+        let stub = Stub::new(vec![], Duration::ZERO);
+        let scans = Scans::default();
+        let (failed, runs) = fake(Verdict::Failed("broken".into()));
+        assert_eq!(
+            ask(&stub, OUTSIDE, &scans, &failed, 1),
+            Some(Verdict::Failed("broken".into()))
+        );
+        assert!(stub.asked().is_empty());
+        ask(&stub, OUTSIDE, &scans, &failed, 1);
+        assert_eq!(runs.load(Ordering::SeqCst), 2, "a failed check is not kept");
+    }
+
+    #[test]
+    fn a_check_that_ends_late_does_not_overrule_a_later_one() {
+        let stub = Stub::new(vec![], Duration::ZERO);
+        let scans = Scans::default();
+        let path = Path::new("/p/src/main.rs");
+        let (clean, clean_runs) = fake(Verdict::Clean);
+        ask_text(&stub, OUTSIDE, &scans, &clean, 6, "let b = 2;\n", 6);
+        let (found, _) = fake(Verdict::Found);
+        assert_eq!(
+            ask_text(&stub, OUTSIDE, &scans, &found, 5, TOKEN, 5),
+            Some(Verdict::Found),
+            "the earlier question still gets its own verdict"
+        );
+        assert_eq!(stub.asked().len(), 1, "and sends nothing");
+        assert!(!scans.paused(path), "the later clean check stands");
+        ask_text(&stub, OUTSIDE, &scans, &clean, 6, "let b = 2;\n", 7);
+        assert_eq!(
+            clean_runs.load(Ordering::SeqCst),
+            1,
+            "the later text's verdict is still kept"
+        );
+        let (missing, _) = fake(Verdict::NotInstalled);
+        ask_text(&stub, OUTSIDE, &scans, &missing, 4, "let c = 3;\n", 4);
+        assert!(!scans.missing(), "a late check does not say gitleaks went away");
     }
 
     #[test]
@@ -218,12 +347,13 @@ mod tests {
         assert_eq!(ask(&stub, unchecked, &scans, &missing, 1), Some(Verdict::NotInstalled));
         assert_eq!((stub.asked().len(), runs.load(Ordering::SeqCst)), (1, 1));
         let (failed, runs) = fake(Verdict::Failed("broken".into()));
-        ask(&stub, unchecked, &scans, &failed, 2);
-        ask(&stub, unchecked, &scans, &failed, 2);
+        let edited = "let token = \"…\";\nlet more = 1;\n";
+        ask_text(&stub, unchecked, &scans, &failed, 2, edited, 2);
+        ask_text(&stub, unchecked, &scans, &failed, 2, edited, 3);
         assert_eq!((stub.asked().len(), runs.load(Ordering::SeqCst)), (1, 2));
         assert!(scans.missing(), "a failed check does not say gitleaks is back");
         let (clean, _) = fake(Verdict::Clean);
-        ask(&stub, OUTSIDE, &scans, &clean, 3);
+        ask_text(&stub, OUTSIDE, &scans, &clean, 3, "let token = env();\n", 4);
         assert!(
             !scans.missing(),
             "once gitleaks is installed, requests go out checked again"

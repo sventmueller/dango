@@ -2,7 +2,7 @@
 //! pipe would hold an open until something writes to it, a link to `/dev/zero` would never end and a huge file would
 //! take all memory, so only a regular file of a bounded size is read.
 
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -19,6 +19,21 @@ pub enum Links {
 /// The bytes of the regular file `path`; a pipe, socket, device or folder is refused, as is a file of more than
 /// `limit` bytes.
 pub fn read(path: &Path, limit: u64, links: Links) -> io::Result<Vec<u8>> {
+    let (file, length) = open(path, links)?;
+    if length > limit {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    Ok(bytes)
+}
+
+/// The regular file `path` opened for reading, with its length, for a caller that reads only part of it; refused as
+/// [`read`] refuses it, but for its size.
+pub fn open(path: &Path, links: Links) -> io::Result<(File, u64)> {
     let mut flags = libc::O_NONBLOCK;
     if links == Links::Refuse {
         flags |= libc::O_NOFOLLOW;
@@ -28,15 +43,7 @@ pub fn read(path: &Path, limit: u64, links: Links) -> io::Result<Vec<u8>> {
     if !meta.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
     }
-    if meta.len() > limit {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
-    let mut bytes = Vec::new();
-    file.take(limit + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limit {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
-    Ok(bytes)
+    Ok((file, meta.len()))
 }
 
 /// The text of the regular file `path`, refused as [`read`] refuses it or when it is not UTF-8.

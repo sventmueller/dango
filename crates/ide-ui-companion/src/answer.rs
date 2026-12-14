@@ -114,7 +114,7 @@ impl Answer {
         let path = std::env::temp_dir().join(format!("companion-detail-{}.json", self.command));
         let write = move || ide_core::atomic_write::write(&path, json.as_bytes()).map(|()| path);
         self.after(
-            Off::Lane(&ide_core::lane::DISK),
+            Off::Lane(&ide_core::lane::UPKEEP),
             write,
             |cx, written, answer: Answer| match written {
                 Ok(path) => save_detail(
@@ -225,7 +225,7 @@ impl Answer {
         work: impl FnOnce() -> Result<(Detail, Option<PathBuf>), Explained> + Send + 'static,
     ) {
         self.after(
-            Off::Lane(&ide_core::lane::DISK),
+            Off::Lane(&ide_core::lane::PREVIEW),
             work,
             |cx, found, answer| match found {
                 Ok((detail, file)) if answer.to.is_some() => {

@@ -1,6 +1,7 @@
 //! What the self-test reads from and does with the parts of `mod.rs`, kept out of its production code.
 
 use super::*;
+use ide_predict::Prediction;
 
 /// Turns proposals on or off for the language with id `id`, for the self-test.
 pub fn toggle_language(id: &str) {
@@ -29,11 +30,11 @@ pub fn settle_now(view: &EditorTextView) {
 
 /// The view's state for a proposal shown at once, as an answer would, for the self-test's keystroke budget.
 pub fn show_now(view: &EditorTextView, provider: Arc<dyn Provider>, prediction: Prediction) -> bool {
-    let (text, revision) = {
+    let proposal = {
         let document = view.document();
-        (document.text().to_string(), document.revision())
+        Proposal::first(document.text(), document.revision(), selection(view), vec![prediction])
     };
-    match Proposal::first(&text, revision, selection(view), vec![prediction]) {
+    match proposal {
         Some(proposal) => {
             show(view, proposal, provider);
             true

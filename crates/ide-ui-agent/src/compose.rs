@@ -82,14 +82,14 @@ impl AgentTab {
         if typed.trim().is_empty() && attached.is_empty() {
             return;
         }
-        self.composer.clear();
-        self.refresh_chips();
         if !reads_files(&typed, &attached) {
+            self.composer.clear();
+            self.refresh_chips();
             let (text, attachments) = resolve(&typed, attached, &self.cwd);
             return self.send_typed(text, attachments);
         }
         let (key, cwd) = (self.key, self.cwd.clone());
-        let kept = (typed.clone(), attached.clone());
+        let kept = attached.clone();
         let queued = ide_core::lane::DISK.ask(
             move || resolve(&typed, attached, &cwd),
             move |resolved| {
@@ -101,9 +101,13 @@ impl AgentTab {
             },
         );
         if queued.is_err() {
-            let (text, attachments) = resolve(&kept.0, kept.1, &self.cwd);
-            self.send_typed(text, attachments);
+            ide_core::diag::report("sending a message with files", "the read lane took no work");
+            objc2_app_kit::NSBeep();
+            self.composer.field.set_attachments(kept);
+            return;
         }
+        self.composer.clear();
+        self.refresh_chips();
     }
 
     /// Sends `text` with `attachments`, the output of the terminal and the page of the browser it mentions along.
@@ -180,11 +184,10 @@ impl AgentTab {
     /// Takes the offered selection as an attachment.
     pub fn use_selection(&self) {
         let offer = self.state.borrow_mut().take_offer();
-        if let Some(offer) = offer {
-            let attachment = super::outside::classify(offer, &self.cwd);
-            self.composer.field.push([attachment]);
+        match offer {
+            Some(offer) => self.composer.field.attach_classified(offer),
+            None => self.refresh_chips(),
         }
-        self.refresh_chips();
     }
 
     /// The attachments above the text and the offered selection, and the pills and the send button that follow them.

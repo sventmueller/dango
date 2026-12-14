@@ -205,3 +205,5 @@
 "„{}“: ein Konflikt beim Zusammenführen" = "“{}”: ความขัดแย้งจากการผสาน 1 รายการ";
 "„{}“: {} Konflikte beim Zusammenführen" = "“{}”: ความขัดแย้งจากการผสาน {} รายการ";
 "… {} weitere Zeilen" = "… อีก {} บรรทัด";
+"Zu viele Dateizugriffe warten gerade. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "ขณะนี้มีการดำเนินการกับไฟล์รออยู่มากเกินไป การเปลี่ยนแปลงของคุณยังไม่ได้บันทึกและยังคงอยู่ในตัวแก้ไข";
+"Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "ขณะนี้ไม่สามารถเข้าถึงไฟล์ได้ การเปลี่ยนแปลงของคุณยังไม่ได้บันทึกและยังคงอยู่ในตัวแก้ไข";

@@ -2,12 +2,11 @@
 //! session lives until a client ends it, not while a window follows it.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 
 use ide_agent_host::notify::{Logged, Notifier};
 use ide_core::LockIgnoringPoison;
-use ide_process::Supervisor;
 use ide_session::{
     Command, HandleCall, HandleReply, PortableLaunch, Registry, Reply as SessionReply, SessionId, SubscriberId,
     UserRule,
@@ -19,7 +18,11 @@ use crate::hub::Hub;
 mod asking;
 mod checkpoints;
 mod git;
+mod queue;
 mod watch;
+mod worker;
+
+use queue::{Kind, Pending, Poster, Queue, Queued};
 
 type Job = Box<dyn FnOnce(&mut Book) + Send>;
 
@@ -54,11 +57,15 @@ struct Book {
     /// The checkpoints each session took, as its feed told them.
     checkpoints: HashMap<SessionId, Vec<ide_git::Checkpoint>>,
     hub: Weak<Hub>,
-    jobs: Sender<Job>,
+    jobs: Poster,
     notifier: SharedNotifier,
     finishes: Finishes,
     /// The login shell's environment, once a remote workspace's session needed it.
     login: Option<Vec<(String, String)>>,
+    /// Which book of the registry's thread this is, so the timers of a failed one do not reach it.
+    generation: u64,
+    /// The highest session number any book gave.
+    numbered: Arc<AtomicU64>,
 }
 
 /// How often each session finished (E285), by number, which the iPhone's notices count.
@@ -67,9 +74,12 @@ type Finishes = Arc<Mutex<HashMap<u64, u64>>>;
 /// The server's sessions, started on the first session call.
 pub(crate) struct Agents {
     hub: Weak<Hub>,
-    jobs: OnceLock<Mutex<Sender<Job>>>,
+    /// The queue of the registry's thread, started again on the next call once it closed or did not start.
+    worker: Mutex<Option<Arc<Queue>>>,
+    spawner: worker::Spawner,
     notifier: SharedNotifier,
     finishes: Finishes,
+    numbered: Arc<AtomicU64>,
     /// Lives as long as the process, as the checkpoint store wants its git source.
     git: &'static git::LoginGit,
 }
@@ -78,9 +88,11 @@ impl Agents {
     pub(crate) fn new(hub: Weak<Hub>) -> Agents {
         Agents {
             hub,
-            jobs: OnceLock::new(),
+            worker: Mutex::default(),
+            spawner: worker::thread,
             notifier: Arc::new(Mutex::new(Arc::new(Logged))),
             finishes: Arc::default(),
+            numbered: Arc::default(),
             git: Box::leak(Box::default()),
         }
     }
@@ -111,15 +123,37 @@ impl Agents {
         *self.notifier.lock_ignoring_poison() = notifier;
     }
 
-    fn post(&self, job: Job) {
-        let jobs = self.jobs.get_or_init(|| {
-            Mutex::new(spawn(
-                self.hub.clone(),
-                Arc::clone(&self.notifier),
-                Arc::clone(&self.finishes),
-            ))
-        });
-        let _ = jobs.lock_ignoring_poison().send(job);
+    /// Hands `job` to the registry's thread, starting one where none runs; a job it does not take is refused.
+    fn post(&self, job: Queued) {
+        let queue = {
+            let mut worker = self.worker.lock_ignoring_poison();
+            match worker.as_ref().filter(|queue| !queue.is_closed()) {
+                Some(queue) => Arc::clone(queue),
+                None => match worker::start(self.setup(), self.spawner) {
+                    Ok(queue) => Arc::clone(worker.insert(queue)),
+                    Err(error) => {
+                        ide_core::diag::report("server", format!("cannot start the agents: {error}"));
+                        return job.refuse(queue::NO_WORKER);
+                    }
+                },
+            }
+        };
+        if let Err((job, reason)) = queue.push(job) {
+            job.refuse(reason);
+        }
+    }
+
+    fn answered(&self, kind: Kind, answer: Answer, job: impl FnOnce(&mut Book, Pending) + Send + 'static) {
+        self.post(Queued::answered(kind, Pending::new(answer), job));
+    }
+
+    fn setup(&self) -> worker::Setup {
+        worker::Setup {
+            hub: self.hub.clone(),
+            notifier: Arc::clone(&self.notifier),
+            finishes: Arc::clone(&self.finishes),
+            numbered: Arc::clone(&self.numbered),
+        }
     }
 
     /// Starts the session `launch` describes, whose requests all go to the user; the answer carries the session's
@@ -129,24 +163,30 @@ impl Agents {
             Ok(portable) => portable,
             Err(error) => return answer(refused(&format!("not a launch: {error}"))),
         };
-        self.post(Box::new(move |book| {
+        self.answered(Kind::Request(launch.len()), answer, move |book, answer| {
             let started = asking::launch(portable.clone(), &book.hub, &mut book.login)
                 .and_then(|launch| book.registry.start(launch, Box::new(UserRule)));
             if let Ok(session) = started {
+                book.numbered.fetch_max(session.get(), Ordering::Relaxed);
                 book.launches.insert(session, portable);
                 watch::keep(book, session);
             }
-            answer(Reply::Answer(serde_json::to_string(&started.map(SessionId::get)).ok()));
-        }));
+            answer.send(Reply::Answer(serde_json::to_string(&started.map(SessionId::get)).ok()));
+        });
     }
 
     /// Runs `command` on the session for `client`, remembering the subscribers the client takes.
     pub(crate) fn command(&self, client: u64, id: u64, command: String, answer: Answer) {
+        let bytes = command.len();
         let command: Command = match serde_json::from_str(&command) {
             Ok(command) => command,
             Err(error) => return answer(refused(&format!("not a session command: {error}"))),
         };
-        self.post(Box::new(move |book| {
+        let kind = match command {
+            Command::StopTurn | Command::StopTask(_) | Command::Unsubscribe(_) => Kind::Control,
+            _ => Kind::Request(bytes),
+        };
+        self.answered(kind, answer, move |book, answer| {
             let session = SessionId::new(id);
             // Reading the thread, as the iPhone bridge does every round, leaves a released session asleep.
             if let Some(parked) = book.parked.get(&session) {
@@ -158,7 +198,7 @@ impl Agents {
                     _ => None,
                 };
                 if let Some(reply) = asleep {
-                    return answer(Reply::Answer(serde_json::to_string(&reply).ok()));
+                    return answer.send(Reply::Answer(serde_json::to_string(&reply).ok()));
                 }
             }
             watch::wake(book, session);
@@ -183,43 +223,45 @@ impl Agents {
             if let Some(subscriber) = unsubscribed {
                 followed.remove(&(session, subscriber));
             }
-            answer(Reply::Answer(
+            answer.send(Reply::Answer(
                 reply.and_then(|reply| serde_json::to_string(&reply).ok()),
             ));
-        }));
+        });
     }
 
     /// Runs `call` on the session's handle; the answer comes once the agent replied, from whichever thread it does.
     /// A released session tells its agent's id without starting again.
     pub(crate) fn handle(&self, id: u64, call: String, answer: Answer) {
+        let bytes = call.len();
         let call: HandleCall = match serde_json::from_str(&call) {
             Ok(call) => call,
             Err(error) => return answer(refused(&format!("not a handle call: {error}"))),
         };
-        self.post(Box::new(move |book| {
+        self.answered(Kind::Request(bytes), answer, move |book, answer| {
             let session = SessionId::new(id);
             if let (HandleCall::SessionId, Some(parked)) = (&call, book.parked.get(&session)) {
                 let reply = HandleReply::Text(parked.session_id());
-                return answer(Reply::Answer(serde_json::to_string(&reply).ok()));
+                return answer.send(Reply::Answer(serde_json::to_string(&reply).ok()));
             }
             watch::wake(book, session);
             let Some(driver) = book.registry.get(session) else {
-                return answer(Reply::Answer(None));
+                return answer.send(Reply::Answer(None));
             };
+            // A session whose agent goes away drops the callback, and `answer` then says the outcome is unknown.
             call.run(
                 driver,
                 Box::new(move |reply: Option<HandleReply>| {
-                    answer(Reply::Answer(
+                    answer.send(Reply::Answer(
                         reply.and_then(|reply| serde_json::to_string(&reply).ok()),
                     ));
                 }),
             );
-        }));
+        });
     }
 
     /// Ends the session and lets it go.
     pub(crate) fn end(&self, id: u64, answer: Answer) {
-        self.post(Box::new(move |book| {
+        self.answered(Kind::Control, answer, move |book, answer| {
             let session = SessionId::new(id);
             if let Some(mut driver) = book.registry.remove(session) {
                 driver.stop();
@@ -232,124 +274,88 @@ impl Agents {
             for followed in book.followers.values_mut() {
                 followed.retain(|(followed, _)| *followed != session);
             }
-            answer(Reply::Done);
-        }));
+            answer.send(Reply::Done);
+        });
     }
 
     /// The sessions the server runs, the released ones included.
     pub(crate) fn list(&self, answer: Answer) {
-        self.post(Box::new(move |book| {
+        self.answered(Kind::Request(0), answer, move |book, answer| {
             let mut ids: Vec<u64> = (book.registry.ids().into_iter())
                 .chain(book.parked.keys().copied())
                 .map(SessionId::get)
                 .collect();
             ids.sort_unstable();
-            answer(Reply::Sessions(ids));
-        }));
+            answer.send(Reply::Sessions(ids));
+        });
     }
 
     /// The threads of the sessions `ids` names, or of all sessions without `ids`, handed over without serializing them;
     /// a parked session gives its last thread and stays asleep.
     pub(crate) fn threads(&self, ids: Option<Vec<u64>>, done: Threads) {
-        self.post(Box::new(move |book| {
-            let ids = ids.unwrap_or_else(|| {
-                let mut all: Vec<u64> = (book.registry.ids().into_iter())
-                    .chain(book.parked.keys().copied())
-                    .map(SessionId::get)
+        self.post(Queued::plain(
+            Kind::Request(0),
+            Box::new(move |book| {
+                let ids = ids.unwrap_or_else(|| {
+                    let mut all: Vec<u64> = (book.registry.ids().into_iter())
+                        .chain(book.parked.keys().copied())
+                        .map(SessionId::get)
+                        .collect();
+                    all.sort_unstable();
+                    all
+                });
+                let threads = (ids.into_iter())
+                    .filter_map(|id| {
+                        let session = SessionId::new(id);
+                        let thread = match book.parked.get(&session) {
+                            Some(parked) => parked.thread(),
+                            None => book.registry.get(session).map(|driver| driver.thread().clone()),
+                        };
+                        thread.map(|thread| (id, thread))
+                    })
                     .collect();
-                all.sort_unstable();
-                all
-            });
-            let threads = (ids.into_iter())
-                .filter_map(|id| {
-                    let session = SessionId::new(id);
-                    let thread = match book.parked.get(&session) {
-                        Some(parked) => parked.thread(),
-                        None => book.registry.get(session).map(|driver| driver.thread().clone()),
-                    };
-                    thread.map(|thread| (id, thread))
-                })
-                .collect();
-            done(threads);
-        }));
+                done(threads);
+            }),
+        ));
     }
 
     /// The folder of session `id` and the checkpoints it took, newest first; `None` for a session the server does not
     /// run.
     pub(crate) fn checkpoints(&self, id: u64, done: Box<dyn FnOnce(Option<Kept>) + Send>) {
-        self.post(Box::new(move |book| {
-            let session = SessionId::new(id);
-            let thread = book
-                .registry
-                .get(session)
-                .map(|driver| driver.thread().id().to_string());
-            let kept = book.launches.get(&session).map(|launch| Kept {
-                folder: launch.folder.clone(),
-                checkpoints: checkpoints::newest_first(book.checkpoints.get(&session)),
-                thread,
-            });
-            done(kept);
-        }));
+        self.post(Queued::plain(
+            Kind::Request(0),
+            Box::new(move |book| {
+                let session = SessionId::new(id);
+                let thread = book
+                    .registry
+                    .get(session)
+                    .map(|driver| driver.thread().id().to_string());
+                let kept = book.launches.get(&session).map(|launch| Kept {
+                    folder: launch.folder.clone(),
+                    checkpoints: checkpoints::newest_first(book.checkpoints.get(&session)),
+                    thread,
+                });
+                done(kept);
+            }),
+        ));
     }
 
     /// Drops the subscribers of a client that went away, whose sessions keep running.
     pub(crate) fn forget(&self, client: u64) {
-        if self.jobs.get().is_none() {
+        let Some(queue) = self.worker.lock_ignoring_poison().clone() else {
             return;
-        }
-        self.post(Box::new(move |book| {
-            for (session, subscriber) in book.followers.remove(&client).unwrap_or_default() {
-                if let Some(driver) = book.registry.get_mut(session) {
-                    driver.apply(Command::Unsubscribe(subscriber));
-                }
-            }
-        }));
-    }
-}
-
-/// The registry's thread; its own wake posts the flush back onto it, at most once per session until it ran.
-fn spawn(hub: Weak<Hub>, notifier: SharedNotifier, finishes: Finishes) -> Sender<Job> {
-    let (jobs, inbox) = mpsc::channel::<Job>();
-    let poster = Mutex::new(jobs.clone());
-    let pending: Arc<Mutex<HashSet<SessionId>>> = Arc::default();
-    let woken = hub.clone();
-    let wake = move |session: SessionId| {
-        if !pending.lock_ignoring_poison().insert(session) {
-            return;
-        }
-        let pending = Arc::clone(&pending);
-        let hub = woken.clone();
-        let _ = poster.lock_ignoring_poison().send(Box::new(move |book: &mut Book| {
-            pending.lock_ignoring_poison().remove(&session);
-            flush(book, session, &hub);
-        }));
-    };
-    let book_jobs = jobs.clone();
-    let spawned = std::thread::Builder::new().name("server-agents".into()).spawn(move || {
-        let mut book = Book {
-            registry: Registry::new(Supervisor::global().clone(), Arc::new(wake))
-                .numbered_after(ide_wire::SERVER_SESSIONS),
-            keepers: HashMap::new(),
-            followers: HashMap::new(),
-            launches: HashMap::new(),
-            watches: HashMap::new(),
-            parked: HashMap::new(),
-            checkpoints: HashMap::new(),
-            hub,
-            jobs: book_jobs,
-            notifier,
-            finishes,
-            login: None,
         };
-        watch::consider_parking(&mut book);
-        for job in inbox {
-            job(&mut book);
-        }
-    });
-    if let Err(error) = spawned {
-        ide_core::diag::report("server", format!("cannot start the agents: {error}"));
+        let _ = queue.push(Queued::plain(
+            Kind::Internal,
+            Box::new(move |book| {
+                for (session, subscriber) in book.followers.remove(&client).unwrap_or_default() {
+                    if let Some(driver) = book.registry.get_mut(session) {
+                        driver.apply(Command::Unsubscribe(subscriber));
+                    }
+                }
+            }),
+        ));
     }
-    jobs
 }
 
 fn flush(book: &mut Book, session: SessionId, hub: &Weak<Hub>) {
