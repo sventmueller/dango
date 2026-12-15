@@ -350,7 +350,7 @@ fn send_icloud(
     }
     cloud.save_all(&records, move |stored| match stored {
         Ok(()) => done(Ok(id)),
-        Err(why) => stored_after_all(id, why, done),
+        Err(why) => stored_after_all(id, why.to_string(), done),
     });
 }
 

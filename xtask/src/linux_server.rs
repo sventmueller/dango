@@ -1,6 +1,7 @@
-//! The Linux servers the app carries for remote hosts (E119): `ide-server` static with musl for x86_64 and aarch64,
-//! built with `cargo-zigbuild` from a copy of the three repositories whose workspace-hack has an empty unified section,
-//! since hakari unifies for macOS alone (E194) and its features would pull AppKit into the Linux build.
+//! The Linux servers the app carries for remote hosts, so a host runs the server of exactly the app's version (E119):
+//! `ide-server` static with musl for x86_64 and aarch64, built with `cargo-zigbuild` from a copy of the three
+//! repositories whose workspace-hack has an empty unified section, since hakari unifies for macOS alone (E194) and its
+//! features would pull AppKit into the Linux build.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -35,7 +35,6 @@ pub enum Phase {
     Unknown(String),
     /// The service wants a token, or refused the one it got.
     SignIn {
-        /// The service.
         forge: Forge,
         /// Whether it refused a token.
         refused: bool,
@@ -66,13 +65,10 @@ impl Tab {
 /// Names a row across reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
-    /// A run.
     Run(u64),
     /// A run's stage by its place among the run's stages.
     Stage(u64, u32),
-    /// A job of a run.
     Job(u64, u64),
-    /// A step of a job.
     Step(u64, u64, u32),
     /// An open merge request or issue of the list's tab, by its number.
     Item(u64),
@@ -81,7 +77,6 @@ pub enum Key {
 /// The panel's state; `L` is a sign-in through the browser while it waits.
 #[derive(Debug)]
 pub struct State<L> {
-    /// What the panel shows.
     pub phase: Phase,
     /// The service of the remote, once known.
     pub forge: Option<Forge>,
@@ -149,7 +144,6 @@ pub struct RunRow {
 /// The commit the runs belong to.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Head {
-    /// The commit.
     pub sha: String,
     /// The branch checked out, if any.
     pub branch: Option<String>,
@@ -172,7 +166,6 @@ pub enum Loaded {
     Unknown(String),
     /// The service wants a token, or refused the one it got.
     SignIn {
-        /// The service.
         forge: Forge,
         /// Whether it refused a token.
         refused: bool,
@@ -230,7 +223,6 @@ pub enum Refresh {
     Read {
         /// The account found last time: host, token source and name.
         known: Option<(String, Source, String)>,
-        /// The tab to read for.
         tab: Tab,
     },
 }

@@ -74,7 +74,6 @@ pub struct Diagnostics {
 /// A program that ended on its own, after its pipes closed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finished {
-    /// How it ended.
     pub ending: Ending,
     /// Its whole standard output.
     pub stdout: Vec<u8>,
@@ -139,9 +138,7 @@ pub struct Started {
     pub group: Option<u32>,
     /// Its input, which [`Run::serve`] writes and closes.
     pub stdin: Option<ChildStdin>,
-    /// Its standard output.
     pub stdout: Option<ChildStdout>,
-    /// Its standard error.
     pub stderr: Option<ChildStderr>,
 }
 

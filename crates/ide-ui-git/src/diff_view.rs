@@ -29,7 +29,6 @@ const NOTICE_WIDTH: f64 = 360.0;
 const MAX_SHOWN_CHARS: usize = 2000;
 const TAB_WIDTH: usize = 4;
 
-/// A row of the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Row {
     Hunk(usize),

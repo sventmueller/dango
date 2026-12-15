@@ -60,7 +60,6 @@ pub enum RemoteControl {
     Unavailable,
     /// Not connected.
     Off,
-    /// Connecting.
     Connecting,
     /// Connected; the session's page on claude.ai.
     Connected(String),
@@ -71,9 +70,7 @@ pub enum RemoteControl {
 /// Why a session cannot do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionError {
-    /// The `claude` executable is not there.
     NotFound(PathBuf),
-    /// The process did not start.
     Start(String),
     /// The CLI has no usable sign-in; the user signs in by running `claude` in a terminal, never through the app.
     SignInRequired(String),
@@ -268,7 +265,6 @@ impl Session {
         Ok(uuid)
     }
 
-    /// Answers the permission request `request_id`.
     pub fn answer(&self, request_id: &str, answer: PermissionAnswer) -> Result<(), SessionError> {
         self.settle(request_id, |ask| {
             let answer = answer.offered_by(ask);
@@ -327,7 +323,6 @@ impl Session {
         self.request(Request::Interrupt, None)
     }
 
-    /// Changes the permission mode.
     pub fn set_permission_mode(&self, mode: PermissionMode) -> Reply<()> {
         let name = mode.as_str().to_string();
         self.request(

@@ -10,13 +10,9 @@ use serde::{Deserialize, Serialize};
 pub enum TaskStatus {
     /// Not yet running.
     Pending,
-    /// Running.
     Running,
-    /// Paused.
     Paused,
-    /// Finished.
     Completed,
-    /// Failed.
     Failed,
     /// Stopped before it finished.
     Stopped,
@@ -36,29 +32,21 @@ pub struct Subagent {
     pub key: String,
     /// The agent's task id for it, which stopping it names.
     pub task_id: Option<String>,
-    /// Which sort of agent it is.
     pub agent_type: Option<String>,
     /// What it is to do, in a few words.
     pub description: String,
-    /// Where it stands.
     pub status: TaskStatus,
-    /// When it started.
     pub started: SystemTime,
-    /// When it ended.
     pub ended: Option<SystemTime>,
     /// How long it has run, as the agent last reported.
     pub elapsed: Duration,
-    /// Tokens it has used.
     pub tokens: u64,
-    /// Tools it has called.
     pub tool_uses: u64,
-    /// The tool it called last.
     pub last_tool: Option<String>,
     /// The agent's one-line summary of its progress.
     pub summary: Option<String>,
     /// Whether it can be stopped on its own.
     pub cancellable: bool,
-    /// Whether it runs in the background.
     pub backgrounded: bool,
     /// The key of the subagent that started it.
     pub parent: Option<String>,
@@ -68,13 +56,10 @@ pub struct Subagent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackgroundKind {
-    /// A shell command.
     Shell,
     /// A command watched for output.
     Monitor,
-    /// A subagent.
     Subagent,
-    /// A workflow.
     Workflow,
     /// Something else, by the agent's name for it.
     Other(String),
@@ -101,11 +86,9 @@ pub struct OutputTail {
 pub struct BackgroundItem {
     /// The agent's task id.
     pub id: String,
-    /// What sort of work it is.
     pub kind: BackgroundKind,
     /// What the user reads.
     pub label: String,
-    /// Where it stands.
     pub status: TaskStatus,
     /// When it started, when known.
     pub started: Option<SystemTime>,

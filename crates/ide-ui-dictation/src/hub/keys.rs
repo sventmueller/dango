@@ -107,7 +107,6 @@ impl Keys {
 pub enum KeyError {
     /// Its prefix names no provider.
     UnknownFormat,
-    /// The keychain refused.
     Keychain(Refused),
     /// Lowspeak keeps no key for the provider any more.
     NotInLowspeak,

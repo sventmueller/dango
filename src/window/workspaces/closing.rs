@@ -15,7 +15,7 @@ use splat_i18n::{t, tf};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_workspaces::closing::{self as rules, LastTabClosed};
 
-use super::{POLICY, members};
+use super::{POLICY, Workspace, members};
 use crate::context::AppContext;
 use crate::window::WindowController;
 use crate::window::folder::replace::Losses;
@@ -34,7 +34,7 @@ pub(crate) fn closes_group_instead(controller: &WindowController, window: &NSWin
         controller.later(|controller| controller.ivars().workspace.closing_window.set(false));
     }
     if !rules::closes_whole_window(
-        controller.is_away(),
+        controller.workspace().is_away(),
         others(controller).len(),
         closes_app_instead(controller),
     ) {
@@ -110,14 +110,14 @@ pub(super) fn others(controller: &WindowController) -> Vec<Retained<WindowContro
         .collect()
 }
 
-impl WindowController {
+impl Workspace<'_> {
     /// Closes the workspace that shows with every other of its group: first a question about what the others would
     /// lose, then its own documents' questions; the others close once all agreed. Whether there were others.
     pub(in crate::window) fn close_group(&self) -> bool {
         if self.is_away() {
             return false;
         }
-        let others = others(self);
+        let others = others(self.controller);
         if others.is_empty() {
             return false;
         }
@@ -125,14 +125,16 @@ impl WindowController {
         for other in &others {
             losses.add(Losses::of(other));
         }
-        let Some(window) = self.window() else { return true };
+        let Some(window) = self.controller.window() else {
+            return true;
+        };
         if losses.is_empty() {
-            self.close_window_with(others);
+            self.controller.close_window_with(others);
             return true;
         }
-        let this = objc2::rc::Weak::from(self);
+        let this = objc2::rc::Weak::from(self.controller);
         Alert::new(
-            self.mtm(),
+            self.controller.mtm(),
             &tf(
                 "Alle {} Arbeitsbereiche dieses Fensters schließen?",
                 &[&(others.len() + 1).to_string()],
@@ -154,18 +156,19 @@ impl WindowController {
 
     /// Whether closing the window's last tab leaves the workspace open with the welcome tab instead of closing it: while
     /// workspaces are on, unless the window itself closes, by its close button, "Fenster schließen" or removing it.
-    pub(in crate::window) fn keeps_workspace(&self) -> bool {
-        let closing =
-            self.ivars().workspace.closing_window.get() || self.is_closed() || self.context().session().is_quitting();
+    pub(in crate::window) fn keeps(&self) -> bool {
+        let closing = self.state.closing_window.get()
+            || self.controller.is_closed()
+            || self.controller.context().session().is_quitting();
         rules::last_tab(&POLICY, super::enabled(), closing) == LastTabClosed::Welcome
     }
 
     /// Shows the welcome page in `tab`, a workspace's only one, whose last document closed.
     pub(in crate::window) fn welcome_in(&self, tab: &Rc<TabWindow>) {
-        self.open_into(tab, tab.panes.active(), || {
-            self.add_welcome();
+        self.controller.open_into(tab, tab.panes.active(), || {
+            self.controller.add_welcome();
         });
-        self.retitle_tabs(None);
+        self.controller.retitle_tabs(None);
     }
 
     /// Closes every document of the window's last tab, as its close button asks, which leaves the welcome page.
@@ -176,57 +179,60 @@ impl WindowController {
                 controller.close_tab_now(id);
             }
         });
-        if self.documents_may_close(&ids, Rc::clone(&close)) {
-            close(self);
+        if self.controller.documents_may_close(&ids, Rc::clone(&close)) {
+            close(self.controller);
         }
     }
 
     /// Puts the welcome tab in the place of `closing`, the window's last tab, which closes with its window, so the
     /// workspace stays.
     pub(in crate::window) fn welcome_in_place_of(&self, closing: &Rc<TabWindow>) {
-        let replacement = self.new_tab_window(|_| {});
+        let replacement = self.controller.new_tab_window(|_| {});
         replacement.window().setFrame_display(closing.window().frame(), false);
         let on_screen = closing.window().isVisible() && !self.is_away();
         let collapsed = closing.sidebar_collapsed();
-        self.make_current(&replacement);
+        self.controller.make_current(&replacement);
         if on_screen {
             replacement.window().makeKeyAndOrderFront(None);
-            self.fit_sidebar(&replacement, collapsed);
+            self.controller.sidebar().fit(&replacement, collapsed);
         }
         self.welcome_in(&replacement);
     }
 
     /// Closes a workspace off screen without asking, as its group closes: unsaved changes are let go.
     pub(in crate::window) fn close_quietly(&self) {
-        crate::editor::discard_changes(self);
+        crate::editor::discard_changes(self.controller);
         let windows: Vec<objc2::rc::Weak<NSWindow>> = self
+            .controller
             .open_tabs()
             .iter()
             .map(|tab| objc2::rc::Weak::from(&*tab.window()))
             .collect();
-        self.close_windows(&windows);
+        self.controller.close_windows(&windows);
     }
 
     /// Removes the workspace from its group: it shows first, so its questions have a window, then closes alone.
-    pub(crate) fn remove_workspace(&self) {
+    pub(crate) fn remove(&self) {
         if self.is_away() {
-            super::show(self);
+            super::show(self.controller);
         }
-        self.close_window_alone();
+        self.controller.close_window_alone();
     }
 
     /// The window closed: it leaves its group, and the next workspace takes its place when it showed.
     pub(in crate::window) fn leave_group(&self) {
-        let cx = self.context();
+        let cx = self.controller.context();
         let shown = !self.is_away();
-        let place = self.window().map(|window| window.frame());
-        let others: Vec<u64> = others(self).iter().map(|other| other.id().get()).collect();
-        let next = cx.workspaces().update(self.id(), |group| group.remove(self.id().get()));
+        let place = self.controller.window().map(|window| window.frame());
+        let others: Vec<u64> = others(self.controller).iter().map(|other| other.id().get()).collect();
+        let next = cx
+            .workspaces()
+            .update(self.controller.id(), |group| group.remove(self.controller.id().get()));
         match (next.filter(|_| shown), place) {
             (Some(next), Some(place)) => {
                 crate::window::deliver(ide_ui_common::workspace_host::WindowId::new(next), move |next| {
-                    if next.is_away() {
-                        next.come_back_at(place, None, None);
+                    if next.workspace().is_away() {
+                        next.workspace().come_back_at(place, None, None);
                     }
                     super::refresh(next);
                     crate::session::changed();
@@ -252,13 +258,13 @@ pub(super) fn come_apart(cx: &AppContext) {
             .map(|window| window.frame());
         let mut offset = 0.0;
         for member in group.ids().into_iter().filter_map(|id| cx.windows().get(id)) {
-            if !member.is_away() {
+            if !member.workspace().is_away() {
                 continue;
             }
             offset += CASCADE;
             let at = place.map(|place| moved(place, offset));
             if let Some(at) = at.or_else(|| member.window().map(|window| window.frame())) {
-                member.come_back_at(at, None, None);
+                member.workspace().come_back_at(at, None, None);
             }
         }
         if let Some(shown) = shown
@@ -268,8 +274,8 @@ pub(super) fn come_apart(cx: &AppContext) {
         }
     }
     for window in cx.windows().all() {
-        window.update_title();
-        window.refresh_workspaces_panel();
+        window.folder().update_title();
+        window.workspace().refresh_panel();
     }
     crate::session::changed();
 }

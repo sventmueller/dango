@@ -35,7 +35,6 @@ pub enum Part {
 pub struct Span {
     /// Where it lies in the line.
     pub range: Range<usize>,
-    /// What it is.
     pub part: Part,
 }
 
@@ -384,7 +383,6 @@ impl Runnable {
         self.path = path.split(':').map(PathBuf::from).collect();
     }
 
-    /// How many names are kept.
     pub fn names(&self) -> usize {
         self.names.len()
     }

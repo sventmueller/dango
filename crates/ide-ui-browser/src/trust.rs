@@ -14,7 +14,6 @@ use objc2_security::SecTrust;
 
 use super::address;
 
-/// A server, as host and port.
 type Server = (String, u16);
 
 /// The certificates of development servers that macOS refused and those the user accepted, while the app runs.
@@ -22,7 +21,6 @@ type Server = (String, u16);
 pub(crate) struct Certificates {
     /// The certificate each development server showed last when macOS refused it, as Security's exceptions for it.
     refused: RefCell<HashMap<Server, CFRetained<CFData>>>,
-    /// The certificates the user accepted.
     accepted: RefCell<HashMap<Server, CFRetained<CFData>>>,
 }
 

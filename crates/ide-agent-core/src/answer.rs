@@ -19,14 +19,12 @@ pub enum Choice {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionAnswer {
-    /// The tool may run.
     Allow {
         /// The input it runs with, when the user changed it.
         updated_input: Option<Value>,
         /// The suggestions to store, by their position in the request.
         always: Vec<usize>,
     },
-    /// The tool may not run.
     Deny {
         /// What the model is told.
         message: String,
@@ -82,11 +80,9 @@ pub fn can_decline(request: &PermissionRequest) -> bool {
     request.options.contains(&PermissionOption::Deny)
 }
 
-/// The answer to a plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlanAnswer {
-    /// Carry it out.
     Approve,
     /// Plan again, with what to change.
     Revise(Option<String>),

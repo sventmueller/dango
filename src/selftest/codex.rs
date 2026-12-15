@@ -87,7 +87,7 @@ fn history(root: PathBuf, key: AgentKey) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    controller.activate_panel(crate::window::Panel::Agents);
+    controller.sidebar().activate_panel(crate::window::Panel::Agents);
     let folder = root.clone();
     soon(
         "the Agents panel lists the earlier Codex thread",

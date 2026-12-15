@@ -67,7 +67,6 @@ impl ThreadQuery {
     }
 }
 
-/// A stored thread.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadSummary {
@@ -79,7 +78,6 @@ pub struct ThreadSummary {
     /// Usually its first user message.
     #[serde(default)]
     pub preview: String,
-    /// The folder it worked in.
     #[serde(default)]
     pub cwd: PathBuf,
     /// When it was created, in seconds since 1970.
@@ -88,15 +86,12 @@ pub struct ThreadSummary {
     /// When it changed last, in seconds since 1970.
     #[serde(default)]
     pub updated_at: i64,
-    /// Its model.
     #[serde(default)]
     pub model: Option<String>,
-    /// The thread it was forked from.
     #[serde(default)]
     pub forked_from_id: Option<String>,
 }
 
-/// One page of stored threads.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadPage {
@@ -137,9 +132,7 @@ impl MergeStrategy {
 pub struct ConfigEdit {
     /// Where, as a dotted path such as `mcp_servers.docs`.
     pub key_path: String,
-    /// The value.
     pub value: Value,
-    /// How it is written.
     pub merge: MergeStrategy,
 }
 
@@ -149,11 +142,9 @@ impl ConfigEdit {
     }
 }
 
-/// The answer to a configuration write.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigWritten {
-    /// The file written.
     pub file_path: PathBuf,
     /// Its version now, which the next write may name.
     pub version: String,
@@ -168,7 +159,6 @@ pub struct McpServer {
     pub name: String,
     /// `notLoggedIn`, `oAuth`, `bearerToken`, `unsupported` or `unknown`.
     pub auth: String,
-    /// The names of its tools.
     pub tools: Vec<String>,
     /// Why its tools could not be listed.
     pub error: Option<String>,
@@ -213,30 +203,23 @@ pub struct McpLogin {
     pub login_id: Option<String>,
 }
 
-/// A skill.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Skill {
-    /// Its name.
     pub name: String,
-    /// What it does.
     #[serde(default)]
     pub description: String,
     /// Its `SKILL.md`.
     pub path: PathBuf,
-    /// Whether Codex uses it.
     pub enabled: bool,
     /// Where it comes from, such as `user` or `repo`.
     #[serde(default)]
     pub scope: String,
 }
 
-/// The skills of one folder.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Skills {
-    /// The folder.
     pub cwd: PathBuf,
-    /// Its skills.
     pub skills: Vec<Skill>,
 }
 
@@ -274,14 +257,12 @@ pub(crate) fn account(result: Value) -> Result<AccountState, SessionError> {
     })
 }
 
-/// How to sign in.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Login {
     /// With ChatGPT in the browser, which Codex opens a local callback for.
     ChatGpt,
     /// With ChatGPT on another device, by a code.
     DeviceCode,
-    /// With an OpenAI API key.
     ApiKey(String),
 }
 
@@ -312,7 +293,6 @@ pub enum LoginStarted {
     ApiKey,
     /// The user signs in on this page.
     Browser {
-        /// The page.
         url: String,
         /// The id the completion names.
         login_id: String,
@@ -321,9 +301,7 @@ pub enum LoginStarted {
     DeviceCode {
         /// The id the completion names.
         login_id: String,
-        /// The code.
         user_code: String,
-        /// The page.
         verification_url: String,
     },
 }
@@ -368,7 +346,6 @@ pub struct Feedback {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedbackSent {
-    /// The thread it was about.
     pub thread_id: String,
 }
 

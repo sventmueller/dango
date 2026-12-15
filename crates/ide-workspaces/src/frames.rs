@@ -31,7 +31,6 @@ impl<F: OfTab + Clone, R> Default for Book<F, R> {
 }
 
 impl<F: OfTab + Clone, R> Book<F, R> {
-    /// A book without windows.
     pub fn new() -> Self {
         Book {
             built: Vec::new(),
@@ -50,7 +49,6 @@ impl<F: OfTab + Clone, R> Book<F, R> {
         &self.built
     }
 
-    /// Whether no window is built.
     pub fn is_empty(&self) -> bool {
         self.built.is_empty()
     }

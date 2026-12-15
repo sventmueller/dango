@@ -25,7 +25,7 @@ use ide_ui_common::ui_size;
 
 /// The height of a pane's bar, the window's own tab bar's: its capsule and the room around it.
 pub(super) const BAR_HEIGHT: f64 = 40.0;
-/// The capsule that holds the tabs.
+/// The height of the capsule that holds the tabs.
 const TRACK_HEIGHT: f64 = 30.0;
 /// How far the capsule keeps from the bar's top.
 const TRACK_TOP: f64 = 4.0;
@@ -76,7 +76,7 @@ define_class!(
             guarded((), || {
                 self.ivars().dragged.set(false);
                 let count = event.clickCount();
-                self.with_target(|target, id| target.pane_tab_clicked(id, count));
+                self.with_target(|target, id| target.panes().tab_clicked(id, count));
             });
         }
 
@@ -85,7 +85,7 @@ define_class!(
             guarded((), || {
                 self.ivars().dragged.set(true);
                 let point = event.locationInWindow();
-                self.with_target(|target, id| target.drag_pane_tab(id, point));
+                self.with_target(|target, id| target.panes().drag_tab(id, point));
             });
         }
 
@@ -94,7 +94,7 @@ define_class!(
             guarded((), || {
                 if self.ivars().dragged.replace(false) {
                     let point = event.locationInWindow();
-                    self.with_target(|target, id| target.drop_pane_tab(id, point));
+                    self.with_target(|target, id| target.panes().drop_tab(id, point));
                 }
             });
         }
@@ -138,23 +138,23 @@ define_class!(
 
         #[unsafe(method(ideCloseOtherTabs:))]
         fn close_others(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_target(|target, id| target.close_other_pane_tabs(id)));
+            guarded((), || self.with_target(|target, id| target.panes().close_other_tabs(id)));
         }
 
         #[unsafe(method(ideSplitTabRight:))]
         fn split_right(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_target(|target, id| target.split_off(id, Side::Right)));
+            guarded((), || self.with_target(|target, id| target.panes().split_off(id, Side::Right)));
         }
 
         #[unsafe(method(ideSplitTabBelow:))]
         fn split_below(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_target(|target, id| target.split_off(id, Side::Below)));
+            guarded((), || self.with_target(|target, id| target.panes().split_off(id, Side::Below)));
         }
 
         #[unsafe(method(accessibilityPerformPress))]
         fn accessibility_press(&self) -> bool {
             guarded(false, || {
-                self.with_target(|target, id| target.pane_tab_clicked(id, 1));
+                self.with_target(|target, id| target.panes().tab_clicked(id, 1));
                 true
             })
         }
@@ -431,7 +431,7 @@ impl PaneTab {
             .ivars()
             .target
             .load()
-            .is_some_and(|target| target.pane_holds_more(self.ivars().id));
+            .is_some_and(|target| target.panes().holds_more(self.ivars().id));
         add(t("Tab schließen"), sel!(ideCloseThisTab:), true);
         add(t("Andere Tabs schließen"), sel!(ideCloseOtherTabs:), several);
         menu.addItem(&separator(mtm));

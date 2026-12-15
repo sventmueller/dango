@@ -14,9 +14,7 @@ use crate::selection::{Anchor, Kind, Selection, Side};
 pub enum BlockState {
     /// The shell shows the prompt and waits for a command.
     Prompt,
-    /// The command runs.
     Running,
-    /// The command ended.
     Finished,
 }
 
@@ -25,7 +23,6 @@ pub enum BlockState {
 pub struct Block {
     /// The number of its prompt's mark, which names the block while the history drops older ones.
     pub id: u64,
-    /// The line of the prompt.
     pub prompt: u64,
     /// Where the user's input begins.
     pub input: Option<(u64, usize)>,
@@ -35,15 +32,12 @@ pub struct Block {
     pub finish: Option<(u64, usize)>,
     /// The last line, before the next prompt; none for the newest block, which runs to the cursor.
     pub end: Option<u64>,
-    /// The command line.
     pub command: Option<String>,
     /// The exit code, once the command ended and the shell reported one.
     pub exit_code: Option<i32>,
-    /// How far it has come.
     pub state: BlockState,
     /// When the command started.
     pub started: Option<SystemTime>,
-    /// When it ended.
     pub finished: Option<SystemTime>,
     /// The working directory at the prompt.
     pub directory: Option<Arc<WorkingDirectory>>,

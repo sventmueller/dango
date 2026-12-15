@@ -72,7 +72,6 @@ define_class!(
 );
 
 impl GitPage {
-    /// The page of the panel `panel`.
     pub(crate) fn new(mtm: MainThreadMarker, panel: u64) -> Retained<GitPage> {
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(GitPage::alloc(mtm).set_ivars(panel)), init] }
@@ -480,7 +479,6 @@ pub(crate) fn for_root(root: &Path) -> Vec<Retained<GitPanel>> {
     crate::host::state().panels.for_root(root)
 }
 
-/// The panel of `controller`'s workspace.
 pub(crate) fn of(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<GitPanel>> {
     let controller = &controller.as_workspace();
     crate::host::state().panels.of(*controller)
@@ -650,7 +648,6 @@ impl GitPanel {
         self.list().item(self.mtm(), key)
     }
 
-    /// The keys of the list's selected rows.
     pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
         self.ui().map_or_else(Vec::new, |ui| ui.outline.selected_keys())
     }
@@ -661,7 +658,6 @@ impl GitPanel {
     }
 }
 
-/// The key `item` stands for.
 pub(crate) fn key_of(item: &AnyObject) -> Option<RowKey> {
     RowItems::<RowKey>::key_of(item)
 }

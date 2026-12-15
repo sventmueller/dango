@@ -11,24 +11,18 @@ pub enum Request<'a> {
     Permission(&'a PermissionRequest),
     /// It asks the user questions.
     Question(&'a Question),
-    /// It asks to carry out a plan.
     Plan(&'a PlanApproval),
 }
 
-/// What sort of request waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RequestKind {
-    /// A permission request.
     Permission,
-    /// Questions.
     Question,
-    /// A plan.
     Plan,
 }
 
 impl Request<'_> {
-    /// What sort of request it is.
     pub fn kind(&self) -> RequestKind {
         match self {
             Request::Permission(_) => RequestKind::Permission,
@@ -38,7 +32,6 @@ impl Request<'_> {
     }
 }
 
-/// What the rule says to a request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {

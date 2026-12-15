@@ -40,7 +40,7 @@ fn regroup_around(front: &NSWindow, windows: &[Retained<NSWindow>]) {
 
 /// Groups the tabs of `controller`'s window anew where they stand, so that its tab bar shows each of them.
 pub(in crate::window) fn regroup_tabs(controller: &WindowController) {
-    if controller.is_away() || controller.in_full_screen() {
+    if controller.workspace().is_away() || controller.workspace().in_full_screen() {
         return;
     }
     let Some(front) = controller.current_tab() else { return };
@@ -84,7 +84,7 @@ pub(in crate::window) fn tabs_apart(controller: &WindowController) -> Vec<Rc<Tab
 pub(in crate::window) fn merge_tabs(controller: &WindowController) {
     let apart = tabs_apart(controller);
     let Some(front) = controller.current_tab() else { return };
-    if apart.is_empty() || controller.in_full_screen() {
+    if apart.is_empty() || controller.workspace().in_full_screen() {
         return;
     }
     let mut windows: Vec<Retained<NSWindow>> = front

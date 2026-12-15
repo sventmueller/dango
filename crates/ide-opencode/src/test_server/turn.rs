@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 
 use super::{COMMAND_OUTPUT, FORM, PERMISSION, SESSION};
 
-/// One thing a turn does.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Step {
     /// An event of this type with this `data`.

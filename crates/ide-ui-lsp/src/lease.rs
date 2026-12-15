@@ -16,7 +16,6 @@ pub(super) struct Hold {
 }
 
 impl Hold {
-    /// An editor let go of the server at `now`.
     pub(super) fn release(&mut self, now: Instant) {
         self.released = Some(now);
     }

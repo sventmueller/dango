@@ -34,11 +34,38 @@ const LOOK: Duration = Duration::from_secs(5);
 
 type Tls = (Arc<ide_wire_net::rustls::ServerConfig>, Fingerprint);
 
+/// Why the listener has no TLS configuration, kept for every later use.
+#[derive(Debug, Clone)]
+enum TlsError {
+    /// The server's certificate and key could be neither read nor made.
+    Identity(Arc<io::Error>),
+    /// rustls took no configuration with them.
+    Config(ide_wire_net::rustls::Error),
+}
+
+impl std::fmt::Display for TlsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TlsError::Identity(error) => error.fmt(f),
+            TlsError::Config(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for TlsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            TlsError::Identity(error) => Some(&**error),
+            TlsError::Config(error) => Some(error),
+        }
+    }
+}
+
 /// The listener's state in the hub.
 pub struct Network {
     dir: OnceLock<PathBuf>,
     book: OnceLock<Mutex<Book>>,
-    tls: OnceLock<Result<Tls, String>>,
+    tls: OnceLock<Result<Tls, TlsError>>,
     listeners: Mutex<listen::Listeners>,
     hub: OnceLock<Weak<Hub>>,
     live: Mutex<Vec<(String, UnixStream)>>,
@@ -76,11 +103,12 @@ impl Network {
     }
 
     /// The TLS configuration and the certificate's fingerprint, made on first use.
-    fn tls(&self) -> Result<Tls, String> {
+    fn tls(&self) -> Result<Tls, TlsError> {
         self.tls
             .get_or_init(|| {
-                let identity = ServerIdentity::load_or_create(self.dir()).map_err(|error| error.to_string())?;
-                let config = ide_wire_net::server_config(&identity).map_err(|error| error.to_string())?;
+                let identity =
+                    ServerIdentity::load_or_create(self.dir()).map_err(|error| TlsError::Identity(Arc::new(error)))?;
+                let config = ide_wire_net::server_config(&identity).map_err(TlsError::Config)?;
                 Ok((config, identity.fingerprint()))
             })
             .clone()
@@ -125,7 +153,6 @@ impl Network {
             .reconcile(want, |listener, stop| listen::accept_loop(listener, stop, hub.clone()));
     }
 
-    /// The listener as it is now.
     pub fn state(&self) -> NetworkState {
         let (settings, pairing) = {
             let mut book = self.book();

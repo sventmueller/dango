@@ -173,7 +173,6 @@ impl SetupView {
         *self.shape.borrow_mut() = shape;
     }
 
-    /// The command fields, in order.
     pub(super) fn fields(&self) -> Vec<Retained<NSTextField>> {
         (self.commands.arrangedSubviews().iter())
             .filter_map(|view| {

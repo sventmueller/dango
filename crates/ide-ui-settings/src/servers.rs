@@ -236,7 +236,6 @@ impl ServersSettings {
             });
     }
 
-    /// The tab's view.
     pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
         let (built_in, built_in_scroll) = form::table(

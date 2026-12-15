@@ -23,7 +23,6 @@ pub fn held(state: &State) -> Vec<Part> {
     parts
 }
 
-/// The open editors.
 pub fn editors(state: &State) -> Vec<Retained<EditorTextView>> {
     state.editors().live()
 }

@@ -52,7 +52,6 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
     }
 }
 
-/// The window of view `view`.
 fn controller_of(cx: &AppContext, view: u64) -> Option<Retained<crate::window::WindowController>> {
     let window = ide_ui_terminal::find(view)?.window_id();
     cx.windows().get(window.get())

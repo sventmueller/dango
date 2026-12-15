@@ -9,7 +9,6 @@ use ide_core::search_engine::SearchEngine;
 /// Where typed text leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Address {
-    /// A page at this URL.
     Url(String),
     /// A local file; the browser opens it only inside the workspace's folder.
     File(PathBuf),
@@ -254,7 +253,6 @@ pub(crate) fn is_origin_only(url: &str) -> bool {
     origin(url).is_some() && (path.is_empty() || path == "/")
 }
 
-/// The host of `url`, if it has one.
 pub(crate) fn host_of(url: &str) -> Option<String> {
     let origin = origin(url)?;
     let authority = origin.split_once("://")?.1;

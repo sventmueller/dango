@@ -212,7 +212,8 @@ pub(super) fn command(cloud: &Cloud, action: Action, finish: impl FnOnce(Outcome
     });
 }
 
-/// Answers a request after checking, against the thread as it is now, what R103 asks.
+/// Answers a request after checking, against the thread as it is now, that it still waits and that the user
+/// confirmed a permission explicitly with a yes (R103).
 fn answer(cloud: &Cloud, session: String, args: &Value, finish: impl FnOnce(Outcome) + Send + 'static) {
     if args["confirmed"].as_bool() != Some(true) {
         finish(Outcome::refused(

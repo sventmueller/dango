@@ -14,52 +14,55 @@ impl Groups {
     }
 }
 
-impl WindowController {
-    /// The folders of the window's group in its order, and the one that shows.
-    pub(crate) fn workspace_folders(&self) -> (Vec<Option<PathBuf>>, Option<PathBuf>) {
-        let cx = self.context();
-        let group = cx.workspaces().of(self.id());
-        let folders = group
-            .ids()
-            .into_iter()
-            .map(|id| cx.windows().get(id).and_then(|w| w.project()))
-            .collect();
-        let shown = group
-            .selected()
-            .and_then(|id| cx.windows().get(id))
-            .and_then(|w| w.project());
-        (folders, shown)
-    }
+/// The folders of the window's group in its order, and the one that shows.
+pub(crate) fn workspace_folders(controller: &WindowController) -> (Vec<Option<PathBuf>>, Option<PathBuf>) {
+    let cx = controller.context();
+    let group = cx.workspaces().of(controller.id());
+    let folders = group
+        .ids()
+        .into_iter()
+        .map(|id| cx.windows().get(id).and_then(|w| w.folder().project()))
+        .collect();
+    let shown = group
+        .selected()
+        .and_then(|id| cx.windows().get(id))
+        .and_then(|w| w.folder().project());
+    (folders, shown)
+}
 
-    /// How many of the window's tab windows are on screen.
-    pub(crate) fn windows_on_screen(&self) -> usize {
-        self.open_tabs().iter().filter(|tab| tab.window().isVisible()).count()
-    }
+/// How many of the window's tab windows are on screen.
+pub(crate) fn windows_on_screen(controller: &WindowController) -> usize {
+    controller
+        .open_tabs()
+        .iter()
+        .filter(|tab| tab.window().isVisible())
+        .count()
+}
 
-    /// Whether the window's tabs are listed in the Window menu.
-    pub(crate) fn listed_in_window_menu(&self) -> bool {
-        self.open_tabs()
-            .iter()
-            .any(|tab| !tab.window().isExcludedFromWindowsMenu())
-    }
+/// Whether the window's tabs are listed in the Window menu.
+pub(crate) fn listed_in_window_menu(controller: &WindowController) -> bool {
+    controller
+        .open_tabs()
+        .iter()
+        .any(|tab| !tab.window().isExcludedFromWindowsMenu())
+}
 
-    /// The window's place on screen.
-    pub(crate) fn screen_frame(&self) -> Option<objc2_foundation::NSRect> {
-        self.window().map(|window| window.frame())
-    }
+/// The window's place on screen.
+pub(crate) fn screen_frame(controller: &WindowController) -> Option<objc2_foundation::NSRect> {
+    controller.window().map(|window| window.frame())
+}
 
-    /// Closes the window of the tab in front as a tab's own close button does, which no click on the window's tells.
-    pub(crate) fn close_front_tab_window(&self) {
-        if let Some(window) = self.window() {
-            window.performClose(None);
-        }
+/// Closes the window of the tab in front as a tab's own close button does, which no click on the window's tells.
+pub(crate) fn close_front_tab_window(controller: &WindowController) {
+    if let Some(window) = controller.window() {
+        window.performClose(None);
     }
+}
 
-    /// Closes the window of the tab in front at once, without asking it, as AppKit may when a tab goes.
-    pub(crate) fn drop_front_tab_window(&self) {
-        if let Some(window) = self.window() {
-            window.close();
-        }
+/// Closes the window of the tab in front at once, without asking it, as AppKit may when a tab goes.
+pub(crate) fn drop_front_tab_window(controller: &WindowController) {
+    if let Some(window) = controller.window() {
+        window.close();
     }
 }
 

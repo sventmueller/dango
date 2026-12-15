@@ -24,7 +24,6 @@ use crate::context::AppContext;
 use crate::leitstand::Back;
 use crate::window::{TabId, TabKind, WindowController};
 
-/// The window of an editor.
 pub(crate) trait EditorWindow {
     /// The controller of the editor's workspace while it is open.
     fn controller(&self) -> Option<Retained<WindowController>>;
@@ -166,7 +165,7 @@ impl Host for EditorHost {
 
     fn when_restored(&self, workspace: WorkspaceId, path: &Path, then: Then) -> Result<(), Then> {
         match self.window(workspace) {
-            Some(controller) => controller.when_restored_editor(path, then),
+            Some(controller) => controller.restoring().when_restored_editor(path, then),
             None => Err(then),
         }
     }

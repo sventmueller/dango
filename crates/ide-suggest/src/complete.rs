@@ -18,7 +18,6 @@ pub enum Kind {
     Command,
     /// A subcommand of the command.
     Subcommand,
-    /// An option.
     Option,
     /// A value the spec lists for an argument.
     Value,
@@ -35,7 +34,6 @@ pub struct Candidate {
     pub text: String,
     /// What it does or is, one line.
     pub description: Option<String>,
-    /// What it is.
     pub kind: Kind,
 }
 

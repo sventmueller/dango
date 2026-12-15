@@ -75,7 +75,6 @@ impl<T: Send + 'static> Reply<T> {
         self
     }
 
-    /// The request's id on the wire.
     pub fn id(&self) -> i64 {
         self.id
     }

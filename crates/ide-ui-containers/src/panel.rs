@@ -231,7 +231,6 @@ impl ContainersPanel {
         &self.ivars().root
     }
 
-    /// The remote workspace whose copy the panel's folder is.
     pub(crate) fn remote(&self) -> Option<&std::rc::Rc<ide_ui_remote::Remote>> {
         self.ivars().remote.as_ref()
     }
@@ -513,7 +512,6 @@ impl ContainersPanel {
         true
     }
 
-    /// Stops watching Docker's events.
     pub fn stop_watching(&self) {
         if let Some(id) = self.ivars().events.take() {
             ide_process::Supervisor::global().stop(id, Duration::from_secs(1));
@@ -579,7 +577,6 @@ impl ContainersPanel {
         self.ivars().items.keep(|node| live.contains(node));
     }
 
-    /// Selects the outline's row of `row`, or none.
     fn select_row(&self, table: &NSOutlineView, row: Option<&Row>) {
         // SAFETY: The item is one the data source handed the outline for this row.
         let index = row.map_or(-1, |row| unsafe { table.rowForItem(Some(&self.item_for(row))) });
@@ -638,7 +635,6 @@ impl ContainersPanel {
         }
     }
 
-    /// The row at `row` of the outline.
     fn row_at(&self, table: &NSOutlineView, row: isize) -> Option<Row> {
         let item = table.itemAtRow(row)?;
         let at = self.index_of(&item)?;
@@ -679,12 +675,10 @@ impl ContainersPanel {
         }
     }
 
-    /// Does `action` to container `id`.
     pub(crate) fn act(&self, action: Action, id: &str) {
         self.run(ide_docker::container(&self.context(), action, id));
     }
 
-    /// Does `action` to the Compose project of `file`.
     pub(crate) fn compose(&self, action: Compose, file: &std::path::Path) {
         self.run(ide_docker::compose(&self.context(), action, file));
     }

@@ -30,7 +30,6 @@ const MAX_APC: usize = 16 * 1024 * 1024;
 
 /// What a parsed stream does; the terminal implements it.
 pub trait Perform {
-    /// Prints `c`.
     fn print(&mut self, c: char);
     /// Prints a run of printable ASCII, which the terminal can place in one go.
     fn print_ascii(&mut self, run: &[u8]) {
@@ -91,12 +90,10 @@ impl Params {
         }
     }
 
-    /// How many parameters there are.
     pub fn len(&self) -> usize {
         self.starts.len()
     }
 
-    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         self.starts.is_empty()
     }

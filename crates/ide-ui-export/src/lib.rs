@@ -14,8 +14,8 @@ use ide_core::explain::Explained;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use objc2::MainThreadMarker;
@@ -65,7 +65,6 @@ impl Kind {
 /// How an export ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// The file is written.
     Written,
     /// The user cancelled the export, in the save panel or its sheet.
     Cancelled,
@@ -180,25 +179,17 @@ fn sheet_button(number: u64, failed: bool) {
 
 /// The app the exports run in, as far as they need it.
 pub trait Host {
-    /// The exports of the running app.
     fn state(&self) -> Rc<State>;
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the exports belong to; once, before the first export.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the exports belong to; once, before the first export.
+    pub fn install(Host);
+    fn host() expects "the app installs its host before the first export";
 }
 
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any export"
-)]
 fn state() -> Rc<State> {
-    HOST.get()
-        .expect("the app installs its host before the first export")
-        .state()
+    host().state()
 }
 
 /// The exports that run and the sheets of those that failed.
@@ -219,7 +210,6 @@ impl Default for State {
     }
 }
 
-/// The number of a new export of `state`, counting on from the last.
 fn next_number(state: &State) -> u64 {
     state.next.replace(state.next.get() + 1)
 }
@@ -482,7 +472,6 @@ fn word(job: &Job) -> Result<Vec<u8>, Explained> {
 /// What the self-test reads of a running or failed export.
 #[cfg(feature = "selftest")]
 pub mod seen {
-    /// Whether the export `number` still runs.
     pub fn running(number: u64) -> bool {
         super::find(&super::state(), number).is_some()
     }
@@ -503,7 +492,6 @@ pub mod seen {
             .map(|(_, sheet)| sheet.text())
     }
 
-    /// Presses the button of the sheet of the export `number`.
     pub fn press_sheet_button(number: u64) {
         let failed = super::state().failed.borrow().iter().any(|(n, _)| *n == number);
         super::sheet_button(number, failed);

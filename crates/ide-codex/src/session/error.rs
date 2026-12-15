@@ -8,9 +8,7 @@ use crate::wire::RpcError;
 /// Why a session cannot do what was asked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionError {
-    /// The program is not there.
     NotFound(PathBuf),
-    /// The process did not start.
     Start(String),
     /// The installed Codex is older than this build was tested against, or its version could not be read; the
     /// UI falls back to `codex-acp`.
@@ -22,7 +20,6 @@ pub enum SessionError {
     },
     /// Codex needs an OpenAI sign-in before a turn can run; `Session::login` starts one.
     SignIn,
-    /// The server answered a request with an error.
     Server(RpcError),
     /// The server's answer has another shape than the protocol describes.
     Malformed(String),
@@ -36,7 +33,6 @@ pub enum SessionError {
     Busy,
     /// Too many requests or writes are waiting for the server.
     Congested,
-    /// No answer came in time.
     Timeout,
     /// The session has ended or has not opened its thread yet.
     Closed,

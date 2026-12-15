@@ -40,7 +40,6 @@ pub(crate) fn tab_key(id: &str) -> String {
     format!("draft:{id}")
 }
 
-/// The draft of the tab key `key`.
 pub(crate) fn draft_of_key(key: &str) -> Option<&str> {
     key.strip_prefix("draft:")
 }
@@ -352,7 +351,6 @@ impl DraftTab {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
 
-    /// The draft's id.
     pub(crate) fn id(&self) -> &str {
         &self.ivars().id
     }
@@ -366,7 +364,6 @@ impl DraftTab {
         self.ivars().target.root()
     }
 
-    /// Puts the draft's text into the views.
     fn fill(&self) {
         let draft = self.ivars().draft.borrow().clone();
         let ui = self.ui();
@@ -469,7 +466,9 @@ impl DraftTab {
         let ok = draft.can_start(&cx) && !refused;
         // What a new draft still lacks is no error yet, so it shows in grey until the user wrote or tried to start.
         let error = !ok && (refused || !untouched(&draft));
-        self.ui().side.show(&draft, &cx, &lines, ok, error);
+        self.ui()
+            .side
+            .show(&draft, &cx, &lines, ok && !self.ui().description.arriving(), error);
         let chain = cx.chain(draft.flow(&cx));
         self.ui()
             .setup
@@ -480,7 +479,8 @@ impl DraftTab {
     fn start(&self) {
         self.changed();
         let draft = self.ivars().draft.borrow().clone();
-        if !draft.can_start(&self.ivars().cx.borrow()) {
+        // A start before the dropped files are read would leave them out, and with them their check for secrets.
+        if self.ui().description.arriving() || !draft.can_start(&self.ivars().cx.borrow()) {
             return;
         }
         self.ui().side.starting();

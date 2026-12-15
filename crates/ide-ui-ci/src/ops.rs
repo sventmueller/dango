@@ -233,7 +233,6 @@ impl CiPanel {
         }
     }
 
-    /// Opens the log of `job` in a tab.
     pub(crate) fn open_log(&self, job: Option<Job>) {
         let (Some(job), Some(client), Some(window)) = (job, self.client(), self.workspace()) else {
             return;

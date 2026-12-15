@@ -16,18 +16,15 @@ pub enum ErrorKind {
     Closed,
     /// The agent did not answer in time.
     Timeout,
-    /// The agent answered with a refusal.
     Refused,
     /// The path does not offer the call.
     Unsupported,
-    /// Anything else.
     Failed,
 }
 
 /// Why a call of a session did not go through.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentError {
-    /// What kind of failure it is.
     pub kind: ErrorKind,
     /// What went wrong, as the user reads it.
     pub text: String,

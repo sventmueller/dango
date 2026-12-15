@@ -8,7 +8,6 @@ impl Sidebar {
         &self.ivars().tabs
     }
 
-    /// The sidebar's list.
     pub(crate) fn table(&self) -> Option<&NSTableView> {
         self.ivars().table.get().map(|table| &**table)
     }

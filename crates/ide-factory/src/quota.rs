@@ -29,10 +29,8 @@ pub enum QuotaStatus {
     Rejected,
 }
 
-/// One observation of a quota.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuotaObservation {
-    /// Which quota.
     pub key: QuotaKey,
     /// The share used, from 0 to 1, when the path says.
     pub utilization: Option<f64>,

@@ -45,7 +45,6 @@ pub(super) enum Node {
 }
 
 impl Node {
-    /// Whether the session is open in a tab of the window.
     fn open(&self) -> bool {
         match self {
             Node::Thread { tab, .. } => tab.is_some(),
@@ -61,7 +60,6 @@ pub(super) struct Model {
     order: Vec<String>,
 }
 
-/// What the list is built from.
 pub(crate) struct Inputs<'a> {
     pub(crate) index: &'a ThreadIndex,
     pub(crate) root: &'a Path,
@@ -74,7 +72,6 @@ pub(crate) struct Inputs<'a> {
 }
 
 impl Model {
-    /// Whether it lists no session.
     pub(super) fn is_empty(&self) -> bool {
         self.order.is_empty()
     }
@@ -340,7 +337,6 @@ fn id_of(item: &AnyObject) -> Option<&String> {
     item.downcast_ref::<RowItem>()?.ivars().downcast_ref::<String>()
 }
 
-/// The outline view of the list with its data source.
 pub(super) fn outline(mtm: MainThreadMarker) -> (Retained<NSOutlineView>, Retained<Source>) {
     let ivars = SourceIvars {
         panel: Cell::new(0),

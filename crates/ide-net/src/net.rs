@@ -3,12 +3,10 @@
 use std::io::{self, Read};
 use std::time::Duration;
 
-/// How a client is set up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Client<'a> {
     /// What the requests are for, which the user agent names, such as `CI`.
     pub(crate) purpose: &'a str,
-    /// How long connecting may take.
     pub(crate) connect: Duration,
     /// How long one read may wait for bytes.
     pub(crate) read: Duration,
@@ -52,11 +50,9 @@ pub(crate) fn guarded<B>(call: ureq::RequestBuilder<B>, url: &str) -> ureq::Requ
     }
 }
 
-/// A download in progress.
 pub struct Download {
     /// The size, if the server said.
     pub length: Option<u64>,
-    /// The bytes.
     pub body: Box<dyn Read + Send>,
 }
 
@@ -131,10 +127,8 @@ pub struct Service {
     agent: ureq::Agent,
 }
 
-/// What a service answered.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Answer {
-    /// The status code.
     pub status: u16,
     /// The headers, names in lower case.
     pub headers: Vec<(String, String)>,

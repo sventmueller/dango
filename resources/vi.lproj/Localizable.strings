@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Hiện không thể truy cập tệp. Các thay đổi của bạn chưa được lưu và vẫn nằm trong trình soạn thảo.";
 "Ohne Ergebnis" = "Không có kết quả";
 "Der Job wurde übersprungen und hat kein Log." = "Job đã bị bỏ qua và không có nhật ký.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Máy chủ dùng phiên bản giao thức khác với ứng dụng này.";

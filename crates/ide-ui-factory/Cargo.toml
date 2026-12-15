@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 ide-core.workspace = true
+ide-layout.workspace = true
 ide-factory.workspace = true
 ide-leitstand.workspace = true
 ide-git.workspace = true

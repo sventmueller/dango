@@ -192,7 +192,6 @@ fn link(mtm: MainThreadMarker, title: &str, target: &AgentsSettings, action: Sel
     button
 }
 
-/// A push button of a line.
 fn push(mtm: MainThreadMarker, title: &str, target: &AgentsSettings, action: Sel, tag: isize) -> Retained<NSButton> {
     // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
@@ -447,7 +446,6 @@ impl AgentsSettings {
         form::page(mtm, &content)
     }
 
-    /// Shows every agent's state again, as it is now.
     pub(crate) fn reload(&self, state: &State) {
         self.ivars().rules.reload();
         let (Some(agents), Some(register)) = (self.ivars().agents.get(), self.ivars().register.get()) else {
@@ -671,7 +669,6 @@ fn register_rows(
     column
 }
 
-/// Opens the window with the registry's entries.
 fn show_register(state: &State, target: &AgentsSettings) {
     let mtm = target.mtm();
     let Some((register, _)) = ide_session::install::cached_register() else {

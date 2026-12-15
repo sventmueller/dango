@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 /// What a session tells the one who started it, on one of the session's threads. `E` is the path's error.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event<E> {
-    /// The thread changed.
     Changed(Vec<Change>),
     /// What the agent, its account or the session offers changed.
     Capabilities,
@@ -31,20 +30,15 @@ pub enum Event<E> {
     Login {
         /// The agent's id of the sign-in.
         login_id: Option<String>,
-        /// Whether it succeeded.
         success: bool,
-        /// Why not.
         error: Option<String>,
     },
     /// The thread's goal was set, changed or cleared (Codex).
     Goal,
     /// The OAuth sign-in to an MCP server has ended (Codex).
     McpLogin {
-        /// The server.
         server: String,
-        /// Whether it succeeded.
         success: bool,
-        /// Why not.
         error: Option<String>,
     },
 }
@@ -53,7 +47,6 @@ pub enum Event<E> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FailureKind {
-    /// The agent's program is not there.
     NotFound,
     /// The process or its session did not start, in the path's words.
     Start(String),

@@ -44,7 +44,6 @@ pub struct Discarded {
 }
 
 impl Discarded {
-    /// Whether it holds nothing.
     pub fn is_empty(&self) -> bool {
         self.trees.is_empty() && self.structures.is_empty()
     }
@@ -93,7 +92,6 @@ impl Syntax {
         std::mem::take(&mut self.discarded)
     }
 
-    /// The document changed as `change` says.
     pub fn edited(&mut self, change: &Change) {
         self.growth.clear();
         if self.grammar.is_some() && (self.tree.is_some() || self.asked.is_some()) {

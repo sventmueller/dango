@@ -71,7 +71,7 @@ fn opened(root: PathBuf, key: AgentKey, clicked: bool, then: fn(PathBuf)) {
         view_picture(view, "agent-context-popover");
     }
     ide_ui_agent::close_context();
-    controller.activate_panel(Panel::Agents);
+    controller.sidebar().activate_panel(Panel::Agents);
     let details = ide_ui_agent::agent_panel::session_details(&controller);
     let cost = ide_ui_agent::all()
         .into_iter()
@@ -90,7 +90,7 @@ fn dark(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    controller.activate_panel(Panel::Files);
+    controller.sidebar().activate_panel(Panel::Files);
     let clicked = ide_ui_agent::click_context(key);
     helpers::wait_until(
         move || ide_ui_agent::context_seen(key).view.is_some(),
@@ -126,11 +126,11 @@ pub(super) fn usage_windows() -> Vec<ide_session::UsageWindow> {
 
 /// The AI panel of a folder without a session says so; the panel shown before comes back.
 pub(super) fn no_sessions_yet(controller: &crate::window::WindowController) {
-    let shown = controller.inspect().panel;
+    let shown = crate::window::inspect(controller).panel;
     let empty = shown.is_some_and(|shown| {
-        controller.activate_panel(Panel::Agents);
+        controller.sidebar().activate_panel(Panel::Agents);
         let seen = ide_ui_agent::agent_panel::inspect(controller);
-        controller.activate_panel(shown);
+        controller.sidebar().activate_panel(shown);
         seen.is_some_and(|seen| seen.empty_state)
     });
     check(

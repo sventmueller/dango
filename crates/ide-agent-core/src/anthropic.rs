@@ -17,17 +17,14 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-/// One event of the stream.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    /// A message begins.
     MessageStart {
         /// The message so far.
         #[serde(default, deserialize_with = "or_default")]
         message: Started,
     },
-    /// A content block begins.
     ContentBlockStart {
         /// Its position in the message.
         #[serde(default, deserialize_with = "or_default")]
@@ -36,16 +33,13 @@ pub enum Event {
         #[serde(default, deserialize_with = "or_default")]
         content_block: ContentBlock,
     },
-    /// More of a content block.
     ContentBlockDelta {
         /// Its position in the message.
         #[serde(default, deserialize_with = "or_default")]
         index: usize,
-        /// What arrived.
         #[serde(default, deserialize_with = "or_default")]
         delta: BlockDelta,
     },
-    /// A content block ends.
     ContentBlockStop {
         /// Its position in the message.
         #[serde(default, deserialize_with = "or_default")]
@@ -60,7 +54,6 @@ pub enum Event {
         #[serde(default)]
         usage: Option<Usage>,
     },
-    /// The message ends.
     MessageStop,
     /// The stream fails, such as with `overloaded_error`.
     Error {
@@ -86,7 +79,6 @@ pub struct Started {
     pub usage: Option<Usage>,
 }
 
-/// Token counts of a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub struct Usage {
@@ -113,13 +105,11 @@ impl Usage {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ContentBlock {
-    /// Text.
     Text {
         /// The text so far.
         #[serde(default, deserialize_with = "or_default")]
         text: String,
     },
-    /// Reasoning.
     Thinking {
         /// The reasoning so far.
         #[serde(default, deserialize_with = "or_default")]
@@ -136,10 +126,8 @@ pub enum ContentBlock {
     },
     /// A tool call; its input follows in `input_json_delta`s.
     ToolUse {
-        /// The call's id.
         #[serde(default, deserialize_with = "or_default")]
         id: String,
-        /// The tool.
         #[serde(default, deserialize_with = "or_default")]
         name: String,
         /// Its input so far, usually empty.
@@ -148,10 +136,8 @@ pub enum ContentBlock {
     },
     /// A tool the API runs itself, such as web search.
     ServerToolUse {
-        /// The call's id.
         #[serde(default, deserialize_with = "or_default")]
         id: String,
-        /// The tool.
         #[serde(default, deserialize_with = "or_default")]
         name: String,
         /// Its input so far.
@@ -167,7 +153,6 @@ pub enum ContentBlock {
         #[serde(default, deserialize_with = "or_default")]
         to: FallbackModel,
     },
-    /// Any other block.
     #[default]
     #[serde(other)]
     Other,
@@ -176,7 +161,6 @@ pub enum ContentBlock {
 /// One side of a fallback.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct FallbackModel {
-    /// The model's id.
     #[serde(default, deserialize_with = "or_default")]
     pub model: String,
 }
@@ -185,21 +169,16 @@ pub struct FallbackModel {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BlockDelta {
-    /// Text.
     TextDelta {
-        /// The text.
         #[serde(default, deserialize_with = "or_default")]
         text: String,
     },
-    /// Reasoning.
     ThinkingDelta {
-        /// The reasoning.
         #[serde(default, deserialize_with = "or_default")]
         thinking: String,
     },
     /// The reasoning's signature.
     SignatureDelta {
-        /// The signature.
         #[serde(default, deserialize_with = "or_default")]
         signature: String,
     },
@@ -209,7 +188,6 @@ pub enum BlockDelta {
         #[serde(default, deserialize_with = "or_default")]
         partial_json: String,
     },
-    /// Anything else.
     #[default]
     #[serde(other)]
     Other,
@@ -226,7 +204,6 @@ pub struct MessageDelta {
     pub stop_details: Option<StopDetails>,
 }
 
-/// More about why a message stopped.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct StopDetails {
     /// The kind of refusal, such as `cyber`.

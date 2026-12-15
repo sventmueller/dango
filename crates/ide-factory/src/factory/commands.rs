@@ -1,5 +1,6 @@
 //! The user's commands (E175, E184, E185) and the routing of effect results to their handlers.
 
+use super::ledger::Ledger;
 use super::{Cx, Factory, Refused};
 use crate::criteria::{changed_criteria, criteria_from_lines};
 use crate::effect::{Answer, Effect};
@@ -18,8 +19,8 @@ impl Factory {
             InputKind::Approve(id) => self.approve(cx, &id),
             InputKind::CommentSpec(id, text) => self.comment_spec(cx, &id, text),
             InputKind::DiffOpened(id) => {
-                if self.known(cx, &id) {
-                    self.emit(cx, &id, Event::DiffOpened);
+                if self.ledger.known(cx, &id) {
+                    self.ledger.emit(cx, &id, Event::DiffOpened);
                 }
             }
             InputKind::Accept {
@@ -44,7 +45,7 @@ impl Factory {
             InputKind::ByHand(id) => self.by_hand(cx, &id),
             InputKind::BackToLeitstand(id) => self.back_to_leitstand(cx, &id),
             InputKind::Abort(id) => self.abort(cx, &id),
-            InputKind::Delete(id) => self.delete(cx, &id),
+            InputKind::Delete(id) => self.ledger.delete(cx, &id),
             InputKind::Resume(id) => self.resume_command(cx, id),
             InputKind::Continue(id) => self.continue_order(cx, &id),
             InputKind::Answer { order, request, text } => self.answer(cx, &order, request, text),
@@ -52,7 +53,7 @@ impl Factory {
             InputKind::ApproveSplit { order, edits } => super::parts::approve_split(self, cx, &order, &edits),
             InputKind::ConfirmGates(hash) => self.confirm_gates(cx, hash),
             InputKind::TakeIssueChange(id) => self.take_issue_change(cx, &id),
-            InputKind::IssueRead { order, body } => self.issue_read(cx, &order, body),
+            InputKind::IssueRead { order, body } => self.ledger.issue_read(cx, &order, body),
             InputKind::Session(id, key, event) => self.session_event(cx, &id, &key, event),
             InputKind::SessionStarted {
                 order,
@@ -88,27 +89,6 @@ impl Factory {
         }
     }
 
-    /// Whether order `id` exists; refuses the command if not.
-    pub(super) fn known(&self, cx: &mut Cx, id: &OrderId) -> bool {
-        let known = self.orders.contains_key(id);
-        if !known {
-            cx.refuse(Some(id), Refused::UnknownOrder);
-        }
-        known
-    }
-
-    /// The order if it exists and `fits` it; refuses the command otherwise.
-    pub(super) fn fitting(&self, cx: &mut Cx, id: &OrderId, fits: impl Fn(&Order) -> bool) -> bool {
-        if !self.known(cx, id) {
-            return false;
-        }
-        let ok = self.orders.get(id).is_some_and(|o| !o.finished() && fits(o));
-        if !ok {
-            cx.refuse(Some(id), Refused::NotNow);
-        }
-        ok
-    }
-
     fn new_order(
         &mut self,
         cx: &mut Cx,
@@ -117,7 +97,7 @@ impl Factory {
         base: crate::event::BaseRef,
         dirty: bool,
     ) {
-        if self.orders.contains_key(&id) {
+        if self.ledger.orders.contains_key(&id) {
             cx.refuse(Some(&id), Refused::Exists);
             return;
         }
@@ -126,7 +106,7 @@ impl Factory {
             rules =
                 crate::workflow::rules::Rules::invalid(&crate::workflow::UserDefaults::default(), self.errors.clone());
         }
-        let check = check_new_order(&order, &rules, self.stage, dirty, &self.agents);
+        let check = check_new_order(&order, &rules, self.stage, dirty, &self.supply.agents);
         if !check.ok() {
             cx.refuse(Some(&id), Refused::Sheet { check });
             return;
@@ -153,15 +133,16 @@ impl Factory {
         if !super::parts::insert_order(self, cx, &id, event) {
             return;
         }
-        if self.windows {
+        if self.power.windows {
             self.advance(cx, &id);
         } else {
-            self.pause(cx, &id, crate::station::PauseReason::NoWindow);
+            self.ledger.pause(cx, &id, crate::station::PauseReason::NoWindow);
         }
     }
 
     fn approve(&mut self, cx: &mut Cx, id: &OrderId) {
         if self
+            .ledger
             .orders
             .get(id)
             .is_some_and(|o| *o.condition() == Condition::Waiting(WaitReason::SplitApproval))
@@ -175,15 +156,17 @@ impl Factory {
                 Condition::Waiting(WaitReason::SpecApproval | WaitReason::LateSpecApproval)
             )
         };
-        if !self.fitting(cx, id, waits) {
+        if !self.ledger.fitting(cx, id, waits) {
             return;
         }
         let late = self
+            .ledger
             .orders
             .get(id)
             .is_some_and(|o| *o.condition() == Condition::Waiting(WaitReason::LateSpecApproval));
-        self.emit(cx, id, if late { Event::Acknowledged } else { Event::Approved });
-        self.run(cx, id);
+        self.ledger
+            .emit(cx, id, if late { Event::Acknowledged } else { Event::Approved });
+        self.ledger.run(cx, id);
         if late {
             self.review_next(cx, id);
         } else {
@@ -192,7 +175,7 @@ impl Factory {
     }
 
     fn comment_spec(&mut self, cx: &mut Cx, id: &OrderId, text: String) {
-        if !self.fitting(cx, id, |o| {
+        if !self.ledger.fitting(cx, id, |o| {
             matches!(
                 o.condition(),
                 Condition::Waiting(WaitReason::SpecApproval | WaitReason::SplitApproval)
@@ -200,72 +183,51 @@ impl Factory {
         }) {
             return;
         }
-        let role = self.orders.get(id).map_or(Role::Planner, Order::spec_role);
-        self.emit(cx, id, Event::Commented { role, text });
-        self.run(cx, id);
+        let role = self.ledger.orders.get(id).map_or(Role::Planner, Order::spec_role);
+        self.ledger.emit(cx, id, Event::Commented { role, text });
+        self.ledger.run(cx, id);
         self.advance(cx, id);
     }
 
-    /// Whether G2 may be given now for the evidence of `fingerprint`; refuses it if not.
-    pub(super) fn acceptable(&self, cx: &mut Cx, id: &OrderId, fingerprint: &str) -> bool {
-        if !self.fitting(cx, id, |o| *o.condition() == Condition::Waiting(WaitReason::Acceptance)) {
-            return false;
-        }
-        let Some(order) = self.orders.get(id) else { return false };
-        let current = order
-            .evidence()
-            .filter(|e| e.invalid().is_none())
-            .map(|e| e.fingerprint().to_string());
-        if current.as_deref() != Some(fingerprint) {
-            cx.refuse(Some(id), Refused::StaleEvidence);
-            return false;
-        }
-        if order.risk() == RiskClass::High && !order.diff_opened() {
-            cx.refuse(Some(id), Refused::OpenDiffFirst);
-            return false;
-        }
-        true
-    }
-
     fn accept(&mut self, cx: &mut Cx, id: &OrderId, fingerprint: String, rejected: Vec<HunkId>) {
-        if !self.acceptable(cx, id, &fingerprint) {
+        if !self.ledger.acceptable(cx, id, &fingerprint) {
             return;
         }
         let partial = !rejected.is_empty();
-        self.emit(cx, id, Event::Accepted { fingerprint, rejected });
+        self.ledger.emit(cx, id, Event::Accepted { fingerprint, rejected });
         self.accepted_on(cx, id, partial);
     }
 
     /// After G2: on to the take-over, or with hunks rejected first to their reversal and a review of what is left,
     /// which closes the acceptance for exactly that state (C55).
     pub(super) fn accepted_on(&mut self, cx: &mut Cx, id: &OrderId, partial: bool) {
-        self.run(cx, id);
+        self.ledger.run(cx, id);
         if partial {
             self.reject_hunks(cx, id);
         } else {
-            self.enter(cx, id, Station::TakeOver);
+            self.ledger.enter(cx, id, Station::TakeOver);
             self.advance(cx, id);
         }
     }
 
     /// G2 with the branch kept: the worktree goes, the branch stays, and the order is done without a take-over.
     fn keep_branch(&mut self, cx: &mut Cx, id: &OrderId, fingerprint: String, rejected: Vec<HunkId>) {
-        if !self.acceptable(cx, id, &fingerprint) {
+        if !self.ledger.acceptable(cx, id, &fingerprint) {
             return;
         }
         let partial = !rejected.is_empty();
-        self.emit(cx, id, Event::Accepted { fingerprint, rejected });
-        self.emit(cx, id, Event::BranchKept);
+        self.ledger.emit(cx, id, Event::Accepted { fingerprint, rejected });
+        self.ledger.emit(cx, id, Event::BranchKept);
         self.accepted_on(cx, id, partial);
     }
 
     fn back_to_builder(&mut self, cx: &mut Cx, id: &OrderId, text: String) {
         let fits = |o: &Order| o.reached() >= Station::Build && o.station() != Station::TakeOver;
-        if !self.fitting(cx, id, fits) {
+        if !self.ledger.fitting(cx, id, fits) {
             return;
         }
-        self.stop_work(cx, id);
-        self.emit(
+        self.ledger.stop_work(cx, id);
+        self.ledger.emit(
             cx,
             id,
             Event::Commented {
@@ -274,12 +236,13 @@ impl Factory {
             },
         );
         if self
+            .ledger
             .orders
             .get(id)
-            .and_then(Order::evidence)
+            .and_then(|o| o.review().evidence())
             .is_some_and(|e| e.invalid().is_none())
         {
-            self.emit(
+            self.ledger.emit(
                 cx,
                 id,
                 Event::Invalidated {
@@ -287,18 +250,23 @@ impl Factory {
                 },
             );
         }
-        self.run(cx, id);
-        self.enter(cx, id, Station::Build);
+        self.ledger.run(cx, id);
+        self.ledger.enter(cx, id, Station::Build);
         self.advance(cx, id);
     }
 
     fn change_criteria(&mut self, cx: &mut Cx, id: &OrderId, text: &str) {
-        if !self.fitting(cx, id, |o| o.station() != Station::TakeOver && !o.family().is_parent()) {
+        if !self
+            .ledger
+            .fitting(cx, id, |o| o.station() != Station::TakeOver && !o.family().is_parent())
+        {
             return;
         }
-        let Some(order) = self.orders.get(id) else { return };
+        let Some(order) = self.ledger.orders.get(id) else {
+            return;
+        };
         let criteria = changed_criteria(order.criteria(), text);
-        self.emit(cx, id, Event::CriteriaChanged { criteria });
+        self.ledger.emit(cx, id, Event::CriteriaChanged { criteria });
         let comment = "The acceptance criteria changed; check your work against the new list.".to_string();
         self.rework_criteria(cx, id, comment);
     }
@@ -306,18 +274,18 @@ impl Factory {
     /// After the criteria changed, an order that has built goes back to the builder with `comment`, its evidence void
     /// (E184).
     pub(super) fn rework_criteria(&mut self, cx: &mut Cx, id: &OrderId, comment: String) {
-        if self.orders.get(id).is_none_or(|o| o.reached() < Station::Build) {
+        if self.ledger.orders.get(id).is_none_or(|o| o.reached() < Station::Build) {
             return;
         }
-        self.stop_work(cx, id);
-        self.emit(
+        self.ledger.stop_work(cx, id);
+        self.ledger.emit(
             cx,
             id,
             Event::Invalidated {
                 why: Invalidation::Criteria,
             },
         );
-        self.emit(
+        self.ledger.emit(
             cx,
             id,
             Event::Commented {
@@ -325,16 +293,18 @@ impl Factory {
                 text: comment,
             },
         );
-        self.run(cx, id);
-        self.enter(cx, id, Station::Build);
+        self.ledger.run(cx, id);
+        self.ledger.enter(cx, id, Station::Build);
         self.advance(cx, id);
     }
 
     fn change_option(&mut self, cx: &mut Cx, id: &OrderId, change: OptionChange) {
-        if !self.known(cx, id) {
+        if !self.ledger.known(cx, id) {
             return;
         }
-        let Some(order) = self.orders.get(id) else { return };
+        let Some(order) = self.ledger.orders.get(id) else {
+            return;
+        };
         let budget = matches!(change, OptionChange::Budget(_));
         if budget && order.options().part().is_some() {
             cx.refuse(Some(id), Refused::NotNow);
@@ -348,9 +318,9 @@ impl Factory {
             cx.refuse(Some(id), Refused::Option { refusal });
             return;
         }
-        self.emit(cx, id, Event::OptionChanged { change });
+        self.ledger.emit(cx, id, Event::OptionChanged { change });
         let paused = matches!(
-            self.orders.get(id).map(Order::condition),
+            self.ledger.orders.get(id).map(Order::condition),
             Some(Condition::Paused(crate::station::PauseReason::Budget { .. }))
         );
         if budget && paused {
@@ -366,31 +336,35 @@ impl Factory {
             matches!(o.station(), Station::Build | Station::Review)
                 && !matches!(o.condition(), Condition::Waiting(WaitReason::ByHand))
         };
-        if !self.fitting(cx, id, fits) {
+        if !self.ledger.fitting(cx, id, fits) {
             return;
         }
-        self.stop_work(cx, id);
-        self.emit(cx, id, Event::ByHand);
-        self.wait(cx, id, WaitReason::ByHand);
+        self.ledger.stop_work(cx, id);
+        self.ledger.emit(cx, id, Event::ByHand);
+        self.ledger.wait(cx, id, WaitReason::ByHand);
     }
 
     /// Hands the station back: mode and sandbox are restored by a new start that resumes the session, the evidence
     /// is void, and the station ends through its gate (E184).
     fn back_to_leitstand(&mut self, cx: &mut Cx, id: &OrderId) {
-        if !self.fitting(cx, id, |o| *o.condition() == Condition::Waiting(WaitReason::ByHand)) {
+        if !self
+            .ledger
+            .fitting(cx, id, |o| *o.condition() == Condition::Waiting(WaitReason::ByHand))
+        {
             return;
         }
-        self.emit(cx, id, Event::BackToLeitstand);
+        self.ledger.emit(cx, id, Event::BackToLeitstand);
         for role in Role::ALL {
-            self.end_session(cx, id, role);
+            self.ledger.end_session(cx, id, role);
         }
         if self
+            .ledger
             .orders
             .get(id)
-            .and_then(Order::evidence)
+            .and_then(|o| o.review().evidence())
             .is_some_and(|e| e.invalid().is_none())
         {
-            self.emit(
+            self.ledger.emit(
                 cx,
                 id,
                 Event::Invalidated {
@@ -398,52 +372,41 @@ impl Factory {
                 },
             );
         }
-        self.run(cx, id);
-        if self.orders.get(id).is_some_and(|o| o.station() != Station::Build) {
-            self.enter(cx, id, Station::Build);
+        self.ledger.run(cx, id);
+        if self
+            .ledger
+            .orders
+            .get(id)
+            .is_some_and(|o| o.station() != Station::Build)
+        {
+            self.ledger.enter(cx, id, Station::Build);
         }
-        self.after_turn(cx, id);
+        self.ledger.after_turn(cx, id);
     }
 
     fn abort(&mut self, cx: &mut Cx, id: &OrderId) {
-        if !self.fitting(cx, id, |_| true) {
+        if !self.ledger.fitting(cx, id, |_| true) {
             return;
         }
-        self.stop_work(cx, id);
-        self.set_condition(cx, id, Condition::Aborted);
+        self.ledger.stop_work(cx, id);
+        self.ledger.set_condition(cx, id, Condition::Aborted);
         self.cleanup_next(cx, id, false);
         super::parts::abort_parts(self, cx, id);
-    }
-
-    /// Takes the finished order out of the factory once its cleanup ended and its log is on disk, so a failed write
-    /// can no longer bring it back (E167).
-    fn delete(&mut self, cx: &mut Cx, id: &OrderId) {
-        if !self.known(cx, id) {
-            return;
-        }
-        let deletable = self
-            .orders
-            .get(id)
-            .is_some_and(|o| o.finished() && *o.phase() == Phase::Idle && o.worktree().is_none())
-            && !self.unlogged.contains_key(id);
-        if !deletable {
-            cx.refuse(Some(id), Refused::NotNow);
-            return;
-        }
-        self.orders.remove(id);
-        self.scratch.remove(id);
-        cx.effect(Effect::DeleteOrder { order: id.clone() });
     }
 
     fn resume_command(&mut self, cx: &mut Cx, id: Option<OrderId>) {
         let ids: Vec<OrderId> = match id {
             Some(id) => {
-                if !self.fitting(cx, &id, |o| matches!(o.condition(), Condition::Paused(_))) {
+                if !self
+                    .ledger
+                    .fitting(cx, &id, |o| matches!(o.condition(), Condition::Paused(_)))
+                {
                     return;
                 }
                 vec![id]
             }
             None => self
+                .ledger
                 .orders
                 .values()
                 .filter(|o| !o.finished() && matches!(o.condition(), Condition::Paused(_)))
@@ -457,15 +420,17 @@ impl Factory {
 
     /// Lets a wait or a failure pass, each where it stopped.
     fn continue_order(&mut self, cx: &mut Cx, id: &OrderId) {
-        if !self.known(cx, id) {
+        if !self.ledger.known(cx, id) {
             return;
         }
-        let Some(order) = self.orders.get(id) else { return };
+        let Some(order) = self.ledger.orders.get(id) else {
+            return;
+        };
         let station = order.station();
         match order.condition().clone() {
             Condition::Failed(_) => {
-                self.run(cx, id);
-                self.enter(cx, id, station);
+                self.ledger.run(cx, id);
+                self.ledger.enter(cx, id, station);
                 self.advance(cx, id);
             }
             Condition::Waiting(reason) => self.continue_wait(cx, id, reason),
@@ -476,27 +441,27 @@ impl Factory {
     fn continue_wait(&mut self, cx: &mut Cx, id: &OrderId, reason: WaitReason) {
         match reason {
             WaitReason::AgentConfigChanged { .. } | WaitReason::LateSpecApproval => {
-                self.emit(cx, id, Event::Acknowledged);
-                self.run(cx, id);
+                self.ledger.emit(cx, id, Event::Acknowledged);
+                self.ledger.run(cx, id);
                 self.review_next(cx, id);
             }
             WaitReason::RefsChanged { .. } => {
-                self.run(cx, id);
+                self.ledger.run(cx, id);
                 self.leave_build(cx, id);
             }
             WaitReason::Unclear => {
-                self.run(cx, id);
+                self.ledger.run(cx, id);
                 self.unclear_passed(cx, id);
             }
             WaitReason::ReviewRoundsSpent => {
-                self.run(cx, id);
-                self.enter(cx, id, Station::Build);
+                self.ledger.run(cx, id);
+                self.ledger.enter(cx, id, Station::Build);
                 self.advance(cx, id);
             }
             WaitReason::CriteriaObjection { .. } => {
-                self.emit(cx, id, Event::ObjectionOverruled);
+                self.ledger.emit(cx, id, Event::ObjectionOverruled);
                 let text = "The user keeps the acceptance criteria as they are; carry out the order against them.";
-                self.emit(
+                self.ledger.emit(
                     cx,
                     id,
                     Event::Commented {
@@ -504,16 +469,16 @@ impl Factory {
                         text: text.to_string(),
                     },
                 );
-                self.run(cx, id);
-                self.set_phase(cx, id, Phase::Idle);
+                self.ledger.run(cx, id);
+                self.ledger.set_phase(cx, id, Phase::Idle);
                 self.advance(cx, id);
             }
             WaitReason::CancelledTurn
             | WaitReason::NoAgent
             | WaitReason::NoReviewer
             | WaitReason::TakeOverBlocked { .. } => {
-                self.run(cx, id);
-                self.set_phase(cx, id, Phase::Idle);
+                self.ledger.run(cx, id);
+                self.ledger.set_phase(cx, id, Phase::Idle);
                 self.advance(cx, id);
             }
             WaitReason::Clarification { .. } => super::plan::answer_questions(self, cx, id, Vec::new()),
@@ -530,14 +495,15 @@ impl Factory {
 
     fn answer(&mut self, cx: &mut Cx, id: &OrderId, request: crate::ids::RequestId, text: String) {
         let fits = |o: &Order| o.request() == Some(&request);
-        if !self.fitting(cx, id, fits) {
+        if !self.ledger.fitting(cx, id, fits) {
             return;
         }
         let session = self
+            .ledger
             .orders
             .get(id)
-            .and_then(Order::turn)
-            .and_then(|t| self.orders.get(id).and_then(|o| o.session(t.role())))
+            .and_then(|o| o.crew().turn())
+            .and_then(|t| self.ledger.orders.get(id).and_then(|o| o.crew().session(t.role())))
             .map(|s| s.session().clone());
         if let Some(session) = session {
             cx.effect(Effect::AnswerRequest {
@@ -551,15 +517,16 @@ impl Factory {
     }
 
     fn answered_by_user(&mut self, cx: &mut Cx, id: &OrderId, request: crate::ids::RequestId) {
-        self.emit(cx, id, Event::Answered { request });
-        self.run(cx, id);
+        self.ledger.emit(cx, id, Event::Answered { request });
+        self.ledger.run(cx, id);
         let prompt = self
+            .ledger
             .orders
             .get(id)
-            .and_then(Order::turn)
+            .and_then(|o| o.crew().turn())
             .map(crate::order::Turn::prompt);
         match prompt {
-            Some(prompt) => self.set_phase(cx, id, Phase::Turn { prompt }),
+            Some(prompt) => self.ledger.set_phase(cx, id, Phase::Turn { prompt }),
             None => self.advance(cx, id),
         }
     }
@@ -575,16 +542,16 @@ impl Factory {
     }
 
     fn frozen(&mut self, cx: &mut Cx, id: &OrderId, result: Result<String, String>) {
-        if self.orders.get(id).map(Order::phase) != Some(&Phase::Freezing) {
+        if self.ledger.orders.get(id).map(Order::phase) != Some(&Phase::Freezing) {
             return;
         }
         match result {
             Ok(dir) => {
-                self.emit(cx, id, Event::Frozen { dir });
-                self.set_phase(cx, id, Phase::Idle);
+                self.ledger.emit(cx, id, Event::Frozen { dir });
+                self.ledger.set_phase(cx, id, Phase::Idle);
                 self.advance(cx, id);
             }
-            Err(detail) => self.fail(
+            Err(detail) => self.ledger.fail(
                 cx,
                 id,
                 crate::station::FailReason::Effect {
@@ -598,11 +565,13 @@ impl Factory {
     /// The ref watch after a turn (E173): the order's own branch moved anywhere but to the commit the factory made lets
     /// the order wait; other branches, tags and the like move with the user's and other orders' work.
     fn refs(&mut self, cx: &mut Cx, id: &OrderId, changes: Vec<crate::input::RefChange>) {
-        let Some(order) = self.orders.get(id) else { return };
+        let Some(order) = self.ledger.orders.get(id) else {
+            return;
+        };
         if *order.phase() != Phase::Refs {
             return;
         }
-        let own = order.head().map(|(c, _)| c.to_string());
+        let own = order.work().head().map(|(c, _)| c.to_string());
         let branch = format!("refs/heads/{}", id.branch());
         let unexplained: Vec<String> = changes
             .into_iter()
@@ -611,10 +580,75 @@ impl Factory {
             .map(|c| c.name)
             .collect();
         if unexplained.is_empty() {
-            self.set_phase(cx, id, Phase::Idle);
+            self.ledger.set_phase(cx, id, Phase::Idle);
             self.leave_build(cx, id);
         } else {
-            self.wait(cx, id, WaitReason::RefsChanged { refs: unexplained });
+            self.ledger.wait(cx, id, WaitReason::RefsChanged { refs: unexplained });
         }
+    }
+}
+
+impl Ledger {
+    /// Whether order `id` exists; refuses the command if not.
+    pub(super) fn known(&self, cx: &mut Cx, id: &OrderId) -> bool {
+        let known = self.orders.contains_key(id);
+        if !known {
+            cx.refuse(Some(id), Refused::UnknownOrder);
+        }
+        known
+    }
+
+    /// The order if it exists and `fits` it; refuses the command otherwise.
+    pub(super) fn fitting(&self, cx: &mut Cx, id: &OrderId, fits: impl Fn(&Order) -> bool) -> bool {
+        if !self.known(cx, id) {
+            return false;
+        }
+        let ok = self.orders.get(id).is_some_and(|o| !o.finished() && fits(o));
+        if !ok {
+            cx.refuse(Some(id), Refused::NotNow);
+        }
+        ok
+    }
+
+    /// Whether G2 may be given now for the evidence of `fingerprint`; refuses it if not.
+    pub(super) fn acceptable(&self, cx: &mut Cx, id: &OrderId, fingerprint: &str) -> bool {
+        if !self.fitting(cx, id, |o| *o.condition() == Condition::Waiting(WaitReason::Acceptance)) {
+            return false;
+        }
+        let Some(order) = self.orders.get(id) else { return false };
+        let current = order
+            .review()
+            .evidence()
+            .filter(|e| e.invalid().is_none())
+            .map(|e| e.fingerprint().to_string());
+        if current.as_deref() != Some(fingerprint) {
+            cx.refuse(Some(id), Refused::StaleEvidence);
+            return false;
+        }
+        if order.risk() == RiskClass::High && !order.review().diff_opened() {
+            cx.refuse(Some(id), Refused::OpenDiffFirst);
+            return false;
+        }
+        true
+    }
+
+    /// Takes the finished order out of the factory once its cleanup ended and its log is on disk, so a failed write
+    /// can no longer bring it back (E167).
+    pub(super) fn delete(&mut self, cx: &mut Cx, id: &OrderId) {
+        if !self.known(cx, id) {
+            return;
+        }
+        let deletable = self
+            .orders
+            .get(id)
+            .is_some_and(|o| o.finished() && *o.phase() == Phase::Idle && o.work().worktree().is_none())
+            && !self.unlogged.contains_key(id);
+        if !deletable {
+            cx.refuse(Some(id), Refused::NotNow);
+            return;
+        }
+        self.orders.remove(id);
+        self.scratch.remove(id);
+        cx.effect(Effect::DeleteOrder { order: id.clone() });
     }
 }

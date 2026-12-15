@@ -34,7 +34,6 @@ pub const ACCESSORY_INSET: f64 = 4.0;
 pub(crate) const HEADER_POINTS: f64 = 13.0;
 /// The side of a title button's square, which makes symbols of any width sit evenly and easy to hit.
 pub(crate) const HEADER_BUTTON: f64 = 22.0;
-/// The room between a panel's title buttons.
 pub(crate) const HEADER_SPACING: f64 = 0.0;
 /// `NSAccessibilityPriorityHigh`, which interrupts what VoiceOver is reading.
 const HIGH_PRIORITY: i64 = 90;

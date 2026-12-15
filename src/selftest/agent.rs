@@ -117,7 +117,7 @@ pub(super) fn tab_of(key: AgentKey) -> Option<Rc<AgentTab>> {
 pub(super) fn controller_of(root: &PathBuf) -> Option<objc2::rc::Retained<WindowController>> {
     window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_ref() == Some(root))
+        .find(|w| w.folder().project().as_ref() == Some(root))
 }
 
 /// Draws `view` on the window background into `<name>.png`, for views outside the window such as a popover.
@@ -179,7 +179,11 @@ pub(crate) fn run() {
 
 fn opened(controller: objc2::rc::Retained<WindowController>) {
     let root = helpers::root("agent-project");
-    check("a trusted folder does not ask again", !controller.has_sheet(), "");
+    check(
+        "a trusted folder does not ask again",
+        !crate::window::has_sheet(&controller),
+        "",
+    );
     super::agent_context::no_sessions_yet(&controller);
     let before = controller.window().map(|w| w.frame());
     let Some(tab) = ide_ui_agent::open_replay(&controller) else {
@@ -247,14 +251,14 @@ fn sidebar_let_go(root: PathBuf, key: AgentKey) {
     helpers::wait_until(
         move || {
             controller_of(&held)
-                .and_then(|c| ai.and_then(|id| c.sidebar_range_of(id)))
+                .and_then(|c| ai.and_then(|id| crate::window::sidebar_range_of(&c, id)))
                 .is_some_and(|(min, max)| max - min > 1.0)
         },
         move |_| {
             let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
                 return give_up(NAME, "the folder's window and the AI tab are open");
             };
-            let range = ai.and_then(|id| controller.sidebar_range_of(id));
+            let range = ai.and_then(|id| crate::window::sidebar_range_of(&controller, id));
             check(
                 "an AI tab that was in front only for a moment leaves its sidebar free to drag",
                 other.is_some() && range.is_some_and(|(min, max)| max - min > 1.0),
@@ -414,7 +418,7 @@ fn follows_window(controller: &WindowController, tab: &AgentTab) {
         window.layoutIfNeeded();
         (
             window.frame().size.width,
-            controller.inspect().sidebar_width,
+            crate::window::inspect(controller).sidebar_width,
             tab.root().frame().size.width,
             tab.probe().column_width(),
             tab.probe().composer_place(),
@@ -588,7 +592,7 @@ fn panel(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     tab.timeline().table().scrollRowToVisible(0);
-    controller.activate_panel(Panel::Agents);
+    controller.sidebar().activate_panel(Panel::Agents);
     ide_ui_agent::inject_usage(super::agent_context::usage_windows());
     let status = tab.probe().inspect().status;
     let wanted = format!(
@@ -615,7 +619,7 @@ fn panel(root: PathBuf, key: AgentKey) {
         format!("{rows:?}"),
     );
     let edges = ide_ui_agent::agent_panel::edges(&controller);
-    let title = controller.panel_title_row();
+    let title = crate::window::panel_title_row(&controller);
     check(
         "the AI panel's title offers a new session, its list begins where the title does and ends where the button does",
         title.as_ref().is_some_and(|(_, row)| !row.buttons_start.is_nan())
@@ -673,7 +677,7 @@ fn dark(root: PathBuf, key: AgentKey) {
                 picture(&controller, "agent-contrast");
                 appearance(&controller, constant!(NSAppearanceNameAqua));
                 super::agent_text_size::run(key);
-                controller.activate_panel(Panel::Files);
+                controller.sidebar().activate_panel(Panel::Files);
                 requests(root, key);
             });
         });
@@ -924,7 +928,8 @@ fn browser(root: PathBuf) {
     };
     crate::browser::open_tab(&controller, Some(&url));
     let page = root.clone();
-    let loaded = move || controller_of(&page).is_some_and(|c| c.tab_titles().iter().any(|t| t == PAGE_TITLE));
+    let loaded =
+        move || controller_of(&page).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == PAGE_TITLE));
     helpers::wait_until(loaded, move |_| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");

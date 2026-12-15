@@ -54,27 +54,22 @@ pub mod selftest {
         }
     }
 
-    /// Brings the settings window to the front on its own agent's tab.
     pub fn show_agent(mtm: MainThreadMarker) {
         crate::show_agent(&host::host().state(), mtm);
     }
 
-    /// Brings the settings window to the front on its Agents tab.
     pub fn show_agents(mtm: MainThreadMarker) {
         crate::show_agents(&host::host().state(), mtm);
     }
 
-    /// Brings the settings window to the front on the tab of edit prediction.
     pub fn show_prediction(mtm: MainThreadMarker) {
         crate::show_prediction(&host::host().state(), mtm);
     }
 
-    /// Brings the settings window to the front on its language servers tab.
     pub fn show_servers(mtm: MainThreadMarker) {
         show_tab(&host::host().state(), mtm, SERVERS_TAB);
     }
 
-    /// Brings the settings window to the front on its Terminal tab.
     pub fn show_terminal(mtm: MainThreadMarker) {
         show_tab(&host::host().state(), mtm, TERMINAL_TAB);
     }
@@ -160,7 +155,6 @@ pub mod selftest {
             .unwrap_or_default()
     }
 
-    /// Brings the settings window to the front on its dictation tab.
     #[cfg(feature = "dictation")]
     pub fn show_dictation(mtm: MainThreadMarker) {
         show_tab(&host::host().state(), mtm, crate::DICTATION_TAB);

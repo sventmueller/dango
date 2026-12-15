@@ -261,7 +261,6 @@ impl State {
         self.queue.push(message);
     }
 
-    /// The editor's selection, offered as context.
     pub(crate) fn offer(&self) -> Option<&Attachment> {
         self.offer.as_ref()
     }
@@ -279,7 +278,6 @@ impl State {
         self.offer.take()
     }
 
-    /// The checkpoint taken before each user message, by the CLI's id for the message.
     pub(crate) fn checkpoints(&self) -> &HashMap<String, Checkpoint> {
         &self.checkpoints
     }
@@ -416,7 +414,6 @@ impl State {
         self.turn.sending
     }
 
-    /// When the last message went out.
     pub(crate) fn sent_at(&self) -> Option<Instant> {
         self.turn.sent_at
     }

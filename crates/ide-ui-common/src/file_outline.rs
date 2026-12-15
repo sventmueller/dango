@@ -15,12 +15,10 @@ const LEADING: f64 = 12.0;
 
 /// Where the rows of a [`FileOutline`] begin and end.
 pub struct OutlineIvars {
-    /// Where a top-level row begins.
     leading: Cell<f64>,
     /// How far a row's cell ends from the far edge; AppKit's source list inset when `None`.
     trailing: Option<f64>,
 }
-/// The size of a folder's chevron.
 const CHEVRON_POINTS: f64 = 10.0;
 
 define_class!(

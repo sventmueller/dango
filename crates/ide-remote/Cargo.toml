@@ -9,6 +9,10 @@ publish.workspace = true
 
 [package.metadata.shared]
 
+[features]
+# Entry points for the fuzz targets in fuzz/.
+fuzzing = []
+
 [lints]
 workspace = true
 

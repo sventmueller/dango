@@ -5,7 +5,6 @@ use ide_companion::Want;
 use super::answer::Answer;
 use crate::State;
 
-/// Answers `want` with the detail it names.
 pub(super) fn fetch(cx: &State, prefix: &str, want: &Want, answer: Answer) {
     match want {
         #[cfg(feature = "checkpoints")]

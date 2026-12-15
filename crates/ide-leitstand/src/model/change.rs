@@ -21,7 +21,7 @@ pub fn outgoing(order: &Order) -> Outgoing {
 }
 
 fn body(order: &Order) -> String {
-    let evidence = order.evidence();
+    let evidence = order.review().evidence();
     let deviations: Vec<String> = evidence
         .map_or_else(|| order.deviations(), Evidence::deviations)
         .iter()
@@ -78,7 +78,7 @@ fn section(heading: &str, items: &[String]) -> String {
 
 /// Each criterion with the reviewer's verdict from the evidence's last round, where there is one.
 fn criteria(order: &Order) -> Vec<String> {
-    let round = order.evidence().and_then(|e| e.rounds().last());
+    let round = order.review().evidence().and_then(|e| e.rounds().last());
     order
         .criteria()
         .iter()
@@ -116,7 +116,7 @@ fn gate(record: &GateRecord) -> String {
 
 /// How far publishing `order` got, a line each, for its tab; empty before the user asked.
 pub fn lines(order: &Order) -> Vec<String> {
-    let Some(publication) = order.publication() else {
+    let Some(publication) = order.work().publication() else {
         return Vec::new();
     };
     let mut lines = Vec::new();
@@ -137,7 +137,7 @@ pub fn lines(order: &Order) -> Vec<String> {
         lines.push(self::failure(failure));
     } else if order.publishing() || order.station() != Station::Done {
         lines.push(t("Wird gesendet …").to_string());
-    } else if !order.published() && order.open_operations() == 0 {
+    } else if !order.published() && order.work().open_operations() == 0 {
         lines.push(t("Unterbrochen; „Als Merge Request“ setzt fort.").to_string());
     }
     lines

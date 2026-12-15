@@ -200,17 +200,14 @@ impl Server {
         &self.inner().config.label
     }
 
-    /// The program it runs.
     pub fn program(&self) -> &Path {
         &self.inner().config.program
     }
 
-    /// The project root.
     pub fn root(&self) -> &Path {
         &self.inner().config.root
     }
 
-    /// Where the server is in its life.
     pub fn status(&self) -> Status {
         self.inner().lock().status
     }
@@ -391,7 +388,6 @@ impl Server {
         }
     }
 
-    /// Closes `uri`.
     pub fn close(&self, uri: &Uri) {
         let uri = uri::normalize(uri);
         let mut state = self.inner().lock();
@@ -413,7 +409,6 @@ impl Server {
             .is_some_and(|doc| doc.borrowed)
     }
 
-    /// Whether `uri` is open on this server.
     pub fn is_open(&self, uri: &Uri) -> bool {
         self.inner().lock().documents.contains_key(&uri::normalize(uri))
     }

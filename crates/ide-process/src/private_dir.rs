@@ -51,7 +51,6 @@ impl PrivateDir {
         ))
     }
 
-    /// The folder.
     pub fn path(&self) -> &Path {
         &self.path
     }

@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Filtilgang er ikke mulig akkurat nå. Endringene dine er ikke lagret og blir værende i editoren.";
 "Ohne Ergebnis" = "Uten resultat";
 "Der Job wurde übersprungen und hat kein Log." = "Jobben ble hoppet over og har ingen logg.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Serveren bruker en annen protokollversjon enn denne appen.";

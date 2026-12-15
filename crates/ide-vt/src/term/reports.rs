@@ -66,8 +66,8 @@ impl Terminal {
     }
 
     /// DECRQCRA: `CSI Pid ; Pp ; Pt ; Pl ; Pb ; Pr * y`, the 16-bit sum of the characters in the rectangle, counted
-    /// from the region's top in origin mode, with empty cells and the tab marks Alacritty leaves as blanks the way xterm counts them since patch 334;
-    /// attributes do not count.
+    /// from the region's top in origin mode, with empty cells and the tab marks Alacritty leaves as blanks the way
+    /// xterm counts them since patch 334; attributes do not count.
     fn report_checksum(&mut self, params: &Params) {
         let id = params.or(0, 0);
         let (lines, columns) = (self.size.lines, self.size.columns);

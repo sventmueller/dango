@@ -42,7 +42,6 @@ pub struct Text {
 }
 
 impl Text {
-    /// An empty text.
     pub fn new() -> Text {
         Text::default()
     }
@@ -52,12 +51,10 @@ impl Text {
         self.len
     }
 
-    /// Whether it holds nothing.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    /// Adds `text` at its end.
     pub fn push(&mut self, text: &str) {
         if text.is_empty() {
             return;
@@ -119,7 +116,6 @@ impl Text {
         self
     }
 
-    /// The text as a `String`.
     pub fn into_string(self) -> String {
         (*self).to_string()
     }

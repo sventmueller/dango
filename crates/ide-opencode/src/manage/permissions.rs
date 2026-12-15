@@ -18,7 +18,6 @@ pub struct SavedPermission {
     pub resource: String,
     /// The project it holds for.
     pub project: String,
-    /// When it was saved.
     pub created: Option<SystemTime>,
 }
 

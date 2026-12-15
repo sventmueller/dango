@@ -44,7 +44,6 @@ impl DebugPanel {
         self.apply(effects);
     }
 
-    /// Changes the breakpoint at `line` of `path`.
     pub(crate) fn change_breakpoint(&self, path: &Path, line: usize, edit: Edit) {
         let effects = {
             let mut model = self.model();

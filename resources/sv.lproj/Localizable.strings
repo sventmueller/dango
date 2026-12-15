@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Just nu går det inte att komma åt filer. Dina ändringar har inte sparats och finns kvar i redigeraren.";
 "Ohne Ergebnis" = "Utan resultat";
 "Der Job wurde übersprungen und hat kein Log." = "Jobbet hoppades över och har ingen logg.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Servern använder en annan protokollversion än den här appen.";

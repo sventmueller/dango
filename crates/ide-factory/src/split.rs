@@ -26,7 +26,6 @@ pub const MAX_PARTS: usize = 8;
 /// One round of the planner's questions and the user's answers (E221).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clarification {
-    /// The questions.
     pub questions: Vec<String>,
     /// The answers, one per question, empty for one left open; `None` while the user has not answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36,7 +35,6 @@ pub struct Clarification {
 /// One sub-order of a split (E222).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Part {
-    /// Its title.
     pub title: String,
     /// What it does, in the planner's words; empty for the title alone.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -85,41 +83,31 @@ pub enum SplitProblem {
     Unreadable,
     /// Fewer parts than allowed.
     TooFew {
-        /// How many.
         count: usize,
     },
     /// More parts than allowed.
     TooMany {
-        /// How many.
         count: usize,
     },
-    /// A part has no title.
     MissingTitle {
-        /// The part.
         part: usize,
     },
-    /// A part has no criterion.
     MissingCriteria {
-        /// The part.
         part: usize,
     },
     /// A pattern of a part's allowed paths does not parse.
     BadScope {
-        /// The part.
         part: usize,
-        /// The pattern.
         pattern: String,
         /// globset's words.
         message: String,
     },
     /// A part builds on itself.
     SelfDependency {
-        /// The part.
         part: usize,
     },
     /// A part builds on a part the split does not have.
     UnknownDependency {
-        /// The part.
         part: usize,
         /// The place it names.
         after: usize,
@@ -133,12 +121,10 @@ pub enum SplitProblem {
     Nested,
     /// An edit names a part that is not there, or no longer.
     UnknownPart {
-        /// The part.
         part: usize,
     },
     /// An edit merges a part into itself.
     MergeWithItself {
-        /// The part.
         part: usize,
     },
 }
@@ -178,7 +164,6 @@ impl SplitProblem {
     }
 }
 
-/// What the planner answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlanAnswer {
     /// The specification, in Markdown.
@@ -342,11 +327,8 @@ fn circled(parts: &[Part]) -> Vec<usize> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "edit")]
 pub enum SplitEdit {
-    /// Gives a part another title.
     Rename {
-        /// The part.
         part: usize,
-        /// The title.
         title: String,
     },
     /// Merges `from` into `into`: its goal, criteria, allowed paths and dependencies join `into`'s, and parts that
@@ -359,14 +341,11 @@ pub enum SplitEdit {
     },
     /// Strikes a part; parts that built on it build on what it built on.
     Strike {
-        /// The part.
         part: usize,
     },
     /// A comment for the part's builder.
     Comment {
-        /// The part.
         part: usize,
-        /// The comment.
         text: String,
     },
 }

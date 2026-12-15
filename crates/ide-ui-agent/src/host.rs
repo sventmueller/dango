@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -28,7 +28,6 @@ pub struct Hit {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AgentChoice {
-    /// The model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// How much the model thinks.
@@ -46,7 +45,6 @@ pub struct Dictation {
     pub view: Retained<NSView>,
     /// The microphone button within `view`.
     pub button: Retained<NSView>,
-    /// The line of the status bar.
     pub line: Retained<NSTextField>,
     /// What the app keeps of it, which `DictationHost::dictate_into` gets back.
     pub kept: Box<dyn std::any::Any>,
@@ -54,10 +52,9 @@ pub struct Dictation {
 
 /// The agent tabs' state, which the app keeps.
 pub trait StateHost {
-    /// The agent tabs' state in the running app.
     fn state(&self) -> Rc<crate::State>;
-    /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet
-    /// (E331); at once where the app has no such queue.
+    /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet,
+    /// so input goes first under load (E331); at once where the app has no such queue.
     fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
         let _ = key;
         job();
@@ -259,32 +256,20 @@ impl<T> Host for T where
 {
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the agent tabs belong to; once, before the first agent tab opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the agent tabs belong to; once, before the first agent tab opens.
+    pub fn install(Host);
+    /// The app the agent tabs belong to.
+    pub fn host() expects "the app installs its host before the first agent tab";
 }
 
-/// The app the agent tabs belong to.
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first agent tab")
-}
-
-/// The agent tabs' state in the running app.
 pub fn state() -> Rc<crate::State> {
     host().state()
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::sync::Mutex;
+    use std::sync::{Mutex, OnceLock};
 
     use super::*;
 

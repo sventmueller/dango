@@ -191,7 +191,6 @@ pub const RISKS: [RiskChoice; 4] = [
     RiskChoice::Fixed(RiskClass::High),
 ];
 
-/// The title of a risk choice.
 pub fn risk_title(choice: RiskChoice) -> &'static str {
     match choice {
         RiskChoice::Automatic => t("Automatisch"),
@@ -336,7 +335,6 @@ impl Draft {
         self.created
     }
 
-    /// The title.
     pub fn title(&self) -> &str {
         &self.title
     }
@@ -351,7 +349,6 @@ impl Draft {
         }
     }
 
-    /// The description.
     pub fn description(&self) -> &str {
         &self.description
     }
@@ -361,7 +358,6 @@ impl Draft {
         &self.criteria
     }
 
-    /// The files it brings along.
     pub fn files(&self) -> &[DraftFile] {
         &self.files
     }
@@ -402,7 +398,6 @@ impl Draft {
         self.criteria = criteria;
     }
 
-    /// Takes the files.
     pub fn set_files(&mut self, files: Vec<DraftFile>) {
         self.files = files;
     }
@@ -416,7 +411,6 @@ impl Draft {
         self.skip = skip;
     }
 
-    /// Chooses the course.
     pub fn set_flow(&mut self, flow: Flow) {
         self.flow = Some(flow);
     }

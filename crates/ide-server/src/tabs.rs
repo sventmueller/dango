@@ -24,7 +24,6 @@ pub struct Kept {
     pub accounts: Option<(u64, ide_companion::Accounts)>,
 }
 
-/// One workspace.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Workspace {
     pub folder: PathBuf,
@@ -87,7 +86,6 @@ pub struct Live {
     pub served: Option<String>,
 }
 
-/// One tab of a workspace.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tab {
     pub kind: Kind,

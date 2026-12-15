@@ -47,8 +47,8 @@ pub(crate) fn head_at(root: &Path, place: &ide_git::Where) -> Result<(ide_git::R
     ))
 }
 
-/// Everything the panel shows for `root`, its git where `place` says, with `tab` open; `known` is the account name known for the token found last
-/// time.
+/// Everything the panel shows for `root`, its git where `place` says, with `tab` open; `known` is the account name
+/// known for the token found last time.
 pub(crate) fn load(root: &Path, place: &ide_git::Where, known: Option<(String, Source, String)>, tab: Tab) -> Loaded {
     let (repo, head) = match head_at(root, place) {
         Ok(found) => found,

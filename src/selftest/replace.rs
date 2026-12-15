@@ -84,10 +84,10 @@ fn replace_clean(f: Folders) {
     };
     let windows = window::open_windows().len();
     let before = frame_of(&controller);
-    controller.quick_open_with("a.rs");
+    crate::window::quick_open_with(&controller, "a.rs");
     crate::app::open_project(&crate::context::app(), mtm, f.b.clone());
     let same = window_of(&f.b).is_some_and(|w| std::ptr::eq(&*w, &*controller));
-    let titles = controller.tab_titles();
+    let titles = crate::window::tab_titles(&controller);
     check(
         "a folder opened in a window with nothing to lose takes the place of its folder at once",
         same && window_of(&f.a).is_none()
@@ -99,12 +99,14 @@ fn replace_clean(f: Folders) {
             frame_of(&controller)
         ),
     );
-    controller.quick_open_with("b.rs");
+    crate::window::quick_open_with(&controller, "b.rs");
     let b = f.b.clone();
     wait_until(
-        move || window_of(&b).is_some_and(|c| c.quick_open_hits().iter().any(|hit| hit == "b.rs")),
+        move || window_of(&b).is_some_and(|c| crate::window::quick_open_hits(&c).iter().any(|hit| hit == "b.rs")),
         move |found| {
-            let hits = window_of(&f.b).map(|c| c.quick_open_hits()).unwrap_or_default();
+            let hits = window_of(&f.b)
+                .map(|c| crate::window::quick_open_hits(&c))
+                .unwrap_or_default();
             check(
                 "Open Quickly searches the folder that took the window",
                 found,
@@ -119,7 +121,7 @@ fn edit_b(f: Folders) {
     let Some(controller) = window_of(&f.b) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.close_quick_open();
+    crate::window::close_quick_open(&controller);
     controller.open_file(&f.b.join("b.rs"));
     if let Some(view) = editor(&controller, "b.rs") {
         type_at(&view, NSRange::new(0, 0), EDIT);
@@ -342,7 +344,7 @@ fn tab_group(f: Folders) {
                 .first()
                 .and_then(|window| window.tabbedWindows())
                 .is_some_and(|tabbed| tabbed.count() == tabs.len()),
-        format!("{:?}", controller.window_tabs()),
+        format!("{:?}", crate::window::window_tabs(&controller)),
     );
     crate::app::open_project_from(&crate::context::app(), mtm, f.c.clone(), Some(controller));
     let b = f.b.clone();
@@ -368,7 +370,7 @@ fn closed_all(f: Folders, asked: bool, before: String) {
     };
     let on_disk = std::fs::read_to_string(f.b.join("b.rs")).unwrap_or_default()
         + &std::fs::read_to_string(f.b.join("more.rs")).unwrap_or_default();
-    let titles = controller.tab_titles();
+    let titles = crate::window::tab_titles(&controller);
     check(
         "„Alles schließen“ gives up the unsaved text, closes the folder's other tabs and opens the folder in the window",
         asked

@@ -1,5 +1,5 @@
-//! ssh's questions while a remote workspace connects (E25): a password from the keychain the first time, else a sheet
-//! at the workspace's window; an unknown host key is shown and only taken on the user's word, never silently. The
+//! ssh's questions while a remote workspace connects (Tapa's E25): a password from the keychain the first time, else a
+//! sheet at the workspace's window; an unknown host key is shown and only taken on the user's word, never silently. The
 //! keychain is read and written on its lane, as it may ask the user first; a refusal stays for the session.
 
 use std::collections::HashSet;

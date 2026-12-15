@@ -13,14 +13,12 @@ use crate::workspace_host::Workspace;
 pub struct Serial(Cell<u64>);
 
 impl Serial {
-    /// The next number, one above the last.
     pub fn next(&self) -> u64 {
         self.0.set(self.0.get() + 1);
         self.0.get()
     }
 }
 
-/// Open objects by an id of their own, which answers from other threads carry instead of the object.
 pub struct Registry<T> {
     next: Cell<u64>,
     entries: RefCell<Vec<(u64, T)>>,
@@ -48,7 +46,6 @@ impl<T: Clone> Registry<T> {
         self.entries.borrow_mut().push((id, object));
     }
 
-    /// The object with `id`, which the registry forgets.
     pub fn remove(&self, id: u64) -> Option<T> {
         let mut entries = self.entries.borrow_mut();
         let index = entries.iter().position(|(other, _)| *other == id)?;
@@ -69,7 +66,6 @@ impl<T: Clone> Registry<T> {
         self.entries.borrow().iter().map(|(_, object)| object.clone()).collect()
     }
 
-    /// The first open object that `f` accepts.
     pub fn find(&self, mut f: impl FnMut(&T) -> bool) -> Option<T> {
         self.entries
             .borrow()
@@ -78,7 +74,6 @@ impl<T: Clone> Registry<T> {
             .map(|(_, object)| object.clone())
     }
 
-    /// Forgets every object that `f` rejects.
     pub fn retain(&self, mut f: impl FnMut(&T) -> bool) {
         self.entries.borrow_mut().retain(|(_, object)| f(object));
     }
@@ -115,7 +110,6 @@ impl<T: WorkspacePart + Message> Registry<Retained<T>> {
             .collect()
     }
 
-    /// The part of `workspace`.
     pub fn of(&self, workspace: Workspace) -> Option<Retained<T>> {
         self.find(|part| part.workspace() == Some(workspace))
     }

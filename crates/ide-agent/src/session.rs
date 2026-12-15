@@ -27,19 +27,14 @@ pub const AGENT_ID: &str = "own-agent";
 /// What a thread starts with.
 #[derive(Clone)]
 pub struct Config {
-    /// The thread's id.
     pub thread: ThreadId,
     /// The endpoint and key it talks to.
     pub provider: Provider,
-    /// The model.
     pub model: String,
     /// How hard the model thinks, where it takes that.
     pub effort: Option<String>,
-    /// Where it works.
     pub workspace: Workspace,
-    /// What it may do.
     pub policy: Policy,
-    /// The user's prices.
     pub prices: PriceTable,
     /// The model's price as its endpoint lists it.
     pub listed_price: Option<Price>,
@@ -76,11 +71,9 @@ pub enum Choice {
 /// Why a session cannot do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionError {
-    /// A turn is running.
     Busy,
     /// There is no request with that id waiting.
     NoRequest,
-    /// The session was stopped.
     Closed,
 }
 
@@ -319,7 +312,6 @@ impl Session {
         session
     }
 
-    /// The thread as it is now.
     pub fn snapshot(&self) -> Thread {
         self.shared.lock().thread.clone()
     }
@@ -329,7 +321,6 @@ impl Session {
         read(&self.shared.lock().thread)
     }
 
-    /// Whether a turn runs now.
     pub fn is_running(&self) -> bool {
         self.shared.lock().running
     }

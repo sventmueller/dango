@@ -27,7 +27,6 @@ pub struct Key {
 }
 
 impl Key {
-    /// A key of these parts.
     pub fn new(role: Role, agent: Agent, model: Option<String>, risk: RiskClass) -> Key {
         Key {
             role,
@@ -37,28 +36,23 @@ impl Key {
         }
     }
 
-    /// The role.
     pub fn role(&self) -> Role {
         self.role
     }
 
-    /// The agent.
     pub fn agent(&self) -> &Agent {
         &self.agent
     }
 
-    /// The model.
     pub fn model(&self) -> Option<&str> {
         self.model.as_deref()
     }
 
-    /// The risk class.
     pub fn risk(&self) -> RiskClass {
         self.risk
     }
 }
 
-/// The figures of one key.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Figures {
     orders: u32,
@@ -131,8 +125,8 @@ pub struct Metrics {
 pub fn eligible(order: &Order) -> bool {
     order.reached() >= Station::Acceptance
         && !order.family().is_parent()
-        && order.interventions() == 0
-        && !order.switched()
+        && order.crew().interventions() == 0
+        && !order.crew().switched()
         && !order.by_hand()
         && !order
             .deviations()
@@ -154,7 +148,9 @@ impl Metrics {
                 waits.push(wait);
             }
             for role in Role::ALL {
-                let Some(slot) = order.session(role) else { continue };
+                let Some(slot) = order.crew().session(role) else {
+                    continue;
+                };
                 let key = Key::new(
                     role,
                     slot.entry().agent.clone(),
@@ -163,13 +159,13 @@ impl Metrics {
                 );
                 let f = metrics.figures.entry(key).or_default();
                 f.orders += 1;
-                f.rounds += order.review_rounds();
-                let (spend, runtime) = order.role_use(role);
+                f.rounds += order.review().rounds();
+                let (spend, runtime) = order.accounts().role_use(role);
                 f.spend.add(&spend);
                 f.runtime_ms += runtime;
                 if role == Role::Builder && counts {
                     f.eligible += 1;
-                    f.first_pass += u32::from(order.review_rounds() == 0);
+                    f.first_pass += u32::from(order.review().rounds() == 0);
                 }
             }
         }
@@ -178,7 +174,6 @@ impl Metrics {
         metrics
     }
 
-    /// Every key with its figures.
     pub fn figures(&self) -> &BTreeMap<Key, Figures> {
         &self.figures
     }

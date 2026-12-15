@@ -82,36 +82,40 @@ pub(super) fn run() {
             return give_up_saying("browser", "the page server starts", error.to_string());
         }
     }
-    let before = controller.tab_count();
+    let before = crate::window::tab_count(&controller);
     crate::browser::open_tab(&controller, Some(&page_url("/")));
     check(
         "a browser tab opens",
-        controller.tab_count() == before + 1,
-        format!("{before} then {} tabs", controller.tab_count()),
+        crate::window::tab_count(&controller) == before + 1,
+        format!("{before} then {} tabs", crate::window::tab_count(&controller)),
     );
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| c.tab_titles().iter().any(|t| t == PAGE_TITLE)),
+        || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == PAGE_TITLE)),
         browser_loaded,
     );
 }
 
 fn browser_loaded(ok: bool) {
     let Some(controller) = first_window() else { return };
-    check("the tab takes the page's title", ok, controller.tab_titles().join(", "));
+    check(
+        "the tab takes the page's title",
+        ok,
+        crate::window::tab_titles(&controller).join(", "),
+    );
     let seen = crate::browser::inspect(&controller);
     check(
         "the Web Inspector is on",
         !seen.is_empty() && seen.iter().all(|seen| seen.inspector),
         format!("{} tabs", seen.len()),
     );
-    let tabs = controller.tab_count();
+    let tabs = crate::window::tab_count(&controller);
     let sent = PAGES_SENT.load(Ordering::SeqCst);
     crate::browser::open_tab(&controller, Some(&page_url("")));
     check(
         "the same local server opens no second tab",
-        controller.tab_count() == tabs,
-        format!("{tabs} then {} tabs", controller.tab_count()),
+        crate::window::tab_count(&controller) == tabs,
+        format!("{tabs} then {} tabs", crate::window::tab_count(&controller)),
     );
     BEFORE_RELOAD.store(sent, Ordering::SeqCst);
     wait_within(
@@ -207,7 +211,13 @@ fn browser_shortcut_reloaded(ok: bool) {
     );
     wait_within(
         Duration::from_secs(10),
-        || first_window().is_some_and(|c| c.tab_titles().iter().any(|t| t == &format!("{FILLED} selftest 6"))),
+        || {
+            first_window().is_some_and(|c| {
+                crate::window::tab_titles(&c)
+                    .iter()
+                    .any(|t| t == &format!("{FILLED} selftest 6"))
+            })
+        },
         browser_filled,
     );
 }
@@ -220,7 +230,7 @@ fn browser_filled(ok: bool) {
     check(
         "the login lands in the page's form as typing would",
         ok,
-        controller.tab_titles().join(", "),
+        crate::window::tab_titles(&controller).join(", "),
     );
     let closed = TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
@@ -300,13 +310,15 @@ fn open_project_file(controller: &window::WindowController, root: &std::path::Pa
     crate::browser::open_tab(controller, Some(&root.join("site/index.html").to_string_lossy()));
     wait_within(
         Duration::from_secs(20),
-        || project_window().is_some_and(|c| c.tab_titles().iter().any(|t| t == FILE_TITLE)),
+        || project_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == FILE_TITLE)),
         browser_project_file_loaded,
     );
 }
 
 fn project_window() -> Option<Retained<window::WindowController>> {
-    window::open_windows().into_iter().find(|w| w.project().is_some())
+    window::open_windows()
+        .into_iter()
+        .find(|w| w.folder().project().is_some())
 }
 
 fn browser_project_file_loaded(ok: bool) {
@@ -314,7 +326,7 @@ fn browser_project_file_loaded(ok: bool) {
     check(
         "a page of the window's folder opens",
         ok,
-        controller.tab_titles().join(", "),
+        crate::window::tab_titles(&controller).join(", "),
     );
     if let Some(window) = controller.window() {
         snapshot(&window, "browser-file");

@@ -5,8 +5,8 @@ use std::time::Duration;
 use ide_core::LockIgnoringPoison;
 use ide_rpc::{Receiver, RequestId, Transport};
 use ide_wire::{Call, ClientKind, Event, Hello, Message, Reply, Welcome};
+use splat_i18n::t;
 
-/// Why a call got no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallError {
     /// The connection ended first.
@@ -28,6 +28,57 @@ impl std::fmt::Display for CallError {
 }
 
 impl std::error::Error for CallError {}
+
+#[derive(Debug)]
+pub enum ConnectError {
+    /// The server's socket or address could not be reached, or the connection to it not be set up.
+    Unreachable(std::io::Error),
+    /// The server refused the handshake, which it does when it shares no protocol with this client.
+    Refused(String),
+    /// The connection ended, or stayed silent, before the handshake was done.
+    Handshake(CallError),
+    /// The server answered the handshake with something other than a welcome.
+    NoWelcome,
+}
+
+impl std::fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConnectError::Unreachable(error) => error.fmt(f),
+            ConnectError::Refused(reason) => write!(f, "the server refused: {reason}"),
+            ConnectError::Handshake(error) => error.fmt(f),
+            ConnectError::NoWelcome => f.write_str("no welcome"),
+        }
+    }
+}
+
+impl std::error::Error for ConnectError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ConnectError::Unreachable(error) => Some(error),
+            ConnectError::Handshake(error) => Some(error),
+            ConnectError::Refused(_) | ConnectError::NoWelcome => None,
+        }
+    }
+}
+
+impl ide_core::explain::Explain for ConnectError {
+    fn explain(&self) -> String {
+        let text = match self {
+            ConnectError::Unreachable(_) => t("Der Server ist nicht erreichbar."),
+            ConnectError::Refused(_) => t("Der Server spricht eine andere Protokollversion als diese App."),
+            ConnectError::Handshake(CallError::Expired) => t("Der Server hat zu lange nicht geantwortet."),
+            ConnectError::Handshake(_) | ConnectError::NoWelcome => t("Der Server antwortet nicht."),
+        };
+        text.to_string()
+    }
+}
+
+impl From<std::io::Error> for ConnectError {
+    fn from(error: std::io::Error) -> ConnectError {
+        ConnectError::Unreachable(error)
+    }
+}
 
 struct Waiting(Sender<Result<Reply, CallError>>);
 
@@ -96,13 +147,17 @@ pub struct Client {
 
 impl Client {
     /// Connects to the server at `endpoint` and introduces itself as `kind` at `version`.
-    pub fn connect(endpoint: &ide_wire::Endpoint, kind: ClientKind, version: &str) -> std::io::Result<Client> {
+    pub fn connect(endpoint: &ide_wire::Endpoint, kind: ClientKind, version: &str) -> Result<Client, ConnectError> {
         Client::over(endpoint.connect()?, kind, version)
     }
 
     /// Runs the handshake on a stream that already reaches a server: one end of a pair whose other end is an ssh
     /// bridge's standard input and output, or the plain side of a network connection.
-    pub fn over(stream: std::os::unix::net::UnixStream, kind: ClientKind, version: &str) -> std::io::Result<Client> {
+    pub fn over(
+        stream: std::os::unix::net::UnixStream,
+        kind: ClientKind,
+        version: &str,
+    ) -> Result<Client, ConnectError> {
         let input = stream.try_clone()?;
         let output = stream.try_clone()?;
         let incoming = Arc::new(Incoming {
@@ -110,11 +165,14 @@ impl Client {
         });
         let receiver: Arc<dyn Receiver<Waiting>> = incoming.clone();
         let transport = Transport::start(input, output, receiver, "server", "link")?;
-        let reply = call(&transport, Call::Hello(Hello::new(kind, version)), HANDSHAKE)
-            .map_err(|error| std::io::Error::new(std::io::ErrorKind::ConnectionRefused, error))?;
+        let reply =
+            call(&transport, Call::Hello(Hello::new(kind, version)), HANDSHAKE).map_err(|error| match error {
+                CallError::Refused(reason) => ConnectError::Refused(reason),
+                error => ConnectError::Handshake(error),
+            })?;
         let Reply::Welcome(welcome) = reply else {
             transport.close();
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "no welcome"));
+            return Err(ConnectError::NoWelcome);
         };
         Ok(Client {
             stream,

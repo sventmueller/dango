@@ -8,7 +8,6 @@ use rustix::event::{PollFd, PollFlags, poll};
 
 use crate::hub::Hub;
 
-/// One bound address.
 struct Bound {
     /// The address and port asked for; port 0 binds a free one, as tests do.
     wanted: (IpAddr, u16),

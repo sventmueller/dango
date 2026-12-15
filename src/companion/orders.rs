@@ -21,10 +21,10 @@ fn folder(cx: &AppContext, prefix: &str, session: &str) -> Result<(PathBuf, Stri
         if !session.starts_with(&format!("{workspace}-order-")) {
             continue;
         }
-        if !controller.is_trusted() {
+        if !controller.folder().is_trusted() {
             return Err(Explained(not_trusted().to_owned()));
         }
-        let root = controller.project_root().ok_or_else(|| Explained(gone()))?;
+        let root = controller.folder().project_root().ok_or_else(|| Explained(gone()))?;
         return Ok((root, workspace));
     }
     Err(Explained(gone()))
@@ -70,10 +70,10 @@ pub(super) fn new_order(cx: &AppContext, prefix: &str, workspace: &str, text: &s
     let Some(controller) = find_controller(cx, prefix, workspace) else {
         return answer.refuse(no_workspace());
     };
-    if !controller.is_trusted() {
+    if !controller.folder().is_trusted() {
         return answer.refuse(not_trusted());
     }
-    let Some(root) = controller.project_root() else {
+    let Some(root) = controller.folder().project_root() else {
         return answer.refuse(gone());
     };
     answer.done(order_core::new_order(cx, &root, text));

@@ -9,7 +9,6 @@ pub enum Error {
     Server {
         /// The JSON-RPC error code, such as -32801 when the document changed while the server worked on it.
         code: i64,
-        /// The server's message.
         message: String,
     },
     /// No answer came in the time allowed; the server was asked to cancel.

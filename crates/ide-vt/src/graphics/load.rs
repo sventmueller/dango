@@ -76,7 +76,6 @@ pub(crate) enum Outcome {
     Bytes(Vec<u8>),
     /// A decoded picture.
     Pixels(Pixels),
-    /// A model.
     Model(Model),
 }
 

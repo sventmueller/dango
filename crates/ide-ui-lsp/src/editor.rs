@@ -23,9 +23,7 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn serial(&self) -> crate::EditorSerial;
     /// What the language servers keep about this editor.
     fn lsp(&self) -> &RefCell<ViewState>;
-    /// The document the editor shows, to read.
     fn document(&self) -> Ref<'_, Document>;
-    /// The document the editor shows, to change.
     fn document_mut(&self) -> RefMut<'_, Document>;
     /// The folder of the editor's window, if it shows one.
     fn project_root(&self) -> Option<PathBuf>;
@@ -57,7 +55,6 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn set_server_folds(&self, ranges: Option<Vec<(usize, usize)>>);
     /// The symbols of the editor's own parse (E233), for the menu of the file's symbols when the server has none.
     fn parsed_symbols(&self) -> Vec<crate::SymbolRow>;
-    /// Whether the editor's own parse found symbols.
     fn has_parsed_symbols(&self) -> bool;
     /// Saves the document as ⌘S does, once formatting is done.
     fn save_soon(&self);
@@ -71,7 +68,6 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn status_items(&self, stack: &NSStackView);
     /// Shows `hints` as the editor's inlay hints; those at offsets outside `kept` stay when `kept` is given.
     fn set_inlay_hints(&self, hints: Vec<Hint>, kept: Option<Range<usize>>);
-    /// Takes the inlay hints out.
     fn clear_inlay_hints(&self);
     /// The debugger's hover integration, independent of language server state.
     fn debugger(&self) -> &dyn Debugger;
@@ -95,9 +91,7 @@ pub(crate) fn marker(editor: &dyn Editor) -> objc2::MainThreadMarker {
 pub struct Hint {
     /// The UTF-16 offset it belongs to.
     pub at: usize,
-    /// The words it shows.
     pub text: String,
-    /// What it says while the mouse is over it.
     pub tooltip: Option<String>,
     /// Room for a space before it, as the server asks.
     pub pad_left: bool,

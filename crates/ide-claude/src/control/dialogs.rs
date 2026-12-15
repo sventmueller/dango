@@ -9,7 +9,6 @@ use serde_json::{Map, Value, json};
 
 use super::{Answer, ControlError};
 
-/// A request of an overlay.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum DialogRequest {
     /// The MCP servers and their state.
@@ -18,10 +17,8 @@ pub(crate) enum DialogRequest {
     McpToggle {
         /// The server, as `mcp_status` names it.
         server: String,
-        /// On or off.
         enabled: bool,
     },
-    /// Connects the MCP server again.
     McpReconnect(String),
     /// Starts the sign-in of the MCP server; the answer carries the address to open.
     McpAuthenticate(String),
@@ -37,11 +34,8 @@ pub(crate) enum DialogRequest {
     GetSettings,
     /// Writes the output style into the project's local settings, where `/config` writes it.
     SetOutputStyle(String),
-    /// Reads the output styles again.
     ReloadOutputStyles,
-    /// Reads the plugins again.
     ReloadPlugins,
-    /// Reads the skills again.
     ReloadSkills,
     /// The permission rules in effect, with where each comes from.
     PermissionRules,
@@ -74,14 +68,11 @@ pub(crate) enum DialogRequest {
 /// An earlier question beside the conversation and its answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SideExchange {
-    /// The question.
     pub question: String,
-    /// The answer.
     pub answer: String,
 }
 
 impl DialogRequest {
-    /// The request's `subtype`.
     pub(crate) fn subtype(&self) -> &'static str {
         match self {
             DialogRequest::McpStatus => "mcp_status",
@@ -156,7 +147,6 @@ pub struct McpServerState {
     pub name: String,
     /// `connected`, `pending`, `failed`, `needs-auth`, `disabled`, or a state this build does not know.
     pub status: String,
-    /// Why it failed.
     pub error: Option<String>,
     /// `stdio`, `http`, `sse`, `ws`, `sdk`, …
     pub transport: Option<String>,
@@ -166,7 +156,6 @@ pub struct McpServerState {
     pub source: Option<String>,
     /// Its tools, while it is connected.
     pub tools: Vec<Value>,
-    /// Its definition.
     pub config: Value,
 }
 
@@ -174,7 +163,6 @@ pub struct McpServerState {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct McpStatus {
-    /// The servers.
     pub mcp_servers: Vec<McpServerState>,
 }
 
@@ -183,7 +171,6 @@ pub struct McpStatus {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct McpSignIn {
-    /// The address.
     pub auth_url: Option<String>,
     /// Whether the user has to act in the browser.
     pub requires_user_action: bool,
@@ -197,7 +184,6 @@ pub struct McpSignIn {
 pub struct SettingsSource {
     /// `userSettings`, `projectSettings`, `localSettings`, `flagSettings` or `policySettings`.
     pub source: String,
-    /// What the file sets.
     pub settings: Map<String, Value>,
 }
 
@@ -217,9 +203,7 @@ pub struct SettingsReport {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct RuleWording {
-    /// The text before the emphasis.
     pub prefix: String,
-    /// The part to emphasise.
     pub emphasis: String,
 }
 
@@ -243,9 +227,7 @@ pub struct PermissionRuleRow {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct WorkspaceFolder {
-    /// The folder.
     pub path: String,
-    /// Where the grant comes from.
     pub source: String,
 }
 
@@ -253,13 +235,10 @@ pub struct WorkspaceFolder {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PermissionState {
-    /// The rules.
     pub rules: Vec<PermissionRuleRow>,
-    /// The extra folders.
     pub workspace_directories: Vec<WorkspaceFolder>,
     /// The folder the session started in.
     pub original_cwd: String,
-    /// Whether only managed rules apply.
     pub managed_only: bool,
 }
 
@@ -267,7 +246,6 @@ pub struct PermissionState {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct PermissionRules {
-    /// The rules and folders.
     pub state: PermissionState,
 }
 
@@ -277,9 +255,7 @@ pub struct PermissionRules {
 pub struct HookEvent {
     /// Its name, such as `PreToolUse`.
     pub name: String,
-    /// What it is, in a line.
     pub summary: String,
-    /// Whether its hooks take a matcher.
     pub supports_matcher: bool,
 }
 
@@ -287,7 +263,6 @@ pub struct HookEvent {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct HookTarget {
-    /// Its matcher.
     pub matcher: String,
     /// Its definition, as the file holds it.
     pub config: Value,
@@ -297,7 +272,6 @@ pub struct HookTarget {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HookRow {
-    /// The event it runs on.
     pub event: String,
     /// Its matcher; empty for none.
     pub matcher: String,
@@ -322,7 +296,6 @@ pub struct HookRow {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HooksListing {
-    /// The hooks.
     pub hooks: Vec<HookRow>,
     /// Every event, in the order `/hooks` lists them.
     pub event_catalog: Vec<HookEvent>,
@@ -334,13 +307,11 @@ pub struct HooksListing {
 pub struct MemoryFile {
     /// `user`, `project`, `local`, …
     pub kind: String,
-    /// The file.
     pub path: String,
     /// Its name for people.
     pub label: String,
     /// Where it lives, for people.
     pub description: String,
-    /// Whether it exists yet.
     pub exists: bool,
 }
 
@@ -350,17 +321,13 @@ pub struct MemoryFile {
 pub struct MemoryFolder {
     /// `auto`, …
     pub kind: String,
-    /// The folder.
     pub path: String,
-    /// The row's label.
     pub label: String,
 }
 
-/// A memory switch.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct MemoryToggle {
-    /// Whether it is on.
     pub enabled: bool,
     /// Whether the user may switch it here.
     pub toggleable: bool,
@@ -370,11 +337,8 @@ pub struct MemoryToggle {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct MemoryDialog {
-    /// The instruction files.
     pub files: Vec<MemoryFile>,
-    /// The folders.
     pub folders: Vec<MemoryFolder>,
-    /// Automatic memory.
     pub auto_memory: MemoryToggle,
 }
 
@@ -386,7 +350,6 @@ pub struct SkillRow {
     pub name: String,
     /// The name shown.
     pub display_name: String,
-    /// What it does.
     pub description: String,
     /// `user`, `project`, `plugin`, `built-in`, …
     pub source: String,
@@ -402,7 +365,6 @@ pub struct SkillRow {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct SkillsDialog {
-    /// The skills.
     pub skills: Vec<SkillRow>,
 }
 
@@ -420,9 +382,7 @@ pub struct StatusRow {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct StatusSection {
-    /// Its title.
     pub title: String,
-    /// Its rows.
     pub rows: Vec<StatusRow>,
 }
 
@@ -430,7 +390,6 @@ pub struct StatusSection {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct StatusReport {
-    /// The sections, in their order.
     pub sections: Vec<StatusSection>,
 }
 
@@ -478,7 +437,6 @@ pub struct FeedbackResult {
     pub bundle_path: Option<String>,
     /// Why it cannot be sent in this session.
     pub unavailable_reason: Option<String>,
-    /// Why sending it failed.
     pub failure_reason: Option<String>,
 }
 

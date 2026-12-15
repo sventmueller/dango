@@ -10,9 +10,6 @@ use super::panel::GitPanel;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::guarded;
 
-/// Return and the Return of the number block.
-const RETURN_KEYS: [u16; 2] = [36, 76];
-
 /// The corner the button that asks a model for the message covers, which the text flows around.
 const BUTTON_CORNER: NSSize = NSSize::new(20.0, 18.0);
 
@@ -30,7 +27,7 @@ define_class!(
         fn key_down(&self, event: &NSEvent) {
             let handled = guarded(false, || {
                 let command = event.modifierFlags().contains(NSEventModifierFlags::Command);
-                if !(command && RETURN_KEYS.contains(&event.keyCode())) {
+                if !model::commits(command, event.keyCode()) {
                     return false;
                 }
                 if let Some(panel) = self.panel() {
@@ -97,7 +94,7 @@ impl CommitTextView {
         let width = container.size().width;
         let size = NSSize::new(scaled(BUTTON_CORNER.width), scaled(BUTTON_CORNER.height));
         let rtl = self.userInterfaceLayoutDirection() == objc2_app_kit::NSUserInterfaceLayoutDirection::RightToLeft;
-        let x = if rtl { 0.0 } else { (width - size.width).max(0.0) };
+        let x = model::corner_x(width, size.width, rtl);
         let corner = NSBezierPath::bezierPathWithRect(NSRect::new(NSPoint::new(x, 0.0), size));
         container.setExclusionPaths(&NSArray::from_retained_slice(&[corner]));
     }
@@ -112,3 +109,5 @@ impl CommitTextView {
         object.downcast::<GitPanel>().ok()
     }
 }
+
+mod model;

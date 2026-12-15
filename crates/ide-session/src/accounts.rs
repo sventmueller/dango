@@ -66,7 +66,6 @@ impl Harness {
     }
 }
 
-/// How an account signs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     /// A claude.ai login that `claude` keeps in the account's configuration folder; the own account keeps the user's.
@@ -82,7 +81,6 @@ pub struct Account {
     pub id: String,
     /// The name the user gave it.
     pub name: String,
-    /// How it signs in.
     pub kind: Kind,
     /// The agent it belongs to.
     pub harness: Harness,
@@ -210,7 +208,6 @@ pub fn apply(env: &mut Vec<(String, String)>, account: &Account, accounts: &Path
 /// accounts' configuration folders, and the key of an API key account.
 #[derive(Clone)]
 pub struct Chosen {
-    /// The account.
     pub account: Account,
     /// Where login accounts keep their configuration folders.
     pub accounts: PathBuf,

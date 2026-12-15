@@ -105,18 +105,19 @@ fn control_tab_leaves(window: &NSWindow, class: &str, back: bool) -> (bool, Stri
 pub(crate) fn commit(root: PathBuf, then: fn(PathBuf)) {
     let Some(controller) = window_of(&root) else { return };
     let Some(window) = controller.window() else { return };
-    controller.activate_panel(Panel::Files);
+    controller.sidebar().activate_panel(Panel::Files);
     let went = keys::press(&window, "2", 19, COMMAND);
     let field = keys::focused(&window).and_then(|view| view.downcast::<NSTextField>().ok());
     check(
         "⌘2 shows the search panel with the focus in its field",
-        controller.inspect().panel == Some(Panel::Search) && field.is_some_and(|field| field.isEditable()),
+        crate::window::inspect(&controller).panel == Some(Panel::Search)
+            && field.is_some_and(|field| field.isEditable()),
         format!("to {went}, focus on {}", class_of_focus(&window)),
     );
     let went = keys::press(&window, "4", 21, COMMAND);
     check(
         "⌘4 shows the Git panel with the focus in it",
-        controller.inspect().panel == Some(Panel::Git) && class_of_focus(&window).starts_with("IDEGit"),
+        crate::window::inspect(&controller).panel == Some(Panel::Git) && class_of_focus(&window).starts_with("IDEGit"),
         format!("to {went}, focus on {}", class_of_focus(&window)),
     );
     let (reached, path) = tab_to(&window, "IDEGitOutlineView", 40);
@@ -275,7 +276,7 @@ fn secrets_sheet(root: PathBuf, ok: bool, then: fn(PathBuf)) {
     }
     let probe = root.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|c| !c.has_sheet()),
+        move || window_of(&probe).is_some_and(|c| !crate::window::has_sheet(&c)),
         move |ok| {
             check("Esc cancels the secrets sheet", ok, "");
             then(root);
@@ -305,14 +306,20 @@ pub(crate) fn start(root: PathBuf) {
     keys::type_keys(&panel, "readme");
     let probe = root.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|c| c.quick_open_hits().first().is_some_and(|h| h == "README.md")),
+        move || {
+            window_of(&probe).is_some_and(|c| {
+                crate::window::quick_open_hits(&c)
+                    .first()
+                    .is_some_and(|h| h == "README.md")
+            })
+        },
         move |ok| {
             check("typing into Open Quickly finds the file", ok, "");
             let Some(controller) = window_of(&root) else { return };
             if let Some(panel) = child_panel(&controller) {
                 let _ = keys::press(&panel, RETURN.0, RETURN.1, NONE);
             }
-            let titles = controller.tab_titles();
+            let titles = crate::window::tab_titles(&controller);
             let selected = controller.selected_tab();
             let opened = controller.tab_with_key(&root.join("README.md").to_string_lossy());
             let focus = controller.window().map(|w| class_of_focus(&w)).unwrap_or_default();
@@ -335,16 +342,16 @@ pub(crate) fn start(root: PathBuf) {
 fn new_tab(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
     let Some(window) = controller.window() else { return };
-    controller.record_new_tab_menu();
-    let before = controller.tab_count();
+    crate::window::record_new_tab_menu(&controller);
+    let before = crate::window::tab_count(&controller);
     let went = keys::press(&window, "t", 17, COMMAND);
-    let shown = controller.new_tab_menu_recorded();
+    let shown = crate::window::new_tab_menu_recorded(&controller);
     check(
         "⌘T opens the menu of new tabs below the +, without a tab",
-        shown == Some(true) && controller.tab_count() == before,
+        shown == Some(true) && crate::window::tab_count(&controller) == before,
         format!(
             "to {went}, menu {shown:?}, {before} then {} documents",
-            controller.tab_count()
+            crate::window::tab_count(&controller)
         ),
     );
     next_panel(root);

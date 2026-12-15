@@ -77,7 +77,7 @@ fn first_launch() {
 }
 
 /// Waits for the folder's factory to read the workflow file and confirms the gate command, as the Leitstand's dialog
-/// does (E190).
+/// does; a project file's gate commands run only once confirmed on this Mac (E190).
 fn opened(root: PathBuf) {
     let probe = root.clone();
     wait_within(

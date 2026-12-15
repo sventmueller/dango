@@ -146,7 +146,7 @@ fn send(mtm: MainThreadMarker, action: Action, done: impl FnOnce(Outcome) + Send
 }
 
 /// Answers a request of an order after checking, against the order as the Mac reads it now, that it still waits and
-/// that a permission was confirmed as R103 asks.
+/// that a permission was confirmed with the user's explicit yes (R103).
 fn answer(mtm: MainThreadMarker, session: String, args: &Value, done: impl FnOnce(Outcome) + Send + 'static) {
     let Some(request) = args["request"].as_str().map(str::to_owned) else {
         return done(Outcome::refused("no request; call read_order and name one"));

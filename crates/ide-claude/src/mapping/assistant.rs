@@ -169,13 +169,13 @@ impl Mapper {
     ) {
         let known = self.tools.contains_key(id);
         self.tools.insert(
-            id.to_string(),
+            id.into(),
             Tool {
                 name: name.to_string(),
                 lane: lane.clone(),
             },
         );
-        let request = self.tool_requests.get(id).map(String::as_str);
+        let request = self.tool_requests.get(id).map(|request| &**request);
         match tools::shape(name) {
             Shape::Todos => {
                 let list = tools::todos(input);
@@ -194,7 +194,7 @@ impl Mapper {
                     ToolStatus::Pending
                 };
                 if complete {
-                    self.running.insert(id.to_string());
+                    self.running.insert(id.into());
                 }
                 if known {
                     out.push(Update::Tool {

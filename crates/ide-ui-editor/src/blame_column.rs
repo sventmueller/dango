@@ -215,7 +215,6 @@ fn column_of(view: &EditorTextView) -> Option<Retained<BlameColumn>> {
     view.ivars().blame.borrow().view.as_ref().and_then(Weak::load)
 }
 
-/// Shows or hides the column of `view`.
 pub(crate) fn show(view: &EditorTextView, on: bool) {
     let Some(column) = column_of(view) else { return };
     if let Some(constraint) = column.ivars().width.borrow().as_ref() {

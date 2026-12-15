@@ -91,7 +91,6 @@ impl From<&str> for Text {
 }
 
 impl Text {
-    /// The text `text`.
     pub fn new(text: &str) -> Text {
         Text {
             rope: Rope::from_str(text),

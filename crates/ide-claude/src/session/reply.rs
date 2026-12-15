@@ -73,7 +73,6 @@ pub struct Reply<T> {
     answer: PhantomData<fn() -> T>,
 }
 
-/// The two ends of a request.
 pub(super) fn pair<T>() -> (Answering, Reply<T>) {
     let slot = Arc::new(Slot {
         stage: Mutex::new(Stage::Waiting),

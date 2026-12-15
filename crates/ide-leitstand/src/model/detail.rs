@@ -34,7 +34,6 @@ impl Section {
         }
     }
 
-    /// Its id.
     pub fn id(&self) -> &HunkId {
         &self.id
     }
@@ -86,7 +85,6 @@ pub struct Stage {
 }
 
 impl Stage {
-    /// The station.
     pub fn station(&self) -> Station {
         self.station
     }
@@ -227,7 +225,6 @@ impl Command {
         isize::try_from(index).unwrap_or(0)
     }
 
-    /// The command of `tag`.
     pub fn of_tag(tag: isize) -> Option<Command> {
         Command::ALL.get(usize::try_from(tag).ok()?).copied()
     }
@@ -251,10 +248,7 @@ pub enum ForgeAccess {
     /// No remote on a service the app knows.
     NoRemote,
     /// The service is known, but no token for its host.
-    NoToken {
-        /// The host.
-        host: String,
-    },
+    NoToken { host: String },
     /// A remote on a known service with a token for its host.
     Ready,
 }
@@ -327,7 +321,7 @@ type CommandKey = isize;
 impl Detail {
     /// The tab's model of `order` at `now` (wall clock) with the sections of its diff.
     pub fn new(order: &Order, now: u64, sections: Vec<Section>) -> Detail {
-        let evidence = order.evidence();
+        let evidence = order.review().evidence();
         let (enabled, accept_block) = commands(order);
         Detail {
             id: order.id().clone(),
@@ -361,6 +355,7 @@ impl Detail {
             enabled,
             accept_block,
             spec: order
+                .review()
                 .spec()
                 .filter(|_| *order.condition() == Condition::Waiting(WaitReason::SpecApproval))
                 .map(str::to_string),
@@ -376,14 +371,16 @@ impl Detail {
             outgoing: super::change::outgoing(order),
             publication: super::change::lines(order),
             change_url: order
+                .work()
                 .publication()
                 .and_then(|p| p.change())
                 .map(|c| c.url().to_string()),
             publish_fits: publish_fits(order, accept_block),
             forge: ForgeAccess::Unknown,
-            worktree: order.worktree().map(str::to_string),
+            worktree: order.work().worktree().map(str::to_string),
             reports: ide_factory::reports::named(&order.options().scope),
             reacceptance: order
+                .acceptance()
                 .reacceptance()
                 .filter(|_| *order.condition() == Condition::Waiting(WaitReason::Acceptance))
                 .map(|why| words::reacceptance(why, &order.base().branch)),
@@ -462,17 +459,14 @@ impl Detail {
         self.reacceptance.as_deref()
     }
 
-    /// The order.
     pub fn id(&self) -> &OrderId {
         &self.id
     }
 
-    /// Its title.
     pub fn title(&self) -> &str {
         &self.title
     }
 
-    /// Its goal.
     pub fn goal(&self) -> &str {
         &self.goal
     }
@@ -487,7 +481,6 @@ impl Detail {
         &self.criteria_text
     }
 
-    /// Its station.
     pub fn station(&self) -> Station {
         self.station
     }
@@ -543,7 +536,6 @@ impl Detail {
         &self.report
     }
 
-    /// The sections of the diff.
     pub fn sections(&self) -> &[Section] {
         &self.sections
     }
@@ -706,12 +698,12 @@ fn commands(order: &Order) -> (BTreeSet<CommandKey>, Option<AcceptBlock>) {
     let condition = order.condition();
     let open = !order.finished();
     let waiting = |reason: &dyn Fn(&WaitReason) -> bool| matches!(condition, Condition::Waiting(r) if reason(r));
-    let valid = order.evidence().is_some_and(|e| e.invalid().is_none());
+    let valid = order.review().evidence().is_some_and(|e| e.invalid().is_none());
     let accept_block = if !waiting(&|r| *r == WaitReason::Acceptance) {
         None
     } else if !valid {
         Some(AcceptBlock::NoValidEvidence)
-    } else if order.risk() == RiskClass::High && !order.diff_opened() {
+    } else if order.risk() == RiskClass::High && !order.review().diff_opened() {
         Some(AcceptBlock::OpenDiffFirst)
     } else {
         None
@@ -737,16 +729,16 @@ fn commands(order: &Order) -> (BTreeSet<CommandKey>, Option<AcceptBlock>) {
         (Command::MergeRequest, merge_branch(order).is_some()),
         (
             Command::ShowChange,
-            order.publication().is_some_and(|p| p.change().is_some()),
+            order.work().publication().is_some_and(|p| p.change().is_some()),
         ),
-        (Command::OpenDiff, order.head().is_some()),
+        (Command::OpenDiff, order.work().head().is_some()),
         (Command::OpenSession, order.current().is_some()),
         (
             Command::OpenReport,
-            (order.worktree().is_some() || order.station() == Station::Done)
+            (order.work().worktree().is_some() || order.station() == Station::Done)
                 && !ide_factory::reports::named(&order.options().scope).is_empty(),
         ),
-        (Command::OpenTerminal, order.worktree().is_some()),
+        (Command::OpenTerminal, order.work().worktree().is_some()),
         (
             Command::BackToBuilder,
             open && order.reached() >= Station::Build && order.station() != Station::TakeOver,
@@ -766,7 +758,7 @@ fn commands(order: &Order) -> (BTreeSet<CommandKey>, Option<AcceptBlock>) {
         (Command::Abort, open),
         (
             Command::Delete,
-            order.finished() && *order.phase() == ide_factory::event::Phase::Idle && order.worktree().is_none(),
+            order.finished() && *order.phase() == ide_factory::event::Phase::Idle && order.work().worktree().is_none(),
         ),
     ];
     let enabled = fits
@@ -782,7 +774,7 @@ fn commands(order: &Order) -> (BTreeSet<CommandKey>, Option<AcceptBlock>) {
 fn publish_fits(order: &Order, accept_block: Option<AcceptBlock>) -> Vec<Command> {
     let acceptable = *order.condition() == Condition::Waiting(WaitReason::Acceptance)
         && accept_block.is_none()
-        && order.evidence().is_some_and(|e| e.invalid().is_none());
+        && order.review().evidence().is_some_and(|e| e.invalid().is_none());
     [
         (Command::AcceptAsChange, acceptable),
         (Command::Publish, order.can_publish()),
@@ -803,9 +795,9 @@ fn merge_request_leads_somewhere(branch: Option<&str>, default_branch: Option<&s
 fn merge_branch(order: &Order) -> Option<String> {
     if order.station() != Station::Done {
         None
-    } else if order.branch_kept() {
+    } else if order.work().branch_kept() {
         Some(order.id().branch())
-    } else if order.taken_over() {
+    } else if order.work().taken_over() {
         Some(order.base().branch.clone())
     } else {
         None
@@ -893,7 +885,7 @@ fn timeline(order: &Order, now: u64) -> Vec<Stage> {
     Station::ALL
         .into_iter()
         .map(|station| {
-            let passage = passage(station, order.station(), &visits, order.g1_skipped());
+            let passage = passage(station, order.station(), &visits, order.review().g1_skipped());
             let mut parts = vec![words::station(station).to_string()];
             match passage {
                 Passage::Current => parts.push(words::condition(order.station(), order.condition())),
@@ -908,7 +900,7 @@ fn timeline(order: &Order, now: u64) -> Vec<Stage> {
             }
             let entered = order.visits().iter().rev().find(|v| v.station == station);
             let worker = role_of(station)
-                .and_then(|role| order.session(role))
+                .and_then(|role| order.crew().session(role))
                 .map(|slot| agent(Some(&slot.entry().agent.to_string()), slot.entry().model.as_deref()));
             Stage {
                 station,

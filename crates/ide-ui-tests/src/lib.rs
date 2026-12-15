@@ -89,7 +89,6 @@ pub fn run_at_cursor(state: &State, window: Workspace) {
     }
 }
 
-/// Debugs the test at the caret.
 pub fn debug_at_cursor(state: &State, window: Workspace) {
     match at_cursor(state, window) {
         Some((panel, tool, id)) => debug(&panel, tool, &id),
@@ -105,7 +104,6 @@ pub fn rerun(state: &State, window: Workspace) {
     }
 }
 
-/// Runs every test of the folder.
 pub fn run_all(state: &State, window: Workspace) {
     window.parts_ready();
     if let Some(panel) = of(state, window) {

@@ -113,7 +113,6 @@ impl AskController {
         }
     }
 
-    /// Takes the panel off its parent.
     pub(super) fn remove(&self) {
         self.willMoveToParentViewController(None);
         if let Some(view) = self.view() {

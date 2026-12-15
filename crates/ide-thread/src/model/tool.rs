@@ -9,11 +9,9 @@ use serde_json::Value;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolKind {
-    /// Reads files.
     Read,
     /// Changes files.
     Edit,
-    /// Deletes files.
     Delete,
     /// Moves or renames files.
     Move,
@@ -25,50 +23,40 @@ pub enum ToolKind {
     Think,
     /// Reads from the web.
     Fetch,
-    /// Changes the agent's mode.
     SwitchMode,
     /// A tool of an MCP server.
     Mcp,
-    /// Anything else.
     Other,
 }
 
-/// Where a tool call stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolStatus {
     /// Its input is still arriving or it waits for permission.
     Pending,
-    /// It runs.
     InProgress,
-    /// It finished.
     Completed,
     /// It failed or was refused.
     Failed,
 }
 
-/// A tool the agent calls.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolCall {
     /// The agent's id for the call.
     pub call_id: String,
     /// The tool's name as the agent knows it.
     pub name: String,
-    /// The sort of work it does.
     pub kind: ToolKind,
     /// What the card's head reads.
     pub title: String,
-    /// Where it stands.
     pub status: ToolStatus,
     /// The input exactly as the agent sent it.
     pub input: Value,
     /// The input as far as the card shows it field by field.
     pub view: ToolView,
-    /// What it returned.
     pub output: Option<ToolOutput>,
     /// When it began to run.
     pub started: Option<SystemTime>,
-    /// When it finished.
     pub ended: Option<SystemTime>,
     /// How long it ran, as the agent last reported or as measured at its end.
     pub elapsed: Option<Duration>,
@@ -285,18 +273,13 @@ fn fits(text: &str, lines: usize, chars: usize) -> bool {
 pub enum ToolView {
     /// A shell command.
     Command {
-        /// The command line.
         command: String,
         /// What the agent says it does.
         description: Option<String>,
-        /// Whether it runs in the background.
         background: bool,
-        /// How long it may run.
         timeout: Option<Duration>,
     },
-    /// Reading a file.
     Read {
-        /// The file.
         path: String,
         /// The first line read, counted from 1.
         offset: Option<u64>,
@@ -305,21 +288,17 @@ pub enum ToolView {
     },
     /// Replacing text in a file.
     Edit {
-        /// The file.
         path: String,
         /// The replacements, in order.
         edits: Vec<TextEdit>,
     },
     /// Writing a whole file.
     Write {
-        /// The file.
         path: String,
-        /// Its new content.
         content: String,
     },
     /// Searching files by content or name.
     Search {
-        /// The pattern.
         pattern: String,
         /// Where it searches.
         path: Option<String>,
@@ -328,34 +307,24 @@ pub enum ToolView {
         /// How many results it found, once it has.
         results: Option<u64>,
     },
-    /// Reading a web page.
     Fetch {
-        /// The page.
         url: String,
         /// What the agent wants to know from it.
         prompt: Option<String>,
     },
-    /// Searching the web.
     WebSearch {
-        /// The query.
         query: String,
     },
-    /// A tool of an MCP server.
     Mcp {
-        /// The server.
         server: String,
-        /// The tool.
         tool: String,
     },
     /// Starting a subagent.
     Agent {
         /// What it is to do, in a few words.
         description: String,
-        /// Which sort of agent it is.
         agent_type: Option<String>,
-        /// Its instructions.
         prompt: String,
-        /// Whether it runs in the background.
         background: bool,
     },
     /// No view beyond the raw input.
@@ -375,37 +344,27 @@ impl ToolView {
     }
 }
 
-/// One replacement in a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextEdit {
-    /// The text replaced.
     pub old: String,
-    /// The text put in its place.
     pub new: String,
-    /// Whether every occurrence is replaced.
     pub replace_all: bool,
 }
 
-/// What a tool returned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolOutput {
-    /// Text.
     Text(String),
     /// What a command wrote.
     Terminal {
-        /// Its standard output.
         stdout: crate::Text,
-        /// Its standard error.
         stderr: String,
         /// Whether it was stopped before it finished.
         interrupted: bool,
     },
     /// The change made to a file.
     Diff {
-        /// The file.
         path: String,
-        /// The changed regions.
         hunks: Vec<Hunk>,
     },
 }
@@ -428,22 +387,16 @@ pub struct Hunk {
 /// One item of the agent's to-do list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Todo {
-    /// What is to be done.
     pub content: String,
     /// The same in the present continuous, shown while it is in progress.
     pub active_form: Option<String>,
-    /// Where it stands.
     pub status: TodoStatus,
 }
 
-/// Where a to-do stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TodoStatus {
-    /// Not begun.
     Pending,
-    /// Being worked on.
     InProgress,
-    /// Done.
     Completed,
 }

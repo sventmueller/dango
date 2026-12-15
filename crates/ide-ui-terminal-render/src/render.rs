@@ -37,7 +37,6 @@ pub const INSET_Y: f64 = 6.0;
 /// The four faces come first in the font list, fallback fonts after them.
 const FACES: usize = 4;
 
-/// The rectangle at `x`, `y` of `width` and `height`.
 pub fn rect(x: f64, y: f64, width: f64, height: f64) -> CGRect {
     CGRect::new(CGPoint::new(x, y), CGSize::new(width, height))
 }
@@ -67,9 +66,7 @@ pub fn clamp_to(value: f64, max: usize) -> usize {
 /// The size of a cell and where in it the text sits, in points rounded to the screen's pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
-    /// The width of a cell.
     pub cell_width: f64,
-    /// The height of a cell.
     pub cell_height: f64,
     /// The baseline below the top of a cell.
     pub baseline: f64,
@@ -138,11 +135,8 @@ pub(crate) type ShapedRun = Option<Rc<[Shaped]>>;
 pub enum Face {
     /// Upright and regular.
     Regular,
-    /// Bold.
     Bold,
-    /// Italic.
     Italic,
-    /// Bold and italic.
     BoldItalic,
 }
 
@@ -248,7 +242,6 @@ impl Fonts {
         found
     }
 
-    /// The font at `index`.
     pub fn font(&self, index: usize) -> CFRetained<CTFont> {
         self.fonts.borrow()[index].clone()
     }
@@ -420,7 +413,6 @@ fn measure(font: &CTFont, scale: f64) -> Metrics {
     }
 }
 
-/// Fills `area` with `color`.
 pub fn fill(ctx: &CGContext, color: Rgb, area: CGRect) {
     set_color(ctx, color, 1.0);
     CGContext::fill_rect(Some(ctx), area);
@@ -458,7 +450,6 @@ pub struct Overlay<'a> {
 
 /// What a frame is drawn onto, in points from the view's top left: a Core Graphics context, or the GPU's quads.
 pub trait Canvas {
-    /// Fills `area` with `color` at `alpha`.
     fn fill(&mut self, color: Rgb, alpha: f64, area: CGRect);
     /// `glyph` with its origin at `x` on `baseline`.
     fn glyph(&mut self, glyph: Glyph, x: f64, baseline: f64, color: Rgb);
@@ -466,7 +457,6 @@ pub trait Canvas {
     fn boxdraw(&mut self, c: char, pen: &Pen, color: Rgb) -> bool;
     /// Draws a glyph the program registered into `span`, the text's baseline at `baseline`.
     fn registered(&mut self, glyph: &ide_terminal::glyph::Glyph, span: CGRect, baseline: f64, color: Rgb);
-    /// How wide `text` is in `face`.
     fn measure(&mut self, text: &str, face: Face) -> f64;
     /// `text` shaped by Core Text in `face`, starting at `x` on `baseline`.
     fn line(&mut self, text: &str, face: Face, x: f64, baseline: f64, color: Rgb);
@@ -848,13 +838,11 @@ pub fn line_of(fonts: &Fonts, text: &str, face: Face) -> CFRetained<CTLine> {
     unsafe { CTLine::with_attributed_string(attributed) }
 }
 
-/// How wide `line` is drawn.
 pub fn line_width(line: &CTLine) -> f64 {
     // SAFETY: Null pointers skip the metrics not asked for.
     unsafe { line.typographic_bounds(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) }
 }
 
-/// Draws `line` in `color` with its baseline at `baseline`, starting at `x`.
 pub fn draw_line(ctx: &CGContext, line: &CTLine, x: f64, baseline: f64, color: Rgb) {
     set_color(ctx, color, 1.0);
     let c = Some(ctx);

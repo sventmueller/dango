@@ -17,7 +17,6 @@ pub struct IssueOrigin {
     pub url: String,
     /// The number the project shows.
     pub number: u64,
-    /// Who opened it.
     pub author: Option<String>,
     /// Its description as it read when the order came in.
     pub body: String,

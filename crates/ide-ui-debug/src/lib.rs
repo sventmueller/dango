@@ -1,4 +1,4 @@
-//! The debugger (B1, E94): the panel with sessions, threads, call stacks and breakpoints, the inspector with the
+//! The debugger (E94): the panel with sessions, threads, call stacks and breakpoints, the inspector with the
 //! selected frame's variables and watch expressions, the Debug menu, the debug console as a tab, and the breakpoints
 //! and paused place the app's editors draw. The protocol and the adapters are `ide_dap`'s; the crate knows a window
 //! by its id and reaches the app's editors and terminals through its `Host` (E99).

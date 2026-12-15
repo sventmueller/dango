@@ -193,7 +193,6 @@ impl Git {
         self.inner.server.is_some()
     }
 
-    /// The server this git runs on.
     pub(crate) fn server(&self) -> Option<&Arc<dyn Server>> {
         self.inner.server.as_ref()
     }
@@ -205,7 +204,6 @@ impl Git {
         Git { inner: Arc::new(inner) }
     }
 
-    /// Whether commands there may use this Mac's ssh agent.
     pub(crate) fn forwards_agent(&self) -> bool {
         self.inner.forward_agent
     }
@@ -249,7 +247,6 @@ impl Git {
         self.anchored(Anchor::at(root))
     }
 
-    /// The same git finding repositories through `anchor`.
     pub(crate) fn anchored(&self, anchor: Anchor) -> Git {
         let mut inner = Inner::clone(&self.inner);
         inner.anchor = Some(anchor);
@@ -267,7 +264,6 @@ impl Git {
         !self.is_there() && self.inner.supervisor.is_fenced(dir)
     }
 
-    /// When every call of this git fails with `Error::TimedOut`.
     pub(crate) fn deadline(&self) -> Option<Instant> {
         self.inner.deadline
     }
@@ -595,7 +591,6 @@ impl<'a> Call<'a> {
         }
     }
 
-    /// Adds arguments.
     pub(crate) fn args<I, S>(mut self, args: I) -> Call<'a>
     where
         I: IntoIterator<Item = S>,
@@ -605,20 +600,17 @@ impl<'a> Call<'a> {
         self
     }
 
-    /// Sets an environment variable for this call.
     pub(crate) fn env(mut self, name: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> Call<'a> {
         self.env
             .push((name.as_ref().to_os_string(), value.as_ref().to_os_string()));
         self
     }
 
-    /// Sets the variables of `env` for this call.
     pub(crate) fn envs(mut self, env: &[(OsString, OsString)]) -> Call<'a> {
         self.env.extend_from_slice(env);
         self
     }
 
-    /// Writes `input` to git's standard input.
     pub(crate) fn input(mut self, input: Vec<u8>) -> Call<'a> {
         self.input = Some(input);
         self

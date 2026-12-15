@@ -2,7 +2,7 @@ use ide_server::Client;
 use ide_wire::ClientKind;
 
 use super::*;
-use crate::tests::{Server, not_started};
+use crate::tests::{Server, not_started, said};
 
 const AUTOMATIC: &str = "on while a device is paired or a code is open";
 
@@ -87,7 +87,7 @@ fn the_network_is_shown_turned_and_moved_by_its_words() {
     let usage = "usage: ide-server network [on|off] [--port <port>]";
     for wrong in ["--port", "--port eighty", "sideways", "off up"] {
         assert_eq!(
-            network_at(&server.client, &words(wrong)),
+            said(network_at(&server.client, &words(wrong))),
             Err(usage.to_string()),
             "{wrong}"
         );
@@ -98,7 +98,7 @@ fn the_network_is_shown_turned_and_moved_by_its_words() {
 fn a_started_server_is_waited_for() {
     let server = Server::start("cli-wait");
     let client =
-        wait_for_server(|| Client::connect(&server.endpoint, ClientKind::Cli, "1").map_err(|error| error.to_string()))
+        wait_for_server(|| Client::connect(&server.endpoint, ClientKind::Cli, "1").map_err(CliError::NoServer))
             .unwrap();
     assert!(client.is_open());
     assert!(now() > 0);

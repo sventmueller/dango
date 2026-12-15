@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Trenutačno pristup datotekama nije moguć. Vaše promjene nisu spremljene i ostaju u uredniku.";
 "Ohne Ergebnis" = "Bez rezultata";
 "Der Job wurde übersprungen und hat kein Log." = "Posao je preskočen i nema zapisnik.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Poslužitelj koristi drugu verziju protokola od ove aplikacije.";

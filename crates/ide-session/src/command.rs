@@ -52,7 +52,6 @@ pub enum Command {
     AnswerPermissionAs {
         /// The agent's id of the request.
         request: String,
-        /// The answer.
         answer: PermissionAnswer,
     },
     /// Answers a permission request with one of its options, or dismisses it with none; answered with
@@ -67,21 +66,18 @@ pub enum Command {
     AnswerQuestions {
         /// The agent's id of the request.
         request: String,
-        /// The answers.
         answers: Vec<Answer>,
     },
     /// Answers a plan; answered with [`Reply::Answered`].
     AnswerPlan {
         /// The agent's id of the request.
         request: String,
-        /// The answer.
         reply: PlanAnswer,
     },
     /// Allows a permission request once or refuses it; answered with [`Reply::Answered`].
     AnswerPermission {
         /// The agent's id of the request.
         request: String,
-        /// Whether it is allowed.
         allow: bool,
         /// What the agent reads of a refusal, where the path carries it.
         reason: Option<String>,
@@ -143,7 +139,6 @@ impl Delta {
 /// The flags of a session a view reads together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionState {
-    /// The path the session takes.
     pub kind: PathKind,
     /// Whether it has ended or is being stopped.
     pub ended: bool,
@@ -161,16 +156,13 @@ pub enum Reply {
     State(SessionState),
     /// The new subscriber, `None` once the session has ended, and the path it takes.
     Subscribed {
-        /// The subscriber.
         subscriber: Option<SubscriberId>,
-        /// The path.
         kind: PathKind,
     },
     /// What waited in the feed; `None` for a subscriber the driver does not know.
     Batch(Option<Batch>),
     /// What waited in the feed for a copy of the thread; `None` for a subscriber the driver does not know.
     Delta(Option<Delta>),
-    /// The thread.
     Thread(Box<Thread>),
     /// What Claude Code offers; `None` on the other paths.
     Offer(Option<Offer>),

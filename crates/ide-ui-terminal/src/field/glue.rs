@@ -391,7 +391,6 @@ impl TerminalView {
         field.update(self);
     }
 
-    /// Whether the field shows now.
     pub fn field_shown(&self) -> bool {
         self.ivars().field.shown()
     }
@@ -415,7 +414,6 @@ impl TerminalView {
         }
     }
 
-    /// Whether the field is on for this session.
     pub fn field_enabled(&self) -> bool {
         self.ivars().field.with_state(|state| state.enabled)
     }

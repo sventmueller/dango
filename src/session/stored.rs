@@ -36,7 +36,6 @@ pub(super) fn load(state: &mut State) -> Vec<WindowRecord> {
     }
 }
 
-/// Writes `windows` over the record.
 pub(super) fn write(windows: &[WindowRecord]) -> std::io::Result<()> {
     store::write(&folder().join(FILE), &saved(windows), &Plain).map_err(std::io::Error::other)
 }

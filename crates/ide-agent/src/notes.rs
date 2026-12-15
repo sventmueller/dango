@@ -42,13 +42,10 @@ pub enum ToolNote {
     InvalidJson,
     /// The answer's length limit cut the call's input off, so nothing ran.
     CutOff,
-    /// The input lacks this field.
     MissingField(String),
     /// There is no tool by this name.
     UnknownTool(String),
-    /// The policy refused the call.
     Refused(Refusal),
-    /// The user declined the call.
     Declined,
     /// The turn was cancelled while the call waited for the user.
     Withdrawn,
@@ -65,10 +62,8 @@ pub enum ToolNote {
     TooLarge {
         /// The path as the user reads it.
         path: String,
-        /// Its size.
         bytes: u64,
     },
-    /// The file holds binary data.
     Binary(String),
     /// The edit has no text to replace.
     EmptyEdit,
@@ -85,16 +80,12 @@ pub enum ToolNote {
     },
     /// The address is not an http or https address.
     NotWeb(String),
-    /// The address names no host.
     NoHost(String),
-    /// The page is not text.
     NotText {
-        /// The address.
         url: String,
         /// The type its server gives it.
         kind: String,
     },
-    /// The page could not be fetched.
     Fetch(ProviderError),
     /// The search pattern or glob is not valid; the library's words.
     Pattern(String),
@@ -102,19 +93,16 @@ pub enum ToolNote {
     NotStarted(String),
     /// An item of the to-do list has a status the tool does not know.
     TodoStatus(String),
-    /// The problems the language servers report.
     Diagnostics(Vec<Problem>),
     /// The language servers report no problems.
     NoProblems,
     /// No language server reports on the project.
     NoLanguageServer,
-    /// The file is empty.
     EmptyFile(String),
     /// The file ends before the line the call asked for.
     PastEnd {
         /// The path as the user reads it.
         path: String,
-        /// How many lines it has.
         lines: usize,
     },
 }
@@ -128,7 +116,6 @@ pub struct Problem {
     pub line: u32,
     /// The column, counted from 1.
     pub column: u32,
-    /// How serious it is.
     pub severity: Severity,
     /// What the server says, with its code and source.
     pub message: String,

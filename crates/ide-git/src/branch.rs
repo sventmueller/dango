@@ -14,11 +14,9 @@ pub struct Branch {
     pub name: String,
     /// The full ref, such as `refs/heads/main`.
     pub full_name: String,
-    /// Whether it is a remote-tracking branch.
     pub remote: bool,
     /// Whether HEAD is on it.
     pub current: bool,
-    /// The commit it points at.
     pub commit: CommitId,
     /// The upstream's short name.
     pub upstream: Option<String>,
@@ -37,14 +35,12 @@ pub struct Branch {
 /// A commit in the history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
-    /// Its name.
     pub hash: CommitId,
     pub parents: Vec<CommitId>,
     /// The first line of the message.
     pub subject: String,
     /// The message after its first line, empty unless read by [`Repository::history`].
     pub body: String,
-    /// The author's name.
     pub author_name: String,
     /// The author's email address.
     pub author_email: String,
@@ -58,7 +54,6 @@ pub struct Commit {
 /// parents, tree and message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchHead {
-    /// The commit.
     pub commit: CommitId,
     /// Its parents, the first one first.
     pub parents: Vec<CommitId>,

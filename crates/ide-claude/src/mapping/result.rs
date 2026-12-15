@@ -14,7 +14,7 @@ impl Mapper {
         if aborted {
             for call in self.running.drain() {
                 out.push(Update::Tool {
-                    key: call,
+                    key: call.into(),
                     patch: ToolPatch {
                         status: Some(ToolStatus::Failed),
                         ended: Some(now),

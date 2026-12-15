@@ -113,7 +113,6 @@ fn ours(shared: &Shared, session: Option<&str>) -> bool {
     session.is_some() && own.as_deref() == session
 }
 
-/// One event of the stream.
 pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
     let kind = text(event, "type").unwrap_or_default();
     let data = event.get("data").unwrap_or(&Value::Null);

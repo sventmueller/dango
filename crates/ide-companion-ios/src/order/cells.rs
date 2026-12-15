@@ -19,7 +19,6 @@ use crate::kit::{Text, activate, label, stack, symbol as image_view};
 use crate::look::{cell, ns, status_colour, status_text, symbol};
 use crate::tap::action;
 
-/// The symbol that stands for `status`.
 pub(crate) fn status_symbol(status: Status) -> &'static str {
     match status {
         Status::Running => "play.circle.fill",

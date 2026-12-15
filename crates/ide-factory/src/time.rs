@@ -29,7 +29,6 @@ pub struct Stamp {
 }
 
 impl Stamp {
-    /// A stamp from both readings.
     pub fn new(mono: u64, wall: u64) -> Stamp {
         Stamp {
             mono: Millis(mono),
@@ -38,7 +37,5 @@ impl Stamp {
     }
 }
 
-/// Milliseconds in a second.
 pub(crate) const SECOND: u64 = 1000;
-/// Milliseconds in a minute.
 pub(crate) const MINUTE: u64 = 60 * SECOND;

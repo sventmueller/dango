@@ -1,7 +1,10 @@
 use serde_json::json;
 
 use super::*;
-use crate::layout::{self, Layout, Tab};
+
+/// A stored document; the layout file's own type lives in ide-layout, which builds on this crate.
+type Tab = serde_json::Value;
+type Layout = layout::Layout<Tab>;
 
 type Tree = PaneTree<&'static str>;
 
@@ -650,7 +653,7 @@ const STORED: &str = r#"{
 
 /// Opens the documents of `root` into a new tree as the window does: each pane built, each document after the one
 /// before, the stored one brought to the front; the documents get their index in `opened`.
-fn restore(root: &layout::Node, opened: &mut Vec<Tab>) -> PaneTree<usize> {
+fn restore(root: &layout::Node<Tab>, opened: &mut Vec<Tab>) -> PaneTree<usize> {
     let mut tree = PaneTree::new();
     let built = tree.build(root);
     let mut fronts = Vec::new();
@@ -672,11 +675,6 @@ fn restore(root: &layout::Node, opened: &mut Vec<Tab>) -> PaneTree<usize> {
 
 #[test]
 fn a_stored_layout_of_version_four_comes_back_as_it_was_stored() {
-    assert_eq!(
-        layout::MIGRATIONS.len() + 1,
-        4,
-        "the fixture is of the current layout version"
-    );
     let file: serde_json::Value = serde_json::from_str(STORED).unwrap();
     assert_eq!(file["version"], 4);
     let stored: Layout = serde_json::from_value(file["tabs"].clone()).unwrap();
@@ -699,7 +697,7 @@ fn a_stored_layout_of_version_four_comes_back_as_it_was_stored() {
 #[test]
 fn a_layout_of_plain_values_is_read_and_written_alike() {
     let file: serde_json::Value = serde_json::from_str(STORED).unwrap();
-    let stored: super::layout::Layout<serde_json::Value> = serde_json::from_value(file["tabs"].clone()).unwrap();
+    let stored: Layout = serde_json::from_value(file["tabs"].clone()).unwrap();
     for window_tab in &stored.tabs {
         let documents: Vec<serde_json::Value> = window_tab.documents().into_iter().cloned().collect();
         let mut tree = PaneTree::new();

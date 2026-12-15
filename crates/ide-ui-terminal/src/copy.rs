@@ -335,7 +335,6 @@ impl TerminalView {
         self.ivars().copy.toggle(self);
     }
 
-    /// Whether copy mode is on.
     pub fn in_copy_mode(&self) -> bool {
         self.ivars().copy.is_on()
     }

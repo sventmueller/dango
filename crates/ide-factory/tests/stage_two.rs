@@ -43,7 +43,7 @@ fn the_planner_writes_the_spec_and_g1_approves_it() {
     app.send(InputKind::Approve(id.clone()));
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    let reviewer = app.get(&id).session(Role::Reviewer).expect("a reviewer");
+    let reviewer = app.get(&id).crew().session(Role::Reviewer).expect("a reviewer");
     assert_eq!(reviewer.entry().agent, Agent::Codex, "another vendor than the builder");
     assert!(!app.get(&id).deviations().contains(&Deviation::SameVendorReview));
     let review = app.effects.iter().find_map(|e| match e {
@@ -92,8 +92,8 @@ fn g1_is_skipped_for_class_low_where_the_project_allows_it() {
     });
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    assert!(app.get(&id).g1_skipped());
-    assert!(!app.get(&id).approved());
+    assert!(app.get(&id).review().g1_skipped());
+    assert!(!app.get(&id).review().approved());
 }
 
 #[test]
@@ -106,8 +106,8 @@ fn the_reviewer_sends_unmet_criteria_back_to_the_builder() {
     app.send(InputKind::Approve(id.clone()));
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    assert_eq!(app.get(&id).review_log().len(), 2);
-    assert_eq!(app.get(&id).review_rounds(), 1);
+    assert_eq!(app.get(&id).review().log().len(), 2);
+    assert_eq!(app.get(&id).review().rounds(), 1);
     assert!(
         app.effects
             .iter()
@@ -177,7 +177,7 @@ fn under_the_rule_preferred_the_same_vendor_reviews_and_the_evidence_says_so() {
     app.send(InputKind::Approve(id.clone()));
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    let deviations = app.get(&id).evidence().unwrap().deviations().to_vec();
+    let deviations = app.get(&id).review().evidence().unwrap().deviations().to_vec();
     assert!(deviations.contains(&Deviation::SameVendorReview));
 }
 
@@ -223,7 +223,7 @@ fn interventions_are_deviations_and_the_gate_waits_for_the_queue() {
     app.hold.insert("send_prompt");
     app.settle();
     let session = app.turn_session(&id);
-    let prompt = app.get(&id).turn().unwrap().prompt();
+    let prompt = app.get(&id).crew().turn().unwrap().prompt();
     app.send(InputKind::Session(
         id.clone(),
         session.clone(),
@@ -255,7 +255,7 @@ fn interventions_are_deviations_and_the_gate_waits_for_the_queue() {
     app.hold.clear();
     app.pending.retain(|e| support::kind(e) != "send_prompt");
     app.settle();
-    let deviations = app.get(&id).evidence().unwrap().deviations().to_vec();
+    let deviations = app.get(&id).review().evidence().unwrap().deviations().to_vec();
     assert!(deviations.contains(&Deviation::Interventions { count: 1 }));
 }
 
@@ -268,7 +268,7 @@ fn an_order_keeps_the_stage_it_was_created_in() {
     let second = app.order("o2");
     assert_eq!(app.get(&first).stage(), Stage::One);
     assert_eq!(app.get(&second).stage(), Stage::Two);
-    assert!(app.get(&first).g1_skipped(), "stage 1 skips the specification");
+    assert!(app.get(&first).review().g1_skipped(), "stage 1 skips the specification");
     assert_eq!(app.station(&first), Station::Build);
 }
 
@@ -284,8 +284,8 @@ fn two_review_rounds_that_do_not_pass_escalate_to_the_user() {
     app.settle();
     assert_eq!(app.station(&id), Station::Review);
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::ReviewRoundsSpent));
-    assert_eq!(app.get(&id).review_rounds(), 2);
-    assert_eq!(app.get(&id).review_log().len(), 2);
+    assert_eq!(app.get(&id).review().rounds(), 2);
+    assert_eq!(app.get(&id).review().log().len(), 2);
     let reworks = app
         .effects
         .iter()
@@ -305,7 +305,7 @@ fn two_review_rounds_that_do_not_pass_escalate_to_the_user() {
     app.send(InputKind::Continue(id.clone()));
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
-    let evidence = app.get(&id).evidence().expect("sealed");
+    let evidence = app.get(&id).review().evidence().expect("sealed");
     assert_eq!(evidence.rounds().len(), 3, "every round stands in the evidence");
 }
 
@@ -342,7 +342,7 @@ fn a_direct_order_skips_the_planner_and_is_still_reviewed_by_another_vendor() {
         "the prompt names the attachment instead of pasting it: {build}"
     );
     assert_eq!(app.station(&id), Station::Acceptance);
-    let reviewer = app.get(&id).session(Role::Reviewer).expect("a reviewer");
+    let reviewer = app.get(&id).crew().session(Role::Reviewer).expect("a reviewer");
     assert_eq!(reviewer.entry().agent, Agent::Codex);
 }
 

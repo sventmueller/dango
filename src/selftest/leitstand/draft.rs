@@ -145,23 +145,43 @@ fn opened(root: PathBuf) {
     );
 }
 
-/// A text file that holds a secret keeps the draft from starting, with the file's name.
+/// A text file that holds a secret keeps the draft from starting, with the file's name; before the file is read,
+/// "Starten" waits for it.
 fn secret(root: PathBuf, controller: &WindowController) {
     let dropped = drop_files(controller, &[outside().join(SECRET)]);
-    let pressed = press(controller, DraftControl::Start);
+    let early = press(controller, DraftControl::Start);
+    let probe = root.clone();
+    wait_within(
+        SHORT,
+        move || {
+            window_of(&probe)
+                .and_then(|c| seen(&c))
+                .is_some_and(|s| s.files == [SECRET])
+        },
+        move |read| {
+            let Some(controller) = window_of(&root) else {
+                return give_up(SCENARIO, "the folder's window stays open");
+            };
+            let pressed = read && press(&controller, DraftControl::Start);
+            refused(root, dropped && !early && pressed);
+        },
+    );
+}
+
+/// Waits for the draft to say that its secret keeps it back.
+fn refused(root: PathBuf, started: bool) {
     let refused = words::problem(&OptionProblem::SecretInAttachment { path: SECRET.into() });
     let has_gitleaks = crate::environment::get()
         .and_then(|login| ide_process::tool::which("gitleaks", ide_process::tool::var(login, "PATH")))
         .is_some();
     let probe = root.clone();
-    let wanted = refused.clone();
     wait_within(
         SHORT,
         move || {
             !has_gitleaks
                 || window_of(&probe)
                     .and_then(|c| seen(&c))
-                    .is_some_and(|s| s.messages.contains(&wanted))
+                    .is_some_and(|s| s.messages.contains(&refused))
         },
         move |said| {
             let Some(controller) = window_of(&root) else {
@@ -170,8 +190,8 @@ fn secret(root: PathBuf, controller: &WindowController) {
             let shown = seen(&controller);
             check(
                 "a dropped text file with a secret keeps the draft from starting and names the file",
-                dropped && pressed && said && shown.as_ref().is_some_and(|s| s.files == [SECRET]),
-                format!("gitleaks {has_gitleaks}: {shown:?}"),
+                started && said && shown.as_ref().is_some_and(|s| s.files == [SECRET]),
+                format!("gitleaks {has_gitleaks}, started only once read {started}: {shown:?}"),
             );
             ide_ui_factory::selftest::forget_draft_files(controller.handle(), controller.context().factory_ui());
             files(&controller);
@@ -189,7 +209,7 @@ fn files(controller: &WindowController) {
         SHORT,
         move || ide_ui_factory::selftest::draft(probe, &state).is_some_and(|s| s.files.len() == 2),
         {
-            let root = controller.project_root().unwrap_or_default();
+            let root = controller.folder().project_root().unwrap_or_default();
             move |both| {
                 let Some(controller) = window_of(&root) else {
                     return give_up(SCENARIO, "the folder's window stays open");

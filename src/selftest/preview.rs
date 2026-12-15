@@ -101,10 +101,10 @@ fn open_preview(root: PathBuf) {
         return give_up_saying(
             SCENARIO,
             "the file opens in an editor",
-            controller.tab_titles().join(", "),
+            crate::window::tab_titles(&controller).join(", "),
         );
     };
-    let tabs = controller.window_tabs();
+    let tabs = crate::window::window_tabs(&controller);
     check(
         "a Markdown file opens with its preview right of the editor in its tab, and the editor stays the focused one",
         tabs.iter().any(|docs| docs == &["doc.md", "Vorschau: doc.md"])
@@ -280,21 +280,19 @@ fn pdf_and_html(root: PathBuf) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     controller.open_file(&root.join("heft.pdf"));
-    let pages = controller.selected_view().map(|view| seen::page_count(&view));
+    let pages = crate::window::selected_view(&controller).map(|view| seen::page_count(&view));
     check(
         "a PDF file opens in a tab that shows its page",
-        controller.tab_titles().contains(&"heft.pdf".to_string()) && pages == Some(1),
-        format!("{:?}, {pages:?} pages", controller.tab_titles()),
+        crate::window::tab_titles(&controller).contains(&"heft.pdf".to_string()) && pages == Some(1),
+        format!("{:?}, {pages:?} pages", crate::window::tab_titles(&controller)),
     );
     documents_again(&controller, &root);
     controller.open_file(&root.join("bild.png"));
-    let quick_look = controller
-        .selected_view()
-        .is_some_and(|view| seen::is_quick_look(&view));
+    let quick_look = crate::window::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
     check(
         "a picture opens in a tab that shows it through Quick Look",
-        controller.tab_titles().contains(&"bild.png".to_string()) && quick_look,
-        format!("{:?}, Quick Look {quick_look}", controller.tab_titles()),
+        crate::window::tab_titles(&controller).contains(&"bild.png".to_string()) && quick_look,
+        format!("{:?}, Quick Look {quick_look}", crate::window::tab_titles(&controller)),
     );
     // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
@@ -308,13 +306,13 @@ fn pdf_and_html(root: PathBuf) {
 /// A PDF opened again selects its tab, kept; a file that only claims to be a PDF opens no tab and says why.
 fn documents_again(controller: &crate::window::WindowController, root: &Path) {
     let heft = root.join("heft.pdf");
-    let tabs = controller.tab_count();
+    let tabs = crate::window::tab_count(controller);
     let shown = crate::preview::open_document(controller, &heft, false);
     let selected = controller.selected_tab() == controller.tab_with_key(&heft.to_string_lossy());
     check(
         "a PDF opened again selects the tab it has, without a second one",
-        shown && selected && controller.tab_count() == tabs,
-        format!("{:?}", controller.tab_titles()),
+        shown && selected && crate::window::tab_count(controller) == tabs,
+        format!("{:?}", crate::window::tab_titles(controller)),
     );
     let broken = root.join("kaputt.pdf");
     let _ = std::fs::write(&broken, "no PDF at all");
@@ -323,8 +321,8 @@ fn documents_again(controller: &crate::window::WindowController, root: &Path) {
     let taken = crate::preview::open_document(controller, &broken, true);
     check(
         "a file that only claims to be a PDF opens no tab, and an alert says it is no readable PDF",
-        taken && said.get() && !controller.tab_titles().contains(&"kaputt.pdf".to_string()),
-        format!("alert {}, {:?}", said.get(), controller.tab_titles()),
+        taken && said.get() && !crate::window::tab_titles(controller).contains(&"kaputt.pdf".to_string()),
+        format!("alert {}, {:?}", said.get(), crate::window::tab_titles(controller)),
     );
 }
 
@@ -333,14 +331,14 @@ fn screenshot(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let before = controller.inspect().sidebar_width;
+    let before = crate::window::inspect(&controller).sidebar_width;
     controller.open_file(&root.join("bildschirmfoto.png"));
     // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
         let Some(controller) = window_of(&root) else {
             return give_up(SCENARIO, "the folder's window is open");
         };
-        let after = controller.inspect().sidebar_width;
+        let after = crate::window::inspect(&controller).sidebar_width;
         check(
             "a picture wider than the window keeps the sidebar's width",
             (before - after).abs() < 1.0,
@@ -361,10 +359,8 @@ fn svg(root: PathBuf) {
     let path = root.join("logo.svg");
     controller.open_file(&path);
     crate::preview::open_drawing(&controller, &path);
-    let quick_look = controller
-        .selected_view()
-        .is_some_and(|view| seen::is_quick_look(&view));
-    let titles = controller.tab_titles();
+    let quick_look = crate::window::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
+    let titles = crate::window::tab_titles(&controller);
     check(
         "an SVG file opens in an editor, and as a preview in a Quick Look tab of its own",
         editor(&controller, "logo.svg").is_some() && titles.contains(&"Vorschau: logo.svg".to_string()) && quick_look,
@@ -388,7 +384,7 @@ fn html(root: PathBuf) {
         return give_up_saying(
             SCENARIO,
             "an HTML file opens in an editor",
-            controller.tab_titles().join(", "),
+            crate::window::tab_titles(&controller).join(", "),
         );
     };
     let before = crate::browser::inspect(&controller).len();
@@ -400,11 +396,10 @@ fn html(root: PathBuf) {
             && seen
                 .iter()
                 .any(|tab| tab.url.as_deref().is_some_and(|url| url.ends_with("seite.html")))
-            && controller
-                .window_tabs()
+            && crate::window::window_tabs(&controller)
                 .iter()
                 .any(|docs| docs.len() == 2 && docs[0] == "seite.html"),
-        format!("{:?}", controller.window_tabs()),
+        format!("{:?}", crate::window::window_tabs(&controller)),
     );
     untrusted();
 }

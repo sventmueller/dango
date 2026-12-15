@@ -1,5 +1,4 @@
-//! `/skills`: the skills the agent offers, with where each comes from and what its listing costs, switched on and off
-//!.
+//! `/skills`: the skills the agent offers, with where each comes from and what its listing costs, switched on and off.
 
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;

@@ -183,18 +183,16 @@ fn alive(pid: u32) -> bool {
 /// The fake adapter as a process there, through a wrapper that notes its number and serves the script in
 /// `script.json` beside it.
 fn fake_env(dir: &Path) -> Vec<(String, String)> {
-    let wrapper = dir.join("fake");
-    std::fs::write(
-        &wrapper,
-        format!(
+    let wrapper = ide_core::testing::script(
+        dir,
+        "fake",
+        &format!(
             "#!/bin/sh\necho $$ > '{}'\nexec '{}' '{}'\n",
             dir.join("pid").display(),
             env!("CARGO_BIN_EXE_ide-dap-fake-adapter"),
             dir.join("script.json").display()
         ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    );
     vec![("IDE_DAP_FAKE".into(), wrapper.display().to_string())]
 }
 

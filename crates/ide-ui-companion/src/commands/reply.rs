@@ -88,7 +88,6 @@ pub(super) fn check(thread: &Thread, entry: u64, token: &str) -> Result<(), Expl
     }
 }
 
-/// Whether entry `entry` of `thread` waits for an answer under `token`.
 fn waits(thread: &Thread, entry: u64, token: &str) -> bool {
     let id = thread.id().to_string();
     (thread.pending_requests().into_iter())

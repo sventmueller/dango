@@ -2,39 +2,30 @@
 //! leniently: unknown item types and fields are skipped, never fatal.
 #![deny(clippy::indexing_slicing)]
 
+pub(crate) use ide_agent_core::json::str_field as text;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// The method names this crate sends or handles, for the schema test to check against the server's.
 pub mod method {
-    /// The handshake request.
     pub const INITIALIZE: &str = "initialize";
-    /// The notification that ends the handshake.
     pub const INITIALIZED: &str = "initialized";
-    /// Starts a thread.
     pub const THREAD_START: &str = "thread/start";
-    /// Loads a stored thread.
     pub const THREAD_RESUME: &str = "thread/resume";
     /// Copies a thread into a new one.
     pub const THREAD_FORK: &str = "thread/fork";
     /// Replaces the stored history with the turns before one; files stay as they are.
     pub const THREAD_REVERT: &str = "thread/revert";
-    /// Lists stored threads.
     pub const THREAD_LIST: &str = "thread/list";
-    /// Starts a turn.
     pub const TURN_START: &str = "turn/start";
-    /// Adds input to the running turn.
     pub const TURN_STEER: &str = "turn/steer";
-    /// Stops the running turn.
     pub const TURN_INTERRUPT: &str = "turn/interrupt";
     /// Lists the PTY processes still running beside a thread (experimental).
     pub const BACKGROUND_LIST: &str = "thread/backgroundTerminals/list";
     /// Stops one of a thread's background PTY processes (experimental).
     pub const BACKGROUND_TERMINATE: &str = "thread/backgroundTerminals/terminate";
-    /// Lists the models.
     pub const MODEL_LIST: &str = "model/list";
-    /// Reads the effective configuration.
     pub const CONFIG_READ: &str = "config/read";
     /// Writes one value of `config.toml`.
     pub const CONFIG_VALUE_WRITE: &str = "config/value/write";
@@ -46,15 +37,10 @@ pub mod method {
     pub const MCP_OAUTH_LOGIN: &str = "mcpServer/oauth/login";
     /// Reloads the MCP servers from the configuration.
     pub const MCP_RELOAD: &str = "config/mcpServer/reload";
-    /// Lists the skills.
     pub const SKILLS_LIST: &str = "skills/list";
-    /// Turns a skill on or off.
     pub const SKILLS_CONFIG_WRITE: &str = "skills/config/write";
-    /// Reads the account.
     pub const ACCOUNT_READ: &str = "account/read";
-    /// Signs out.
     pub const ACCOUNT_LOGOUT: &str = "account/logout";
-    /// Starts a sign-in.
     pub const ACCOUNT_LOGIN_START: &str = "account/login/start";
     /// Stops a sign-in that has not completed.
     pub const ACCOUNT_LOGIN_CANCEL: &str = "account/login/cancel";
@@ -62,7 +48,6 @@ pub mod method {
     pub const ACCOUNT_RATE_LIMITS_READ: &str = "account/rateLimits/read";
     /// Sends feedback with the thread's logs to OpenAI.
     pub const FEEDBACK_UPLOAD: &str = "feedback/upload";
-    /// Lists the plugins.
     pub const PLUGIN_LIST: &str = "plugin/list";
     /// Turns Remote Control off for the shared server and keeps that choice; of the experimental API.
     pub const REMOTE_CONTROL_DISABLE: &str = "remoteControl/disable";
@@ -70,43 +55,30 @@ pub mod method {
     pub const PLUGIN_READ: &str = "plugin/read";
     /// Installs a plugin from a marketplace.
     pub const PLUGIN_INSTALL: &str = "plugin/install";
-    /// Removes an installed plugin.
     pub const PLUGIN_UNINSTALL: &str = "plugin/uninstall";
-    /// Adds a marketplace of plugins.
     pub const MARKETPLACE_ADD: &str = "marketplace/add";
-    /// Removes a marketplace of plugins.
     pub const MARKETPLACE_REMOVE: &str = "marketplace/remove";
     /// Fetches the marketplaces anew.
     pub const MARKETPLACE_UPGRADE: &str = "marketplace/upgrade";
-    /// Lists the hooks.
     pub const HOOKS_LIST: &str = "hooks/list";
-    /// Lists the permission profiles.
     pub const PERMISSION_PROFILE_LIST: &str = "permissionProfile/list";
     /// Starts a review as a turn of the thread.
     pub const REVIEW_START: &str = "review/start";
-    /// Compacts the thread's context.
     pub const THREAD_COMPACT_START: &str = "thread/compact/start";
-    /// Reads the thread's goal.
     pub const THREAD_GOAL_GET: &str = "thread/goal/get";
     /// Sets or changes the thread's goal.
     pub const THREAD_GOAL_SET: &str = "thread/goal/set";
-    /// Removes the thread's goal.
     pub const THREAD_GOAL_CLEAR: &str = "thread/goal/clear";
-    /// Names the thread.
     pub const THREAD_NAME_SET: &str = "thread/name/set";
-    /// Archives the thread.
     pub const THREAD_ARCHIVE: &str = "thread/archive";
-    /// Deletes the stored thread.
     pub const THREAD_DELETE: &str = "thread/delete";
     /// Stops this connection's subscription to a thread, which unloads a thread nobody else follows.
     pub const THREAD_UNSUBSCRIBE: &str = "thread/unsubscribe";
     /// Lists the apps (connectors); the server fetches them remotely, which can take long.
     pub const APP_LIST: &str = "app/list";
-    /// Lists the experimental features.
     pub const EXPERIMENTAL_FEATURE_LIST: &str = "experimentalFeature/list";
     /// Turns experimental features on or off for the running server.
     pub const EXPERIMENTAL_FEATURE_ENABLEMENT_SET: &str = "experimentalFeature/enablement/set";
-    /// Reads the account's token usage.
     pub const ACCOUNT_USAGE_READ: &str = "account/usage/read";
     /// Reads the state of the memories (experimental).
     pub const MEMORY_STATUS: &str = "memory/status";
@@ -221,7 +193,6 @@ pub mod method {
     ];
 }
 
-/// One change to one file.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct FileChange {
     pub(crate) path: String,
@@ -402,11 +373,6 @@ impl Item {
             Item::Other => None,
         }
     }
-}
-
-/// The text of a string field of `value`.
-pub(crate) fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
-    value.get(name).and_then(Value::as_str)
 }
 
 /// The number of a field of `value`.

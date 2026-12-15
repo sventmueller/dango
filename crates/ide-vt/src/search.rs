@@ -22,9 +22,7 @@ pub struct Options {
 /// A match, first to last cell inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Match {
-    /// The first cell.
     pub start: Anchor,
-    /// The last cell.
     pub end: Anchor,
 }
 

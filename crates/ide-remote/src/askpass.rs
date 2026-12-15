@@ -64,17 +64,16 @@ pub fn remove_stale(dir: &Path) {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct Request {
-    token: String,
-    prompt: String,
+pub(crate) struct Request {
+    pub(crate) token: String,
+    pub(crate) prompt: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct Reply {
-    answer: Option<String>,
+pub(crate) struct Reply {
+    pub(crate) answer: Option<String>,
 }
 
-/// What ssh asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// A password or a key's passphrase, typed hidden.
@@ -209,7 +208,6 @@ impl Listener {
         Ok(Listener { path })
     }
 
-    /// Where it listens.
     pub fn path(&self) -> &Path {
         &self.path
     }

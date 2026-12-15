@@ -5,7 +5,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use ide_git::Untracked;
@@ -58,7 +57,6 @@ pub struct Style {
 pub trait Host {
     /// The Git panel's state in the running app.
     fn state(&self) -> Rc<State>;
-    /// How the app's Git panels look and when they read git.
     fn style(&self) -> Style;
     /// The point size of the text in a diff.
     fn diff_font_size(&self) -> f64;
@@ -139,7 +137,7 @@ pub trait Host {
     /// The `claude` program on the login shell's PATH.
     #[cfg(feature = "messages")]
     fn claude_program(&self, env: &[(String, String)]) -> Option<PathBuf>;
-    /// The own agent's endpoint `id` (E6).
+    /// The endpoint `id` among the providers of the app's built-in agent (E6).
     #[cfg(feature = "messages")]
     fn endpoint(&self, id: &str) -> Option<ide_agent::Endpoint>;
     /// The key the user gave `endpoint`.
@@ -156,21 +154,10 @@ fn take_preview(workspace: WorkspaceId) -> Option<TabId> {
     (Workspace::new(workspace).tab_with_key(&key) == Some(tab)).then_some(tab)
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the Git panels belong to; once, before the first workspace opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first Git panel")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the Git panels belong to; once, before the first workspace opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first Git panel";
 }
 
 /// The app's host, once it installed one.

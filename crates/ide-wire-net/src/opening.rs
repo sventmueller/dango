@@ -11,7 +11,6 @@ use crate::Fingerprint;
 pub const PROOF_LABEL: &str = "EXPORTER-dango-device-proof";
 /// The exporter label of a pairing.
 pub const PAIRING_LABEL: &str = "EXPORTER-dango-pairing";
-/// The digits of a pairing code.
 pub const CODE_DIGITS: usize = 6;
 
 /// A device's long-lived secret, which only it and the server know.
@@ -25,7 +24,6 @@ impl std::fmt::Debug for Key {
 }
 
 impl Key {
-    /// A new random key.
     pub fn new() -> std::io::Result<Key> {
         Ok(Key(random()?))
     }
@@ -64,7 +62,6 @@ pub enum Opening {
     Confirm { confirmation: String },
 }
 
-/// What the server answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "answer", rename_all = "snake_case")]
 pub enum Answer {
@@ -207,7 +204,6 @@ pub fn new_code() -> std::io::Result<String> {
     Ok(code)
 }
 
-/// A new device id.
 pub fn new_device_id() -> std::io::Result<String> {
     Ok(crate::hex(&random::<16>()?))
 }

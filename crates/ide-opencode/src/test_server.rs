@@ -138,7 +138,6 @@ enum Wait {
 enum Played {
     /// The steps ran out or one waits.
     Rests,
-    /// The server is to crash.
     Crash,
     /// The event streams are to break off before the rest is played.
     Gap,

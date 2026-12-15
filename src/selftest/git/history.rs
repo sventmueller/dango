@@ -143,7 +143,7 @@ fn revealed(root: PathBuf, ok: bool) {
         format!("{hash_copied:?} {message_copied:?}"),
     );
     panel::commit_action(&controller, &hash, sel!(ideGitBranchHere:));
-    wait_for(root, WindowController::has_sheet, name_branch);
+    wait_for(root, crate::window::has_sheet, name_branch);
 }
 
 fn pasted() -> Option<String> {

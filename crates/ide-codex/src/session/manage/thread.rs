@@ -66,7 +66,6 @@ impl Session {
         self.shared.core.state().goal.clone()
     }
 
-    /// Reads the thread's goal.
     pub fn goal_get(&self) -> Result<Reply<Option<Goal>>, SessionError> {
         let params = json!({"threadId": self.thread_id()?});
         Ok(self
@@ -96,17 +95,14 @@ impl Session {
             .call(method::THREAD_GOAL_CLEAR, params, Some(after), cleared))
     }
 
-    /// Names the thread.
     pub fn set_name(&self, name: &str) -> Result<Reply<()>, SessionError> {
         self.on_thread(method::THREAD_NAME_SET, json!({"name": name}))
     }
 
-    /// Archives the stored thread.
     pub fn archive(&self) -> Result<Reply<()>, SessionError> {
         self.on_thread(method::THREAD_ARCHIVE, Value::Null)
     }
 
-    /// Deletes the stored thread.
     pub fn delete(&self) -> Result<Reply<()>, SessionError> {
         self.on_thread(method::THREAD_DELETE, Value::Null)
     }

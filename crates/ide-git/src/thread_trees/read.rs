@@ -17,14 +17,13 @@ mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
 
-/// The last reading of a worktree and what it was read against.
 /// The tips of a thread's branch, when it has one, and of what it is compared against.
 type Tips = (Option<CommitId>, CommitId);
 
+/// The last reading of a worktree and what it was read against.
 struct Reading {
     /// The worktree as a repository, found once.
     copy: Repository,
-    /// The tips of the thread's branch, if it has one, and of the base.
     tips: Tips,
     /// When the worktree's index last changed.
     index: Option<SystemTime>,

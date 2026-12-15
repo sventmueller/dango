@@ -18,7 +18,6 @@ macro_rules! constant {
     };
 }
 
-/// The `NSString` with the text of `s`.
 pub fn ns(s: &str) -> Retained<NSString> {
     NSString::from_str(s)
 }
@@ -33,7 +32,6 @@ fn answers(target: &AnyObject, action: Sel) -> bool {
     arguments_of(action) == 1 && target.class().responds_to(action)
 }
 
-/// Has `control` send `action` to `target`.
 pub fn set_action(control: &NSControl, target: &AnyObject, action: Sel) {
     assert!(answers(target, action), "the target has no action {action:?}");
     // SAFETY: The target has a method for the action that takes the sender, checked above; AppKit holds the target as
@@ -55,7 +53,6 @@ pub fn set_double_action(view: &NSTableView, target: &AnyObject, action: Sel) {
     }
 }
 
-/// Makes `owner` the data source and the delegate of the outline `view`.
 pub fn set_outline_source<T>(view: &NSOutlineView, owner: &T)
 where
     T: NSOutlineViewDataSource + NSOutlineViewDelegate + Message,
@@ -68,7 +65,6 @@ where
     }
 }
 
-/// Makes `owner` the data source and the delegate of the table `view`.
 pub fn set_table_source<T>(view: &NSTableView, owner: &T)
 where
     T: NSTableViewDataSource + NSTableViewDelegate + Message,
@@ -391,7 +387,6 @@ pub fn submenu(
     (parent, menu)
 }
 
-/// A menu's separator line.
 pub fn separator(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     NSMenuItem::separatorItem(mtm)
 }

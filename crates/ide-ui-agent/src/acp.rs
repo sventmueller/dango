@@ -1,6 +1,6 @@
 //! Agent tabs with Codex, OpenCode and agents over ACP (E21): how each agent looks, starting it, and the composer's
 //! menus filled from what the agent offers instead of Claude's fixed lists. Which agents there are, whether their
-//! programs are on the login shell's PATH outside the workspace (E16) and how they start, `ide_session::agents` and
+//! programs are on the login shell's PATH outside the workspace (E23) and how they start, `ide_session::agents` and
 //! `ide_session::prepare` find: Codex and OpenCode speak their own protocols where the installed release does, else
 //! their ACP adapter. An agent missing from the PATH runs from the version the app installed on the user's word
 //! (`acp_install`).
@@ -45,7 +45,6 @@ impl AgentLook for Agent {
     }
 }
 
-/// The agent's own colour, if it has one.
 fn rgb(agent: &Agent) -> Option<super::style::Rgb> {
     brand(agent.id()).or_else(|| match agent {
         Agent::Acp(agent) => agent.colour().and_then(rgb_of),

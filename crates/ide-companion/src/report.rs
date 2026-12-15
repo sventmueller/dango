@@ -66,7 +66,6 @@ pub struct ReportedTab {
     pub thread: Option<String>,
 }
 
-/// What runs behind a tab.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Backing {

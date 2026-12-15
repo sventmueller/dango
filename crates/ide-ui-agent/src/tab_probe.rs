@@ -14,11 +14,8 @@ use ide_ui_common::workspace_host::Workspace;
 
 /// A menu of the composer or the head, as a click on its button shows it.
 pub enum TabMenu {
-    /// The slash menu.
     Slash,
-    /// The model pill's menu.
     Model,
-    /// The mode pill's menu.
     Mode,
     /// The clock's menu of past sessions.
     History,

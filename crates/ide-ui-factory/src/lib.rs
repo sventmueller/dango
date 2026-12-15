@@ -1,6 +1,6 @@
 //! The Leitstand's views (phase 13, E175, E183, E185): the panel "Software Factory" beside the activity bar with the
 //! folder's orders by station, the Leitstand tab with fleet line, station strip and sortable table, the tab of each order
-//! with timeline, request cards, evidence and its buttons G1 and G2, the sheet "Neuer Auftrag", the dialog "Software
+//! with timeline, request cards, evidence and its gate buttons G1 (approve the specification) and G2 (accept the evidence), the sheet "Neuer Auftrag", the dialog "Software
 //! Factory für <Ordner>" and the items of "Ablage ▸ Auftrag". What they show is decided in [`model`] without AppKit (E98) from
 //! `ide_factory`'s models; the orchestrator itself is the app's, which the crate reaches through its [`Host`] and
 //! windows through `ide_ui_common::workspace_host` (E99). The app hands the crate its [`State`] where it attaches a panel or
@@ -49,29 +49,27 @@ pub use project::roles::fill as fill_choices;
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeptLeitstand {}
 
-impl ide_core::layout::Kind for KeptLeitstand {
+impl ide_layout::Kind for KeptLeitstand {
     const NAME: &'static str = "leitstand";
 }
 
 /// An order's tab as the layout keeps it, by the order's id (E64, F76).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeptOrder {
-    /// The order's id.
     pub order: String,
 }
 
-impl ide_core::layout::Kind for KeptOrder {
+impl ide_layout::Kind for KeptOrder {
     const NAME: &'static str = "order";
 }
 
 /// A draft's tab as the layout keeps it, by the draft's id (E64, E219).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeptDraft {
-    /// The draft's id.
     pub draft: String,
 }
 
-impl ide_core::layout::Kind for KeptDraft {
+impl ide_layout::Kind for KeptDraft {
     const NAME: &'static str = "draft";
 }
 

@@ -14,7 +14,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_mirror::{Mirror, Start, Trigger};
 use ide_process::{Ending, Kind, Supervisor};
@@ -50,15 +50,11 @@ impl Drop for Container {
 }
 
 fn askpass_script(dir: &Path) -> PathBuf {
-    let script = dir.join("askpass");
-    std::fs::write(
-        &script,
+    ide_core::testing::script(
+        dir,
+        "askpass",
         "#!/bin/sh\ncase \"$1\" in *yes/no*) echo yes;; *assword*) echo secret;; *) exit 1;; esac\n",
     )
-    .expect("the askpass script is written");
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("the askpass script runs");
-    script
 }
 
 /// The connection of `user` to the container on `port`, open.
@@ -80,10 +76,9 @@ fn connect(dir: &Path, port: u16, user: &str) -> Arc<Connection> {
         None,
     );
     connection.open(|_| {});
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while connection.state() == State::Connecting && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    ide_core::testing::eventually(Duration::from_secs(30), user, || {
+        connection.state() != State::Connecting
+    });
     assert_eq!(connection.state(), State::Connected, "{user}");
     connection
 }
@@ -178,11 +173,9 @@ fn stops(mirror: &Mirror, root: &Path, connection: &Connection, user: &str) {
         &["-c", "sleep 300 & echo $! > pids; echo $$ >> pids; wait"],
     );
     let started = mirror.start_there(&endless, Kind::Tool, "endless").expect(user);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while there(connection, "wc -l < pids 2>/dev/null || echo 0") != "2" {
-        assert!(Instant::now() < deadline, "{user}: the program started");
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    ide_core::testing::eventually(Duration::from_secs(20), &format!("{user}: the program started"), || {
+        there(connection, "wc -l < pids 2>/dev/null || echo 0") == "2"
+    });
     drop(started.stdin);
     let ending = Supervisor::global().wait(started.id, Duration::from_secs(30));
     assert!(
@@ -227,13 +220,11 @@ fn forwards(mirror: &Mirror, root: &Path, connection: &Connection, user: &str, p
     let local = mirror
         .forward_port(port)
         .unwrap_or_else(|error| panic!("{user}: {error}"));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let mut got = None;
-    while got.is_none() && Instant::now() < deadline {
-        got = page(Ipv4Addr::LOCALHOST, local).filter(|text| text.contains("tools-ok"));
-        std::thread::sleep(Duration::from_millis(300));
-    }
-    assert!(got.is_some(), "{user}: the page comes through port {local}");
+    ide_core::testing::eventually(
+        Duration::from_secs(20),
+        &format!("{user}: the page comes through port {local}"),
+        || page(Ipv4Addr::LOCALHOST, local).is_some_and(|text| text.contains("tools-ok")),
+    );
     let outside = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
         .and_then(|socket| socket.connect(("192.0.2.1", 9)).map(|()| socket))
         .and_then(|socket| socket.local_addr())

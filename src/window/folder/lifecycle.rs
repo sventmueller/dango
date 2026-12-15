@@ -9,6 +9,7 @@ use objc2::DefinedClass;
 
 use ide_ui_common::workbench::Panel;
 
+use super::Folder;
 use crate::context::AppContext;
 use crate::window::{WindowController, WindowId};
 
@@ -37,10 +38,10 @@ impl Part {
 fn attach_git(controller: &WindowController) {
     ide_ui_git::detach(controller.context().git(), controller);
     if let Some(page) = ide_ui_git::panel_view(controller) {
-        controller.set_panel_page(Panel::Git, &page);
+        controller.sidebar().set_panel_page(Panel::Git, &page);
     }
     if let Some(buttons) = ide_ui_git::panel_accessory(controller) {
-        controller.set_panel_accessory(Panel::Git, &buttons);
+        controller.sidebar().set_panel_accessory(Panel::Git, &buttons);
     }
 }
 
@@ -72,7 +73,7 @@ const PARTS: &[Part] = &[
                 .windows()
                 .all()
                 .iter()
-                .filter(|w| w.project_root().as_deref() == Some(root))
+                .filter(|w| w.folder().project_root().as_deref() == Some(root))
             {
                 ide_ui_agent::trust_changed(&controller.handle());
             }
@@ -118,7 +119,7 @@ const PARTS: &[Part] = &[
     Part {
         trust_changed: |_, root| ide_ui_lsp::trust_changed(root),
         closed: |controller| {
-            if let Some(root) = controller.project_root() {
+            if let Some(root) = controller.folder().project_root() {
                 ide_ui_lsp::window_closed(&root);
             }
         },
@@ -126,35 +127,35 @@ const PARTS: &[Part] = &[
     },
 ];
 
-impl WindowController {
+impl Folder<'_> {
     /// The window's folder opened; every part takes it up, one after the other once the window has drawn its first
     /// frame, Git first and the debugger last.
     pub(in crate::window) fn folder_attached(&self) {
-        let folder = &self.ivars().folder;
+        let folder = self.state;
         let round = folder.attachments.get() + 1;
         folder.attachments.set(round);
         folder.waiting_part.set(Some(0));
-        let (cx, window) = (Rc::clone(self.context()), self.id());
+        let (cx, window) = (Rc::clone(self.controller.context()), self.controller.id());
         crate::util::after_frame(move || attach_next(&cx, window, round));
     }
 
     /// Attaches the parts that still wait for the first frame, for a restored tab, a panel or a command that needs
     /// them now.
     pub(crate) fn attach_waiting_parts(&self) {
-        if let Some(first) = self.ivars().folder.waiting_part.take() {
-            attach(self, first..PARTS.len());
-            crate::debug::refresh_editors(self);
+        if let Some(first) = self.state.waiting_part.take() {
+            attach(self.controller, first..PARTS.len());
+            crate::debug::refresh_editors(self.controller);
         }
     }
 
     /// The window's folder closes, for good or for another folder: the search stops and every part lets it go.
-    pub(in crate::window) fn folder_closes(&self) {
-        self.ivars().folder.waiting_part.set(None);
-        if let Some(search) = self.ivars().folder.search.borrow().as_ref() {
+    pub(in crate::window) fn closes(&self) {
+        self.state.waiting_part.set(None);
+        if let Some(search) = self.state.search.borrow().as_ref() {
             search.stop();
         }
         for part in PARTS {
-            (part.closed)(self);
+            (part.closed)(self.controller);
         }
     }
 }

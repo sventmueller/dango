@@ -21,7 +21,6 @@ pub(crate) const BESIDE_TWO: f64 = 290.0;
 /// How wide a value in the value column wraps.
 pub(crate) const VALUE_WIDTH: f64 = TEXT_WIDTH - NAME_WIDTH;
 
-/// The head of a section.
 pub(crate) fn section(mtm: MainThreadMarker, title: &str) -> Retained<NSView> {
     crate::ui::view(&ide_ui_common::util::section_label(mtm, title))
 }

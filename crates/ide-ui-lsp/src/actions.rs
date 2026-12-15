@@ -195,6 +195,12 @@ pub(crate) fn moved(state: &LspState, view: &dyn Editor) {
     }
 }
 
+/// New diagnostics can bring fixes that a server still busy analysing had none for when the cursor came to rest, so
+/// the bulb asks again after the same rest.
+pub(crate) fn diagnostics_changed(view: &dyn Editor) {
+    moved(&crate::state_of(view), view);
+}
+
 /// The timer of the editor `serial` fired: it asks for the fixes of the cursor's place once the cursor rested, and
 /// waits on while it still moves.
 fn rested(serial: EditorSerial) {

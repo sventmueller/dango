@@ -61,7 +61,8 @@ impl ide_ui_files::Host for FilesHost {
     }
 
     fn pane_choices(&self, workspace: WorkspaceId) -> Vec<(usize, Option<String>)> {
-        self.with(workspace, WindowController::pane_choices).unwrap_or_default()
+        self.with(workspace, |controller| controller.panes().choices())
+            .unwrap_or_default()
     }
 
     fn open_in_pane(&self, workspace: WorkspaceId, path: &Path, pane: Option<usize>) {

@@ -9,7 +9,6 @@ use crate::{Container, Image, Volume};
 /// How a row stands, which the panel shows as a shape and a word, not as a colour alone (E101).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
-    /// Runs.
     Running,
     /// Some of its containers run.
     Partly,
@@ -37,28 +36,20 @@ pub enum Node {
 /// The sections of the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
-    /// Compose projects.
     Compose,
     /// Containers of no project.
     Containers,
-    /// Images.
     Images,
-    /// Volumes.
     Volumes,
 }
 
-/// One row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    /// How deep it is.
     pub level: usize,
-    /// What it says.
     pub label: String,
     /// What it says beside, such as `Up 2 hours` or a size.
     pub detail: String,
-    /// How it stands.
     pub look: Look,
-    /// What it stands for.
     pub node: Node,
 }
 
@@ -73,7 +64,6 @@ pub struct Board {
 }
 
 impl Board {
-    /// The container with `id`.
     pub fn container(&self, id: &str) -> Option<&Container> {
         self.containers.iter().find(|c| c.id == id)
     }

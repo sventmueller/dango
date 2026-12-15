@@ -21,7 +21,6 @@ impl<'a> Place<'a> {
         crate::host::host().server(self.0.root())
     }
 
-    /// Whether the panel belongs to a remote workspace.
     pub(crate) fn is_remote(&self) -> bool {
         crate::host::host().runs_there(self.0.root()).is_some()
     }

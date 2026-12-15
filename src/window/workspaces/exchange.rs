@@ -92,5 +92,5 @@ pub(super) fn exchange(shown: &WindowController, target: &WindowController) {
     comes_forward(target, &front, Some(&look), true);
     // The window stays key, so nothing tells the toolbar in full screen to clear the sidebar's column again.
     front.clear_above_sidebar(true);
-    target.follow_toolbar();
+    target.sidebar().follow_toolbar();
 }

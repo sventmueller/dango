@@ -21,7 +21,6 @@ pub(super) struct Rates {
 }
 
 impl Rates {
-    /// From `from` to `to`.
     fn between(from: Mark, to: Mark) -> Rates {
         let seconds = to.at.duration_since(from.at).as_secs_f64().max(f64::EPSILON);
         Rates {

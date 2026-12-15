@@ -80,7 +80,6 @@ pub enum Limit {
 }
 
 impl Limit {
-    /// Every limit.
     pub const ALL: [Limit; 14] = [
         Limit::StallMinutes,
         Limit::ToolCallMinutes,
@@ -118,14 +117,12 @@ impl Limit {
         }
     }
 
-    /// The limit of `key`.
     pub fn from_key(key: &str) -> Option<Limit> {
         Limit::ALL.into_iter().find(|limit| limit.key() == key)
     }
 }
 
 impl Limits {
-    /// The value of `limit`.
     pub fn get(&self, limit: Limit) -> u64 {
         match limit {
             Limit::StallMinutes => self.stall_minutes,
@@ -289,7 +286,6 @@ impl TurnWatch {
         }
     }
 
-    /// When the turn started.
     pub fn started(&self) -> Millis {
         self.started
     }

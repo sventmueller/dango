@@ -51,12 +51,7 @@ pub enum Program {
     /// The user's shell as a login shell, with shell integration for zsh, bash and fish.
     LoginShell(PathBuf),
     /// A program with its arguments, run as it is.
-    Command {
-        /// The executable.
-        program: PathBuf,
-        /// Its arguments.
-        args: Vec<String>,
-    },
+    Command { program: PathBuf, args: Vec<String> },
     /// `ssh` with its arguments, taking the shell integration to the other host where both integrations are on (F89).
     Ssh(Vec<String>),
 }
@@ -114,9 +109,7 @@ impl Size {
 /// How a session starts.
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// What runs in it.
     pub program: Program,
-    /// The working directory it starts in.
     pub cwd: PathBuf,
     pub size: Size,
     /// How many lines of history it keeps, at most `MAX_SCROLLBACK`.
@@ -125,7 +118,6 @@ pub struct Options {
     pub shell_integration: Option<PathBuf>,
     /// The shell integration's `ssh` takes it to the shell on the other host (F89).
     pub ssh_integration: bool,
-    /// The colours.
     pub palette: Palette,
     /// Programs may read the pasteboard (OSC 52); off by default because any program, also one on a remote host, could
     /// read whatever was copied.
@@ -289,7 +281,6 @@ impl Shared {
         scrolled
     }
 
-    /// A snapshot of the screen as it is now, with the colours in force.
     /// A frame of the screen as it is now, with its place in the order of the screen's states: the main thread and
     /// the reader thread both build frames, and the later state must win however their stores interleave.
     pub(crate) fn build_snapshot(&self) -> (Snapshot, u64) {
@@ -484,7 +475,6 @@ impl Session {
             .unwrap_or(self.pid)
     }
 
-    /// Whether the program still runs.
     pub fn is_running(&self) -> bool {
         self.shared.running.load(Ordering::Acquire)
     }
@@ -671,12 +661,10 @@ impl Session {
         self.shared.own.lock().visible_text()
     }
 
-    /// Scrolls through the history.
     pub fn scroll(&self, scroll: Scroll) {
         self.scroll_changed(scroll);
     }
 
-    /// Scrolls through the history and returns whether the viewport moved.
     pub fn scroll_changed(&self, scroll: Scroll) -> bool {
         self.shared.scroll(scroll)
     }
@@ -692,7 +680,6 @@ impl Session {
         self.shared.full_redraw.store(true, Ordering::Release);
     }
 
-    /// Starts a selection at `point`.
     pub fn select(&self, kind: SelectionKind, point: Point, side: CellSide) {
         self.shared.own.lock().select(kind, point, side);
         self.shared.full_redraw.store(true, Ordering::Release);
@@ -704,7 +691,6 @@ impl Session {
         self.shared.full_redraw.store(true, Ordering::Release);
     }
 
-    /// Removes the selection.
     pub fn clear_selection(&self) {
         self.shared.own.lock().selection = None;
         self.shared.full_redraw.store(true, Ordering::Release);
@@ -738,7 +724,6 @@ impl Session {
         self.shared.full_redraw.store(true, Ordering::Release);
     }
 
-    /// The selected text.
     pub fn selected_text(&self) -> Option<String> {
         self.shared.own.lock().selected_text()
     }
@@ -748,7 +733,6 @@ impl Session {
         self.shared.input_modes()
     }
 
-    /// Changes the colours.
     pub fn set_palette(&self, palette: Palette) {
         self.shared.own.lock().terminal.set_base_colors(&palette.base_colors());
         *self.shared.palette.lock_ignoring_poison() = palette;

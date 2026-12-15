@@ -300,7 +300,7 @@ fn start(root: PathBuf) {
         move || {
             crate::context::app()
                 .leitstand()
-                .with_order(&probe.0, &probe.1, |o| o.session(Role::Builder).is_some())
+                .with_order(&probe.0, &probe.1, |o| o.crew().session(Role::Builder).is_some())
                 .unwrap_or(false)
         },
         move |started| {
@@ -316,7 +316,7 @@ fn start(root: PathBuf) {
 fn routed(root: &Path, id: &OrderId) {
     let cx = crate::context::app();
     let seen = cx.leitstand().with_order(root, id, |o| {
-        let model = o.session(Role::Builder).and_then(|s| s.entry().model.clone());
+        let model = o.crew().session(Role::Builder).and_then(|s| s.entry().model.clone());
         let note = o
             .deviations()
             .iter()

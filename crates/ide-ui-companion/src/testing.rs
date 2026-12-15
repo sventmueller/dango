@@ -180,10 +180,7 @@ pub(crate) fn id_of(cx: &State, prefix: &str, room: u64) -> String {
 /// which git finds its environment.
 pub(crate) fn scratch(name: &str) -> PathBuf {
     install();
-    let dir = std::env::temp_dir().join(format!("companion-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch folder");
-    dir.canonicalize().expect("a scratch folder's path")
+    ide_core::testing::scratch(&format!("companion-{name}")).keep()
 }
 
 /// Runs git with `args` in `dir`, failing the test when it fails; its output.

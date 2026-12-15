@@ -169,7 +169,7 @@ fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, 
         }
         if let Err(why) = saved {
             main_soon(move || {
-                back.with(|cx| receipt(cx, &command, Err(Explained(why))));
+                back.with(|cx| receipt(cx, &command, Err(Explained(why.to_string()))));
             });
         }
     });

@@ -74,9 +74,10 @@ pub(crate) use search::{HierarchyPanels, SearchPanels};
 pub(crate) use search::{LIMIT as SEARCH_LIMIT, Toggle as SearchToggle, selftest as search_selftest};
 pub(crate) use search::{buffer_edited, files_changed as files_changed_on_disk};
 #[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::{merge_all_windows, move_front_tab, pane_frames, tab_frames, tab_views};
+pub(crate) use selftest_probe::*;
 #[cfg(feature = "selftest")]
 pub(crate) use sidebar::ACTIVITY_WIDTH;
+pub(crate) use sidebar::symbol_hidden;
 #[cfg(feature = "selftest")]
 pub(crate) use sidebar::{PANEL_DEFAULT_WIDTH, SIDEBAR_RAISE, enabled_symbols};
 #[cfg(feature = "selftest")]
@@ -91,7 +92,6 @@ pub(crate) use welcome::{press_welcome, welcome_seen};
 
 pub(crate) use ide_ui_common::workbench::Panel;
 
-/// The window controller's state, part by part.
 pub(crate) struct Ivars {
     context: Rc<AppContext>,
     /// The window's id among the open ones, which answers from other threads carry.
@@ -140,7 +140,7 @@ define_class!(
                 if let Some(tab) = self.tab_of_notification(notification) {
                     self.make_current(&tab);
                     tab.clear_above_sidebar(true);
-                    self.follow_toolbar();
+                    self.sidebar().follow_toolbar();
                 }
                 ide_ui_agent::show_pending(self);
                 self.tabs_came_forward();
@@ -169,7 +169,7 @@ define_class!(
                 if let Some(tab) = self.tab_of_notification(notification) {
                     tab.clear_above_sidebar(true);
                 }
-                self.follow_toolbar();
+                self.sidebar().follow_toolbar();
             });
         }
 
@@ -185,7 +185,7 @@ define_class!(
         #[unsafe(method(windowDidExitFullScreen:))]
         fn did_exit_full_screen(&self, _notification: &NSNotification) {
             guarded((), || {
-                self.follow_toolbar();
+                self.sidebar().follow_toolbar();
             });
         }
 
@@ -193,8 +193,8 @@ define_class!(
         fn should_close(&self, window: &NSWindow) -> bool {
             guarded(true, || match self.tab_of_window(window) {
                 Some(_) if workspaces::closes_group_instead(self, window) => false,
-                Some(tab) if self.is_last_tab() && self.keeps_workspace() => {
-                    self.close_last_tab(&tab);
+                Some(tab) if self.is_last_tab() && self.workspace().keeps() => {
+                    self.workspace().close_last_tab(&tab);
                     false
                 }
                 Some(tab) => {
@@ -332,12 +332,12 @@ define_class!(
         fn show_panel_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(panel) = Panel::from_tag(tag_of(sender)) {
-                    self.activate_panel(panel);
+                    self.sidebar().activate_panel(panel);
                     // From the keyboard the focus follows, since Tab cannot leave an editor or a terminal; into the
                     // search it follows a click too, as typing is what the search is opened for.
                     let from_menu = sender.is_some_and(|sender| sender.downcast_ref::<NSMenuItem>().is_some());
                     if from_menu || panel == Panel::Search {
-                        self.focus_panel();
+                        self.sidebar().focus_panel();
                     }
                 }
             });
@@ -369,7 +369,7 @@ define_class!(
 
         #[unsafe(method(ideToggleInspector:))]
         fn toggle_inspector_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.toggle_inspector());
+            guarded((), || self.inspector().toggle());
         }
 
         #[unsafe(method(ideNewTab:))]
@@ -403,37 +403,37 @@ define_class!(
 
         #[unsafe(method(ideSplitRight:))]
         fn split_right_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.split_active(documents::side_with_option()));
+            guarded((), || self.panes().split_active(documents::side_with_option()));
         }
 
         #[unsafe(method(ideSplitBelow:))]
         fn split_below_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.split_active(panes::Side::Below));
+            guarded((), || self.panes().split_active(panes::Side::Below));
         }
 
         #[unsafe(method(ideClosePane:))]
         fn close_pane_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.close_pane_by_tag(sender.map(|_| tag_of(sender))));
+            guarded((), || self.panes().close_by_tag(sender.map(|_| tag_of(sender))));
         }
 
         #[unsafe(method(ideNewTabInPane:))]
         fn new_tab_in_pane_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.new_tab_in_pane(tag_of(sender), sender.and_then(|s| s.downcast_ref::<NSView>())));
+            guarded((), || self.panes().new_tab_in_pane(tag_of(sender), sender.and_then(|s| s.downcast_ref::<NSView>())));
         }
 
         #[unsafe(method(ideZoomPane:))]
         fn zoom_pane_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.toggle_zoom());
+            guarded((), || self.panes().toggle_zoom());
         }
 
         #[unsafe(method(ideNextPaneTab:))]
         fn next_pane_tab_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.select_pane_tab_relative(1));
+            guarded((), || self.panes().select_tab_relative(1));
         }
 
         #[unsafe(method(idePreviousPaneTab:))]
         fn previous_pane_tab_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.select_pane_tab_relative(-1));
+            guarded((), || self.panes().select_tab_relative(-1));
         }
 
         #[unsafe(method(ideCloseWindow:))]
@@ -490,7 +490,7 @@ define_class!(
 
         #[unsafe(method(ideQuickOpen:))]
         fn quick_open_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.show_quick_open(""));
+            guarded((), || self.folder().show_quick_open(""));
         }
 
         #[unsafe(method(ideCommandPalette:))]
@@ -504,12 +504,12 @@ define_class!(
 
         #[unsafe(method(ideProjectSymbols:))]
         fn project_symbols_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.show_quick_open("#"));
+            guarded((), || self.folder().show_quick_open("#"));
         }
 
         #[unsafe(method(ideSearchProject:))]
         fn search_project_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.show_search());
+            guarded((), || self.folder().show_search());
         }
 
         #[unsafe(method(ideNewFile:))]
@@ -686,7 +686,6 @@ impl WindowController {
         deliver(self.id(), f);
     }
 
-    /// The window's id among the open ones.
     pub(crate) fn id(&self) -> WindowId {
         self.ivars().id
     }
@@ -743,7 +742,7 @@ pub(crate) fn close_tab_or_front(controller: &WindowController, front: Option<Re
         Some(front) => front.performClose(None),
         None => match controller.selected_tab() {
             Some(id) => controller.close_tab(id),
-            None => controller.close_active_pane(),
+            None => controller.panes().close_active(),
         },
     }
 }
@@ -768,13 +767,13 @@ impl WindowController {
         let open = cx.windows();
         let existing = match &project {
             Some(path) => open
-                .find(|w| w.project().as_deref() == Some(path))
-                .or_else(|| open.find(|w| w.project().is_none())),
+                .find(|w| w.folder().project().as_deref() == Some(path))
+                .or_else(|| open.find(|w| w.folder().project().is_none())),
             None => None,
         };
         if let Some(controller) = existing {
-            if controller.project().is_none() {
-                controller.set_project(project);
+            if controller.folder().project().is_none() {
+                controller.folder().set_project(project);
                 controller.restore_layout();
             }
             controller.bring_to_front();
@@ -796,7 +795,7 @@ impl WindowController {
         agent_choices::refresh(controller.context());
         controller.bring_to_front();
         if let Some(tab) = controller.current_tab() {
-            controller.fit_sidebar(&tab, controller.saved_sidebar().collapsed);
+            controller.sidebar().fit(&tab, controller.saved_sidebar().collapsed);
             controller.sync_tab_bar(&tab);
         }
         crate::session::changed();
@@ -836,20 +835,21 @@ impl WindowController {
         let this = Self::alloc(mtm).set_ivars(ivars);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
-        this.build_sidebar();
+        this.sidebar().build();
         let tab = this.new_tab_window(|window| frame::restore_frame(&this, window));
         let sidebar = this.saved_sidebar();
-        this.start_with_panel_open();
+        this.sidebar().start_with_panel_open();
         this.restore_widths();
         this.make_current(&tab);
-        this.show_panel(sidebar::first_shown(sidebar.panel, &activity_bar::hidden()));
+        this.sidebar()
+            .show_panel(sidebar::first_shown(sidebar.panel, &activity_bar::hidden()));
         if !sidebar.open {
-            this.set_panel_open(false);
+            this.sidebar().set_panel_open(false);
         }
         this.open_welcome();
         // The window's parts reach it by id from the moment they attach to its folder, which `load_project` starts.
         this.context().windows().insert(this.id().get(), this.clone());
-        this.load_project();
+        this.folder().load_project();
         this
     }
 
@@ -870,7 +870,7 @@ impl WindowController {
         if workspaces::closes_app_instead(self) {
             return workspaces::quit(self);
         }
-        if !self.close_group() {
+        if !self.workspace().close_group() {
             self.close_window_alone();
         }
     }
@@ -884,7 +884,7 @@ impl WindowController {
     /// that refuses keeps them all, and `others`, workspaces of its group off screen, close quietly once all agreed.
     /// The layout is the one before the first tab closed.
     fn close_window_with(&self, others: Vec<Retained<WindowController>>) {
-        self.finish_restoring();
+        self.restoring().finish();
         let Some(current) = self.current_tab() else { return };
         let windows: Vec<Retained<NSWindow>> = current
             .window()
@@ -900,7 +900,7 @@ impl WindowController {
             windows.iter().map(|window| objc2::rc::Weak::from(&**window)).collect();
         let close: documents::Close = Rc::new(move |controller: &WindowController| {
             for other in &others {
-                other.close_quietly();
+                other.workspace().close_quietly();
             }
             controller.close_windows(&weak);
         });
@@ -925,7 +925,7 @@ impl WindowController {
 
     /// Brings the window to the front, as the workspace that shows if it is off screen (E202).
     pub(crate) fn bring_to_front(&self) {
-        if self.is_away() {
+        if self.workspace().is_away() {
             return workspaces::show(self);
         }
         if let Some(window) = self.window() {
@@ -944,7 +944,6 @@ impl WindowController {
         self.ordered_tabs().iter().map(|tab| tab.window().clone()).collect()
     }
 
-    /// Whether `window` is one of this window's tabs.
     pub(crate) fn owns_window(&self, window: &NSWindow) -> bool {
         self.tab_of_window(window).is_some()
     }
@@ -954,7 +953,7 @@ impl WindowController {
         layout::save(self);
         self.save_frame();
         self.ivars().closed.set(true);
-        self.folder_closes();
+        self.folder().closes();
         // A remote workspace that closes while the app runs on is gone, with its connection and its folders here.
         if let Some(remote) = crate::window::remote_of(self)
             && !self.context().session().is_quitting()
@@ -962,7 +961,7 @@ impl WindowController {
             remote.forget();
         }
         ide_ui_activity::workspace_closed(self.context().activity(), self.handle().id());
-        self.leave_group();
+        self.workspace().leave_group();
         main_soon_unregister(self.id());
     }
 

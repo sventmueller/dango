@@ -43,7 +43,6 @@ const PADDING: NSEdgeInsets = NSEdgeInsets {
 /// The file in the last commit, as the marks compare against it.
 #[derive(Clone)]
 struct Head {
-    /// The commit's hash.
     commit: String,
     text: Text,
     /// The bytes `text` holds beside the document: none where it is the text the file held, as it mostly is.
@@ -94,9 +93,7 @@ pub(crate) struct Marks {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub enum Mark {
-    /// The line is new.
     Added,
-    /// The line changed.
     Modified,
     /// Lines were removed in front of this one.
     RemovedAbove,
@@ -301,7 +298,7 @@ pub(crate) fn release(view: &EditorTextView) {
     marks.shown = None;
 }
 
-/// The bytes of the committed text the editor holds beside its document, for the app's account (E315).
+/// The bytes of the committed text the editor holds beside its document, for the app's memory accounting (E315).
 pub(crate) fn held(view: &EditorTextView) -> usize {
     view.ivars().marks.borrow().head.as_ref().map_or(0, |head| head.apart)
 }

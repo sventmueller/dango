@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Právě teď není možný přístup k souborům. Vaše změny nejsou uložené a zůstávají v editoru.";
 "Ohne Ergebnis" = "Bez výsledku";
 "Der Job wurde übersprungen und hat kein Log." = "Job byl přeskočen a nemá žádný log.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Server používá jinou verzi protokolu než tato aplikace.";

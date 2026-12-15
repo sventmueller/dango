@@ -334,7 +334,7 @@ impl Session<'_> {
         Ok(())
     }
 
-    /// Opens `file` of the project through the app's quick open.
+    /// Whether a text area of the measured app has the keyboard.
     fn text_focused(&self) -> bool {
         apps::focused_role(self.input.pid()).as_deref() == Some("AXTextArea")
     }
@@ -568,7 +568,6 @@ impl Session<'_> {
     }
 }
 
-/// `duration` in nanoseconds.
 pub(crate) fn nanos(duration: Duration) -> u64 {
     u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
 }

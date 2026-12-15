@@ -58,7 +58,6 @@ pub struct PanelIvars {
     cells: KeptCells<Node>,
     /// Whether the rows were last opened as the board wanted with only failed tests shown.
     unfolded_failed_only: Cell<bool>,
-    /// The key the next run gets.
     next_run: Cell<u64>,
     /// The runs handed to the disk lane to start.
     starting: Cell<usize>,
@@ -425,7 +424,6 @@ impl TestsPanel {
         std::env::temp_dir().join(format!("dango-tests-{}", self.window().get()))
     }
 
-    /// Runs `scope` with `tool`.
     pub fn run(&self, tool: Tool, scope: Scope) {
         if !self.may_run(true) {
             return;
@@ -436,7 +434,6 @@ impl TestsPanel {
         self.show();
     }
 
-    /// Runs every test of every tool.
     pub(crate) fn run_everything(&self) {
         if self.ivars().tools.borrow().is_empty() {
             self.ivars().listed.set(true);
@@ -456,7 +453,6 @@ impl TestsPanel {
         }
     }
 
-    /// Runs the last run again.
     pub(crate) fn rerun(&self) {
         let last = self.ivars().board.borrow().last_run.clone();
         match last {
@@ -706,7 +702,6 @@ impl WorkspacePart for TestsPanel {
     }
 }
 
-/// The action of `command`'s menu item.
 fn action(command: RowCommand) -> objc2::runtime::Sel {
     match command {
         RowCommand::Run => sel!(ideTestsRunRow:),
@@ -767,7 +762,6 @@ fn status_row(
     (row, status, spinner)
 }
 
-/// The node `item` stands for.
 fn node_of(item: &AnyObject) -> Option<&Node> {
     item.downcast_ref::<RowItem>()?.ivars().downcast_ref::<Node>()
 }

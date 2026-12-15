@@ -5,18 +5,14 @@ use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
 use super::WorkflowError;
 
-/// A value to write.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditValue {
-    /// `true` or `false`.
     Switch(bool),
     /// A whole number.
     Count(u64),
     /// A number.
     Number(f64),
-    /// A string.
     Text(String),
-    /// A list of strings.
     Texts(Vec<String>),
     /// A list of tables of strings, such as a role's ranked list.
     Tables(Vec<Vec<(String, String)>>),
@@ -46,7 +42,6 @@ impl EditValue {
     }
 }
 
-/// Why an edit could not be made.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditError {
     /// The text is not valid TOML, so it cannot be edited safely.
@@ -56,7 +51,6 @@ pub enum EditError {
         /// The dotted path up to that part.
         key: String,
     },
-    /// The key path is empty.
     EmptyKey,
 }
 

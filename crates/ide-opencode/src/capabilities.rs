@@ -3,13 +3,10 @@
 
 use std::path::PathBuf;
 
+use ide_agent_core::json::text;
 use serde_json::{Value, json};
 
 use crate::version::Version;
-
-fn text(value: &Value, name: &str) -> Option<String> {
-    value.get(name).and_then(Value::as_str).map(str::to_string)
-}
 
 fn texts(value: Option<&Value>) -> Vec<String> {
     value
@@ -73,7 +70,6 @@ pub struct Model {
     pub id: String,
     /// The provider's id of the model, which a `ModelRef` names.
     pub model_id: String,
-    /// The provider.
     pub provider: String,
     /// What the picker reads.
     pub name: String,
@@ -85,7 +81,6 @@ pub struct Model {
     pub context: Option<u64>,
     /// `alpha`, `beta`, `deprecated` or `active`.
     pub status: String,
-    /// Whether it can be used.
     pub enabled: bool,
 }
 
@@ -125,7 +120,6 @@ impl Model {
     }
 }
 
-/// Where an agent can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentMode {
     /// As the session's agent.
@@ -145,7 +139,6 @@ pub struct Agent {
     pub name: String,
     /// What OpenCode says about it.
     pub description: Option<String>,
-    /// Where it can run.
     pub mode: AgentMode,
     /// Whether pickers leave it out.
     pub hidden: bool,
@@ -204,7 +197,6 @@ impl Provider {
 pub struct Command {
     /// What the user types after `/`.
     pub name: String,
-    /// What it does.
     pub description: Option<String>,
 }
 
@@ -236,21 +228,16 @@ pub struct Capabilities {
     pub version: Option<Version>,
     /// The release the server reports in `GET /api/info`.
     pub server_version: Option<String>,
-    /// The agents.
     pub agents: Vec<Agent>,
     /// The models the configured providers offer.
     pub models: Vec<Model>,
-    /// The providers.
     pub providers: Vec<Provider>,
     /// The commands the `/` menu offers; empty while the server has not listed them.
     pub commands: Vec<Command>,
     /// The model OpenCode uses when nothing else is chosen; `None` when no provider is connected.
     pub default_model: Option<ModelRef>,
-    /// The session's agent.
     pub agent: Option<String>,
-    /// The session's model.
     pub model: Option<ModelRef>,
-    /// The folder the session works in.
     pub cwd: Option<PathBuf>,
 }
 
@@ -281,7 +268,6 @@ impl Capabilities {
         self.current_model().map(|m| m.variants.as_slice()).unwrap_or_default()
     }
 
-    /// The session's variant.
     pub fn variant(&self) -> Option<&str> {
         self.model.as_ref().and_then(|m| m.variant.as_deref())
     }

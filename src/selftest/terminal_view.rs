@@ -130,11 +130,13 @@ fn program_reports(id: u64, root: PathBuf) {
     view.type_text("printf '\\033]0;tv-title\\007\\a\\033]52;c;dHYtY29waWVk\\007'; sleep 2\r");
     let window = root.clone();
     let titled = move || {
-        controller_of(&window).is_some_and(|c| c.tab_titles().iter().any(|title| title == "tv-title"))
+        controller_of(&window).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == "tv-title"))
             && general_text().as_deref() == Some(COPIED)
     };
     helpers::wait_within(Duration::from_secs(10), titled, move |titled| {
-        let titles = controller_of(&root).map(|c| c.tab_titles()).unwrap_or_default();
+        let titles = controller_of(&root)
+            .map(|c| crate::window::tab_titles(&c))
+            .unwrap_or_default();
         check(
             "a title the program sets names the terminal's tab",
             titles.iter().any(|title| title == "tv-title"),
@@ -814,7 +816,8 @@ fn links(id: u64, root: PathBuf) {
             // The view looks for the file off the main thread, so its editor opens a moment after the click.
             let window = root.clone();
             let edited = move || {
-                controller_of(&window).is_some_and(|c| c.tab_titles().iter().any(|title| title == "tv-note.txt"))
+                controller_of(&window)
+                    .is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == "tv-note.txt"))
             };
             helpers::wait_within(Duration::from_secs(5), edited, move |edited| {
                 let Some(controller) = controller_of(&root) else {
@@ -823,7 +826,7 @@ fn links(id: u64, root: PathBuf) {
                 check(
                     "⌘-click opens a web address in a browser tab and ~/file in an editor",
                     browsed && edited,
-                    controller.tab_titles().join(" | "),
+                    crate::window::tab_titles(&controller).join(" | "),
                 );
                 for tab in controller.tab_ids().into_iter().filter(|tab| !tabs.contains(tab)) {
                     controller.close_tab(tab);
@@ -878,13 +881,14 @@ fn beside(id: u64, root: PathBuf) {
     let (Some(view), Some(controller)) = (inspect::view(id), controller_of(&root)) else {
         return give_up(NAME, "the terminal and the folder's window are open");
     };
-    let tabs = controller.tab_count();
+    let tabs = crate::window::tab_count(&controller);
     perform(&view, sel!(termNewHere:));
     let opened = inspect::latest().filter(|(other, _)| *other != id);
     check(
         "\"Neues Terminal hier\" opens a terminal tab in the terminal's folder",
-        controller.tab_count() == tabs + 1 && opened.as_ref().is_some_and(|(_, other)| other.cwd() == view.cwd()),
-        format!("{tabs} then {} tabs", controller.tab_count()),
+        crate::window::tab_count(&controller) == tabs + 1
+            && opened.as_ref().is_some_and(|(_, other)| other.cwd() == view.cwd()),
+        format!("{tabs} then {} tabs", crate::window::tab_count(&controller)),
     );
     finish(NAME);
 }

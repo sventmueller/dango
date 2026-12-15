@@ -9,19 +9,13 @@ use super::{WorkflowError, WorkflowErrorKind};
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Expected {
-    /// A string.
     Text,
     /// A whole number of at least zero.
     Count,
-    /// A number.
     Number,
-    /// `true` or `false`.
     Switch,
-    /// A list of strings.
     Texts,
-    /// A table.
     Table,
-    /// A list of tables.
     Tables,
     /// One of the words given.
     OneOf(Vec<String>),

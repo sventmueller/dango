@@ -68,7 +68,6 @@ fn line(reader: &mut impl BufRead) -> io::Result<String> {
     Ok(text.trim_end_matches(['\r', '\n']).to_string())
 }
 
-/// Reads one request from `stream`.
 pub(super) fn read(stream: &TcpStream) -> io::Result<Request> {
     let mut reader = BufReader::new(stream);
     let request_line = line(&mut reader)?;

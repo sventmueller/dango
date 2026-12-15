@@ -3,8 +3,8 @@
 //! their `Debug` form.
 
 use proc_macro2::{TokenStream, TokenTree};
+use syn::Expr;
 use syn::visit::Visit;
-use syn::{Expr, GenericArgument, PathArguments, Type};
 
 use crate::source::{Build, Cx, Hooks, line};
 
@@ -40,26 +40,17 @@ impl Hooks for Errors {
         if cx.build() != Build::Production {
             return;
         }
-        for segment in path.segments.iter().filter(|segment| segment.ident == "Result") {
-            let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-                continue;
-            };
-            if arguments.args.len() >= 2
-                && let Some(GenericArgument::Type(Type::Path(error))) = arguments.args.last()
-                && error.qself.is_none()
-                && error
-                    .path
-                    .segments
-                    .last()
-                    .is_some_and(|last| last.ident == "String" && last.arguments.is_none())
-            {
-                self.problems.push(format!(
-                    "{}:{}: an error as a bare String; give it a type that implements Explain, or Explained for one \
-                     already in the user's words",
-                    cx.source.relative,
-                    line(segment.ident.span())
-                ));
-            }
+        for segment in path
+            .segments
+            .iter()
+            .filter(|segment| super::string_errors::is_string_error(segment))
+        {
+            self.problems.push(format!(
+                "{}:{}: an error as a bare String; give it a type that implements Explain, or Explained for one \
+                 already in the user's words",
+                cx.source.relative,
+                line(segment.ident.span())
+            ));
         }
     }
 

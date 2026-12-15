@@ -19,7 +19,6 @@ pub enum Sandbox {
 /// What switching the sandbox on actually limits, as the interface explains it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
-    /// No sandbox for this agent.
     None,
     /// Shell commands are sandboxed; the agent's own file tools are not.
     ShellCommands,

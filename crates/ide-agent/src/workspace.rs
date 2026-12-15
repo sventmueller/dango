@@ -9,7 +9,6 @@ use ide_process::Supervisor;
 
 use crate::http::Http;
 
-/// Where the agent works.
 #[derive(Clone)]
 pub struct Workspace {
     root: PathBuf,
@@ -83,7 +82,6 @@ impl Workspace {
         self.checkpointed
     }
 
-    /// The project folder.
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -93,7 +91,6 @@ impl Workspace {
         &self.allowed
     }
 
-    /// The login shell's environment.
     pub(crate) fn environment(&self) -> &[(String, String)] {
         &self.environment
     }

@@ -1,7 +1,6 @@
 //! The rows of the review that span its table: a file's header, a hunk's, a finding, a notice and the button that
 //! shows the rest of a long hunk.
 
-use ide_git::Change;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
@@ -14,7 +13,7 @@ use objc2_foundation::{NSEdgeInsets, NSSize};
 use splat_i18n::{t, tf};
 
 use super::ReviewDiff;
-use super::model::{ReviewFile, counts};
+use super::model::{ReviewFile, counts, shown_path};
 use crate::rows::{change_mark, letter_label};
 use ide_ui_common::style::space;
 use ide_ui_common::util::{label, ns, set_action, set_label, symbol};
@@ -53,17 +52,6 @@ fn checkbox(review: &ReviewDiff, title: &str, action: Sel, tag: usize, on: bool,
     });
     button.setEnabled(enabled);
     button
-}
-
-/// The path as the header shows it, both names for a renamed or copied file.
-fn shown_path(file: &ReviewFile) -> String {
-    let diff = &file.diff;
-    match (&diff.change, &diff.old_path, &diff.new_path) {
-        (Change::Renamed { .. } | Change::Copied { .. }, Some(old), Some(new)) if old != new => {
-            format!("{} → {}", old.display(), new.display())
-        }
-        _ => file.path().display().to_string(),
-    }
 }
 
 /// A file's header: its disclosure, change, path, counts and the checkbox that marks it as looked through.

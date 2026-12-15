@@ -33,7 +33,6 @@ pub enum HttpError {
     Address(String),
     /// Connecting, writing or reading failed.
     Io {
-        /// What sort of failure.
         kind: io::ErrorKind,
         /// The system's words.
         message: String,

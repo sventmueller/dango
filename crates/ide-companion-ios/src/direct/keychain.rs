@@ -100,7 +100,6 @@ fn delete() -> Result<(), String> {
     }
 }
 
-/// The paired servers.
 pub(crate) fn load() -> Vec<Server> {
     load_text()
         .and_then(|text| serde_json::from_str(&text).ok())

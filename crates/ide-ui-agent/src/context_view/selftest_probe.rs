@@ -3,12 +3,10 @@
 use super::*;
 use crate::AgentKey;
 
-/// Runs `f` with the gauges of the AI tabs.
 fn with_gauges<R>(f: impl FnOnce(&RefCell<HashMap<AgentKey, Weak<NSButton>>>) -> R) -> R {
     f(&crate::host::state().context_gauges.gauges)
 }
 
-/// Runs `f` with the breakdown on view.
 fn with_shown<R>(f: impl FnOnce(&RefCell<Option<Shown>>) -> R) -> R {
     f(&crate::host::state().context_gauges.shown)
 }
@@ -36,7 +34,6 @@ pub struct Seen {
     pub view: Option<Retained<NSView>>,
 }
 
-/// What the self-test reads of the breakdown popover of the tab with `key`.
 pub fn seen(key: AgentKey) -> Seen {
     let offered = with_gauges(|gauges| {
         gauges
@@ -65,7 +62,6 @@ pub fn seen(key: AgentKey) -> Seen {
     Seen { offered, rows, view }
 }
 
-/// Closes the popover, if one is shown.
 pub fn close() {
     if let Some(shown) = with_shown(|shown| shown.borrow_mut().take()) {
         shown.popover.close();

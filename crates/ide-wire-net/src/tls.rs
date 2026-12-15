@@ -10,7 +10,6 @@ use rustls::{CertificateError, ClientConfig, DigitallySignedStruct, SignatureSch
 pub struct Fingerprint(pub [u8; 32]);
 
 impl Fingerprint {
-    /// The fingerprint of `certificate`.
     pub fn of(certificate: &[u8]) -> Fingerprint {
         let digest = ring::digest::digest(&ring::digest::SHA256, certificate);
         let mut bytes = [0u8; 32];

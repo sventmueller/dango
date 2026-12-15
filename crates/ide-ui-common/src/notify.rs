@@ -40,7 +40,6 @@ pub fn app_in_background() -> bool {
     !NSApplication::sharedApplication(mtm).isActive()
 }
 
-/// The texts of a notification.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Message {
     /// The workspace it comes from.
@@ -54,7 +53,6 @@ pub struct Message {
 /// How a notification comes besides its texts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Look {
-    /// It comes without a sound.
     pub silent: bool,
     /// It comes without interrupting, as macOS shows passive notifications.
     pub passive: bool,
@@ -65,7 +63,6 @@ pub struct Look {
 /// A kind of notification with buttons, or one whose dismissal macOS reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Category {
-    /// What a notification names as its category.
     pub id: String,
     /// The titles of its buttons, which [`Response::Button`] counts from 1.
     pub buttons: Vec<String>,
@@ -73,7 +70,6 @@ pub struct Category {
     pub reports_dismissal: bool,
 }
 
-/// What the user did with a notification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Response {
     /// A click on the notification.
@@ -126,7 +122,8 @@ pub fn post_with(id: &str, message: &Message, look: &Look, closed: impl Fn() + S
     center.getNotificationSettingsWithCompletionHandler(&checked);
 }
 
-/// Whether a notification would reach the user now; never while the self-test runs (R12).
+/// Whether a notification would reach the user now; never while the self-test runs, which must not take the focus
+/// (R12).
 pub fn may_post() -> bool {
     allowed()
 }
@@ -263,7 +260,6 @@ pub fn follow_clicks(clicked: impl Fn(String, Response) + Send + Sync + 'static)
     Some(clicks)
 }
 
-/// What the action `action` macOS reports for a notification was.
 fn response_of(action: &str) -> Response {
     // SAFETY: UserNotifications sets its exported identifiers when it loads and never changes them.
     let dismiss = unsafe { UNNotificationDismissActionIdentifier }.to_string();

@@ -15,7 +15,7 @@ use ide_factory::gates::SecretScan;
 use ide_factory::publish::ChangeRef;
 use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId};
 
-use super::{Delivery, Leitstand, freeze};
+use super::{Bridge, Delivery, Leitstand, freeze};
 use crate::model::detail::ForgeAccess;
 use crate::{ForgeHost, Services};
 
@@ -53,7 +53,7 @@ impl Leitstand {
                 op,
                 branch,
                 commit,
-            } => self.push(root, order, op, branch, commit),
+            } => self.bridge.push(root, order, op, branch, commit),
             Effect::OpenChange {
                 order,
                 op,
@@ -62,7 +62,7 @@ impl Leitstand {
                 title,
                 body,
                 marker,
-            } => self.on_service(root, order, op, move |client, forge| {
+            } => self.bridge.on_service(root, order, op, move |client, forge| {
                 open_change(client, forge, &branch, &base, &title, &body, &marker)
             }),
             Effect::CommentIssue {
@@ -71,10 +71,10 @@ impl Leitstand {
                 issue,
                 body,
                 marker,
-            } => self.on_service(root, order, op, move |client, forge| {
+            } => self.bridge.on_service(root, order, op, move |client, forge| {
                 comment(client, forge, issue, &body, &marker)
             }),
-            Effect::Verify { order, op, target, .. } => self.verify_on_service(root, order, op, target),
+            Effect::Verify { order, op, target, .. } => self.bridge.verify_on_service(root, order, op, target),
             _ => {}
         }
     }
@@ -82,19 +82,80 @@ impl Leitstand {
     /// Scans everything that is to go out with the gitleaks rules frozen for the order (C52, F75).
     fn scan_outgoing(&self, root: &Path, order: OrderId, run_id: RunId, text: String) {
         let frozen = self
-            .with_order(root, &order, |o| o.frozen().map(PathBuf::from))
+            .with_order(root, &order, |o| o.work().frozen().map(PathBuf::from))
             .flatten()
             .unwrap_or_default();
-        self.on_git(root, move |main, _| {
+        self.bridge.on_git(root, move |main, _| {
             let rules = freeze::frozen_rules(&frozen);
             let scan = main.and_then(|main| main.git.scan_text_frozen(&text, &rules));
             Some(InputKind::Scanned(order, run_id, scanned(scan)))
         });
     }
 
+    /// What the app knows of `root`'s service for the order tab, with the branch its remote's HEAD points at; read
+    /// again on the CI lane once it is older than [`FORGE_EVERY`].
+    pub(super) fn forge_access(&self, root: &Path) -> (ForgeAccess, Option<String>) {
+        let (access, stale) = {
+            let folders = self.folders.borrow();
+            let Some(forge) = folders.get(root).map(|f| &f.forge) else {
+                return (ForgeAccess::Unknown, None);
+            };
+            let stale = !forge.reading && forge.read.is_none_or(|at| at.elapsed() > FORGE_EVERY);
+            ((forge.access.clone(), forge.default_branch.clone()), stale)
+        };
+        if stale && self.bridge.services().is_trusted(root) {
+            self.read_forge(root);
+        }
+        access
+    }
+
+    fn read_forge(&self, root: &Path) {
+        if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
+            folder.forge.reading = true;
+        }
+        let (folder, done_root, back, services) = (
+            root.to_path_buf(),
+            root.to_path_buf(),
+            self.back(),
+            self.bridge.services(),
+        );
+        let queued = on_lane(
+            &*services.clone(),
+            move || (services.access(&folder), services.default_branch(&folder)),
+            move |read| {
+                let (access, default) = read.unwrap_or_default();
+                back.deliver(Delivery::Forge(done_root, access, default));
+            },
+        );
+        if !queued && let Some(folder) = self.folders.borrow_mut().get_mut(root) {
+            folder.forge.reading = false;
+        }
+    }
+
+    /// What the CI lane found of `root`'s service; the views hear of it when it changed.
+    pub(super) fn forge_read(&self, root: &Path, access: ForgeAccess, default_branch: Option<String>) {
+        let changed = {
+            let mut folders = self.folders.borrow_mut();
+            let Some(folder) = folders.get_mut(root) else { return };
+            let changed = folder.forge.access != access || folder.forge.default_branch != default_branch;
+            folder.forge = Forge {
+                access,
+                default_branch,
+                read: Some(Instant::now()),
+                reading: false,
+            };
+            changed
+        };
+        if changed {
+            self.changed(root);
+        }
+    }
+}
+
+impl Bridge {
     /// Pushes `commit` as `branch` to the remote of the folder's service, on a thread of its own, since a push takes
     /// as long as the network does.
-    fn push(&self, root: &Path, order: OrderId, op: OperationId, branch: String, commit: String) {
+    pub(super) fn push(&self, root: &Path, order: OrderId, op: OperationId, branch: String, commit: String) {
         let (folder, back, services) = (root.to_path_buf(), self.back(), self.services());
         let started = crate::spawn("order-push", move || {
             let result = pushed(&*services, &folder, &branch, &commit);
@@ -106,7 +167,7 @@ impl Leitstand {
     }
 
     /// Runs `call` with the client of the folder's service on the CI lane and hands its result to the order.
-    fn on_service(
+    pub(super) fn on_service(
         &self,
         root: &Path,
         order: OrderId,
@@ -146,7 +207,7 @@ impl Leitstand {
     }
 
     /// After a restart: whether a step of publishing happened, as the service tells (C66).
-    fn verify_on_service(&self, root: &Path, order: OrderId, op: OperationId, target: TargetState) {
+    pub(super) fn verify_on_service(&self, root: &Path, order: OrderId, op: OperationId, target: TargetState) {
         let (folder, done_root, back, services) =
             (root.to_path_buf(), root.to_path_buf(), self.back(), self.services());
         let trusted = services.is_trusted(root);
@@ -185,61 +246,6 @@ impl Leitstand {
                 root.to_path_buf(),
                 Box::new(InputKind::Done { order, op, result }),
             ));
-        }
-    }
-
-    /// What the app knows of `root`'s service for the order tab, with the branch its remote's HEAD points at; read
-    /// again on the CI lane once it is older than [`FORGE_EVERY`].
-    pub(super) fn forge_access(&self, root: &Path) -> (ForgeAccess, Option<String>) {
-        let (access, stale) = {
-            let folders = self.folders.borrow();
-            let Some(forge) = folders.get(root).map(|f| &f.forge) else {
-                return (ForgeAccess::Unknown, None);
-            };
-            let stale = !forge.reading && forge.read.is_none_or(|at| at.elapsed() > FORGE_EVERY);
-            ((forge.access.clone(), forge.default_branch.clone()), stale)
-        };
-        if stale && self.services().is_trusted(root) {
-            self.read_forge(root);
-        }
-        access
-    }
-
-    fn read_forge(&self, root: &Path) {
-        if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
-            folder.forge.reading = true;
-        }
-        let (folder, done_root, back, services) =
-            (root.to_path_buf(), root.to_path_buf(), self.back(), self.services());
-        let queued = on_lane(
-            &*services.clone(),
-            move || (services.access(&folder), services.default_branch(&folder)),
-            move |read| {
-                let (access, default) = read.unwrap_or_default();
-                back.deliver(Delivery::Forge(done_root, access, default));
-            },
-        );
-        if !queued && let Some(folder) = self.folders.borrow_mut().get_mut(root) {
-            folder.forge.reading = false;
-        }
-    }
-
-    /// What the CI lane found of `root`'s service; the views hear of it when it changed.
-    pub(super) fn forge_read(&self, root: &Path, access: ForgeAccess, default_branch: Option<String>) {
-        let changed = {
-            let mut folders = self.folders.borrow_mut();
-            let Some(folder) = folders.get_mut(root) else { return };
-            let changed = folder.forge.access != access || folder.forge.default_branch != default_branch;
-            folder.forge = Forge {
-                access,
-                default_branch,
-                read: Some(Instant::now()),
-                reading: false,
-            };
-            changed
-        };
-        if changed {
-            self.changed(root);
         }
     }
 }

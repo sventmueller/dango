@@ -1,7 +1,6 @@
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::{AnyThread, Message};
 use objc2_cloud_kit::{
@@ -11,7 +10,7 @@ use objc2_cloud_kit::{
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSPredicate, NSString};
 
 use crate::seal;
-use crate::{Account, Counts, Fields, Once, PARTIAL_FAILURE, Priority, Record, Stats, Value};
+use crate::{Account, CloudError, Counts, Fields, Once, PARTIAL_FAILURE, Priority, Record, Stats, Value};
 
 mod fields;
 mod run;
@@ -20,7 +19,7 @@ mod subscription;
 mod tests;
 
 use fields::{fields_of, record_id, saved_bytes, set};
-use run::{Held, Shared, is_missing, partial_errors, promptly, text_of};
+use run::{Held, SendBlock, Shared, Unstarted, error_of, is_missing, partial_errors, promptly};
 pub use subscription::{Push, fields_of_push, record_of_push};
 
 /// A record to save, owned, so that a save the container refused for an encrypted twin can go again plainly.
@@ -28,8 +27,7 @@ type Owned = (String, String, Vec<(String, Value)>);
 
 /// How a query turns a record into its result.
 type Map<T> = Box<dyn Fn(String, &CKRecord, Fields) -> T + Send + Sync>;
-/// What receives a query's results.
-type Done<T> = Box<dyn FnOnce(Result<Vec<T>, String>) + Send>;
+type Done<T> = Box<dyn FnOnce(Result<Vec<T>, CloudError>) + Send>;
 
 /// What a query collects over its pages.
 struct Pages<T> {
@@ -45,7 +43,6 @@ pub struct DatedRecord {
     pub name: String,
     /// When the record was last written.
     pub modified: Option<f64>,
-    /// The requested fields.
     pub fields: Fields,
 }
 
@@ -87,7 +84,7 @@ impl Cloud {
 
     /// Runs `operation` once the scheduler lets this handle's priority go.
     fn add(&self, operation: &CKDatabaseOperation) {
-        self.submit(Held::Operation(operation.retain()));
+        self.submit(Held::Operation(Unstarted(operation.retain())));
     }
 
     fn submit(&self, request: Held) {
@@ -104,12 +101,12 @@ impl Cloud {
     }
 
     /// The state of the iCloud account on this device.
-    pub fn account(&self, done: impl FnOnce(Result<Account, String>) + Send + 'static) {
+    pub fn account(&self, done: impl FnOnce(Result<Account, CloudError>) + Send + 'static) {
         let done = Once::new(done);
-        let block = RcBlock::new(move |status: CKAccountStatus, error: *mut NSError| {
+        let block = SendBlock::new(move |status: CKAccountStatus, error: *mut NSError| {
             // SAFETY: CloudKit passes nil or an error that stays valid for the call.
             let result = match unsafe { error.as_ref() } {
-                Some(error) => Err(text_of(error)),
+                Some(error) => Err(error_of(error)),
                 None => Ok(Account::from_status(status.0)),
             };
             if let Some(done) = done.take() {
@@ -126,14 +123,14 @@ impl Cloud {
         kind: &str,
         name: &str,
         fields: &[(&str, Value)],
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         self.save_all(&[(kind, name, fields)], done);
     }
 
     /// Saves each `(kind, name, fields)` of `records` as [`Cloud::save`] does, all in one request; one the container
     /// refuses for an encrypted twin goes again plainly.
-    pub fn save_all(&self, records: &[Record<'_>], done: impl FnOnce(Result<(), String>) + Send + 'static) {
+    pub fn save_all(&self, records: &[Record<'_>], done: impl FnOnce(Result<(), CloudError>) + Send + 'static) {
         let owned: Vec<Owned> = records
             .iter()
             .map(|(kind, name, fields)| {
@@ -152,7 +149,7 @@ impl Cloud {
         name: &str,
         key: &str,
         text: &str,
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         // SAFETY: type and id are valid; the record is freshly allocated.
         let record = unsafe {
@@ -172,13 +169,13 @@ impl Cloud {
         unsafe { operation.setSavePolicy(CKRecordSavePolicy::AllKeys) };
         promptly(&operation);
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block = RcBlock::new(
+        let block = SendBlock::new(
             move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
                 // SAFETY: CloudKit passes nil or an error that stays valid for the call.
                 let error = unsafe { error.as_ref() };
                 cloud.finished(error);
                 if let Some(done) = done.take() {
-                    done(error.map_or(Ok(()), |error| Err(text_of(error))));
+                    done(error.map_or(Ok(()), |error| Err(error_of(error))));
                 }
             },
         );
@@ -188,7 +185,7 @@ impl Cloud {
     }
 
     /// Deletes record `name` of the default zone; deleting one that does not exist succeeds.
-    pub fn delete(&self, name: &str, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+    pub fn delete(&self, name: &str, done: impl FnOnce(Result<(), CloudError>) + Send + 'static) {
         let ids = NSArray::from_retained_slice(&[record_id(name)]);
         // SAFETY: the array holds a valid id; nothing is saved.
         let operation = unsafe {
@@ -200,14 +197,14 @@ impl Cloud {
         };
         promptly(&operation);
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block = RcBlock::new(
+        let block = SendBlock::new(
             move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
                 // SAFETY: CloudKit passes nil or an error that stays valid for the call.
                 let error = unsafe { error.as_ref() };
                 cloud.finished(error);
                 let result = match error {
                     Some(error) if is_missing(error) => Ok(()),
-                    Some(error) => Err(text_of(error)),
+                    Some(error) => Err(error_of(error)),
                     None => Ok(()),
                 };
                 if let Some(done) = done.take() {
@@ -222,7 +219,12 @@ impl Cloud {
 
     /// The fields `keys` of record `name`, all of them when `keys` is empty, or `None` when there is no such record.
     /// Fields of other types than number, text and asset are left out.
-    pub fn fetch(&self, name: &str, keys: &[&str], done: impl FnOnce(Result<Option<Fields>, String>) + Send + 'static) {
+    pub fn fetch(
+        &self,
+        name: &str,
+        keys: &[&str],
+        done: impl FnOnce(Result<Option<Fields>, CloudError>) + Send + 'static,
+    ) {
         self.fetch_all(&[name.to_owned()], keys, move |found| {
             done(found.map(|records| records.into_iter().next().map(|(_, fields)| fields)));
         });
@@ -234,7 +236,7 @@ impl Cloud {
         &self,
         names: &[String],
         keys: &[&str],
-        done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<(String, Fields)>, CloudError>) + Send + 'static,
     ) {
         self.fetch_records(names, keys, |name, _, fields| (name, fields), done);
     }
@@ -244,7 +246,7 @@ impl Cloud {
         &self,
         names: &[String],
         keys: &[&str],
-        done: impl FnOnce(Result<Vec<DatedRecord>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<DatedRecord>, CloudError>) + Send + 'static,
     ) {
         self.fetch_records(
             names,
@@ -263,7 +265,7 @@ impl Cloud {
         names: &[String],
         keys: &[&str],
         map: impl Fn(String, &CKRecord, Fields) -> T + Send + Sync + 'static,
-        done: impl FnOnce(Result<Vec<T>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<T>, CloudError>) + Send + 'static,
     ) {
         let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
         let ids: Vec<Retained<CKRecordID>> = names.iter().map(|name| record_id(name)).collect();
@@ -279,16 +281,16 @@ impl Cloud {
             unsafe { operation.setDesiredKeys(Some(&desired(&keys))) };
         }
         promptly(&operation);
-        let found = Arc::new(Mutex::new((Vec::new(), None::<String>)));
+        let found = Arc::new(Mutex::new((Vec::new(), None::<CloudError>)));
         let collect = {
             let (found, cloud) = (Arc::clone(&found), self.clone());
-            RcBlock::new(move |record: *mut CKRecord, id: *mut CKRecordID, error: *mut NSError| {
+            SendBlock::new(move |record: *mut CKRecord, id: *mut CKRecordID, error: *mut NSError| {
                 // SAFETY: CloudKit passes nil or objects that stay valid for the call.
                 let (record, id, error) = unsafe { (record.as_ref(), id.as_ref(), error.as_ref()) };
                 let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
                 match (record, id, error) {
                     (_, _, Some(error)) if is_missing(error) => {}
-                    (_, _, Some(error)) => found.1 = Some(text_of(error)),
+                    (_, _, Some(error)) => found.1 = Some(error_of(error)),
                     (Some(record), Some(id), None) => {
                         // SAFETY: the id is only read here.
                         let name = unsafe { id.recordName() }.to_string();
@@ -300,13 +302,13 @@ impl Cloud {
             })
         };
         let (cloud, done) = (self.clone(), Once::new(done));
-        let finish = RcBlock::new(move |_: *mut NSDictionary<CKRecordID, CKRecord>, error: *mut NSError| {
+        let finish = SendBlock::new(move |_: *mut NSDictionary<CKRecordID, CKRecord>, error: *mut NSError| {
             let (records, failed) = std::mem::take(&mut *found.lock().unwrap_or_else(PoisonError::into_inner));
             // SAFETY: CloudKit passes nil or an error that stays valid for the call.
             let error = unsafe { error.as_ref() };
             cloud.finished(error);
             let result = match (error, failed) {
-                (Some(error), _) if error.code() != PARTIAL_FAILURE => Err(text_of(error)),
+                (Some(error), _) if error.code() != PARTIAL_FAILURE => Err(error_of(error)),
                 (_, Some(failed)) => Err(failed),
                 _ => Ok(records),
             };
@@ -328,7 +330,7 @@ impl Cloud {
         &self,
         kind: &str,
         keys: &[&str],
-        done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<(String, Fields)>, CloudError>) + Send + 'static,
     ) {
         self.query_records(kind, keys, |name, _, fields| (name, fields), done);
     }
@@ -338,7 +340,7 @@ impl Cloud {
         &self,
         kind: &str,
         keys: &[&str],
-        done: impl FnOnce(Result<Vec<DatedRecord>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<DatedRecord>, CloudError>) + Send + 'static,
     ) {
         self.query_records(
             kind,
@@ -357,7 +359,7 @@ impl Cloud {
         kind: &str,
         keys: &[&str],
         map: impl Fn(String, &CKRecord, Fields) -> T + Send + Sync + 'static,
-        done: impl FnOnce(Result<Vec<T>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<T>, CloudError>) + Send + 'static,
     ) {
         // SAFETY: type and predicate are valid; the query is freshly allocated.
         let query = unsafe {
@@ -397,7 +399,7 @@ fn query_page<T: Send + 'static>(cloud: Cloud, operation: &CKQueryOperation, pag
     promptly(operation);
     let collect = {
         let (pages, cloud) = (Arc::clone(&pages), cloud.clone());
-        RcBlock::new(move |id: NonNull<CKRecordID>, record: *mut CKRecord, _: *mut NSError| {
+        SendBlock::new(move |id: NonNull<CKRecordID>, record: *mut CKRecord, _: *mut NSError| {
             // SAFETY: CloudKit passes a valid id and nil or a record that stay valid for the call.
             let (id, record) = unsafe { (id.as_ref(), record.as_ref()) };
             if let Some(record) = record {
@@ -410,12 +412,12 @@ fn query_page<T: Send + 'static>(cloud: Cloud, operation: &CKQueryOperation, pag
         })
     };
     let next = cloud.clone();
-    let finish = RcBlock::new(move |cursor: *mut CKQueryCursor, error: *mut NSError| {
+    let finish = SendBlock::new(move |cursor: *mut CKQueryCursor, error: *mut NSError| {
         // SAFETY: CloudKit passes nil or objects that stay valid for the call.
         let (cursor, error) = unsafe { (cursor.as_ref(), error.as_ref()) };
         next.finished(error);
         let result = match (error, cursor) {
-            (Some(error), _) => Err(text_of(error)),
+            (Some(error), _) => Err(error_of(error)),
             (None, Some(cursor)) => {
                 // SAFETY: the cursor is CloudKit's answer; the operation is freshly allocated.
                 let operation = unsafe { CKQueryOperation::initWithCursor(CKQueryOperation::alloc(), cursor) };
@@ -440,7 +442,7 @@ fn query_page<T: Send + 'static>(cloud: Cloud, operation: &CKQueryOperation, pag
 
 /// Saves `records` in one request on `cloud`, with encrypted twins while its sealing allows them; a request the
 /// container refuses for a twin goes once more plainly.
-fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), String>) + Send>) {
+fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), CloudError>) + Send>) {
     let allowed = cloud.shared.sealing.allowed();
     let private =
         (records.iter()).any(|(_, _, fields)| fields.iter().any(|(_, value)| matches!(value, Value::Private { .. })));
@@ -471,7 +473,7 @@ fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), Str
     unsafe { operation.setSavePolicy(CKRecordSavePolicy::AllKeys) };
     promptly(&operation);
     let again = Once::new((cloud.clone(), records, done));
-    let block = RcBlock::new(
+    let block = SendBlock::new(
         move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
             // SAFETY: CloudKit passes nil or an error that stays valid for the call.
             let error = unsafe { error.as_ref() };
@@ -483,12 +485,12 @@ fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), Str
                 Some(error) if allowed && private && refuses_twins(error) => {
                     eprintln!(
                         "ide-cloud: encrypted fields refused, writing plainly: {}",
-                        text_of(error)
+                        error_of(error)
                     );
                     cloud.shared.sealing.refused();
                     modify(cloud, records, done);
                 }
-                Some(error) => done(Err(text_of(error))),
+                Some(error) => done(Err(error_of(error))),
                 None => {
                     let bytes = (records.iter())
                         .map(|(_, _, fields)| saved_bytes(fields))

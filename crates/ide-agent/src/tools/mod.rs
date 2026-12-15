@@ -21,12 +21,10 @@ pub(crate) const NO_MATCHES: &str = "No matches.";
 /// What the model reads when no file matches a glob.
 pub(crate) const NO_FILES: &str = "No files match.";
 
-/// What a call returned.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Outcome {
     /// What the model reads.
     pub(crate) content: String,
-    /// Whether the call failed.
     pub(crate) is_error: bool,
     /// What the card shows, beyond the model's text.
     pub(crate) output: Option<ToolOutput>,

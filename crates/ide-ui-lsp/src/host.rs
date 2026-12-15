@@ -6,7 +6,7 @@ use crate::EditorSerial;
 use ide_ui_common::workspace_host::WorkspaceId;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSFont};
@@ -31,11 +31,9 @@ pub struct State {
 
 /// The open editors, as the language servers find them.
 pub trait EditorsHost {
-    /// The open editor with `serial`.
     fn find_editor(&self, serial: EditorSerial) -> Option<Box<dyn Editor>>;
     /// Every open editor, in every window.
     fn all_editors(&self) -> Vec<Box<dyn Editor>>;
-    /// The editor of `path` in the window `window`.
     fn editor_in(&self, window: WorkspaceId, path: &Path) -> Option<Box<dyn Editor>>;
     /// Queues a callback to a restored editor still loading, if there is one.
     fn when_editor_ready(&self, window: WorkspaceId, path: &Path, ready: Ready) -> bool;
@@ -45,7 +43,6 @@ pub trait EditorsHost {
 pub trait AppearanceHost {
     /// The editor's font of code at `size` points.
     fn code_font(&self, size: f64) -> Retained<NSFont>;
-    /// The colour of tokens of kind `token`.
     fn palette_color(&self, token: splat_markdown::highlight::Token) -> Retained<NSColor>;
 }
 
@@ -73,9 +70,8 @@ pub trait CopyHost {
 pub trait Host: EditorsHost + AppearanceHost + CopyHost {
     /// The crate's state in the running app.
     fn state(&self) -> Rc<State>;
-    /// Shows `hierarchy` in the window `window`.
     fn show_hierarchy(&self, window: WorkspaceId, hierarchy: Hierarchy);
-    /// Whether the user trusts `folder` (E22).
+    /// Whether the user trusts `folder`; nothing it configures runs before (E22).
     fn is_trusted(&self, folder: &Path) -> bool;
     /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet
     /// (E331); at once where the app has no such queue.
@@ -85,19 +81,10 @@ pub trait Host: EditorsHost + AppearanceHost + CopyHost {
     }
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the language servers belong to; once, before the first editor opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-fn host() -> &'static (dyn Host + Sync) {
-    *HOST.get().expect("the app installs its host before the first editor")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the language servers belong to; once, before the first editor opens.
+    pub fn install(Host);
+    fn host() expects "the app installs its host before the first editor";
 }
 
 pub(crate) fn state() -> Rc<State> {

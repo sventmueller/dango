@@ -44,7 +44,6 @@ use model::{
 /// How an answer comes back: on a worker thread, with what went wrong in the user's words.
 pub type Done<T> = Box<dyn FnOnce(Result<T, Explained>) + Send>;
 
-/// What an agent's overlays can ask.
 pub trait Manage {
     /// Whether its session runs, which the overlays that ask the session need.
     fn live(&self) -> bool;
@@ -85,7 +84,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Signs out of the agent.
     fn sign_out(&self, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -126,17 +124,14 @@ pub trait Manage {
         }
     }
 
-    /// The MCP servers.
     fn mcp_servers(&self, done: Done<Vec<McpServer>>) {
         done(Err(unavailable()));
     }
 
-    /// Switches the server `name` on or off.
     fn mcp_toggle(&self, _name: &str, _enabled: bool, done: Done<()>) {
         done(Err(unavailable()));
     }
 
-    /// Connects the server `name` again.
     fn mcp_reconnect(&self, _name: &str, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -161,7 +156,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Removes the server `name` from `scope`.
     fn mcp_remove(&self, _name: &str, _scope: Scope, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -180,12 +174,10 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Adds `rule` with `behavior` in `scope`.
     fn rule_add(&self, _rule: &str, _behavior: Behavior, _scope: Scope, done: Done<()>) {
         done(Err(unavailable()));
     }
 
-    /// Removes `rule`.
     fn rule_remove(&self, _rule: &PermissionRule, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -195,7 +187,6 @@ pub trait Manage {
         cannot()
     }
 
-    /// The hooks.
     fn hooks(&self, done: Done<Hooks>) {
         done(Err(unavailable()));
     }
@@ -210,7 +201,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Removes `hook`.
     fn hook_remove(&self, _hook: &Hook, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -220,7 +210,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Switches automatic memory on or off.
     fn set_auto_memory(&self, _on: bool, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -241,12 +230,10 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Sets the output style.
     fn set_style(&self, _style: &str, done: Done<()>) {
         done(Err(unavailable()));
     }
 
-    /// The skills.
     fn skills(&self, done: Done<Vec<Skill>>) {
         done(Err(unavailable()));
     }
@@ -256,7 +243,6 @@ pub trait Manage {
         None
     }
 
-    /// Switches `skill` on or off.
     fn set_skill(&self, _skill: &Skill, _on: bool, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -284,7 +270,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Drops the goal.
     fn clear_goal(&self, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -304,7 +289,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Switches `feature` on or off.
     fn set_feature(&self, _feature: &Feature, _on: bool, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -317,9 +301,7 @@ pub fn cannot() -> Blocked {
 
 /// What the overlays know of the tab whose agent they manage.
 pub struct Place {
-    /// The agent the tab runs.
     pub agent: Agent,
-    /// The folder the session works in.
     pub cwd: PathBuf,
     /// The conversation as the tab shows it.
     pub thread: Arc<Thread>,

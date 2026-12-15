@@ -24,7 +24,6 @@ pub fn previewable(name: &str) -> bool {
     })
 }
 
-/// A file to preview.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilePreview {
     /// Its path in the project.

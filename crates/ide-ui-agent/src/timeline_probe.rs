@@ -185,7 +185,6 @@ impl Timeline {
         true
     }
 
-    /// Whether `part` of entry `id` is open.
     pub fn is_open(&self, id: u64, part: super::cards::Part) -> bool {
         self.expanded.borrow().contains(&(id, part))
     }

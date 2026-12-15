@@ -1,6 +1,6 @@
-//! A split order in its tab (E221, E222): the planner's questions with a field per answer, the proposed sub-orders at
-//! G1 with a title, a merge, a strike and a comment each, and a parent's sub-orders with their condition, what they
-//! build on, the family's spending and the next one to accept (O9).
+//! A split order in its tab (E221, E222): the planner's questions with a field per answer, the proposed sub-orders for
+//! approval (G1) with a title, a merge, a strike and a comment each, and a parent's sub-orders with their condition, what they
+//! build on, the family's spending and the next one to accept, as each sub-order is accepted on its own, one after another (O9).
 
 use ide_ui_common::style::space;
 use ide_ui_common::util::ns;
@@ -245,7 +245,7 @@ impl OrderTab {
         }
     }
 
-    /// Approves the proposed split with the user's choices; whether one waits for G1.
+    /// Approves the proposed split with the user's choices; whether one waits for approval (G1).
     pub(crate) fn approve_split(&self) -> bool {
         let choices = choices(&self.ivars().plan.borrow().parts);
         let Some(input) = self.detail().and_then(|d| d.approve_split(&choices)) else {

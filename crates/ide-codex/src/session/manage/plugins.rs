@@ -28,7 +28,6 @@ impl Session {
             .call(method::PLUGIN_INSTALL, origin.params(name), None, reply::typed)
     }
 
-    /// Removes the installed plugin `id`.
     pub fn plugin_uninstall(&self, id: &str) -> Reply<()> {
         self.shared
             .call(method::PLUGIN_UNINSTALL, json!({"pluginId": id}), None, reply::unit)
@@ -43,7 +42,6 @@ impl Session {
         self.shared.call(method::MARKETPLACE_ADD, params, None, reply::typed)
     }
 
-    /// Removes the marketplace `name`.
     pub fn marketplace_remove(&self, name: &str) -> Reply<MarketplaceRemoved> {
         let params = json!({"marketplaceName": name});
         self.shared.call(method::MARKETPLACE_REMOVE, params, None, reply::typed)

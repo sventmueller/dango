@@ -40,7 +40,6 @@ pub(crate) struct Tally {
     /// What runs, without the housekeeping that activity indicators leave out.
     pub(crate) running: usize,
     pub(crate) ended: usize,
-    /// Every entry the list shows.
     pub(crate) listed: usize,
 }
 
@@ -64,4 +63,88 @@ pub(crate) fn tally(thread: &Thread, part: Part) -> Tally {
         count(item.status, item.ambient);
     }
     tally
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ide_thread::{BackgroundItem, OutputTail, SubagentPatch, ThreadId, Update};
+    use std::time::UNIX_EPOCH;
+
+    fn subagent(thread: &mut Thread, key: &str, status: TaskStatus) {
+        thread.apply(Update::Subagent(SubagentPatch {
+            status: Some(status),
+            ..SubagentPatch::new(key, UNIX_EPOCH)
+        }));
+    }
+
+    fn item(id: &str, kind: BackgroundKind, status: TaskStatus, ambient: bool) -> BackgroundItem {
+        BackgroundItem {
+            id: id.into(),
+            kind,
+            label: id.into(),
+            status,
+            started: None,
+            ended: None,
+            tool_call: None,
+            parent: None,
+            output: OutputTail::default(),
+            is_backgrounded: true,
+            ambient,
+        }
+    }
+
+    fn thread() -> Thread {
+        let mut thread = Thread::new(ThreadId::from("t"), "test", "/tmp");
+        subagent(&mut thread, "a", TaskStatus::Running);
+        subagent(&mut thread, "b", TaskStatus::Completed);
+        thread.apply(Update::Background(vec![
+            item("shell", BackgroundKind::Shell, TaskStatus::Running, false),
+            item("watch", BackgroundKind::Monitor, TaskStatus::Running, true),
+            item("flow", BackgroundKind::Workflow, TaskStatus::Failed, false),
+            item("sub", BackgroundKind::Subagent, TaskStatus::Running, false),
+        ]));
+        thread
+    }
+
+    #[test]
+    fn the_subagents_list_holds_the_subagents_and_their_workflows() {
+        let tally = tally(&thread(), Part::Subagents);
+        assert_eq!(
+            tally,
+            Tally {
+                running: 1,
+                ended: 2,
+                listed: 3
+            }
+        );
+    }
+
+    #[test]
+    fn the_background_list_holds_commands_and_counts_housekeeping_as_listed_but_not_running() {
+        let tally = tally(&thread(), Part::Background);
+        assert_eq!(
+            tally,
+            Tally {
+                running: 1,
+                ended: 0,
+                listed: 2
+            }
+        );
+    }
+
+    #[test]
+    fn the_overview_holds_everything_but_the_background_twins_of_subagents() {
+        let tally = tally(&thread(), Part::All);
+        assert_eq!(tally.listed, 5);
+        assert_eq!((tally.running, tally.ended), (2, 2));
+    }
+
+    #[test]
+    fn work_of_a_kind_the_agent_names_itself_counts_as_background() {
+        let other = BackgroundKind::Other("cron".into());
+        assert!(Part::Background.holds(&other));
+        assert!(Part::All.holds(&other));
+        assert!(!Part::Subagents.holds(&other));
+    }
 }

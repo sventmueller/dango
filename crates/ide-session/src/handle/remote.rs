@@ -63,10 +63,10 @@ pub enum HandleReply {
     Refused(String),
     Agent(Result<(), AgentError>),
     Pairing(Result<Pairing, AgentError>),
-    Outcome(Result<(), String>),
+    Outcome(Result<(), Explained>),
     Commands(Option<Vec<(String, String)>>),
-    Ran(Option<Result<(), String>>),
-    Files(Result<Vec<String>, String>),
+    Ran(Option<Result<(), Explained>>),
+    Files(Result<Vec<String>, Explained>),
     Manage(ManageReply),
     Acted(crate::manage::Acted),
     /// The threads `thread/list` named, in the form the session list keeps; `None` when Codex could not list them.
@@ -140,7 +140,7 @@ impl Remote {
 
     pub(crate) fn start_remote(&self) -> Result<(), Explained> {
         match self.link.call(HandleCall::StartRemote) {
-            Some(HandleReply::Outcome(result)) => result.map_err(Explained),
+            Some(HandleReply::Outcome(result)) => result,
             _ => Err(crate::words::gone()),
         }
     }
@@ -165,7 +165,7 @@ impl Remote {
             text: text.to_string(),
         };
         match self.link.call(call) {
-            Some(HandleReply::Ran(ran)) => ran.map(|result| result.map_err(Explained)),
+            Some(HandleReply::Ran(ran)) => ran,
             _ => None,
         }
     }
@@ -174,7 +174,7 @@ impl Remote {
 /// The outcome a reply carries, or that the session is gone.
 pub(crate) fn outcome(reply: Option<HandleReply>) -> Result<(), Explained> {
     match reply {
-        Some(HandleReply::Outcome(result)) => result.map_err(Explained),
+        Some(HandleReply::Outcome(result)) => result,
         _ => Err(crate::words::gone()),
     }
 }
@@ -224,13 +224,11 @@ impl HandleCall {
             HandleCall::Authenticate(method) => done(HandleReply::Agent(handle.authenticate(&method))),
             HandleCall::HasProcessWork => done(HandleReply::Flag(handle.has_process_work())),
             HandleCall::SharesRemote => done(HandleReply::Flag(handle.shares_remote())),
-            HandleCall::StartRemote => done(HandleReply::Outcome(handle.start_remote().map_err(|e| e.0))),
+            HandleCall::StartRemote => done(HandleReply::Outcome(handle.start_remote())),
             HandleCall::PairPhone => done(HandleReply::Pairing(handle.pair_phone())),
             HandleCall::Commands => done(HandleReply::Commands(handle.commands())),
             HandleCall::RunCommand { name, text } => {
-                done(HandleReply::Ran(
-                    handle.run_command(&name, &text).map(|r| r.map_err(|e| e.0)),
-                ));
+                done(HandleReply::Ran(handle.run_command(&name, &text)));
             }
             call => run_answered(call, handle, done),
         }
@@ -260,7 +258,7 @@ fn run_answered(call: HandleCall, handle: &Handle, done: Box<dyn FnOnce(HandleRe
             Err(_) => done(HandleReply::Flag(false)),
         },
         (HandleCall::Revert(turn), Inner::Codex(_) | Inner::OpenCode(_)) => {
-            handle.revert(&turn, move |result| done(HandleReply::Outcome(result.map_err(|e| e.0))));
+            handle.revert(&turn, move |result| done(HandleReply::Outcome(result)));
         }
         (HandleCall::RewindFiles(message), Inner::Claude(_)) => {
             handle.rewind_files(&message, move |result| done(HandleReply::Files(result)));

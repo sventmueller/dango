@@ -105,27 +105,22 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
     }
 }
 
-/// Brings the settings window to the front on the tab of edit prediction.
 pub fn show_prediction(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, PREDICTION_TAB);
 }
 
-/// Brings the settings window to the front on its Server page.
 pub fn show_server(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, SERVER_TAB);
 }
 
-/// Brings the settings window to the front on its CI tab.
 pub fn show_ci(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, CI_TAB);
 }
 
-/// Brings the settings window to the front on its own agent's tab.
 pub fn show_agent(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, AGENT_TAB);
 }
 
-/// Brings the settings window to the front on its Agents tab.
 pub fn show_agents(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, AGENTS_TAB);
 }
@@ -192,7 +187,6 @@ fn agents_tab_now(state: &State) -> Option<Retained<agents::AgentsSettings>> {
         .map(|(_, controller)| controller.ivars().agents.clone())
 }
 
-/// Brings the settings window to the front on the page at `tab`.
 fn show_tab(state: &Rc<State>, mtm: MainThreadMarker, tab: isize) {
     show(state, mtm);
     if let Some(sidebar) = state.settings_window.sidebar.borrow().as_ref() {

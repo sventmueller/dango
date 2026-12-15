@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
 use ide_git::{CommitOptions, DiffSource, Git, Policy, PushOptions, StatusOptions};
@@ -69,15 +69,11 @@ impl Drop for Container {
 }
 
 fn askpass_script(dir: &Path) -> PathBuf {
-    let script = dir.join("askpass");
-    std::fs::write(
-        &script,
+    ide_core::testing::script(
+        dir,
+        "askpass",
         "#!/bin/sh\ncase \"$1\" in *yes/no*) echo yes;; *assword*) echo secret;; *) exit 1;; esac\n",
     )
-    .expect("the askpass script is written");
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("the askpass script runs");
-    script
 }
 
 /// The connection of `user` to the container on `port`, open.
@@ -99,10 +95,9 @@ fn connect(dir: &Path, port: u16, user: &str) -> Arc<Connection> {
         None,
     );
     connection.open(|_| {});
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while connection.state() == State::Connecting && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    ide_core::testing::eventually(Duration::from_secs(30), user, || {
+        connection.state() != State::Connecting
+    });
     assert_eq!(connection.state(), State::Connected, "{user}");
     connection
 }

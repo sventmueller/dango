@@ -1,5 +1,5 @@
-//! The orchestrator's git (E192, B45a, E167): every call through `Git::unattended`, without the repository's hooks,
-//! with E186's environment and a deadline; worktrees made, merged, taken over and removed through
+//! The orchestrator's git (E192): every call through `Git::unattended`, without the repository's hooks,
+//! with the login shell's environment stripped of credentials (E186) and a deadline; worktrees made, merged, taken over and removed through
 //! `ide_git::thread_trees::order`; and the checks a restart makes before it repeats a side effect. Everything here
 //! blocks and runs on the Leitstand's git lane.
 
@@ -62,7 +62,6 @@ pub(super) fn tree_of(root: &Path, order: &OrderId) -> Option<ThreadTree> {
         .find(|tree| tree.order.as_deref() == Some(order.0.as_str()))
 }
 
-/// The tree of `commit`.
 fn tree(repo: &Repository, branch: &str) -> ide_git::Result<Option<String>> {
     Ok(repo.branch_head(branch)?.map(|head| head.tree))
 }

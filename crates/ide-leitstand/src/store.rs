@@ -31,7 +31,6 @@ pub(super) fn orders(project: &Path) -> PathBuf {
     project.join("orders")
 }
 
-/// The log of `order`.
 pub(super) fn log_file(project: &Path, order: &OrderId) -> PathBuf {
     orders(project).join(format!("{}.jsonl", order.0))
 }
@@ -149,7 +148,6 @@ pub(super) struct Group {
 }
 
 impl Group {
-    /// The failure of writing it.
     pub(super) fn failure(&self) -> LogFailure {
         LogFailure {
             order: self.order.clone(),
@@ -323,7 +321,6 @@ pub(super) fn load_confirmations(project: &Path) -> Confirmations {
     load(&confirmations_file(project))
 }
 
-/// Keeps the confirmations of the project.
 pub(super) fn save_confirmations(project: &Path, confirmations: &Confirmations) {
     save(&confirmations_file(project), confirmations);
 }
@@ -343,7 +340,6 @@ pub(super) fn load_day(base: &Path) -> DailyAccount {
     load(&day_file(base))
 }
 
-/// Keeps the daily account.
 pub(super) fn save_day(base: &Path, day: &DailyAccount) {
     save(&day_file(base), day);
 }
@@ -353,7 +349,6 @@ pub(super) fn load_quotas(base: &Path) -> QuotaBook {
     load(&quotas_file(base))
 }
 
-/// Keeps the quota book.
 pub(super) fn save_quotas(base: &Path, quotas: &QuotaBook) {
     save(&quotas_file(base), quotas);
 }

@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_agent::stub::{Answer, Stub};
 use ide_agent::{
@@ -122,19 +122,13 @@ pub(crate) fn send(run: &Run, text: &str) {
 }
 
 pub(crate) fn wait_for(run: &Run, what: &str, ready: impl Fn(&Thread) -> bool) -> Thread {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
+    ide_core::testing::eventually_ok(Duration::from_secs(20), || {
         let thread = run.session.snapshot();
         if ready(&thread) {
-            return thread;
+            return Ok(thread);
         }
-        assert!(
-            Instant::now() < deadline,
-            "waited in vain for {what}: {:#?}",
-            thread.entries(&Lane::Main)
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+        Err(format!("waited in vain for {what}: {:#?}", thread.entries(&Lane::Main)))
+    })
 }
 
 pub(crate) fn idle(run: &Run) -> Thread {

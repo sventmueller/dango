@@ -14,9 +14,7 @@ pub(crate) trait Learn {
     fn learn_initialize(&mut self, response: &acp::InitializeResponse);
     /// The session's modes, when it has any.
     fn learn_modes(&mut self, modes: Option<&acp::SessionModeState>);
-    /// The session's settings.
     fn learn_options(&mut self, options: &[acp::SessionConfigOption]);
-    /// The commands the agent offers.
     fn learn_commands(&mut self, commands: &[acp::AvailableCommand]);
 }
 

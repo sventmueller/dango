@@ -52,15 +52,10 @@ impl From<&str> for PermissionMode {
 /// How hard the model thinks before it answers.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Effort {
-    /// Hardly at all.
     Minimal,
-    /// Little.
     Low,
-    /// Some.
     Medium,
-    /// Much.
     High,
-    /// More than much.
     XHigh,
     /// As much as the model can.
     Max,

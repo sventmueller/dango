@@ -5,12 +5,10 @@ use splat_i18n::{t, tf};
 /// What the sync does now, as the settings show it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Status {
-    /// Turned off.
     #[default]
     Off,
     /// iCloud Drive is off on this Mac.
     NoICloud,
-    /// It runs.
     Running,
     /// Another Mac runs a newer version of the app, whose files this one leaves out.
     Paused,

@@ -33,7 +33,6 @@ pub enum TreeError {
     NoCommit,
     /// The branch an order should start from does not exist.
     NoBranch(String),
-    /// git failed.
     Git(Error),
     /// The worktree's folder or what is kept beside it could not be written.
     Io(std::io::Error),

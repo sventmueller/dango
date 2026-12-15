@@ -161,7 +161,7 @@ pub fn summary(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option
     })
 }
 
-/// Where git runs for the repository at `root`, as the app places it (E212); on the main thread.
+/// Where git runs for the repository at `root`: on this Mac, or on the server of a remote workspace (E212); on the main thread.
 pub fn place(root: &Path) -> ide_git::Where {
     host::installed().map_or(ide_git::Where::Here, |host| host.place(root))
 }

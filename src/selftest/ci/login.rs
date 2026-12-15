@@ -52,7 +52,7 @@ pub(super) fn start(root: PathBuf, ok: bool) {
         Err(error) => check("the browser's port is free for the test", false, error.to_string()),
     }
     panel::browser_login(&controller);
-    wait_for(root, WindowController::has_sheet, app_sheet);
+    wait_for(root, crate::window::has_sheet, app_sheet);
 }
 
 fn app_sheet(root: PathBuf, ok: bool) {
@@ -119,7 +119,7 @@ fn authorize_opened(root: PathBuf, ok: bool) {
         && query(&url, "scope").as_deref() == Some("api");
     check(
         "the browser opens GitLab's sign-in with the remembered app id, the loopback return and a S256 challenge",
-        ok && fitting && !controller.has_sheet() && panel::login(&controller) == Some(None),
+        ok && fitting && !crate::window::has_sheet(&controller) && panel::login(&controller) == Some(None),
         &url,
     );
     let account = panel::account_menu(&controller);
@@ -150,7 +150,9 @@ fn authorize_opened(root: PathBuf, ok: bool) {
 fn open_beside(twin: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     crate::project::trust(&twin);
-    WindowController::open(&crate::context::app(), mtm, Some(twin.clone())).activate_panel(Panel::Ci);
+    WindowController::open(&crate::context::app(), mtm, Some(twin.clone()))
+        .sidebar()
+        .activate_panel(Panel::Ci);
     wait_for(twin, super::ready, twin_ready);
 }
 
@@ -311,7 +313,7 @@ fn github_open(root: PathBuf, ok: bool) {
     if let Some(controller) = window_of(&root) {
         panel::browser_login(&controller);
     }
-    wait_for(root, WindowController::has_sheet, github_app_sheet);
+    wait_for(root, crate::window::has_sheet, github_app_sheet);
 }
 
 fn github_app_sheet(root: PathBuf, ok: bool) {
@@ -326,7 +328,7 @@ fn github_app_sheet(root: PathBuf, ok: bool) {
 }
 
 fn code_shown(controller: &WindowController) -> bool {
-    controller.has_sheet() && panel::login(controller) == Some(Some(USER_CODE.to_string()))
+    crate::window::has_sheet(controller) && panel::login(controller) == Some(Some(USER_CODE.to_string()))
 }
 
 fn code_sheet(root: PathBuf, ok: bool) {

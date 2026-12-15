@@ -3,7 +3,6 @@
 
 use splat_i18n::tf;
 
-/// One notice for the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     /// Tells the notices of one session from the others, so a newer one replaces the older.
@@ -34,7 +33,6 @@ impl Notice {
 
 /// Posts notices the way the process can.
 pub trait Notifier: Send + Sync {
-    /// Shows `notice` to the user.
     fn post(&self, notice: &Notice);
 }
 

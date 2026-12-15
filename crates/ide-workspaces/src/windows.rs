@@ -31,7 +31,6 @@ impl Member {
         }
     }
 
-    /// The workspace's id.
     pub fn id(&self) -> u64 {
         self.id
     }
@@ -62,12 +61,10 @@ impl Window {
         window
     }
 
-    /// The workspaces in their order.
     pub fn members(&self) -> &[Rc<Member>] {
         self.workspaces.items()
     }
 
-    /// The ids of the workspaces in their order.
     pub fn ids(&self) -> Vec<u64> {
         self.workspaces.ids()
     }
@@ -77,17 +74,14 @@ impl Window {
         self.workspaces.selected_id()
     }
 
-    /// Whether workspace `id` is one of them.
     pub fn contains(&self, id: u64) -> bool {
         self.workspaces.contains(id)
     }
 
-    /// How many workspaces it has.
     pub fn len(&self) -> usize {
         self.workspaces.len()
     }
 
-    /// Whether it has none left.
     pub fn is_empty(&self) -> bool {
         self.workspaces.is_empty()
     }

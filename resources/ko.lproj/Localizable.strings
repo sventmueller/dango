@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "현재 파일에 접근할 수 없습니다. 변경 사항은 저장되지 않았으며 편집기에 남아 있습니다.";
 "Ohne Ergebnis" = "결과 없음";
 "Der Job wurde übersprungen und hat kein Log." = "이 잡은 건너뛰었으며 로그가 없습니다.";
+"Der Server spricht eine andere Protokollversion als diese App." = "서버가 이 앱과 다른 프로토콜 버전을 사용합니다.";

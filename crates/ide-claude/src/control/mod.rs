@@ -41,15 +41,12 @@ pub(crate) enum Request {
         /// Whether the text and thinking of subagents are forwarded, not only their tool calls.
         forward_subagent_text: bool,
     },
-    /// Stops the current turn.
     Interrupt,
-    /// Changes the permission mode.
     SetPermissionMode(PermissionMode),
     /// Changes the model for the following turns; `None` returns to the default.
     SetModel(Option<String>),
     /// Changes the reasoning effort of the running session.
     SetEffort(Effort),
-    /// Stops one task.
     StopTask(String),
     /// Moves the foreground task started by this tool call, or all of them, to the background.
     BackgroundTasks(Option<String>),
@@ -64,19 +61,17 @@ pub(crate) enum Request {
     GetUsage,
     /// Restores the files the file tools changed since a user message; experimental in the CLI.
     RewindFiles {
-        /// The user message.
         user_message_id: String,
         /// Only report what would change.
         dry_run: bool,
     },
     /// Connects the session to Remote Control on claude.ai, or ends that; internal in the CLI (`xtask/claude-mapping.md`).
     RemoteControl(bool),
-    /// A request of an overlay (E146).
+    /// A request of an overlay of the agents' settings (E146).
     Dialog(DialogRequest),
 }
 
 impl Request {
-    /// The request's `subtype`.
     pub(crate) fn subtype(&self) -> &'static str {
         match self {
             Request::Initialize { .. } => "initialize",
@@ -173,11 +168,8 @@ pub(crate) fn error_frame(request_id: &str, error: &str) -> Value {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct InitializeResult {
-    /// The slash commands.
     pub(crate) commands: Vec<CommandInfo>,
-    /// The models the session can use.
     pub(crate) models: Vec<ModelInfo>,
-    /// The signed-in account.
     pub(crate) account: Account,
     pub(crate) output_style: String,
     /// The output styles the user can choose, built-in and their own.
@@ -227,19 +219,16 @@ impl InitializeResult {
     }
 }
 
-/// A slash command.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CommandInfo {
     /// Its name without the slash.
     pub name: String,
-    /// What it does.
     pub description: String,
     /// What it takes.
     pub(crate) argument_hint: String,
 }
 
-/// A model the session can use.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ModelInfo {
@@ -247,7 +236,6 @@ pub struct ModelInfo {
     pub value: String,
     /// What the user reads.
     pub display_name: String,
-    /// What it is good for.
     pub description: String,
     pub supported_effort_levels: Vec<String>,
 }
@@ -262,7 +250,6 @@ pub struct Account {
     pub(crate) subscription_type: Option<String>,
     /// Where the token came from; `none` when there is none.
     pub token_source: Option<String>,
-    /// Where an API key came from.
     pub(crate) api_key_source: Option<String>,
     /// The API the CLI talks to, such as `firstParty` or `bedrock`.
     pub(crate) api_provider: Option<String>,
@@ -297,13 +284,11 @@ pub struct UsageReport {
     pub session_models: HashMap<String, ModelUsage>,
     /// The subscription, such as `max`; none with an API key.
     pub subscription: Option<String>,
-    /// The plan's usage windows.
     pub windows: Vec<UsageWindow>,
     /// The whole answer.
     pub raw: Value,
 }
 
-/// One usage window of the plan.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct UsageWindow {
     /// The CLI's name for it, such as `five_hour`.
@@ -355,13 +340,10 @@ impl UsageReport {
 pub struct RewindResult {
     /// Whether the files can be or were restored.
     pub can_rewind: bool,
-    /// Why not.
     pub error: Option<String>,
-    /// The files that change.
     pub files_changed: Vec<String>,
     /// Lines added back.
     pub(crate) insertions: u64,
-    /// Lines removed.
     pub(crate) deletions: u64,
 }
 
@@ -433,7 +415,6 @@ answer_by_serde!(
     RemoteControlResult
 );
 
-/// A request from the CLI.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Incoming {
     /// The CLI asks whether a tool may run.
@@ -447,7 +428,6 @@ pub(crate) enum Incoming {
     },
     /// A permission request whose body does not fit its type, which the app denies and tells the user about.
     UnreadableAsk {
-        /// Why it could not be read.
         error: String,
         /// The tool call, if the body names one.
         tool_use_id: String,
@@ -457,7 +437,6 @@ pub(crate) enum Incoming {
 }
 
 impl Incoming {
-    /// The request in `body`.
     pub(crate) fn read(body: &Value) -> Incoming {
         let subtype = body.get("subtype").and_then(Value::as_str).unwrap_or_default();
         match subtype {
@@ -506,7 +485,6 @@ pub(crate) struct PermissionAsk {
     /// A short name for the tool.
     pub(crate) display_name: Option<String>,
     pub(crate) description: Option<String>,
-    /// The tool call.
     #[serde(deserialize_with = "null_default")]
     pub(crate) tool_use_id: String,
     /// The subagent that wants to call it.
@@ -524,7 +502,6 @@ pub(crate) struct PermissionAsk {
 pub(crate) struct Suggestion {
     /// What it allows.
     pub(crate) rule: String,
-    /// Where it is stored.
     pub(crate) scope: RuleScope,
 }
 

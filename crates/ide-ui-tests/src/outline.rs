@@ -9,7 +9,6 @@ use ide_test::board::{Node, Row};
 pub(super) struct Outline {
     top: Vec<usize>,
     children: Vec<Vec<usize>>,
-    /// The node of each row.
     nodes: Vec<Node>,
     /// The row of each node shown now.
     row_of: HashMap<Node, usize>,
@@ -54,12 +53,10 @@ impl Outline {
         }
     }
 
-    /// The row of `node`.
     pub(super) fn row_of(&self, node: &Node) -> Option<usize> {
         self.row_of.get(node).copied()
     }
 
-    /// The node of `row`.
     pub(super) fn node(&self, row: usize) -> Option<&Node> {
         self.nodes.get(row)
     }

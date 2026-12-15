@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::paths;
+use ide_core::paths;
 
 /// A command and the shortcut it has unless the user changes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,7 +179,7 @@ fn normal(shortcut: &str) -> Option<String> {
     Some(ordered.join("+"))
 }
 
-/// The table with the user's changes.
+/// The shortcut table with the user's overrides applied.
 #[derive(Debug, Clone, Default)]
 pub struct Keymap {
     overrides: BTreeMap<String, String>,
@@ -219,7 +219,7 @@ impl Keymap {
         (Keymap { overrides }, problems)
     }
 
-    /// The shortcut of `command`; `None` if it has none.
+    /// `None` also when the user cleared the shortcut.
     pub fn key(&self, command: &str) -> Option<&str> {
         let key = match self.overrides.get(command) {
             Some(key) => key.as_str(),

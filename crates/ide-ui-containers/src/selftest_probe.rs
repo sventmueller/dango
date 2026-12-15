@@ -3,7 +3,6 @@
 use super::*;
 use crate::model::COMMANDS;
 
-/// The panel of `window`, for the self-test.
 pub fn panel_of(state: &State, window: Workspace) -> Option<Retained<ContainersPanel>> {
     of(state, window)
 }

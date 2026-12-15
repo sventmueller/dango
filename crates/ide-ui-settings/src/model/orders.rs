@@ -11,9 +11,7 @@ pub const PROVIDER_BUDGET: isize = 200;
 pub enum Field {
     /// The limit at this index of the limits.
     Limit(usize),
-    /// The budget per order.
     OrderBudget,
-    /// The budget per day.
     DayBudget,
     /// The budget of the provider at this index of the providers.
     ProviderBudget(usize),

@@ -41,7 +41,6 @@ pub(crate) struct Ticket {
 }
 
 impl Ticket {
-    /// A ticket for a login that starts now.
     fn new(state: &crate::State) -> Ticket {
         Ticket {
             serial: state.logins.next(),
@@ -130,7 +129,6 @@ fn open_url(url: &str) {
     }
 }
 
-/// Puts `text` on the pasteboard.
 fn copy(text: &str) {
     #[cfg(feature = "selftest")]
     if selftest_probe::under_selftest() {
@@ -181,7 +179,6 @@ impl CiPanel {
         }
     }
 
-    /// Stops a login that waits for the browser.
     pub(crate) fn cancel_login(&self) {
         if let Some(login) = self.state().login.take() {
             login.ticket.cancel.store(true, Ordering::Relaxed);

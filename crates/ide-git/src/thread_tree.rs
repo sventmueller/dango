@@ -10,7 +10,6 @@ use crate::{ChangedFile, CommitId};
 /// What the app keeps about a thread's worktree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadTree {
-    /// Its folder.
     pub path: PathBuf,
     /// Its branch, such as `thread/fix-login`.
     pub branch: String,
@@ -32,7 +31,6 @@ pub struct ThreadTree {
 /// A thread's worktree as it is now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeState {
-    /// What the app keeps about the worktree.
     pub tree: ThreadTree,
     /// Commits on the thread's branch the base lacks.
     pub ahead: usize,

@@ -6,9 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use ide_acp::install::{Progress as Step, Refusal, Source};
+use ide_acp::install::{InstallError, Progress as Step, Refusal, Source};
+use ide_acp::register::FetchError;
 use ide_acp::{Installer, Installs, Register};
-use ide_core::explain::Explain;
 use ide_net::Net;
 use ide_process::Supervisor;
 use splat_i18n::{t, tf};
@@ -47,10 +47,8 @@ pub fn cached_register() -> Option<(Register, SystemTime)> {
 
 /// Fetches the registry and keeps it, on the user's request; the number of its entries or what went wrong. This
 /// reaches the network, so it runs off the main thread.
-pub fn fetch_register() -> Result<usize, String> {
-    Register::fetch(&*net())
-        .map(|r| r.entries.len())
-        .map_err(|e| e.to_string())
+pub fn fetch_register() -> Result<usize, FetchError> {
+    Register::fetch(&*net()).map(|r| r.entries.len())
 }
 
 /// What installing an agent would do, shown to the user before it happens.
@@ -95,14 +93,11 @@ impl Plan {
     }
 }
 
-/// How far an installation got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Progress {
-    /// Checking what the installation needs.
     Checking,
     /// Downloading; the bytes so far.
     Downloading(u64),
-    /// Unpacking the archive.
     Unpacking,
     /// npm or uv installs the package.
     Installing,
@@ -119,10 +114,8 @@ impl From<Step> for Progress {
     }
 }
 
-/// An agent the app installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
-    /// The version.
     pub version: String,
 }
 
@@ -147,14 +140,17 @@ fn helper_env(environment: crate::Environment) -> Vec<(String, String)> {
 
 /// Installs `plan`, the user having agreed, with the login shell's environment from `environment`; `step` hears each
 /// stage. This downloads and runs the helpers, so it runs off the main thread.
-pub fn install(plan: Plan, environment: crate::Environment, step: &dyn Fn(Progress)) -> Result<Installed, String> {
+pub fn install(
+    plan: Plan,
+    environment: crate::Environment,
+    step: &dyn Fn(Progress),
+) -> Result<Installed, InstallError> {
     let installer = Installer::new(Supervisor::global(), helper_env(environment), installs(), net());
     installer
         .install(&plan.0, true, &|at: Step| step(at.into()))
         .map(|installed| Installed {
             version: installed.version,
         })
-        .map_err(|e| e.explain())
 }
 
 /// Whether an agent can run now, or what it takes.
@@ -203,7 +199,8 @@ pub fn refusal_text(refusal: &Refusal) -> String {
 
 #[cfg(test)]
 mod tests {
-    use ide_acp::install::{InstallError, Runtime};
+    use ide_acp::install::Runtime;
+    use ide_core::explain::Explain;
 
     use super::*;
 

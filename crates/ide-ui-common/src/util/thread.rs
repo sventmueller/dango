@@ -51,7 +51,6 @@ impl<T> Joined<T> {
     }
 }
 
-/// Runs `f` on a new thread called `name` and hands back what to wait on for its result.
 pub fn spawn_joined<T: Send + 'static>(
     name: &str,
     f: impl FnOnce() -> T + Send + 'static,
@@ -61,4 +60,42 @@ pub fn spawn_joined<T: Send + 'static>(
         let _ = sent.send(f());
     })?;
     Ok(Joined(received))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn spawned_work_runs_on_a_thread_of_its_name() {
+        let (tell, heard) = mpsc::channel();
+        spawn("thread-test-name", move || {
+            let _ = tell.send(std::thread::current().name().map(str::to_owned));
+        })
+        .unwrap();
+        assert_eq!(
+            heard.recv_timeout(Duration::from_secs(10)),
+            Ok(Some("thread-test-name".to_owned()))
+        );
+    }
+
+    #[test]
+    fn the_payload_reaches_the_work() {
+        let (tell, heard) = mpsc::channel();
+        spawn_with("thread-test-payload", 41, move |payload| {
+            let _ = tell.send(payload + 1);
+        })
+        .unwrap();
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok(42));
+    }
+
+    #[test]
+    fn joined_work_gives_its_result_and_none_when_it_panicked() {
+        let joined = spawn_joined("thread-test-joined", || 6 * 7).unwrap();
+        assert_eq!(joined.join(), Some(42));
+        let panicked = spawn_joined("thread-test-panic", || -> u8 { panic!("the work failed") }).unwrap();
+        assert_eq!(panicked.join(), None);
+    }
 }

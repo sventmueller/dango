@@ -15,7 +15,7 @@ struct Reference {
     edited: Option<Range<usize>>,
 }
 
-/// The shifting of tokens and marks before E329.
+/// The per-item shifting of tokens and marks that the blockwise one (E329) replaced.
 fn reference_shift(reference: &mut Reference, change: &Change) {
     let old = &change.utf16;
     let (removed, added) = (old.end - old.start, change.text_utf16);

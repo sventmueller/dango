@@ -1,7 +1,7 @@
 //! The private CloudKit database the link writes to; the unit tests put a recorder in its place, as CloudKit raises in
 //! a process without the iCloud entitlements.
 
-use ide_cloud::{Cloud, Fields, Priority, Push, Record, Value};
+use ide_cloud::{Cloud, CloudError, Fields, Priority, Push, Record, Value};
 
 #[cfg(test)]
 pub(crate) mod fake;
@@ -32,13 +32,13 @@ impl Store {
         kind: &str,
         name: &str,
         fields: &[(&str, Value)],
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         self.save_all(&[(kind, name, fields)], done);
     }
 
     /// [`Cloud::save_all`].
-    pub(crate) fn save_all(&self, records: &[Record<'_>], done: impl FnOnce(Result<(), String>) + Send + 'static) {
+    pub(crate) fn save_all(&self, records: &[Record<'_>], done: impl FnOnce(Result<(), CloudError>) + Send + 'static) {
         match self {
             Store::Cloud(cloud) => cloud.save_all(records, done),
             #[cfg(test)]
@@ -47,7 +47,7 @@ impl Store {
     }
 
     /// [`Cloud::delete`].
-    pub(crate) fn delete(&self, name: &str, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+    pub(crate) fn delete(&self, name: &str, done: impl FnOnce(Result<(), CloudError>) + Send + 'static) {
         match self {
             Store::Cloud(cloud) => cloud.delete(name, done),
             #[cfg(test)]
@@ -60,7 +60,7 @@ impl Store {
         &self,
         kind: &str,
         keys: &[&str],
-        done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<(String, Fields)>, CloudError>) + Send + 'static,
     ) {
         match self {
             Store::Cloud(cloud) => cloud.query(kind, keys, done),
@@ -74,7 +74,7 @@ impl Store {
         &self,
         name: &str,
         keys: &[&str],
-        done: impl FnOnce(Result<Option<Fields>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Option<Fields>, CloudError>) + Send + 'static,
     ) {
         self.fetch_all(&[name.to_owned()], keys, move |found| {
             done(found.map(|records| records.into_iter().next().map(|(_, fields)| fields)));
@@ -86,7 +86,7 @@ impl Store {
         &self,
         names: &[String],
         keys: &[&str],
-        done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<(String, Fields)>, CloudError>) + Send + 'static,
     ) {
         match self {
             Store::Cloud(cloud) => cloud.fetch_all(names, keys, done),
@@ -101,7 +101,7 @@ impl Store {
         id: &str,
         kind: &str,
         push: Push<'_>,
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         match self {
             Store::Cloud(cloud) => cloud.subscribe(id, kind, push, done),

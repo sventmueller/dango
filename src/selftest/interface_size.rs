@@ -26,11 +26,9 @@ struct Seen {
 
 fn seen(controller: &WindowController, file: &Path) -> Seen {
     Seen {
-        row: controller
-            .file_tree_outline()
-            .map_or(0.0, |outline| outline.rowHeight()),
-        sidebar: controller.inspect().sidebar_width,
-        title: controller.tab_title_points(),
+        row: crate::window::file_tree_outline(controller).map_or(0.0, |outline| outline.rowHeight()),
+        sidebar: crate::window::inspect(controller).sidebar_width,
+        title: crate::window::tab_title_points(controller),
         editor: crate::editor::editor_for(controller, file).map_or(0.0, |view| view.font_size()),
     }
 }
@@ -38,7 +36,7 @@ fn seen(controller: &WindowController, file: &Path) -> Seen {
 fn window_of(root: &Path) -> Option<objc2::rc::Retained<WindowController>> {
     window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_deref() == Some(root))
+        .find(|w| w.folder().project().as_deref() == Some(root))
 }
 
 /// Sets both sizes as the settings window does, and has the app take them as a change of the settings file would.

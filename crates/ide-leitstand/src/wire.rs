@@ -31,7 +31,6 @@ pub enum Call {
     Settings {
         /// Rises with every change the client sends.
         revision: u64,
-        /// The defaults.
         defaults: UserDefaults,
     },
     /// Answers `Option<Panel>`.
@@ -81,13 +80,10 @@ pub enum Call {
     Setup(PathBuf),
     /// Answers nothing.
     ChooseSetup {
-        /// The folder.
         root: PathBuf,
-        /// The command lines in order.
         runs: Vec<String>,
         /// Which offered paths are copied.
         copied: Vec<bool>,
-        /// The sandbox level.
         sandbox: GateSandbox,
     },
     /// Answers nothing.
@@ -123,11 +119,8 @@ pub enum Call {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TabEvent {
-    /// The user intervened.
     Intervened,
-    /// The user switched the model.
     ModelSwitched(String),
-    /// The user answered the request.
     Answered(String),
 }
 
@@ -143,22 +136,16 @@ pub enum Event {
     SessionFed(u64),
     /// A draft started as an order, or the words of what kept it back.
     DraftStarted {
-        /// The folder.
         root: PathBuf,
-        /// The draft.
         draft: String,
         /// The order, or why not.
         outcome: Result<OrderId, Vec<String>>,
     },
     /// A notification about an order (E175), which a Mac client posts unless the user looks at the order's tab.
     Notify {
-        /// The folder.
         root: PathBuf,
-        /// The order.
         order: OrderId,
-        /// The order's title.
         title: String,
-        /// What happened.
         body: String,
     },
 }
@@ -174,11 +161,9 @@ pub enum Ask {
     OwnChoice,
     /// The own agent's sandboxed configuration; answers `Option<ide_agent::portable::PortableConfig>`.
     OwnConfig {
-        /// The thread.
         thread: ide_thread::ThreadId,
         /// The folder the session works in.
         root: PathBuf,
-        /// The model.
         choice: ide_agent::ModelChoice,
     },
     /// The folder's remote with its service and the token of its host; answers `Option<Forge>`.
@@ -194,7 +179,6 @@ pub struct FoundSession {
     pub id: u64,
     /// What the tab's badge says.
     pub badge: String,
-    /// The order's title.
     pub title: String,
 }
 
@@ -259,7 +243,6 @@ impl Account {
 /// A folder's remote on its service with the token of its host, across the socket.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Forge {
-    /// The remote's name.
     pub remote: String,
     /// GitLab rather than GitHub.
     pub gitlab: bool,
@@ -271,7 +254,6 @@ pub struct Forge {
     pub api: String,
     /// `ide_ci::Forge::project`.
     pub project: String,
-    /// The token of the host.
     pub token: Option<String>,
 }
 
@@ -289,7 +271,6 @@ impl Forge {
         }
     }
 
-    /// The service's repository again.
     pub fn forge(&self) -> ide_ci::Forge {
         ide_ci::Forge {
             kind: if self.gitlab {

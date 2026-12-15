@@ -41,12 +41,10 @@ const SHORTCUT: &str = "keybinding:";
 /// What the sync does now, as the settings show it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) enum Status {
-    /// Turned off.
     #[default]
     Off,
     /// iCloud Drive is off on this Mac.
     NoICloud,
-    /// It runs.
     Running,
     /// Another Mac runs a newer version of the app, whose files this one leaves out.
     Paused,
@@ -110,7 +108,6 @@ fn device_id() -> String {
     id
 }
 
-/// The sync's status now.
 pub(crate) fn status(cx: &AppContext) -> Status {
     let status = cx.settings_sync().status.borrow().clone();
     if !Settings::load_user().get(&ENABLED) {
@@ -208,7 +205,7 @@ fn request_again() {
 fn run_round(folder: PathBuf, device: String) {
     let (sent, received) = mpsc::channel();
     let worker = crate::util::spawn("settings-sync", move || {
-        let _ = sent.send(round_in(&folder, &device));
+        let _ = sent.send(round_in(&folder, &device, &local_values()));
     });
     let waited = crate::util::spawn("settings-sync-wait", move || {
         let outcome = received.recv_timeout(LIMIT).unwrap_or(Err(SyncError::TimedOut));
@@ -245,7 +242,7 @@ impl Explain for SyncError {
     }
 }
 
-fn round_in(folder: &Path, device: &str) -> Result<Round, SyncError> {
+fn round_in(folder: &Path, device: &str, local: &Map<String, Value>) -> Result<Round, SyncError> {
     let mut own = None;
     let mut written = None;
     let mut others = Vec::new();
@@ -266,7 +263,6 @@ fn round_in(folder: &Path, device: &str) -> Result<Round, SyncError> {
             others.push(file);
         }
     }
-    let local = local_values();
     let shared = |name: &str| name.starts_with(SHORTCUT) || registry::is_shared(name);
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -274,7 +270,7 @@ fn round_in(folder: &Path, device: &str) -> Result<Round, SyncError> {
     let inputs = Inputs {
         device,
         others: &others,
-        local: &local,
+        local,
         shared: &shared,
         schema: Settings::schema_version(),
         migrate: &Settings::migrate_values,
@@ -293,7 +289,7 @@ fn round_in(folder: &Path, device: &str) -> Result<Round, SyncError> {
 /// The synced settings of this Mac: the settings file's values and a shortcut per command of `keybindings.json`.
 fn local_values() -> Map<String, Value> {
     let mut values = Settings::load_user().user_values();
-    let shortcuts = std::fs::read_to_string(ide_core::keymap::Keymap::user_path())
+    let shortcuts = std::fs::read_to_string(ide_keymap::Keymap::user_path())
         .ok()
         .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
         .unwrap_or_default();
@@ -393,7 +389,7 @@ fn finished(outcome: Result<Round, SyncError>) {
 }
 
 fn apply_shortcut(command: &str, key: Option<Value>) {
-    let path = ide_core::keymap::Keymap::user_path();
+    let path = ide_keymap::Keymap::user_path();
     let mut shortcuts = std::fs::read_to_string(&path)
         .ok()
         .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
@@ -460,3 +456,6 @@ mod registry;
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+
+#[cfg(test)]
+mod tests;

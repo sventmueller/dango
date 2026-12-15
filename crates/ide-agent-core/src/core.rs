@@ -15,7 +15,6 @@ use ide_thread::{Change, Thread, Update};
 
 use crate::event::Event;
 
-/// What the stderr tail keeps.
 const STDERR_LIMIT: usize = 64 * 1024;
 
 /// How long the end of a session waits for the stderr of an agent that exited on its own.
@@ -30,9 +29,7 @@ const LAST_LINES: usize = 20;
 /// Why the agent's process did not start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartError {
-    /// The program is not there.
     NotFound(PathBuf),
-    /// The process did not start.
     Start(String),
 }
 
@@ -40,11 +37,8 @@ pub enum StartError {
 pub struct Started {
     /// The supervisor's number for it.
     pub id: ProcessId,
-    /// Its input.
     pub stdin: ChildStdin,
-    /// Its output.
     pub stdout: ChildStdout,
-    /// Its error output.
     pub stderr: ChildStderr,
 }
 
@@ -78,9 +72,7 @@ pub fn spawn(
 
 /// The state of a session behind its lock, which holds the thread it fills.
 pub trait SessionState: Send {
-    /// The thread.
     fn thread(&self) -> &Arc<Thread>;
-    /// The thread, to change.
     fn thread_mut(&mut self) -> &mut Arc<Thread>;
     /// Restores what a panic halfway through a change under the state lock may have left inconsistent.
     fn repair(&mut self) {
@@ -134,7 +126,6 @@ impl Ending {
     }
 }
 
-/// What tells the events.
 type Sink<E> = Box<dyn Fn(Event<E>) + Send + Sync>;
 
 /// The part of a session every path has: the process, the state with its thread, the events and the end. `S` is the
@@ -176,7 +167,6 @@ impl<S: SessionState, E> Core<S, E> {
         }
     }
 
-    /// The supervisor the process runs under.
     pub fn supervisor(&self) -> &Supervisor {
         &self.supervisor
     }
@@ -186,7 +176,6 @@ impl<S: SessionState, E> Core<S, E> {
         self.process
     }
 
-    /// The state, locked.
     pub fn state(&self) -> MutexGuard<'_, S> {
         self.state.lock_repairing(self.label, S::repair)
     }
@@ -200,7 +189,6 @@ impl<S: SessionState, E> Core<S, E> {
         }
     }
 
-    /// Tells `error`.
     pub fn fail(&self, error: E) {
         self.emit(Event::Failed(error));
     }
@@ -231,7 +219,6 @@ impl<S: SessionState, E> Core<S, E> {
         read(self.state().thread())
     }
 
-    /// Whether the session has ended.
     pub fn is_ended(&self) -> bool {
         self.ended.load(Ordering::SeqCst)
     }

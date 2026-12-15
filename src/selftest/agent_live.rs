@@ -15,8 +15,6 @@ const NAME: &str = "agent-live";
 /// How long a real turn of haiku may take.
 const TURN: Duration = Duration::from_secs(100);
 
-/// `agent-live`: one real turn with the installed `claude` (haiku) in an empty folder, answering its permission request
-/// as a user would. Needs a signed-in CLI and the network, so it runs only when named.
 pub(crate) fn live() {
     helpers::open_project(NAME, "live-project", &[], |controller| {
         let root = helpers::root("live-project");

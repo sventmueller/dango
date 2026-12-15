@@ -53,7 +53,6 @@ impl WorkspacesPanel {
         menu
     }
 
-    /// The titles of the context menu of row `row`.
     pub fn context_items(&self, row: usize) -> Vec<String> {
         let menu = self.context_menu(row);
         menu.itemArray()
@@ -74,7 +73,6 @@ impl WorkspacesPanel {
         true
     }
 
-    /// Whether the title row shows "+".
     pub fn has_plus(&self) -> bool {
         self.ui().header.arrangedSubviews().count() == 1
     }

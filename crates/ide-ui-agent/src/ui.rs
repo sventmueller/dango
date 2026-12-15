@@ -175,8 +175,8 @@ pub(crate) fn picture_tile(
     Retained::into_super(tile)
 }
 
-/// Puts the picture `data` into `view` with the pixels `fit` asks for once the sandboxed decoding service has turned it into pixels, as the
-/// previews do, so the app decodes no picture an agent or a pasteboard handed it.
+/// Puts the picture `data` into `view` with the pixels `fit` asks for once the sandboxed decoding service has
+/// turned it into pixels, as the previews do, so the app decodes no picture an agent or a pasteboard handed it.
 pub(crate) fn show_decoded(
     mtm: MainThreadMarker,
     view: &NSImageView,
@@ -220,7 +220,6 @@ pub(crate) fn show_decoded(
     }
 }
 
-/// The edge insets with the given sides.
 pub fn insets(top: f64, left: f64, bottom: f64, right: f64) -> NSEdgeInsets {
     NSEdgeInsets {
         top,
@@ -333,13 +332,11 @@ pub(crate) fn group(view: &NSView, summary: &str) {
     view.setAccessibilityLabel(Some(&ns(summary)));
 }
 
-/// Fixes the width of `view`.
 pub(crate) fn fixed_width(view: &NSView, width: f64) {
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
     view.widthAnchor().constraintEqualToConstant(width).setActive(true);
 }
 
-/// Fixes the height of `view`.
 pub(crate) fn fixed_height(view: &NSView, height: f64) {
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
     view.heightAnchor().constraintEqualToConstant(height).setActive(true);
@@ -351,7 +348,6 @@ pub(crate) fn hug(view: &NSView) {
     view.setContentCompressionResistancePriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
 }
 
-/// Any view as a plain view.
 pub(crate) fn view(view: &NSView) -> Retained<NSView> {
     view.retain()
 }

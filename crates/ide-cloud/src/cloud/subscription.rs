@@ -1,6 +1,5 @@
 //! Query subscriptions and the pushes they send.
 
-use block2::RcBlock;
 use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -11,8 +10,8 @@ use objc2_cloud_kit::{
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSPredicate, NSString};
 
 use super::Cloud;
-use super::run::{Held, is_missing, text_of};
-use crate::{Fields, Once, Value};
+use super::run::{Held, SendBlock, Unstarted, error_of, is_missing};
+use crate::{CloudError, Fields, Once, Value};
 
 impl Cloud {
     /// Subscribes with id `id` to records of type `kind`; saving an existing id replaces that subscription.
@@ -21,7 +20,7 @@ impl Cloud {
         id: &str,
         kind: &str,
         push: Push<'_>,
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         let predicate = NSPredicate::predicateWithValue(true);
         let options = match push {
@@ -74,40 +73,43 @@ impl Cloud {
         // SAFETY: the subscription is not shared yet; it copies the info.
         unsafe { subscription.setNotificationInfo(Some(&info)) };
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block: RcBlock<dyn Fn(*mut CKSubscription, *mut NSError)> =
-            RcBlock::new(move |_: *mut CKSubscription, error: *mut NSError| {
+        let block: SendBlock<dyn Fn(*mut CKSubscription, *mut NSError)> =
+            SendBlock::new(move |_: *mut CKSubscription, error: *mut NSError| {
                 // SAFETY: CloudKit passes nil or an error that stays valid for the call.
                 let error = unsafe { error.as_ref() };
                 cloud.finished(error);
                 let result = match error {
-                    Some(error) => Err(text_of(error)),
+                    Some(error) => Err(error_of(error)),
                     None => Ok(()),
                 };
                 if let Some(done) = done.take() {
                     done(result);
                 }
             });
-        self.submit(Held::SaveSubscription(Retained::into_super(subscription), block));
+        self.submit(Held::SaveSubscription(
+            Unstarted(Retained::into_super(subscription)),
+            block,
+        ));
     }
 
     /// Deletes the subscription with id `id`; deleting one that does not exist succeeds.
-    pub fn unsubscribe(&self, id: &str, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+    pub fn unsubscribe(&self, id: &str, done: impl FnOnce(Result<(), CloudError>) + Send + 'static) {
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block: RcBlock<dyn Fn(*mut NSString, *mut NSError)> =
-            RcBlock::new(move |_: *mut NSString, error: *mut NSError| {
+        let block: SendBlock<dyn Fn(*mut NSString, *mut NSError)> =
+            SendBlock::new(move |_: *mut NSString, error: *mut NSError| {
                 // SAFETY: CloudKit passes nil or an error that stays valid for the call.
                 let error = unsafe { error.as_ref() };
                 cloud.finished(error);
                 let result = match error {
                     Some(error) if is_missing(error) => Ok(()),
-                    Some(error) => Err(text_of(error)),
+                    Some(error) => Err(error_of(error)),
                     None => Ok(()),
                 };
                 if let Some(done) = done.take() {
                     done(result);
                 }
             });
-        self.submit(Held::DeleteSubscription(NSString::from_str(id), block));
+        self.submit(Held::DeleteSubscription(Unstarted(NSString::from_str(id)), block));
     }
 }
 
@@ -176,9 +178,9 @@ mod tests {
 
     use super::*;
     use crate::UNKNOWN_ITEM;
-    use crate::cloud::tests::{cloud, error, held, ptr, waiting};
+    use crate::cloud::tests::{cloud, error, failed, held, ptr, waiting};
 
-    type Saved = RcBlock<dyn Fn(*mut CKSubscription, *mut NSError)>;
+    type Saved = SendBlock<dyn Fn(*mut CKSubscription, *mut NSError)>;
 
     fn strings(array: Option<Retained<NSArray<NSString>>>) -> Vec<String> {
         array
@@ -190,7 +192,7 @@ mod tests {
 
     /// The query subscription and its block that the one request since the last look saves.
     fn saved(cloud: &Cloud) -> (Retained<CKQuerySubscription>, Saved) {
-        let Held::SaveSubscription(subscription, block) = held(cloud) else {
+        let Held::SaveSubscription(Unstarted(subscription), block) = held(cloud) else {
             panic!("a subscription is saved");
         };
         let subscription = (subscription.downcast::<CKQuerySubscription>())
@@ -311,7 +313,7 @@ mod tests {
         }
         let refused = error(9, "Not authenticated");
         block.call((null_mut(), ptr(&*refused)));
-        assert_eq!(result.try_recv(), Ok(Err("Not authenticated (code 9)".to_owned())));
+        assert_eq!(result.try_recv(), Ok(Err(failed(9, "Not authenticated"))));
     }
 
     #[test]
@@ -338,17 +340,14 @@ mod tests {
     fn unsubscribing_from_a_missing_subscription_succeeds_and_other_failures_do_not() {
         let cases = [
             (Some(error(UNKNOWN_ITEM, "Subscription not found")), Ok(())),
-            (
-                Some(error(9, "Not authenticated")),
-                Err("Not authenticated (code 9)".to_owned()),
-            ),
+            (Some(error(9, "Not authenticated")), Err(failed(9, "Not authenticated"))),
             (None, Ok(())),
         ];
         let cloud = cloud();
         for (error, expected) in cases {
             let (done, result) = waiting();
             cloud.unsubscribe("sub", done);
-            let Held::DeleteSubscription(id, block) = held(&cloud) else {
+            let Held::DeleteSubscription(Unstarted(id), block) = held(&cloud) else {
                 panic!("a subscription is deleted");
             };
             assert_eq!(id.to_string(), "sub");

@@ -1,9 +1,9 @@
 //! Which accounts keep a secret, remembered so that menus need not ask the keychain each time they open.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, LockRepairing};
 
 use crate::{SecretError, SecretStore};
 
@@ -25,8 +25,15 @@ struct Known {
     kept: HashMap<String, bool>,
 }
 
+impl Known {
+    /// Forgets what is remembered, as a change may have gone half in, and keeps earlier reads from being taken in.
+    fn repair(&mut self) {
+        self.changes += 1;
+        self.kept.clear();
+    }
+}
+
 impl<S: SecretStore> Remembered<S> {
-    /// `store`, remembering.
     pub fn new(store: S) -> Remembered<S> {
         Remembered {
             store,
@@ -35,13 +42,17 @@ impl<S: SecretStore> Remembered<S> {
         }
     }
 
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock_repairing("remembered secrets", Known::repair)
+    }
+
     fn changes(&self) -> u64 {
-        self.known.lock_ignoring_poison().changes
+        self.known().changes
     }
 
     /// Takes in what a read that began at change `began` found, unless a change was made since.
     fn learn(&self, account: &str, began: u64, kept: bool) {
-        let mut known = self.known.lock_ignoring_poison();
+        let mut known = self.known();
         if known.changes == began {
             known.kept.insert(account.to_string(), kept);
         }
@@ -49,7 +60,7 @@ impl<S: SecretStore> Remembered<S> {
 
     /// Takes in a change of `account`: whether it keeps a secret now, or `None` when that is unclear.
     fn changed(&self, account: &str, kept: Option<bool>) {
-        let mut known = self.known.lock_ignoring_poison();
+        let mut known = self.known();
         known.changes += 1;
         match kept {
             Some(kept) => known.kept.insert(account.to_string(), kept),
@@ -68,7 +79,7 @@ impl<S: SecretStore> SecretStore for Remembered<S> {
 
     fn has(&self, account: &str) -> Result<bool, SecretError> {
         let began = {
-            let known = self.known.lock_ignoring_poison();
+            let known = self.known();
             if let Some(kept) = known.kept.get(account) {
                 return Ok(*kept);
             }
@@ -81,22 +92,35 @@ impl<S: SecretStore> SecretStore for Remembered<S> {
 
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
         let _writing = self.writing.lock_ignoring_poison();
+        let unsure = Unsure(self, account);
         let result = self.store.set(account, secret);
+        std::mem::forget(unsure);
         self.changed(account, result.is_ok().then_some(true));
         result
     }
 
     fn delete(&self, account: &str) -> Result<(), SecretError> {
         let _writing = self.writing.lock_ignoring_poison();
+        let unsure = Unsure(self, account);
         let result = self.store.delete(account);
+        std::mem::forget(unsure);
         self.changed(account, result.is_ok().then_some(false));
         result
     }
 }
 
+/// Forgets whether an account keeps a secret when the store panics while changing it.
+struct Unsure<'a, S: SecretStore>(&'a Remembered<S>, &'a str);
+
+impl<S: SecretStore> Drop for Unsure<'_, S> {
+    fn drop(&mut self) {
+        self.0.changed(self.1, None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::sync::{Arc, Barrier};
     use std::time::Duration;
@@ -110,6 +134,7 @@ mod tests {
         memory: Memory,
         reads: AtomicUsize,
         gate: Mutex<Option<Gate>>,
+        panic_after_set: AtomicBool,
     }
 
     struct Gate {
@@ -158,7 +183,9 @@ mod tests {
         }
 
         fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
-            self.memory.set(account, secret)
+            let set = self.memory.set(account, secret);
+            assert!(!self.panic_after_set.load(Ordering::SeqCst), "the keychain panicked");
+            set
         }
 
         fn delete(&self, account: &str) -> Result<(), SecretError> {
@@ -285,5 +312,16 @@ mod tests {
         assert!(store.set("a", "1").is_err());
         assert!(store.has("a").is_err(), "nothing was remembered");
         assert!(store.get("a").is_err());
+    }
+
+    #[test]
+    fn a_store_that_panics_halfway_through_a_change_leaves_nothing_stale_remembered() {
+        let store = Arc::new(Remembered::new(Simulated::default()));
+        assert!(!store.has("a").unwrap());
+        store.store.panic_after_set.store(true, Ordering::SeqCst);
+        let held = Arc::clone(&store);
+        assert!(std::thread::spawn(move || held.set("a", "1")).join().is_err());
+        store.store.panic_after_set.store(false, Ordering::SeqCst);
+        assert!(store.has("a").unwrap(), "the keychain is asked again");
     }
 }

@@ -27,7 +27,6 @@ pub(crate) enum Place {
 const NOT_FOUND: i32 = 127;
 
 impl Place {
-    /// Whether `docker` is there to call.
     pub(crate) fn has_docker(&self) -> bool {
         match self {
             Place::Here(env) => super::program(env).is_some(),

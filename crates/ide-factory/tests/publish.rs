@@ -90,10 +90,10 @@ fn change() -> OpResult {
 fn accepting_as_a_merge_request_scans_pushes_opens_and_comments_the_issue() {
     let mut app = app();
     let id = from_issue(&mut app);
-    let accepted = app.get(&id).evidence().unwrap().commit().to_string();
+    let accepted = app.get(&id).review().evidence().unwrap().commit().to_string();
     accept_as_change(&mut app, &id);
     assert_eq!(app.station(&id), Station::Done);
-    assert!(app.get(&id).branch_kept() && !app.get(&id).taken_over());
+    assert!(app.get(&id).work().branch_kept() && !app.get(&id).work().taken_over());
     let Some(Effect::ScanOutgoing { text, .. }) = app
         .pending
         .iter()
@@ -144,8 +144,11 @@ fn accepting_as_a_merge_request_scans_pushes_opens_and_comments_the_issue() {
     );
     let order = app.get(&id);
     assert!(order.published() && !order.publishing());
-    assert_eq!(order.publication().unwrap().change().map(ChangeRef::number), Some(32));
-    assert_eq!(order.open_operations(), 0);
+    assert_eq!(
+        order.work().publication().unwrap().change().map(ChangeRef::number),
+        Some(32)
+    );
+    assert_eq!(order.work().open_operations(), 0);
     app.send(InputKind::Publish {
         order: id.clone(),
         fingerprint: None,
@@ -220,7 +223,7 @@ fn a_missing_gitleaks_or_a_secret_sends_nothing() {
             0
         );
         let order = app.get(&id);
-        assert_eq!(order.publication().unwrap().failure(), Some(&failure));
+        assert_eq!(order.work().publication().unwrap().failure(), Some(&failure));
         assert_eq!(*order.phase(), Phase::Idle);
     }
 }
@@ -240,20 +243,20 @@ fn a_failed_step_names_its_reason_and_a_retry_goes_on_where_it_stopped() {
         step: PublishStep::Change,
         detail,
     };
-    assert_eq!(app.get(&id).publication().unwrap().failure(), Some(&failure));
+    assert_eq!(app.get(&id).work().publication().unwrap().failure(), Some(&failure));
     assert_eq!(
         app.station(&id),
         Station::Done,
         "a failed merge request does not fail the order"
     );
-    assert!(app.get(&id).publication().unwrap().pushed());
+    assert!(app.get(&id).work().publication().unwrap().pushed());
     app.send(InputKind::Publish {
         order: id.clone(),
         fingerprint: None,
         rejected: Vec::new(),
         texts: texts(),
     });
-    assert_eq!(app.get(&id).publication().unwrap().failure(), None);
+    assert_eq!(app.get(&id).work().publication().unwrap().failure(), None);
     scanned(&mut app, &id, SecretScan::Clean);
     assert_eq!(app.asked("push"), 1, "the branch is not pushed again");
     assert!(app.take("open_change").is_some(), "the retry opens the merge request");
@@ -297,7 +300,14 @@ fn a_restart_verifies_a_begun_step_and_sends_nothing_until_the_next_click() {
         }),
     });
     let order = next.get(&id);
-    assert!(order.publication().unwrap().change().is_some_and(ChangeRef::reused));
+    assert!(
+        order
+            .work()
+            .publication()
+            .unwrap()
+            .change()
+            .is_some_and(ChangeRef::reused)
+    );
     assert!(!order.published() && !order.publishing());
     assert_eq!(next.asked("comment_issue"), 0, "the comment waits for the user's click");
     next.send(InputKind::Publish {
@@ -325,7 +335,7 @@ fn publishing_waits_for_g2_and_a_kept_branch() {
     assert!(app.refusals.iter().any(|r| r.why == Refused::NotNow));
     app.accept(&id);
     app.settle();
-    assert!(app.get(&id).taken_over());
+    assert!(app.get(&id).work().taken_over());
     app.send(InputKind::Publish {
         order: id.clone(),
         fingerprint: None,
@@ -352,12 +362,12 @@ fn keeping_the_branch_with_a_section_rejected_reviews_what_is_left_first() {
     });
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
-    assert!(app.get(&id).branch_kept() && !app.get(&id).taken_over());
+    assert!(app.get(&id).work().branch_kept() && !app.get(&id).work().taken_over());
     assert_eq!(app.asked("reject_hunks"), 1);
     assert_eq!(app.asked("run_gate"), 2, "the gates ran for what is left");
-    let sealed = app.get(&id).evidence().unwrap().fingerprint().to_string();
+    let sealed = app.get(&id).review().evidence().unwrap().fingerprint().to_string();
     assert_ne!(sealed, fingerprint);
-    assert_eq!(app.get(&id).accepted(), Some(sealed.as_str()));
+    assert_eq!(app.get(&id).acceptance().accepted(), Some(sealed.as_str()));
 }
 
 #[test]
@@ -375,7 +385,7 @@ fn accepting_as_a_merge_request_with_a_section_rejected_publishes_what_is_left()
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
     assert_eq!(app.asked("reject_hunks"), 1);
-    let accepted = app.get(&id).evidence().unwrap().commit().to_string();
+    let accepted = app.get(&id).review().evidence().unwrap().commit().to_string();
     scanned(&mut app, &id, SecretScan::Clean);
     let Some(Effect::Push { commit, .. }) = app.take("push") else {
         panic!("no push");
@@ -397,18 +407,18 @@ fn a_partial_acceptance_voided_before_it_closes_drops_keeping_and_publishing() {
         texts: texts(),
     });
     app.settle();
-    assert!(app.get(&id).branch_kept() && app.get(&id).publication().is_some());
+    assert!(app.get(&id).work().branch_kept() && app.get(&id).work().publication().is_some());
     app.pending.clear();
     app.hold.remove("run_gate");
     app.send(InputKind::BackToBuilder(id.clone(), "Keep the header.".into()));
     app.settle();
-    assert!(!app.get(&id).branch_kept() && app.get(&id).publication().is_none());
-    assert_eq!(app.get(&id).accepted(), None);
+    assert!(!app.get(&id).work().branch_kept() && app.get(&id).work().publication().is_none());
+    assert_eq!(app.get(&id).acceptance().accepted(), None);
     app.accept(&id);
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
     assert!(
-        app.get(&id).taken_over(),
+        app.get(&id).work().taken_over(),
         "the plain G2 that followed takes the order over"
     );
     assert_eq!(app.asked("scan_outgoing"), 0);

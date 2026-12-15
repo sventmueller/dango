@@ -29,7 +29,6 @@ pub struct RankText {
 }
 
 impl RankText {
-    /// Prepares a title and additional search words.
     pub fn new(title: &str, extra: &str) -> Self {
         let mut extra = extra.to_lowercase();
         if extra.contains('_') {

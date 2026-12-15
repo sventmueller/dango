@@ -5,14 +5,12 @@ use std::collections::BTreeMap;
 /// A stretch of the inserted text, in UTF-16 code units from its start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
-    /// Where it starts.
     pub start: u32,
     /// Where it ends, not included.
     pub end: u32,
 }
 
 impl Span {
-    /// The stretch from `start` to `end`.
     pub(crate) fn new(start: u32, end: u32) -> Span {
         Span { start, end }
     }

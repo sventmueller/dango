@@ -6,7 +6,8 @@ use ide_lsp::lsp_types::{Position, Range as LspRange};
 
 use super::*;
 
-/// The text before E323, from a whole copy of `text` and a second one it was edited in, as the reference.
+/// The text as formatting built it before it stopped copying whole texts (E323), from a whole copy of `text` and a
+/// second one it was edited in, as the reference.
 fn formatted_by_copies(text: &Text, edits: Vec<(Range<usize>, String)>) -> Option<String> {
     let old = text.to_string();
     let mut out = old.clone();

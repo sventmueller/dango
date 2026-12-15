@@ -171,7 +171,6 @@ impl Book {
         Ok((id, key))
     }
 
-    /// Notes that `id` connected.
     pub(crate) fn seen(&mut self, id: &str) {
         if let Some(device) = self.devices.iter_mut().find(|device| device.id == id) {
             device.seen = Some(now());

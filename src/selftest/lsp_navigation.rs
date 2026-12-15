@@ -114,7 +114,7 @@ pub(crate) fn run() {
         );
     };
     menus(mtm);
-    controller.quick_open_with(QUERY);
+    crate::window::quick_open_with(&controller, QUERY);
     poll(WAIT, found_symbol, search_again, symbol_found);
 }
 
@@ -151,11 +151,13 @@ fn menus(mtm: MainThreadMarker) {
 }
 
 fn hits() -> Vec<String> {
-    controller().map(|c| c.quick_open_hits()).unwrap_or_default()
+    controller()
+        .map(|c| crate::window::quick_open_hits(&c))
+        .unwrap_or_default()
 }
 
 fn found_symbol() -> bool {
-    if let Some(said) = controller().and_then(|c| c.quick_open_status()) {
+    if let Some(said) = controller().and_then(|c| crate::window::quick_open_status(&c)) {
         let mut seen = SAID.lock_ignoring_poison();
         if !seen.contains(&said) {
             seen.push(said);
@@ -169,9 +171,9 @@ fn found_symbol() -> bool {
 /// Types the query again when the server answered with nothing while it was not yet loaded.
 fn search_again() {
     if let Some(controller) = controller()
-        && controller.quick_open_status().as_deref() == Some(splat_i18n::t("Nichts gefunden"))
+        && crate::window::quick_open_status(&controller).as_deref() == Some(splat_i18n::t("Nichts gefunden"))
     {
-        controller.quick_open_with(QUERY);
+        crate::window::quick_open_with(&controller, QUERY);
     }
 }
 
@@ -200,7 +202,7 @@ fn symbol_found(ok: bool, took: Duration) {
             || said.iter().any(|s| s == splat_i18n::t("Wird indexiert …")),
         format!("{said:?}"),
     );
-    let editors = controller().map_or(0, |c| c.tab_count());
+    let editors = controller().map_or(0, |c| crate::window::tab_count(&c));
     check(
         "the search's lease keeps rust-analyzer running without an editor",
         held.iter()
@@ -218,7 +220,7 @@ fn symbol_found(ok: bool, took: Duration) {
         .iter()
         .position(|h| h.starts_with("ViewState ") && h.ends_with("crates/ide-ui-lsp/src/lib.rs"));
     if let (Some(controller), Some(row)) = (controller(), row) {
-        controller.quick_open_row(row);
+        crate::window::quick_open_row(&controller, row);
     }
     poll(ANSWER, symbol_opened, || {}, |_, _| opened_symbol());
 }
@@ -314,7 +316,7 @@ fn ask_calls() {
 
 fn rows() -> Vec<(isize, String)> {
     controller()
-        .and_then(|c| c.search_panel())
+        .and_then(|c| crate::window::search_panel(&c))
         .map(|p| search::hierarchy_rows(&p))
         .unwrap_or_default()
 }
@@ -326,7 +328,7 @@ fn level(depth: isize, name: &str) -> bool {
 /// Opens the row at `depth` named `name`, as its disclosure triangle does.
 fn expand(depth: isize, name: &str) {
     let row = rows().iter().position(|(l, n)| *l == depth && n == name);
-    if let (Some(panel), Some(row)) = (controller().and_then(|c| c.search_panel()), row) {
+    if let (Some(panel), Some(row)) = (controller().and_then(|c| crate::window::search_panel(&c)), row) {
         search::hierarchy_expand(&panel, isize::try_from(row).unwrap_or(0));
     }
 }
@@ -366,7 +368,7 @@ fn third_level(ok: bool, took: Duration) {
     );
     picture("lsp-navigation-calls");
     audit("VoiceOver reaches every control and row of the hierarchy", None);
-    let Some(panel) = controller().and_then(|c| c.search_panel()) else {
+    let Some(panel) = controller().and_then(|c| crate::window::search_panel(&c)) else {
         return give_up(SCENARIO, "the search panel shows");
     };
     let row = rows().iter().position(|(l, n)| *l == 2 && n == "ask");
@@ -421,7 +423,7 @@ fn history(panel: &crate::window::SearchPanel) {
             if !ok {
                 return give_up(SCENARIO, "a second hierarchy shows");
             }
-            if let Some(panel) = controller().and_then(|c| c.search_panel()) {
+            if let Some(panel) = controller().and_then(|c| crate::window::search_panel(&c)) {
                 search::hierarchy_direction(&panel, 1);
             }
             poll(ANSWER, || level(1, "static_name"), || {}, callees);
@@ -449,7 +451,7 @@ fn callees(ok: bool, took: Duration) {
         ok && !level(1, "ask"),
         format!("after {:.1} s: {:?}", took.as_secs_f64(), rows()),
     );
-    if let Some(panel) = controller().and_then(|c| c.search_panel()) {
+    if let Some(panel) = controller().and_then(|c| crate::window::search_panel(&c)) {
         let titles = search::hierarchy_history(&panel);
         check(
             "the menu lists both hierarchies, the newest first",

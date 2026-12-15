@@ -25,7 +25,7 @@ use crate::window::{self, WindowController};
 
 const NAME: &str = "paste-cli";
 
-/// The agents E9 names, by their command, without Gemini, which E67 no longer offers.
+/// The agents whose CLI reads a pasted image itself (E9), by their command; Gemini is no longer offered (E67).
 const AGENTS: [&str; 3] = ["claude", "codex", "agy"];
 
 /// How long the CLIs get to start and settle, together.
@@ -143,7 +143,7 @@ pub(crate) fn run() {
 fn controller_of(root: &Path) -> Option<Retained<WindowController>> {
     window::open_windows()
         .into_iter()
-        .find(|controller| controller.project().as_deref() == Some(root))
+        .find(|controller| controller.folder().project().as_deref() == Some(root))
 }
 
 fn installed(path: &str, name: &str) -> bool {

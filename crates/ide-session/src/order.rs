@@ -59,9 +59,7 @@ impl Role {
 /// The bounds a work order's session runs in (E173): its worktree, its build folder, what it may read and reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Order {
-    /// The order's id.
     pub order: String,
-    /// The role the session fills.
     pub role: Role,
     /// The order's worktree, which is the session's folder.
     pub worktree: PathBuf,

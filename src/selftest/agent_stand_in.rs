@@ -2,7 +2,8 @@
 //! the app writes, answers its control requests from files and plays prepared frames when the app sends a prompt,
 //! answers a request or interrupts the turn. Run with a writer or `mcp`, `plugin` or `auth` (E146), it keeps its
 //! arguments and stdin as `sub-<n>.args`/`.stdin` and prints `sub-<command>-<sub>.out` or `sub-<command>.out`, a `.err`
-//! file beside it on stderr, a `.once` file in its place once and failing, ending with the code in a `.code` file beside it. No real CLI starts and nothing leaves the Mac.
+//! file beside it on stderr, a `.once` file in its place once and failing, ending with the code in a `.code` file
+//! beside it. No real CLI starts and nothing leaves the Mac.
 
 use std::path::{Path, PathBuf};
 

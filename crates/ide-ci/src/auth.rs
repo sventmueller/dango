@@ -36,10 +36,8 @@ pub enum Source {
 /// A token for one host.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Credential {
-    /// The host it belongs to.
     pub(crate) host: String,
     pub token: String,
-    /// Where it came from.
     pub source: Source,
     /// The account it belongs to, where the app keeps it.
     pub account: Option<String>,

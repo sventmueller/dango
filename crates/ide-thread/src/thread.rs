@@ -121,7 +121,6 @@ impl Thread {
         &self.agent
     }
 
-    /// The folder the agent works in.
     pub fn cwd(&self) -> &Path {
         &self.cwd
     }
@@ -146,17 +145,14 @@ impl Thread {
         self.status != Status::Idle || self.activity == Some(Activity::Compacting)
     }
 
-    /// The agent's mode.
     pub fn mode(&self) -> Option<&str> {
         self.mode.as_deref()
     }
 
-    /// The model.
     pub fn model(&self) -> Option<&str> {
         self.model.as_deref()
     }
 
-    /// The reasoning effort.
     pub fn effort(&self) -> Option<&str> {
         self.effort.as_deref()
     }
@@ -205,7 +201,6 @@ impl Thread {
         &self.subagents
     }
 
-    /// The subagent with `key`.
     pub fn subagent(&self, key: &str) -> Option<&Subagent> {
         self.subagents.iter().find(|s| s.key == key)
     }

@@ -253,8 +253,8 @@ impl Mapper {
     /// the call.
     fn async_launched(&mut self, id: &str, result: &Value, now: SystemTime) -> Option<Update> {
         let task_id = result.get("agentId").and_then(Value::as_str)?;
-        self.tasks.entry(task_id.to_string()).or_insert_with(|| Task {
-            tool_use_id: Some(id.to_string()),
+        self.tasks.entry(task_id.into()).or_insert_with(|| Task {
+            tool_use_id: Some(id.into()),
             subagent: Some(id.to_string()),
             started: now,
             output_file: None,

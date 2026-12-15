@@ -4,7 +4,6 @@
 //! sidebar. What only Dango's windows have, its panels, inspector and preview tabs, is in [`crate::workbench`].
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -95,13 +94,11 @@ pub trait IdentityHost {
 
 /// The user's trust in a workspace: in Dango in the folder on disk (E22), in Tapa in the app's state (Tapa's E21).
 pub trait TrustHost {
-    /// Whether the user trusts the workspace.
     fn is_trusted(&self, workspace: WorkspaceId) -> bool;
-    /// Asks the user again whether to trust the workspace.
     fn ask_trust_again(&self, workspace: WorkspaceId);
 }
 
-/// The tabs in a workspace's tab bar (E20).
+/// The tabs in a workspace's tab bar.
 pub trait TabsHost {
     /// Adds `view` as a tab; its id, or `None` once the workspace closed.
     fn add_tab(
@@ -114,15 +111,10 @@ pub trait TabsHost {
     ) -> Option<TabId>;
     /// Brings the tab whose key is `key` to the front; whether there is one.
     fn select_tab_with_key(&self, workspace: WorkspaceId, key: &str) -> bool;
-    /// Names `tab` with `title`.
     fn set_tab_title(&self, workspace: WorkspaceId, tab: TabId, title: &str);
-    /// Brings `tab` to the front.
     fn select_tab(&self, workspace: WorkspaceId, tab: TabId);
-    /// Closes `tab`.
     fn close_tab(&self, workspace: WorkspaceId, tab: TabId);
-    /// The tab in front.
     fn selected_tab(&self, workspace: WorkspaceId) -> Option<TabId>;
-    /// The tab whose key is `key`.
     fn tab_with_key(&self, workspace: WorkspaceId, key: &str) -> Option<TabId>;
     /// Knows `tab` by `key` from now on, as after its file was saved under another name.
     fn rekey_tab(&self, workspace: WorkspaceId, tab: TabId, key: Option<String>);
@@ -135,7 +127,6 @@ pub trait TabsHost {
 pub trait TabDecorHost {
     /// Shows `status` on `tab` and in the workspace's row of the sidebar.
     fn set_tab_status(&self, workspace: WorkspaceId, tab: TabId, status: AgentStatus);
-    /// Tints the symbol of `tab`.
     fn set_tab_tint(&self, workspace: WorkspaceId, tab: TabId, color: &NSColor);
     /// Gives the symbol of `tab` the colours of its left, top, right and bottom point instead of a tint.
     fn set_tab_four_colours(&self, workspace: WorkspaceId, tab: TabId, colors: [Retained<NSColor>; 4]);
@@ -172,21 +163,10 @@ impl<T> WorkspaceHost for T where
 {
 }
 
-static HOST: OnceLock<&'static (dyn WorkspaceHost + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the workspaces belong to; once, before the first workspace opens.
-pub fn install(host: &'static (dyn WorkspaceHost + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-fn host() -> &'static (dyn WorkspaceHost + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its workspace host before the first workspace opens")
+crate::host_slot! {
+    /// Makes `host` the app the workspaces belong to; once, before the first workspace opens.
+    pub fn install(WorkspaceHost);
+    fn host() expects "the app installs its workspace host before the first workspace opens";
 }
 
 /// The login shell's environment, waiting up to `wait` for it; empty when it did not come.
@@ -262,7 +242,6 @@ impl TabId {
 pub struct Workspace(WorkspaceId);
 
 impl Workspace {
-    /// The workspace with the id the app gave it.
     pub fn new(id: WorkspaceId) -> Workspace {
         Workspace(id)
     }
@@ -277,7 +256,6 @@ impl Workspace {
         host().is_open(id).then_some(Workspace(id))
     }
 
-    /// The id the app gave the workspace.
     pub fn id(self) -> WorkspaceId {
         self.0
     }
@@ -314,14 +292,12 @@ impl Workspace {
     }
 }
 
-/// The user's trust in a workspace (E21).
+/// The user's trust in a workspace (E22).
 pub trait Trust: AsWorkspace {
-    /// Whether the user trusts the workspace.
     fn is_trusted(&self) -> bool {
         host().is_trusted(self.as_workspace().0)
     }
 
-    /// Asks the user again whether to trust the workspace.
     fn ask_trust_again(&self) {
         host().ask_trust_again(self.as_workspace().0);
     }
@@ -341,27 +317,22 @@ pub trait Tabs: AsWorkspace {
         host().select_tab_with_key(self.as_workspace().0, key)
     }
 
-    /// Names `tab` with `title`.
     fn set_tab_title(&self, tab: TabId, title: &str) {
         host().set_tab_title(self.as_workspace().0, tab, title);
     }
 
-    /// Brings `tab` to the front.
     fn select_tab_by_id(&self, tab: TabId) {
         host().select_tab(self.as_workspace().0, tab);
     }
 
-    /// Closes `tab`.
     fn close_tab(&self, tab: TabId) {
         host().close_tab(self.as_workspace().0, tab);
     }
 
-    /// The tab in front.
     fn selected_tab(&self) -> Option<TabId> {
         host().selected_tab(self.as_workspace().0)
     }
 
-    /// The tab whose key is `key`.
     fn tab_with_key(&self, key: &str) -> Option<TabId> {
         host().tab_with_key(self.as_workspace().0, key)
     }
@@ -386,7 +357,6 @@ pub trait TabDecor: AsWorkspace {
         host().set_tab_status(self.as_workspace().0, tab, status);
     }
 
-    /// Tints the symbol of `tab`.
     fn set_tab_tint(&self, tab: TabId, color: &NSColor) {
         host().set_tab_tint(self.as_workspace().0, tab, color);
     }
@@ -426,7 +396,6 @@ impl Files for Workspace {}
 
 /// What names a workspace.
 pub trait AsWorkspace {
-    /// The workspace it names.
     fn as_workspace(&self) -> Workspace;
 }
 
@@ -444,7 +413,7 @@ impl<T: AsWorkspace + ?Sized> AsWorkspace for Retained<T> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::sync::{Mutex, OnceLock};
 
     use super::*;
 

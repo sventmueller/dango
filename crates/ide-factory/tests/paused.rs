@@ -43,7 +43,12 @@ fn a_gate_that_passes_while_paused_starts_nothing_and_does_not_run_again() {
     app.send(result);
     assert_eq!(asked_since(&app, before), Vec::<String>::new());
     assert_eq!(
-        app.get(&id).gates().iter().filter(|g| g.command.is_some()).count(),
+        app.get(&id)
+            .review()
+            .gates()
+            .iter()
+            .filter(|g| g.command.is_some())
+            .count(),
         1,
         "the result is recorded"
     );
@@ -82,7 +87,7 @@ fn a_gate_that_fails_while_paused_goes_back_to_the_builder_once_resumed() {
         "no rework prompt while paused"
     );
     assert_eq!(app.station(&id), Station::Build);
-    assert!(app.get(&id).findings().is_some());
+    assert!(app.get(&id).review().findings().is_some());
     let prompts = app.asked("send_prompt");
     app.hold.clear();
     app.send(InputKind::Wake);
@@ -92,7 +97,7 @@ fn a_gate_that_fails_while_paused_goes_back_to_the_builder_once_resumed() {
         prompts + 1,
         "the rework prompt goes out after waking"
     );
-    assert_eq!(app.get(&id).review_rounds(), 1);
+    assert_eq!(app.get(&id).review().rounds(), 1);
     assert_eq!(app.station(&id), Station::Acceptance);
     assert_eq!(app.asked("run_gate"), 2);
     app.assert_replays();
@@ -111,8 +116,8 @@ fn a_commit_that_ends_while_paused_is_recorded_and_its_ref_watch_follows_the_res
     let done = app.reply(&commit).expect("the commit's result");
     app.send(done);
     assert_eq!(asked_since(&app, before), Vec::<String>::new());
-    assert_eq!(app.get(&id).open_operations(), 0, "the commit is recorded");
-    assert!(app.get(&id).head().is_some_and(|(c, _)| c != "base0"));
+    assert_eq!(app.get(&id).work().open_operations(), 0, "the commit is recorded");
+    assert!(app.get(&id).work().head().is_some_and(|(c, _)| c != "base0"));
     assert_eq!(*app.get(&id).phase(), Phase::Refs);
     app.hold.clear();
     app.send(InputKind::Windows(true));
@@ -129,7 +134,7 @@ fn a_turn_that_ends_while_paused_is_scanned_and_committed_after_waking_without_a
     let id = app.order("o1");
     app.settle();
     let session = app.turn_session(&id);
-    let prompt = app.get(&id).turn().unwrap().prompt();
+    let prompt = app.get(&id).crew().turn().unwrap().prompt();
     app.send(InputKind::Sleep);
     let before = app.effects.len();
     app.send(InputKind::Session(
@@ -142,7 +147,7 @@ fn a_turn_that_ends_while_paused_is_scanned_and_committed_after_waking_without_a
         },
     ));
     assert_eq!(asked_since(&app, before), Vec::<String>::new());
-    assert!(app.get(&id).turn().is_none(), "the turn's end is recorded");
+    assert!(app.get(&id).crew().turn().is_none(), "the turn's end is recorded");
     assert_eq!(*app.get(&id).phase(), Phase::TurnScan);
     app.hold.clear();
     app.pending.retain(|e| support::kind(e) != "send_prompt");

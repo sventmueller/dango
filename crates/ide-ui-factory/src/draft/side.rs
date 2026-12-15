@@ -182,7 +182,6 @@ impl Side {
         }
     }
 
-    /// Puts the draft's options into the views.
     pub(super) fn fill(&self, draft: &Draft) {
         self.risk
             .selectItemAtIndex(isize::try_from(draft.risk_index()).unwrap_or(0));
@@ -191,7 +190,6 @@ impl Side {
         self.skip.setState(state(draft.skip()));
     }
 
-    /// Reads the options into `draft`.
     pub(super) fn read(&self, draft: &mut Draft) {
         draft.set_options(
             selected(&self.risk),

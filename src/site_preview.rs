@@ -32,11 +32,10 @@ pub(crate) struct SitePreviews {
 /// A live preview as the layout keeps it, which opens again with a server on a new port.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct KeptSite {
-    /// The page's file.
     pub(crate) path: PathBuf,
 }
 
-impl ide_core::layout::Kind for KeptSite {
+impl ide_layout::Kind for KeptSite {
     const NAME: &'static str = "sitepreview";
 }
 
@@ -53,6 +52,7 @@ pub(crate) fn is_page(path: &Path) -> bool {
 pub(crate) fn open(controller: &WindowController, page: &Path) {
     let mtm = objc2::MainThreadOnly::mtm(controller);
     let root = controller
+        .folder()
         .project()
         .unwrap_or_else(|| page.parent().map(Path::to_path_buf).unwrap_or_default());
     if !crate::project::is_trusted(&root) {
@@ -64,7 +64,7 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
         return;
     }
     let window = controller.handle().id();
-    if controller.restoring_editor_tabs() {
+    if controller.restoring().restoring_editor_tabs() {
         let title = page
             .file_name()
             .map_or_else(|| t("Browser").to_string(), |name| name.to_string_lossy().into_owned());

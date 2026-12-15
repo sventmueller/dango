@@ -18,6 +18,8 @@ use objc2_foundation::{NSNotFound, NSPoint, NSRange, NSRect, NSStringCompareOpti
 use super::view::EditorTextView;
 use crate::util::{OnDrop, constant, ns};
 
+mod model;
+
 /// The carets and selections beyond NSTextView's own.
 #[derive(Debug, Default)]
 pub(crate) struct Carets {
@@ -145,24 +147,14 @@ fn at_every_caret(view: &EditorTextView, op: impl Fn(&EditorTextView, usize)) {
             let grown = isize::try_from(view.string().length()).unwrap_or(0) - isize::try_from(before).unwrap_or(0);
             let now = range_of(view.selectedRange());
             let mut carets = view.ivars().carets.borrow_mut();
-            for (_, done) in &mut carets.done {
-                *done = done.start.saturating_add_signed(grown)..done.end.saturating_add_signed(grown);
-            }
+            model::shift(&mut carets.done, grown);
             carets.done.push((index, now));
         }
     });
     drop(replaying);
     let (main, others) = {
         let mut carets = view.ivars().carets.borrow_mut();
-        let mut done = std::mem::take(&mut carets.done);
-        done.sort_by_key(|(index, _)| *index);
-        let main = done.iter().find(|(i, _)| *i == primary).map(|(_, r)| r.clone());
-        let others: Vec<Range<usize>> = done
-            .into_iter()
-            .filter(|(i, _)| *i != primary)
-            .map(|(_, r)| r)
-            .collect();
-        (main, others)
+        model::split(std::mem::take(&mut carets.done), primary)
     };
     view.ivars().carets.borrow_mut().extra = others;
     if let Some(main) = main {
@@ -174,13 +166,7 @@ fn at_every_caret(view: &EditorTextView, op: impl Fn(&EditorTextView, usize)) {
 /// Merges carets that ran into each other, as deleting between them does.
 fn normalize(view: &EditorTextView) {
     let (merged, index) = all(view);
-    let primary = merged.get(index).cloned();
-    let others: Vec<Range<usize>> = merged
-        .into_iter()
-        .enumerate()
-        .filter(|(i, _)| *i != index)
-        .map(|(_, r)| r)
-        .collect();
+    let (primary, others) = model::split(merged.into_iter().enumerate().collect(), index);
     view.ivars().carets.borrow_mut().extra = others;
     if let Some(primary) = primary {
         select(view, &primary);
@@ -296,22 +282,11 @@ pub(crate) fn command(view: &EditorTextView, command: Sel) -> bool {
         return true;
     }
     let name = command.name().to_string_lossy();
-    let everywhere = [
-        "move",
-        "delete",
-        "insert",
-        "transpose",
-        "capitalize",
-        "lowercase",
-        "uppercase",
-    ]
-    .iter()
-    .any(|prefix| name.starts_with(prefix));
-    if !everywhere {
+    if !model::runs_everywhere(&name) {
         clear(view);
         return false;
     }
-    if name.starts_with("insert") {
+    if model::types(&name) {
         begin_typing(view);
     } else {
         end_typing(view);
@@ -438,12 +413,7 @@ fn row_beside(view: &EditorTextView, at: usize, up: bool) -> Option<usize> {
     });
     let moved = view.selectedRange().location;
     let after = ide_ui_common::text_view::rect_of(view, moved..moved)?;
-    let other_row = if up {
-        after.origin.y < before.origin.y
-    } else {
-        after.origin.y > before.origin.y
-    };
-    other_row.then_some(moved)
+    model::on_other_row(before.origin.y, after.origin.y, up).then_some(moved)
 }
 
 /// Selects the word at the cursor, or adds the next occurrence of the selection as a further selection.
@@ -490,13 +460,8 @@ pub fn column(view: &EditorTextView, from: NSPoint, to: NSPoint) {
         return;
     };
     let (left, right) = (from.x.min(to.x), from.x.max(to.x));
-    let lines: Vec<usize> = if first <= last {
-        (first..=last).collect()
-    } else {
-        (last..=first).rev().collect()
-    };
     let mut ranges = vec![];
-    for line in lines {
+    for line in model::column_lines(first, last) {
         let Some(start) = view.line_start(line) else { continue };
         let Some(row) = ide_ui_common::text_view::rect_of(view, start..start) else {
             continue;
@@ -518,14 +483,10 @@ pub fn column(view: &EditorTextView, from: NSPoint, to: NSPoint) {
 
 fn newline_length(view: &EditorTextView, next_line: usize) -> usize {
     let string = view.string();
-    match (
+    model::newline_length(
         next_line.checked_sub(2).map(|i| string.characterAtIndex(i)),
         next_line.checked_sub(1).map(|i| string.characterAtIndex(i)),
-    ) {
-        (Some(0x0D), Some(0x0A)) => 2,
-        (_, Some(0x0A | 0x0D)) => 1,
-        _ => 0,
-    }
+    )
 }
 
 /// ⌥-click adds a caret and ⌥-drag selects a column block; whether `event` was one of them.
@@ -542,7 +503,7 @@ pub(crate) fn option_mouse(view: &EditorTextView, event: &NSEvent) -> bool {
             break;
         }
         let point = view.convertPoint_fromView(next.locationInWindow(), None);
-        dragged |= (point.x - start.x).abs() > 3.0 || (point.y - start.y).abs() > 3.0;
+        dragged |= model::is_drag(point.x - start.x, point.y - start.y);
         if dragged {
             view.autoscroll(&next);
             column(view, start, point);

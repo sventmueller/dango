@@ -564,7 +564,6 @@ fn fill_row(cell: &NSTableCellView, path: &Path, ignored: bool, open: Option<boo
     cell.setToolTip(Some(&ns(&path.to_string_lossy())));
 }
 
-/// The name a row shows for `path`.
 fn row_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned())

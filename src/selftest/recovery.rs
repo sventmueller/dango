@@ -56,7 +56,7 @@ fn folder() -> PathBuf {
 /// Whether every tab of the window came back, the untitled one with its text.
 fn tabs_back() -> bool {
     window_of(&folder()).is_some_and(|controller| {
-        controller.tab_titles().len() >= 6
+        crate::window::tab_titles(&controller).len() >= 6
             && editor(&controller, t("Ohne Titel")).is_some_and(|view| text_of(&view) == UNTITLED_TYPED)
     })
 }
@@ -161,7 +161,7 @@ fn after_crash(shown: bool) {
         );
     };
     check("the project window comes back", true, "");
-    let titles = controller.tab_titles();
+    let titles = crate::window::tab_titles(&controller);
     let expected = [t("Willkommen"), "main.rs", NOTES, MERGED, KEPT, t("Ohne Titel")];
     check(
         "its tabs come back in their order",
@@ -191,13 +191,13 @@ fn after_crash(shown: bool) {
         tab(&controller, KEPT).is_some() && text(KEPT).is_none(),
         "",
     );
-    let marks = controller.tab_dirty_marks();
+    let marks = crate::window::tab_dirty_marks(&controller);
     check(
         "the restored documents are marked unsaved",
         marks == [false, true, true, true, false, true],
         format!("{marks:?}"),
     );
-    let notice = controller.notice().unwrap_or_default();
+    let notice = crate::window::notice(&controller).unwrap_or_default();
     check(
         "a note says how many documents came back",
         notice == tf("{} Dokumente wiederhergestellt", &["4"]),
@@ -253,11 +253,16 @@ fn check_set_aside_and_orphan() {
         set_aside && !still_there,
         format!("set aside {set_aside}, still in place {still_there}"),
     );
-    let orphan = window::open_windows().into_iter().find(|w| w.project().is_none());
+    let orphan = window::open_windows()
+        .into_iter()
+        .find(|w| w.folder().project().is_none());
     let back = orphan
         .as_ref()
         .and_then(|w| editor(w, t("Ohne Titel")).map(|v| text_of(&v)));
-    let notice = orphan.as_ref().and_then(|w| w.notice()).unwrap_or_default();
+    let notice = orphan
+        .as_ref()
+        .and_then(|w| crate::window::notice(w))
+        .unwrap_or_default();
     check(
         "a text without description comes back untitled in a window of its own",
         back.as_deref() == Some(ORPHAN_TEXT) && notice == t("Ein Dokument wiederhergestellt"),

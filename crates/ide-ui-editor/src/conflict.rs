@@ -23,6 +23,9 @@ use splat_i18n::{t, tf};
 use super::view::EditorTextView;
 use super::{display_name, update_dirty};
 use crate::util::{label, ns, set_action, symbol};
+use model::Notice;
+
+mod model;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -34,7 +37,6 @@ pub(crate) enum State {
     Changed(FileContent),
     /// A merge marked this many places where both sides changed the same lines.
     Marked(usize),
-    /// The file is gone.
     Removed,
 }
 
@@ -156,10 +158,7 @@ pub(crate) fn follow(view: &EditorTextView, check: DiskCheck) {
         return;
     }
     take(view, DiskCheck::Changed(content));
-    if matches!(
-        *view.ivars().file.conflict.borrow(),
-        Some(State::Changed(_) | State::Removed)
-    ) {
+    if model::settled_by_saving(view.ivars().file.conflict.borrow().as_ref()) {
         set(view, None);
     }
 }
@@ -207,23 +206,13 @@ impl Held {
     }
 
     fn restore(self, view: &EditorTextView, changes: &[Change]) {
-        let carried = |mut range: Range<usize>| {
-            for change in changes {
-                change.carry(&mut range);
-            }
-            range
-        };
-        let caret = self.selection.is_empty();
-        let mut selection = carried(self.selection);
-        if caret {
-            selection.end = selection.start;
-        }
+        let selection = model::carried_selection(self.selection, changes);
         let now = view.selectedRange();
         if now.location != selection.start || now.length != selection.len() {
             view.setSelectedRange(NSRange::new(selection.start, selection.len()));
         }
         let Some((top, was, shown)) = self.top else { return };
-        let top = carried(top..top).start;
+        let top = model::carried(top..top, changes).start;
         let byte = view.document().text().utf16_to_byte(top).ok();
         let (Some(is), Some(scroll)) = (
             byte.and_then(|byte| super::place::byte_y_below_changes(view, byte)),
@@ -234,9 +223,8 @@ impl Held {
         let clip = scroll.contentView();
         let bounds = clip.bounds();
         let origin = bounds.origin;
-        let most = (view.frame().size.height - bounds.size.height).max(0.0);
-        let wanted = (shown + is - was).clamp(0.0, most);
-        if (origin.y - wanted).abs() > 0.5 {
+        let wanted = model::kept_scroll(shown, was, is, view.frame().size.height, bounds.size.height);
+        if model::must_scroll(origin.y, wanted) {
             clip.scrollToPoint(NSPoint::new(origin.x, wanted));
             scroll.reflectScrolledClipView(&clip);
         }
@@ -252,19 +240,17 @@ fn set(view: &EditorTextView, state: Option<State>) {
 /// whose text could not be read as it is, or one the file system protects takes no typing.
 pub(crate) fn refresh(view: &EditorTextView) {
     let name = view.document().path().map(display_name).unwrap_or_default();
-    let unexplained = view.document().read_only().is_some_and(|why| {
-        matches!(
-            why,
-            ide_document::ReadOnly::Binary | ide_document::ReadOnly::Undecodable | ide_document::ReadOnly::Protected
-        )
-    });
-    let shown = match &*view.ivars().file.conflict.borrow() {
-        None if view.document().is_large() || unexplained => Some((
+    let notice = model::notice(
+        view.ivars().file.conflict.borrow().as_ref(),
+        view.document().is_large(),
+        view.document().read_only(),
+    );
+    let shown = notice.map(|notice| match notice {
+        Notice::ReadOnly => (
             view.document().read_only().map(|why| why.explain()).unwrap_or_default(),
             Vec::new(),
-        )),
-        None => None,
-        Some(State::Changed(_)) => Some((
+        ),
+        Notice::Changed => (
             tf("„{}“ wurde außerhalb geändert.", &[&name]),
             vec![
                 (t("Unterschiede zeigen"), sel!(ideConflictDiff:)),
@@ -272,9 +258,9 @@ pub(crate) fn refresh(view: &EditorTextView) {
                 (t("Version von der Platte laden"), sel!(ideConflictLoad:)),
                 (t("Meine behalten"), sel!(ideConflictKeep:)),
             ],
-        )),
-        Some(State::Marked(count)) => Some((
-            if *count == 1 {
+        ),
+        Notice::Marked(count) => (
+            if count == 1 {
                 tf("„{}“: ein Konflikt beim Zusammenführen", &[&name])
             } else {
                 tf("„{}“: {} Konflikte beim Zusammenführen", &[&name, &count.to_string()])
@@ -283,15 +269,15 @@ pub(crate) fn refresh(view: &EditorTextView) {
                 (t("Vorheriger Konflikt"), sel!(ideConflictPrevious:)),
                 (t("Nächster Konflikt"), sel!(ideConflictNext:)),
             ],
-        )),
-        Some(State::Removed) => Some((
+        ),
+        Notice::Removed => (
             tf("„{}“ wurde auf der Platte gelöscht.", &[&name]),
             vec![
                 (t("Sichern"), sel!(ideConflictSave:)),
                 (t("Schließen"), sel!(ideConflictClose:)),
             ],
-        )),
-    };
+        ),
+    });
     let bar = view.ivars().around.bar.borrow();
     let Some(bar) = bar.as_ref() else { return };
     match shown {
@@ -392,7 +378,6 @@ pub(crate) fn close(view: &EditorTextView) {
     }
 }
 
-/// Whether the file of `view` is gone from the disk.
 pub(crate) fn is_gone(view: &EditorTextView) -> bool {
     matches!(*view.ivars().file.conflict.borrow(), Some(State::Removed))
 }
@@ -440,10 +425,7 @@ fn discard_question(view: &EditorTextView) -> Alert {
 
 /// The file now holds the editor's text: the bar about its change or its loss goes.
 pub(crate) fn saved(view: &EditorTextView) {
-    if matches!(
-        *view.ivars().file.conflict.borrow(),
-        Some(State::Changed(_) | State::Removed)
-    ) {
+    if model::settled_by_saving(view.ivars().file.conflict.borrow().as_ref()) {
         set(view, None);
     }
 }
@@ -471,12 +453,9 @@ pub(crate) fn go_to_conflict(view: &EditorTextView, forward: bool) {
         let text = document.text();
         let marks = merge::conflict_markers(&text.to_string());
         let caret = text.utf16_to_byte(view.selectedRange().location).unwrap_or(0);
-        let found = if forward {
-            marks.iter().find(|&&at| at > caret).or_else(|| marks.first())
-        } else {
-            marks.iter().rev().find(|&&at| at < caret).or_else(|| marks.last())
+        let Some(at) = model::next_mark(&marks, caret, forward) else {
+            return;
         };
-        let Some(&at) = found else { return };
         let line = text.line_of(at);
         let (Some(bytes), Ok(start)) = (text.line_content(line), text.byte_to_utf16(at)) else {
             return;

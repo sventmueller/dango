@@ -13,7 +13,6 @@ impl MetricsSection {
         }
     }
 
-    /// What the section shows.
     pub(crate) fn seen(&self) -> MetricsSeen {
         let ui = self.ui();
         let view = self.view();

@@ -1,4 +1,4 @@
-//! The `remote-offline` scenario (E25, E202): what a remote workspace does in a window without its machine. "+" of the
+//! The `remote-offline` scenario (E202): what a remote workspace does in a window without its machine. "+" of the
 //! workspaces panel opens one on a machine no name resolves to, beside the folder, and its row's context menu
 //! disconnects, connects again and edits where it connects to. With workspaces off, the File menu opens one in a window
 //! of its own. The `remote` scenario covers a machine that answers.
@@ -41,7 +41,7 @@ fn ask(root: &Path) {
     let Some(local) = window_of(root) else {
         return give_up(SCENARIO, "a folder opens in a window");
     };
-    local.activate_panel(Panel::Workspaces);
+    local.sidebar().activate_panel(Panel::Workspaces);
     workspaces::ask_for_machine(&local);
     let filled = crate::context::app().remotes().fill_shown(Some(&MACHINE));
     check("a sheet asks for the machine", filled, MACHINE[0]);
@@ -62,7 +62,7 @@ fn opened() {
     let (Some(controller), Some(remote)) = (remote_window(), remote_window().and_then(|w| remote_of(&w))) else {
         return give_up(SCENARIO, "the remote workspace opens");
     };
-    let Some(panel) = controller.workspaces_panel() else {
+    let Some(panel) = controller.workspace().panel() else {
         return give_up(SCENARIO, "the remote workspace's window has the workspaces panel");
     };
     let rows = panel.row_texts();
@@ -108,7 +108,7 @@ fn failed(controller: &WindowController, remote: &Rc<Remote>) {
 
 /// The row's "Edit Connection" asks where the workspace connects to from now on.
 fn edit(controller: &WindowController, remote: &Rc<Remote>) {
-    let Some(panel) = controller.workspaces_panel() else {
+    let Some(panel) = controller.workspace().panel() else {
         return give_up(SCENARIO, "the remote workspace's window has the workspaces panel");
     };
     let before = remote.target();

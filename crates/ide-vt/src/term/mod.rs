@@ -44,7 +44,6 @@ const BACKLOG_PAGES: usize = 8;
 /// The size of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Size {
-    /// Columns.
     pub columns: usize,
     /// Screen lines.
     pub lines: usize,
@@ -108,7 +107,6 @@ impl Charset {
 pub struct Cursor {
     /// The line on the screen.
     pub line: usize,
-    /// The column.
     pub column: usize,
     /// The style new characters get.
     pub style: Style,
@@ -143,7 +141,6 @@ pub enum Event {
     Reply(Vec<u8>),
     /// The title, or none to reset it.
     Title(Option<String>),
-    /// The bell rang.
     Bell,
     /// The program put text on a clipboard (OSC 52): `c` the clipboard, `p` or `s` the selection.
     ClipboardStore(u8, String),
@@ -194,7 +191,6 @@ pub struct Terminal {
     cursor_shape: Option<(CursorShape, bool)>,
     notifications: notify::Notifications,
     records: status::Records,
-    /// The images and their placements (E27).
     graphics: crate::graphics::Graphics,
     anchors: images::Anchors,
     loads: loads::Loads,
@@ -229,11 +225,8 @@ impl Outbox {
 /// The cursor's shape as a program asks for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorShape {
-    /// A filled cell.
     Block,
-    /// A line under the cell.
     Underline,
-    /// A bar before the cell.
     Bar,
 }
 
@@ -374,7 +367,6 @@ impl Terminal {
         std::mem::take(&mut self.events.0)
     }
 
-    /// The size.
     pub fn size(&self) -> Size {
         self.size
     }
@@ -406,7 +398,6 @@ impl Terminal {
         self.grid.clear_history();
     }
 
-    /// The cursor.
     pub fn cursor(&self) -> &Cursor {
         &self.cursor
     }

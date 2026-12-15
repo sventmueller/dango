@@ -56,8 +56,8 @@ pub(super) fn fixture_git() -> Result<Git, String> {
     Ok(Git::new(Supervisor::global(), environment))
 }
 
-/// A repository with a history that branches and merges, then a changed line in the README, two changed regions in the library and an
-/// untracked file, and a remote beside it that takes pushes to its checked-out branch.
+/// A repository with a history that branches and merges, then a changed line in the README, two changed regions in the
+/// library and an untracked file, and a remote beside it that takes pushes to its checked-out branch.
 fn make_repository(folder: &Path) -> Result<(), String> {
     let git = fixture_git()?;
     std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
@@ -164,7 +164,7 @@ pub(super) fn open_repository(folder: &Path, scenario: &'static str) -> Option<(
         );
         return None;
     };
-    controller.activate_panel(Panel::Git);
+    controller.sidebar().activate_panel(Panel::Git);
     Some((root, controller))
 }
 
@@ -277,6 +277,7 @@ fn sheet_text(root: &Path) -> String {
 /// Whether the sheet on the window of `controller` has laid out its buttons, which AppKit does after it begins.
 pub(super) fn sheet_ready(controller: &WindowController) -> bool {
     controller
+        .folder()
         .project()
         .is_some_and(|root| sheet_default_button(&root).is_some())
 }
@@ -326,7 +327,7 @@ fn lists_changes(controller: &WindowController) -> bool {
 
 /// The remote buttons share the line of the panel's title, at its right end, with the branch below that line.
 fn title_row(controller: &WindowController) {
-    let row = controller.panel_title_row();
+    let row = crate::window::panel_title_row(controller);
     let Some((title, row)) = row else {
         return check("the Git panel's remote buttons sit in its title row", false, "no panel");
     };
@@ -364,13 +365,13 @@ fn listed(root: PathBuf, ok: bool) {
             },
         ),
     );
-    let tip = controller.symbol_tip(Panel::Git);
+    let tip = crate::window::symbol_tip(&controller, Panel::Git);
     check(
         "the Git symbol carries no badge, its tooltip counts the changed files",
         tip == (Some(splat_i18n::tf("{}, {} Änderungen", &[Panel::Git.title(), "3"])), 0),
         format!("{tip:?}"),
     );
-    let count = controller.git_symbol_count();
+    let count = crate::window::git_symbol_count(&controller);
     check(
         "the Git symbol shows the number of changed files beside it",
         count.as_deref() == Some("3"),
@@ -384,17 +385,17 @@ fn listed(root: PathBuf, ok: bool) {
     if !ok {
         return give_up(SCENARIO, "the Git panel lists the changed files");
     }
-    let tabs = controller.tab_count();
+    let tabs = crate::window::tab_count(&controller);
     panel::preview_diff(&controller, Path::new(README), false);
     panel::preview_diff(&controller, Path::new(LIBRARY), false);
-    let previews = controller.tab_previews();
+    let previews = crate::window::tab_previews(&controller);
     let shown: Vec<String> = previews
         .iter()
         .map(|(title, preview, _)| if *preview { format!("[{title}]") } else { title.clone() })
         .collect();
     check(
         "a single click on a change opens its diff in a tab of its own",
-        controller.tab_count() == tabs + 2
+        crate::window::tab_count(&controller) == tabs + 2
             && previews.iter().all(|(_, preview, _)| !*preview)
             && previews.iter().any(|(title, _, _)| title.starts_with("lib.rs")),
         shown.join(", "),
@@ -419,7 +420,7 @@ fn staged(root: PathBuf, ok: bool) {
             format!("staged: {}; changes: {}", names(&s.staged), names(&s.changes))
         }),
     );
-    let tip = controller.symbol_tip(Panel::Git);
+    let tip = crate::window::symbol_tip(&controller, Panel::Git);
     check(
         "a staged file still counts once in the Git symbol's tooltip",
         tip == (Some(splat_i18n::tf("{}, {} Änderungen", &[Panel::Git.title(), "3"])), 0),
@@ -509,7 +510,7 @@ fn hunk_staged(root: PathBuf, ok: bool) {
         snapshot(&window, "git-hunk");
     }
     panel::discard(&controller, Path::new(LIBRARY));
-    let asked = controller.has_sheet();
+    let asked = crate::window::has_sheet(&controller);
     check("discarding asks first", asked, "");
     if !asked {
         return give_up(SCENARIO, "discarding asks first");
@@ -680,7 +681,7 @@ fn untrusted(root: PathBuf, ok: bool) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.activate_panel(Panel::Git);
+    controller.sidebar().activate_panel(Panel::Git);
     check("an untrusted folder runs no git and says why", ok, "");
     let shown = ide_ui_git::toolbar_seen(&controller);
     check(
@@ -688,13 +689,13 @@ fn untrusted(root: PathBuf, ok: bool) {
         !shown.is_empty() && shown.iter().all(Option::is_none),
         format!("{shown:?}"),
     );
-    let tip = controller.symbol_tip(Panel::Git);
+    let tip = crate::window::symbol_tip(&controller, Panel::Git);
     check(
         "an untrusted folder counts no changes on the Git symbol",
         tip == (Some(Panel::Git.title().to_string()), 0),
         format!("{tip:?}"),
     );
-    let count = controller.git_symbol_count();
+    let count = crate::window::git_symbol_count(&controller);
     check(
         "an untrusted folder shows no number beside the Git symbol",
         count.is_none(),

@@ -11,20 +11,16 @@ pub struct ToolSpec {
     pub name: String,
     /// What it does and when to use it.
     pub description: String,
-    /// The JSON schema of its input.
     pub schema: Value,
 }
 
-/// What one request asks.
 #[derive(Debug, Clone, Copy)]
 pub struct Request<'a> {
-    /// The model.
     pub model: &'a str,
     /// The instructions before the conversation.
     pub system: &'a str,
     /// The conversation so far, ending with the user's turn.
     pub messages: &'a [Message],
-    /// The tools it may call.
     pub tools: &'a [ToolSpec],
     /// The most tokens the answer may take; the provider's default when not set.
     pub max_tokens: Option<u64>,
@@ -35,22 +31,16 @@ pub struct Request<'a> {
 /// Something that arrived while the model answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Delta {
-    /// Text of the answer.
     Text(String),
     /// Text of the reasoning the provider shows.
     Thinking(String),
-    /// A tool call began.
     ToolStarted {
-        /// Its id.
         id: String,
-        /// The tool.
         name: String,
     },
     /// Part of a tool call's input, as JSON text.
     ToolInput {
-        /// The call.
         id: String,
-        /// The fragment.
         json: String,
     },
     /// The provider handed the answer to another model after the first declined it; what arrived before stays text
@@ -85,14 +75,11 @@ impl TurnUsage {
     }
 }
 
-/// Why the model stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
-    /// It finished its turn.
     EndTurn,
     /// It waits for the results of its tool calls.
     ToolUse,
-    /// The answer hit the token limit.
     MaxTokens,
     /// The provider declined to answer; its category, where it names one.
     Refusal(Option<String>),
@@ -102,14 +89,10 @@ pub enum Stop {
     Other(String),
 }
 
-/// A finished answer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reply {
-    /// The model's message.
     pub message: Message,
-    /// The tokens it used.
     pub usage: TurnUsage,
-    /// Why it stopped.
     pub stop: Stop,
     /// The model that answered, as the provider names it.
     pub model: Option<String>,

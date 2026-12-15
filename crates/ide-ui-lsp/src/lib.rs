@@ -679,7 +679,7 @@ mod selftest_probe;
 pub use selftest_probe::*;
 
 /// Shows `failures`, lines from 1 with their messages, as errors in `view` from `source`, beside the servers' own
-/// diagnostics (E111).
+/// diagnostics; the Tests panel marks failed tests in the editor this way (E111).
 pub fn show_failures(view: &dyn Editor, source: u64, failures: &[(u32, String)]) {
     use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
     let diagnostics: Vec<Diagnostic> = failures

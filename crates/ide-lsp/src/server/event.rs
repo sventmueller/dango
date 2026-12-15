@@ -23,7 +23,6 @@ pub enum Status {
     Restarting {
         /// The restart's number in the current run of crashes; 0 for a restart someone asked for.
         attempt: u32,
-        /// The wait.
         delay: Duration,
     },
     /// Asked to stop and not yet gone.
@@ -50,7 +49,6 @@ pub enum Event {
     },
     /// The diagnostics of a document, replacing earlier ones.
     Diagnostics {
-        /// The document.
         uri: Uri,
         /// The document version they belong to, if the server said.
         version: Option<i32>,
@@ -65,24 +63,12 @@ pub enum Event {
         progress: WorkDoneProgress,
     },
     /// A line for the server's log.
-    Log {
-        /// How important it is.
-        level: MessageType,
-        /// The text.
-        message: String,
-    },
+    Log { level: MessageType, message: String },
     /// A message to show the user.
-    Message {
-        /// How important it is.
-        level: MessageType,
-        /// The text.
-        message: String,
-    },
+    Message { level: MessageType, message: String },
     /// A message to show the user with buttons; the reply is the chosen one, or `None` when dismissed.
     MessageRequest {
-        /// How important it is.
         level: MessageType,
-        /// The text.
         message: String,
         /// The buttons.
         actions: Vec<MessageActionItem>,
@@ -117,26 +103,16 @@ pub enum Event {
     Refresh(Refresh),
     /// A request of the server's own beyond the protocol, such as ESLint's `eslint/noLibrary`, already answered;
     /// the app shows what it says.
-    Notice {
-        /// The request's method.
-        method: String,
-        /// Its parameters.
-        params: serde_json::Value,
-    },
+    Notice { method: String, params: serde_json::Value },
 }
 
 /// A kind of result the server declared out of date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refresh {
-    /// Semantic tokens.
     SemanticTokens,
-    /// Inlay hints.
     InlayHints,
-    /// Pulled diagnostics.
     Diagnostics,
-    /// Code lenses.
     CodeLenses,
-    /// Folding ranges.
     FoldingRanges,
 }
 

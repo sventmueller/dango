@@ -41,7 +41,6 @@ pub struct Usage {
 }
 
 impl Usage {
-    /// The turn that finished last.
     pub fn last_turn(&self) -> Option<&TurnUsage> {
         self.turns.last()
     }
@@ -65,7 +64,6 @@ pub struct ReportedCost {
 /// reported total rather than a sum of the breakdown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenReport {
-    /// The reported total.
     pub total: u64,
     /// Reported input tokens, without inferring whether cache is included.
     pub input: u64,
@@ -88,16 +86,13 @@ pub struct TurnUsage {
     pub cost_usd: Option<f64>,
     /// The tokens it used, its subagents' included; `None` when the session's tokens before it are not known.
     pub tokens: Option<Tokens>,
-    /// How long it ran.
     pub duration: Option<Duration>,
 }
 
 /// Token counts of a turn or a model.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tokens {
-    /// Input tokens.
     pub input: u64,
-    /// Output tokens.
     pub output: u64,
     /// Input tokens read from the prompt cache.
     pub cache_read: u64,
@@ -106,7 +101,6 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    /// All of them.
     pub fn total(&self) -> u64 {
         self.input + self.output + self.cache_read + self.cache_write
     }
@@ -115,11 +109,9 @@ impl Tokens {
 /// One model's share of a session.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModelCost {
-    /// The model.
     pub model: String,
     /// What it cost, in US dollars.
     pub cost_usd: f64,
-    /// The tokens it used.
     pub tokens: Tokens,
     pub context_window: Option<u64>,
 }
@@ -129,9 +121,7 @@ pub struct ModelCost {
 pub struct ContextBreakdown {
     /// The rows, in the agent's order.
     pub rows: Vec<ContextRow>,
-    /// Tokens in use.
     pub used: u64,
-    /// Tokens the window holds.
     pub size: u64,
     /// The use at which the conversation is compacted by itself, when that is on.
     pub auto_compact_at: Option<u64>,
@@ -145,7 +135,6 @@ pub struct ContextBreakdown {
     pub parts: Vec<ContextPart>,
 }
 
-/// One row of the context breakdown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContextRow {
     /// The agent's stable name for the row, such as `system_prompt`, `messages` or `free_space`, when it sends one.
@@ -170,29 +159,23 @@ pub enum ContextKind {
     Deferred,
 }
 
-/// One part of a context row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContextPart {
-    /// Which sort of part.
     pub group: ContextGroup,
     /// Its name: a file path, a tool or agent name, or for messages a stable id such as `tool_results`.
     pub name: String,
     pub tokens: u64,
 }
 
-/// The sort of a context part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContextGroup {
     /// A memory file such as `CLAUDE.md`.
     MemoryFile,
-    /// A tool of an MCP server.
     McpTool,
     /// A custom agent.
     Agent,
-    /// A skill.
     Skill,
-    /// A built-in tool.
     SystemTool,
     /// A kind of message in the conversation.
     Message,
@@ -202,7 +185,6 @@ pub enum ContextGroup {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LimitStatus {
-    /// Requests go through.
     Allowed,
     /// Requests go through, but the limit is close.
     Warning,

@@ -205,7 +205,7 @@ fn symbols(waited: Waited) {
                 send(&view, sel!(ideRename:), None);
             }
         },
-        || project_window().is_some_and(|c| c.has_sheet()),
+        || project_window().is_some_and(|c| crate::window::has_sheet(&c)),
         rename_sheet,
     );
 }

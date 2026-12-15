@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ide_agent_core::AgentError;
+use ide_core::explain::Explained;
 use ide_process::Supervisor;
 use ide_thread::{EntryId, Thread, UserMessage};
 use serde::{Deserialize, Serialize};
@@ -34,10 +35,8 @@ use crate::turn::{self, Outcome, TurnEnd};
 
 pub use requests::AnswerError;
 
-/// A prompt for the agent.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Prompt {
-    /// The message.
     pub message: UserMessage,
     /// A JSON schema the final answer follows (C63); only Codex takes one.
     pub schema: Option<Value>,
@@ -47,7 +46,6 @@ pub struct Prompt {
 }
 
 impl Prompt {
-    /// A prompt of `text`.
     pub fn new(text: impl Into<String>) -> Prompt {
         Prompt {
             message: UserMessage {
@@ -59,7 +57,6 @@ impl Prompt {
     }
 }
 
-/// Why a prompt was not taken.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SendError {
@@ -96,7 +93,6 @@ pub enum StreamState {
     Paused(String),
 }
 
-/// Where a turn stands before it ends.
 enum Phase {
     /// The checkpoint before its prompt is being taken.
     #[cfg_attr(
@@ -157,7 +153,6 @@ fn retry_delay(refusals: u32) -> Duration {
     doubled.min(RETRY_MOST)
 }
 
-/// The driver of one session.
 pub struct Driver {
     id: SessionId,
     kind: PathKind,
@@ -254,12 +249,10 @@ impl Driver {
         self.id
     }
 
-    /// The path the session takes.
     pub fn kind(&self) -> PathKind {
         self.kind
     }
 
-    /// The folder the agent works in.
     pub fn folder(&self) -> &Path {
         &self.folder
     }
@@ -463,7 +456,6 @@ impl Driver {
         left
     }
 
-    /// How many subscribers follow the session.
     pub fn subscribers(&self) -> usize {
         self.feeds.len()
     }
@@ -625,7 +617,7 @@ impl Driver {
                 return;
             }
             Ok(id) => Ok(id),
-            Err(error) => Err(error.text),
+            Err(error) => Err(Explained(error.text)),
         };
         open.phase = Phase::Running;
         open.since = since;
@@ -639,7 +631,7 @@ impl Driver {
             #[cfg(feature = "checkpoints")]
             checkpoint: open.checkpoint.clone(),
         });
-        if let Err(message) = sent {
+        if let Err(Explained(message)) = sent {
             self.end_turn(Outcome::Failed(message), signals);
         }
     }
@@ -683,12 +675,12 @@ impl Driver {
     }
 }
 
-/// The end of a turn whose prompt never went out.
 /// Whether the agent of `thread` compacts its conversation.
 fn compacting(thread: &Thread) -> bool {
     thread.activity() == Some(ide_thread::Activity::Compacting)
 }
 
+/// The end of a turn whose prompt never went out.
 fn cancelled(turn: TurnId, thread: &Thread) -> Signal {
     Signal::TurnEnded(TurnEnd {
         turn,

@@ -11,6 +11,7 @@ mod usage;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+pub(crate) use ide_agent_core::json::str_field as text;
 use ide_thread::{
     Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Notice, Status, Thought, ToolCall, ToolOutput, ToolPatch,
     ToolStatus, Update, UserMessage,
@@ -61,10 +62,6 @@ pub struct Mapper {
     usage: usage::Tally,
     /// The session compacts its history; nothing else it does meanwhile shows as its activity (E286).
     compacting: bool,
-}
-
-pub(crate) fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
-    value.get(name).and_then(Value::as_str)
 }
 
 /// A number of the schema, which types its counts as `number`, as a whole one; `None` for a negative one.

@@ -47,12 +47,19 @@ pub(crate) struct Link {
     network: RefCell<Option<network::Network>>,
     /// The user was asked to restart a server of an older build, and the app waits for it if they chose so.
     restart_due: Cell<bool>,
+    /// Why the last look found no server to talk to, when more went wrong than none running.
+    failure: RefCell<Option<Explained>>,
 }
 
 impl Link {
     /// The server's state as it reported it last, while connected.
     pub(crate) fn status(&self) -> Option<Status> {
         self.status.borrow().clone()
+    }
+
+    /// Why the last look found no server to talk to, when more went wrong than none running.
+    pub(crate) fn failure(&self) -> Option<Explained> {
+        self.failure.borrow().clone()
     }
 
     pub(crate) fn client(&self) -> Option<Arc<Client>> {
@@ -142,21 +149,19 @@ fn connect(back: Back, start: bool) {
 /// or a rebuild leaves running, restarts from the new one first when [`update::restarts_at_once`] says so.
 fn look(back: Back, start: bool, replace: bool) {
     let endpoint = ide_server::endpoint();
-    let mut client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION).ok();
+    let mut client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION);
     // A build without the server app in its bundle, as `cargo run`, has none to wait for.
-    if client.is_none() && start && server_app().is_some() {
+    if client.is_err() && start && server_app().is_some() {
         ide_core::main_thread::main_soon(start_server);
         let deadline = std::time::Instant::now() + STARTUP;
-        while client.is_none() && std::time::Instant::now() < deadline {
+        while client.is_err() && std::time::Instant::now() < deadline {
             std::thread::sleep(RETRY);
-            client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION).ok();
+            client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION);
         }
     }
-    let Some(client) = client else {
-        ide_core::main_thread::main_soon(move || {
-            let _ = back.with(|cx| settle(cx));
-        });
-        return;
+    let client = match client {
+        Ok(client) => client,
+        Err(error) => return not_connected(back, &error),
     };
     let status = status_of(&client);
     if replace
@@ -170,6 +175,19 @@ fn look(back: Back, start: bool, replace: bool) {
     }
     ide_core::main_thread::main_soon(move || {
         back.with(|cx| connected(cx, client, status));
+    });
+}
+
+/// Notes why the look found no server to talk to, for the log and, unless none was running, the settings.
+fn not_connected(back: Back, error: &ide_server::ConnectError) {
+    ide_core::diag::report("server", format!("no server to connect to: {error}"));
+    let failure = (!matches!(error, ide_server::ConnectError::Unreachable(_))).then(|| Explained::of(error));
+    ide_core::main_thread::main_soon(move || {
+        let _ = back.with(|cx| {
+            *cx.server().failure.borrow_mut() = failure;
+            changed();
+            settle(cx);
+        });
     });
 }
 
@@ -268,6 +286,7 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
         });
     });
     *cx.server().client.borrow_mut() = Some(Arc::new(client));
+    *cx.server().failure.borrow_mut() = None;
     match status.as_ref().filter(|status| is_stale(status)) {
         Some(stale) => update::ask(cx, stale),
         None => cx.server().restart_due.set(false),
@@ -363,7 +382,6 @@ fn login_item() -> Option<objc2::rc::Retained<SMAppService>> {
     Some(unsafe { SMAppService::loginItemServiceWithIdentifier(&id) })
 }
 
-/// Whether the server starts when the user logs in.
 pub(crate) fn starts_at_login() -> bool {
     login_item().is_some_and(|service| {
         // SAFETY: Reading a service's status has no preconditions.
@@ -419,6 +437,8 @@ pub(crate) use selftest_probe::*;
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use super::*;
 
     #[test]
@@ -451,5 +471,31 @@ mod tests {
         start_server();
         assert!(!starts_at_login());
         assert!(set_starts_at_login(true).is_err());
+    }
+
+    #[test]
+    fn what_waits_for_the_first_look_runs_once_it_is_over_and_later_at_once() {
+        let cx = AppContext::default();
+        let ran = Rc::new(Cell::new(0));
+        let counted = Rc::clone(&ran);
+        when_settled(&cx, move |_| counted.set(counted.get() + 1));
+        assert_eq!(ran.get(), 0, "the look is not over");
+        settle(&cx);
+        assert_eq!(ran.get(), 1);
+        let counted = Rc::clone(&ran);
+        when_settled(&cx, move |_| counted.set(counted.get() + 1));
+        assert_eq!(ran.get(), 2, "after the look it runs at once");
+        settle(&cx);
+        assert_eq!(ran.get(), 2, "each runs once");
+    }
+
+    #[test]
+    fn without_a_connection_asking_the_server_does_nothing_and_the_app_leaves_it_running() {
+        let cx = AppContext::default();
+        restart(&cx);
+        quit(&cx);
+        assert!(cx.server().failure().is_none());
+        ending_with_app(&cx)();
+        assert!(cx.server().client().is_none());
     }
 }

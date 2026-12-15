@@ -33,7 +33,7 @@ impl WindowController {
             return ide_ui_agent::can_show_work(self.context().agent(), self, ide_ui_agent::work::Part::Background);
         }
         if action == Some(sel!(ideShowPanel:)) {
-            let current = self.shown_panel();
+            let current = self.sidebar().shown_panel();
             let on = Panel::from_tag(item.tag()) == current && current.is_some();
             item.setState(if on {
                 NSControlStateValueOn
@@ -60,11 +60,12 @@ impl WindowController {
             return super::workspaces::enabled() && self.context().workspaces().of(self.id()).len() > 1;
         }
         if action == Some(sel!(ideQuickOpen:)) || action == Some(sel!(ideSearchProject:)) {
-            return self.has_workspace();
+            return self.folder().has_workspace();
         }
         if action == Some(sel!(ideProjectSymbols:)) {
             // A remote workspace's copy is never trusted, but its language servers run restricted (E213).
             return self
+                .folder()
                 .project_root()
                 .is_some_and(|root| crate::project::is_trusted(&root) || crate::window::remote_of(self).is_some());
         }
@@ -119,7 +120,7 @@ impl WindowController {
     /// two or a document in it, filling the tab with one needs two, moving through a pane's tabs needs two in it.
     fn validate_pane_command(&self, action: Option<Sel>) -> Option<bool> {
         let action = action?;
-        let (panes, documents, zoomed) = self.pane_commands().unwrap_or((0, 0, false));
+        let (panes, documents, zoomed) = self.panes().commands().unwrap_or((0, 0, false));
         let answer = match action {
             a if a == sel!(ideFocusNextPanel:) => panes > 1,
             a if a == sel!(ideClosePane:) => panes > 1 || documents > 0,

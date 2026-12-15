@@ -27,7 +27,6 @@ pub enum Key {
         folder: PathBuf,
         /// The server's slot in that folder.
         slot: u64,
-        /// The document.
         uri: String,
     },
 }
@@ -126,17 +125,14 @@ impl<K: Clone + Eq + Hash, J> Queue<K, J> {
         !self.waiting.is_empty() && !std::mem::replace(&mut self.asked, true)
     }
 
-    /// How many updates wait.
     pub fn len(&self) -> usize {
         self.waiting.len()
     }
 
-    /// Whether none waits.
     pub fn is_empty(&self) -> bool {
         self.waiting.is_empty()
     }
 
-    /// What the queue went through so far.
     pub fn stats(&self) -> Stats {
         self.stats
     }

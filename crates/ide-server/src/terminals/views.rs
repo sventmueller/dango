@@ -5,9 +5,9 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_core::LockRepairing;
 
 /// Chunks of output waiting for one view.
 pub(super) const VIEW_CHUNKS: usize = 4096;
@@ -31,6 +31,12 @@ struct Ledger {
     views: Vec<Weak<View>>,
 }
 
+impl Ledger {
+    fn repair(&mut self) {
+        self.bytes = self.chunks.values().map(|&(_, length)| length).sum();
+    }
+}
+
 /// The bytes waiting for all views, shared by the server's terminals.
 #[derive(Default)]
 pub(super) struct Account {
@@ -38,8 +44,12 @@ pub(super) struct Account {
 }
 
 impl Account {
+    fn lock(&self) -> MutexGuard<'_, Ledger> {
+        self.ledger.lock_repairing("terminal output ledger", Ledger::repair)
+    }
+
     fn add(&self, chunk: &Chunk) {
-        let mut guard = self.ledger.lock_ignoring_poison();
+        let mut guard = self.lock();
         let ledger = &mut *guard;
         let entry = ledger.chunks.entry(key(chunk)).or_insert((0, chunk.len()));
         entry.0 += 1;
@@ -49,7 +59,7 @@ impl Account {
     }
 
     fn remove(&self, chunk: &Chunk) {
-        let mut guard = self.ledger.lock_ignoring_poison();
+        let mut guard = self.lock();
         let ledger = &mut *guard;
         let key = key(chunk);
         let Some(entry) = ledger.chunks.get_mut(&key) else {
@@ -65,7 +75,7 @@ impl Account {
 
     /// The bytes waiting for all views, each chunk once.
     pub(super) fn bytes(&self) -> usize {
-        self.ledger.lock_ignoring_poison().bytes
+        self.lock().bytes
     }
 
     /// Lets go of the views furthest behind while the views together hold more than [`ALL_BYTES`].
@@ -74,7 +84,7 @@ impl Account {
             return;
         }
         let views: Vec<Arc<View>> = {
-            let mut ledger = self.ledger.lock_ignoring_poison();
+            let mut ledger = self.lock();
             ledger.views.retain(|view| view.strong_count() > 0);
             ledger.views.iter().filter_map(Weak::upgrade).collect()
         };
@@ -99,6 +109,12 @@ struct Waiting {
     closed: bool,
 }
 
+impl Waiting {
+    fn repair(&mut self) {
+        self.bytes = self.chunks.iter().map(|chunk| chunk.len()).sum();
+    }
+}
+
 /// The output waiting for one view's connection.
 pub(super) struct View {
     account: Arc<Account>,
@@ -109,6 +125,10 @@ pub(super) struct View {
 }
 
 impl View {
+    fn lock(&self) -> MutexGuard<'_, Waiting> {
+        self.waiting.lock_repairing("terminal view output", Waiting::repair)
+    }
+
     pub(super) fn new(account: &Arc<Account>, stream: UnixStream) -> Arc<View> {
         let view = Arc::new(View {
             account: Arc::clone(account),
@@ -116,7 +136,7 @@ impl View {
             ready: Condvar::new(),
             stream,
         });
-        let mut ledger = account.ledger.lock_ignoring_poison();
+        let mut ledger = account.lock();
         ledger.views.retain(|view| view.strong_count() > 0);
         ledger.views.push(Arc::downgrade(&view));
         view
@@ -124,7 +144,7 @@ impl View {
 
     /// Queues `chunk`; false when the view is closed or, too far behind now, let go.
     pub(super) fn offer(&self, chunk: &Chunk) -> bool {
-        let mut waiting = self.waiting.lock_ignoring_poison();
+        let mut waiting = self.lock();
         if waiting.closed {
             return false;
         }
@@ -145,7 +165,7 @@ impl View {
 
     /// The oldest waiting chunk, once there is one; `None` once the view is closed and nothing waits.
     pub(super) fn next(&self) -> Option<Chunk> {
-        let mut waiting = self.waiting.lock_ignoring_poison();
+        let mut waiting = self.lock();
         loop {
             if let Some(chunk) = waiting.chunks.pop_front() {
                 waiting.bytes -= chunk.len();
@@ -155,20 +175,26 @@ impl View {
             if waiting.closed {
                 return None;
             }
-            waiting = self.ready.wait(waiting).ignoring_poison();
+            waiting = match self.ready.wait(waiting) {
+                Ok(waiting) => waiting,
+                Err(poisoned) => {
+                    drop(poisoned.into_inner());
+                    self.lock()
+                }
+            };
         }
     }
 
     /// Takes no more output; what waits still goes out, then the connection ends.
     pub(super) fn finish(&self) {
-        self.waiting.lock_ignoring_poison().closed = true;
+        self.lock().closed = true;
         self.ready.notify_all();
     }
 
     /// Drops what waits and ends the connection at once.
     pub(super) fn let_go(&self) {
         let dropped = {
-            let mut waiting = self.waiting.lock_ignoring_poison();
+            let mut waiting = self.lock();
             waiting.closed = true;
             waiting.bytes = 0;
             std::mem::take(&mut waiting.chunks)
@@ -182,7 +208,7 @@ impl View {
 
     /// The bytes waiting for this view.
     pub(super) fn waiting(&self) -> usize {
-        self.waiting.lock_ignoring_poison().bytes
+        self.lock().bytes
     }
 }
 

@@ -6,7 +6,7 @@ use ide_thread::{
     BackgroundItem, BackgroundKind, BackgroundPatch, Lane, OutputTail, SubagentPatch, TaskStatus, ToolPatch, Update,
 };
 
-use super::{Mapper, Task, epoch_millis};
+use super::{Mapper, Task, ToolUseId, epoch_millis};
 use crate::control::TaskOutput;
 use crate::protocol::{BackgroundTask, TaskNotification, TaskProgress, TaskStarted, TaskUpdated, TaskUsage};
 use crate::tools;
@@ -84,7 +84,7 @@ impl Mapper {
             Some(known) if run < known => true,
             Some(known) if run == known => false,
             _ => {
-                self.runs.insert(task.to_string(), run.clone());
+                self.runs.insert(task.into(), run.clone());
                 false
             }
         }
@@ -100,12 +100,12 @@ impl Mapper {
         let parent = t
             .parent_task_id
             .as_ref()
-            .and_then(|p| self.tasks.get(p))
+            .and_then(|p| self.tasks.get(p.as_str()))
             .and_then(|task| task.subagent.clone());
         self.tasks.insert(
-            t.task_id.clone(),
+            t.task_id.as_str().into(),
             Task {
-                tool_use_id: t.tool_use_id.clone(),
+                tool_use_id: t.tool_use_id.as_deref().map(ToolUseId::from),
                 subagent: key.clone(),
                 started: now,
                 output_file: None,
@@ -143,7 +143,11 @@ impl Mapper {
             return task.subagent.clone();
         }
         tool_use_id
-            .filter(|call| self.tools.get(*call).is_some_and(|t| tools::starts_subagent(&t.name)))
+            .filter(|call| {
+                self.tools
+                    .get(call.as_str())
+                    .is_some_and(|t| tools::starts_subagent(&t.name))
+            })
             .cloned()
     }
 
@@ -208,7 +212,7 @@ impl Mapper {
             return Vec::new();
         }
         let status = task_status(&n.status);
-        if let Some(task) = self.tasks.get_mut(&n.task_id) {
+        if let Some(task) = self.tasks.get_mut(n.task_id.as_str()) {
             task.output_file.clone_from(&n.output_file);
         }
         match self.subagent_key(&n.task_id, n.tool_use_id.as_ref()) {
@@ -245,7 +249,7 @@ impl Mapper {
     pub(super) fn background_changed(&mut self, tasks: &[BackgroundTask], now: SystemTime) -> Vec<Update> {
         // A set that names an older run of a task is older than the set already shown.
         let late = tasks.iter().any(|t| {
-            let known = self.runs.get(&t.task_id);
+            let known = self.runs.get(t.task_id.as_str());
             matches!((t.run_id.as_ref(), known), (Some(run), Some(known)) if run < known)
         });
         if late {
@@ -253,7 +257,7 @@ impl Mapper {
         }
         for task in tasks {
             self.late(&task.task_id, task.run_id.as_ref());
-            self.seen.entry(task.task_id.clone()).or_insert(now);
+            self.seen.entry(task.task_id.as_str().into()).or_insert(now);
         }
         self.level = tasks.to_vec();
         vec![Update::Background(self.background_items(now))]
@@ -263,7 +267,7 @@ impl Mapper {
         self.level
             .iter()
             .map(|b| {
-                let task = self.tasks.get(&b.task_id);
+                let task = self.tasks.get(b.task_id.as_str());
                 BackgroundItem {
                     id: b.task_id.clone(),
                     kind: background_kind(&b.task_type),
@@ -271,10 +275,10 @@ impl Mapper {
                     status: TaskStatus::Running,
                     started: task
                         .map(|t| t.started)
-                        .or_else(|| self.seen.get(&b.task_id).copied())
+                        .or_else(|| self.seen.get(b.task_id.as_str()).copied())
                         .or(Some(now)),
                     ended: None,
-                    tool_call: task.and_then(|t| t.tool_use_id.clone()),
+                    tool_call: task.and_then(|t| t.tool_use_id.clone().map(String::from)),
                     parent: b.parent_task_id.clone(),
                     output: OutputTail {
                         path: task.and_then(|t| t.output_file.clone()),

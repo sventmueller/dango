@@ -12,7 +12,6 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 use super::ns;
 
-/// The name of the factory symbol of the Software Factory.
 pub const FACTORY_SYMBOL: &str = "ide.factory";
 /// The name of the Git symbol: a merge of two branches, drawn as a line symbol.
 pub const GIT_SYMBOL: &str = "ide.git";
@@ -35,7 +34,6 @@ const GIT_HIGH: f64 = BOX.height - GIT_LOW;
 /// Pixels per point of the bitmap, as many as a Retina display has.
 const PIXELS_PER_POINT: f64 = 2.0;
 
-/// Whether the app draws the symbol `name` itself.
 pub fn is_own_symbol(name: &str) -> bool {
     name == FACTORY_SYMBOL || name == GIT_SYMBOL
 }

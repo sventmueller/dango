@@ -247,7 +247,6 @@ impl Pty {
         self.slave.is_some()
     }
 
-    /// The program's process number.
     pub(crate) fn pid(&self) -> u32 {
         self.child.pid.unsigned_abs()
     }

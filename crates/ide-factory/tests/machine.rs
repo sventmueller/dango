@@ -38,7 +38,7 @@ fn an_order_runs_through_every_station_to_done() {
         visited,
         [Station::Intake, Station::Build, Station::Review, Station::Acceptance]
     );
-    let evidence = app.get(&id).evidence().expect("sealed");
+    let evidence = app.get(&id).review().evidence().expect("sealed");
     assert_eq!(evidence.commit(), "c1");
     assert_eq!(evidence.bound().tree, "t1");
     assert!(
@@ -53,7 +53,7 @@ fn an_order_runs_through_every_station_to_done() {
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
     assert!(app.get(&id).finished());
-    assert_eq!(app.get(&id).worktree(), None);
+    assert_eq!(app.get(&id).work().worktree(), None);
     let removals: Vec<String> = app
         .effects
         .iter()
@@ -161,7 +161,7 @@ fn a_failing_gate_goes_back_to_the_builder_with_its_log_and_three_rounds_go_to_t
     let id = app.order("o1");
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::ReviewRoundsSpent));
-    assert_eq!(app.get(&id).review_rounds(), 3);
+    assert_eq!(app.get(&id).review().rounds(), 3);
     let reworks: Vec<String> = app
         .effects
         .iter()
@@ -191,9 +191,14 @@ fn a_gate_that_runs_no_test_fails() {
     });
     let id = app.order("o1");
     app.settle();
-    let record = &app.get(&id).evidence().expect("sealed after the second round").gates();
+    let record = &app
+        .get(&id)
+        .review()
+        .evidence()
+        .expect("sealed after the second round")
+        .gates();
     assert!(record.iter().all(|g| g.failure.is_none()));
-    assert_eq!(app.get(&id).review_rounds(), 1);
+    assert_eq!(app.get(&id).review().rounds(), 1);
 }
 
 #[test]
@@ -213,7 +218,7 @@ fn changed_agent_configuration_waits_for_the_user_before_the_review() {
     app.send(InputKind::Continue(id.clone()));
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    let deviations = app.get(&id).evidence().expect("sealed").deviations().to_vec();
+    let deviations = app.get(&id).review().evidence().expect("sealed").deviations().to_vec();
     assert!(matches!(
         deviations[0],
         ide_factory::evidence::Deviation::AgentConfigChanged { .. }
@@ -353,6 +358,7 @@ fn a_moved_base_with_the_same_diff_keeps_g2_but_reruns_the_gates() {
     assert_eq!(app.asked("run_gate"), 2);
     assert!(
         app.get(&id)
+            .review()
             .evidence()
             .expect("sealed")
             .deviations()
@@ -397,7 +403,7 @@ fn a_conflict_with_the_target_goes_back_to_the_builder() {
             .iter()
             .any(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("conflicts")))
     );
-    assert_eq!(app.get(&id).accepted(), None, "G2 is asked again");
+    assert_eq!(app.get(&id).acceptance().accepted(), None, "G2 is asked again");
 }
 
 #[test]
@@ -533,7 +539,7 @@ fn ended_while_busy() -> (App, ide_factory::OrderId, ide_factory::SessionKey) {
     let id = app.order("o1");
     app.settle();
     let session = app.turn_session(&id);
-    let prompt = app.get(&id).turn().expect("turn").prompt();
+    let prompt = app.get(&id).crew().turn().expect("turn").prompt();
     app.send(InputKind::Session(id.clone(), session.clone(), activity(1, 1)));
     app.send(InputKind::Session(
         id.clone(),
@@ -591,8 +597,8 @@ fn abort_removes_checkpoints_then_the_worktree() {
     app.send(InputKind::Abort(id.clone()));
     app.settle();
     assert_eq!(app.condition(&id), Condition::Aborted);
-    assert_eq!(app.get(&id).worktree(), None);
-    assert!(app.get(&id).checkpoints_removed());
+    assert_eq!(app.get(&id).work().worktree(), None);
+    assert!(app.get(&id).work().checkpoints_removed());
     assert_eq!(app.asked("stop_turn"), 1);
 }
 
@@ -610,14 +616,14 @@ fn a_preparation_stopped_by_an_abort_leaves_the_cleanup_where_it_is() {
     app.settle();
     let cleaning = app.get(&id).phase().clone();
     assert!(matches!(cleaning, Phase::Cleaning { .. }), "{cleaning:?}");
-    assert_eq!(app.get(&id).open_operations(), 2);
+    assert_eq!(app.get(&id).work().open_operations(), 2);
     app.send(InputKind::Verified {
         order: id.clone(),
         op,
         reached: None,
     });
     assert_eq!(*app.get(&id).phase(), cleaning, "the stopped preparation only closes");
-    assert_eq!(app.get(&id).open_operations(), 1);
+    assert_eq!(app.get(&id).work().open_operations(), 1);
     app.hold.clear();
     app.settle();
     assert_eq!(app.condition(&id), Condition::Aborted);
@@ -667,6 +673,7 @@ fn by_hand_and_back_to_the_leitstand_end_the_station_through_its_gate() {
     assert_eq!(app.station(&id), Station::Acceptance);
     assert!(
         app.get(&id)
+            .review()
             .evidence()
             .expect("sealed")
             .deviations()
@@ -773,8 +780,8 @@ fn a_gate_result_from_before_a_pause_is_not_taken_for_the_run_that_replaced_it()
     app.hold.clear();
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    assert_eq!(app.get(&id).review_rounds(), 0);
-    assert!(app.get(&id).findings().is_none());
+    assert_eq!(app.get(&id).review().rounds(), 0);
+    assert!(app.get(&id).review().findings().is_none());
 }
 
 #[test]
@@ -874,7 +881,7 @@ fn a_secret_in_a_turn_is_not_committed_and_goes_back_to_the_builder() {
     let id = app.order("o1");
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    assert_eq!(app.get(&id).turns_in(Station::Build), 2);
+    assert_eq!(app.get(&id).crew().turns_in(Station::Build), 2);
     assert_eq!(app.asked("commit"), 1);
 }
 
@@ -887,7 +894,7 @@ fn a_missing_scanner_is_the_first_deviation() {
     ]);
     let id = app.order("o1");
     app.settle();
-    let deviations = app.get(&id).evidence().expect("sealed").deviations().to_vec();
+    let deviations = app.get(&id).review().evidence().expect("sealed").deviations().to_vec();
     assert_eq!(deviations[0], ide_factory::evidence::Deviation::SecretsNotChecked);
 }
 

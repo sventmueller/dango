@@ -27,9 +27,7 @@ pub enum Reason {
 /// A command to run next and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Next {
-    /// The command line.
     pub line: String,
-    /// Why.
     pub reason: Reason,
 }
 

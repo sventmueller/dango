@@ -48,7 +48,6 @@ pub type Save = (String, String, Vec<(String, Value)>);
 pub struct Found {
     /// Its name in the default zone.
     pub name: String,
-    /// Its type.
     pub kind: String,
     /// When it was last written, in seconds since 1970, if the answer said.
     pub modified: Option<f64>,

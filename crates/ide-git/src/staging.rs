@@ -25,7 +25,6 @@ impl Repository {
         self.with_paths(&["reset", "--quiet"], paths)
     }
 
-    /// Unstages everything.
     pub fn unstage_all(&self) -> Result<()> {
         self.git().ok(self.call(["reset", "--quiet"])).map(drop)
     }

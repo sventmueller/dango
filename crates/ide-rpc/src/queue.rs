@@ -3,9 +3,9 @@
 //! key counts once. Cancelling and answering keep room of their own, so they get through to a peer that reads slowly.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_core::LockRepairing;
 
 use crate::SendError;
 
@@ -124,6 +124,25 @@ impl State {
         };
         self.bytes -= freed;
     }
+
+    /// Counts the bytes, the reserved bytes and the shared data again from the waiting items.
+    fn repair(&mut self) {
+        self.bytes = 0;
+        self.reserved_bytes = 0;
+        self.shared.clear();
+        for item in &self.items {
+            self.reserved_bytes += item.reserved;
+            match item.held.key {
+                None => self.bytes += item.held.bytes,
+                Some(key) => {
+                    let shared = self.shared.entry(key).or_insert(Shared { refs: 0, bytes: 0 });
+                    shared.refs += 1;
+                    shared.bytes = shared.bytes.max(item.held.bytes);
+                }
+            }
+        }
+        self.bytes += self.shared.values().map(|shared| shared.bytes).sum::<usize>();
+    }
 }
 
 /// The messages that wait for the writer, in the order they were taken.
@@ -134,9 +153,13 @@ pub(crate) struct Queue {
 }
 
 impl Queue {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock_repairing("message queue", State::repair)
+    }
+
     /// Takes `out` at the end in `room`, or says why not.
     pub(crate) fn push(&self, out: Out, held: Held, room: Room) -> Result<(), SendError> {
-        let mut state = self.state.lock_ignoring_poison();
+        let mut state = self.lock();
         if state.ending {
             return Err(SendError::Closed);
         }
@@ -158,7 +181,7 @@ impl Queue {
 
     /// The oldest message, once there is one; `None` once the queue ended and nothing waits.
     pub(crate) fn pop(&self) -> Option<Out> {
-        let mut state = self.state.lock_ignoring_poison();
+        let mut state = self.lock();
         loop {
             if let Some(item) = state.items.pop_front() {
                 state.let_go(&item);
@@ -167,20 +190,26 @@ impl Queue {
             if state.ending {
                 return None;
             }
-            state = self.ready.wait(state).ignoring_poison();
+            state = match self.ready.wait(state) {
+                Ok(state) => state,
+                Err(poisoned) => {
+                    drop(poisoned.into_inner());
+                    self.lock()
+                }
+            };
         }
     }
 
     /// Takes nothing more; what waits is still handed out.
     pub(crate) fn end(&self) {
-        self.state.lock_ignoring_poison().ending = true;
+        self.lock().ending = true;
         self.ready.notify_all();
     }
 
     /// Takes nothing more and lets go of what waits, for a writer that cannot write any more.
     pub(crate) fn abandon(&self) {
         let left = {
-            let mut state = self.state.lock_ignoring_poison();
+            let mut state = self.lock();
             state.ending = true;
             let left = std::mem::take(&mut state.items);
             for item in &left {
@@ -194,7 +223,7 @@ impl Queue {
 
     /// The messages that wait and the payload bytes they hold.
     pub(crate) fn load(&self) -> (usize, usize) {
-        let state = self.state.lock_ignoring_poison();
+        let state = self.lock();
         (state.items.len(), state.bytes)
     }
 }

@@ -52,7 +52,6 @@ pub(crate) fn files(pasteboard: &NSPasteboard) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether `pasteboard` holds an image.
 fn holds_image(pasteboard: &NSPasteboard) -> bool {
     pasteboard
         .availableTypeFromArray(&NSArray::from_slice(&[

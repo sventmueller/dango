@@ -4,7 +4,7 @@
 //! for one piece of work, deadlines, the diagnostics hook, files replaced as a whole and answers kept while a file
 //! keeps its stamp, the `Spawner` that keeps child processes, thread priorities, signposts, the login shell's
 //! environment, the system's process table, the app's own logs, bounded reads of untrusted files, the main-thread
-//! hops of AppKit callbacks and the queue of updates that wait while the user gives input. The terminal's `term-base` merged into it in phase 15 stage 2b (E204).
+//! hops of AppKit callbacks and the queue of updates that wait while the user gives input.
 
 #![deny(unsafe_code)]
 
@@ -18,9 +18,7 @@ pub mod diag;
 pub mod explain;
 pub mod git_files;
 pub mod identity;
-pub mod keymap;
 pub mod lane;
-pub mod layout;
 pub mod log_file;
 pub mod main_guard;
 #[cfg(not(target_vendor = "apple"))]
@@ -29,7 +27,6 @@ pub mod main_thread;
 #[cfg(target_vendor = "apple")]
 #[expect(unsafe_code, reason = "dispatch and the run loop take blocks")]
 pub mod main_thread;
-pub mod mcp_servers;
 #[expect(unsafe_code, reason = "hands free pages back through libmalloc")]
 pub mod memory;
 pub mod panes;
@@ -56,7 +53,7 @@ pub mod small_file;
 pub mod spawner;
 pub mod stamp;
 pub mod startup;
-mod store;
+pub mod store;
 pub mod sync;
 #[expect(unsafe_code, reason = "asks the kernel about processes through libc")]
 pub mod system;

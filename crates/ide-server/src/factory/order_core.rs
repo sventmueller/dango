@@ -244,10 +244,16 @@ pub fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, 
         title: o.title().to_owned(),
         status: status_of(o.station(), o.condition()),
         state,
-        description: o.spec().filter(|s| !s.trim().is_empty()).unwrap_or(o.goal()).to_owned(),
+        description: o
+            .review()
+            .spec()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(o.goal())
+            .to_owned(),
         criteria: tab.criteria().to_vec(),
         requests: requests_of(o),
         checks: o
+            .review()
             .gates()
             .iter()
             .filter(|g| !g.skipped)
@@ -257,7 +263,7 @@ pub fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, 
             })
             .collect(),
         files,
-        fingerprint: o.evidence().map(|e| e.fingerprint().to_owned()),
+        fingerprint: o.review().evidence().map(|e| e.fingerprint().to_owned()),
         needs_diff: tab.accept_block() == Some(AcceptBlock::OpenDiffFirst),
         actions: actions_of(&tab),
         draft: None,

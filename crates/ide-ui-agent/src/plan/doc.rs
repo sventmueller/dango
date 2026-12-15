@@ -83,7 +83,6 @@ fn doc(docs: &PlanDocs, agent: AgentKey, entry: u64) -> Option<Rc<PlanDoc>> {
         .cloned()
 }
 
-/// The text of `view`.
 fn storage(view: &NSTextView) -> Option<Retained<NSTextStorage>> {
     // SAFETY: The text view made by `scrollableTextView` owns its text system; asking for the storage keeps TextKit 2.
     unsafe { view.textStorage() }

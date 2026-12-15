@@ -49,7 +49,7 @@ impl Launcher {
     }
 
     /// Starts the agent as `prepared` says for `thread` in the app's registry, or shows what it takes when it found no
-    /// launch; in an untrusted workspace without the project's configuration (E16).
+    /// launch; in an untrusted workspace without the project's configuration (E22).
     fn launch_prepared(
         &self,
         tab: &AgentTab,

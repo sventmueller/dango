@@ -89,7 +89,6 @@ pub(super) struct Write {
     pub(super) base: Option<(u64, Arc<ThreadView>)>,
 }
 
-/// Builds `job`'s record.
 pub(super) fn build(job: Job) -> Built {
     let Job {
         key,

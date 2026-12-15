@@ -9,6 +9,8 @@ mod restored;
 mod split_mode;
 
 pub(super) use pane_commands::side_with_option;
+#[cfg(feature = "selftest")]
+pub(crate) use pane_commands::*;
 pub(in crate::window) use regroup::{merge_tabs, regroup_tabs, reshow_titles, tabs_apart};
 pub(in crate::window) use restored::{load_restored_now, restored_pending};
 
@@ -29,7 +31,6 @@ use super::{TabId, TabKind, WindowController};
 /// What closes once the documents of a close agreed after a save they asked for.
 pub(super) type Close = Rc<dyn Fn(&WindowController)>;
 
-/// The documents' numbers.
 pub(super) fn ids_of(documents: &[Rc<Document>]) -> Vec<TabId> {
     documents.iter().map(|document| document.id).collect()
 }
@@ -44,7 +45,6 @@ pub(super) struct State {
     tabs: RefCell<Vec<Rc<TabWindow>>>,
     /// The window tab in front, which has the sidebar.
     current: RefCell<Option<Rc<TabWindow>>>,
-    /// The number of the next document.
     next_id: Cell<u64>,
     /// Where a document about to open goes instead of where it would by default (E145).
     target: RefCell<Option<Target>>,
@@ -138,7 +138,6 @@ impl WindowController {
         }
     }
 
-    /// The document showing `key`.
     pub(crate) fn tab_with_key(&self, key: &str) -> Option<TabId> {
         self.documents()
             .into_iter()
@@ -169,7 +168,7 @@ impl WindowController {
         if let Some((tab, document)) = self.find_document(id) {
             document.set_status(color);
             tab.refresh();
-            self.status_may_have_changed();
+            self.workspace().status_may_have_changed();
         }
     }
 
@@ -181,7 +180,6 @@ impl WindowController {
         }
     }
 
-    /// Tints the symbol of the document `id`.
     pub(crate) fn set_tab_tint(&self, id: TabId, color: &NSColor) {
         if let Some((tab, document)) = self.find_document(id) {
             document.set_tint(color);
@@ -322,8 +320,8 @@ impl WindowController {
         if split && !tab.panes.is_split() && self.current_tab().is_some_and(|current| Rc::ptr_eq(&current, &tab)) {
             self.settle_split();
         }
-        if tab.is_empty() && self.is_last_tab() && self.keeps_workspace() {
-            self.welcome_in(&tab);
+        if tab.is_empty() && self.is_last_tab() && self.workspace().keeps() {
+            self.workspace().welcome_in(&tab);
         } else if tab.is_empty() {
             // A closing window has left its tab group already when AppKit tells its delegate.
             let next = self.neighbour(&tab);
@@ -334,7 +332,7 @@ impl WindowController {
                 self.select(&next);
             }
         } else if self.current_tab().is_some_and(|current| Rc::ptr_eq(&current, &tab)) {
-            self.load_restored_editors(&tab);
+            self.restoring().load_restored_editors(&tab);
         }
         crate::session::changed();
     }
@@ -367,7 +365,7 @@ impl WindowController {
     /// Closes every document without asking, for a window that is about to get the documents of the last run or of
     /// another folder; the window keeps the tab in front, empty, and closes the others.
     pub(crate) fn clear_tabs(&self) {
-        self.cancel_restoring();
+        self.restoring().cancel();
         let tabs = self.ivars().documents.tabs.borrow().clone();
         let keep = self.current_tab().or_else(|| tabs.first().cloned());
         for tab in &tabs {
@@ -432,7 +430,7 @@ impl WindowController {
     /// A new window tab of this window, not yet in its tab group, which `place` puts on screen before it has content.
     pub(super) fn new_tab_window(&self, place: impl FnOnce(&NSWindow)) -> Rc<TabWindow> {
         let tab = TabWindow::new(self, &self.tabbing_identifier(), None, place);
-        self.update_title_of(&tab.window());
+        self.folder().update_title_of(&tab.window());
         self.ivars().documents.tabs.borrow_mut().push(tab.clone());
         tab
     }
@@ -538,7 +536,7 @@ impl WindowController {
         let target = last.unwrap_or_else(|| current.window());
         // A tab out of view keeps the place it had before the user moved the window, and AppKit moves the whole group
         // to the place of the tab a new one joins.
-        if !self.in_full_screen() {
+        if !self.workspace().in_full_screen() {
             target.setFrame_display(current.window().frame(), false);
         }
         target.addTabbedWindow_ordered(&tab.window(), NSWindowOrderingMode::Above);

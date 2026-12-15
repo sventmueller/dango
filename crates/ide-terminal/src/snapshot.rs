@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use crate::input::InputModes;
 
-/// A colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Rgb {
     pub r: u8,
@@ -13,7 +12,6 @@ pub struct Rgb {
 }
 
 impl Rgb {
-    /// The colour from its channels.
     pub const fn new(r: u8, g: u8, b: u8) -> Rgb {
         Rgb { r, g, b }
     }
@@ -147,18 +145,15 @@ impl CellFlags {
 }
 
 impl CellFlags {
-    /// Sets `flags`.
     pub(crate) fn insert(&mut self, flags: CellFlags) {
         self.0 |= flags.0;
     }
 
-    /// Whether all of `flags` are set.
     pub fn contains(self, flags: CellFlags) -> bool {
         self.0 & flags.0 == flags.0
     }
 }
 
-/// One cell of the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
     /// The character; a space when empty.
@@ -171,7 +166,6 @@ pub struct Cell {
     pub bg: Rgb,
     /// A colour of its own for the underline (SGR 58).
     pub underline_color: Option<Rgb>,
-    /// Attributes.
     pub flags: CellFlags,
     /// The target of an OSC 8 hyperlink over this cell, shared by the cells next to it that the same link covers.
     pub hyperlink: Option<Arc<str>>,
@@ -199,7 +193,6 @@ pub enum CursorShape {
 /// The cursor as drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Cursor {
-    /// Where it is.
     pub point: Point,
     pub shape: CursorShape,
     /// Whether to draw it: the program has not hidden it and it is not scrolled out of view.
@@ -213,9 +206,7 @@ pub struct Cursor {
 /// The selected part of the visible screen, from `start` to `end` inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Highlight {
-    /// The first selected cell.
     pub start: Point,
-    /// The last selected cell.
     pub end: Point,
     /// Only the columns between `start` and `end` on each line, as in a block selection.
     pub block: bool,
@@ -241,9 +232,7 @@ pub struct LineDamage {
 /// The visible screen at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
-    /// Columns per line.
     pub columns: usize,
-    /// Visible lines.
     pub lines: usize,
     /// The visible lines, top first, each `columns` cells long.
     pub rows: Vec<Vec<Cell>>,

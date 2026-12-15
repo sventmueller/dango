@@ -146,7 +146,6 @@ pub struct Recorded {
 }
 
 impl Recorded {
-    /// No answers yet.
     pub fn new() -> Recorded {
         Recorded::default()
     }
@@ -259,7 +258,6 @@ fn message(response: &Response) -> String {
         .unwrap_or_else(|| text.chars().take(200).collect())
 }
 
-/// The body as `T`.
 pub(crate) fn json<T: DeserializeOwned>(response: &Response) -> Result<T> {
     serde_json::from_slice(&response.body).map_err(|e| Error::Decode(e.to_string()))
 }

@@ -13,15 +13,12 @@ use crate::settings::{Config, Font, ThemeChoice};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
-    /// Its name.
     pub name: String,
     /// The profile it takes what it leaves out from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inherits: Option<String>,
-    /// The face.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<Font>,
-    /// The colours.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<ThemeChoice>,
     /// The program instead of the login shell.

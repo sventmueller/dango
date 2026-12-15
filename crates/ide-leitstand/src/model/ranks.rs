@@ -16,7 +16,6 @@ pub fn add(list: &mut Vec<RankEntry>, agent: Agent) {
     }
 }
 
-/// Removes the entry at `index`.
 pub fn remove(list: &mut Vec<RankEntry>, index: usize) {
     if index < list.len() {
         list.remove(index);

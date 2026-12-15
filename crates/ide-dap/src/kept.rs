@@ -5,7 +5,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use ide_core::layout::{file_of, load_part, save_part};
+use ide_layout::{file_of, load_part, save_part};
 use serde::{Deserialize, Serialize};
 
 /// The part of the layout file that holds it.
@@ -14,7 +14,6 @@ const PART: &str = "debugging";
 /// A place where a session stops, or logs, in a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Breakpoint {
-    /// The file.
     pub path: PathBuf,
     /// The line, from 0.
     pub line: usize,
@@ -121,7 +120,6 @@ pub enum ConsoleKind {
 /// A line of a debug console.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsoleLine {
-    /// What kind of line it is.
     pub kind: ConsoleKind,
     /// Its text, which may hold several lines.
     pub text: String,

@@ -25,7 +25,6 @@ use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
-/// A debug console tab.
 pub(crate) struct ConsoleTab {
     /// The tab's document number; none when its window had closed.
     pub(crate) tab: Option<TabId>,
@@ -270,10 +269,10 @@ fn styled(text: &str, kind: ConsoleKind) -> Retained<NSAttributedString> {
     unsafe { NSAttributedString::initWithString_attributes(NSAttributedString::alloc(), &ns(text), Some(&attributes)) }
 }
 
-/// The console's views: the history, the field below it, and the note that takes the field's place once it is over.
 /// The field for an expression and the box it is drawn in.
 type Input = (Retained<NSTextField>, Retained<NSBox>);
 
+/// The console's views: the history, the field below it, and the note that takes the field's place once it is over.
 fn views(
     mtm: MainThreadMarker,
     panel: &DebugPanel,

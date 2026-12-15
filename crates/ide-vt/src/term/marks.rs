@@ -28,15 +28,12 @@ pub enum MarkKind {
 /// A mark at a row and column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
-    /// What it marks.
     pub kind: MarkKind,
     /// The serial of the row it is on.
     pub serial: u64,
-    /// The column.
     pub column: usize,
     /// Counts the marks of a terminal from 0, so that it names the mark while older ones go.
     pub number: u64,
-    /// When it was set.
     pub at: SystemTime,
     /// The working directory the shell had reported by then.
     pub directory: Option<Arc<WorkingDirectory>>,

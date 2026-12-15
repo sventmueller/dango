@@ -214,7 +214,8 @@ fn resting(editor_view: &EditorTextView) {
     );
 }
 
-/// E25: 500 diagnostics at line ends in a file of 10 000 lines keep a keystroke within `insets::keystroke()`.
+/// The keystroke budget (E25): 500 diagnostics at line ends in a file of 10 000 lines keep a keystroke within
+/// `insets::keystroke()`.
 fn budget() {
     let big: String = (0..10_000)
         .map(|n| format!("    let value_{n} = compute({n}, other_{n});\n"))

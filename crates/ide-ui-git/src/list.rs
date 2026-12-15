@@ -11,10 +11,11 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSMenu, NSView};
 use objc2_foundation::{NSDateFormatter, NSNotification};
 
-use super::model::{Read, RowKey, Section};
+use super::model::{Read, RowKey};
 use super::panel::{GitPanel, key_of};
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
 use ide_ui_common::util::ns;
+use model::RowAction;
 
 #[derive(Default)]
 pub(crate) struct List {
@@ -184,12 +185,10 @@ impl List {
         }
     }
 
-    /// The rows the open context menu acts on.
     pub(crate) fn menu_keys(&self) -> Vec<RowKey> {
         self.menu_keys.borrow().clone()
     }
 
-    /// Makes `keys` the rows the context menu acts on.
     pub(crate) fn set_menu_keys(&self, keys: Vec<RowKey>) {
         *self.menu_keys.borrow_mut() = keys;
     }
@@ -243,15 +242,8 @@ impl List {
         if extends {
             return;
         }
-        match key_of(&item) {
-            Some(
-                key @ (RowKey::File(..) | RowKey::WorktreeFile(..) | RowKey::CommitFile(..) | RowKey::StashFile(..)),
-            ) => {
-                panel.show_diff(&key, true);
-            }
-            Some(RowKey::Commit(_) | RowKey::Stash(_)) => outline.toggle(&item),
-            Some(RowKey::More) => panel.history().read_more(panel),
-            _ => {}
+        if let Some(key) = key_of(&item) {
+            self.act(panel, &item, &key, model::click(&key, false));
         }
     }
 
@@ -262,16 +254,24 @@ impl List {
         let Some(item) = (row >= 0).then(|| outline.itemAtRow(row)).flatten() else {
             return;
         };
-        match key_of(&item) {
-            Some(key @ RowKey::File(Section::Conflicts, _)) => panel.open(vec![key]),
-            Some(
-                key @ (RowKey::File(..) | RowKey::WorktreeFile(..) | RowKey::CommitFile(..) | RowKey::StashFile(..)),
-            ) => panel.show_diff(&key, false),
-            Some(RowKey::Section(_) | RowKey::Worktree(_) | RowKey::Commit(_) | RowKey::Stash(_)) => {
-                outline.toggle(&item)
+        if let Some(key) = key_of(&item) {
+            self.act(panel, &item, &key, model::activate(&key));
+        }
+    }
+
+    fn act(&self, panel: &GitPanel, item: &AnyObject, key: &RowKey, action: RowAction) {
+        match action {
+            RowAction::Diff { preview } => panel.show_diff(key, preview),
+            RowAction::Open => panel.open(vec![key.clone()]),
+            RowAction::Toggle => {
+                if let Some(ui) = panel.ui() {
+                    ui.outline.toggle(item);
+                }
             }
-            Some(RowKey::More) => panel.history().read_more(panel),
-            Some(RowKey::Rest(_)) | None => {}
+            RowAction::ReadMore => panel.history().read_more(panel),
+            RowAction::Nothing => {}
         }
     }
 }
+
+mod model;

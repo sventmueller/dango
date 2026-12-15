@@ -36,19 +36,21 @@ impl ide_leitstand::WindowsHost for AppContext {
         self.windows()
             .all()
             .iter()
-            .any(|w| !w.is_closed() && w.project_root().as_deref() == Some(root))
+            .any(|w| !w.is_closed() && w.folder().project_root().as_deref() == Some(root))
     }
 
     fn refresh_activity(&self, root: &Path) {
         for window in self.windows().all() {
-            if window.project_root().as_deref() == Some(root) {
+            if window.folder().project_root().as_deref() == Some(root) {
                 crate::activity::refresh(&window);
             }
         }
     }
 
     fn notify(&self, root: &Path, order: &OrderId, title: String, body: &str) {
-        let window = self.windows().find(|window| window.project().as_deref() == Some(root));
+        let window = self
+            .windows()
+            .find(|window| window.folder().project().as_deref() == Some(root));
         if let Some(window) = &window
             && !notify::app_in_background()
             && window.window().is_some_and(|window| window.isKeyWindow())

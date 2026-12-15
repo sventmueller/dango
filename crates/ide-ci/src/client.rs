@@ -36,7 +36,6 @@ impl Client {
         }
     }
 
-    /// The repository it talks to.
     pub fn forge(&self) -> &Forge {
         &self.forge
     }
@@ -199,7 +198,6 @@ impl Client {
         }
     }
 
-    /// Cancels `run`.
     pub fn cancel(&self, run: &Run) -> Result<()> {
         let url = match self.forge.kind {
             Kind::GitHub => github::cancel_url(self, run),

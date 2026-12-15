@@ -303,9 +303,11 @@ impl QuickOpenPanel {
             if !query.trim().is_empty() && self.ivars().hits.borrow().len() == 0 {
                 self.set_status(Some(t("Wird gesucht …")));
             }
-            controller.query_files(line_query(&query).0, RESULTS, move |hits| {
-                main_soon(move || super::registry::quick_open_answered(&root, asked, hits));
-            });
+            controller
+                .folder()
+                .query_files(line_query(&query).0, RESULTS, move |hits| {
+                    main_soon(move || super::registry::quick_open_answered(&root, asked, hits));
+                });
             return;
         };
         let this = Weak::from(self);

@@ -206,7 +206,6 @@ pub struct Timeline {
     prefetch_due: Cell<bool>,
     prefetching: Cell<bool>,
     backlog: backlog::Backlog,
-    /// The entries of the rows, in their order.
     list: RefCell<Vec<std::sync::Arc<Entry>>>,
     /// The height published to AppKit for each entry, at the committed width, initially estimated.
     heights: RefCell<HashMap<u64, (f64, f64)>>,
@@ -334,7 +333,6 @@ impl Timeline {
         self.rows.borrow().len()
     }
 
-    /// The width the table has now.
     fn table_width(&self) -> f64 {
         self.scroll.contentSize().width.max(200.0)
     }

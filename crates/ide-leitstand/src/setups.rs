@@ -9,7 +9,7 @@ use ide_core::Cancel;
 use ide_factory::event::OpResult;
 use ide_factory::{Condition, InputKind, OperationId, Order, OrderId, PauseReason};
 
-use super::Leitstand;
+use super::{Folders, Leitstand};
 use crate::Host;
 
 /// What a preparation that ended tells its factory: what it achieved, or nothing when it was stopped.
@@ -36,10 +36,20 @@ fn keeps_running(condition: &Condition) -> bool {
 }
 
 impl Leitstand {
+    /// The preparation `op` of `order` ended: it is no longer in flight, and its factory hears of it.
+    pub(super) fn setup_ended(&self, cx: &dyn Host, root: &Path, order: &OrderId, op: &OperationId, input: InputKind) {
+        if self.folders.setup_runs(root, order, op) {
+            self.folders.setup_gone(root, order);
+        }
+        self.input(cx, root, input);
+    }
+}
+
+impl Folders {
     /// Notes the preparation `op` of `order` as in flight, with what stops it.
     pub(super) fn setup_started(&self, root: &Path, order: &OrderId, op: &OperationId) -> Cancel {
         let cancel = Cancel::new();
-        if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
+        if let Some(folder) = self.borrow_mut().get_mut(root) {
             folder.setups.insert(order.clone(), (op.clone(), cancel.clone()));
         }
         cancel
@@ -47,15 +57,14 @@ impl Leitstand {
 
     /// Forgets the preparation of `order`, which never started.
     pub(super) fn setup_gone(&self, root: &Path, order: &OrderId) {
-        if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
+        if let Some(folder) = self.borrow_mut().get_mut(root) {
             folder.setups.remove(order);
         }
     }
 
     /// Whether the preparation `op` of `order` is still in flight; its own end answers for it then.
     pub(super) fn setup_runs(&self, root: &Path, order: &OrderId, op: &OperationId) -> bool {
-        self.folders
-            .borrow()
+        self.borrow()
             .get(root)
             .and_then(|f| f.setups.get(order))
             .is_some_and(|(running, _)| running == op)
@@ -63,21 +72,13 @@ impl Leitstand {
 
     /// Stops the preparations of the orders of `root` that no longer run.
     pub(super) fn stop_setups(&self, root: &Path) {
-        let folders = self.folders.borrow();
+        let folders = self.borrow();
         let Some(folder) = folders.get(root) else { return };
         for (order, (_, cancel)) in &folder.setups {
             if stops(folder.factory.order(order)) {
                 cancel.cancel();
             }
         }
-    }
-
-    /// The preparation `op` of `order` ended: it is no longer in flight, and its factory hears of it.
-    pub(super) fn setup_ended(&self, cx: &dyn Host, root: &Path, order: &OrderId, op: &OperationId, input: InputKind) {
-        if self.setup_runs(root, order, op) {
-            self.setup_gone(root, order);
-        }
-        self.input(cx, root, input);
     }
 }
 

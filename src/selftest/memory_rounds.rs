@@ -111,29 +111,37 @@ fn round(run: Rc<Run>, n: usize) {
                 return give_up(NAME, "the workspace opens");
             };
             crate::terminal::open_tab(&controller, None);
-            controller.open_file(&run.folder.join("main.rs"));
-            if let Some(view) = helpers::editor(&controller, "main.rs") {
+            // From the third round on the file comes back with the layout and loads only once it is in front.
+            helpers::wait_for_editor(&run.folder.clone(), &run.folder.join("main.rs"), move |view| {
+                let Some(view) = view else {
+                    return give_up(NAME, "main.rs opens in an editor");
+                };
                 view.setSelectedRange(SELECTION);
-            }
-            let Some(tab) = ide_ui_agent::open_replay(&controller) else {
-                return give_up(NAME, "an AI tab opens");
-            };
-            tab.probe().feed(&super::agent::long_session());
-            settled(move || {
-                peak(&run);
-                check(
-                    "no card of an open AI tab holds a version of its entry the thread replaced",
-                    tab.timeline().stale_cards() == 0,
-                    format!("round {}: {} cards", n + 1, tab.timeline().stale_cards()),
-                );
-                let open = run.clone();
-                crate::memory::read(&crate::context::app(), move |reading| {
-                    open.open.borrow_mut().push(reading)
-                });
-                hide(run, n, controller);
+                fed(run, n, controller);
             });
         },
     );
+}
+
+/// Opens an AI tab fed a long session in round `n`, then hides the workspace once it settled.
+fn fed(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
+    let Some(tab) = ide_ui_agent::open_replay(&controller) else {
+        return give_up(NAME, "an AI tab opens");
+    };
+    tab.probe().feed(&super::agent::long_session());
+    settled(move || {
+        peak(&run);
+        check(
+            "no card of an open AI tab holds a version of its entry the thread replaced",
+            tab.timeline().stale_cards() == 0,
+            format!("round {}: {} cards", n + 1, tab.timeline().stale_cards()),
+        );
+        let open = run.clone();
+        crate::memory::read(&crate::context::app(), move |reading| {
+            open.open.borrow_mut().push(reading)
+        });
+        hide(run, n, controller);
+    });
 }
 
 /// Shows the base workspace, so the round's tabs are out of view, and relieves them as memory pressure does in every
@@ -145,7 +153,7 @@ fn hide(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
     crate::window::workspaces::show(&base);
     let away = controller.clone();
     helpers::wait_until(
-        move || away.is_away(),
+        move || away.workspace().is_away(),
         move |away| {
             if !away {
                 return give_up(NAME, "the workspace goes out of view");
@@ -210,7 +218,7 @@ fn restore(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
 
 /// Closes the round's workspace and reads what stays held, in the footprint and in the app's account.
 fn close(run: Rc<Run>, n: usize, controller: Retained<WindowController>, usable: Duration) {
-    controller.remove_workspace();
+    controller.workspace().remove();
     drop(controller);
     let gone = run.folder.clone();
     helpers::wait_until(
@@ -358,5 +366,5 @@ fn footprint() -> u64 {
 }
 
 fn shown(controller: &WindowController) -> bool {
-    !controller.is_away() && controller.windows_on_screen() > 0
+    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
 }

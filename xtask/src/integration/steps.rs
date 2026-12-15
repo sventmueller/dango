@@ -489,8 +489,8 @@ fn copilot(_: &Context) -> Vec<Step> {
     )]
 }
 
-/// The live orders of B43: each CLI as builder and reviewer, with the bounds' negative cases; the per-case tables land
-/// in `target/integration/factory`.
+/// The live orders of the Software Factory's unattended order mode (B43 in docs/phase-13.md): each CLI as builder and
+/// reviewer, with the bounds' negative cases; the per-case tables land in `target/integration/factory`.
 fn factory(_: &Context) -> Vec<Step> {
     let evidence = crate::target_dir().join("integration/factory");
     let live = |name| Action::Test {

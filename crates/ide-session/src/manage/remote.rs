@@ -10,6 +10,7 @@ mod tests;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ide_core::explain::Explained;
 use ide_thread::Thread;
 use serde::{Deserialize, Serialize};
 
@@ -24,7 +25,6 @@ use crate::handle::{Handle, Inner, Offer, Remote};
 /// What of the tab's place the process that runs the session cannot know itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaceSpec {
-    /// The folder the tab works in.
     pub cwd: PathBuf,
     /// Claude's output style in effect and the ones to choose from, as the tab last learned them.
     pub styles: Option<(String, Vec<String>)>,
@@ -155,8 +155,8 @@ pub enum ManageCall {
 
 /// An answer a [`ManageReply`] carries.
 trait Carried: Sized + Send + 'static {
-    fn wrap(answer: Result<Self, String>) -> ManageReply;
-    fn unwrap(reply: ManageReply) -> Option<Result<Self, String>>;
+    fn wrap(answer: Result<Self, Explained>) -> ManageReply;
+    fn unwrap(reply: ManageReply) -> Option<Result<Self, Explained>>;
 }
 
 macro_rules! replies {
@@ -165,15 +165,15 @@ macro_rules! replies {
         #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
         pub enum ManageReply {
-            $($variant(Result<$answer, String>),)*
+            $($variant(Result<$answer, Explained>),)*
         }
 
         $(impl Carried for $answer {
-            fn wrap(answer: Result<Self, String>) -> ManageReply {
+            fn wrap(answer: Result<Self, Explained>) -> ManageReply {
                 ManageReply::$variant(answer)
             }
 
-            fn unwrap(reply: ManageReply) -> Option<Result<Self, String>> {
+            fn unwrap(reply: ManageReply) -> Option<Result<Self, Explained>> {
                 match reply {
                     ManageReply::$variant(answer) => Some(answer),
                     _ => None,
@@ -209,7 +209,7 @@ replies! {
 
 /// `done` as the `Done` of a management, whose answer goes back as a reply.
 fn back<T: Carried>(done: Box<dyn FnOnce(ManageReply) + Send>) -> Done<T> {
-    Box::new(move |answer| done(T::wrap(answer.map_err(|why| why.0))))
+    Box::new(move |answer| done(T::wrap(answer)))
 }
 
 impl ManageCall {
@@ -280,7 +280,7 @@ impl ManageCall {
             ManageCall::Apps => manage.apps(back(done)),
             ManageCall::Features => manage.features(back(done)),
             ManageCall::SetFeature { feature, on } => manage.set_feature(&feature, on, back(done)),
-            _ => done(ManageReply::Done(Err(super::unavailable().0))),
+            _ => done(ManageReply::Done(Err(super::unavailable()))),
         }
     }
 }

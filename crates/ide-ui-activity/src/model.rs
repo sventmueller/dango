@@ -28,7 +28,7 @@ pub struct Action {
 }
 
 impl Action {
-    /// The action `id`, unique among the list's actions, which runs `run`.
+    /// `id` must be unique among the list's actions.
     pub fn new(id: impl Into<String>, run: impl Fn() + 'static) -> Action {
         Action {
             id: id.into(),
@@ -47,7 +47,6 @@ impl PartialEq for Action {
     }
 }
 
-/// One line of the list.
 pub struct Line {
     symbol: &'static str,
     tint: Tint,
@@ -77,7 +76,6 @@ impl Line {
         self
     }
 
-    /// The line with a further button.
     #[must_use]
     pub fn button(mut self, title: &'static str, action: Action) -> Line {
         self.buttons.push((title, action));
@@ -89,22 +87,18 @@ impl Line {
         self.symbol
     }
 
-    /// The colour of the line's symbol.
     pub fn tint(&self) -> Tint {
         self.tint
     }
 
-    /// What the line is about.
     pub fn title(&self) -> &str {
         &self.title
     }
 
-    /// How it stands.
     pub fn detail(&self) -> &str {
         &self.detail
     }
 
-    /// The titles of the line's buttons.
     pub fn button_titles(&self) -> Vec<&'static str> {
         self.buttons.iter().map(|(title, _)| *title).collect()
     }
@@ -125,7 +119,6 @@ pub struct Section {
 }
 
 impl Section {
-    /// The section `title` of `lines`.
     pub fn new(title: &'static str, lines: Vec<Line>) -> Section {
         Section { title, lines }
     }
@@ -207,7 +200,6 @@ pub fn process_line(process: &ProcessInfo, now: SystemTime, show: Option<Action>
     )
 }
 
-/// What a process is there for, as its line says it.
 fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Terminal => t("Terminal"),

@@ -14,7 +14,6 @@ impl Session {
         self.request(Request::Dialog(request), None)
     }
 
-    /// The MCP servers and their state.
     pub fn mcp_status(&self) -> Reply<McpStatus> {
         self.dialog(DialogRequest::McpStatus)
     }
@@ -27,7 +26,6 @@ impl Session {
         })
     }
 
-    /// Connects the MCP server `server` again.
     pub fn mcp_reconnect(&self, server: &str) -> Reply<()> {
         self.dialog(DialogRequest::McpReconnect(server.to_string()))
     }

@@ -4,7 +4,6 @@
 
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_ui_common::registry::{Registry, Serial};
 use ide_ui_common::workbench::Panel;
@@ -44,35 +43,22 @@ pub trait SettingsHost {
 
 /// The Leitstand, which takes an issue as a work order (E176).
 pub trait OrdersHost {
-    /// Whether the folder `root` has a Leitstand that takes orders.
     fn has_leitstand(&self, root: &Path) -> bool;
     /// Opens the sheet "Neuer Auftrag" in `workspace`, filled in from an issue.
     fn new_order_from_issue(&self, workspace: WorkspaceId, prefill: ide_ui_factory::model::draft::Prefill);
 }
 
-/// The browser tab of a workspace.
 pub trait BrowserHost {
-    /// Opens `url` in a browser tab of `workspace`.
     fn open_tab(&self, workspace: WorkspaceId, url: &str);
 }
 
 /// What the CI panel needs of the app.
 pub trait Host: SidebarHost + SettingsHost + OrdersHost + BrowserHost {
-    /// The CI panels' state in the running app.
     fn state(&self) -> Rc<State>;
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the CI panel belongs to; once, before the first window opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST.get().expect("the app installs its host before the first CI panel")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the CI panel belongs to; once, before the first window opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first CI panel";
 }

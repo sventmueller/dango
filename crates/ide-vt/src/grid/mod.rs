@@ -83,7 +83,6 @@ impl Grid {
         &self.history
     }
 
-    /// The most rows the history keeps.
     pub fn max_history(&self) -> usize {
         self.max_history
     }
@@ -146,7 +145,6 @@ impl Grid {
         self.history.clear_last_flag(flag);
     }
 
-    /// Columns per row.
     pub fn columns(&self) -> usize {
         self.columns
     }
@@ -225,7 +223,6 @@ impl Grid {
         Some(self.global(index))
     }
 
-    /// Forgets the history.
     pub fn clear_history(&mut self) {
         self.dropped += self.history.len() as u64;
         self.history.clear();

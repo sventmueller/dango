@@ -21,7 +21,6 @@ use crate::selftest::helpers::wait_within;
 use crate::selftest::{check, give_up};
 use crate::window::{self, Panel, WindowController};
 
-/// The commit message of the scenario's commit.
 const MESSAGE: &str = "Dango self-test commit";
 /// How often the scenario asks the panel to read git again while it waits for a change.
 const READ_AGAIN: Duration = Duration::from_secs(1);
@@ -106,7 +105,7 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, th
         symbols.contains(&Panel::Git),
         format!("{symbols:?}"),
     );
-    controller.activate_panel(Panel::Git);
+    controller.sidebar().activate_panel(Panel::Git);
     panel::open_panel(&*controller);
     let probe = controller.clone();
     wait_within(

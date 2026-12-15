@@ -241,7 +241,6 @@ impl OrdersSettings {
         this
     }
 
-    /// The tab's view.
     pub(crate) fn view(&self) -> Retained<NSView> {
         self.ui().view.clone()
     }
@@ -258,7 +257,6 @@ impl OrdersSettings {
         self.ivars().role.get()
     }
 
-    /// What `agent` offers for an entry.
     fn catalog(&self, agent: &Agent) -> Catalog {
         self.ivars()
             .catalogs
@@ -422,7 +420,6 @@ impl OrdersSettings {
         }
     }
 
-    /// Shows the form's values in the controls.
     fn show(&self) {
         let form = self.ivars().form.borrow();
         let ui = self.ui();

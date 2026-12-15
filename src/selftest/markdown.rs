@@ -46,7 +46,6 @@ pub(super) fn run() {
     helpers::open_project(SCENARIO, PROJECT, &files, |_| preview_beside(helpers::root(PROJECT)));
 }
 
-/// The editor of `name` in the window of `root`.
 fn editor_of(root: &Path, name: &str) -> Option<objc2::rc::Retained<EditorTextView>> {
     editor(&*window_of(root)?, name)
 }
@@ -57,14 +56,14 @@ fn preview_beside(root: PathBuf) {
     };
     controller.open_file(&root.join("notiz.md"));
     let preview = tf("Vorschau: {}", &["notiz.md"]);
-    let has_preview = |c: &crate::window::WindowController| c.window_tabs().iter().any(|docs| docs.contains(&preview));
+    let has_preview =
+        |c: &crate::window::WindowController| crate::window::window_tabs(c).iter().any(|docs| docs.contains(&preview));
     check(
         "a Markdown file opens with its preview beside it in its tab",
-        controller
-            .window_tabs()
+        crate::window::window_tabs(&controller)
             .iter()
             .any(|docs| docs.len() == 2 && docs[0] == "notiz.md" && docs[1] == preview),
-        format!("{:?}", controller.window_tabs()),
+        format!("{:?}", crate::window::window_tabs(&controller)),
     );
     let Some(view) = editor(&controller, "notiz.md") else {
         return give_up(SCENARIO, "notiz.md opens in an editor");
@@ -75,12 +74,12 @@ fn preview_beside(root: PathBuf) {
     check(
         "⇧⌘V closes the preview and opens it again",
         closed && has_preview(&controller),
-        format!("{:?}", controller.window_tabs()),
+        format!("{:?}", crate::window::window_tabs(&controller)),
     );
     controller.preview_file(&root.join("zweite.md"));
     controller.preview_file(&root.join("dritte.md"));
     let previews = |c: &crate::window::WindowController| {
-        c.tab_titles()
+        crate::window::tab_titles(c)
             .into_iter()
             .filter(|title| title.ends_with("zweite.md") || title.ends_with("dritte.md"))
             .filter(|title| title != "zweite.md" && title != "dritte.md")

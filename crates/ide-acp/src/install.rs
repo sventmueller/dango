@@ -23,21 +23,17 @@ const PACKAGE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// How long unpacking or a version check may take.
 const SHORT_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The largest archive downloaded.
 const MAX_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
 
-/// Where an installation comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     /// An archive to download and unpack.
     Archive {
-        /// Its address.
         url: String,
         /// Its SHA-256, when known.
         sha256: Option<String>,
         /// The program inside it.
         cmd: String,
-        /// The program's arguments.
         args: Vec<String>,
         env: Vec<(String, String)>,
     },
@@ -50,9 +46,7 @@ pub enum Source {
         integrity: Option<String>,
         /// The program it installs, when known; otherwise read from its `package.json`.
         bin: Option<String>,
-        /// The program's arguments.
         args: Vec<String>,
-        /// Variables for its environment.
         env: Vec<(String, String)>,
     },
     /// A Python package installed with `uv tool install`.
@@ -61,9 +55,7 @@ pub enum Source {
         package: String,
         /// Its exact version.
         version: String,
-        /// The program's arguments.
         args: Vec<String>,
-        /// Variables for its environment.
         env: Vec<(String, String)>,
     },
 }
@@ -75,7 +67,6 @@ pub enum Runtime {
     None,
     /// Node and npm, at least this major version where the package names one.
     Node(Option<u32>),
-    /// uv.
     Uv,
 }
 
@@ -88,7 +79,6 @@ pub struct Plan {
     pub name: String,
     /// The version installed.
     pub version: String,
-    /// Where it comes from.
     pub source: Source,
     /// Whether `make test-integration` verified exactly this combination.
     pub verified: bool,
@@ -356,33 +346,26 @@ impl Installs {
     }
 }
 
-/// A stage of an installation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Progress {
-    /// Checking what the installation needs.
     Checking,
     /// Downloading; the bytes so far.
     Downloading(u64),
-    /// Unpacking the archive.
     Unpacking,
     /// npm or uv installs the package.
     Installing,
 }
 
-/// Why an installation failed.
 #[derive(Debug)]
 pub enum InstallError {
     /// The plan needs the user's confirmation, which was not given.
     NotConfirmed,
     /// A program the installation needs is missing or too old: its name and the version needed, if any.
     Runtime(&'static str, Option<u32>),
-    /// The download failed.
     Net(io::Error),
     /// The download is not what its checksum says.
     Checksum {
-        /// The checksum expected.
         expected: String,
-        /// The checksum of what arrived.
         actual: String,
     },
     /// A helper such as npm failed; its error output.

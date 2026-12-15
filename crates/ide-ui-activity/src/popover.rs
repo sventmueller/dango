@@ -31,7 +31,6 @@ pub(crate) mod selftest_probe;
 const ID: &str = "ide.activity";
 const WIDTH: f64 = 420.0;
 
-/// What the popover lists.
 #[derive(Clone)]
 enum Source {
     /// What runs in a workspace, or everywhere, as the app answers it.
@@ -155,7 +154,6 @@ pub fn toggle(state: &State, item: &NSToolbarItem) {
     activity.open(Source::Toolbar(None), |popover| popover.showRelativeToToolbarItem(item));
 }
 
-/// Opens the popover with the list of `owner` below `anchor`.
 pub fn show_list(owner: u64, sections: Rc<dyn Fn() -> Vec<Section>>, anchor: &NSView) {
     let Some(host) = host() else { return };
     let activity = made(&host.state(), anchor.mtm());
@@ -176,7 +174,6 @@ pub fn workspace_closed(state: &State, workspace: WorkspaceId) {
     }
 }
 
-/// Tells the activity view that what runs in `workspace` changed.
 pub fn changed(state: &State, workspace: WorkspaceId) {
     let Some(activity) = state.activity.borrow().clone() else {
         return;
@@ -256,7 +253,6 @@ impl LineViews {
     }
 }
 
-/// The popover's rows and what they were built from.
 struct Shown {
     shape: Vec<Shape>,
     lines: Vec<LineViews>,
@@ -380,7 +376,6 @@ impl Activity {
         });
     }
 
-    /// Fills the popover from `source` and has `show` place it.
     fn open(&self, source: Source, show: impl FnOnce(&NSPopover)) {
         let mtm = self.mtm();
         *self.ivars().source.borrow_mut() = Some(source);
@@ -417,7 +412,6 @@ impl Activity {
         });
     }
 
-    /// What the popover lists now.
     fn sections(&self) -> Vec<Section> {
         let source = self.ivars().source.borrow().clone();
         match source {
@@ -445,7 +439,6 @@ impl Activity {
         self.build(self.mtm(), &sections, shape);
     }
 
-    /// Builds the popover's rows anew.
     fn build(&self, mtm: MainThreadMarker, sections: &[Section], shape: Vec<Shape>) {
         let mut actions = Vec::new();
         let mut shown = Vec::new();

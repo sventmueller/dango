@@ -28,12 +28,10 @@ impl Endpoint {
         Endpoint { dir: dir.to_path_buf() }
     }
 
-    /// The folder.
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
-    /// The socket's path.
     pub fn socket(&self) -> PathBuf {
         self.dir.join(SOCKET)
     }

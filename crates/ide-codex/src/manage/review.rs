@@ -2,7 +2,6 @@
 
 use serde_json::{Value, json};
 
-/// What a review looks at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReviewTarget {
     /// The working tree: staged, unstaged and untracked files.
@@ -11,7 +10,6 @@ pub enum ReviewTarget {
     BaseBranch(String),
     /// The changes of one commit.
     Commit {
-        /// The commit.
         sha: String,
         /// Its subject, for the display.
         title: Option<String>,
@@ -31,12 +29,10 @@ impl ReviewTarget {
     }
 }
 
-/// A review that has started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewStarted {
     /// The thread it runs in, this one for an inline review.
     pub thread_id: String,
-    /// Its turn.
     pub turn_id: Option<String>,
 }
 

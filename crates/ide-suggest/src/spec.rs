@@ -67,16 +67,30 @@ fn source(given: Option<&Path>) -> PathBuf {
 fn specs() -> &'static [u8] {
     static SPECS: OnceLock<&'static [u8]> = OnceLock::new();
     SPECS.get_or_init(|| {
-        let path = source(GIVEN.get().map(PathBuf::as_path));
-        map(&path).unwrap_or_else(|error| {
+        let given = GIVEN.get().map(PathBuf::as_path);
+        let path = source(given);
+        let loaded = match given {
+            Some(bundled) => map(bundled),
+            None => read(&path),
+        };
+        loaded.unwrap_or_else(|error| {
             ide_core::diag::report("reading the command specs", format!("{}: {error}", path.display()));
             &[]
         })
     })
 }
 
-/// The file at `path` mapped read-only for the rest of the process, so only the pages a lookup touches are read and
-/// the kernel may drop them again, as it does with the program's own.
+/// The file at `path` read whole and kept for the rest of the process: the crate's own copy, which a build may
+/// rewrite while a program runs and which, mapped, would then end the program with a bus error.
+fn read(path: &Path) -> std::io::Result<&'static [u8]> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    crate::disk::open(path)?.read_to_end(&mut bytes)?;
+    Ok(Box::leak(bytes.into_boxed_slice()))
+}
+
+/// The file at `path`, the signed bundle's resource, mapped read-only for the rest of the process, so only the pages
+/// a lookup touches are read and the kernel may drop them again, as it does with the program's own.
 fn map(path: &Path) -> std::io::Result<&'static [u8]> {
     use std::os::fd::AsRawFd;
     let file = crate::disk::open(path)?;
@@ -100,7 +114,7 @@ fn map(path: &Path) -> std::io::Result<&'static [u8]> {
         return Err(std::io::Error::last_os_error());
     }
     // SAFETY: The mapping holds `length` readable bytes and is never unmapped, so the slice may live as long as the
-    // process; its file, the resource of the signed bundle or the crate's own, is not written while a program runs.
+    // process; its file, the resource of the signed bundle, is not written while the app runs.
     Ok(unsafe { std::slice::from_raw_parts(mapped.cast::<u8>(), length) })
 }
 
@@ -176,9 +190,7 @@ pub struct Spec {
     pub name: Vec<String>,
     /// What it does, one line.
     pub description: Option<String>,
-    /// Its subcommands.
     pub subcommands: Vec<Spec>,
-    /// Its options.
     pub options: Vec<Opt>,
     /// Its positional arguments.
     pub args: Vec<Arg>,
@@ -192,7 +204,6 @@ pub struct Spec {
 pub struct Opt {
     /// Its spellings.
     pub name: Vec<String>,
-    /// What it does.
     pub description: Option<String>,
     /// The arguments it takes.
     pub args: Vec<Arg>,
@@ -212,7 +223,6 @@ pub struct Opt {
 pub struct Arg {
     /// What it is called, as shown while it is typed.
     pub name: Vec<String>,
-    /// What it is.
     pub description: Option<String>,
     /// The values it may take.
     pub suggestions: Vec<Suggestion>,
@@ -234,7 +244,6 @@ pub struct Arg {
 pub struct Suggestion {
     /// Its spellings.
     pub name: Vec<String>,
-    /// What it means.
     pub description: Option<String>,
 }
 
@@ -525,6 +534,10 @@ mod tests {
         let own = source(None);
         assert_eq!(own.file_name().and_then(|name| name.to_str()), Some(SPECS_FILE));
         assert!(own.is_file(), "{}", own.display());
+        assert!(
+            json_in(read(&own).unwrap(), "git").is_some(),
+            "the crate's own copy is read whole"
+        );
         let resources = std::env::temp_dir().join(format!("term-suggest-resources-{}", std::process::id()));
         std::fs::create_dir_all(&resources).unwrap();
         let bundled = resources.join(SPECS_FILE);

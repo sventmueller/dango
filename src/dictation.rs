@@ -31,7 +31,6 @@ pub(crate) const DICTATE_WITH_FN: Key<bool> = Key::user("dictationWithFn", Shari
 /// The app asked macOS for the Accessibility permission once; asking again is the user's choice in the settings.
 const ASKED: StateKey<bool> = StateKey::new("dictationAccessibilityAsked", || false);
 
-/// The choices in `settings`.
 pub(crate) fn in_settings(settings: &Settings) -> Choices {
     Choices::from(&settings.get(&DICTATION))
 }
@@ -78,7 +77,7 @@ pub(crate) fn remember_permission_asked() {
 
 /// The shortcut of the menu item, as macOS writes shortcuts.
 pub(crate) fn shortcut() -> String {
-    let (keymap, _) = ide_core::keymap::Keymap::load(&ide_core::keymap::Keymap::user_path());
+    let (keymap, _) = ide_keymap::Keymap::load(&ide_keymap::Keymap::user_path());
     keymap
         .key("dictation.toggle")
         .map(ide_ui_dictation::written_shortcut)

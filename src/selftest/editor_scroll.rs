@@ -1,6 +1,6 @@
 //! The `editor-scroll` scenario, without a language server: a long file with folds, extra carets and selections all
-//! through it, scrolled by jumps, by the mouse wheel and by a trackpad's fine steps, down and back up. After every step a
-//! real capture of the window must show each fold placeholder, inset after one, caret and selection the editor puts
+//! through it, scrolled by jumps, by the mouse wheel and by a trackpad's fine steps, down and back up. After every step
+//! a real capture of the window must show each fold placeholder, inset after one, caret and selection the editor puts
 //! on screen at its place, and nothing of the kind where it puts none.
 
 pub(super) mod picture;

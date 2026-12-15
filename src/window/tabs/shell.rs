@@ -35,6 +35,10 @@ pub(in crate::window) fn window(controller: &WindowController, identifier: &str,
     // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back.
     unsafe { window.setReleasedWhenClosed(false) };
     window.setMinSize(MIN_WINDOW_SIZE);
+    // Unset, AppKit works both sizes out from the window's constraints after every layout pass that changed them, about
+    // a tenth of a key's main thread time (docs/snappy.md).
+    window.setMinFullScreenContentSize(MIN_WINDOW_SIZE);
+    window.setMaxFullScreenContentSize(objc2_foundation::NSSize::new(f64::from(u16::MAX), f64::from(u16::MAX)));
     // Documents and their views come and go after the window shows, past the key view loop AppKit makes once.
     window.setAutorecalculatesKeyViewLoop(true);
     window.setToolbarStyle(NSWindowToolbarStyle::Unified);
@@ -44,7 +48,6 @@ pub(in crate::window) fn window(controller: &WindowController, identifier: &str,
     window
 }
 
-/// A toolbar for a tab window of `controller`.
 pub(super) fn toolbar(controller: &WindowController) -> Retained<NSToolbar> {
     let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(controller.mtm()), &ns("IDEProjectToolbar"));
     toolbar.setDelegate(Some(ProtocolObject::from_ref(controller)));
@@ -65,14 +68,13 @@ pub(super) fn watches(
         crate::window::full_screen::follow_sidebar(window, slot, &split.splitView()),
         crate::window::full_screen::follow_toolbar_window(window, move || {
             if let Some(controller) = controller.load() {
-                controller.follow_toolbar();
+                controller.sidebar().follow_toolbar();
             }
         }),
     ]
 }
 
 impl TabWindow {
-    /// What undo and redo act on in the tab.
     pub(in crate::window) fn undo_manager(&self) -> Retained<objc2_foundation::NSUndoManager> {
         self.undo.clone()
     }

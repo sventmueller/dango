@@ -10,7 +10,6 @@ use crate::look::{cell, ns, symbol};
 use crate::screen::ci_symbol;
 use crate::{ci, files, git};
 
-/// A screen of the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Place {
     Git,
@@ -89,7 +88,6 @@ fn git_line(git: &GitSummary) -> String {
     parts.join(" · ")
 }
 
-/// The cell of `row`.
 pub(crate) fn cell_of(table: &UITableView, row: &Row, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
     let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
     content.setText(Some(&ns(row.title)));

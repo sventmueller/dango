@@ -329,7 +329,6 @@ impl StopReason {
 /// The program stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stop {
-    /// Why.
     pub reason: StopReason,
     /// The reason in the adapter's words, for the user.
     pub(crate) description: Option<String>,
@@ -361,7 +360,6 @@ pub enum OutputCategory {
 /// Output for the debug console.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
-    /// Its kind.
     pub category: OutputCategory,
     /// The text, with its line breaks.
     pub text: String,
@@ -414,7 +412,6 @@ pub enum EndReason {
 /// The end of a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct End {
-    /// Why it ended.
     pub reason: EndReason,
     /// The program's exit code, if it ended and the adapter said.
     pub exit_code: Option<i64>,

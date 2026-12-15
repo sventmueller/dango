@@ -38,17 +38,21 @@ impl Server {
 }
 
 /// Serves a new hub at `endpoint` with its network folder in `dir`, as a `start` of the commands does.
-pub(crate) fn serve_in(dir: &Path, endpoint: &Endpoint) -> Result<(), String> {
+pub(crate) fn serve_in(dir: &Path, endpoint: &Endpoint) -> Result<(), CliError> {
     let hub = Hub::new("9.9.9", |_| {});
     hub.network().place(dir.join("net"));
-    ide_server::serve(endpoint.listen().map_err(|error| error.to_string())?, Arc::clone(&hub))
-        .map_err(|error| error.to_string())?;
+    ide_server::serve(endpoint.listen()?, Arc::clone(&hub))?;
     hub.network().start(&hub);
     Ok(())
 }
 
-pub(crate) fn not_started() -> Result<(), String> {
-    Err("no server was to be started".to_string())
+pub(crate) fn not_started() -> Result<(), CliError> {
+    Err(CliError::Io(std::io::Error::other("no server was to be started")))
+}
+
+/// What a command printed on standard error where it failed.
+pub(crate) fn said<T>(result: Result<T, CliError>) -> Result<T, String> {
+    result.map_err(|error| error.to_string())
 }
 
 fn words(line: &str) -> Vec<String> {
@@ -63,13 +67,13 @@ fn nowhere(dir: &Scratch) -> Endpoint {
 #[test]
 fn an_unknown_command_answers_with_the_usage() {
     let dir = Scratch::new("cli-usage");
-    assert_eq!(dispatch("", &[], &nowhere(&dir)), Err(USAGE.to_string()));
+    assert_eq!(said(dispatch("", &[], &nowhere(&dir))), Err(USAGE.to_string()));
     assert_eq!(
-        dispatch("frobnicate", &words("a b"), &nowhere(&dir)),
+        said(dispatch("frobnicate", &words("a b"), &nowhere(&dir))),
         Err(USAGE.to_string())
     );
     assert_eq!(
-        dispatch("version", &[], &nowhere(&dir)),
+        said(dispatch("version", &[], &nowhere(&dir))),
         Ok(None),
         "the app asks before an update"
     );
@@ -78,11 +82,15 @@ fn an_unknown_command_answers_with_the_usage() {
 #[test]
 fn a_command_without_its_words_says_how_to_use_it() {
     let dir = Scratch::new("cli-words");
-    let revoke = dispatch("revoke", &[], &nowhere(&dir)).unwrap_err();
+    let revoke = dispatch("revoke", &[], &nowhere(&dir)).unwrap_err().to_string();
     assert!(revoke.starts_with("usage: ide-server revoke"), "{revoke}");
-    let close = dispatch("close", &words("-- x"), &nowhere(&dir)).unwrap_err();
+    let close = dispatch("close", &words("-- x"), &nowhere(&dir))
+        .unwrap_err()
+        .to_string();
     assert_eq!(close, "usage: ide-server close --name <name>");
-    let run = dispatch("run", &words("--name t1"), &nowhere(&dir)).unwrap_err();
+    let run = dispatch("run", &words("--name t1"), &nowhere(&dir))
+        .unwrap_err()
+        .to_string();
     assert!(run.starts_with("usage: ide-server run"), "{run}");
 }
 
@@ -90,19 +98,21 @@ fn a_command_without_its_words_says_how_to_use_it() {
 fn a_command_without_a_server_says_none_answers() {
     let dir = Scratch::new("cli-no-server");
     for command in ["status", "terminals", "stop", "devices", "network"] {
-        let error = dispatch(command, &[], &nowhere(&dir)).unwrap_err();
+        let error = dispatch(command, &[], &nowhere(&dir)).unwrap_err().to_string();
         assert!(error.starts_with("no server answers"), "{command}: {error}");
     }
-    let revoke = dispatch("revoke", &words("d1"), &nowhere(&dir)).unwrap_err();
+    let revoke = dispatch("revoke", &words("d1"), &nowhere(&dir))
+        .unwrap_err()
+        .to_string();
     assert!(revoke.starts_with("no server answers"), "{revoke}");
-    assert_eq!(dispatch("close", &words("--name t1"), &nowhere(&dir)), Ok(None));
+    assert_eq!(said(dispatch("close", &words("--name t1"), &nowhere(&dir))), Ok(None));
 }
 
 #[test]
 fn the_commands_print_what_the_server_tells() {
     let server = Server::start("cli-commands");
     assert_eq!(
-        dispatch("revoke", &words("nobody"), &server.endpoint),
+        said(dispatch("revoke", &words("nobody"), &server.endpoint)),
         Err("the server refused: there is no device nobody".into())
     );
     for (command, rest) in [
@@ -116,7 +126,7 @@ fn the_commands_print_what_the_server_tells() {
         ("stop", ""),
     ] {
         assert_eq!(
-            dispatch(command, &words(rest), &server.endpoint),
+            said(dispatch(command, &words(rest), &server.endpoint)),
             Ok(None),
             "{command} {rest}"
         );
@@ -175,7 +185,7 @@ fn ending_after(name: &str, ask: impl FnOnce(&Client)) -> Result<Ending, String>
         }
     };
     ask(&client);
-    serving.join().unwrap()
+    said(serving.join().unwrap())
 }
 
 #[test]
@@ -218,7 +228,7 @@ fn the_bridge_starts_the_server_where_none_answers() {
     let dir = Scratch::new("cli-bridge-start");
     let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
     assert_eq!(
-        socket_or_start(&endpoint, not_started).err().as_deref(),
+        said(socket_or_start(&endpoint, not_started)).err().as_deref(),
         Some("no server was to be started")
     );
     assert!(socket_or_start(&endpoint, || serve_in(dir.path(), &endpoint)).is_ok());
@@ -229,9 +239,9 @@ fn a_restart_starts_the_server_where_none_runs_and_waits_for_it() {
     let dir = Scratch::new("cli-restart-start");
     let endpoint = nowhere(&dir);
     assert_eq!(
-        restart_at(&endpoint, not_started).err().as_deref(),
+        said(restart_at(&endpoint, not_started)).err().as_deref(),
         Some("no server was to be started")
     );
-    assert_eq!(restart_at(&endpoint, || serve_in(dir.path(), &endpoint)), Ok(()));
+    assert_eq!(said(restart_at(&endpoint, || serve_in(dir.path(), &endpoint))), Ok(()));
     assert!(Client::connect(&endpoint, ClientKind::Cli, "1").is_ok());
 }

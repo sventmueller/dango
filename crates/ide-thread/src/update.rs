@@ -15,7 +15,6 @@ use crate::model::{
 pub enum Update {
     /// The agent's own id for the conversation, which resuming names.
     Session(String),
-    /// The thread's title.
     Title(String),
     /// Whether the agent works, waits or rests.
     Status(Status),
@@ -23,9 +22,7 @@ pub enum Update {
     Activity(Option<Activity>),
     /// The agent's mode, such as its permission mode.
     Mode(String),
-    /// The model.
     Model(String),
-    /// The reasoning effort.
     Effort(Option<String>),
     /// New totals for tokens, cost or context.
     Usage(UsagePatch),
@@ -35,25 +32,19 @@ pub enum Update {
     Todos(Vec<Todo>),
     /// Adds an entry to `lane`, or replaces the content of the entry that already has `key`.
     Put {
-        /// The timeline.
         lane: Lane,
         /// The connection's name for the entry, for later updates.
         key: Option<String>,
-        /// When it happened.
         at: SystemTime,
-        /// What it shows.
         entry: EntryKind,
     },
     /// Appends streamed text to the agent message or thought with `key`.
     Append {
-        /// The entry.
         key: String,
-        /// The text that arrived.
         text: String,
     },
     /// Ends the streaming of the agent message or thought with `key`.
     Finish {
-        /// The entry.
         key: String,
         /// The complete text, which replaces what was streamed.
         text: Option<String>,
@@ -62,21 +53,16 @@ pub enum Update {
     },
     /// Changes the tool call with `key`.
     Tool {
-        /// The entry.
         key: String,
-        /// What changes.
         patch: ToolPatch,
     },
     /// Changes the state of the permission request, question or plan approval with `key`.
     Resolve {
-        /// The entry.
         key: String,
-        /// The new state.
         state: RequestState,
     },
     /// Attaches the agent's request id to the question or plan approval with `key`, which then waits for the user.
     Ask {
-        /// The entry.
         key: String,
         /// The agent's id for the request.
         request_id: String,
@@ -90,7 +76,6 @@ pub enum Update {
     /// Records which frames of the agent's conversation the entry with `key` stands for: `uuid` replaces the last
     /// one, `follows` is kept from the first time it is given.
     Chain {
-        /// The entry.
         key: String,
         /// The agent's id for the entry's latest frame.
         uuid: String,
@@ -99,7 +84,6 @@ pub enum Update {
     },
     /// Removes the entry with `key`, such as a reply the agent took back.
     Remove {
-        /// The entry.
         key: String,
     },
     /// Adds a subagent or changes the one with the patch's key.
@@ -152,9 +136,7 @@ pub struct ToolPatch {
     pub title: Option<String>,
     /// The input field by field.
     pub view: Option<ToolView>,
-    /// Where it stands.
     pub status: Option<ToolStatus>,
-    /// What it returned.
     pub output: Option<ToolOutput>,
     /// Output that came after what is known, added to the end of what the command wrote, which keeps its last
     /// [`STREAMED_OUTPUT`](crate::STREAMED_OUTPUT) bytes.
@@ -163,7 +145,6 @@ pub struct ToolPatch {
     pub started: Option<SystemTime>,
     /// When it finished; also sets the elapsed time from the start.
     pub ended: Option<SystemTime>,
-    /// How long it has run.
     pub elapsed: Option<Duration>,
     /// The number of results of a search.
     pub results: Option<u64>,
@@ -182,27 +163,18 @@ pub struct SubagentPatch {
     pub at: SystemTime,
     /// The agent's task id for it.
     pub task_id: Option<String>,
-    /// Which sort of agent it is.
     pub agent_type: Option<String>,
     /// What it is to do.
     pub description: Option<String>,
-    /// Where it stands.
     pub status: Option<TaskStatus>,
-    /// When it ended.
     pub ended: Option<SystemTime>,
-    /// How long it has run.
     pub elapsed: Option<Duration>,
-    /// Tokens it has used.
     pub tokens: Option<u64>,
-    /// Tools it has called.
     pub tool_uses: Option<u64>,
-    /// The tool it called last.
     pub last_tool: Option<String>,
-    /// The summary of its progress.
     pub summary: Option<String>,
     /// Whether it can be stopped on its own.
     pub cancellable: Option<bool>,
-    /// Whether it runs in the background.
     pub backgrounded: Option<bool>,
     /// The key of the subagent that started it.
     pub parent: Option<String>,
@@ -236,16 +208,13 @@ impl SubagentPatch {
 pub struct BackgroundPatch {
     /// The item's task id.
     pub id: String,
-    /// Where it stands.
     pub status: Option<TaskStatus>,
-    /// When it ended.
     pub ended: Option<SystemTime>,
     /// Its latest output; fields that are `None` keep what was known.
     pub output: Option<OutputTail>,
     /// Output that came after what is known, added to the end of its text, which keeps its last
     /// [`STREAMED_OUTPUT`](crate::STREAMED_OUTPUT) bytes.
     pub appended: Option<String>,
-    /// Whether it runs in the background.
     pub is_backgrounded: Option<bool>,
 }
 
@@ -261,25 +230,18 @@ pub enum Change {
     Todos,
     /// An entry was added at `index` of `lane`.
     Inserted {
-        /// The timeline.
         lane: Lane,
-        /// The entry.
         id: EntryId,
         /// Its position in the timeline.
         index: usize,
     },
     /// An entry changed in place.
     Updated {
-        /// The timeline.
         lane: Lane,
-        /// The entry.
         id: EntryId,
     },
-    /// An entry was removed.
     Removed {
-        /// The timeline.
         lane: Lane,
-        /// The entry.
         id: EntryId,
     },
     /// The subagent with this key was added or changed.
@@ -288,7 +250,6 @@ pub enum Change {
     Background,
     /// Only the output of a background item changed.
     BackgroundOutput,
-    /// Everything was cleared.
     Cleared,
 }
 
@@ -298,16 +259,11 @@ pub enum Change {
 pub enum Field {
     /// The agent's session id.
     Session,
-    /// The title.
     Title,
-    /// The status.
     Status,
     /// The activity beyond the turn.
     Activity,
-    /// The mode.
     Mode,
-    /// The model.
     Model,
-    /// The effort.
     Effort,
 }

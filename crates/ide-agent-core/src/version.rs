@@ -17,14 +17,10 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// The most of `--version`'s output kept; the rest is read and dropped.
 const OUTPUT_LIMIT: u64 = 64 * 1024;
 
-/// A release of an agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Version {
-    /// The major number.
     pub major: u32,
-    /// The minor number.
     pub minor: u32,
-    /// The patch number.
     pub patch: u32,
 }
 
@@ -54,7 +50,6 @@ impl std::fmt::Display for Version {
 /// A feature of a path that needs a later release than the oldest the path speaks (E239).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Since<F> {
-    /// The feature.
     pub feature: F,
     /// The first release that has it.
     pub release: Version,

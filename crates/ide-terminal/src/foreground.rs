@@ -15,7 +15,6 @@ pub enum Agent {
     Gemini,
     /// Google Antigravity's `agy`.
     Antigravity,
-    /// OpenCode.
     OpenCode,
 }
 

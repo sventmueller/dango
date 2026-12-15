@@ -43,10 +43,10 @@ fn searching(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    controller.activate_panel(Panel::Agents);
-    controller.show_search();
-    let seen = controller.search_panel().map(|p| search::seen(&p));
-    let inspected = controller.inspect();
+    controller.sidebar().activate_panel(Panel::Agents);
+    controller.folder().show_search();
+    let seen = crate::window::search_panel(&controller).map(|p| search::seen(&p));
+    let inspected = crate::window::inspect(&controller);
     check(
         "⌘⇧F shows the search panel with the focus in its field",
         inspected.panel == Some(Panel::Search)
@@ -91,11 +91,11 @@ fn find_item(menu: &NSMenu, action: objc2::runtime::Sel) -> Option<Retained<objc
 fn window_of(root: &Path) -> Option<Retained<WindowController>> {
     window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_deref() == Some(root))
+        .find(|w| w.folder().project().as_deref() == Some(root))
 }
 
 fn with_panel(root: &Path, f: impl FnOnce(&window::SearchPanel)) {
-    if let Some(panel) = window_of(root).and_then(|c| c.search_panel()) {
+    if let Some(panel) = window_of(root).and_then(|c| crate::window::search_panel(&c)) {
         f(&panel);
     }
 }
@@ -114,7 +114,9 @@ fn settled(seen: &search::Seen) -> bool {
 }
 
 fn seen(root: &Path) -> Option<search::Seen> {
-    window_of(root).and_then(|c| c.search_panel()).map(|p| search::seen(&p))
+    window_of(root)
+        .and_then(|c| crate::window::search_panel(&c))
+        .map(|p| search::seen(&p))
 }
 
 fn files(seen: &search::Seen) -> String {
@@ -155,7 +157,7 @@ fn found(root: PathBuf, ok: bool) {
         seen.status.clone(),
     );
     let labels = window_of(&root)
-        .and_then(|c| c.search_panel())
+        .and_then(|c| crate::window::search_panel(&c))
         .map(|p| (search::row_label(&p, 0), search::row_label(&p, 1)));
     check(
         "VoiceOver reads a file with its count and a match with its line",
@@ -177,27 +179,27 @@ fn found(root: PathBuf, ok: bool) {
 /// its panel's page, as the files page is left out of the sidebar while the search panel shows.
 fn chevrons_line_up(root: &Path) {
     let controller = window_of(root);
-    let page = |panel| controller.as_ref().and_then(|c| c.panel_page(panel));
+    let page = |panel| controller.as_ref().and_then(|c| crate::window::panel_page(c, panel));
     let search = controller
         .as_ref()
-        .and_then(|c| c.search_panel())
+        .and_then(|c| crate::window::search_panel(c))
         .and_then(|p| search::replace_chevron(&p))
         .zip(page(Panel::Search))
         .and_then(|(button, page)| ink_start(&button, &page));
     let tree = controller
         .as_ref()
-        .and_then(|c| c.file_tree_outline())
+        .and_then(|c| crate::window::file_tree_outline(c))
         .zip(page(Panel::Files))
         .and_then(|(outline, page)| closed_folder_chevron(&outline, &page));
     let pitches = (
         controller
             .as_ref()
-            .and_then(|c| c.file_tree_outline())
+            .and_then(|c| crate::window::file_tree_outline(c))
             .filter(|outline| outline.numberOfRows() > 1)
             .map(|outline| outline.rectOfRow(1).origin.y - outline.rectOfRow(0).origin.y),
         controller
             .as_ref()
-            .and_then(|c| c.search_panel())
+            .and_then(|c| crate::window::search_panel(c))
             .and_then(|p| search::row_pitch(&p)),
     );
     check(
@@ -368,7 +370,7 @@ fn limited(root: PathBuf, ok: bool) {
 fn open_match(root: PathBuf, ok: bool) {
     let opened = ok
         && window_of(&root)
-            .and_then(|c| c.search_panel())
+            .and_then(|c| crate::window::search_panel(&c))
             .is_some_and(|p| search::open(&p, "src/main.rs", 2));
     let probe = root.clone();
     wait_until(move || match_opened(&probe).0, move |_| opened_match(root, opened));
@@ -406,7 +408,7 @@ fn opened_match(root: PathBuf, opened: bool) {
     if let Some(window) = controller.window() {
         snapshot(&window, "search-editor");
     }
-    controller.activate_panel(Panel::Files);
+    controller.sidebar().activate_panel(Panel::Files);
     if let Some(editor) = editor {
         let end = editor.document().text().len_utf16();
         editor.setSelectedRange(objc2_foundation::NSRange::new(end, 0));
@@ -420,7 +422,7 @@ fn opened_match(root: PathBuf, opened: bool) {
     helpers::stays(std::time::Duration::from_millis(750), deferred, move |deferred| {
         check("editing while search is hidden defers the refresh", deferred, "");
         if let Some(controller) = window_of(&root) {
-            controller.show_search();
+            controller.folder().show_search();
         }
         poll(root, buffer_counted, unsaved);
     });

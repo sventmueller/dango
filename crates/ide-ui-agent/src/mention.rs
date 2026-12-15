@@ -47,7 +47,6 @@ pub(crate) fn written(path: &str) -> String {
     }
 }
 
-/// Every mention in `text`, with its range.
 pub(crate) fn parse(text: &str) -> Vec<(Range<usize>, Mention)> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -153,7 +152,6 @@ pub(crate) fn resolve_files(text: &str, cwd: &Path) -> (String, Vec<Attachment>)
     (out, attachments)
 }
 
-/// Whether `text` mentions `which`.
 pub(crate) fn mentions(text: &str, which: &Mention) -> bool {
     parse(text).iter().any(|(_, m)| m == which)
 }

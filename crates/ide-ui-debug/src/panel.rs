@@ -433,9 +433,7 @@ impl DebugPanel {
 /// What a row of the panel's list or of the inspector stands for.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum RowKey {
-    /// A row of the panel's list.
     Panel(Key),
-    /// A row of the inspector.
     Inspector(Row),
 }
 

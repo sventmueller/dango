@@ -48,7 +48,6 @@ pub(crate) fn utf16(text: &Text, byte: usize) -> usize {
     text.byte_to_utf16(byte).unwrap_or_else(|_| text.len_utf16())
 }
 
-/// The text of `node`.
 pub(crate) fn text_of(text: &Text, node: Node<'_>) -> String {
     let range = node.byte_range();
     let rope = text.rope();

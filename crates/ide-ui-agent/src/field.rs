@@ -250,7 +250,6 @@ impl ComposeField {
         self.column.as_deref().map_or(&self.editor, |column| column)
     }
 
-    /// What the user typed.
     pub fn text(&self) -> String {
         self.text_view.string().to_string()
     }
@@ -266,9 +265,13 @@ impl ComposeField {
         self.set_text("");
     }
 
-    /// What goes along with the text.
     pub fn attachments(&self) -> Vec<Attachment> {
         self.attached.borrow().list().to_vec()
+    }
+
+    /// Whether dropped or pasted files and pictures are still being read into the field.
+    pub fn arriving(&self) -> bool {
+        self.attached.borrow().arrivals() > 0
     }
 
     /// Makes `list` what goes along with the text.
@@ -307,7 +310,6 @@ impl ComposeField {
         self.attached.borrow_mut().holds_send()
     }
 
-    /// Drops the attachment at `index`.
     pub(crate) fn remove(&self, index: usize) {
         self.attached.borrow_mut().remove(index);
         self.attachments_changed();
@@ -320,7 +322,6 @@ impl ComposeField {
         }
     }
 
-    /// What the empty field says.
     pub fn set_placeholder(&self, text: &str) {
         self.placeholder.setStringValue(&ns(text));
     }
@@ -392,7 +393,6 @@ impl ComposeField {
         window.makeFirstResponder(previous.as_deref());
     }
 
-    /// Whether the text has the keyboard focus.
     pub fn has_focus(&self) -> bool {
         let Some(window) = self.text_view.window() else {
             return false;

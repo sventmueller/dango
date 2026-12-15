@@ -362,7 +362,6 @@ impl ThreadController {
         }
     }
 
-    /// The session whose thread this is.
     pub(crate) fn session(&self) -> &str {
         &self.ivars().session
     }

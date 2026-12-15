@@ -23,7 +23,6 @@ pub(crate) const FORWARD: &str = ".forward.json";
 /// Where and how a stand-in reaches the other machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Forward {
-    /// The machine and folder.
     pub target: Target,
     /// The master connection's socket.
     pub control: PathBuf,

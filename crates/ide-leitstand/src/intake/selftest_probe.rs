@@ -11,7 +11,10 @@ impl Leitstand {
 
     /// Whether intake from issues applies to `root`: its workflow file asks for it and the user confirmed it.
     pub fn takes_issues(&self, root: &Path) -> bool {
-        self.intake_folders().iter().any(|(folder, _, _)| folder == root)
+        self.folders
+            .intake_folders()
+            .iter()
+            .any(|(folder, _, _)| folder == root)
     }
 
     /// Whether a read of `root`'s issues, or of the issue of one of its orders, is on its way.

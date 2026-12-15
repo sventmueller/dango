@@ -1361,6 +1361,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-companion"
+version = "1.0.0"
+dependencies = [
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-companion-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-companion",
+ "libfuzzer-sys",
+]
+
+[[package]]
 name = "ide-core"
 version = "1.0.0"
 dependencies = [
@@ -1611,6 +1628,14 @@ dependencies = [
  "ide-workspace-hack",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ide-remote-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-remote",
+ "libfuzzer-sys",
 ]
 
 [[package]]

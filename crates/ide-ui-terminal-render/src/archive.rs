@@ -20,10 +20,8 @@ use objc2_metal::{
 /// What the names of the archives begin with.
 const PREFIX: &str = "pipelines-";
 
-/// A compiled render pipeline.
 pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 
-/// A library of shader functions.
 pub(crate) type Library = Retained<ProtocolObject<dyn MTLLibrary>>;
 
 /// The archive, which `Archive` hands to one thread at a time.

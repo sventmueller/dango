@@ -193,7 +193,6 @@ pub(crate) fn consent(id: &str) {
     }
 }
 
-/// Takes back every consent given.
 pub fn revoke_all() {
     let mut settings = Settings::load_user();
     if let Err(error) = settings.set(&CONSENT, &Vec::new()) {

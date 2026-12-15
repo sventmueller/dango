@@ -1,6 +1,6 @@
 //! The stash in the Git panel: a row per entry with its files below it and their diffs in a tab; applying an
 //! entry, applying and removing it, deleting it after a question; parking changes from the menu beside "Commit". Every
-//! stash action first offers to save open documents with unsaved changes, since git sees only the files on disk
+//! stash action first offers to save open documents with unsaved changes, since git sees only the files on disk.
 //! An apply that meets conflicts shows as "Stash-Konflikt" until the user finishes or abandons it.
 
 use std::cell::RefCell;

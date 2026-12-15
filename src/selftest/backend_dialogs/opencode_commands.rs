@@ -1,6 +1,7 @@
-//! OpenCode's overlays and commands of E203 against the stand-in server: `/btw` through `generate`, the read-only
-//! `/skills`, `/plugins` with its update, the saved permissions, the actions and server commands that go to
-//! OpenCode's routes instead of the model, and signing out of a provider, which ends the session.
+//! OpenCode's own commands, which the AI tab mirrors as overlays or actions (E203), against the stand-in server: `/btw`
+//! through `generate`, the read-only `/skills`, `/plugins` with its update, the saved permissions, the actions and
+//! server commands that go to OpenCode's routes instead of the model, and signing out of a provider, which ends the
+//! session.
 
 use objc2_app_kit::NSAlertFirstButtonReturn;
 use splat_i18n::t;

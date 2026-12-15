@@ -85,18 +85,24 @@ fn wait_until_idle(back: Back) {
             };
             let back = cx.back();
             super::off_main(move || {
-                let idle = matches!(
-                    client.call(Call::Status, super::ASK),
-                    Ok(Reply::Status(status)) if status.running.as_ref().is_some_and(Vec::is_empty)
-                );
-                if idle {
-                    let _ = client.call(Call::Restart, super::ASK);
-                } else {
+                if !restart_if_idle(&client) {
                     ide_core::main_thread::main_soon(move || wait_until_idle(back));
                 }
             });
         });
     });
+}
+
+/// Has the server behind `client` restart if nothing runs in it; whether it did.
+fn restart_if_idle(client: &ide_server::Client) -> bool {
+    let idle = matches!(
+        client.call(Call::Status, super::ASK),
+        Ok(Reply::Status(status)) if status.running.as_ref().is_some_and(Vec::is_empty)
+    );
+    if idle {
+        let _ = client.call(Call::Restart, super::ASK);
+    }
+    idle
 }
 
 #[cfg(test)]
@@ -137,5 +143,78 @@ mod tests {
         let names = ["Review".to_owned(), "zsh".to_owned()];
         assert!(informative(Some(&names)).contains("Review, zsh"));
         assert!(informative(None).contains(t("Laufende Terminals, Agenten und Aufträge enden mit ihm.")));
+    }
+
+    #[test]
+    fn a_question_already_due_is_not_asked_again() {
+        let cx = AppContext::default();
+        cx.server().restart_due.set(true);
+        ask(&cx, &status(Some(vec!["claude".into()])));
+        assert!(cx.server().restart_due.get());
+    }
+
+    #[test]
+    fn asking_marks_the_restart_due_even_where_no_alert_can_show() {
+        let cx = AppContext::default();
+        ask(&cx, &status(None));
+        assert_eq!(
+            cx.server().restart_due.get(),
+            std::env::var_os(ide_server::HOME_VAR).is_none(),
+            "a self-test's own server is never asked about"
+        );
+        ask(&cx, &status(None));
+    }
+
+    /// A factory whose work is `running`.
+    struct Busy(Vec<String>);
+
+    impl ide_server::factory::Factory for Busy {
+        fn call(&self, _client: u64, _call: String, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+            answer(None);
+        }
+
+        fn client_left(&self, _client: u64) {}
+
+        fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
+            answer(self.0.clone());
+        }
+    }
+
+    /// Serves a hub whose factory runs `running`; the receiver hears how the hub ended.
+    fn served(
+        name: &str,
+        running: Vec<String>,
+    ) -> (
+        ide_core::testing::Scratch,
+        ide_server::Client,
+        std::sync::mpsc::Receiver<ide_server::Ending>,
+    ) {
+        let dir = ide_core::testing::Scratch::new(name);
+        let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+        let (ended, end) = std::sync::mpsc::channel();
+        let hub = ide_server::Hub::new("9.9.9", move |ending| {
+            let _ = ended.send(ending);
+        });
+        hub.set_factory(std::sync::Arc::new(Busy(running)));
+        ide_server::serve(endpoint.listen().unwrap(), std::sync::Arc::clone(&hub)).unwrap();
+        let client = ide_server::Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap();
+        (dir, client, end)
+    }
+
+    #[test]
+    fn an_idle_server_is_restarted() {
+        let (_dir, client, end) = served("update-idle", Vec::new());
+        assert!(restart_if_idle(&client));
+        assert_eq!(
+            end.recv_timeout(Duration::from_secs(10)),
+            Ok(ide_server::Ending::Restart)
+        );
+    }
+
+    #[test]
+    fn a_server_with_running_work_is_left_running() {
+        let (_dir, client, end) = served("update-busy", vec!["order".into()]);
+        assert!(!restart_if_idle(&client));
+        assert!(end.try_recv().is_err(), "the hub did not end");
     }
 }

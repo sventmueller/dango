@@ -2,7 +2,6 @@
 
 use ide_companion::{DraftEdit, OrderAction, OrderDraft, OrderView};
 
-/// A section of the order screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Part {
     State,
@@ -15,9 +14,7 @@ pub(crate) enum Part {
     Primary,
     /// The other actions, aborting last.
     Actions,
-    /// A draft's title field.
     DraftTitle,
-    /// A draft's description field.
     DraftDescription,
     /// A draft's criteria fields and the row that adds one.
     DraftCriteria,

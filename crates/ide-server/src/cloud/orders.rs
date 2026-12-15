@@ -134,3 +134,6 @@ pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled
         Some(OrderAnswer::Sessions(_)) | None => refused(t("Die Software Factory läuft für diesen Ordner nicht.")),
     })
 }
+
+#[cfg(test)]
+mod tests;

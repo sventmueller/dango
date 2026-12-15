@@ -217,7 +217,7 @@ impl BrowserView {
         });
     }
 
-    /// Builds the web view again after `discard` and loads the page it showed; the web view.
+    /// Builds the web view again after `discard`, loads the page it showed, and returns the web view.
     pub(super) fn restore(&self) -> Retained<WKWebView> {
         let parts = self.parts();
         let mtm = self.mtm();

@@ -20,7 +20,6 @@ pub const FIRST: u32 = 0x10_0000;
 /// The last codepoint of the registration block.
 pub const LAST: u32 = 0x10_03ff;
 
-/// Whether `c` is in the registration block.
 pub fn registrable(c: char) -> bool {
     (FIRST..=LAST).contains(&u32::from(c))
 }
@@ -192,7 +191,6 @@ pub enum Spread {
     Repeat,
 }
 
-/// The matrix that changes nothing.
 pub const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 /// Why a registration was refused, as the protocol names it (§6.2).

@@ -133,7 +133,6 @@ pub(crate) fn note(reach: &Reach) -> String {
     }
 }
 
-/// The title of a section of the tree.
 pub(crate) fn section_title(section: Section) -> &'static str {
     match section {
         Section::Compose => t("Compose"),

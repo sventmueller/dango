@@ -11,7 +11,7 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_agent_core::testing::{message, wait};
 use ide_opencode::test_server::{
@@ -425,16 +425,16 @@ fn failure(scenario: &str, name: &str, resume: Option<&str>) -> Run {
     let (mut launch, log) = launch(scenario, name);
     launch.resume = resume.map(str::to_string);
     let run = start(launch, log);
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !run.events.has(|e| matches!(e, Event::Failed(_))) {
-        assert!(
-            Instant::now() < deadline,
+    ide_core::testing::eventually_ok(Duration::from_secs(15), || {
+        if run.events.has(|e| matches!(e, Event::Failed(_))) {
+            return Ok(());
+        }
+        Err(format!(
             "{scenario}: no failure in {:?}, sent {:?}",
             *run.events.lock(),
             run.routes()
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+        ))
+    });
     run
 }
 

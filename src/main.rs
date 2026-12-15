@@ -63,7 +63,7 @@ static ALLOCATOR: ide_core::memory::Allocator = ide_core::memory::Allocator;
 
 fn main() {
     // A remote workspace's stand-ins start the app this way to run an agent program there, its terminals to run their
-    // shell there, and ssh as the askpass helper with its question as the only argument (E25).
+    // shell there, and ssh as the askpass helper with its question as the only argument (Tapa's E25).
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some(ide_remote::stand_in::MODE) => std::process::exit(ide_remote::stand_in::run(&args[2..])),

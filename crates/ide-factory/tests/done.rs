@@ -26,7 +26,11 @@ fn a_take_over_onto_another_state_says_why_g2_is_asked_again() {
     let mut app = app();
     let id = app.order("o1");
     app.settle();
-    assert_eq!(app.get(&id).reacceptance(), None, "the first G2 needs no reason");
+    assert_eq!(
+        app.get(&id).acceptance().reacceptance(),
+        None,
+        "the first G2 needs no reason"
+    );
     app.merges.push_back(OpResult::Merged {
         head: "m1".into(),
         tree: "tm1".into(),
@@ -37,12 +41,12 @@ fn a_take_over_onto_another_state_says_why_g2_is_asked_again() {
     app.accept(&id);
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
-    assert_eq!(app.get(&id).reacceptance(), Some(Invalidation::Base));
+    assert_eq!(app.get(&id).acceptance().reacceptance(), Some(Invalidation::Base));
     app.assert_replays();
     app.accept(&id);
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
-    assert_eq!(app.get(&id).reacceptance(), None);
+    assert_eq!(app.get(&id).acceptance().reacceptance(), None);
 }
 
 #[test]

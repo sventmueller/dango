@@ -1,7 +1,6 @@
 //! The branch popup, the distance to the upstream, and what the panel shows while something runs.
 
-use std::collections::HashSet;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use ide_git::{Operation, Progress};
 use objc2::MainThreadOnly;
@@ -13,26 +12,18 @@ use super::panel::{GitPanel, with_panel};
 use super::ui::Ui;
 use ide_ui_common::util::{item, main_soon, ns, separator, set_target};
 
-/// How often progress reaches the main thread at most, unless git moves to another phase.
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
-
 /// The tag of the menu item that asks for a new branch.
 pub(crate) const NEW_BRANCH_TAG: isize = 1;
 /// The tag of the menu item that asks for a new worktree.
 pub(crate) const NEW_WORKTREE_TAG: isize = 2;
 
-/// Hands git's progress to the panel `id`, at most every `PROGRESS_INTERVAL`.
+/// Hands git's progress to the panel `id`, as often as [`model::Throttle`] lets it.
 pub(crate) fn sink(id: u64) -> impl FnMut(&Progress) {
-    let mut last: Option<(Instant, String)> = None;
+    let mut throttle = model::Throttle::default();
     move |progress: &Progress| {
-        let now = Instant::now();
-        let due = last
-            .as_ref()
-            .is_none_or(|(at, phase)| *phase != progress.phase || now.duration_since(*at) >= PROGRESS_INTERVAL);
-        if !due {
+        if !throttle.due(&progress.phase, Instant::now()) {
             return;
         }
-        last = Some((now, progress.phase.clone()));
         let progress = progress.clone();
         main_soon(move || {
             with_panel(id, |panel| {
@@ -89,29 +80,11 @@ impl GitPanel {
             detached.setEnabled(false);
             items.push(detached);
         }
-        let locals: Vec<&str> = state
-            .branches
-            .iter()
-            .filter(|b| !b.remote)
-            .map(|b| b.name.as_str())
-            .collect();
-        let mut names: Vec<&str> = locals.clone();
-        if let Some(head) = current.as_deref()
-            && !names.contains(&head)
-        {
-            names.insert(0, head);
-        }
-        for name in &names {
+        let branches = state.branches.iter().map(|b| (b.name.as_str(), b.remote));
+        let model::BranchMenu { locals, remotes } = model::branch_menu(branches, current.as_deref());
+        for name in locals {
             items.push(self.branch_item(name, name, current.as_deref()));
         }
-        let local: HashSet<&str> = locals.iter().copied().collect();
-        let remotes: Vec<&str> = state
-            .branches
-            .iter()
-            .filter(|b| b.remote && !b.name.ends_with("/HEAD"))
-            .map(|b| b.name.as_str())
-            .filter(|name| name.split_once('/').is_none_or(|(_, short)| !local.contains(short)))
-            .collect();
         if !remotes.is_empty() {
             items.push(separator(mtm));
             let header = item(mtm, t("Remote-Branches"), None, "");
@@ -161,9 +134,9 @@ impl Ui {
     /// How far the branch is ahead of its upstream and behind it, while it is either.
     fn show_distance(&self, ahead_behind: Option<(u32, u32)>) {
         let distance = &self.distance;
-        match ahead_behind {
-            Some((ahead, behind)) if ahead > 0 || behind > 0 => {
-                distance.setStringValue(&ns(&format!("↑{ahead} ↓{behind}")));
+        match ahead_behind.zip(model::distance(ahead_behind)) {
+            Some(((ahead, behind), shown)) => {
+                distance.setStringValue(&ns(&shown));
                 let spoken = tf(
                     "{} Commits voraus, {} zurück",
                     &[&ahead.to_string(), &behind.to_string()],
@@ -172,30 +145,22 @@ impl Ui {
                 distance.setToolTip(Some(&ns(&spoken)));
                 distance.setHidden(false);
             }
-            _ => distance.setHidden(true),
+            None => distance.setHidden(true),
         }
     }
 
     /// Disables what may not start while something runs and shows the progress row for it.
     pub(crate) fn show_busy(&self, state: &State) {
         let busy = state.busy.as_ref().map(|b| (b.task, b.cancel.is_some()));
-        let idle = busy.is_none();
-        let detached = state.branch.head.is_none();
-        let stepping = matches!(
-            state.operation,
-            Some(Operation::Rebase | Operation::CherryPick | Operation::Revert)
-        );
-        self.fetch.setEnabled(idle);
-        self.commit.setEnabled(idle && !stepping);
-        let stash_conflict = state.stash_apply.is_some();
-        self.banner
-            .resume
-            .setEnabled(idle && (stash_conflict || state.model.conflicts.is_empty()));
-        self.banner.abort.setEnabled(idle);
-        self.pull.setEnabled(idle && !detached);
-        self.push.setEnabled(idle && !detached);
-        self.branch.setEnabled(idle);
-        self.progress_row.setHidden(idle);
+        let enabled = model::enabled(state);
+        self.fetch.setEnabled(enabled.fetch);
+        self.commit.setEnabled(enabled.commit);
+        self.banner.resume.setEnabled(enabled.resume);
+        self.banner.abort.setEnabled(enabled.abort);
+        self.pull.setEnabled(enabled.remote);
+        self.push.setEnabled(enabled.remote);
+        self.branch.setEnabled(enabled.branch);
+        self.progress_row.setHidden(busy.is_none());
         let Some((task, cancellable)) = busy else {
             // SAFETY: A nil sender is what AppKit's own callers pass.
             unsafe { self.progress.stopAnimation(None) };
@@ -232,14 +197,11 @@ impl Ui {
             Some(percent) => {
                 self.progress.setIndeterminate(false);
                 self.progress.setDoubleValue(f64::from(percent));
-                self.progress_label
-                    .setStringValue(&ns(&format!("{} {percent} %", progress.phase)));
             }
-            None => {
-                self.progress.setIndeterminate(true);
-                self.progress_label.setStringValue(&ns(&progress.phase));
-            }
+            None => self.progress.setIndeterminate(true),
         }
+        let text = model::progress_text(&progress.phase, progress.percent);
+        self.progress_label.setStringValue(&ns(&text));
     }
 
     /// Shows the banner while a merge, rebase or stash apply waits, saying how many conflicts are left.
@@ -325,3 +287,5 @@ pub(crate) fn abort_question(operation: Operation) -> &'static str {
         Operation::Revert => t("Revert abbrechen?"),
     }
 }
+
+mod model;

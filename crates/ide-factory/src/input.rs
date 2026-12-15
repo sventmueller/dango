@@ -21,14 +21,11 @@ use crate::workflow::rules::Rules;
 /// An input with the time it happened.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Input {
-    /// When.
     pub at: Stamp,
-    /// What.
     pub kind: InputKind,
 }
 
 impl Input {
-    /// `kind` at `at`.
     pub fn new(at: Stamp, kind: InputKind) -> Input {
         Input { at, kind }
     }
@@ -65,46 +62,30 @@ pub enum SessionEvent {
     /// The turn of `prompt` ended with its typed outcome (C60), with the agent's last message; `None` for a turn
     /// the user's own message started (E184).
     TurnEnded {
-        /// The prompt.
         prompt: Option<PromptId>,
-        /// How it ended.
         outcome: TurnOutcome,
         /// The agent's final message, for the planner and the reviewer.
         answer: Option<String>,
     },
     /// The session waits on a request.
     Request {
-        /// The request.
         request: RequestId,
-        /// What kind.
         kind: RequestKind,
         /// What it asks.
         asked: crate::station::Asked,
     },
     /// A request was answered elsewhere, such as in the AI tab.
-    Answered {
-        /// The request.
-        request: RequestId,
-    },
+    Answered { request: RequestId },
     /// What the session used so far.
-    Usage {
-        /// The report.
-        report: UsageReport,
-    },
+    Usage { report: UsageReport },
     /// The stream had a gap; `reconciled` says whether messages, requests and usage were reconciled (C62).
-    Gap {
-        /// Whether reconciling worked.
-        reconciled: bool,
-    },
+    Gap { reconciled: bool },
     /// The session's process ended.
     Exited,
     /// The user wrote into the session (E184).
     Intervened,
     /// The user switched the session's model (E184).
-    ModelSwitched {
-        /// The model.
-        model: String,
-    },
+    ModelSwitched { model: String },
 }
 
 /// A ref of the main repository that changed during a turn (E173).
@@ -120,13 +101,11 @@ pub struct RefChange {
     pub by_dango: bool,
 }
 
-/// What happened.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
     /// New order from the sheet (E185); `id` is the app's, unique in its data folder, `dirty` whether the working
     /// copy has uncommitted changes.
     NewOrder {
-        /// The id.
         id: OrderId,
         /// What the user asked for.
         order: NewOrder,
@@ -143,7 +122,6 @@ pub enum InputKind {
     DiffOpened(OrderId),
     /// G2: accept the evidence with `fingerprint`, rejecting `rejected` hunks (C55).
     Accept {
-        /// The order.
         order: OrderId,
         /// The fingerprint the user saw.
         fingerprint: String,
@@ -153,7 +131,6 @@ pub enum InputKind {
     /// G2 without the take-over: accept the evidence with `fingerprint` and keep the order's branch, removing its
     /// worktree, so the user can bring it in by a merge request of their own while O2 is open (E177).
     KeepBranch {
-        /// The order.
         order: OrderId,
         /// The fingerprint the user saw.
         fingerprint: String,
@@ -165,7 +142,6 @@ pub enum InputKind {
     /// with its branch kept, or trying again where it stopped. Pushes the branch, opens a merge request with `texts`,
     /// and comments the order's issue, after the secrets scan of everything that goes out.
     Publish {
-        /// The order.
         order: OrderId,
         /// The fingerprint the user saw, for G2 in the same click.
         fingerprint: Option<String>,
@@ -184,7 +160,6 @@ pub enum InputKind {
     ByHand(OrderId),
     /// Hand the station back to the Leitstand (E184).
     BackToLeitstand(OrderId),
-    /// Abort the order.
     Abort(OrderId),
     /// Delete the finished order: it leaves the factory, and its log, specification and kept reports go.
     Delete(OrderId),
@@ -192,28 +167,20 @@ pub enum InputKind {
     Resume(Option<OrderId>),
     /// Let a wait pass: a changed agent configuration, a ref change, a late G1, a cancelled turn, a failed station.
     Continue(OrderId),
-    /// Answer a request of a session.
     Answer {
-        /// The order.
         order: OrderId,
-        /// The request.
         request: RequestId,
-        /// The user's text.
         text: String,
     },
     /// Answer the planner's questions (E221), one answer per question in their order; fewer leave the rest open.
     AnswerQuestions {
-        /// The order.
         order: OrderId,
-        /// The answers.
         answers: Vec<String>,
     },
     /// G1 for the planner's split (E222) with the user's edits, applied in turn; [`InputKind::Approve`] approves it as
     /// proposed. The parts become orders of their own.
     ApproveSplit {
-        /// The order.
         order: OrderId,
-        /// The edits.
         edits: Vec<crate::split::SplitEdit>,
     },
     /// The user confirmed the gate command set of this hash (E190).
@@ -222,7 +189,6 @@ pub enum InputKind {
     TakeIssueChange(OrderId),
     /// The order's issue, read again, has this description; never its comments (E176).
     IssueRead {
-        /// The order.
         order: OrderId,
         /// The issue's description as it reads now.
         body: String,
@@ -239,40 +205,28 @@ pub enum InputKind {
     Metrics(Box<crate::metrics::Metrics>),
     /// An event of an order's session.
     Session(OrderId, SessionKey, SessionEvent),
-    /// A session started.
     SessionStarted {
-        /// The order.
         order: OrderId,
-        /// The role.
         role: Role,
-        /// The session.
         session: SessionKey,
         /// What resumes it after its process ended.
         resume: Option<String>,
     },
     /// A session could not start: sign-in or start failure (E170).
     SessionFailed {
-        /// The order.
         order: OrderId,
-        /// The role.
         role: Role,
-        /// Why.
         readiness: Readiness,
     },
-    /// An operation finished.
     Done {
-        /// The order.
         order: OrderId,
-        /// The operation.
         op: OperationId,
         /// What it achieved.
         result: OpResult,
     },
     /// After a restart: whether an operation's target state holds, with what it achieved if so.
     Verified {
-        /// The order.
         order: OrderId,
-        /// The operation.
         op: OperationId,
         /// What it achieved, when its target state holds.
         reached: Option<OpResult>,
@@ -285,24 +239,16 @@ pub enum InputKind {
     Refs(OrderId, Vec<RefChange>),
     /// The diff's paths, listed by a run.
     Diff(OrderId, RunId, Vec<Change>),
-    /// A gate command ended.
     GateDone {
-        /// The order.
         order: OrderId,
-        /// The run.
         run_id: RunId,
-        /// Its index.
         index: usize,
-        /// What it did.
         outcome: CommandOutcome,
     },
     /// The reviewer's input.
     ReviewInput {
-        /// The order.
         order: OrderId,
-        /// The diff.
         diff: String,
-        /// The commit messages.
         commits: String,
     },
     /// The manifest of inputs outside the tree (C69).
@@ -313,7 +259,6 @@ pub enum InputKind {
     LogFailed(LogFailure),
     /// The Mac goes to sleep (E168).
     Sleep,
-    /// The Mac woke up.
     Wake,
     /// The Mac runs on battery, or not (E169).
     Battery(bool),
@@ -321,6 +266,5 @@ pub enum InputKind {
     Windows(bool),
     /// The app quits: running orders pause with "app ended" before the supervisor stops their processes (E167).
     Quit,
-    /// Time passed.
     Tick,
 }

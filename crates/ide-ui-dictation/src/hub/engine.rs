@@ -60,7 +60,6 @@ pub(super) fn microphones() -> Vec<Device> {
 /// Why Lowspeak's model store or keychain item refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineError {
-    /// The download was cancelled.
     Cancelled,
     /// Lowspeak failed, in its own words.
     Lowspeak(String),

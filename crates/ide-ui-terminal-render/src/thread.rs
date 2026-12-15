@@ -188,17 +188,14 @@ impl Renderer {
         self.shared.clone()
     }
 
-    /// Draws the frames of `source` from now on.
     pub fn set_source(&self, source: FrameSource) {
         self.change(|inputs| inputs.source = Some(source));
     }
 
-    /// Draws in `theme` from now on.
     pub fn set_theme(&self, theme: Theme) {
         self.change(|inputs| inputs.theme = Some(theme));
     }
 
-    /// Draws with `face` from now on.
     pub fn set_face(&self, face: Face) {
         self.change(|inputs| inputs.face = Some(face));
     }
@@ -221,7 +218,6 @@ impl Renderer {
         self.change(|inputs| inputs.geometry = Some(geometry));
     }
 
-    /// Draws `overlay` over the frames from now on.
     pub fn set_overlay(&self, overlay: OverlayState) {
         let same = self.shared.inputs().overlay == overlay;
         if !same {

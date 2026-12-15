@@ -21,7 +21,6 @@ pub enum RiskChoice {
     /// From the planner's proposal, else low; the measured class can only raise it (E163).
     #[default]
     Automatic,
-    /// This class.
     Fixed(RiskClass),
 }
 
@@ -38,7 +37,6 @@ pub enum Flow {
 }
 
 impl Flow {
-    /// Whether it is [`Flow::Planned`].
     pub fn is_planned(&self) -> bool {
         *self == Flow::Planned
     }
@@ -60,7 +58,6 @@ pub struct Attachment {
 /// What the user asked for in the sheet.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NewOrder {
-    /// The title.
     pub title: String,
     /// The goal, several lines.
     pub goal: String,
@@ -94,22 +91,18 @@ pub struct NewOrder {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "problem")]
 pub enum OptionProblem {
-    /// The title is empty.
     MissingTitle,
-    /// The goal is empty.
     MissingGoal,
     /// There is no criterion, and in stage 1 no planner writes them.
     MissingCriteria,
     /// A pattern of the path scope does not parse.
     BadScope {
-        /// The pattern.
         pattern: String,
         /// globset's words.
         message: String,
     },
     /// A fixed entry may not take its role (E173).
     CannotTakeRole {
-        /// The role.
         role: Role,
     },
     /// A fixed casting leaves no reviewer of another vendor, and the rule requires one (E162).
@@ -118,23 +111,20 @@ pub enum OptionProblem {
     SkipNeedsLowRisk,
     /// The project does not allow skipping G1, or the user has not confirmed it (E190).
     SkipNotAllowed,
-    /// An order from an issue always waits for G1 (E176).
+    /// An order from an issue always waits for G1, since its text is foreign (E176).
     SkipNotForIssues,
     /// The workflow file is invalid (E190).
     InvalidWorkflow,
     /// An attachment holds what looks like a secret (E219, E163).
     SecretInAttachment {
-        /// The attachment's path.
         path: String,
     },
     /// An attachment is gone or cannot be read (E219).
     MissingAttachment {
-        /// The attachment's path.
         path: String,
     },
     /// A text attachment could not be checked for secrets, since gitleaks is missing or failed (E219, R98).
     UncheckedAttachment {
-        /// The attachment's path.
         path: String,
     },
 }
@@ -149,7 +139,6 @@ pub enum SheetNote {
     WithoutVendorChange,
 }
 
-/// The sheet's verdict.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SheetCheck {
     /// What keeps the order from starting.
@@ -159,7 +148,6 @@ pub struct SheetCheck {
 }
 
 impl SheetCheck {
-    /// Whether the order may start.
     pub fn ok(&self) -> bool {
         self.problems.is_empty()
     }
@@ -268,23 +256,18 @@ pub enum OptionChange {
     SkipSpecApproval(bool),
 }
 
-/// Why an option cannot be changed now.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "refusal")]
 pub enum ChangeRefusal {
-    /// Its station has begun.
     StationBegun {
-        /// The station.
         station: Station,
     },
     /// The budget would lie below what is spent.
     BelowSpent {
-        /// In which unit.
         unit: Unit,
     },
     /// The new value is not allowed, as the sheet would say.
     Problem {
-        /// What is wrong.
         problem: OptionProblem,
     },
 }

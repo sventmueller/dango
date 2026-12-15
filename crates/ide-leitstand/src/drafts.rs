@@ -17,7 +17,6 @@ use crate::Host;
 
 const DRAFT_FILE: &str = "draft.json";
 
-/// The folder of the draft `id`.
 fn folder(project: &Path, id: &str) -> PathBuf {
     store::drafts(project).join(id)
 }
@@ -212,7 +211,7 @@ pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
     let order = leitstand.order_id(root);
     let back = leitstand.back();
     let root = root.to_path_buf();
-    leitstand.with_environment(move |login| {
+    leitstand.bridge.with_environment(move |login| {
         let queued = ide_core::lane::DISK.try_run(move || {
             let git = ide_git::Git::new(ide_process::Supervisor::global(), login.to_vec());
             let rules = rules(&root);

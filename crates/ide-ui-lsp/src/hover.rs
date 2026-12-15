@@ -163,7 +163,6 @@ fn joined(problems: &[String], said: &str) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("\n\n---\n\n"))
 }
 
-/// Shows `markdown` in a popover at `range`.
 pub fn show(view: &dyn Editor, range: Range<usize>, markdown: &str) {
     dismiss(view);
     let Some(rect) = rect_of(view, range.start..range.end.max(range.start + 1)) else {
@@ -229,7 +228,6 @@ fn content(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> {
     container
 }
 
-/// Closes the popover of `view`, if one is shown.
 pub fn dismiss(view: &dyn Editor) {
     let popover = {
         let mut state = view.lsp().borrow_mut();

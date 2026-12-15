@@ -17,7 +17,7 @@ use crate::lane::Lane;
 use crate::stamp::Stamp;
 use crate::sync::LockIgnoringPoison;
 
-pub(crate) const VERSION_FIELD: &str = "version";
+pub const VERSION_FIELD: &str = "version";
 
 /// Held while a file is written, so two writers of one file never interleave.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -45,7 +45,7 @@ impl Files {
 }
 
 /// Turns an object of one version into the next.
-pub(crate) type Migration = fn(&mut Map<String, Value>);
+pub type Migration = fn(&mut Map<String, Value>);
 
 /// What a file holds, shared by every store of it.
 #[derive(Debug)]
@@ -146,7 +146,7 @@ pub(crate) fn changed_outside(paths: &[&Path]) {
 
 /// A versioned JSON object read from and written to one file.
 #[derive(Debug, Clone)]
-pub(crate) struct Store {
+pub struct Store {
     path: PathBuf,
     values: Arc<Values>,
     /// The lane that writes a change after it returned, for a store written behind.
@@ -171,7 +171,7 @@ pub(crate) fn all_written() -> bool {
 
 impl Store {
     /// The object in `path` brought to the version `migrations` lead to; empty if the file is missing or unreadable.
-    pub(crate) fn load(path: PathBuf, migrations: &[Migration]) -> Store {
+    pub fn load(path: PathBuf, migrations: &[Migration]) -> Store {
         let values = current(&path, migrations);
         Store {
             path,
@@ -182,7 +182,7 @@ impl Store {
 
     /// `load`, whose changes are written on the upkeep lane: they show in every store of the file at once, a locked
     /// file still refuses them at once, and a failed write is reported.
-    pub(crate) fn load_behind(path: PathBuf, migrations: &[Migration]) -> Store {
+    pub fn load_behind(path: PathBuf, migrations: &[Migration]) -> Store {
         Store::load_behind_on(path, migrations, &crate::lane::UPKEEP)
     }
 
@@ -219,32 +219,31 @@ impl Store {
         read
     }
 
-    /// Why the file is not written, if it is not.
-    pub(crate) fn locked(&self) -> Option<Locked> {
+    pub fn locked(&self) -> Option<Locked> {
         self.values.locked
     }
 
-    pub(crate) fn path(&self) -> &Path {
+    pub fn path(&self) -> &Path {
         &self.path
     }
 
-    pub(crate) fn values(&self) -> &Map<String, Value> {
+    pub fn values(&self) -> &Map<String, Value> {
         &self.values.values
     }
 
-    pub(crate) fn get(&self, name: &str) -> Option<&Value> {
+    pub fn get(&self, name: &str) -> Option<&Value> {
         self.values.values.get(name)
     }
 
     /// Sets `name` and writes the file.
-    pub(crate) fn set(&mut self, name: &str, value: Value, migrations: &[Migration]) -> io::Result<()> {
+    pub fn set(&mut self, name: &str, value: Value, migrations: &[Migration]) -> io::Result<()> {
         self.update(migrations, |values| {
             values.insert(name.to_string(), value.clone());
         })
     }
 
     /// Takes `name` out and writes the file, so that it falls back to its default.
-    pub(crate) fn remove(&mut self, name: &str, migrations: &[Migration]) -> io::Result<()> {
+    pub fn remove(&mut self, name: &str, migrations: &[Migration]) -> io::Result<()> {
         self.update(migrations, |values| {
             values.remove(name);
         })

@@ -13,11 +13,8 @@ use super::super::words;
 /// How the reviewer judged a criterion, or that it has not yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Mark {
-    /// Met.
     Met,
-    /// Not met.
     NotMet,
-    /// Unclear.
     Unclear,
     /// Not judged yet, or judged by no reviewer.
     Open,
@@ -59,7 +56,6 @@ impl Criterion {
         &self.text
     }
 
-    /// The judgement.
     pub fn mark(&self) -> Mark {
         self.mark
     }
@@ -89,12 +85,11 @@ pub struct Report {
 }
 
 impl Report {
-    /// The report of `order`.
     pub fn new(order: &Order) -> Report {
-        let evidence = order.evidence();
+        let evidence = order.review().evidence();
         let all = evidence.map_or_else(|| order.deviations(), Evidence::deviations);
         let (deviations, notes): (Vec<_>, Vec<_>) = all.iter().partition(|d| bears_on_judgement(d));
-        let ran: Vec<&GateRecord> = order.gates().iter().filter(|g| !g.skipped).collect();
+        let ran: Vec<&GateRecord> = order.review().gates().iter().filter(|g| !g.skipped).collect();
         Report {
             criteria: criteria(order),
             checks: (!ran.is_empty()).then(|| (ran.iter().filter(|g| g.failure.is_none()).count(), ran.len())),
@@ -105,7 +100,7 @@ impl Report {
                 Some(why) => tf("Prüfbericht ungültig: {}", &[words::invalidation(why)]),
             }),
             details: evidence.map(details).unwrap_or_default(),
-            gates: order.gates().iter().map(gate_words).collect(),
+            gates: order.review().gates().iter().map(gate_words).collect(),
             rounds: rounds(order),
             costs: costs(order),
             provenance: provenance(order),
@@ -200,7 +195,7 @@ pub(crate) fn bears_on_judgement(deviation: &Deviation) -> bool {
 
 /// The criteria with the verdicts of the last round that judged them.
 fn criteria(order: &Order) -> Vec<Criterion> {
-    let last = order.review_log().iter().rev().find(|r| !r.verdicts.is_empty());
+    let last = order.review().log().iter().rev().find(|r| !r.verdicts.is_empty());
     order
         .criteria()
         .iter()
@@ -279,7 +274,8 @@ fn gate_words(record: &GateRecord) -> String {
 
 fn findings(order: &Order) -> Vec<(String, Option<u32>, String)> {
     order
-        .review_log()
+        .review()
+        .log()
         .last()
         .map(|round| {
             round
@@ -307,7 +303,8 @@ fn severity(severity: ide_factory::verdict::Severity) -> &'static str {
 
 fn rounds(order: &Order) -> Vec<String> {
     order
-        .review_log()
+        .review()
+        .log()
         .iter()
         .enumerate()
         .map(|(index, round)| {

@@ -28,7 +28,6 @@ impl ContainersPanel {
         self.refresh();
     }
 
-    /// Whether Docker can be used, as the panel shows it; for the self-test.
     pub fn reach(&self) -> Reach {
         self.ivars().reach.borrow().clone()
     }
@@ -48,7 +47,6 @@ impl ContainersPanel {
         self.age();
     }
 
-    /// Whether the panel watches Docker's events, for the self-test.
     pub fn watching(&self) -> bool {
         self.ivars().events.get().is_some()
     }

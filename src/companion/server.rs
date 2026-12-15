@@ -127,7 +127,7 @@ fn adopt_one(cx: &Rc<AppContext>, adopt: &Adopt) {
 }
 
 fn window_of(cx: &AppContext, folder: &Path) -> Option<Retained<WindowController>> {
-    (cx.windows().all().into_iter()).find(|c| !c.is_closed() && c.project_root().as_deref() == Some(folder))
+    (cx.windows().all().into_iter()).find(|c| !c.is_closed() && c.folder().project_root().as_deref() == Some(folder))
 }
 
 /// Where a pending tab goes.
@@ -206,6 +206,30 @@ mod tests {
         disconnected(&cx);
         // A reporter would read the windows through the workspace host, which no test installs.
         assert!(heard(&cx, Some(&Event::TabsPending)));
+    }
+
+    #[test]
+    fn what_the_server_opened_in_a_folder_the_user_does_not_trust_stays_the_servers() {
+        let cx = Rc::new(AppContext::default());
+        let folder = std::path::PathBuf::from("/no/such/folder");
+        adopt_one(
+            &cx,
+            &Adopt::Agent {
+                folder: folder.clone(),
+                agent: "claude".into(),
+                session: "s1".into(),
+                title: String::new(),
+            },
+        );
+        adopt_one(
+            &cx,
+            &Adopt::Terminal {
+                folder: folder.clone(),
+                id: 7,
+            },
+        );
+        assert!(window_for(&cx, &folder).is_none());
+        assert!(cx.windows().all().is_empty(), "no window opened");
     }
 }
 

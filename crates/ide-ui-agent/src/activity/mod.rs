@@ -72,7 +72,6 @@ fn session_status(status: Status, busy: bool) -> &'static str {
     }
 }
 
-/// How a task stands.
 fn task_status(status: TaskStatus) -> &'static str {
     match status {
         TaskStatus::Pending => t("Wartet"),
@@ -165,12 +164,10 @@ struct On {
 }
 
 impl On {
-    /// The tab, if it is still open.
     fn open(&self) -> Option<Rc<AgentTab>> {
         self.tabs.upgrade()?.tab(self.key)
     }
 
-    /// Does `act` to the tab, if it is still open.
     fn tab(&self, act: impl FnOnce(&AgentTab)) {
         if let Some(tab) = self.open() {
             act(&tab);

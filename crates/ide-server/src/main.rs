@@ -11,9 +11,12 @@ use std::time::Duration;
 use ide_server::{Client, Ending, Hub};
 use ide_wire::{Call, ClientKind, Endpoint, Listening, Reply};
 
+mod cli_error;
 mod net_cli;
 mod run;
 mod service;
+
+use cli_error::CliError;
 
 const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | hold | setup | uninstall | version";
 const ASK: Duration = Duration::from_secs(5);
@@ -38,7 +41,7 @@ fn main() -> ExitCode {
 
 /// Runs `command` with the words after it against the server at `endpoint`; the exit code where the command has its
 /// own, as `run` passes on its program's.
-fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Option<i32>, String> {
+fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Option<i32>, CliError> {
     let done = match command {
         "run" => return run::run(endpoint, rest).map(Some),
         "close" => run::close(endpoint, rest),
@@ -60,7 +63,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
             println!("{}", ide_product::VERSION);
             Ok(())
         }
-        _ => Err(USAGE.to_string()),
+        _ => Err(CliError::Usage(USAGE)),
     };
     done.map(|()| None)
 }
@@ -80,8 +83,8 @@ fn identity() -> ide_core::identity::Identity {
     }
 }
 
-fn serve(endpoint: &Endpoint) -> Result<(), String> {
-    let listening = endpoint.listen().map_err(|error| error.to_string())?;
+fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
+    let listening = endpoint.listen()?;
     let (ended, end) = std::sync::mpsc::channel();
     let hub = Hub::new(ide_product::VERSION, move |ending| {
         let _ = ended.send(ending);
@@ -101,15 +104,15 @@ fn serve(endpoint: &Endpoint) -> Result<(), String> {
 }
 
 /// Serves `hub` at `listening` until `end` tells how it ends; an end that can no longer come counts as quitting.
-fn serve_until_ended(listening: Listening, hub: &Arc<Hub>, end: &Receiver<Ending>) -> Result<Ending, String> {
-    ide_server::serve(listening, Arc::clone(hub)).map_err(|error| error.to_string())?;
+fn serve_until_ended(listening: Listening, hub: &Arc<Hub>, end: &Receiver<Ending>) -> Result<Ending, CliError> {
+    ide_server::serve(listening, Arc::clone(hub))?;
     hub.network().start(hub);
     Ok(end.recv().unwrap_or(Ending::Quit))
 }
 
 /// Starts the same program again once this one let go of the socket: systemd does that for its service, else it
 /// starts detached.
-fn restart() -> Result<(), String> {
+fn restart() -> Result<(), CliError> {
     if service::managed() {
         std::process::exit(i32::from(service::RESTART_CODE));
     }
@@ -117,9 +120,9 @@ fn restart() -> Result<(), String> {
 }
 
 /// Starts `serve` in a session of its own, so it outlives the terminal and the ssh connection that started it.
-fn start_detached() -> Result<(), String> {
-    let program = std::env::current_exe().map_err(|error| error.to_string())?;
-    detached(program).spawn().map(drop).map_err(|error| error.to_string())
+fn start_detached() -> Result<(), CliError> {
+    let program = std::env::current_exe()?;
+    Ok(detached(program).spawn().map(drop)?)
 }
 
 /// `program serve` in a process group of its own, without the terminal's input and output.
@@ -135,17 +138,16 @@ fn detached(program: std::path::PathBuf) -> std::process::Command {
     command
 }
 
-fn connect(endpoint: &Endpoint) -> Result<Client, String> {
-    Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION)
-        .map_err(|error| format!("no server answers: {error}"))
+fn connect(endpoint: &Endpoint) -> Result<Client, CliError> {
+    Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION).map_err(CliError::NoServer)
 }
 
 /// `ide-server hold`: keeps the remote workspaces a Mac writes to standard input as
 /// `{"by": …, "workspaces": [{"folder": …, "name": …, "trusted": …}]}`, starting the server where none runs.
-fn hold(endpoint: &Endpoint) -> Result<(), String> {
+fn hold(endpoint: &Endpoint) -> Result<(), CliError> {
     let mut input = String::new();
-    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).map_err(|error| error.to_string())?;
-    let held: Held = serde_json::from_str(&input).map_err(|error| format!("not a list of workspaces: {error}"))?;
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
+    let held: Held = serde_json::from_str(&input).map_err(CliError::NotWorkspaces)?;
     let client = match connect(endpoint) {
         Ok(client) => client,
         Err(_) => {
@@ -160,15 +162,15 @@ fn hold(endpoint: &Endpoint) -> Result<(), String> {
         by: held.by,
         workspaces: held.workspaces,
     };
-    match client.call(call, ASK).map_err(|error| error.to_string())? {
+    match client.call(call, ASK)? {
         Reply::Done => {
             for id in ids {
                 println!("{id}");
             }
             Ok(())
         }
-        Reply::Refused { reason } => Err(reason),
-        _ => Err("unexpected answer".to_string()),
+        Reply::Refused { reason } => Err(CliError::Refused(reason)),
+        _ => Err(CliError::Unexpected),
     }
 }
 
@@ -178,53 +180,50 @@ struct Held {
     workspaces: Vec<ide_wire::HeldWorkspace>,
 }
 
-fn status(endpoint: &Endpoint) -> Result<(), String> {
+fn status(endpoint: &Endpoint) -> Result<(), CliError> {
     println!("{}", status_of(&connect(endpoint)?)?);
     Ok(())
 }
 
 /// What `status` prints of the server `client` talks to.
-fn status_of(client: &Client) -> Result<String, String> {
-    match client.call(Call::Status, ASK).map_err(|error| error.to_string())? {
+fn status_of(client: &Client) -> Result<String, CliError> {
+    match client.call(Call::Status, ASK)? {
         Reply::Status(status) => Ok(serde_json::to_string_pretty(&status).unwrap_or_default()),
-        _ => Err("unexpected answer".to_string()),
+        _ => Err(CliError::Unexpected),
     }
 }
 
-fn terminals(endpoint: &Endpoint) -> Result<(), String> {
+fn terminals(endpoint: &Endpoint) -> Result<(), CliError> {
     println!("{}", terminals_of(&connect(endpoint)?)?);
     Ok(())
 }
 
 /// What `terminals` prints of the server `client` talks to.
-fn terminals_of(client: &Client) -> Result<String, String> {
-    match client.call(Call::Terminals, ASK).map_err(|error| error.to_string())? {
+fn terminals_of(client: &Client) -> Result<String, CliError> {
+    match client.call(Call::Terminals, ASK)? {
         Reply::Terminals(list) => Ok(serde_json::to_string_pretty(&list).unwrap_or_default()),
-        _ => Err("unexpected answer".to_string()),
+        _ => Err(CliError::Unexpected),
     }
 }
 
-fn stop(endpoint: &Endpoint) -> Result<(), String> {
+fn stop(endpoint: &Endpoint) -> Result<(), CliError> {
     stop_at(&connect(endpoint)?)
 }
 
-fn stop_at(client: &Client) -> Result<(), String> {
-    client
-        .call(Call::Shutdown, ASK)
-        .map(drop)
-        .map_err(|error| error.to_string())
+fn stop_at(client: &Client) -> Result<(), CliError> {
+    Ok(client.call(Call::Shutdown, ASK).map(drop)?)
 }
 
 /// `restart`: ends the server running at `endpoint` and lets `start` start this program in its place, so an installed
 /// update takes effect; a server's own restart would start the program it was started from, which the update replaced.
-fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<(), CliError> {
     if let Ok(client) = connect(endpoint) {
         stop_at(&client)?;
         drop(client);
         let deadline = std::time::Instant::now() + ASK;
         while endpoint.connect().is_ok() {
             if std::time::Instant::now() >= deadline {
-                return Err("the server did not end".to_string());
+                return Err(CliError::NotEnded);
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -235,7 +234,7 @@ fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), String>) -
 
 /// The socket of the server at `endpoint`, after `start` where none answers, as an agent session of a remote workspace
 /// needs it on a host without `systemd --user`, where `start` starts the server detached (E296).
-fn socket_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), String>) -> Result<UnixStream, String> {
+fn socket_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<UnixStream, CliError> {
     if let Ok(socket) = endpoint.connect() {
         return Ok(socket);
     }
@@ -245,14 +244,14 @@ fn socket_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), Strin
         std::thread::sleep(Duration::from_millis(100));
         match endpoint.connect() {
             Ok(socket) => return Ok(socket),
-            Err(error) if std::time::Instant::now() >= deadline => return Err(format!("no server answers: {error}")),
+            Err(error) if std::time::Instant::now() >= deadline => return Err(CliError::NoSocket(error)),
             Err(_) => {}
         }
     }
 }
 
 /// Copies bytes both ways until either side ends; the client on the other end speaks the protocol itself.
-fn bridge(endpoint: &Endpoint) -> Result<(), String> {
+fn bridge(endpoint: &Endpoint) -> Result<(), CliError> {
     pipe(
         socket_or_start(endpoint, service::start)?,
         || std::io::stdin().lock(),
@@ -265,8 +264,8 @@ fn pipe<R: Read>(
     socket: UnixStream,
     input: impl FnOnce() -> R + Send + 'static,
     output: &mut impl Write,
-) -> Result<(), String> {
-    let mut up = socket.try_clone().map_err(|error| error.to_string())?;
+) -> Result<(), CliError> {
+    let mut up = socket.try_clone()?;
     let mut down = socket;
     let upward = std::thread::spawn(move || {
         let _ = std::io::copy(&mut input(), &mut up);

@@ -8,7 +8,6 @@ use ide_process::framing::{self, Line};
 /// The longest line of a stream; more means a broken or hostile server, not an answer.
 const MAX_LINE: usize = 16 * 1024 * 1024;
 
-/// One event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Event {
     /// Its type, when the stream names one.

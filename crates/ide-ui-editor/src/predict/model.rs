@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Choice {
-    /// None.
     #[default]
     Off,
     /// GitHub Copilot.
@@ -38,7 +37,6 @@ pub struct Local {
 }
 
 impl Local {
-    /// The model `model` of the server at `url`.
     pub fn new(url: impl Into<String>, model: impl Into<String>) -> Local {
         Local {
             url: url.into(),
@@ -46,12 +44,10 @@ impl Local {
         }
     }
 
-    /// The server's address.
     pub fn url(&self) -> &str {
         &self.url
     }
 
-    /// The model's name.
     pub fn model(&self) -> &str {
         &self.model
     }
@@ -166,19 +162,11 @@ pub(crate) fn consent_id(choice: Choice, local: Option<&Local>) -> Option<String
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     /// Text to put in at the caret: `first` goes on the caret's line, `rest` holds the lines below, if any.
-    Insert {
-        /// What goes on the caret's line.
-        first: String,
-        /// The lines below.
-        rest: Option<String>,
-    },
+    Insert { first: String, rest: Option<String> },
     /// Text near the caret to replace or delete, shown as before and after.
     Change,
     /// A change on another line, counted from 0, which the first Tab goes to.
-    Elsewhere {
-        /// The line.
-        line: usize,
-    },
+    Elsewhere { line: usize },
 }
 
 /// A provider's proposal, bound to the text it was made for.

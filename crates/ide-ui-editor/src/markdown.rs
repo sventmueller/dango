@@ -33,69 +33,41 @@ pub use splat_app::open_in_splat_item;
 /// A command of the menus, by the tag of its menu item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Bold text.
     Bold = 1,
-    /// Italic text.
     Italic,
-    /// Struck-through text.
     Strikethrough,
     /// Inline code.
     Code,
-    /// A link.
     Link,
-    /// A heading of level 1.
     Heading1,
-    /// A heading of level 2.
     Heading2,
-    /// A heading of level 3.
     Heading3,
-    /// A bullet list.
     BulletList,
-    /// A numbered list.
     NumberedList,
-    /// A task list.
     TaskList,
-    /// A quote.
     Quote,
-    /// A code block.
     CodeBlock,
     /// Pasting without formatting.
     PastePlain,
-    /// An export to PDF.
     ExportPdf,
-    /// An export to HTML.
     ExportHtml,
-    /// An export to Word.
     ExportWord,
-    /// Opening the document in Splat.
     OpenInSplat,
-    /// Underlined text.
     Underline,
-    /// Highlighted text.
     Highlight,
-    /// Superscript.
     Superscript,
-    /// Subscript.
     Subscript,
-    /// Text without its formatting.
     RemoveFormatting,
-    /// A plain paragraph.
     Paragraph,
-    /// A heading of level 4.
     Heading4,
-    /// A heading of level 5.
     Heading5,
-    /// A heading of level 6.
     Heading6,
-    /// A picture.
     Image,
-    /// A table.
     Table,
     /// A formula.
     Formula,
     /// A table of contents.
     Toc,
-    /// A footnote.
     Footnote,
     /// A horizontal rule.
     Rule,

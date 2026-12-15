@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ide_agent_core::FailureKind;
+use ide_core::explain::Explained;
 use ide_thread::{Change, Thread};
 use serde::{Deserialize, Serialize};
 
@@ -24,27 +25,23 @@ pub enum Signal {
     Capabilities,
     /// A prompt went out, and its turn runs.
     TurnStarted(TurnId),
-    /// A turn ended (C60).
     TurnEnded(TurnEnd),
     /// A request waits for the user, as the rule left it to them; for an order, it waits with a red dot (E189).
     Waiting {
         /// The agent's id of the request.
         request: String,
-        /// What it asks.
         kind: RequestKind,
     },
     /// The rule answered a request.
     Decided {
         /// The agent's id of the request.
         request: String,
-        /// The answer.
         verdict: Verdict,
     },
     /// Handing an answer to the agent failed, in the path's words.
     AnswerFailed {
         /// The agent's id of the request.
         request: String,
-        /// Why.
         message: String,
     },
     /// The path's event stream broke off; the thread may lag behind the agent until it is reconciled (C62).
@@ -59,7 +56,7 @@ pub enum Signal {
         turn: TurnId,
         /// The agent's id of the message where the path gives one, which rewinding names; or the path's words
         /// when it refused the prompt.
-        sent: Result<Option<String>, String>,
+        sent: Result<Option<String>, Explained>,
         /// The checkpoint taken before it.
         #[cfg(feature = "checkpoints")]
         checkpoint: Option<ide_git::Checkpoint>,
@@ -67,15 +64,12 @@ pub enum Signal {
     /// The checkpoint before a turn's prompt, or its end, could not be recorded.
     #[cfg(feature = "checkpoints")]
     CheckpointFailed {
-        /// The turn.
         turn: TurnId,
-        /// Why.
         message: String,
     },
     /// The end of a turn is recorded in the checkpoint taken before it.
     #[cfg(feature = "checkpoints")]
     CheckpointFinished {
-        /// The turn.
         turn: TurnId,
         /// The commit of the checkpoint before the turn.
         started: ide_git::CommitId,
@@ -101,7 +95,6 @@ pub enum Signal {
         /// Whether it succeeded, or why not where the agent says.
         outcome: Result<(), Option<String>>,
     },
-    /// The agent's process ended.
     Ended {
         /// The end of its error output.
         stderr: String,
@@ -139,7 +132,6 @@ impl Feed {
     }
 }
 
-/// The feeds of one session's subscribers.
 #[derive(Default)]
 pub(crate) struct Feeds {
     next: u64,

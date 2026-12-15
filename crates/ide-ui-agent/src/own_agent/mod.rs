@@ -70,7 +70,6 @@ pub fn endpoints() -> Vec<Endpoint> {
     out
 }
 
-/// The endpoint with `id`.
 pub fn endpoint(id: &str) -> Option<Endpoint> {
     endpoints().into_iter().find(|e| e.id == id)
 }
@@ -214,7 +213,6 @@ pub fn default_choice() -> Option<ModelChoice> {
         })
 }
 
-/// The rules stored for the project at `root`.
 pub fn rules(root: &Path) -> Vec<Rule> {
     Settings::load_user()
         .get(&RULES)
@@ -222,7 +220,6 @@ pub fn rules(root: &Path) -> Vec<Rule> {
         .unwrap_or_default()
 }
 
-/// Keeps `rule` for the project at `root`.
 pub fn add_rule(root: &Path, rule: Rule) {
     change_rules(|all| keep_rule(all, &root.display().to_string(), rule));
 }

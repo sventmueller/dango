@@ -7,72 +7,24 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::settings::StateKey;
+use ide_core::settings::StateKey;
 
-/// How the agent reaches a server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum McpTransport {
-    /// A program the agent starts.
-    Stdio,
-    /// Streamable HTTP.
-    Http,
-    /// Server-sent events.
-    Sse,
-}
-
-/// Where a server is defined.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum McpOrigin {
-    /// The project's `.mcp.json`.
-    Project,
-    /// The user's own list in the app.
-    User,
-}
-
-/// A server as it is handed over: names and values resolved.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct McpServerSpec {
-    /// Its name.
-    pub name: String,
-    /// How the agent reaches it.
-    pub transport: McpTransport,
-    /// The program, for `Stdio`.
-    pub command: String,
-    /// The program's arguments.
-    pub args: Vec<String>,
-    /// The address, for `Http` and `Sse`.
-    pub url: String,
-    /// The program's environment.
-    pub env: Vec<(String, String)>,
-    /// The HTTP headers.
-    pub headers: Vec<(String, String)>,
-    /// Where it is defined.
-    pub origin: McpOrigin,
-    /// Whether it is handed over.
-    pub enabled: bool,
-}
+use crate::mcp::{McpOrigin, McpServerSpec, McpTransport};
 
 /// A server of the user's list as the state file keeps it: the names of its variables and headers, whose values are
 /// in the keychain.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct StoredMcpServer {
-    /// Its name.
     pub name: String,
-    /// How the agent reaches it.
     pub transport: Option<McpTransport>,
-    /// The program.
     pub command: String,
-    /// The program's arguments.
     pub args: Vec<String>,
-    /// The address.
     pub url: String,
     /// The names of the program's variables.
     pub env: Vec<String>,
     /// The names of the headers.
     pub headers: Vec<String>,
-    /// Whether it is switched off.
     pub disabled: bool,
 }
 

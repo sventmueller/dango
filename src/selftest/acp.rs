@@ -394,7 +394,7 @@ fn panel(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    controller.activate_panel(Panel::Agents);
+    controller.sidebar().activate_panel(Panel::Agents);
     let seen = ide_ui_agent::agent_panel::inspect(&controller);
     let rows = seen.as_ref().map(|s| s.rows.clone()).unwrap_or_default();
     check(
@@ -489,7 +489,7 @@ fn close_in_front(root: PathBuf) {
             ),
         );
     }
-    controller.activate_panel(Panel::Files);
+    controller.sidebar().activate_panel(Panel::Files);
     sign_in(root);
 }
 

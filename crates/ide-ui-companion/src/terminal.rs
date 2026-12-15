@@ -33,7 +33,7 @@ pub(super) fn find(cx: &State, prefix: &str, session: &str) -> Option<(Workspace
     })
 }
 
-/// The view of terminal `tab`, its shell started if the workspace restored it and it never showed (F15).
+/// The view of terminal `tab`, its shell started if the workspace restored it and it never showed.
 fn live(workspace: Workspace, tab: TabId) -> Option<Retained<TerminalView>> {
     host().terminal_view(workspace, tab)
 }

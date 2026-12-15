@@ -66,6 +66,10 @@ impl ide_ui_settings::ServerHost for AppHost {
         Some(ServerView::new(status.version, status.started, clients))
     }
 
+    fn server_failure(&self) -> Option<ide_core::explain::Explained> {
+        self.context().server().failure()
+    }
+
     fn restart_server(&self) {
         server_link::restart(&self.context());
     }

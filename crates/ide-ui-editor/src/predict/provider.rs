@@ -21,15 +21,12 @@ use ide_ui_common::workspace_host::try_environment;
 /// The settings edit prediction follows, as last read.
 #[derive(Debug, Clone, Default)]
 pub struct Chosen {
-    /// The provider.
     pub choice: Choice,
     /// The languages it is off for.
     pub off_for: Vec<String>,
     /// The patterns of files whose text never goes to a provider.
     pub exclude: Vec<String>,
-    /// The model of Ollama.
     pub ollama: Option<Local>,
-    /// The model of LM Studio.
     pub lm_studio: Option<Local>,
     /// The providers the user agreed to.
     pub consent: Vec<String>,
@@ -113,7 +110,6 @@ impl Predictions {
         self.chosen.borrow_mut().get_or_insert_with(Chosen::load).clone()
     }
 
-    /// The id of the next question.
     pub(super) fn next_question(&self) -> u64 {
         self.next.set(self.next.get() + 1);
         self.next.get()
@@ -137,7 +133,6 @@ impl Predictions {
         }
     }
 
-    /// The last secrets check of each file.
     pub(super) fn scans(&self) -> super::guard::Scans {
         self.scans.clone()
     }
@@ -257,7 +252,6 @@ pub enum CopilotState {
     NotStarted,
     /// Its server starts.
     Starting,
-    /// It is not installed.
     Missing,
     /// It is being installed, with how far that is.
     Installing(String),

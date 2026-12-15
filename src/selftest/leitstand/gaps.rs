@@ -1,12 +1,12 @@
-//! The `leitstand-gaps` scenario (E183, E178): the dialog "Software Factory für <Ordner>" names the origin of each value, a
-//! role list and a risk pattern from `.dango/factory.toml`, the rest "Vorgabe"; "Auf Vorgabe zurücksetzen" takes the
-//! risk pattern out, and saving keeps the file's comment and its other values. Then a scripted builder objects to the
-//! criteria in its first turn: the order waits, its tab shows the objection's text with "Weiter" and "Kriterien ändern
-//! …" ready. "Kriterien ändern …" asks with the criteria as they are and "Auftrag abbrechen …" asks first, and
-//! "Abbrechen" leaves both alone; "Weiter" overrules the objection. The builder's next turn asks a question: the
-//! order's tab shows its text with the field of the answer (E221), and the answer goes out from there. Then the builder
-//! asks to run a command outside the order's bounds: the tab shows the command with "Erlauben" and "Ablehnen", and
-//! "Ablehnen" from there lets the turn carry the order on to acceptance, where "Auftrag abbrechen …" and its alert
+//! The `leitstand-gaps` scenario (E183, E178): the dialog "Software Factory für <Ordner>" names the origin of each
+//! value, a role list and a risk pattern from `.dango/factory.toml`, the rest "Vorgabe"; "Auf Vorgabe zurücksetzen"
+//! takes the risk pattern out, and saving keeps the file's comment and its other values. Then a scripted builder
+//! objects to the criteria in its first turn: the order waits, its tab shows the objection's text with "Weiter" and
+//! "Kriterien ändern …" ready. "Kriterien ändern …" asks with the criteria as they are and "Auftrag abbrechen …" asks
+//! first, and "Abbrechen" leaves both alone; "Weiter" overrules the objection. The builder's next turn asks a question:
+//! the order's tab shows its text with the field of the answer (E221), and the answer goes out from there. Then the
+//! builder asks to run a command outside the order's bounds: the tab shows the command with "Erlauben" and "Ablehnen",
+//! and "Ablehnen" from there lets the turn carry the order on to acceptance, where "Auftrag abbrechen …" and its alert
 //! abort it.
 
 use std::collections::BTreeMap;
@@ -383,14 +383,14 @@ fn abort_asks(root: PathBuf, id: OrderId) {
 
 /// An order's tab lets the sidebar beside it be dragged to its narrowest and back.
 fn narrow_sidebar(controller: &WindowController) {
-    let before = controller.inspect().sidebar_width;
-    let dragged = controller.drag_sidebar(0.0);
+    let before = crate::window::inspect(controller).sidebar_width;
+    let dragged = crate::window::drag_sidebar(controller, 0.0);
     check(
         "with an order's tab open the sidebar still drags to its narrowest",
         dragged.is_some_and(|(width, min)| (width - min).abs() < 1.0),
         format!("{dragged:?}"),
     );
-    controller.drag_sidebar(before);
+    crate::window::drag_sidebar(controller, before);
 }
 
 /// "Weiter" overrules the objection; the builder's next turn asks a question, and the order waits for the answer.

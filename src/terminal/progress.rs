@@ -20,9 +20,7 @@ pub(crate) struct Ring {
 pub(crate) enum Tone {
     /// The work goes on.
     Normal,
-    /// It ran into an error.
     Error,
-    /// It is paused.
     Paused,
 }
 

@@ -45,25 +45,18 @@ pub enum StepError {
     },
     /// The change named no place in the file's text, or the file may not be changed.
     Edit {
-        /// The file concerned.
         path: PathBuf,
         /// Why the change did not fit.
         error: EditError,
     },
     /// The changed file could not be written.
-    Save {
-        /// The file concerned.
-        path: PathBuf,
-        /// Why it was not written.
-        error: SaveError,
-    },
+    Save { path: PathBuf, error: SaveError },
     /// The editor that shows the file changed since the checks saw it, or closed with changes the edit was meant for.
     Changed(PathBuf),
     /// The user no longer trusts the folder the edit is for (E22).
     Untrusted(PathBuf),
     /// The Trash did not take the file.
     Trash {
-        /// The file concerned.
         path: PathBuf,
         /// The system's words for why, already in the user's language.
         why: String,

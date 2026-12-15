@@ -25,14 +25,7 @@ pub fn env(vars: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Writes `body` as the executable script `name` in `dir`; its path.
-pub fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-    let path = dir.join(name);
-    std::fs::write(&path, body).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    path
-}
+pub use ide_core::testing::script;
 
 /// A stand-in `name` in `dir` that only waits, for a session whose agent never says anything.
 pub fn sleeper(dir: &Path, name: &str) -> PathBuf {
@@ -88,7 +81,6 @@ impl<E> Default for Events<E> {
 }
 
 impl<E: Send + 'static> Events<E> {
-    /// A new, empty list.
     pub fn new() -> Arc<Events<E>> {
         Arc::new(Events::default())
     }

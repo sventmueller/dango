@@ -210,7 +210,6 @@ impl State {
         self.local.borrow().clone()
     }
 
-    /// The open agent tab with `key`.
     pub(crate) fn tab(&self, key: AgentKey) -> Option<Rc<AgentTab>> {
         self.agent_tabs.tabs.borrow().iter().find(|t| t.key == key).cloned()
     }
@@ -516,17 +515,14 @@ pub fn trust_changed(workspace: &Workspace) {
     });
 }
 
-/// The tab with `key`, if it is open.
 fn get(key: AgentKey) -> Option<Rc<AgentTab>> {
     host::state().tab(key)
 }
 
-/// Every open agent tab.
 pub fn all() -> Vec<Rc<AgentTab>> {
     host::state().tabs()
 }
 
-/// The agent tabs of the workspace.
 pub fn of_workspace(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Rc<AgentTab>> {
     host::state().tabs_of(&controller.as_workspace())
 }

@@ -44,7 +44,6 @@ impl Session {
         self.shared.call(method, params, None, reply::raw)
     }
 
-    /// The stored threads `query` selects.
     pub fn threads(&self, query: &ThreadQuery) -> Reply<ThreadPage> {
         self.shared
             .call(method::THREAD_LIST, query.params(), None, reply::typed)
@@ -116,7 +115,6 @@ impl Session {
             .call(method::MCP_OAUTH_LOGIN, json!({"name": name}), None, reply::typed)
     }
 
-    /// Reloads the MCP servers from the configuration.
     pub fn reload_mcp(&self) -> Reply<()> {
         self.shared.call(method::MCP_RELOAD, Value::Null, None, reply::unit)
     }
@@ -155,7 +153,6 @@ impl Session {
         )
     }
 
-    /// Signs out.
     pub fn logout(&self) -> Reply<()> {
         let after: After = Box::new(|result, shared| {
             if result.is_ok() {

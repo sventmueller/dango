@@ -435,7 +435,7 @@ fn referenced(waited: Waited) {
     };
     ask(
         at_main(at, ide_ui_lsp::rename),
-        || project_window().is_some_and(|c| c.has_sheet()),
+        || project_window().is_some_and(|c| crate::window::has_sheet(&c)),
         rename_asked,
     );
 }

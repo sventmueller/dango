@@ -55,8 +55,12 @@ fn waiting(root: &Path, id: &OrderId) -> Option<String> {
     crate::context::app()
         .leitstand()
         .with_order(root, id, |o| {
-            (*o.condition() == Condition::Waiting(WaitReason::Acceptance))
-                .then(|| o.evidence().map(|e| e.fingerprint().to_string()).unwrap_or_default())
+            (*o.condition() == Condition::Waiting(WaitReason::Acceptance)).then(|| {
+                o.review()
+                    .evidence()
+                    .map(|e| e.fingerprint().to_string())
+                    .unwrap_or_default()
+            })
         })
         .flatten()
 }

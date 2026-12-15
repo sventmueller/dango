@@ -17,7 +17,10 @@ use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId};
 
 use super::launching::Wanted;
 use super::sessions::Stop;
-use super::{Back, Delivery, GIT, Leitstand, freeze, gates, git, manifest, notices, power, publish, siblings, store};
+use super::{
+    Back, Bridge, Delivery, Folders, GIT, Leitstand, freeze, gates, git, manifest, notices, power, publish, siblings,
+    store,
+};
 use crate::Host;
 
 /// How long a job waits for the login shell's environment, read once at launch.
@@ -52,7 +55,6 @@ pub(super) fn login(services: &dyn crate::LoginHost) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// A failed operation's result.
 fn done_failed(order: OrderId, op: OperationId, error: &impl ide_core::explain::Explain) -> InputKind {
     InputKind::Done {
         order,
@@ -95,19 +97,21 @@ impl Leitstand {
                 schema,
                 ..
             } => self.send_prompt(cx, root, &session, prompt, text, schema),
-            Effect::StopTurn { session, .. } => self.stop_session(&session, Stop::Turn),
-            Effect::StopBackground { session, .. } => self.stop_session(&session, Stop::Background),
-            Effect::EndSession { session, .. } => self.stop_session(&session, Stop::Session),
+            Effect::StopTurn { session, .. } => self.sessions.borrow_mut().stop_session(&session, Stop::Turn),
+            Effect::StopBackground { session, .. } => {
+                self.sessions.borrow_mut().stop_session(&session, Stop::Background)
+            }
+            Effect::EndSession { session, .. } => self.sessions.borrow_mut().stop_session(&session, Stop::Session),
             Effect::AnswerRequest {
                 session,
                 request,
                 answer,
                 ..
             } => {
-                self.answer(&session, &request, &answer);
+                self.sessions.borrow_mut().answer(&session, &request, &answer);
             }
             Effect::Notify { order, notice } => {
-                let title = self.info(root, &order).map(|i| i.title).unwrap_or_default();
+                let title = self.folders.info(root, &order).map(|i| i.title).unwrap_or_default();
                 cx.notify(root, &order, title, notices::body(notice));
             }
             Effect::WakeLock { hold, running } => power::hold(self, root, hold, running),
@@ -120,61 +124,15 @@ impl Leitstand {
                     cancel.cancel();
                 }
             }
-            Effect::WriteSpec { order, markdown } => self.write_spec(root, &order, markdown),
-            Effect::DeleteOrder { order } => self.delete_order(root, &order),
+            Effect::WriteSpec { order, markdown } => self.folders.write_spec(root, &order, markdown),
+            Effect::DeleteOrder { order } => self.folders.delete_order(root, &order),
             other => self.repository_effect(root, other),
         }
     }
 
-    fn info(&self, root: &Path, order: &OrderId) -> Option<Info> {
-        let folders = self.folders.borrow();
-        let order = folders.get(root)?.factory.order(order)?;
-        Some(Info {
-            title: order.title().to_string(),
-            branch: order.id().branch(),
-            base_branch: order.base().branch.clone(),
-            worktree: order.worktree().map(PathBuf::from),
-            frozen: order.frozen().map(PathBuf::from),
-        })
-    }
-
-    fn project(&self, root: &Path) -> Option<PathBuf> {
-        self.folders.borrow().get(root).map(|f| f.project.clone())
-    }
-
-    /// The next run's own folder of `order`.
-    fn next_run(&self, root: &Path, order: &OrderId) -> Option<PathBuf> {
-        let mut folders = self.folders.borrow_mut();
-        let folder = folders.get_mut(root)?;
-        folder.work.runs += 1;
-        Some(store::run_folder(&folder.project, order, folder.work.runs))
-    }
-
-    /// Runs `job` with the folder's repository on the Leitstand's git lane, once the login shell's environment is
-    /// known, and hands what it gives to the factory.
-    pub(super) fn on_git(
-        &self,
-        root: &Path,
-        job: impl FnOnce(ide_git::Result<git::Repos>, &[(String, String)]) -> Option<InputKind> + Send + 'static,
-    ) {
-        let root = root.to_path_buf();
-        let back = self.back();
-        self.with_environment(move |login| {
-            let queued = GIT.try_run(move || {
-                let main = git::open(&root, login);
-                if let Some(input) = job(main, login) {
-                    back.deliver(Delivery::Input(root, Box::new(input)));
-                }
-            });
-            if queued.is_err() {
-                ide_core::diag::report("an order's git", "the lane took no more work");
-            }
-        });
-    }
-
     /// Effects on the repository and the worktree.
     fn repository_effect(&self, root: &Path, effect: Effect) {
-        let info = effect.order().and_then(|order| self.info(root, order));
+        let info = effect.order().and_then(|order| self.folders.info(root, order));
         match effect {
             Effect::PrepareWorktree {
                 order,
@@ -195,7 +153,7 @@ impl Leitstand {
             } => self.run_gate(root, order, run_id, index, &name, run, images),
             Effect::SnapshotRefs { order } => {
                 let (folder, back) = (root.to_path_buf(), self.back());
-                self.on_git(root, move |main, _| {
+                self.bridge.on_git(root, move |main, _| {
                     if let Ok(snapshot) = main.and_then(|main| git::refs(&main)) {
                         back.deliver(Delivery::Refs(folder, order, snapshot));
                     }
@@ -205,7 +163,7 @@ impl Leitstand {
             Effect::CompareRefs { order } => self.compare_refs(root, order, info.map(|i| i.branch).unwrap_or_default()),
             Effect::ReadManifest { order, copied } => {
                 let folder = root.to_path_buf();
-                self.on_git(root, move |main, _| {
+                self.bridge.on_git(root, move |main, _| {
                     Some(InputKind::Manifest(
                         order,
                         manifest::read(&folder, &copied, main.ok().as_ref().map(|r| &r.git)),
@@ -223,7 +181,7 @@ impl Leitstand {
         let branch = info.as_ref().map(|i| i.branch.clone()).unwrap_or_default();
         let folder = root.to_path_buf();
         match effect {
-            Effect::ScanSecrets { order, run_id, range } => self.on_git(root, move |main, _| {
+            Effect::ScanSecrets { order, run_id, range } => self.bridge.on_git(root, move |main, _| {
                 let since = match &range {
                     ScanRange::Pending => "HEAD".to_string(),
                     ScanRange::Diff { base, .. } => base.clone(),
@@ -240,7 +198,7 @@ impl Leitstand {
                 op,
                 message,
                 parent,
-            } => self.on_git(root, move |main, _| {
+            } => self.bridge.on_git(root, move |main, _| {
                 let result = match main.and_then(|main| git::open_in(&main, &worktree)) {
                     Ok(copy) => git::commit(&copy, &branch, &op, &message, &parent),
                     Err(error) => git::failed(&error),
@@ -252,13 +210,13 @@ impl Leitstand {
                 run_id,
                 base,
                 head,
-            } => self.on_git(root, move |main, _| {
+            } => self.bridge.on_git(root, move |main, _| {
                 let changes = main
                     .and_then(|main| git::diff_names(&main, &base, &head))
                     .unwrap_or_default();
                 Some(InputKind::Diff(order, run_id, changes))
             }),
-            Effect::CollectReviewInput { order, base, head } => self.on_git(root, move |main, _| {
+            Effect::CollectReviewInput { order, base, head } => self.bridge.on_git(root, move |main, _| {
                 let input = main
                     .and_then(|main| git::open_in(&main, &worktree))
                     .and_then(|copy| git::review_input(&copy, &base, &head));
@@ -266,8 +224,8 @@ impl Leitstand {
                 Some(InputKind::ReviewInput { order, diff, commits })
             }),
             Effect::RejectHunks { order, op, hunks } => {
-                let base = self.base_of(root, &order);
-                self.on_git(root, move |main, _| {
+                let base = self.folders.base_of(root, &order);
+                self.bridge.on_git(root, move |main, _| {
                     let rejected = main
                         .and_then(|main| git::open_in(&main, &worktree))
                         .and_then(|copy| git::reject_hunks(&copy, &base, &hunks));
@@ -282,20 +240,11 @@ impl Leitstand {
         }
     }
 
-    fn base_of(&self, root: &Path, order: &OrderId) -> String {
-        let folders = self.folders.borrow();
-        folders
-            .get(root)
-            .and_then(|f| f.factory.order(order))
-            .map(|o| o.base().commit.clone())
-            .unwrap_or_default()
-    }
-
     /// Merging, taking over, removing and verifying.
     fn merge_effect(&self, root: &Path, effect: Effect) {
         let (folder, back) = (root.to_path_buf(), self.back());
         match effect {
-            Effect::MergeTarget { order, op, .. } => self.on_git(root, move |main, _| {
+            Effect::MergeTarget { order, op, .. } => self.bridge.on_git(root, move |main, _| {
                 let result = match (main, git::tree_of(&folder, &order)) {
                     (Ok(main), Some(tree)) => git::merge_target(&main, &tree),
                     (Err(error), _) => git::failed(&error),
@@ -310,11 +259,11 @@ impl Leitstand {
                 old_head,
                 new_base,
                 new_head,
-            } => self.on_git(root, move |main, _| {
+            } => self.bridge.on_git(root, move |main, _| {
                 let same = main.and_then(|main| git::same_diff(&main, (&old_base, &old_head), (&new_base, &new_head)));
                 Some(InputKind::Compared(order, run_id, same.unwrap_or(false)))
             }),
-            Effect::TakeOver { order, op, head, .. } => self.on_git(root, move |main, _| {
+            Effect::TakeOver { order, op, head, .. } => self.bridge.on_git(root, move |main, _| {
                 let result = match (main, git::tree_of(&folder, &order)) {
                     (Ok(main), Some(tree)) => git::take_over(&main, &tree, &head),
                     (Err(error), _) => git::failed(&error),
@@ -322,7 +271,7 @@ impl Leitstand {
                 };
                 Some(InputKind::Done { order, op, result })
             }),
-            Effect::RemoveCheckpoints { order, op, threads } => self.on_git(root, move |main, _| {
+            Effect::RemoveCheckpoints { order, op, threads } => self.bridge.on_git(root, move |main, _| {
                 let worktree = git::tree_of(&folder, &order).map(|t| t.path);
                 let result = match main {
                     Ok(main) => git::remove_checkpoints(&main, worktree.as_deref(), &threads),
@@ -337,7 +286,7 @@ impl Leitstand {
                 branch,
                 keep_branch,
                 reports,
-            } => self.on_git(root, move |main, _| {
+            } => self.bridge.on_git(root, move |main, _| {
                 if let Err(error) = ide_factory::reports::keep(Path::new(&path), &folder, &order, &reports) {
                     ide_core::diag::report("keeping an order's reports", error);
                 }
@@ -348,13 +297,13 @@ impl Leitstand {
                 measure_space(&back, &folder);
                 Some(InputKind::Done { order, op, result })
             }),
-            Effect::Verify { ref order, ref op, .. } if self.setup_runs(root, order, op) => {}
+            Effect::Verify { ref order, ref op, .. } if self.folders.setup_runs(root, order, op) => {}
             Effect::Verify {
                 order,
                 op,
                 action,
                 target,
-            } => self.on_git(root, move |main, _| {
+            } => self.bridge.on_git(root, move |main, _| {
                 let reached = main.and_then(|main| git::verify(&main, &folder, &order, &action, &target));
                 match reached {
                     Ok(reached) => Some(InputKind::Verified { order, op, reached }),
@@ -371,7 +320,7 @@ impl Leitstand {
             .borrow_mut()
             .get_mut(root)
             .and_then(|f| f.work.snapshots.remove(&order));
-        self.on_git(root, move |main, _| {
+        self.bridge.on_git(root, move |main, _| {
             let after = main.and_then(|main| git::refs(&main));
             let changes = match (before, after) {
                 (Some(before), Ok(after)) => git::ref_changes(&before, &after, &branch),
@@ -391,12 +340,14 @@ impl Leitstand {
         copy: Vec<String>,
         setup: Option<SandboxRun>,
     ) {
-        let Some(info) = self.info(root, &order) else { return };
-        let run_folder = self.next_run(root, &order);
-        let cancel = self.setup_started(root, &order, &op);
+        let Some(info) = self.folders.info(root, &order) else {
+            return;
+        };
+        let run_folder = self.folders.next_run(root, &order);
+        let cancel = self.folders.setup_started(root, &order, &op);
         let id = order.clone();
         let folder = root.to_path_buf();
-        let (back, services) = (self.back(), self.services());
+        let (back, services) = (self.back(), self.bridge.services());
         let started = crate::spawn("order-worktree", move || {
             let root = folder;
             let login = login(&*services);
@@ -421,14 +372,16 @@ impl Leitstand {
             back.deliver(Delivery::SetupEnded(root, order, op, Box::new(input)));
         });
         if let Err(why) = started {
-            self.setup_gone(root, &id);
+            self.folders.setup_gone(root, &id);
             ide_core::diag::report("preparing an order's worktree", why);
         }
     }
 
     /// Freezes the agent configuration of the working copy for the order (E172).
     fn freeze(&self, root: &Path, order: OrderId, patterns: Vec<String>) {
-        let Some(project) = self.project(root) else { return };
+        let Some(project) = self.folders.project(root) else {
+            return;
+        };
         let into = store::frozen(&project, &order);
         let root = root.to_path_buf();
         let back = self.back();
@@ -455,8 +408,10 @@ impl Leitstand {
         run: SandboxRun,
         images: Option<String>,
     ) {
-        let Some(info) = self.info(root, &order) else { return };
-        let Some(folder) = self.next_run(root, &order) else {
+        let Some(info) = self.folders.info(root, &order) else {
+            return;
+        };
+        let Some(folder) = self.folders.next_run(root, &order) else {
             return;
         };
         let cancel = Cancel::new();
@@ -465,7 +420,7 @@ impl Leitstand {
         }
         let label = splat_i18n::tf("Prüfstation {} von „{}“", &[name, &info.title]);
         let root = root.to_path_buf();
-        let (back, services) = (self.back(), self.services());
+        let (back, services) = (self.back(), self.bridge.services());
         let started = crate::spawn("order-gate", move || {
             let login = login(&*services);
             let main = git::open(&root, &login).ok();
@@ -497,39 +452,6 @@ impl Leitstand {
         });
         if let Err(why) = started {
             ide_core::diag::report("running an order's gate", why);
-        }
-    }
-
-    fn write_spec(&self, root: &Path, order: &OrderId, markdown: String) {
-        let Some(project) = self.project(root) else { return };
-        let file = store::spec_file(&project, order);
-        let queued = ide_core::lane::DISK.try_run(move || {
-            if let Err(error) = store::write_atomically(&file, markdown.as_bytes()) {
-                ide_core::diag::report("writing an order's specification", error);
-            }
-        });
-        if queued.is_err() {
-            ide_core::diag::report("writing an order's specification", "the disk lane took no more work");
-        }
-    }
-
-    /// Removes what the app keeps of the deleted `order`, in the app's data folder and the project folder.
-    fn delete_order(&self, root: &Path, order: &OrderId) {
-        if let Some(folder) = self.folders.borrow_mut().get_mut(root) {
-            folder.sections.remove(order);
-        }
-        let Some(project) = self.project(root) else { return };
-        let (root, order) = (root.to_path_buf(), order.clone());
-        let queued = ide_core::lane::DISK.try_run(move || {
-            if let Err(error) = store::delete_order(&project, &order) {
-                ide_core::diag::report("deleting an order's log", error);
-            }
-            if let Err(error) = ide_factory::reports::remove(&root, &order) {
-                ide_core::diag::report("deleting an order's reports", error);
-            }
-        });
-        if queued.is_err() {
-            ide_core::diag::report("deleting an order", "the disk lane took no more work");
         }
     }
 
@@ -569,6 +491,98 @@ impl Leitstand {
             ide_core::diag::report("keeping the daily account", "the disk lane took no more work");
         }
         self.broadcast(cx, &InputKind::Day(day));
+    }
+}
+
+impl Folders {
+    fn info(&self, root: &Path, order: &OrderId) -> Option<Info> {
+        let folders = self.borrow();
+        let order = folders.get(root)?.factory.order(order)?;
+        Some(Info {
+            title: order.title().to_string(),
+            branch: order.id().branch(),
+            base_branch: order.base().branch.clone(),
+            worktree: order.work().worktree().map(PathBuf::from),
+            frozen: order.work().frozen().map(PathBuf::from),
+        })
+    }
+
+    pub(super) fn project(&self, root: &Path) -> Option<PathBuf> {
+        self.borrow().get(root).map(|f| f.project.clone())
+    }
+
+    /// The next run's own folder of `order`.
+    pub(super) fn next_run(&self, root: &Path, order: &OrderId) -> Option<PathBuf> {
+        let mut folders = self.borrow_mut();
+        let folder = folders.get_mut(root)?;
+        folder.work.runs += 1;
+        Some(store::run_folder(&folder.project, order, folder.work.runs))
+    }
+
+    pub(super) fn base_of(&self, root: &Path, order: &OrderId) -> String {
+        let folders = self.borrow();
+        folders
+            .get(root)
+            .and_then(|f| f.factory.order(order))
+            .map(|o| o.base().commit.clone())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn write_spec(&self, root: &Path, order: &OrderId, markdown: String) {
+        let Some(project) = self.project(root) else { return };
+        let file = store::spec_file(&project, order);
+        let queued = ide_core::lane::DISK.try_run(move || {
+            if let Err(error) = store::write_atomically(&file, markdown.as_bytes()) {
+                ide_core::diag::report("writing an order's specification", error);
+            }
+        });
+        if queued.is_err() {
+            ide_core::diag::report("writing an order's specification", "the disk lane took no more work");
+        }
+    }
+
+    /// Removes what the app keeps of the deleted `order`, in the app's data folder and the project folder.
+    pub(super) fn delete_order(&self, root: &Path, order: &OrderId) {
+        if let Some(folder) = self.borrow_mut().get_mut(root) {
+            folder.sections.remove(order);
+        }
+        let Some(project) = self.project(root) else { return };
+        let (root, order) = (root.to_path_buf(), order.clone());
+        let queued = ide_core::lane::DISK.try_run(move || {
+            if let Err(error) = store::delete_order(&project, &order) {
+                ide_core::diag::report("deleting an order's log", error);
+            }
+            if let Err(error) = ide_factory::reports::remove(&root, &order) {
+                ide_core::diag::report("deleting an order's reports", error);
+            }
+        });
+        if queued.is_err() {
+            ide_core::diag::report("deleting an order", "the disk lane took no more work");
+        }
+    }
+}
+
+impl Bridge {
+    /// Runs `job` with the folder's repository on the Leitstand's git lane, once the login shell's environment is
+    /// known, and hands what it gives to the factory.
+    pub(super) fn on_git(
+        &self,
+        root: &Path,
+        job: impl FnOnce(ide_git::Result<git::Repos>, &[(String, String)]) -> Option<InputKind> + Send + 'static,
+    ) {
+        let root = root.to_path_buf();
+        let back = self.back();
+        self.with_environment(move |login| {
+            let queued = GIT.try_run(move || {
+                let main = git::open(&root, login);
+                if let Some(input) = job(main, login) {
+                    back.deliver(Delivery::Input(root, Box::new(input)));
+                }
+            });
+            if queued.is_err() {
+                ide_core::diag::report("an order's git", "the lane took no more work");
+            }
+        });
     }
 }
 

@@ -3,7 +3,10 @@
 //! behind. A part whose predecessor stopped waits; the others go on. The parent is done once every part is finished,
 //! and its budget holds for all of them together.
 
-use super::{Cx, Factory, Refused, Scratch};
+use std::collections::BTreeMap;
+
+use super::ledger::Scratch;
+use super::{Cx, Factory, Refused};
 use crate::budget::{Budget, Spend};
 use crate::criteria::renumber;
 use crate::effect::{Effect, Notice};
@@ -15,6 +18,7 @@ use crate::order::Order;
 use crate::split::{Part, PartOf, SplitEdit, edit_split, part_spec};
 use crate::station::{Condition, PauseReason, PredecessorStop, Station, WaitReason};
 use crate::time::Stamp;
+use crate::workflow::rules::Rules;
 
 /// Whether a sub-order's predecessors let it start.
 enum Gate {
@@ -27,24 +31,35 @@ enum Gate {
 }
 
 /// The family relations of a factory's orders: a split order's sub-orders, a sub-order's parent and predecessors.
-pub struct Families<'a>(&'a Factory);
+pub struct Families<'a> {
+    orders: &'a BTreeMap<OrderId, Order>,
+    rules: &'a Rules,
+}
 
 impl<'a> Families<'a> {
-    /// The families of `factory`'s orders.
     pub fn of(factory: &'a Factory) -> Families<'a> {
-        Families(factory)
+        Families::over(&factory.ledger.orders, &factory.rules)
+    }
+
+    /// The families of `orders`, whose budgets default to those of `rules`.
+    pub(super) fn over(orders: &'a BTreeMap<OrderId, Order>, rules: &'a Rules) -> Families<'a> {
+        Families { orders, rules }
+    }
+
+    /// The rule set whose budgets hold where an order sets none.
+    pub(super) fn rules(&self) -> &'a Rules {
+        self.rules
     }
 
     /// The orders `parent` was split into, in the split's order.
     pub fn children_of(&self, parent: &OrderId) -> Vec<&'a Order> {
-        self.0
-            .orders
+        self.orders
             .get(parent)
             .map(|o| {
                 o.family()
                     .children()
                     .iter()
-                    .filter_map(|c| self.0.orders.get(c))
+                    .filter_map(|c| self.orders.get(c))
                     .collect()
             })
             .unwrap_or_default()
@@ -52,17 +67,16 @@ impl<'a> Families<'a> {
 
     /// The order `child` is a sub-order of.
     pub fn parent_of(&self, child: &OrderId) -> Option<&'a Order> {
-        let part = self.0.orders.get(child)?.options().part()?;
-        self.0.orders.get(&part.parent)
+        let part = self.orders.get(child)?.options().part()?;
+        self.orders.get(&part.parent)
     }
 
     /// The sub-orders `child` waits for, taken over or not.
     pub fn predecessors(&self, child: &OrderId) -> Vec<&'a Order> {
-        self.0
-            .orders
+        self.orders
             .get(child)
             .and_then(|o: &Order| o.options().part())
-            .map(|p| p.after.iter().filter_map(|a| self.0.orders.get(a)).collect())
+            .map(|p| p.after.iter().filter_map(|a| self.orders.get(a)).collect())
             .unwrap_or_default()
     }
 
@@ -75,12 +89,12 @@ impl<'a> Families<'a> {
 
     /// What order `id` and, for a split order, all its sub-orders spent together.
     pub fn family_spend(&self, id: &OrderId) -> Spend {
-        let Some(order) = self.0.orders.get(id) else {
+        let Some(order) = self.orders.get(id) else {
             return Spend::default();
         };
-        let mut spend = *order.spend();
-        for child in order.family().children().iter().filter_map(|c| self.0.orders.get(c)) {
-            spend.add(child.spend());
+        let mut spend = *order.accounts().spend();
+        for child in order.family().children().iter().filter_map(|c| self.orders.get(c)) {
+            spend.add(child.accounts().spend());
         }
         spend
     }
@@ -90,13 +104,13 @@ impl<'a> Families<'a> {
         let owner = order
             .options()
             .part()
-            .and_then(|p| self.0.orders.get(&p.parent))
+            .and_then(|p| self.orders.get(&p.parent))
             .unwrap_or(order);
         let budget = owner
             .options()
             .budget
             .clone()
-            .unwrap_or_else(|| self.0.rules.budgets().order().clone());
+            .unwrap_or_else(|| self.rules.budgets().order().clone());
         (budget, self.family_spend(owner.id()))
     }
 }
@@ -115,18 +129,23 @@ pub(super) fn insert_order(factory: &mut Factory, cx: &mut Cx, id: &OrderId, eve
     };
     created.apply(&entry);
     cx.step.log.push(entry);
-    factory.orders.insert(id.clone(), created);
-    factory.scratch.insert(id.clone(), Scratch::default());
+    factory.ledger.orders.insert(id.clone(), created);
+    factory.ledger.scratch.insert(id.clone(), Scratch::default());
     true
 }
 
 /// G1 for a split with the user's `edits`: the parts become orders, and the parent gives up its worktree.
 pub(super) fn approve_split(factory: &mut Factory, cx: &mut Cx, id: &OrderId, edits: &[SplitEdit]) {
     let waits = |o: &Order| *o.condition() == Condition::Waiting(WaitReason::SplitApproval);
-    if !factory.fitting(cx, id, waits) {
+    if !factory.ledger.fitting(cx, id, waits) {
         return;
     }
-    let Some(proposal) = factory.orders.get(id).and_then(|o: &Order| o.family().proposed_split()) else {
+    let Some(proposal) = factory
+        .ledger
+        .orders
+        .get(id)
+        .and_then(|o: &Order| o.family().proposed_split())
+    else {
         cx.refuse(Some(id), Refused::NotNow);
         return;
     };
@@ -138,11 +157,11 @@ pub(super) fn approve_split(factory: &mut Factory, cx: &mut Cx, id: &OrderId, ed
         }
     };
     let children: Vec<OrderId> = (1..=parts.len()).map(|n| OrderId(format!("{id}-{n}"))).collect();
-    if children.iter().any(|c| factory.orders.contains_key(c)) {
+    if children.iter().any(|c| factory.ledger.orders.contains_key(c)) {
         cx.refuse(Some(id), Refused::Exists);
         return;
     }
-    factory.emit(
+    factory.ledger.emit(
         cx,
         id,
         Event::SplitApproved {
@@ -153,13 +172,13 @@ pub(super) fn approve_split(factory: &mut Factory, cx: &mut Cx, id: &OrderId, ed
     for (index, part) in parts.iter().enumerate() {
         create_part(factory, cx, id, index, part, &children);
     }
-    factory.run(cx, id);
+    factory.ledger.run(cx, id);
     factory.cleanup_next(cx, id, false);
 }
 
 /// The order of `part`, whose G1 was the split's: its specification is the part, approved.
 fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usize, part: &Part, children: &[OrderId]) {
-    let (Some(order), Some(child)) = (factory.orders.get(parent), children.get(index)) else {
+    let (Some(order), Some(child)) = (factory.ledger.orders.get(parent), children.get(index)) else {
         return;
     };
     let link = PartOf {
@@ -204,7 +223,7 @@ fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usiz
     if !insert_order(factory, cx, &child, event) {
         return;
     }
-    factory.emit(
+    factory.ledger.emit(
         cx,
         &child,
         Event::Specified {
@@ -216,13 +235,14 @@ fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usiz
         order: child.clone(),
         markdown,
     });
-    factory.emit(cx, &child, Event::Approved);
+    factory.ledger.emit(cx, &child, Event::Approved);
 }
 
 /// The commit the latest take-over into `branch` since `since` made, the base a sub-order starts from.
 fn newest_base(factory: &Factory, branch: &str, since: Stamp) -> Option<String> {
     let key = |at: Stamp| (at.wall, at.mono);
     factory
+        .ledger
         .orders
         .values()
         .filter(|o| o.base().branch == branch)
@@ -238,14 +258,14 @@ fn gate(factory: &Factory, order: &Order) -> Gate {
     };
     let mut waiting = false;
     for after in &part.after {
-        let Some(before) = factory.orders.get(after) else {
+        let Some(before) = factory.ledger.orders.get(after) else {
             continue;
         };
-        if before.taken_over() {
+        if before.work().taken_over() {
             continue;
         }
         let stop = match before.condition() {
-            _ if before.branch_kept() => Some(PredecessorStop::BranchKept),
+            _ if before.work().branch_kept() => Some(PredecessorStop::BranchKept),
             Condition::Aborted => Some(PredecessorStop::Aborted),
             Condition::Failed(_) => Some(PredecessorStop::Failed),
             _ => None,
@@ -260,7 +280,7 @@ fn gate(factory: &Factory, order: &Order) -> Gate {
 
 /// Whether sub-order `id` may leave intake: its predecessors are taken over, and it moved onto the base they left.
 pub(super) fn predecessors_done(factory: &mut Factory, cx: &mut Cx, id: &OrderId) -> bool {
-    let Some(order) = factory.orders.get(id) else {
+    let Some(order) = factory.ledger.orders.get(id) else {
         return false;
     };
     if order.options().part().is_none() {
@@ -268,12 +288,12 @@ pub(super) fn predecessors_done(factory: &mut Factory, cx: &mut Cx, id: &OrderId
     }
     match gate(factory, order) {
         Gate::Wait => {
-            factory.set_phase(cx, id, Phase::Predecessors);
+            factory.ledger.set_phase(cx, id, Phase::Predecessors);
             false
         }
         Gate::Held(order, stop) => {
-            factory.set_phase(cx, id, Phase::Idle);
-            factory.set_condition(
+            factory.ledger.set_phase(cx, id, Phase::Idle);
+            factory.ledger.set_condition(
                 cx,
                 id,
                 Condition::Waiting(WaitReason::PredecessorStopped { order, stop }),
@@ -284,10 +304,10 @@ pub(super) fn predecessors_done(factory: &mut Factory, cx: &mut Cx, id: &OrderId
             let newer =
                 newest_base(factory, &order.base().branch, order.created()).filter(|base| *base != order.base().commit);
             if let Some(base) = newer {
-                factory.emit(cx, id, Event::Rebased { base });
+                factory.ledger.emit(cx, id, Event::Rebased { base });
             }
-            if factory.orders.get(id).map(Order::phase) == Some(&Phase::Predecessors) {
-                factory.set_phase(cx, id, Phase::Idle);
+            if factory.ledger.orders.get(id).map(Order::phase) == Some(&Phase::Predecessors) {
+                factory.ledger.set_phase(cx, id, Phase::Idle);
             }
             true
         }
@@ -296,11 +316,13 @@ pub(super) fn predecessors_done(factory: &mut Factory, cx: &mut Cx, id: &OrderId
 
 /// The next step of a split order: its worktree goes, then it waits for its parts.
 pub(super) fn parts_next(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
-    let Some(order) = factory.orders.get(id) else { return };
-    if order.worktree().is_some() || !order.checkpoints_removed() {
+    let Some(order) = factory.ledger.orders.get(id) else {
+        return;
+    };
+    if order.work().worktree().is_some() || !order.work().checkpoints_removed() {
         factory.cleanup_next(cx, id, false);
     } else {
-        factory.set_phase(cx, id, Phase::Parts);
+        factory.ledger.set_phase(cx, id, Phase::Parts);
     }
 }
 
@@ -308,25 +330,29 @@ pub(super) fn parts_next(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
 /// finished are done, whatever paused them meanwhile.
 pub(super) fn release_parts(factory: &mut Factory, cx: &mut Cx) {
     let held: Vec<OrderId> = factory
+        .ledger
         .orders
         .values()
         .filter(|o| matches!(o.condition(), Condition::Waiting(WaitReason::PredecessorStopped { .. })))
         .map(|o| o.id().clone())
         .collect();
     for id in held {
-        let Some(order) = factory.orders.get(&id) else { continue };
+        let Some(order) = factory.ledger.orders.get(&id) else {
+            continue;
+        };
         match gate(factory, order) {
             Gate::Held(order, stop) => {
                 let condition = Condition::Waiting(WaitReason::PredecessorStopped { order, stop });
-                factory.set_condition(cx, &id, condition);
+                factory.ledger.set_condition(cx, &id, condition);
             }
             Gate::Ready | Gate::Wait => {
-                factory.run(cx, &id);
-                factory.set_phase(cx, &id, Phase::Idle);
+                factory.ledger.run(cx, &id);
+                factory.ledger.set_phase(cx, &id, Phase::Idle);
             }
         }
     }
     let parents: Vec<OrderId> = factory
+        .ledger
         .orders
         .values()
         .filter(|o| o.family().is_parent() && !o.finished() && *o.phase() == Phase::Parts)
@@ -334,7 +360,7 @@ pub(super) fn release_parts(factory: &mut Factory, cx: &mut Cx) {
             o.family()
                 .children()
                 .iter()
-                .all(|c| factory.orders.get(c).is_none_or(Order::finished))
+                .all(|c| factory.ledger.orders.get(c).is_none_or(Order::finished))
         })
         .map(|o| o.id().clone())
         .collect();
@@ -345,37 +371,41 @@ pub(super) fn release_parts(factory: &mut Factory, cx: &mut Cx) {
 
 /// Every part is finished: the split order is done if a part was taken over or its branch kept, else aborted.
 fn finish_parent(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
-    let Some(order) = factory.orders.get(id) else { return };
+    let Some(order) = factory.ledger.orders.get(id) else {
+        return;
+    };
     let any_done = order.family().children().iter().any(|c| {
         factory
+            .ledger
             .orders
             .get(c)
             .is_none_or(|o| o.station() == Station::Done && *o.condition() != Condition::Aborted)
     });
     if any_done {
-        factory.run(cx, id);
-        factory.enter(cx, id, Station::Done);
+        factory.ledger.run(cx, id);
+        factory.ledger.enter(cx, id, Station::Done);
         cx.effect(Effect::Notify {
             order: id.clone(),
             notice: Notice::Done,
         });
     } else {
-        factory.set_phase(cx, id, Phase::Idle);
-        factory.set_condition(cx, id, Condition::Aborted);
+        factory.ledger.set_phase(cx, id, Phase::Idle);
+        factory.ledger.set_condition(cx, id, Condition::Aborted);
     }
 }
 
 /// Aborts the unfinished parts of `id`, which was aborted.
 pub(super) fn abort_parts(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
     let children = factory
+        .ledger
         .orders
         .get(id)
         .map(|o| o.family().children().to_vec())
         .unwrap_or_default();
     for child in children {
-        if factory.orders.get(&child).is_some_and(|o| !o.finished()) {
-            factory.stop_work(cx, &child);
-            factory.set_condition(cx, &child, Condition::Aborted);
+        if factory.ledger.orders.get(&child).is_some_and(|o| !o.finished()) {
+            factory.ledger.stop_work(cx, &child);
+            factory.ledger.set_condition(cx, &child, Condition::Aborted);
             factory.cleanup_next(cx, &child, false);
         }
     }
@@ -383,9 +413,9 @@ pub(super) fn abort_parts(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
 
 /// Lets the user start sub-order `id` without the predecessor that stopped.
 pub(super) fn drop_predecessor(factory: &mut Factory, cx: &mut Cx, id: &OrderId, order: OrderId) {
-    factory.emit(cx, id, Event::DependencyDropped { order });
-    factory.run(cx, id);
-    factory.set_phase(cx, id, Phase::Idle);
+    factory.ledger.emit(cx, id, Event::DependencyDropped { order });
+    factory.ledger.run(cx, id);
+    factory.ledger.set_phase(cx, id, Phase::Idle);
     factory.advance(cx, id);
 }
 

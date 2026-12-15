@@ -85,7 +85,6 @@ impl NetworkView {
     }
 }
 
-/// One paired device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceView {
     id: String,

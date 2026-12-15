@@ -11,7 +11,7 @@ use ide_secrets::{SecretError, SecretStore};
 use ide_wire::{Call, ClientKind, Reply};
 use ide_wire_net::{Credentials, Fingerprint, Key};
 
-use crate::Client;
+use crate::{Client, ConnectError};
 
 /// How long a direct connection may take until the server admitted the device.
 const DIAL: Duration = Duration::from_secs(4);
@@ -46,7 +46,12 @@ pub enum Reached {
 impl Client {
     /// Connects over the network to the server at `address` (a tailnet name or address with its port, or a local
     /// port of an ssh tunnel) as the paired device of `credentials`, and introduces itself as `kind` at `version`.
-    pub fn remote(address: &str, credentials: &Credentials, kind: ClientKind, version: &str) -> io::Result<Client> {
+    pub fn remote(
+        address: &str,
+        credentials: &Credentials,
+        kind: ClientKind,
+        version: &str,
+    ) -> Result<Client, ConnectError> {
         let plain = ide_wire_net::dial::open(address, credentials, DIAL)?;
         Client::over(plain, kind, version)
     }
@@ -98,7 +103,10 @@ pub fn reach(
         }
     }
     if let Some(bridge) = bridge {
-        match bridge().and_then(|stream| Client::over(stream, kind, version)) {
+        match bridge()
+            .map_err(ConnectError::Unreachable)
+            .and_then(|stream| Client::over(stream, kind, version))
+        {
             Ok(client) => {
                 return Reached::Connected {
                     client,

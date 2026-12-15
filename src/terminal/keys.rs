@@ -56,7 +56,7 @@ pub(crate) fn run_shortcut(cx: &AppContext, window: &NSWindow, event: &NSEvent) 
 
 /// Whether the shortcut `key`, written like `shift+cmd+up`, is `chord` as Tapa reads a key press.
 fn is_chord(key: &str, chord: &Chord) -> bool {
-    let Some((modifiers, name)) = ide_core::keymap::split(key) else {
+    let Some((modifiers, name)) = ide_keymap::split(key) else {
         return false;
     };
     let has = |modifier: &str| modifiers.contains(&modifier);

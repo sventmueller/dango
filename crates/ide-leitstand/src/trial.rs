@@ -220,7 +220,7 @@ pub fn choose_setup(
 
 /// Starts the trial run of the setup of `root` as it stands.
 pub fn try_setup(leitstand: &Leitstand, root: &Path) {
-    let services = leitstand.services();
+    let services = leitstand.bridge.services();
     if !services.is_trusted(root) {
         return;
     }
@@ -293,7 +293,7 @@ pub fn confirm_setup(leitstand: &Leitstand, root: &Path) {
     };
     let (root, back) = (root.to_path_buf(), leitstand.back());
     let defaults = leitstand.defaults();
-    leitstand.with_environment(move |login| {
+    leitstand.bridge.with_environment(move |login| {
         let path = login.iter().find(|(name, _)| name == "PATH").map(|(_, v)| v.as_str());
         let queued = ide_core::lane::DISK.try_run(move || {
             let written = write(&root, &setup).map(|()| {

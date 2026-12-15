@@ -141,7 +141,7 @@ fn repository(folder: &Path, url: &str, stub: &Stub) -> Result<PathBuf, String> 
 fn open(root: PathBuf, then: fn(PathBuf, bool)) {
     let root = super::helpers::open_trusted(&root);
     if let Some(controller) = window_of(&root) {
-        controller.activate_panel(Panel::Ci);
+        controller.sidebar().activate_panel(Panel::Ci);
     }
     wait_for(root, ready, then);
 }
@@ -192,7 +192,7 @@ fn github_listed(root: PathBuf, ok: bool) {
         ok && listed,
         describe(&controller),
     );
-    let tip = controller.symbol_tip(Panel::Ci);
+    let tip = crate::window::symbol_tip(&controller, Panel::Ci);
     check(
         "the CI symbol carries no dot, its tooltip names the failed run",
         tip.1 == 0
@@ -312,7 +312,7 @@ fn gitlab_asks(root: PathBuf, ok: bool) {
         if let Some(controller) = window_of(&root) {
             panel::sign_in(&controller);
         }
-        wait_for(root, WindowController::has_sheet, token_sheet);
+        wait_for(root, crate::window::has_sheet, token_sheet);
     });
 }
 
@@ -388,7 +388,7 @@ fn ask_to_cancel(root: PathBuf) {
     if let Some(controller) = window_of(&root) {
         panel::cancel(&controller, 501);
     }
-    wait_for(root, WindowController::has_sheet, cancel_sheet);
+    wait_for(root, crate::window::has_sheet, cancel_sheet);
 }
 
 fn cancel_sheet(root: PathBuf, ok: bool) {
@@ -432,7 +432,7 @@ pub(crate) fn live() {
     };
     let root = super::helpers::open_trusted(&root);
     if let Some(controller) = window_of(&root) {
-        controller.activate_panel(Panel::Ci);
+        controller.sidebar().activate_panel(Panel::Ci);
     }
     super::helpers::wait_on_within(
         root,

@@ -1,4 +1,5 @@
-//! The Homebrew Cask (E2), which a tap of the owner's serves; Homebrew checks its checksum against the disk image.
+//! The Homebrew Cask, the app's second way out beside the disk image (E2), which a tap of the owner's serves; Homebrew
+//! checks its checksum against the disk image.
 
 use ide_product::{BUNDLE_ID, CASK, NAME};
 

@@ -201,16 +201,11 @@ fn end_left(left: &[Known], grace: Duration) {
 mod tests {
     use std::os::unix::process::{CommandExt, ExitStatusExt};
     use std::process::{Child, Command};
-    use std::time::Instant;
 
     use super::*;
 
-    fn eventually(what: &str, mut done: impl FnMut() -> bool) {
-        let until = Instant::now() + Duration::from_secs(10);
-        while !done() {
-            assert!(Instant::now() < until, "{what}");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    fn eventually(what: &str, done: impl FnMut() -> bool) {
+        ide_core::testing::eventually(Duration::from_secs(10), what, done);
     }
 
     fn known(child: &Child) -> Known {

@@ -99,7 +99,6 @@ struct Link {
     cloud: Store,
     /// Keeps the instance number reserved until the process exits.
     _slot: InstanceSlot,
-    /// This instance's record.
     record: String,
     /// Its name as the iPhone lists it.
     mac: String,
@@ -386,7 +385,10 @@ fn publish(cx: &State) {
         if let Some(link) = cx.link.get() {
             cx.writing.set(true);
             link.cloud.delete(&link.record, move |done| {
-                finished(done.map_err(Explained), "taking this instance off the iPhone");
+                finished(
+                    done.map_err(|why| Explained(why.to_string())),
+                    "taking this instance off the iPhone",
+                );
             });
         }
         return;
@@ -407,7 +409,10 @@ fn publish(cx: &State) {
     link.cloud
         .at(Priority::State)
         .save(RECORD_TYPE, &link.record, &[(FIELD, Value::Text(json))], move |done| {
-            finished(done.map_err(Explained), "writing the workspaces for the iPhone");
+            finished(
+                done.map_err(|why| Explained(why.to_string())),
+                "writing the workspaces for the iPhone",
+            );
         });
 }
 
@@ -449,7 +454,6 @@ impl State {
     }
 }
 
-/// Runs `work` on a thread of its own named `name`.
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> io::Result<()> {
     std::thread::Builder::new().name(name.to_owned()).spawn(work).map(drop)
 }

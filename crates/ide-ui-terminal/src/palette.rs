@@ -504,7 +504,6 @@ fn open_inner(
     true
 }
 
-/// Whether the palette is open.
 pub fn is_open() -> bool {
     crate::host::state().palette.borrow().is_some()
 }

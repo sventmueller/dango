@@ -1,6 +1,6 @@
 //! What the user can hand Claude besides files: the output of the terminal in view, the selection of an editor and
 //! the page of a browser tab. Each becomes an attachment of the message; the terminal's and the page's are outside
-//! text (E22).
+//! text, which may carry prompt injection (E22).
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -158,9 +158,9 @@ impl AgentTab {
             #[cfg(feature = "own-agent")]
             Signal::RuleAdded(rule) => crate::own_agent::add_rule(&self.cwd, rule),
             #[cfg(feature = "checkpoints")]
-            Signal::Delivered { turn, sent, checkpoint } => self.went_out(turn, sent.map_err(Explained), checkpoint),
+            Signal::Delivered { turn, sent, checkpoint } => self.went_out(turn, sent, checkpoint),
             #[cfg(not(feature = "checkpoints"))]
-            Signal::Delivered { turn, sent, .. } => self.went_out(turn, sent.map_err(Explained), None),
+            Signal::Delivered { turn, sent, .. } => self.went_out(turn, sent, None),
             #[cfg(feature = "checkpoints")]
             Signal::CheckpointFinished { started, finished, .. } => {
                 self.state.borrow_mut().checkpoint_finished(&started, &finished);

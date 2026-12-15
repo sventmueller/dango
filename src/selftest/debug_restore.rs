@@ -33,7 +33,7 @@ pub(super) fn run() {
                 window_of(&probe)
                     .and_then(|c| debug::seen(&c))
                     .is_some_and(|s| !s.consoles.is_empty() && s.breakpoints.len() == 2 && !s.watches.is_empty())
-                    && window_of(&probe).is_some_and(|c| c.inspect().panel == Some(Panel::Debug))
+                    && window_of(&probe).is_some_and(|c| crate::window::inspect(&c).panel == Some(Panel::Debug))
             },
             move |_| came_back(root),
         );
@@ -49,7 +49,7 @@ fn arrange(root: PathBuf) {
     debug::toggle_breakpoint(&controller, &file, 6);
     debug::set_condition(&controller, &file, 6, CONDITION);
     debug::add_watch(&controller, "hits");
-    controller.activate_panel(Panel::Debug);
+    controller.sidebar().activate_panel(Panel::Debug);
     debug::start_fake(&controller, script(&root));
     let probe = root.clone();
     wait_until(
@@ -100,8 +100,8 @@ fn came_back(root: PathBuf) {
     );
     check(
         "the debug panel comes back as the panel shown",
-        controller.inspect().panel == Some(Panel::Debug),
-        format!("{:?}", controller.inspect().panel),
+        crate::window::inspect(&controller).panel == Some(Panel::Debug),
+        format!("{:?}", crate::window::inspect(&controller).panel),
     );
     check(
         "the console comes back as the finished history, without input",

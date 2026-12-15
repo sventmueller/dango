@@ -68,7 +68,7 @@ impl Driver {
         }
     }
 
-    fn checkpointed(&mut self, turn: TurnId, result: Result<ide_git::Checkpoint, String>, signals: &mut Vec<Signal>) {
+    fn checkpointed(&mut self, turn: TurnId, result: ide_git::Result<ide_git::Checkpoint>, signals: &mut Vec<Signal>) {
         let prompt = match self.open.as_mut() {
             Some(open) if open.turn == turn && matches!(open.phase, Phase::Checkpointing(_)) => {
                 match std::mem::replace(&mut open.phase, Phase::Running) {
@@ -85,12 +85,15 @@ impl Driver {
                 }
                 self.deliver(prompt, signals);
             }
-            Err(message) if !self.for_user() => {
-                let why = format!("no checkpoint before the prompt: {message}");
+            Err(error) if !self.for_user() => {
+                let why = format!("no checkpoint before the prompt: {error}");
                 self.end_turn(Outcome::Failed(why), signals);
             }
-            Err(message) => {
-                signals.push(Signal::CheckpointFailed { turn, message });
+            Err(error) => {
+                signals.push(Signal::CheckpointFailed {
+                    turn,
+                    message: error.to_string(),
+                });
                 self.deliver(prompt, signals);
             }
         }

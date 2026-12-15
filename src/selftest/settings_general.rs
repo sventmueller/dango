@@ -70,12 +70,10 @@ fn damaged(before: Option<Vec<u8>>) {
     ide_core::settings::changed_outside(&[file.as_path()]);
 }
 
-/// The General tab's view.
 fn general_view() -> Option<Retained<NSView>> {
     tab_view(0)
 }
 
-/// The view of the settings window's tab at `index`.
 fn tab_view(index: isize) -> Option<Retained<NSView>> {
     let window = ide_ui_settings::selftest::window()?;
     let tabs = ide_ui_settings::selftest::tabs()?;

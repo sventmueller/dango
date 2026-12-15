@@ -334,7 +334,11 @@ fn stop_slow() {
         move || SLOW_ASKED.load(Ordering::SeqCst) > asked,
         |_| {
             press(sel!(ideBrowserReloadOrStop:));
-            let titles = || first_window().map(|c| c.tab_titles()).unwrap_or_default();
+            let titles = || {
+                first_window()
+                    .map(|c| crate::window::tab_titles(&c))
+                    .unwrap_or_default()
+            };
             let kept = move || front_url() == url("/b") && !titles().iter().any(|title| title == "tv-slow");
             // The address shows the page asked for until the stop takes, so the page before has to come back first.
             helpers::wait_until(kept, move |back| {
@@ -407,7 +411,8 @@ fn dialogs() {
         answer_sheet();
         wait(10, sheet_says("tv-confirm-text"), move |asked| {
             answer_sheet();
-            let titled = || first_window().is_some_and(|c| c.tab_titles().iter().any(|title| title == "tv-yes"));
+            let titled =
+                || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == "tv-yes"));
             wait(10, titled, move |answered| {
                 check(
                     "a page's alert and confirm ask in a sheet that names the page, and OK reaches the page",
@@ -451,7 +456,7 @@ fn popup() {
 }
 
 fn titled(title: &'static str) -> impl Fn() -> bool + Send + 'static {
-    move || first_window().is_some_and(|c| c.tab_titles().iter().any(|shown| shown == title))
+    move || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|shown| shown == title))
 }
 
 /// A wrong password asks again and says so; the right one lets the page in.

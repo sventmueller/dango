@@ -238,7 +238,7 @@ fn tested(ok: bool, waited: String) {
     let Some(controller) = controller() else {
         return give_up(SCENARIO, "the repository's window is open");
     };
-    controller.activate_panel(Panel::Git);
+    controller.sidebar().activate_panel(Panel::Git);
     poll(
         GIT,
         || seen().is_some_and(|s| s.changes.iter().any(|p| p == Path::new(LIB))),

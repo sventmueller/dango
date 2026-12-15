@@ -1,5 +1,5 @@
 //! Getting a session of an order ready to launch (E165, E170, E172): off the main thread, the path's program, the
-//! login shell's environment and what E186 leaves of it, the folders the order's build reads beside the repository
+//! login shell's environment and what is left of it without credentials (E186), the folders the order's build reads beside the repository
 //! (E188) and its toolchains, and the id that resumes the session after a restart (A15): a UUID Claude starts under, or the own agent's
 //! thread, whose stored conversation it picks up. The launch itself happens on the main thread.
 
@@ -43,7 +43,7 @@ impl Leitstand {
         #[cfg(feature = "selftest")]
         let script = self.probe.script_for(&title, wanted.role);
         let root = root.to_path_buf();
-        let (back, services) = (self.back(), self.services());
+        let (back, services) = (self.back(), self.bridge.services());
         let started = crate::spawn("order-session", move || {
             let login = login(&*services);
             let mut env = ide_process::order_env::for_orders(&login, &[]);
@@ -123,12 +123,14 @@ fn find(services: &dyn crate::Services, login: &[(String, String)], wanted: &Wan
             ..program(ide_session::prepare::find_claude(login).map(Program::Claude))
         },
         Agent::Codex => {
-            program(ide_process::tool::which("codex", path).map(|codex| {
-                match ide_codex::order::mcp_servers(ide_process::Supervisor::global(), &codex, login) {
-                    Ok(servers) => Program::Codex(codex, servers),
-                    Err(why) => Program::Unready(why.to_string()),
-                }
-            }))
+            program(
+                ide_process::tool::which("codex", path).map(|codex| {
+                    match ide_session::prepare::codex_mcp_servers(&codex, login) {
+                        Ok(servers) => Program::Codex(codex, servers),
+                        Err(why) => Program::Unready(why.to_string()),
+                    }
+                }),
+            )
         }
         Agent::Own => match own::start(services, &wanted.worktree, &wanted.entry, wanted.resume.as_deref()) {
             Ok(start) => Found {

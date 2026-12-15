@@ -222,7 +222,6 @@ pub(crate) fn unfold_at_cursor(view: &EditorTextView) {
     unfold_where(view, |r| r.start == next || r.contains(&at));
 }
 
-/// Folds every range of `view`.
 #[cfg_attr(
     not(feature = "selftest"),
     expect(unreachable_pub, reason = "the self-test re-exports it")
@@ -233,7 +232,6 @@ pub fn fold_all(view: &EditorTextView) {
     }
 }
 
-/// Unfolds everything in `view`.
 #[cfg_attr(
     not(feature = "selftest"),
     expect(unreachable_pub, reason = "the self-test re-exports it")

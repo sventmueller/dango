@@ -66,7 +66,6 @@ pub struct TestId {
 /// Where something is in the source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Location {
-    /// The file.
     pub path: PathBuf,
     /// The line, counted from 1.
     pub line: u32,
@@ -75,7 +74,6 @@ pub struct Location {
 /// A test the tool lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Test {
-    /// Who it is.
     pub id: TestId,
     /// Where it is, if the tool says.
     pub location: Option<Location>,
@@ -100,7 +98,6 @@ pub enum State {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub id: TestId,
-    /// What became of it.
     pub(crate) state: State,
     /// The failure's or skip's message.
     pub(crate) message: Option<String>,
@@ -111,7 +108,6 @@ pub struct Report {
 }
 
 impl Report {
-    /// What became of it.
     pub fn state(&self) -> State {
         self.state
     }
@@ -136,7 +132,6 @@ pub struct Command {
     /// The program, looked for on the PATH where it is no path.
     pub program: String,
     pub args: Vec<String>,
-    /// Where it runs.
     pub cwd: PathBuf,
     /// Variables it gets beside the environment.
     pub env: Vec<(String, String)>,
@@ -167,20 +162,15 @@ pub enum DebugTarget {
     },
     /// A Python module through debugpy, such as `pytest` with the test's node id.
     PythonModule {
-        /// The module.
         module: String,
-        /// Its arguments.
         args: Vec<String>,
-        /// Where it runs.
         cwd: PathBuf,
     },
     /// A Node program through js-debug: the test runner's entry with its filter.
     Node {
         /// The runner's resolved entry file.
         program: PathBuf,
-        /// Its arguments.
         args: Vec<String>,
-        /// Where it runs.
         cwd: PathBuf,
     },
 }

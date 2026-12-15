@@ -56,7 +56,6 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDECiLogTab"]
     #[ivars = LogIvars]
-    /// A CI job's log in a tab.
     pub(crate) struct LogTab;
 
     unsafe impl NSObjectProtocol for LogTab {}
@@ -235,7 +234,6 @@ impl LogTab {
         ui.agent.setHidden(job.state != State::Failed);
     }
 
-    /// Reads the log again.
     pub(crate) fn reload(&self) {
         if self.ivars().loading.replace(true) {
             return;

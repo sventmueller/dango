@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_companion::{Action, CiSummary, GitSummary, Session, Status, Want};
 use ide_ui_common::workspace_host::{TabId, Trust, Workspace};
@@ -17,7 +16,6 @@ use crate::{Answer, State};
 pub struct Remote {
     /// The folder of its copy on this Mac, where its agents are looked up.
     pub base: PathBuf,
-    /// The server.
     pub host: String,
     /// The folder there, empty for the home folder.
     pub folder: String,
@@ -25,9 +23,7 @@ pub struct Remote {
 
 /// A terminal tab as the iPhone lists it.
 pub struct Terminal {
-    /// The tab.
     pub tab: TabId,
-    /// Its title.
     pub title: String,
     /// Whether it runs something, waits or failed.
     pub status: Status,
@@ -46,9 +42,7 @@ pub struct KeptAccounts {
     pub active: String,
 }
 
-/// The app the companion belongs to.
 pub trait Host {
-    /// The link's state in the running app.
     fn state(&self) -> Rc<State>;
     /// The CloudKit container the iPhone app reads.
     fn container(&self) -> &str;
@@ -66,7 +60,6 @@ pub trait Host {
     }
     /// The branch and changes the Git panel read last.
     fn git(&self, workspace: Workspace) -> Option<GitSummary>;
-    /// The workspace's terminal tabs.
     fn terminals(&self, workspace: Workspace) -> Vec<Terminal>;
     /// The view of terminal `tab`, its shell started if the workspace trusts it and it never showed.
     fn terminal_view(&self, workspace: Workspace, tab: TabId) -> Option<Retained<TerminalView>>;
@@ -135,27 +128,16 @@ fn unsupported() -> &'static str {
     t("Das kann diese App auf dem Mac nicht.")
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the companion belongs to; once, before [`crate::launched`].
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the companion belongs to; once, before [`crate::launched`].
+    pub fn install(Host);
+    /// The app the companion belongs to.
+    pub fn host() expects "the app installs its host before the companion starts";
 }
 
 /// The app the companion belongs to, `None` before it installed itself.
 pub(crate) fn installed() -> Option<&'static (dyn Host + Sync)> {
     HOST.get().copied()
-}
-
-/// The app the companion belongs to.
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the companion starts")
 }
 
 #[cfg(test)]

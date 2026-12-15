@@ -25,7 +25,7 @@ pub(crate) use there::{runs_there, server_of};
 /// Puts the debugger of the window's folder in place, with the breakpoints and watches the project kept.
 pub(crate) fn attach(controller: &WindowController) {
     ide_ui_debug::attach(controller.context().debug(), controller.handle());
-    if controller.shown_panel() == Some(crate::window::Panel::Debug) {
+    if controller.sidebar().shown_panel() == Some(crate::window::Panel::Debug) {
         shown(controller);
     }
 }
@@ -78,7 +78,7 @@ pub(crate) struct KeptConsole {
     pub(crate) history: Vec<ConsoleLine>,
 }
 
-impl ide_core::layout::Kind for KeptConsole {
+impl ide_layout::Kind for KeptConsole {
     const NAME: &'static str = "debug";
 }
 

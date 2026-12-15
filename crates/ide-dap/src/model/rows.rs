@@ -34,7 +34,6 @@ pub enum Key {
     Section(Section),
     /// The line a section shows while it has nothing.
     Empty(Section),
-    /// A session.
     Session(u64),
     /// A thread of a session.
     Thread(u64, i64),

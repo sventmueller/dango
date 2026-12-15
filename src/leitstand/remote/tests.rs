@@ -151,3 +151,43 @@ fn a_delta_lays_onto_the_sessions_copy_and_anything_else_is_no_batch() {
     assert_eq!(copies[&session].id(), thread.id());
     assert_eq!(copies[&session].agent(), "claude");
 }
+
+#[test]
+fn a_call_names_the_folder_that_decides_its_server_and_without_one_the_app_keeps_the_orders() {
+    let cx = AppContext::default();
+    let here = PathBuf::from("/work/app");
+    let order = ide_factory::OrderId("o1".into());
+    assert_eq!(root_of(&Call::Attach(here.clone())), Some(here.as_path()));
+    assert_eq!(root_of(&Call::Detail(here.clone(), order)), Some(here.as_path()));
+    assert_eq!(root_of(&Call::Running), None);
+    assert_eq!(root_of(&settings_call()), None, "the defaults are no folder's");
+    assert!(!served(&cx), "a test binary has no server app");
+    assert!(!served_for(&cx, &Call::Panel(here.clone())));
+    assert!(!served_for(&cx, &Call::Running));
+    assert!(!served_at(&cx, &here));
+}
+
+#[test]
+fn without_a_server_a_call_has_no_answer_and_its_coming_and_going_changes_nothing() {
+    let cx = AppContext::default();
+    let here = PathBuf::from("/work/app");
+    assert_eq!(ask::<serde_json::Value>(&cx, &Call::Panel(here.clone())), None);
+    tell(&cx, &Call::Attach(here));
+    connected(&cx);
+    lost(&cx);
+    send_settings(&cx);
+    asked(&cx, 1, "{}".into());
+    heard(&cx, "not an event");
+    assert!(shown(&cx).is_empty(), "no window shows a folder");
+    assert!(cx.leitstand_runtime().remote().hosts().connected(&cx).is_empty());
+}
+
+#[test]
+fn a_remote_workspace_without_the_server_there_says_why_its_orders_cannot_run() {
+    let dir = ide_core::testing::Scratch::new("lr-why-not");
+    let workspace = crate::remote::testing::Workspace::new(dir.path(), "/srv/app");
+    assert!(why_not(&workspace.remote.base).is_some_and(|why| !why.is_empty()));
+    assert_eq!(why_not(Path::new("/work/app")), None, "a folder of this Mac");
+    assert!(!is_remote(Path::new("/work/app")));
+    assert!(!runs_orders(&workspace.remote.base), "no server there");
+}

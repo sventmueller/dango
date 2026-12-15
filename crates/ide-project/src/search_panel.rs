@@ -43,7 +43,6 @@ pub enum Outcome {
 
 /// The matches of one file.
 pub struct Group {
-    /// The file.
     pub path: PathBuf,
     /// The path below the folder, as the row shows it.
     pub relative: String,
@@ -81,7 +80,6 @@ pub enum Only {
 
 /// What the search field, its toggles and the file patterns hold.
 pub struct Query<'a> {
-    /// The pattern.
     pub text: &'a str,
     /// Whether case matters.
     pub case: bool,
@@ -346,7 +344,6 @@ impl Model {
             .map_or(options.pattern.is_empty(), |started| started == options)
     }
 
-    /// Whether a search still runs.
     pub fn running(&self) -> bool {
         self.running
     }

@@ -55,7 +55,6 @@ impl Files<'_> {
         }
     }
 
-    /// Writes `bytes` as the file `path`.
     pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         match self {
             Files::Here => std::fs::write(path, bytes),

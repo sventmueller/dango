@@ -23,7 +23,6 @@ pub enum Message {
 }
 
 impl Message {
-    /// The frame body.
     pub fn to_body(&self) -> Vec<u8> {
         serde_json::to_vec(self).unwrap_or_default()
     }
@@ -39,7 +38,6 @@ impl Message {
     }
 }
 
-/// What a client asks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "call", content = "with", rename_all = "snake_case")]
 pub enum Call {
@@ -55,49 +53,77 @@ pub enum Call {
     OpenTerminal(TerminalSpec),
     /// Turns this connection into the terminal's byte stream once [`Reply::Attached`] came: what the client writes
     /// is typed into the terminal, what the terminal writes comes back, starting with what it showed recently.
-    Attach { id: u64, columns: u16, rows: u16 },
-    /// The terminal's new size.
-    Resize { id: u64, columns: u16, rows: u16 },
-    /// The terminals the server holds.
+    Attach {
+        id: u64,
+        columns: u16,
+        rows: u16,
+    },
+    Resize {
+        id: u64,
+        columns: u16,
+        rows: u16,
+    },
     Terminals,
     /// Ends the terminal's program.
-    CloseTerminal { id: u64 },
+    CloseTerminal {
+        id: u64,
+    },
     /// Starts an agent session from an `ide_session::PortableLaunch` as JSON text, which keeps the thread's maps
     /// readable; answered with [`Reply::Answer`] carrying the session's number or why it did not start.
     StartSession(String),
     /// Runs an `ide_session::Command` on the session; answered with [`Reply::Answer`] carrying its reply.
-    Session { id: u64, command: String },
+    Session {
+        id: u64,
+        command: String,
+    },
     /// Runs an `ide_session::HandleCall` on the session's handle; answered with [`Reply::Answer`].
-    SessionHandle { id: u64, call: String },
+    SessionHandle {
+        id: u64,
+        call: String,
+    },
     /// Ends the session and lets it go.
-    EndSession { id: u64 },
+    EndSession {
+        id: u64,
+    },
     /// The sessions the server runs; answered with [`Reply::Sessions`].
     Sessions,
     /// The client's answer to the server's [`Event::Ask`] `id` as JSON text, `None` when it has none; answered with
     /// [`Reply::Done`].
-    Answer { id: i64, answer: Option<String> },
+    Answer {
+        id: i64,
+        answer: Option<String>,
+    },
     /// Opens a pairing code for a device that pairs over the network; answered with [`Reply::PairingCode`].
     PairingCode,
     /// The devices paired over the network; answered with [`Reply::Devices`].
     Devices,
     /// Forgets a paired device, which can no longer connect.
-    RevokeDevice { id: String },
+    RevokeDevice {
+        id: String,
+    },
     /// The network listener's state; answered with [`Reply::Network`].
     Network,
     /// Changes the listener's settings; answered with [`Reply::Network`].
     SetNetwork(crate::NetworkSettings),
     /// Pairs the calling client itself, which reached the server through the local socket or the ssh bridge and is
     /// trusted by that; answered with [`Reply::Paired`].
-    PairDevice { name: String },
+    PairDevice {
+        name: String,
+    },
     /// What the server sees in place of a call a network connection may not make, named by `call`; refused.
-    NotOverNetwork { call: String },
+    NotOverNetwork {
+        call: String,
+    },
     /// A Mac client's windows as an `ide_companion::Report` in JSON text, which the server keeps (stage 5); answered
     /// with [`Reply::Companion`] carrying the `ide_companion::Adopt` list of what the client opens as tabs.
     ReportWorkspaces(String),
     /// The remote workspaces a Mac has open on this machine, which the server keeps for the iPhone while no client is
     /// connected, with the trust the user gave each on that Mac (docs/phase-22.md, stage 6d); `by` names the Mac, and
     /// the list replaces what it held before. Answered with [`Reply::Done`].
-    HoldWorkspaces { by: String, workspaces: Vec<HeldWorkspace> },
+    HoldWorkspaces {
+        by: String,
+        workspaces: Vec<HeldWorkspace>,
+    },
     /// The workspaces and tabs the server keeps; answered with [`Reply::Companion`].
     Workspaces,
     /// The snapshot of this server the iPhone shows; answered with [`Reply::Companion`] carrying an
@@ -105,7 +131,9 @@ pub enum Call {
     CompanionSnapshot,
     /// The thread of agent session `session` as the iPhone reads it; answered with [`Reply::Companion`] carrying the
     /// thread record's JSON.
-    CompanionThread { session: String },
+    CompanionThread {
+        session: String,
+    },
     /// Carries out an `ide_companion::Command` in JSON text, as the iPhone sends it over the network; answered with
     /// [`Reply::Companion`] carrying an `ide_companion::Answered`.
     CompanionCommand(String),
@@ -173,7 +201,6 @@ pub struct HeldWorkspace {
     pub trusted: bool,
 }
 
-/// What a server answers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "reply", content = "with", rename_all = "snake_case")]
 pub enum Reply {
@@ -297,13 +324,11 @@ pub struct TerminalSpec {
     pub name: Option<String>,
 }
 
-/// The program a terminal runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TerminalProgram {
     /// The user's shell as a login shell.
     LoginShell(std::path::PathBuf),
-    /// A program with its arguments.
     Command {
         program: std::path::PathBuf,
         args: Vec<String>,
@@ -328,7 +353,6 @@ pub struct TerminalInfo {
     pub pid: u32,
 }
 
-/// Who connects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClientKind {
@@ -397,7 +421,6 @@ pub struct Status {
     pub running: Option<Vec<String>>,
 }
 
-/// How the server's iCloud is doing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudInfo {
     pub available: bool,
@@ -408,21 +431,39 @@ pub struct CloudInfo {
     pub pushes: u64,
 }
 
-/// One connected client.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClientInfo {
     pub kind: ClientKind,
     pub version: String,
 }
 
+/// Why a server of this build refuses a client's handshake: the protocols the client speaks, `(oldest, newest)`, share
+/// none with the server's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoCommonProtocol {
+    pub client: (u32, u32),
+}
+
+impl std::fmt::Display for NoCommonProtocol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (oldest, newest) = self.client;
+        write!(
+            f,
+            "client speaks protocols {oldest}–{newest}, server {OLDEST_PROTOCOL}–{PROTOCOL}"
+        )
+    }
+}
+
+impl std::error::Error for NoCommonProtocol {}
+
 /// The protocol a server of this build uses with a client that says `hello`, or why there is none.
-pub fn negotiate(hello: &Hello) -> Result<u32, String> {
+pub fn negotiate(hello: &Hello) -> Result<u32, NoCommonProtocol> {
     let (oldest, newest) = hello.protocols;
     let protocol = newest.min(PROTOCOL);
     if oldest > newest || protocol < oldest.max(OLDEST_PROTOCOL) {
-        return Err(format!(
-            "client speaks protocols {oldest}–{newest}, server {OLDEST_PROTOCOL}–{PROTOCOL}"
-        ));
+        return Err(NoCommonProtocol {
+            client: hello.protocols,
+        });
     }
     Ok(protocol)
 }
@@ -513,7 +554,14 @@ mod tests {
             protocols: (PROTOCOL + 1, PROTOCOL + 2),
             ..Hello::new(ClientKind::Mac, "x")
         };
-        assert!(negotiate(&too_new).is_err());
+        assert_eq!(
+            negotiate(&too_new).map_err(|error| error.to_string()),
+            Err(format!(
+                "client speaks protocols {}–{}, server {OLDEST_PROTOCOL}–{PROTOCOL}",
+                PROTOCOL + 1,
+                PROTOCOL + 2
+            ))
+        );
         let backwards = Hello {
             protocols: (2, 1),
             ..Hello::new(ClientKind::Mac, "x")

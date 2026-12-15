@@ -5,13 +5,16 @@ use std::time::Duration;
 
 use ide_wire::{Call, Endpoint, Listen, NetworkSettings, NetworkState, Reply};
 
+use crate::CliError;
+
 const ASK: Duration = Duration::from_secs(5);
 /// How long `pair` waits for a server it started.
 const STARTUP: Duration = Duration::from_secs(5);
+const NETWORK_USAGE: &str = "usage: ide-server network [on|off] [--port <port>]";
 
 /// Opens a pairing code and prints it with the addresses the device can reach the server at, starting the server
 /// first where none runs.
-pub(crate) fn pair(endpoint: &Endpoint) -> Result<(), String> {
+pub(crate) fn pair(endpoint: &Endpoint) -> Result<(), CliError> {
     let client = match crate::connect(endpoint) {
         Ok(client) => client,
         Err(_) => {
@@ -24,9 +27,9 @@ pub(crate) fn pair(endpoint: &Endpoint) -> Result<(), String> {
 }
 
 /// What `pair` prints: a new code and the addresses the server at `client` listens at.
-fn pairing(client: &ide_server::Client) -> Result<String, String> {
+fn pairing(client: &ide_server::Client) -> Result<String, CliError> {
     let Reply::PairingCode(code) = ask(client, Call::PairingCode)? else {
-        return Err("unexpected answer".to_string());
+        return Err(CliError::Unexpected);
     };
     let minutes = code.until.saturating_sub(now()) / 60;
     let (first, second) = code.code.split_at(code.code.len() / 2);
@@ -40,10 +43,10 @@ fn pairing(client: &ide_server::Client) -> Result<String, String> {
 /// Makes a device for the iPhone and prints it as JSON for the Mac to hand on (E304), starting the server first where
 /// none runs; prints nothing when the iPhone holds one already or could not reach the server. Standard input lists, as
 /// JSON, the fingerprints of the servers the iPhone holds devices for.
-pub(crate) fn grant(endpoint: &Endpoint) -> Result<(), String> {
+pub(crate) fn grant(endpoint: &Endpoint) -> Result<(), CliError> {
     let mut input = String::new();
-    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).map_err(|error| error.to_string())?;
-    let granted: Vec<String> = serde_json::from_str(&input).map_err(|error| error.to_string())?;
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
+    let granted: Vec<String> = serde_json::from_str(&input)?;
     let client = match crate::connect(endpoint) {
         Ok(client) => client,
         Err(_) => {
@@ -60,8 +63,8 @@ pub(crate) fn grant(endpoint: &Endpoint) -> Result<(), String> {
 
 /// The server `connect` reaches within [`STARTUP`].
 pub(crate) fn wait_for_server(
-    connect: impl Fn() -> Result<ide_server::Client, String>,
-) -> Result<ide_server::Client, String> {
+    connect: impl Fn() -> Result<ide_server::Client, CliError>,
+) -> Result<ide_server::Client, CliError> {
     let deadline = std::time::Instant::now() + STARTUP;
     loop {
         std::thread::sleep(Duration::from_millis(200));
@@ -73,16 +76,15 @@ pub(crate) fn wait_for_server(
     }
 }
 
-/// Lists the paired devices.
-pub(crate) fn devices(endpoint: &Endpoint) -> Result<(), String> {
+pub(crate) fn devices(endpoint: &Endpoint) -> Result<(), CliError> {
     print!("{}", devices_text(&crate::connect(endpoint)?)?);
     Ok(())
 }
 
 /// What `devices` prints of the server at `client`.
-fn devices_text(client: &ide_server::Client) -> Result<String, String> {
+fn devices_text(client: &ide_server::Client) -> Result<String, CliError> {
     let Reply::Devices(devices) = ask(client, Call::Devices)? else {
-        return Err("unexpected answer".to_string());
+        return Err(CliError::Unexpected);
     };
     if devices.is_empty() {
         return Ok("No device is paired.\n".to_string());
@@ -99,21 +101,23 @@ fn devices_text(client: &ide_server::Client) -> Result<String, String> {
 }
 
 /// Forgets the device whose id `args` names.
-pub(crate) fn revoke(endpoint: &Endpoint, args: &[String]) -> Result<(), String> {
-    let id = args.first().ok_or("usage: ide-server revoke <device id>")?;
+pub(crate) fn revoke(endpoint: &Endpoint, args: &[String]) -> Result<(), CliError> {
+    let id = args
+        .first()
+        .ok_or(CliError::Usage("usage: ide-server revoke <device id>"))?;
     ask(&crate::connect(endpoint)?, Call::RevokeDevice { id: id.clone() }).map(drop)
 }
 
 /// Shows the listener, or turns it `on` (while a device is paired) or `off`, or moves it with `--port <port>`.
-pub(crate) fn network(endpoint: &Endpoint, args: &[String]) -> Result<(), String> {
+pub(crate) fn network(endpoint: &Endpoint, args: &[String]) -> Result<(), CliError> {
     print!("{}", network_at(&crate::connect(endpoint)?, args)?);
     Ok(())
 }
 
 /// What `network` prints of the server at `client` once it carried out `args`.
-fn network_at(client: &ide_server::Client, args: &[String]) -> Result<String, String> {
+fn network_at(client: &ide_server::Client, args: &[String]) -> Result<String, CliError> {
     let Reply::Network(mut state) = ask(client, Call::Network)? else {
-        return Err("unexpected answer".to_string());
+        return Err(CliError::Unexpected);
     };
     let mut settings: NetworkSettings = state.settings;
     let mut changed = false;
@@ -124,9 +128,9 @@ fn network_at(client: &ide_server::Client, args: &[String]) -> Result<String, St
             "off" => settings.listen = Listen::Off,
             "--port" => {
                 let port = args.next().and_then(|port| port.parse().ok());
-                settings.port = port.ok_or("usage: ide-server network [on|off] [--port <port>]")?;
+                settings.port = port.ok_or(CliError::Usage(NETWORK_USAGE))?;
             }
-            _ => return Err("usage: ide-server network [on|off] [--port <port>]".to_string()),
+            _ => return Err(CliError::Usage(NETWORK_USAGE)),
         }
         changed = true;
     }
@@ -152,8 +156,8 @@ fn state_text(state: &NetworkState) -> String {
     )
 }
 
-fn ask(client: &ide_server::Client, call: Call) -> Result<Reply, String> {
-    client.call(call, ASK).map_err(|error| error.to_string())
+fn ask(client: &ide_server::Client, call: Call) -> Result<Reply, CliError> {
+    Ok(client.call(call, ASK)?)
 }
 
 fn now() -> u64 {

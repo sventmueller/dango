@@ -59,7 +59,6 @@ pub(crate) struct AgentPanel {
     held: HeldReload,
     /// A reading waits, as the panel was out of view or its workspace off the screen.
     missed: Cell<bool>,
-    /// The state that holds the panels.
     panels: std::rc::Weak<crate::State>,
 }
 
@@ -89,7 +88,6 @@ fn panel_of(state: &crate::State, controller: &Workspace) -> Option<Rc<AgentPane
     panels.iter().find(|p| p.controller == *controller).cloned()
 }
 
-/// The panel with the id `key` among those `state` holds.
 fn panel_by_key(state: &crate::State, key: usize) -> Option<Rc<AgentPanel>> {
     state.agent_panels.panels.borrow().iter().find(|p| p.id == key).cloned()
 }
@@ -150,7 +148,6 @@ fn bookmarks_in(file: &Path) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
-/// Writes the bookmarks `marks`.
 fn write_bookmarks(marks: &BTreeSet<String>) -> std::io::Result<()> {
     write_bookmarks_to(&bookmarks_file(), marks)
 }
@@ -297,7 +294,6 @@ impl AgentPanel {
         away
     }
 
-    /// Shows `lists` with the open tabs `state` holds.
     fn show(&self, state: &crate::State, lists: Lists) {
         let Some(controller) = self.controller.load() else {
             return;

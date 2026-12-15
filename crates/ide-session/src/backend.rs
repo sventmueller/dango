@@ -14,7 +14,6 @@ pub(crate) const DENIED: &str = "The user denied this tool call.";
 /// How long a stopped process gets to end on its own before the supervisor's signals.
 pub(crate) const GRACE: Duration = Duration::from_secs(2);
 
-/// The session a driver drives.
 pub(crate) struct Backend(Box<dyn AgentSession>);
 
 impl Backend {

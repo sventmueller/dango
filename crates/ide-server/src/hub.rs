@@ -72,12 +72,10 @@ impl Hub {
         &self.instance
     }
 
-    /// The server's version.
     pub fn version(&self) -> &str {
         &self.version
     }
 
-    /// How the server is doing.
     pub fn status(&self) -> Status {
         Status {
             instance: self.instance.clone(),

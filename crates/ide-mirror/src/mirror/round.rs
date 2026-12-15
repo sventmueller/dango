@@ -38,7 +38,6 @@ pub(super) fn differs_here(root: &Path, path: &str, manifest: &Manifest) -> bool
     }
 }
 
-/// What a round changes.
 struct Plan {
     fetch: Vec<(String, Stat)>,
     delete: Vec<String>,

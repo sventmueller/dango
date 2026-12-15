@@ -19,7 +19,6 @@ use ide_ui_common::util::{label, ns};
 /// The identifier of an order row's detail, which takes the runtime in place.
 const DETAIL: &str = "ideFactoryDetail";
 
-/// The view of `line`.
 pub(crate) fn view(mtm: MainThreadMarker, line: &Line) -> Retained<NSView> {
     match line {
         Line::Drafts(count) => {

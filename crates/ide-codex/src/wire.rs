@@ -10,9 +10,7 @@ use serde_json::Value;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Id {
-    /// A number.
     Number(i64),
-    /// A string.
     Text(String),
 }
 
@@ -30,9 +28,7 @@ impl std::fmt::Display for Id {
 pub struct RpcError {
     /// The JSON-RPC code, such as `-32600` for a request the server refuses in its state.
     pub code: i64,
-    /// What the server says.
     pub message: String,
-    /// What the server attached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
 }
@@ -40,10 +36,8 @@ pub struct RpcError {
 impl RpcError {
     /// The request is not valid now, such as one before `initialize`; the server also uses it for unknown methods.
     pub const INVALID_REQUEST: i64 = -32600;
-    /// The method is not known.
     pub const METHOD_NOT_FOUND: i64 = -32601;
 
-    /// An error with `code` and `message`.
     pub fn new(code: i64, message: impl Into<String>) -> RpcError {
         RpcError {
             code,
@@ -64,32 +58,22 @@ impl std::fmt::Display for RpcError {
 pub enum Message {
     /// A request that waits for an answer.
     Request {
-        /// Its id.
         id: Id,
-        /// The method.
         method: String,
         /// Its parameters; `Null` when there are none.
         params: Value,
     },
-    /// A notification.
     Notification {
-        /// The method.
         method: String,
         /// Its parameters; `Null` when there are none.
         params: Value,
     },
     /// A successful answer.
-    Response {
-        /// The request's id.
-        id: Id,
-        /// The result.
-        result: Value,
-    },
+    Response { id: Id, result: Value },
     /// A failed answer.
     Error {
         /// The request's id; `None` when the server could not read it.
         id: Option<Id>,
-        /// The error.
         error: RpcError,
     },
 }

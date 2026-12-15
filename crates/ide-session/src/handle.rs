@@ -60,7 +60,6 @@ impl Handle {
         }
     }
 
-    /// The path the session takes.
     pub fn kind(&self) -> PathKind {
         match self.0 {
             Inner::Claude(_) => PathKind::Claude,
@@ -77,7 +76,6 @@ impl Handle {
             .map_or_else(|remote| remote.flag(HandleCall::IsReady), |session| session.is_ready())
     }
 
-    /// Whether the agent's process has ended.
     pub fn is_ended(&self) -> bool {
         self.session()
             .map_or_else(|remote| remote.flag(HandleCall::IsEnded), |session| session.is_ended())
@@ -94,7 +92,6 @@ impl Handle {
         }
     }
 
-    /// How the session's Remote Control stands.
     pub fn remote_control(&self) -> RemoteControl {
         match &self.0 {
             Inner::Claude(session) => RemoteControl::of_claude(session.remote_control()),
@@ -232,7 +229,6 @@ impl Handle {
         matches!(self.0, Inner::Remote(_))
     }
 
-    /// The session's process.
     pub fn process_id(&self) -> Option<ProcessId> {
         match &self.0 {
             Inner::Claude(session) => Some(session.process_id()),
@@ -384,14 +380,18 @@ impl Handle {
 
     /// Has Claude Code bring the files back to before the prompt `message` from its own file history; `done` gets
     /// the files it changed, or why it could not, on another thread. False on the other paths.
-    pub fn rewind_files(&self, message: &str, done: impl FnOnce(Result<Vec<String>, String>) + Send + 'static) -> bool {
+    pub fn rewind_files(
+        &self,
+        message: &str,
+        done: impl FnOnce(Result<Vec<String>, Explained>) + Send + 'static,
+    ) -> bool {
         if let Inner::Remote(remote) = &self.0 {
             if remote.kind != PathKind::Claude {
                 return false;
             }
             let read = |reply| match reply {
                 Some(HandleReply::Files(result)) => result,
-                _ => Err(crate::words::gone().0),
+                _ => Err(crate::words::gone()),
             };
             remote.then(HandleCall::RewindFiles(message.to_string()), read, done);
             return true;
@@ -402,8 +402,8 @@ impl Handle {
         session.rewind_files(message).then(move |result| {
             done(match result {
                 Ok(rewound) if rewound.can_rewind => Ok(rewound.files_changed),
-                Ok(rewound) => Err(rewound.error.unwrap_or_default()),
-                Err(error) => Err(error.explain()),
+                Ok(rewound) => Err(Explained(rewound.error.unwrap_or_default())),
+                Err(error) => Err(Explained::of(&error)),
             });
         });
         true
@@ -427,9 +427,7 @@ pub enum RemoteControl {
     /// The agent does not offer it, or has not said yet.
     #[default]
     Unavailable,
-    /// Not connected.
     Off,
-    /// Connecting.
     Connecting,
     /// Connected; the session's page, or the name the phone shows for the Mac.
     Connected(String),
@@ -512,7 +510,6 @@ pub struct ModelChoice {
 /// and its output styles.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Offer {
-    /// The models the session can use.
     pub models: Vec<ModelChoice>,
     /// The slash commands, by name, with what each does where the CLI says it.
     pub commands: Vec<(String, String)>,

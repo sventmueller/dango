@@ -4,7 +4,6 @@
 
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_document::Change;
 use ide_document::recovery::Recovery;
@@ -103,13 +102,11 @@ pub trait Host {
     fn edited(&self, _editor: EditorSerial, _path: Option<&Path>) {}
     /// "Vorschau daneben ein-/ausblenden" in the document of `editor`.
     fn toggle_preview(&self, _workspace: WorkspaceId, _editor: EditorSerial) {}
-    /// Whether a preview beside `editor` shows.
     fn preview_shown(&self, _editor: EditorSerial) -> bool {
         false
     }
     /// The editor `editor` is about to close, as its preview goes with it.
     fn closing(&self, _editor: EditorSerial) {}
-    /// The title of the editor tab of `path`.
     fn tab_title(&self, path: &Path) -> String {
         display_name(path)
     }
@@ -163,9 +160,7 @@ pub trait LineMarks {
 pub struct TestMark {
     /// The SF Symbol.
     pub symbol: &'static str,
-    /// What it says.
     pub description: &'static str,
-    /// Its colour.
     pub color: Retained<NSColor>,
 }
 
@@ -203,7 +198,6 @@ pub trait Tools {
     fn toggle_breakpoint(&self, _view: &EditorTextView, _line: usize) -> bool {
         false
     }
-    /// The line the program is paused at in `view`.
     fn paused_line(&self, _view: &EditorTextView) -> Option<usize> {
         None
     }
@@ -244,21 +238,10 @@ struct NoTools;
 
 impl Tools for NoTools {}
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the editors belong to; once, before the first editor opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its editor host before the first editor")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the editors belong to; once, before the first editor opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its editor host before the first editor";
 }
 
 pub(crate) fn tools() -> &'static dyn Tools {
@@ -286,7 +269,6 @@ pub(crate) fn settings() -> Settings {
     HOST.get().map(|host| host.settings()).unwrap_or_default()
 }
 
-/// The text of `view` changed.
 pub(crate) fn edited(view: &EditorTextView) {
     host().edited(view.serial(), view.document().path());
 }

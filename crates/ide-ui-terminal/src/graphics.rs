@@ -49,10 +49,10 @@ impl Loader for ViewLoader {
             return None;
         }
         let read = match medium {
-            Medium::File => regular_file(name).and_then(|path| read_file(&path, offset, size)),
+            Medium::File => regular_file(name).and_then(|(_, file)| read_file(file, offset, size)),
             Medium::TemporaryFile => {
-                let path = regular_file(name).filter(|path| temporary(path))?;
-                let bytes = read_file(&path, offset, size);
+                let (path, file) = regular_file(name).filter(|(path, _)| temporary(path))?;
+                let bytes = read_file(file, offset, size);
                 let _ = std::fs::remove_file(&path);
                 bytes
             }
@@ -84,9 +84,11 @@ impl Loader for ViewLoader {
     }
 }
 
-/// `name` as a regular file to read: an absolute path outside the system's device and process folders, checked
-/// before anything opens it, as opening a special file may already do something.
-fn regular_file(name: &str) -> Option<PathBuf> {
+/// `name` opened as a regular file to read, with its real path: an absolute path outside the system's device and
+/// process folders, opened without waiting and without following a link swapped in since, and judged by what was
+/// opened, as opening a special file may already do something.
+fn regular_file(name: &str) -> Option<(PathBuf, std::fs::File)> {
+    use std::os::unix::fs::OpenOptionsExt;
     let path = Path::new(name);
     if !path.is_absolute() {
         return None;
@@ -96,7 +98,12 @@ fn regular_file(name: &str) -> Option<PathBuf> {
     if sensitive.iter().any(|folder| real.starts_with(folder)) {
         return None;
     }
-    std::fs::metadata(&real).ok()?.is_file().then_some(real)
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(&real)
+        .ok()?;
+    file.metadata().ok()?.is_file().then_some((real, file))
 }
 
 /// Whether `path` lies in a temporary folder and says it was written for the graphics protocol.
@@ -112,10 +119,37 @@ fn temporary(path: &Path) -> bool {
     folders.iter().any(|folder| path.starts_with(folder)) && path.to_string_lossy().contains(TEMPORARY_MARK)
 }
 
+/// Bytes `start..end` from `base`, which another program may still write, so they are read with volatile reads and
+/// never seen as a slice; whole words where aligned, since 64 MiB byte by byte takes tens of milliseconds.
+///
+/// # Safety
+/// `base..base + end` must be readable for the whole call.
+unsafe fn copy_volatile(base: *const u8, start: usize, end: usize) -> Vec<u8> {
+    const WORD: usize = std::mem::size_of::<u64>();
+    let mut bytes = Vec::with_capacity(end.saturating_sub(start));
+    let mut at = start;
+    while at < end && !(base.addr() + at).is_multiple_of(WORD) {
+        // SAFETY: `at` lies within `start..end`, which the caller vouches for.
+        bytes.push(unsafe { base.add(at).read_volatile() });
+        at += 1;
+    }
+    while at + WORD <= end {
+        // SAFETY: `at..at + WORD` lies within `start..end` and is aligned to a word, as the loop above made it.
+        let word = unsafe { base.add(at).cast::<u64>().read_volatile() };
+        bytes.extend_from_slice(&word.to_ne_bytes());
+        at += WORD;
+    }
+    while at < end {
+        // SAFETY: `at` lies within `start..end`, which the caller vouches for.
+        bytes.push(unsafe { base.add(at).read_volatile() });
+        at += 1;
+    }
+    bytes
+}
+
 /// At most `size` bytes of `path` from `offset`, all to its end for 0; a size past the end reads to the end, as
 /// kitty does, whose `kitten icat` sends the length of the path as the size when it probes.
-fn read_file(path: &Path, offset: u64, size: u64) -> Option<Vec<u8>> {
-    let mut file = std::fs::File::open(path).ok()?;
+fn read_file(mut file: std::fs::File, offset: u64, size: u64) -> Option<Vec<u8>> {
     file.seek(SeekFrom::Start(offset)).ok()?;
     let wanted = if size == 0 { MOST_BYTES } else { size.min(MOST_BYTES) };
     let mut bytes = Vec::new();
@@ -159,7 +193,7 @@ fn shared_memory(name: &str, offset: u64, size: u64) -> Option<Vec<u8>> {
     }
     let (start, end) = (usize::try_from(offset).ok()?, usize::try_from(offset + wanted).ok()?);
     // SAFETY: The mapping holds `length` readable bytes and `start..end` lies within them, as checked above.
-    let bytes = unsafe { std::slice::from_raw_parts(mapped.cast::<u8>(), length)[start..end].to_vec() };
+    let bytes = unsafe { copy_volatile(mapped.cast::<u8>().cast_const(), start, end) };
     // SAFETY: The mapping made above, of that length, which nothing else uses.
     unsafe { libc::munmap(mapped, length) };
     Some(bytes)
@@ -202,6 +236,34 @@ mod tests {
             Some(vec![1, 2, 3, 4, 5])
         );
         assert!(!file.exists(), "the temporary file is gone");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_volatile_copy_matches_the_bytes_at_any_alignment() {
+        let source: Vec<u8> = (0..100u8).collect();
+        for start in 0..9 {
+            for end in start..source.len() {
+                // SAFETY: `source` is readable for its whole length.
+                let copied = unsafe { super::copy_volatile(source.as_ptr(), start, end) };
+                assert_eq!(copied, source[start..end]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_named_pipe_is_refused_without_waiting_for_a_writer() {
+        let loader = ViewLoader {
+            local: true,
+            font: String::new(),
+        };
+        let dir = std::env::temp_dir().join(format!("graphics-pipe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pipe = dir.join("pipe");
+        let name = std::ffi::CString::new(pipe.to_string_lossy().as_bytes()).unwrap();
+        // SAFETY: `name` is a valid C string.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        assert!(loader.read(Medium::File, &pipe.to_string_lossy(), 0, 0).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

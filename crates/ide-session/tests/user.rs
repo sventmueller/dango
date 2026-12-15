@@ -88,7 +88,6 @@ fn failed(signals: &[Signal], typed: impl Fn(&FailureKind) -> bool) {
     assert!(came, "{signals:?}");
 }
 
-/// Whether `signal` tells a failure.
 fn a_failure(signal: &Signal) -> bool {
     matches!(signal, Signal::Failed { .. })
 }

@@ -1,4 +1,4 @@
-//! Remote workspaces (E25, E217): a folder window whose folder on this Mac is a read-only copy of one on another
+//! Remote workspaces (Tapa's E25, E217): a folder window whose folder on this Mac is a read-only copy of one on another
 //! machine (E207), where its terminals and agents run through `ide_ui_remote`, and what that crate asks of the app.
 //! What needs more than reading the copy is greyed with [`unavailable`] (E215, E101), and nothing a remote workspace
 //! starts runs on this Mac (E209).
@@ -61,7 +61,7 @@ impl Host for RemoteHost {
             .with(|cx| {
                 let owner = cx
                     .windows()
-                    .find(|w| !w.is_closed() && w.project().as_deref() == Some(base));
+                    .find(|w| !w.is_closed() && w.folder().project().as_deref() == Some(base));
                 owner
                     .or_else(|| crate::window::frontmost_in(cx, MainThreadMarker::new()?))?
                     .window()
@@ -228,7 +228,7 @@ fn held_workspace(remote: &Remote) -> ide_wire::HeldWorkspace {
 /// attach the folder there and their Software Factory looks again (E305).
 fn orders_changed(cx: &Rc<AppContext>, base: &Path) {
     for window in cx.windows().all().iter().filter(|w| !w.is_closed()) {
-        if window.project_root().as_deref() == Some(base) {
+        if window.folder().project_root().as_deref() == Some(base) {
             crate::leitstand::attached(cx, window);
         }
     }
@@ -244,8 +244,8 @@ fn explained(error: SecretError) -> Explained {
 fn changed(cx: &AppContext) {
     ide_ui_agent::agents_changed();
     for window in cx.windows().all().iter().filter(|w| !w.is_closed()) {
-        window.update_title();
-        window.refresh_workspaces_panel();
+        window.folder().update_title();
+        window.workspace().refresh_panel();
     }
 }
 

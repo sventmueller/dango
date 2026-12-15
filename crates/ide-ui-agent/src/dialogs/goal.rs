@@ -96,7 +96,6 @@ fn next_status(status: GoalStatus) -> Option<(&'static str, GoalStatus)> {
     }
 }
 
-/// How `status` reads.
 fn status_name(status: GoalStatus) -> &'static str {
     match status {
         GoalStatus::Active => t("In Arbeit"),

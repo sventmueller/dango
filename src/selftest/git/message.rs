@@ -267,7 +267,7 @@ fn regenerated(root: PathBuf, ok: bool) {
     };
     check(
         "Neu erzeugen writes again without asking once more",
-        ok && requests().len() == 2 && !controller.has_sheet(),
+        ok && requests().len() == 2 && !crate::window::has_sheet(&controller),
         format!("{} requests", requests().len()),
     );
     probe::type_text(&controller, "\n\nMore words.");

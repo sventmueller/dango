@@ -39,8 +39,9 @@ pub(super) fn row(controller: &WindowController) {
     );
 }
 
-/// "Ablage ▸ Auftrag" acts on the order whose tab is in front: it can be opened and its report shown, G1 is greyed
-/// out; the menu brings the Leitstand tab to the front, opens the order again and its report in an editor.
+/// "Ablage ▸ Auftrag" acts on the order whose tab is in front: it can be opened and its report shown, approving a
+/// specification (G1) is greyed out; the menu brings the Leitstand tab to the front, opens the order again and its
+/// report in an editor.
 pub(super) fn menus(controller: &WindowController, id: &OrderId, tree: &Path) {
     let item = |action, command: Option<OrderCommand>| drive::menu_item(action, command.map(OrderCommand::tag));
     let open = item(sel!(ideFactoryMenuOpen:), None);

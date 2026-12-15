@@ -43,7 +43,6 @@ impl Shown {
 pub struct Mic {
     /// The stack that holds both.
     pub view: Retained<NSStackView>,
-    /// The microphone button.
     pub button: Retained<NSButton>,
     pub(crate) spinner: Retained<NSProgressIndicator>,
 }

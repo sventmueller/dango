@@ -9,7 +9,6 @@ unsafe extern "C" {
     fn NSLog(format: *const NSString, ...);
 }
 
-/// Writes to the system log and to `app.log` that `what` failed with `detail`.
 pub fn report(what: &str, detail: impl std::fmt::Display) {
     let detail = detail.to_string();
     ide_core::app_log::append(what, &detail);

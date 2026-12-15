@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::TurnId;
 
-/// How a turn ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
@@ -21,12 +20,9 @@ pub enum Outcome {
     ConnectionLost,
 }
 
-/// The end of one turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnEnd {
-    /// The turn.
     pub turn: TurnId,
-    /// How it ended.
     pub outcome: Outcome,
     /// The checkpoint taken before its prompt (I6), when there is one.
     #[cfg(feature = "checkpoints")]

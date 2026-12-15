@@ -3,7 +3,6 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// Where a goal stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GoalStatus {
@@ -43,11 +42,8 @@ impl GoalStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Goal {
-    /// The thread.
     pub thread_id: String,
-    /// What is to be reached.
     pub objective: String,
-    /// Where it stands.
     pub status: GoalStatus,
     /// The most tokens it may take.
     #[serde(default)]
@@ -65,11 +61,9 @@ pub struct Goal {
 /// A change of the goal; what is `None` stays as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GoalUpdate {
-    /// The new objective.
     pub objective: Option<String>,
     /// The new state, such as `Paused`.
     pub status: Option<GoalStatus>,
-    /// The new token budget.
     pub token_budget: Option<u64>,
 }
 

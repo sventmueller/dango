@@ -39,7 +39,7 @@ fn saved_name(name: &str) -> Option<String> {
 impl WindowController {
     /// The name the window's frame and sidebar are kept under, the folder's.
     fn frame_name(&self) -> String {
-        match self.project() {
+        match self.folder().project() {
             Some(path) => format!("ProjectWindow {}", path.display()),
             None => "ProjectWindow".into(),
         }
@@ -48,9 +48,10 @@ impl WindowController {
     /// The sidebar and the inspector get the widths they had.
     pub(super) fn restore_widths(&self) {
         if let Some(saved) = saved_name(&self.frame_name()) {
-            self.set_saved_panel_width(NSUserDefaults::standardUserDefaults().doubleForKey(&key("Sidebar", &saved)));
+            self.sidebar()
+                .set_saved_panel_width(NSUserDefaults::standardUserDefaults().doubleForKey(&key("Sidebar", &saved)));
             let defaults = NSUserDefaults::standardUserDefaults();
-            self.set_saved_inspector(
+            self.inspector().set_saved(
                 defaults.boolForKey(&key("Inspector open", &saved)),
                 defaults.doubleForKey(&key("Inspector", &saved)),
             );
@@ -80,25 +81,25 @@ impl WindowController {
     /// window's for a folder that opens for the first time.
     pub(super) fn save_frame(&self) {
         // Off screen a workspace has the place of its group, not one of its own (E202).
-        if self.is_away() {
+        if self.workspace().is_away() {
             return;
         }
         let Some(tab) = self.current_tab() else { return };
-        self.remember_sidebar_width(&tab);
+        self.sidebar().remember_width(&tab);
         let defaults = NSUserDefaults::standardUserDefaults();
-        let (inspector_shown, inspector_width) = self.saved_inspector();
+        let (inspector_shown, inspector_width) = self.inspector().saved();
         for name in [self.frame_name().as_str(), LAST] {
             defaults.setBool_forKey(inspector_shown, &key("Inspector open", name));
             defaults.setDouble_forKey(inspector_width, &key("Inspector", name));
             tab.window().saveFrameUsingName(&ns(name));
             defaults.setDouble_forKey(
-                super::sidebar::activity_width() + self.panel_width(),
+                super::sidebar::activity_width() + self.sidebar().panel_width(),
                 &key("Sidebar", name),
             );
-            if let Some(panel) = self.picked_panel() {
+            if let Some(panel) = self.sidebar().picked_panel() {
                 defaults.setInteger_forKey(panel.tag(), &key("Panel", name));
             }
-            defaults.setBool_forKey(self.panel_open(), &key("Panel open", name));
+            defaults.setBool_forKey(self.sidebar().panel_open(), &key("Panel open", name));
             defaults.setBool_forKey(tab.sidebar_collapsed(), &key("Sidebar collapsed", name));
         }
     }

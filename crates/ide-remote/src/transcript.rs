@@ -25,11 +25,7 @@ pub fn claude_transcript(folder: &Path, session: &str) -> io::Result<Option<Vec<
 
 /// `claude_transcript` through `forward`.
 pub fn claude_transcript_through(forward: &Forward, session: &str) -> io::Result<Option<Vec<u8>>> {
-    if session.is_empty()
-        || !session
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
+    if !is_session_id(session) {
         return Ok(None);
     }
     let output = forward.command(&script(session)).stdin(Stdio::null()).output()?;
@@ -42,8 +38,16 @@ pub fn claude_transcript_through(forward: &Forward, session: &str) -> io::Result
     }
 }
 
+/// Whether `session` is a session id that may go into the script, which keeps anything the shell reads out.
+pub(crate) fn is_session_id(session: &str) -> bool {
+    !session.is_empty()
+        && session
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// Prints the transcript of `session` from the CLI's configuration folder there, whatever project folder it is in.
-fn script(session: &str) -> String {
+pub(crate) fn script(session: &str) -> String {
     format!(
         "f=$(find \"${{CLAUDE_CONFIG_DIR:-$HOME/.claude}}/projects\" -maxdepth 2 -type f -name {} 2>/dev/null | head -n 1); \
          [ -n \"$f\" ] || exit {NOT_THERE}; exec cat \"$f\"",

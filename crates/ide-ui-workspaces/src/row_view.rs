@@ -26,7 +26,6 @@ define_class!(
 );
 
 impl QuietRow {
-    /// A new row view.
     pub(crate) fn make(mtm: MainThreadMarker) -> Retained<NSTableRowView> {
         // SAFETY: NSObject's designated initializer, called once on the newly allocated view.
         let this: Retained<QuietRow> = unsafe { msg_send![Self::alloc(mtm), init] };
@@ -77,7 +76,6 @@ define_class!(
 );
 
 impl WideRow {
-    /// A new row view.
     pub(crate) fn make(mtm: MainThreadMarker) -> Retained<NSTableRowView> {
         // SAFETY: NSObject's designated initializer, called once on the newly allocated view.
         let this: Retained<WideRow> = unsafe { msg_send![Self::alloc(mtm), init] };

@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use crate::remote::PushedRef;
 
-/// The result of a git operation.
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Why a git operation failed. `output` fields hold the end of what git and its hooks printed.
@@ -15,50 +14,28 @@ pub enum Error {
     /// No `git` program was found, or macOS's `/usr/bin/git` stands in for Command Line Tools that are not installed.
     GitMissing,
     /// The folder is not inside a git repository.
-    NotARepository {
-        /// The folder.
-        path: PathBuf,
-    },
+    NotARepository { path: PathBuf },
     /// The repository has no working tree.
-    BareRepository {
-        /// The repository.
-        path: PathBuf,
-    },
+    BareRepository { path: PathBuf },
     /// git refuses the repository because another user owns it (`safe.directory`).
-    UnsafeRepository {
-        /// The repository.
-        path: PathBuf,
-        /// What git said.
-        output: String,
-    },
+    UnsafeRepository { path: PathBuf, output: String },
     /// The remote did not accept the credentials, or there were none and prompting is off.
-    AuthFailed {
-        /// What git said.
-        output: String,
-    },
+    AuthFailed { output: String },
     /// A remote workspace's server has no credentials the remote accepts; git there signs in as the server's user
     /// (E212).
-    NoCredentialsThere {
-        /// What git said.
-        output: String,
-    },
+    NoCredentialsThere { output: String },
     /// The remote could not be reached.
-    Network {
-        /// What git said.
-        output: String,
-    },
+    Network { output: String },
     /// The operation stopped at merge conflicts in these files; the repository is left mid-merge or mid-rebase.
     Conflicts {
         /// The files with conflicts, relative to the repository's root.
         paths: Vec<PathBuf>,
-        /// What git said.
         output: String,
     },
     /// Local changes would be overwritten, so git did nothing.
     LocalChanges {
         /// The files git named, relative to the repository's root; empty when git named none.
         paths: Vec<PathBuf>,
-        /// What git said.
         output: String,
     },
     /// Nothing is staged, so a commit would be empty.
@@ -73,54 +50,30 @@ pub enum Error {
         output: String,
     },
     /// The branch and its upstream have diverged and only a fast-forward was allowed.
-    NotFastForward {
-        /// What git said.
-        output: String,
-    },
+    NotFastForward { output: String },
     /// The branch has no upstream to pull from or push to.
-    NoUpstream {
-        /// What git said.
-        output: String,
-    },
+    NoUpstream { output: String },
     /// The remote rejected some of the refs.
     PushRejected {
         /// Every ref of the push, including the rejected ones.
         refs: Vec<PushedRef>,
-        /// What git said.
         output: String,
     },
     /// The branch holds commits no other branch has, so deleting it would lose them.
-    NotMerged {
-        /// The branch.
-        branch: String,
-        /// What git said.
-        output: String,
-    },
+    NotMerged { branch: String, output: String },
     /// The file changed since its diff was read, so the hunk no longer fits.
-    PatchDoesNotApply {
-        /// What git said.
-        output: String,
-    },
+    PatchDoesNotApply { output: String },
     /// The file is binary, so it has no hunks.
-    Binary {
-        /// The file.
-        path: PathBuf,
-    },
+    Binary { path: PathBuf },
     /// These files are untracked, so discarding them deletes them; the app moves them to the Trash instead.
     Untracked {
         /// The untracked files, relative to the repository's root.
         paths: Vec<PathBuf>,
     },
     /// A name that git does not take for a branch, or a thread name that cannot be part of a ref.
-    InvalidName {
-        /// The name.
-        name: String,
-    },
+    InvalidName { name: String },
     /// A path outside the repository or folder.
-    OutsideFolder {
-        /// The path.
-        path: PathBuf,
-    },
+    OutsideFolder { path: PathBuf },
     /// A stash entry is no longer at the place it was listed at, as after a stash made or dropped elsewhere.
     StashMoved,
     /// The caller cancelled the operation, or the process was stopped.
@@ -135,17 +88,12 @@ pub enum Error {
         command: String,
         /// The exit code; `None` when a signal ended git.
         code: Option<i32>,
-        /// What git said.
         output: String,
     },
     /// git printed something this crate does not understand.
-    Unexpected {
-        /// What it was.
-        what: String,
-    },
+    Unexpected { what: String },
     /// In an untrusted workspace, a configuration file git would read could not be checked, so git did not run.
     UncheckedConfig {
-        /// The file.
         path: PathBuf,
         /// Why it could not be checked.
         why: &'static str,

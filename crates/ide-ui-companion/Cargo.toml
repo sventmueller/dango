@@ -33,6 +33,9 @@ objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
 ide-workspace-hack.workspace = true
 
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
 [features]
 # The checkpoints of an agent thread, their diffs and restoring one (E250); only one app takes them (phase 15 G5).
 checkpoints = ["ide-ui-agent/checkpoints"]

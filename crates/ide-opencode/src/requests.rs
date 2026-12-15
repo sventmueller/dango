@@ -87,7 +87,6 @@ pub(crate) struct Field {
 /// What a request is about, which decides the shape of its answer.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum AskKind {
-    /// A permission.
     Permission,
     /// A form, with its fields.
     Form(Vec<Field>),

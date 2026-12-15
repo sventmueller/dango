@@ -85,7 +85,7 @@ fn arrives(folder: std::path::PathBuf) {
         Duration::from_secs(15),
         || Settings::load_user().get(&keys::MINIMAP),
         move |arrived| {
-            let shortcuts = std::fs::read_to_string(ide_core::keymap::Keymap::user_path()).unwrap_or_default();
+            let shortcuts = std::fs::read_to_string(ide_keymap::Keymap::user_path()).unwrap_or_default();
             let shown = objc2::MainThreadMarker::new().is_some_and(|mtm| {
                 crate::context::AppContext::get(mtm).keymap().borrow().key("view.wrap") == Some("ctrl+alt+cmd+w")
             });

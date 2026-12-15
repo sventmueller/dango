@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
 
 use ide_core::{Ending, Spawner};
 use ide_terminal::Event;
@@ -21,7 +21,7 @@ use objc2::runtime::Sel;
 use super::view::TerminalView;
 use ide_ui_common::util::main_soon;
 
-/// Something the user opened from a terminal, which the app shows where it belongs .
+/// Something the user opened from a terminal, which the app shows where it belongs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Opened {
     /// A web address, for a browser tab.
@@ -145,21 +145,10 @@ pub struct ContextItem {
     pub action: Sel,
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the terminal views belong to; once, before the first terminal opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(super) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first terminal opens")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the terminal views belong to; once, before the first terminal opens.
+    pub fn install(Host);
+    pub(super) fn host() expects "the app installs its host before the first terminal opens";
 }
 
 /// The terminal views of every window by id.

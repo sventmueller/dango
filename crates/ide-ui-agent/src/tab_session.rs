@@ -45,7 +45,6 @@ impl Launcher {
         self.account.borrow().clone()
     }
 
-    /// The registry the tab runs its session in.
     pub(crate) fn sessions(&self) -> Option<&Rc<dyn crate::Sessions>> {
         self.sessions.as_ref()
     }

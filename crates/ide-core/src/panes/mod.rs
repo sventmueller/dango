@@ -13,7 +13,6 @@ mod tests;
 pub struct PaneId(usize);
 
 impl PaneId {
-    /// The pane's number.
     pub fn number(self) -> usize {
         self.0
     }
@@ -79,7 +78,6 @@ pub enum Landing {
 /// A part of the tree: a pane, or parts side by side or one above the other.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
-    /// A pane.
     Pane(PaneId),
     /// Parts next to one another.
     Split(Split),
@@ -166,7 +164,6 @@ impl Split {
         }
     }
 
-    /// The split's id.
     pub fn id(&self) -> SplitId {
         self.id
     }
@@ -176,7 +173,6 @@ impl Split {
         self.side_by_side
     }
 
-    /// The parts, in their order.
     pub fn children(&self) -> &[Node] {
         &self.children
     }
@@ -265,12 +261,10 @@ impl<D: Copy + Eq> Pane<D> {
         self.documents.get(self.selected).copied()
     }
 
-    /// How many documents the pane holds.
     pub fn count(&self) -> usize {
         self.documents.len()
     }
 
-    /// Whether the pane holds `document`.
     pub(crate) fn holds(&self, document: D) -> bool {
         self.documents.contains(&document)
     }
@@ -384,7 +378,6 @@ impl<D: Copy + Eq> PaneTree<D> {
         }
     }
 
-    /// The tree's top node.
     pub fn root(&self) -> &Node {
         &self.root
     }
@@ -394,7 +387,6 @@ impl<D: Copy + Eq> PaneTree<D> {
         self.root.panes()
     }
 
-    /// The pane `id`, if the tree holds it.
     pub fn pane(&self, id: PaneId) -> Option<&Pane<D>> {
         self.panes.iter().find(|pane| pane.id == id)
     }
@@ -403,7 +395,6 @@ impl<D: Copy + Eq> PaneTree<D> {
         self.panes.iter_mut().find(|pane| pane.id == id)
     }
 
-    /// The split `id`, if the tree holds it.
     pub fn split(&self, id: SplitId) -> Option<&Split> {
         self.root.splits().into_iter().find(|split| split.id == id)
     }
@@ -422,7 +413,6 @@ impl<D: Copy + Eq> PaneTree<D> {
         self.panes.iter().all(|pane| pane.documents.is_empty())
     }
 
-    /// The pane that holds `document`.
     pub fn pane_of(&self, document: D) -> Option<PaneId> {
         self.panes.iter().find(|pane| pane.holds(document)).map(|pane| pane.id)
     }

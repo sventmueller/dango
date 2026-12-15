@@ -138,7 +138,6 @@ pub fn limit(limit: Duration) {
     with_hub(&state(), |hub| hub.dictation = None);
 }
 
-/// The text view of `target`.
 pub fn view_of(target: Target) -> Option<Retained<NSTextView>> {
     with_hub(&state(), |hub| hub.text_of(target)).flatten()
 }

@@ -11,18 +11,20 @@ use crate::station::{Condition, WaitReason};
 
 /// Takes the planner's `answer`: a specification, questions, or a split.
 pub(super) fn planned(factory: &mut Factory, cx: &mut Cx, id: &OrderId, answer: &str) {
-    let Some(order) = factory.orders.get(id) else { return };
+    let Some(order) = factory.ledger.orders.get(id) else {
+        return;
+    };
     match read_plan_answer(answer) {
         PlanAnswer::Spec => factory.specified(cx, id, answer),
         PlanAnswer::Questions(questions) if may_ask(order) => {
-            factory.emit(
+            factory.ledger.emit(
                 cx,
                 id,
                 Event::Clarifying {
                     questions: questions.clone(),
                 },
             );
-            factory.wait(cx, id, WaitReason::Clarification { questions });
+            factory.ledger.wait(cx, id, WaitReason::Clarification { questions });
         }
         PlanAnswer::Questions(_) => {
             let text = "Do not ask further questions. Write the specification or the split now, and name the \
@@ -34,8 +36,8 @@ pub(super) fn planned(factory: &mut Factory, cx: &mut Cx, id: &OrderId, answer: 
             refuse_plan(factory, cx, id, SplitProblem::Nested);
         }
         PlanAnswer::Split(parts) => {
-            factory.emit(cx, id, Event::SplitProposed { parts });
-            factory.set_phase(cx, id, Phase::Idle);
+            factory.ledger.emit(cx, id, Event::SplitProposed { parts });
+            factory.ledger.set_phase(cx, id, Phase::Idle);
             factory.advance(cx, id);
         }
         PlanAnswer::Refused(problem) => refuse_plan(factory, cx, id, problem),
@@ -48,13 +50,13 @@ fn refuse_plan(factory: &mut Factory, cx: &mut Cx, id: &OrderId, problem: SplitP
         "{} Answer again: with a specification, or with questions or a split in the shape described.",
         problem.describe()
     );
-    factory.emit(cx, id, Event::SplitRefused { problem });
+    factory.ledger.emit(cx, id, Event::SplitRefused { problem });
     back_to_planner(factory, cx, id, text);
 }
 
 fn back_to_planner(factory: &mut Factory, cx: &mut Cx, id: &OrderId, text: String) {
-    factory.emit(cx, id, Event::Findings { text, round: false });
-    factory.set_phase(cx, id, Phase::Idle);
+    factory.ledger.emit(cx, id, Event::Findings { text, round: false });
+    factory.ledger.set_phase(cx, id, Phase::Idle);
     factory.advance(cx, id);
 }
 
@@ -62,10 +64,11 @@ fn back_to_planner(factory: &mut Factory, cx: &mut Cx, id: &OrderId, text: Strin
 /// planner decide by itself.
 pub(super) fn answer_questions(factory: &mut Factory, cx: &mut Cx, id: &OrderId, mut answers: Vec<String>) {
     let waits = |o: &Order| matches!(o.condition(), Condition::Waiting(WaitReason::Clarification { .. }));
-    if !factory.fitting(cx, id, waits) {
+    if !factory.ledger.fitting(cx, id, waits) {
         return;
     }
     let asked = factory
+        .ledger
         .orders
         .get(id)
         .and_then(|o: &Order| o.family().open_questions())
@@ -75,9 +78,9 @@ pub(super) fn answer_questions(factory: &mut Factory, cx: &mut Cx, id: &OrderId,
         return;
     }
     answers.truncate(asked);
-    factory.emit(cx, id, Event::Clarified { answers });
-    factory.run(cx, id);
-    factory.set_phase(cx, id, Phase::Idle);
+    factory.ledger.emit(cx, id, Event::Clarified { answers });
+    factory.ledger.run(cx, id);
+    factory.ledger.set_phase(cx, id, Phase::Idle);
     factory.advance(cx, id);
 }
 
@@ -85,7 +88,7 @@ pub(super) fn answer_questions(factory: &mut Factory, cx: &mut Cx, id: &OrderId,
 pub(super) fn may_ask(order: &Order) -> bool {
     let rounds = u32::try_from(order.family().clarifications().len()).unwrap_or(u32::MAX);
     rounds < MAX_ROUNDS
-        && order.spec().is_none()
+        && order.review().spec().is_none()
         && order.family().proposed_split().is_none()
         && order.options().part().is_none()
 }

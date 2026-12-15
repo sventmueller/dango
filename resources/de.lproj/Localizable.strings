@@ -149,3 +149,4 @@
 "Prettier hat keine vollständige Antwort gegeben" = "Prettier hat keine vollständige Antwort gegeben";
 "Docker hat mehr ausgegeben, als sich anzeigen lässt." = "Docker hat mehr ausgegeben, als sich anzeigen lässt.";
 "Die Antwort von Docker ließ sich nicht vollständig lesen." = "Die Antwort von Docker ließ sich nicht vollständig lesen.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Der Server spricht eine andere Protokollversion als diese App.";

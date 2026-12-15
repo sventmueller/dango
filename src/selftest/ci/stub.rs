@@ -55,7 +55,6 @@ struct Canned {
     headers: Vec<(String, String)>,
 }
 
-/// A running stub.
 pub(crate) struct Stub {
     pub(crate) port: u16,
     service: Service,

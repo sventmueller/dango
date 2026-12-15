@@ -40,7 +40,6 @@ impl FileTree {
             .clone()
     }
 
-    /// The outline view of the tree.
     pub fn outline(&self) -> Option<Retained<NSOutlineView>> {
         self.0.outline()
     }

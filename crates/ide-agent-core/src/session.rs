@@ -85,7 +85,7 @@ pub trait AgentSession: Any {
     /// message, where the path gives one.
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError>;
 
-    /// Whether a prompt can carry a schema for its answer (C63).
+    /// Whether a prompt can carry a schema for its answer, as the factory's reviews need for their verdicts (C63).
     fn takes_schema(&self) -> bool {
         false
     }
@@ -113,12 +113,10 @@ pub trait AgentSession: Any {
         Err(AgentError::unsupported("answer by the request's options"))
     }
 
-    /// Answers the questions of `request`.
     fn answer_questions(&self, _request: &str, _answers: Vec<Answer>) -> Result<(), AgentError> {
         Err(AgentError::unsupported("answers to questions"))
     }
 
-    /// Answers the plan `request`.
     fn answer_plan(&self, _request: &str, _answer: PlanAnswer) -> Result<(), AgentError> {
         Err(AgentError::unsupported("plans"))
     }

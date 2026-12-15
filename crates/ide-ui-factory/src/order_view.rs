@@ -1,6 +1,6 @@
 //! The body of an order's tab: what waits for the user as cards, how far its merge request got (E177), goal and
 //! criteria with the reviewer's judgement, the timeline, the test report in two levels with the deviations first (R70,
-//! E225), and the sections of the diff with a checkbox each for G2 (C55). Logs and the diff's places stay left to right
+//! E225), and the sections of the diff with a checkbox each for acceptance (G2, C55). Logs and the diff's places stay left to right
 //! (E3).
 
 use ide_ui_common::style::space;

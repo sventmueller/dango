@@ -42,11 +42,9 @@ pub const VERDICT_SCHEMA: &str = r#"{
   }
 }"#;
 
-/// How the reviewer judged a criterion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Judgement {
-    /// Met.
     Met,
     /// Not met: back to the builder.
     NotMet,
@@ -54,39 +52,28 @@ pub enum Judgement {
     Unclear,
 }
 
-/// The verdict on one criterion.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CriterionVerdict {
-    /// The criterion's id.
     pub id: String,
-    /// The judgement.
     pub verdict: Judgement,
-    /// Why.
     pub reason: String,
 }
 
-/// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
-    /// Low.
     Low,
-    /// Medium.
     Medium,
     /// High: back to the builder whatever the criteria say.
     High,
 }
 
-/// A finding of the reviewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
-    /// The file.
     pub file: String,
     /// The line, when there is one.
     pub line: Option<u32>,
-    /// How serious.
     pub severity: Severity,
-    /// What is wrong.
     pub text: String,
 }
 
@@ -98,17 +85,13 @@ struct Raw {
     findings: Vec<Finding>,
 }
 
-/// What a review round decided.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "outcome")]
 pub enum RoundOutcome {
     /// Every criterion met, no finding of severity high.
     Passed,
     /// Back to the builder with these (E179's hard threshold).
-    Rework {
-        /// The criteria not met.
-        not_met: Vec<String>,
-    },
+    Rework { not_met: Vec<String> },
     /// To the user: these criteria are unclear, missing from the verdict, or the answer could not be read.
     Unclear {
         /// The unclear criteria; all of them when the answer could not be read.
@@ -124,11 +107,9 @@ pub enum RoundOutcome {
 /// A review round: what it decided, and the verdicts and findings it read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Round {
-    /// What it decided.
     pub outcome: RoundOutcome,
     /// The verdict per criterion, in the order of the criteria; missing ones as unclear.
     pub verdicts: Vec<CriterionVerdict>,
-    /// The findings.
     pub findings: Vec<Finding>,
 }
 

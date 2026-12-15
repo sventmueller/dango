@@ -26,7 +26,6 @@ impl ide_suggest::Programs for Programs {
     }
 }
 
-/// The `PATH` of the environment `env`.
 fn path_in(env: &[(String, String)]) -> Option<OsString> {
     ide_process::tool::var(env, "PATH").map(OsString::from)
 }

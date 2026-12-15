@@ -58,16 +58,13 @@ pub enum Effect {
     Stack(u64, i64),
     /// Ask for the scopes of a frame, for the inspector's `generation`.
     Scopes {
-        /// The session's id.
         session: u64,
-        /// The frame's id.
         frame: i64,
         /// The inspector's generation the answer is for.
         generation: u64,
     },
     /// Ask for the children of the inspector's row at `path`.
     Children {
-        /// The session's id.
         session: u64,
         /// The adapter's handle for the children.
         reference: i64,
@@ -78,18 +75,14 @@ pub enum Effect {
     },
     /// Evaluate a watch expression in a frame.
     Watch {
-        /// The session's id.
         session: u64,
-        /// The frame's id.
         frame: i64,
-        /// The expression.
         expression: String,
         /// The inspector's generation the answer is for.
         generation: u64,
     },
     /// Show a place in an editor, as the session stopped there or a frame was chosen.
     Reveal {
-        /// The file.
         path: PathBuf,
         /// The line, from 0.
         line: usize,
@@ -107,7 +100,6 @@ pub enum Effect {
 /// What is selected in the panel: a session, one of its threads and a frame of its call stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Selection {
-    /// The session's id.
     pub session: u64,
     /// The thread, if one is chosen.
     pub thread: Option<i64>,
@@ -123,7 +115,6 @@ pub struct Model {
     pub selected: Option<Selection>,
     /// The breakpoints of the project.
     pub breakpoints: Breakpoints,
-    /// The inspector.
     pub variables: Variables,
     /// The exception filters the user set.
     pub filters: Vec<ExceptionFilter>,
@@ -159,7 +150,6 @@ impl Model {
         }
     }
 
-    /// The session with `id`.
     pub fn session(&self, id: u64) -> Option<&Session> {
         self.sessions.iter().find(|s| s.id == id)
     }
@@ -492,7 +482,6 @@ impl Model {
         effects
     }
 
-    /// Removes the watch at `index`.
     pub fn remove_watch(&mut self, index: usize) -> Vec<Effect> {
         if self.variables.remove_watch(index) {
             vec![Effect::Save]

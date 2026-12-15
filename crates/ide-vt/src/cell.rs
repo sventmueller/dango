@@ -23,33 +23,27 @@ impl CellFlags {
 }
 
 impl CellFlags {
-    /// Whether any of `other` is set.
     pub fn intersects(self, other: CellFlags) -> bool {
         self.0 & other.0 != 0
     }
 
-    /// Whether all of `other` are set.
     pub fn contains(self, other: CellFlags) -> bool {
         self.0 & other.0 == other.0
     }
 
-    /// Sets `other`.
     pub fn insert(&mut self, other: CellFlags) {
         self.0 |= other.0;
     }
 
-    /// Clears `other`.
     pub fn remove(&mut self, other: CellFlags) {
         self.0 &= !other.0;
     }
 }
 
-/// One cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     /// The character, a space where nothing was written.
     pub c: char,
-    /// The style's number.
     pub style: StyleId,
     /// Width and wrapping.
     pub flags: CellFlags,
@@ -66,7 +60,6 @@ impl Default for Cell {
 }
 
 impl Cell {
-    /// A blank cell in style `style`.
     pub fn blank(style: StyleId) -> Cell {
         Cell {
             style,
@@ -121,7 +114,6 @@ impl Default for ZeroWidth {
 }
 
 impl ZeroWidth {
-    /// Appends `c`.
     pub fn push(&mut self, c: char) {
         let mut buffer = [0u8; 4];
         let encoded = c.encode_utf8(&mut buffer).as_bytes();
@@ -172,7 +164,6 @@ impl From<&str> for ZeroWidth {
 pub struct Link {
     /// The program's id for the link, which joins cells of one link that wrapped.
     pub id: Option<String>,
-    /// The address.
     pub uri: String,
 }
 
@@ -204,7 +195,6 @@ impl PartialEq for Row {
 impl Eq for Row {}
 
 impl Row {
-    /// A row of `columns` blank cells in style `style`.
     pub fn new(columns: usize, style: StyleId) -> Row {
         Row {
             cells: vec![Cell::blank(style); columns],
@@ -216,7 +206,6 @@ impl Row {
         }
     }
 
-    /// A row of these cells, extras and serial.
     pub fn from_parts(cells: Vec<Cell>, extras: Vec<(u16, Extra)>, serial: u64) -> Row {
         let used = cells.len();
         Row {
@@ -387,7 +376,6 @@ impl Row {
         self.tail = style;
     }
 
-    /// Blanks the cells of `range` in style `style`.
     pub fn blank(&mut self, range: std::ops::Range<usize>, style: StyleId) {
         let end = range.end.min(self.cells.len());
         let start = range.start.min(end);
@@ -403,7 +391,6 @@ impl Row {
         }
     }
 
-    /// The extras of cell `column`.
     pub fn extra(&self, column: usize) -> Option<&Extra> {
         self.extras
             .iter()
@@ -426,7 +413,6 @@ impl Row {
         &mut self.extras[last].1
     }
 
-    /// Forgets the extras of cell `column`.
     pub fn clear_extra(&mut self, column: usize) {
         self.extras.retain(|(at, _)| usize::from(*at) != column);
         if let Some(cell) = self.cells.get_mut(column) {

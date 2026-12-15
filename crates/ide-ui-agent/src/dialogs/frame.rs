@@ -22,7 +22,6 @@ use ide_ui_common::util::{activate, guarded, pin_edges};
 /// The card's width, and the share of the tab's height it may take.
 const WIDTH: f64 = 560.0;
 const MAX_SHARE: f64 = 0.8;
-/// The key code of Esc.
 const ESCAPE: u16 = 53;
 
 pub(crate) struct ShadeIvars {
@@ -164,7 +163,7 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// A frame titled `title` with the symbol `symbol` over `tab`, not shown yet.
+    /// A frame over `tab`, not shown until `show`.
     pub(crate) fn new(mtm: MainThreadMarker, tab: RcWeak<AgentTab>, title: &str, symbol: &str) -> Frame {
         let shade = Shade::new(mtm, tab);
         let heading = ui::label(mtm, title, &crate::style::bold(13.0), &NSColor::labelColor());
@@ -261,7 +260,6 @@ impl Frame {
         crate::in_view::announce(self.shade.mtm(), &self.title);
     }
 
-    /// Takes the frame away.
     pub(crate) fn hide(&self) {
         self.shade.removeFromSuperview();
     }

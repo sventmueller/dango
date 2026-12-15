@@ -200,7 +200,6 @@ fn listen(client: &Client, slot: u64, back: Back) {
     });
 }
 
-/// Takes in the event `text` of the server in `slot`.
 fn heard(cx: &AppContext, slot: u64, text: &str) {
     let Ok(mut event) = serde_json::from_str::<Value>(text) else {
         return;
@@ -249,7 +248,7 @@ pub(crate) fn ask_there<T: DeserializeOwned>(there: &There, call: &Call) -> Opti
 pub(crate) fn shown(cx: &AppContext) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = (cx.windows().all().iter())
         .filter(|window| !window.is_closed())
-        .filter_map(|window| window.project_root())
+        .filter_map(|window| window.folder().project_root())
         .filter(|root| is_remote(root))
         .collect();
     roots.sort();
@@ -310,5 +309,53 @@ mod tests {
         assert_ne!(session_of(0, 7), session_of(1, 7));
         assert!(session_of(1000, SLOT_SIZE - 1).get() < ide_wire::SERVER_SESSIONS);
         assert_eq!(there_of(SessionId::new(ide_wire::SERVER_SESSIONS + 1)), None);
+    }
+
+    /// A client of a served hub, which `_dir` keeps the socket of.
+    fn client(name: &str) -> (ide_core::testing::Scratch, Arc<Client>) {
+        let dir = ide_core::testing::Scratch::new(name);
+        let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+        let hub = ide_server::Hub::new("9.9.9", |_| {});
+        ide_server::serve(endpoint.listen().unwrap(), hub).unwrap();
+        let client = Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap();
+        (dir, Arc::new(client))
+    }
+
+    #[test]
+    fn each_machine_keeps_the_slot_it_got_first() {
+        let hosts = Hosts::default();
+        assert_eq!(hosts.slot(Path::new("/bins/a")), 0);
+        assert_eq!(hosts.slot(Path::new("/bins/b")), 1);
+        assert_eq!(hosts.slot(Path::new("/bins/a")), 0);
+    }
+
+    #[test]
+    fn only_a_machine_whose_server_answered_has_a_connection() {
+        let hosts = Hosts::default();
+        let bin = PathBuf::from("/bins/a");
+        let slot = hosts.slot(&bin);
+        assert!(hosts.client(slot).is_none(), "not reached yet");
+        let (_dir, client) = client("hosts-reached");
+        hosts.reached(bin.clone(), Some(client));
+        assert!(hosts.client(slot).is_some());
+        hosts.reached(bin, None);
+        assert!(hosts.client(slot).is_none(), "its server went missing");
+        assert!(hosts.client(7).is_none(), "no machine has that slot");
+    }
+
+    #[test]
+    fn without_windows_of_a_machines_copies_it_has_no_factory_to_reach() {
+        let cx = AppContext::default();
+        let hosts = Hosts::default();
+        let (_dir, client) = client("hosts-unshown");
+        let bin = PathBuf::from("/bins/a");
+        let slot = hosts.slot(&bin);
+        hosts.reached(bin, Some(client));
+        assert!(hosts.maps(&cx, slot).is_empty());
+        assert!(hosts.maps(&cx, 9).is_empty());
+        assert!(hosts.there_in(&cx, slot).is_none());
+        assert!(hosts.connected(&cx).is_empty());
+        assert!(shown(&cx).is_empty());
+        heard(&cx, slot, "not an event");
     }
 }

@@ -56,7 +56,8 @@ fn two_turns(checkpoints: &Checkpoints, root: &Path) -> (Checkpoint, Checkpoint)
     (first, second)
 }
 
-/// The scenario of I6, run against either kind of store.
+/// A restore that undoes an agent's turns but reports the user's edits between and after them instead of
+/// overwriting them (I6), run against either kind of store.
 fn restore_around_the_users_edits(checkpoints: &Checkpoints, root: &Path) {
     let (first, second) = two_turns(checkpoints, root);
     assert!(first.finished && second.finished);

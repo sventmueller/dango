@@ -180,7 +180,7 @@ fn show_differences() {
     let shown = crate::editor::compared(&root().join(MERGED)).unwrap_or_default();
     check(
         "the differences open in a tab, against the latest version on disk",
-        controller.tab_titles().contains(&title)
+        crate::window::tab_titles(&controller).contains(&title)
             && shown.contains("    1       − eins\n")
             && shown.contains("          1 + >eins!\n")
             && shown.contains("    5       − 5\n"),
@@ -276,7 +276,7 @@ fn deleted(arrived: bool) {
 }
 
 fn titles() -> Vec<String> {
-    controller().map(|c| c.tab_titles()).unwrap_or_default()
+    controller().map(|c| crate::window::tab_titles(&c)).unwrap_or_default()
 }
 
 /// What the question before the text of `name`'s editor goes says and offers.
@@ -407,7 +407,7 @@ fn cancelled_close() {
     answer_alert_saying(question(MERGED), NSAlertSecondButtonReturn);
     answer_alert_saying(question(KEPT), NSAlertSecondButtonReturn);
     let gone = answer_alert_saying(deleted_question(), NSAlertThirdButtonReturn);
-    controller.close_all_tabs();
+    crate::window::close_all_tabs(&controller);
     let asked = gone.get();
     let copies = copies_of(&[MERGED, KEPT, GONE]);
     wait_until(copies_kept(copies.clone()), move |ok| {

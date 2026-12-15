@@ -9,7 +9,6 @@ use crate::update::{Change, Update};
 
 /// A thread with the timelines a list rebuilds from the changes alone, as the UI's virtualised list does.
 pub struct Replay {
-    /// The thread the updates go to.
     pub(crate) thread: Thread,
     lanes: HashMap<Lane, Vec<EntryId>>,
     removed: HashSet<EntryId>,

@@ -84,7 +84,7 @@ impl ide_ui_companion::Host for AppHost {
     fn terminal_view(&self, workspace: Workspace, tab: TabId) -> Option<Retained<TerminalView>> {
         let controller = self.window(workspace.id())?;
         let view = crate::terminal::of_document(&controller, tab)?;
-        if controller.is_trusted() {
+        if controller.folder().is_trusted() {
             crate::terminal::wake(controller.context(), &view);
         }
         Some(view)
@@ -127,7 +127,7 @@ impl ide_ui_companion::Host for AppHost {
         let Some(controller) = self.window(workspace.id()) else {
             return Vec::new();
         };
-        let Some(root) = controller.project_root() else {
+        let Some(root) = controller.folder().project_root() else {
             return Vec::new();
         };
         crate::companion::orders_of(controller.context(), &root, id)

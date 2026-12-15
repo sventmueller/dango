@@ -2,7 +2,6 @@
 
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_core::explain::Explained;
 use ide_core::lane::Lane;
@@ -16,7 +15,6 @@ pub type Read = Result<Option<String>, Explained>;
 
 /// Where passwords are kept.
 pub trait Passwords: Send + Sync {
-    /// The password kept for `account`.
     fn get(&self, account: &str) -> Read;
     /// Keeps `password` for `account`, in place of what was there.
     fn set(&self, account: &str, password: &str) -> Result<(), Explained>;
@@ -32,13 +30,11 @@ pub trait Host {
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>>;
     /// The window that shows the workspace whose folder on this Mac is `base`, else the one in front.
     fn window_of(&self, base: &Path) -> Option<Retained<NSWindow>>;
-    /// The window in front.
     fn front_window(&self) -> Option<Retained<NSWindow>>;
     /// Shows that a workspace's connection or its agents changed.
     fn changed(&self);
     /// Starts the terminals of `remote` again that ended with the connection, and has its agents continue.
     fn resume(&self, remote: &Rc<Remote>);
-    /// Where passwords are kept.
     fn passwords(&self) -> &'static dyn Passwords;
     /// The lane that asks the keychain, which may ask the user first.
     fn keychain_lane(&self) -> &'static Lane;
@@ -59,19 +55,8 @@ pub trait Host {
     }
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app remote workspaces belong to; once, before the first one opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first remote workspace")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app remote workspaces belong to; once, before the first one opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first remote workspace";
 }

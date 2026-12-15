@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use ide_cloud::{Fields, Priority, Record};
+use ide_cloud::{CloudError, Fields, Priority, Record};
 
 use super::Store;
 
@@ -23,10 +23,9 @@ struct Inner {
     calls: Vec<Call>,
     /// The records a query or a fetch finds: their type, name and fields.
     records: Vec<(String, String, Fields)>,
-    refuse: Option<String>,
+    refuse: Option<CloudError>,
 }
 
-/// The recorder.
 #[derive(Default)]
 pub(crate) struct Fake(Mutex<Inner>);
 
@@ -46,9 +45,12 @@ impl Fake {
         self.inner().records.push((kind.to_owned(), name.to_owned(), fields));
     }
 
-    /// Has every request from now on fail with `why`, or go through again with `None`.
-    pub(crate) fn refuse(&self, why: Option<&str>) {
-        self.inner().refuse = why.map(str::to_owned);
+    /// Has every request from now on fail as CloudKit does with `code` and `why`, or go through again with `None`.
+    pub(crate) fn refuse(&self, why: Option<(isize, &str)>) {
+        self.inner().refuse = why.map(|(code, why)| CloudError::CloudKit {
+            code,
+            description: why.to_owned(),
+        });
     }
 
     /// The requests so far, oldest first.
@@ -71,7 +73,14 @@ impl Fake {
             .map(|call| call.fields)
     }
 
-    fn note(&self, op: &'static str, priority: Priority, kind: &str, name: &str, fields: Fields) -> Result<(), String> {
+    fn note(
+        &self,
+        op: &'static str,
+        priority: Priority,
+        kind: &str,
+        name: &str,
+        fields: Fields,
+    ) -> Result<(), CloudError> {
         let mut inner = self.inner();
         inner.calls.push(Call {
             op,
@@ -87,7 +96,7 @@ impl Fake {
         &self,
         priority: Priority,
         records: &[Record<'_>],
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         let mut result = Ok(());
         for (kind, name, fields) in records {
@@ -101,7 +110,7 @@ impl Fake {
         &self,
         priority: Priority,
         name: &str,
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         done(self.note("delete", priority, "", name, Fields::new()));
     }
@@ -110,7 +119,7 @@ impl Fake {
         &self,
         priority: Priority,
         kind: &str,
-        done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<(String, Fields)>, CloudError>) + Send + 'static,
     ) {
         let result = self.note("query", priority, kind, "", Fields::new()).map(|()| {
             (self.inner().records.iter())
@@ -125,7 +134,7 @@ impl Fake {
         &self,
         priority: Priority,
         names: &[String],
-        done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
+        done: impl FnOnce(Result<Vec<(String, Fields)>, CloudError>) + Send + 'static,
     ) {
         let result = self
             .note("fetch", priority, "", &names.join(" "), Fields::new())
@@ -143,7 +152,7 @@ impl Fake {
         priority: Priority,
         id: &str,
         kind: &str,
-        done: impl FnOnce(Result<(), String>) + Send + 'static,
+        done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
         done(self.note("subscribe", priority, kind, id, Fields::new()));
     }

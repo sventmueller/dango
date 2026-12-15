@@ -26,9 +26,7 @@ pub enum DiffSource {
 /// What happened to a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Change {
-    /// It is new.
     Added,
-    /// It was deleted.
     Deleted,
     /// Its content or mode changed.
     Modified,
@@ -53,7 +51,6 @@ pub struct FileDiff {
     pub old_path: Option<PathBuf>,
     /// The path after; `None` for a deleted file.
     pub new_path: Option<PathBuf>,
-    /// What happened to the file.
     pub change: Change,
     /// The mode before, such as `0o100644`, when git names it.
     pub old_mode: Option<u32>,
@@ -61,7 +58,6 @@ pub struct FileDiff {
     pub new_mode: Option<u32>,
     /// Whether git treats the file as binary, in which case there are no hunks.
     pub binary: bool,
-    /// The changed regions.
     pub hunks: Vec<Hunk>,
 }
 
@@ -106,7 +102,6 @@ pub struct Hunk {
 /// One line of a hunk.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Line {
-    /// Whether it stayed, was added or removed.
     pub kind: LineKind,
     /// Its number before; `None` for an added line.
     pub old_number: Option<u32>,
@@ -130,9 +125,7 @@ impl Line {
 pub enum LineKind {
     /// Unchanged context.
     Context,
-    /// Added.
     Added,
-    /// Removed.
     Removed,
 }
 

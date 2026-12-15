@@ -11,7 +11,6 @@ use crate::editor::Editor;
 use crate::host as editor;
 use ide_ui_common::util::main_soon;
 
-/// Which hierarchy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HierarchyKind {
     Calls,
@@ -40,7 +39,6 @@ impl HierarchyKind {
 /// The hierarchy around a symbol: the items the server prepared and the server that knows their neighbours.
 #[derive(Clone)]
 pub struct Hierarchy {
-    /// Whether it is the hierarchy of calls or of types.
     pub kind: HierarchyKind,
     /// The items the server prepared for the symbol.
     pub roots: Vec<HierarchyItem>,

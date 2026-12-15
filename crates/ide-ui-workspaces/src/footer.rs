@@ -14,8 +14,8 @@ const INSET: f64 = 6.0;
 /// The room between what the sidebar shows and the button.
 const GAP: f64 = 2.0;
 
-/// Lays `views` out in `container` above a settings button that sends `action` to `target`, pinned to the bottom
-/// left inside the safe area; the button.
+/// Lays `views` out in `container` above a settings button pinned to the bottom left inside the safe area, and
+/// returns the button.
 pub(crate) fn place(
     mtm: MainThreadMarker,
     container: &NSView,

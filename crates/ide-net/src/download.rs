@@ -9,12 +9,9 @@ use sha2::{Digest, Sha256};
 
 use crate::{Cancel, Net};
 
-/// Why a download stopped.
 #[derive(Debug)]
 pub enum DownloadError {
-    /// It was cancelled.
     Cancelled,
-    /// The network failed.
     Network(io::Error),
     /// More arrived than the limit allows.
     TooLarge(u64),

@@ -114,7 +114,6 @@ impl Composer {
         self.field.set_placeholder(text);
     }
 
-    /// What the user typed.
     pub(crate) fn text(&self) -> String {
         self.field.text()
     }
@@ -174,7 +173,6 @@ impl Composer {
         self.send.setEnabled(active);
     }
 
-    /// Whether the composer has the keyboard focus.
     pub(crate) fn has_focus(&self) -> bool {
         self.field.has_focus()
     }

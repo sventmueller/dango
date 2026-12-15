@@ -45,12 +45,10 @@ pub trait Receiver<C: Call>: Send + Sync + 'static {
     fn ended(&self);
 }
 
-/// Why a frame was not queued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendError {
     /// The writer queue is full, by count or by bytes: the other side stopped reading or reads too slowly.
     Congested,
-    /// The transport is closed.
     Closed,
 }
 
@@ -70,7 +68,6 @@ struct Pending<C> {
     closed: bool,
 }
 
-/// One transport.
 pub struct Transport<C> {
     out: Arc<Queue>,
     pending: Mutex<Pending<C>>,
@@ -264,7 +261,6 @@ fn write_all(mut output: impl Write, queue: &Queue, name: &str) -> io::Result<()
     Ok(())
 }
 
-/// Writes one queued item.
 fn write_out(output: &mut impl Write, out: Out, name: &str) -> io::Result<()> {
     match out {
         Out::Frame(bytes) => write_frame(output, &bytes, name),
@@ -276,7 +272,6 @@ fn write_out(output: &mut impl Write, out: Out, name: &str) -> io::Result<()> {
     }
 }
 
-/// Writes one frame.
 fn write_frame(output: &mut impl Write, bytes: &[u8], name: &str) -> io::Result<()> {
     output
         .write_all(bytes)

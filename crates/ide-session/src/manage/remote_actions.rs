@@ -35,7 +35,7 @@ pub enum ActCall {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Acted {
     /// The reason in words where it failed; for a fork the session it continues in and its title.
-    pub result: Result<Option<(String, Option<String>)>, String>,
+    pub result: Result<Option<(String, Option<String>)>, Explained>,
     /// What it would have told the tab.
     pub notices: Vec<String>,
     /// The prompts it would have sent in the tab.
@@ -70,7 +70,7 @@ impl RemoteActions {
         done: Done<T>,
     ) {
         self.remote.then(HandleCall::Act(call), acted, move |acted| {
-            done(acted.result.map(read).map_err(Explained));
+            done(acted.result.map(read));
         });
     }
 
@@ -89,7 +89,7 @@ impl RemoteActions {
                 });
             }
         }
-        done(acted.result.map(drop).map_err(Explained));
+        done(acted.result.map(drop));
     }
 
     /// Archives or deletes the stored thread there, then forgets it here as `CodexActions` does.
@@ -118,7 +118,7 @@ fn acted(reply: Option<HandleReply>) -> Acted {
     match reply {
         Some(HandleReply::Acted(acted)) => acted,
         _ => Acted {
-            result: Err(crate::words::gone().0),
+            result: Err(crate::words::gone()),
             notices: Vec::new(),
             prompts: Vec::new(),
         },
@@ -208,7 +208,7 @@ pub(crate) fn serve(call: ActCall, handle: &Handle, done: Box<dyn FnOnce(HandleR
     };
     let reply = |result: Result<Option<(String, Option<String>)>, Explained>| {
         HandleReply::Acted(Acted {
-            result: result.map_err(|why| why.0),
+            result,
             notices: Vec::new(),
             prompts: Vec::new(),
         })
@@ -233,7 +233,7 @@ pub(crate) fn serve(call: ActCall, handle: &Handle, done: Box<dyn FnOnce(HandleR
             }
             let result = rx.try_recv().unwrap_or_else(|_| Err(crate::words::gone()));
             done(HandleReply::Acted(Acted {
-                result: result.map(|()| None).map_err(|why| why.0),
+                result: result.map(|()| None),
                 notices: kept.notices.take(),
                 prompts: kept.prompts.take(),
             }));
@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn a_process_that_does_not_answer_counts_as_a_closed_session() {
         let acted = acted(None);
-        assert_eq!(acted.result, Err(crate::words::gone().0));
+        assert_eq!(acted.result, Err(crate::words::gone()));
         assert!(acted.notices.is_empty() && acted.prompts.is_empty());
         let answered = Acted {
             result: Ok(Some(("thr_2".into(), Some("Fork".into())))),
@@ -256,10 +256,7 @@ mod tests {
             prompts: vec!["first".into()],
         };
         assert_eq!(super::acted(Some(HandleReply::Acted(answered.clone()))), answered);
-        assert_eq!(
-            super::acted(Some(HandleReply::Done)).result,
-            Err(crate::words::gone().0)
-        );
+        assert_eq!(super::acted(Some(HandleReply::Done)).result, Err(crate::words::gone()));
     }
 
     #[test]
@@ -295,7 +292,7 @@ mod tests {
         let Ok(HandleReply::Acted(acted)) = rx.try_recv() else {
             panic!("an answer at once");
         };
-        assert_eq!(acted.result, Err(super::super::unavailable().0));
+        assert_eq!(acted.result, Err(super::super::unavailable()));
     }
 
     /// A link to a process that never answers.

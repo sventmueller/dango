@@ -223,7 +223,6 @@ pub struct Layout {
     pub note: f64,
     /// The top of the configurations' popup.
     pub start_top: f64,
-    /// The top of the list.
     pub list_top: f64,
 }
 
@@ -285,7 +284,6 @@ pub fn set_condition(controller: &(impl AsWorkspace + ?Sized), path: &Path, line
     }
 }
 
-/// The condition of the breakpoint at `line` of `path`.
 pub fn condition(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize) -> Option<String> {
     of(controller)?.read().breakpoints.at(path, line)?.condition.clone()
 }
@@ -492,7 +490,6 @@ pub fn console_arrow(controller: &(impl AsWorkspace + ?Sized), older: bool) -> O
 /// A breakpoint's condition, hit count, log message and whether it is on.
 pub(crate) type Settings = (Option<String>, Option<String>, Option<String>, bool);
 
-/// The breakpoint at `line` of `path`.
 pub fn breakpoint_at(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize) -> Option<Settings> {
     let panel = of(controller)?;
     let model = panel.read();

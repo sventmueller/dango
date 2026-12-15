@@ -33,7 +33,6 @@ pub(crate) trait Screen {
 /// What a tap on a row does.
 pub(crate) type Tap = Rc<dyn Fn(&ListController)>;
 
-/// A row of a list.
 pub(crate) struct Row {
     pub(crate) content: Retained<UIListContentConfiguration>,
     /// Runs on a tap; the row shows a disclosure arrow when it opens a screen.
@@ -264,7 +263,6 @@ impl ListController {
         }
     }
 
-    /// Shows `sections`.
     pub(crate) fn show(&self, sections: Vec<Section>) {
         self.ivars().loaded.set(true);
         *self.ivars().sections.borrow_mut() = sections;

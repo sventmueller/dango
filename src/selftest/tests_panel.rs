@@ -66,7 +66,7 @@ pub(crate) fn run() {
 }
 
 fn listed(controller: Retained<WindowController>) {
-    controller.activate_panel(Panel::Tests);
+    controller.sidebar().activate_panel(Panel::Tests);
     wait_within(
         RUN,
         || state("TestFail").is_some() && state("adds_up").is_some(),

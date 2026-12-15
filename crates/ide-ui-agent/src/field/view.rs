@@ -19,7 +19,6 @@ use crate::target::tag;
 use ide_ui_common::constant;
 use ide_ui_common::util::guarded;
 
-/// The key code of Tab.
 const TAB_KEY: u16 = 48;
 
 pub(crate) struct Ivars {

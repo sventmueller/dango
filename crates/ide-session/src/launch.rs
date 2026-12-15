@@ -61,18 +61,13 @@ pub enum AgentPath {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PathKind {
-    /// Claude Code.
     Claude,
-    /// Codex.
     Codex,
-    /// OpenCode.
     OpenCode,
-    /// An ACP agent.
     Acp,
     /// The own agent.
     #[cfg(feature = "own-agent")]
     Own,
-    /// A scripted session.
     Scripted,
     /// A played recording of Claude Code.
     Replay,
@@ -88,7 +83,6 @@ impl AgentPath {
         }
     }
 
-    /// Which path it is.
     pub fn kind(&self) -> PathKind {
         match self {
             AgentPath::Claude { .. } => PathKind::Claude,
@@ -115,9 +109,7 @@ pub struct UserChoices {
     pub sandbox: bool,
 }
 
-/// Everything that decides how a session starts.
 pub struct Launch {
-    /// The path to the agent.
     pub path: AgentPath,
     /// The folder the agent works in, the workspace's base path; for an order, its worktree.
     pub folder: PathBuf,
@@ -182,13 +174,11 @@ impl Launch {
     }
 }
 
-/// Why a session did not start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LaunchError {
     /// The agent cannot skip the project's configuration and the workspace is not trusted; the words for the user.
     Untrusted(String),
-    /// The program is not there.
     NotFound(PathBuf),
     /// The session did not start; the path's own words.
     Start(String),
@@ -198,7 +188,6 @@ pub enum LaunchError {
     /// The path lacks what the order's contract needs in the release this build was tested with (C59).
     #[cfg(feature = "orders")]
     Unsupported {
-        /// The path.
         path: PathKind,
         /// What it lacks.
         missing: String,

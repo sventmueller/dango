@@ -19,6 +19,7 @@ pub mod diagnostics;
 pub mod diff;
 pub mod error;
 pub mod event;
+pub mod json;
 pub mod lines;
 pub mod mapping;
 pub mod reply;

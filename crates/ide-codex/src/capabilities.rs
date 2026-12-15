@@ -46,7 +46,6 @@ pub const MODES: [Mode; 3] = [
 pub struct Effort {
     /// Its id, such as `high`.
     pub reasoning_effort: String,
-    /// What Codex says about it.
     #[serde(default)]
     pub description: String,
 }
@@ -62,7 +61,6 @@ pub struct Model {
     /// What the picker reads.
     #[serde(default)]
     pub display_name: String,
-    /// What Codex says about it.
     #[serde(default)]
     pub description: String,
     /// Whether the default picker leaves it out.
@@ -74,7 +72,6 @@ pub struct Model {
     /// The effort it starts with.
     #[serde(default)]
     pub default_reasoning_effort: String,
-    /// The efforts it offers.
     #[serde(default)]
     pub supported_reasoning_efforts: Vec<Effort>,
     /// What it takes in, such as `text` and `image`; empty when Codex does not say.
@@ -82,14 +79,11 @@ pub struct Model {
     pub input_modalities: Vec<String>,
 }
 
-/// How Codex is signed in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Account {
-    /// With an OpenAI API key.
     ApiKey,
     /// With a ChatGPT account, whose plan sets the usage limits.
     ChatGpt {
-        /// The account's address.
         email: Option<String>,
         /// The plan, such as `plus` or `pro`.
         plan: String,
@@ -133,17 +127,14 @@ pub struct Capabilities {
     pub requires_openai_auth: bool,
     /// The models `model/list` offered.
     pub models: Vec<Model>,
-    /// The thread's model.
     pub model: Option<String>,
     /// The provider of the model, such as `openai`.
     pub model_provider: Option<String>,
-    /// The thread's reasoning effort.
     pub effort: Option<String>,
     /// When Codex asks.
     pub approval: Option<ApprovalPolicy>,
     /// What its commands may touch.
     pub sandbox: Option<SandboxMode>,
-    /// The folder the thread works in.
     pub cwd: Option<PathBuf>,
     /// The collaboration modes `collaborationMode/list` offered; empty when Codex does not know them.
     pub collaboration_modes: Vec<CollaborationMode>,

@@ -21,7 +21,6 @@ use super::{sheets, work};
 use ide_ui_common::util::ns;
 
 impl GitPanel {
-    /// The rows of `keys` in `section`.
     fn rows(&self, keys: &[RowKey], section: Section) -> Vec<FileRow> {
         let state = self.read();
         keys.iter()

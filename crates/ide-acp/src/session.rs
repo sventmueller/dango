@@ -110,9 +110,7 @@ pub type Event = ide_agent_core::Event<SessionError>;
 /// Why a session cannot do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionError {
-    /// The program is not there.
     NotFound(PathBuf),
-    /// The process did not start.
     Start(String),
     /// The agent, by name, cannot skip the project's configuration and the workspace is not trusted (E22).
     Untrusted(String),

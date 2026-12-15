@@ -36,7 +36,7 @@
 //!   sub-orders (E222), which G1 edits and approves; sub-orders are ordinary orders that start once their
 //!   predecessors are taken over and share their parent's budget.
 //! - [`panel`] is what the panel, the Leitstand tab's station strip and table, and the fleet line show (E175, E98);
-//!   [`metrics`] the figures of E180, which routing's tie-break reads once the app hands them in
+//!   [`metrics`] the figures per role, agent and model (E180), which routing's tie-break reads once the app hands them in
 //!   ([`InputKind::Metrics`]); [`learning`] the recurring findings a scout turns into a rule proposal (B47), and
 //!   [`workflow::recurring`] the cleanup orders the workflow file repeats.
 //! - [`reports`] keeps the Markdown files an order's path scope names in the project folder after its take-over, until
@@ -92,7 +92,7 @@ pub mod verdict;
 pub mod workflow;
 
 pub use effect::Effect;
-pub use factory::{Factory, Families, Refusal, Refused, RestoreProblem, Restored, Step};
+pub use factory::{Factory, Families, Refusal, Refused, RestoreProblem, Restored, Step, Supply};
 pub use ids::{HunkId, OPERATION_TRAILER, OperationId, OrderId, PromptId, RequestId, RunId, SessionKey};
 pub use input::{Input, InputKind, SessionEvent};
 pub use order::Order;

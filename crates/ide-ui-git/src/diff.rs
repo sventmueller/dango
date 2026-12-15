@@ -6,7 +6,7 @@ use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use ide_git::{Change, CommitId, DiffSource, FileDiff, FileState, LineKind};
+use ide_git::{Change, CommitId, DiffSource, FileDiff, LineKind};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -24,6 +24,9 @@ use super::work::{self, At};
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{AsWorkspace, Files, Tabs, Workspace};
+#[cfg(feature = "worktrees")]
+pub(crate) use model::since_key;
+pub(crate) use model::{State, commit_key, key, stash_key};
 
 /// What a hunk button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,16 +47,6 @@ pub(crate) enum Fixed {
     /// title.
     #[cfg(feature = "worktrees")]
     Since(RefCell<CommitId>, String),
-}
-
-#[derive(Default)]
-pub(crate) struct State {
-    pub(crate) diff: Option<FileDiff>,
-    pub(crate) rows: Vec<Row>,
-    loading: bool,
-    again: bool,
-    busy: bool,
-    loaded: bool,
 }
 
 pub(crate) struct DiffIvars {
@@ -224,11 +217,6 @@ pub(crate) fn refresh_for(state: &crate::host::State, window_root: &Path) {
     }
 }
 
-/// The key of the tab that shows `path`'s staged or unstaged changes.
-pub(crate) fn key(path: &Path, staged: bool) -> String {
-    format!("diff:{}:{}", if staged { "staged" } else { "unstaged" }, path.display())
-}
-
 /// Shows the diff of `path`, relative to `repo_root`, in its tab, opening one if there is none; `preview` opens it
 /// in the workspace's preview tab and leaves an open tab as it is, else an open preview tab is kept.
 pub(crate) fn show(
@@ -257,21 +245,13 @@ pub(crate) fn show(
         staged,
         None,
     );
-    let name = path
-        .file_name()
-        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let name = model::file_name(path);
     let title = if staged {
         tf("{} (vorgemerkt)", &[&name])
     } else {
         tf("{} (Änderungen)", &[&name])
     };
     place(controller, tab, key, &title, preview);
-}
-
-/// The key of the tab that shows what the worktree at `tree` changed in `path`.
-#[cfg(feature = "worktrees")]
-pub(crate) fn since_key(tree: &Path, path: &Path) -> String {
-    format!("diff:since:{}:{}", tree.display(), path.display())
 }
 
 /// Shows what the thread `title` changed in `path` of its worktree at `tree` since `base`, like [`show`].
@@ -304,15 +284,8 @@ pub(crate) fn show_since(
         false,
         Some(since),
     );
-    let name = path
-        .file_name()
-        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let name = model::file_name(path);
     place(controller, tab, key, &tf("{} (Thread)", &[&name]), preview);
-}
-
-/// The key of the tab that shows what the commit `hash` changed in `path`.
-pub(crate) fn commit_key(hash: &CommitId, path: &Path) -> String {
-    format!("diff:commit:{hash}:{}", path.display())
 }
 
 /// Shows what the commit `hash` changed in `path`, relative to `repo_root`, like [`show`].
@@ -342,16 +315,14 @@ pub(crate) fn show_commit(
         false,
         Some(Fixed::Commit(hash.clone())),
     );
-    let name = path
-        .file_name()
-        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    let short: String = hash.as_str().chars().take(7).collect();
-    place(controller, tab, key, &tf("{} ({})", &[&name, &short]), preview);
-}
-
-/// The key of the tab that shows what the stash entry `hash` changed in `path`.
-pub(crate) fn stash_key(hash: &CommitId, path: &Path) -> String {
-    format!("diff:stash:{hash}:{}", path.display())
+    let name = model::file_name(path);
+    place(
+        controller,
+        tab,
+        key,
+        &tf("{} ({})", &[&name, &model::short(hash)]),
+        preview,
+    );
 }
 
 /// Shows what the stash entry `hash`, called `name`, changed in `path`, relative to `repo_root`, like [`show`].
@@ -382,9 +353,7 @@ pub(crate) fn show_stash(
         false,
         Some(Fixed::Stash(hash.clone(), name.to_string())),
     );
-    let file = path
-        .file_name()
-        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let file = model::file_name(path);
     place(controller, tab, key, &tf("{} ({})", &[&file, name]), preview);
 }
 
@@ -439,7 +408,7 @@ impl DiffTab {
             unsafe { msg_send![super(DiffTab::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] };
         let ivars = tab.ivars();
         let side = match &ivars.commit {
-            Some(Fixed::Commit(hash)) => tf("Commit {}", &[&hash.as_str().chars().take(7).collect::<String>()]),
+            Some(Fixed::Commit(hash)) => tf("Commit {}", &[&model::short(hash)]),
             Some(Fixed::Stash(_, name)) => tf("Stash {}", &[name]),
             #[cfg(feature = "worktrees")]
             Some(Fixed::Since(_, title)) => tf("Was der Thread „{}“ geändert hat", &[title]),
@@ -466,27 +435,17 @@ impl DiffTab {
     }
 
     fn row(&self, row: isize) -> Option<Row> {
-        let state = self.ivars().state.borrow();
-        usize::try_from(row).ok().and_then(|r| state.rows.get(r).copied())
+        self.ivars().state.borrow().row(row)
     }
 
     fn line_kind(&self, row: isize) -> Option<LineKind> {
-        let Some(Row::Line(hunk, line)) = self.row(row) else {
-            return None;
-        };
-        let state = self.ivars().state.borrow();
-        Some(state.diff.as_ref()?.hunks.get(hunk)?.lines.get(line)?.kind)
+        self.ivars().state.borrow().line_kind(row)
     }
 
     /// Reads the diff again, or once more after the read that runs.
     pub(crate) fn reload(&self) {
-        {
-            let mut state = self.ivars().state.borrow_mut();
-            if state.loading {
-                state.again = true;
-                return;
-            }
-            state.loading = true;
+        if !self.ivars().state.borrow_mut().begin_load() {
+            return;
         }
         let ivars = self.ivars();
         let (root, path, staged, id) = (ivars.repo_root.clone(), ivars.path.clone(), ivars.staged, ivars.id);
@@ -503,16 +462,12 @@ impl DiffTab {
             move |result| with_tab(id, |tab| tab.loaded(result)),
         );
         if !queued {
-            self.ivars().state.borrow_mut().loading = false;
+            self.ivars().state.borrow_mut().load_not_queued();
         }
     }
 
     fn loaded(&self, result: Option<Result<Option<FileDiff>, Problem>>) {
-        let again = {
-            let mut state = self.ivars().state.borrow_mut();
-            state.loading = false;
-            std::mem::take(&mut state.again)
-        };
+        let again = self.ivars().state.borrow_mut().end_load();
         match result {
             Some(Ok(diff)) => self.show_diff(diff),
             Some(Err(problem)) => self.ui().show_message(Some(&problem.message)),
@@ -524,14 +479,8 @@ impl DiffTab {
     }
 
     fn show_diff(&self, diff: Option<FileDiff>) {
-        {
-            let mut state = self.ivars().state.borrow_mut();
-            if state.loaded && state.diff == diff {
-                return;
-            }
-            state.loaded = true;
-            state.rows = diff.as_ref().map(diff_view::rows).unwrap_or_default();
-            state.diff = diff;
+        if !self.ivars().state.borrow_mut().show(diff) {
+            return;
         }
         let state = self.ivars().state.borrow();
         let ui = self.ui();
@@ -560,14 +509,8 @@ impl DiffTab {
 
     /// Stages, unstages or discards the hunk at `index` of the diff on view.
     pub(crate) fn run_hunk(&self, action: HunkAction, index: usize) {
-        let diff = {
-            let mut state = self.ivars().state.borrow_mut();
-            if state.busy {
-                return;
-            }
-            let Some(diff) = state.diff.clone() else { return };
-            state.busy = true;
-            diff
+        let Some(diff) = self.ivars().state.borrow_mut().begin_hunk() else {
+            return;
         };
         let root = self.ivars().repo_root.clone();
         let id = self.ivars().id;
@@ -584,12 +527,12 @@ impl DiffTab {
             move |result| with_tab(id, |tab| tab.hunk_done(result)),
         );
         if !queued {
-            self.ivars().state.borrow_mut().busy = false;
+            self.ivars().state.borrow_mut().end_hunk();
         }
     }
 
     fn hunk_done(&self, result: Option<ide_git::Result<()>>) {
-        self.ivars().state.borrow_mut().busy = false;
+        self.ivars().state.borrow_mut().end_hunk();
         match result {
             Some(Ok(())) => self.ui().show_message(None),
             Some(Err(error)) => self.ui().show_message(Some(&problem(&error).message)),
@@ -606,24 +549,12 @@ impl DiffTab {
 
     /// Copies the selected lines with their markers.
     fn copy_selection(&self) {
-        let ui = self.ui();
-        let state = self.ivars().state.borrow();
-        let Some(diff) = state.diff.as_ref() else { return };
-        let mut text = String::new();
-        for (row, entry) in state.rows.iter().enumerate() {
-            if !isize::try_from(row).is_ok_and(|r| ui.table.isRowSelected(r)) {
-                continue;
-            }
-            match *entry {
-                Row::Hunk(index) => text.push_str(&diff_view::hunk_title(&diff.hunks[index])),
-                Row::Line(hunk, line) => {
-                    let line = &diff.hunks[hunk].lines[line];
-                    text.push_str(diff_view::marker(line.kind));
-                    text.push_str(&line.text());
-                }
-            }
-            text.push('\n');
-        }
+        let table = &self.ui().table;
+        let text = self
+            .ivars()
+            .state
+            .borrow()
+            .selection_text(|row| isize::try_from(row).is_ok_and(|r| table.isRowSelected(r)));
         if text.is_empty() {
             return;
         }
@@ -648,13 +579,7 @@ fn load(root: &Path, at: &At, path: &Path, staged: bool) -> Result<Option<FileDi
         let Some(entry) = status.entries.iter().find(|e| e.path == path) else {
             return Ok(None);
         };
-        let side = if staged { entry.index } else { entry.worktree };
-        let listed = !staged
-            && matches!(
-                entry.kind,
-                ide_git::EntryKind::Untracked | ide_git::EntryKind::Unmerged(_)
-            );
-        if side == FileState::Unmodified && !listed {
+        if !model::has_side(entry, staged) {
             return Ok(None);
         }
         let source = if staged {
@@ -678,7 +603,6 @@ fn load_since(root: &Path, at: &At, path: &Path, base: &CommitId) -> Result<Opti
     read().map_err(|error| problem(&error))
 }
 
-/// What the commit `hash` changed in `path`.
 fn load_commit(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
         let repo = at.discover(root)?;
@@ -687,7 +611,6 @@ fn load_commit(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Opt
     read().map_err(|error| problem(&error))
 }
 
-/// What the stash entry `hash` changed in `path`.
 fn load_stash(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
         let repo = at.discover(root)?;
@@ -719,6 +642,8 @@ impl DiffTab {
         );
     }
 }
+
+mod model;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

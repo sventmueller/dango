@@ -32,7 +32,6 @@ pub use rows::{Row, Status};
 /// The type a dragged row carries, its index, which only this list reads.
 const ROW_TYPE: &str = "ide.workspace.row";
 
-/// What a workspaces panel holds.
 pub struct Ivars {
     /// The window whose sidebar holds the panel.
     host: Rc<dyn Host>,
@@ -246,7 +245,7 @@ define_class!(
 );
 
 impl WorkspacesPanel {
-    /// The panel of `owner`'s window, with its list and the "+" of its title row.
+    /// The panel of `host`'s window, with its list and the "+" of its title row.
     pub fn new(mtm: MainThreadMarker, host: Rc<dyn Host>) -> Retained<WorkspacesPanel> {
         let ivars = Ivars {
             host,
@@ -319,7 +318,6 @@ impl WorkspacesPanel {
         }
     }
 
-    /// The workspace in row `row`.
     fn member_at(&self, row: isize) -> Option<Row> {
         self.ivars().rows.borrow().get(usize::try_from(row).ok()?).cloned()
     }
@@ -341,7 +339,6 @@ impl WorkspacesPanel {
         true
     }
 
-    /// Does `action` to the connection of the remote workspace of the row a menu item acts on.
     fn act_on_connection(&self, sender: Option<&AnyObject>, action: RemoteAction) {
         if let Some(target) = self
             .member_at(self.row_of(sender))

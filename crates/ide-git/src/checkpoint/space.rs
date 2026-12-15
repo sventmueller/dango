@@ -27,7 +27,6 @@ pub(super) struct Space {
     pub(super) keeps_index: bool,
     /// Whether this is a repository with a HEAD and an index of the user's.
     pub(super) repository: bool,
-    /// How git treats the repository.
     pub(super) policy: Policy,
 }
 

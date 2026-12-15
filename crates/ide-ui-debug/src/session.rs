@@ -42,12 +42,11 @@ const ATTACH_TAG: isize = -2;
 const SEPARATOR_TAG: isize = -4;
 
 impl DebugPanel {
-    /// Whether a session can start now: in a trusted folder, while no other is being started.
+    /// Whether a session can start now: where sessions are allowed, while no other is being started.
     pub(crate) fn can_start(&self) -> bool {
         Place::of(self).allowed() && self.ivars().links.borrow().starting.is_none()
     }
 
-    /// Whether the window has a debug console.
     pub(crate) fn has_console(&self) -> bool {
         !self.ivars().links.borrow().consoles.is_empty()
     }
@@ -334,7 +333,7 @@ impl DebugPanel {
     }
 
     /// The start has gone unanswered for a while: the panel and the console say the session waits, as when macOS
-    /// asks for the password before a debugger may take control of a program, and Stop stays at hand (R23).
+    /// asks for the password before a debugger may take control of a program, and Stop stays at hand.
     fn check_answer(&self, start: u64) {
         if self.ivars().links.borrow().starts != start {
             return;

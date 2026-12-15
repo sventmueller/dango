@@ -11,13 +11,9 @@ use crate::profile::Profile;
 pub struct Config {
     /// The profile new sessions start with.
     pub default_profile: String,
-    /// The face the grid is drawn in.
     pub font: Font,
-    /// The colours for the light and the dark appearance.
     pub theme: ThemeChoice,
-    /// How the cursor looks.
     pub cursor: Cursor,
-    /// How the terminal treats programs and keys.
     pub terminal: Terminal,
     /// The input field and suggestions (E7, E8).
     pub input: Input,
@@ -123,9 +119,7 @@ fn four_letters(tag: &str) -> Option<u32> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThemeChoice {
-    /// The theme in the light appearance.
     pub light: String,
-    /// The theme in the dark appearance.
     pub dark: String,
     /// The least contrast text keeps against its background, 1 to 21; 1 leaves the theme's colours alone (F164).
     pub minimum_contrast: f64,
@@ -147,7 +141,6 @@ impl Default for ThemeChoice {
 pub struct Cursor {
     /// Its shape unless a program asks for another.
     pub style: CursorStyle,
-    /// Whether it blinks.
     pub blink: bool,
     /// A faint band along the cursor's line.
     pub guide: bool,
@@ -222,11 +215,8 @@ impl Default for Terminal {
 pub enum OptionAsMeta {
     /// Neither; ⌥ types characters such as `@` and `|` on German keyboards.
     None,
-    /// The left one.
     Left,
-    /// The right one.
     Right,
-    /// Both.
     Both,
 }
 

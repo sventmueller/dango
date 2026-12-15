@@ -82,7 +82,6 @@ impl Adapters {
         &self.supervisor
     }
 
-    /// The tools folder.
     pub(crate) fn tools(&self) -> &Path {
         &self.tools
     }

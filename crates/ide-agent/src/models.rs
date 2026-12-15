@@ -2,7 +2,6 @@
 
 use crate::prices::Price;
 
-/// A model an endpoint offers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelInfo {
     /// The id requests name.
@@ -49,8 +48,6 @@ mod tests {
 /// An endpoint and one of its models.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ModelChoice {
-    /// The endpoint's id.
     pub endpoint: String,
-    /// The model's id.
     pub model: String,
 }

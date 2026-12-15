@@ -10,6 +10,7 @@ mod system;
 
 use std::collections::HashMap;
 
+use ide_agent_core::json::text;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -31,7 +32,6 @@ pub enum Message {
     User(User),
     /// The end of a turn.
     Result(TurnResult),
-    /// A `system` frame.
     System(System),
     /// A streaming event of the message being generated.
     StreamEvent(StreamEvent),
@@ -93,7 +93,6 @@ pub fn parse(line: &str) -> Result<Message, NotJson> {
 }
 
 impl Message {
-    /// The frame `value` holds.
     pub(crate) fn from_value(value: Value) -> Message {
         let kind = value.get("type").and_then(Value::as_str).unwrap_or_default();
         let parsed = match kind {
@@ -127,10 +126,6 @@ pub(crate) fn typed<T: DeserializeOwned>(value: &Value) -> Option<T> {
     T::deserialize(value).ok()
 }
 
-fn text(value: &Value, field: &str) -> Option<String> {
-    value.get(field).and_then(Value::as_str).map(str::to_string)
-}
-
 /// A message of the Messages API: id, model, content blocks and usage.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
@@ -147,13 +142,10 @@ pub struct ApiMessage {
     pub(crate) usage: Option<ApiUsage>,
 }
 
-/// A content block.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
-    /// Text.
     Text {
-        /// The text.
         #[serde(default)]
         text: String,
     },
@@ -165,31 +157,23 @@ pub enum Block {
     },
     /// Reasoning the API keeps encrypted.
     RedactedThinking,
-    /// A tool call.
     ToolUse {
-        /// The call's id.
         #[serde(default)]
         id: String,
-        /// The tool.
         #[serde(default)]
         name: String,
-        /// Its input.
         #[serde(default)]
         input: Value,
     },
     /// A tool the API runs itself, such as web search.
     ServerToolUse {
-        /// The call's id.
         #[serde(default)]
         id: String,
-        /// The tool.
         #[serde(default)]
         name: String,
-        /// Its input.
         #[serde(default)]
         input: Value,
     },
-    /// The result of a tool call.
     ToolResult {
         /// The call it answers.
         #[serde(default)]
@@ -197,11 +181,9 @@ pub enum Block {
         /// A string or a list of blocks.
         #[serde(default)]
         content: Value,
-        /// Whether the call failed.
         #[serde(default)]
         is_error: Option<bool>,
     },
-    /// An image.
     Image {
         /// Its bytes, when the frame carries them.
         #[serde(default)]
@@ -226,7 +208,6 @@ pub struct ImageSource {
     pub(crate) data: String,
 }
 
-/// An assistant frame.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Assistant {
     /// The message, with the one block this frame delivers.
@@ -237,7 +218,6 @@ pub struct Assistant {
     /// Why the request failed, for messages the CLI made up to report a failure.
     #[serde(default)]
     pub(crate) error: Option<String>,
-    /// The frame's id.
     #[serde(default)]
     pub(crate) uuid: Option<String>,
     /// Whether an interrupt cut the message short.
@@ -267,7 +247,6 @@ pub struct User {
     /// The tool's structured output, shaped per tool.
     #[serde(default, alias = "toolUseResult")]
     pub(crate) tool_use_result: Option<Value>,
-    /// The frame's id.
     #[serde(default)]
     pub(crate) uuid: Option<String>,
 }
@@ -296,13 +275,11 @@ impl UserBody {
 pub struct TurnResult {
     /// `success` or the sort of error.
     pub(crate) subtype: String,
-    /// Whether the turn failed.
     #[serde(default)]
     pub(crate) is_error: bool,
     /// The final answer's text, or the error.
     #[serde(default)]
     pub(crate) result: Option<String>,
-    /// How long the turn took.
     #[serde(default)]
     pub(crate) duration_ms: Option<u64>,
     /// How many model turns it took.
@@ -317,10 +294,8 @@ pub struct TurnResult {
     /// Totals per model for the session so far.
     #[serde(default, rename = "modelUsage")]
     pub(crate) model_usage: HashMap<String, ModelUsage>,
-    /// Errors of a failed turn.
     #[serde(default)]
     pub(crate) errors: Option<Vec<String>>,
-    /// Why the turn ended.
     #[serde(default)]
     pub(crate) terminal_reason: Option<String>,
     /// Why the CLI could not start, when it could not.
@@ -336,11 +311,8 @@ pub struct TurnResult {
 pub struct ModelUsage {
     pub(crate) input_tokens: u64,
     pub(crate) output_tokens: u64,
-    /// Input tokens read from the cache.
     pub(crate) cache_read_input_tokens: u64,
-    /// Input tokens written to the cache.
     pub(crate) cache_creation_input_tokens: u64,
-    /// Cost in US dollars.
     #[serde(rename = "costUSD")]
     pub(crate) cost_usd: f64,
     pub(crate) context_window: Option<u64>,
@@ -349,14 +321,12 @@ pub struct ModelUsage {
 /// A streaming event, sent with `--include-partial-messages`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct StreamEvent {
-    /// The Messages API event.
     pub(crate) event: Event,
     /// The tool call that started the subagent it belongs to.
     #[serde(default)]
     pub(crate) parent_tool_use_id: Option<String>,
 }
 
-/// A tool is still running.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ToolProgress {
     pub(crate) tool_use_id: String,
@@ -365,7 +335,6 @@ pub struct ToolProgress {
     /// The tool call that started the subagent it belongs to.
     #[serde(default)]
     pub(crate) parent_tool_use_id: Option<String>,
-    /// How long it has run.
     #[serde(default)]
     pub(crate) elapsed_time_seconds: f64,
 }
@@ -422,7 +391,6 @@ pub struct ConversationReset {
 pub struct ControlResponse {
     /// Whether the request succeeded.
     pub(crate) subtype: Outcome,
-    /// The request answered.
     pub(crate) request_id: String,
     /// The success payload.
     #[serde(default)]

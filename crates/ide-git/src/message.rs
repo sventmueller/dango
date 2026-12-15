@@ -24,12 +24,7 @@ when the change needs explaining. Answer with the message alone, without quotes 
 pub enum Place {
     /// A line of a changed file, relative to the root, numbered as in the file after the change, or before it for a
     /// removed line.
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Its line.
-        line: u32,
-    },
+    File { path: PathBuf, line: u32 },
     /// A line of the request outside the files, such as a subject of the history.
     Request {
         /// The line of the request, from 1.
@@ -73,7 +68,6 @@ pub struct RequestFinding {
     pub rule: String,
     /// What the rule looks for.
     pub description: String,
-    /// Where it is.
     pub place: Place,
 }
 

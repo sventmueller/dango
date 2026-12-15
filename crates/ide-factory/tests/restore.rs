@@ -25,7 +25,7 @@ fn quitting_pauses_running_orders_and_a_restart_brings_them_back_paused() {
     assert_eq!(app.condition(&id), Condition::Paused(PauseReason::AppEnded));
     let mut next = restart(&app);
     assert_eq!(next.condition(&id), Condition::Paused(PauseReason::AppEnded));
-    assert!(next.get(&id).turn().is_none());
+    assert!(next.get(&id).crew().turn().is_none());
     assert_eq!(next.asked("send_prompt"), 0, "nothing is sent after a restart (E64)");
     next.send(InputKind::Resume(None));
     next.settle();
@@ -84,7 +84,7 @@ fn a_commit_that_happened_before_its_end_was_logged_is_not_made_again() {
     }));
     next.settle();
     assert_eq!(*next.get(&id).phase(), Phase::Refs);
-    assert_eq!(next.get(&id).head(), Some(("c1", "t1")));
+    assert_eq!(next.get(&id).work().head(), Some(("c1", "t1")));
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();
     assert_eq!(next.asked("commit"), 0);
@@ -121,7 +121,7 @@ fn a_failed_log_write_starts_no_side_effect_and_pauses() {
         "the commit whose beginning is not logged is not made"
     );
     assert_eq!(app.condition(&id), Condition::Paused(PauseReason::LogUnwritable));
-    assert_eq!(app.get(&id).open_operations(), 0);
+    assert_eq!(app.get(&id).work().open_operations(), 0);
     assert_eq!(*app.get(&id).phase(), Phase::TurnScan);
     app.unwritable.clear();
     app.hold.clear();
@@ -164,7 +164,7 @@ fn a_take_over_interrupted_before_its_end_was_logged_is_checked() {
     next.verified
         .push_back(Some(OpResult::TakenOver { commit: "m".into() }));
     next.settle();
-    assert!(next.get(&id).taken_over());
+    assert!(next.get(&id).work().taken_over());
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();
     assert_eq!(next.station(&id), Station::Done);
@@ -185,7 +185,7 @@ fn rejecting() -> (App, ide_factory::OrderId) {
     });
     app.settle();
     assert_eq!(*app.get(&id).phase(), Phase::Rejecting);
-    assert_eq!(app.get(&id).open_operations(), 1);
+    assert_eq!(app.get(&id).work().open_operations(), 1);
     (app, id)
 }
 
@@ -197,7 +197,11 @@ fn hunks_reversed_before_their_end_was_logged_are_not_reversed_again() {
     next.verified.push_back(Some(OpResult::Reversed));
     next.verified.push_back(Some(OpResult::Reversed));
     next.settle();
-    assert_eq!(next.get(&id).open_operations(), 1, "a paused order commits nothing yet");
+    assert_eq!(
+        next.get(&id).work().open_operations(),
+        1,
+        "a paused order commits nothing yet"
+    );
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();
     assert_eq!(next.asked("reject_hunks"), 0);
@@ -267,7 +271,7 @@ proptest! {
         prop_assert_eq!(restored.problems.iter().any(|p| p.cut), cut_tail);
         if let Some(order) = restored.factory.order(&id) {
             prop_assert!(*order.condition() != Condition::Running || order.station() == Station::Done);
-            prop_assert!(order.turn().is_none());
+            prop_assert!(order.crew().turn().is_none());
         }
         let kept = repair(prefix).map_or_else(|| prefix.to_string(), |r| r.kept);
         prop_assert!(kept.is_empty() || kept.ends_with('\n'), "an append after it starts a line of its own");

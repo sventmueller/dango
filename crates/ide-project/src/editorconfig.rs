@@ -20,9 +20,7 @@ pub(crate) const MAX_WIDTH: usize = 32;
 /// What a level of indentation is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IndentStyle {
-    /// Tabs.
     Tab,
-    /// Spaces.
     Space,
 }
 
@@ -77,24 +75,16 @@ impl Charset {
 /// The properties that apply to one file; `None` where no section sets one, or one set it to `unset`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Properties {
-    /// `indent_style`.
     pub indent_style: Option<IndentStyle>,
-    /// `indent_size`.
     pub indent_size: Option<IndentSize>,
-    /// `tab_width`.
     pub tab_width: Option<usize>,
-    /// `end_of_line`.
     pub end_of_line: Option<EndOfLine>,
-    /// `charset`.
     pub charset: Option<Charset>,
-    /// `trim_trailing_whitespace`.
     pub trim_trailing_whitespace: Option<bool>,
-    /// `insert_final_newline`.
     pub insert_final_newline: Option<bool>,
 }
 
 impl Properties {
-    /// Whether no property is set.
     #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         *self == Properties::default()

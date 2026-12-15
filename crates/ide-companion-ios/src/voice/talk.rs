@@ -92,7 +92,6 @@ impl Back {
     }
 }
 
-/// A running conversation.
 pub(crate) struct Talk {
     mtm: MainThreadMarker,
     hub: Weak<Hub>,

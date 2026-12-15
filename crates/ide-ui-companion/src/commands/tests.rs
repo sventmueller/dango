@@ -168,7 +168,7 @@ mod carried {
         assert_eq!(queries(&fake), 2, "and follows it");
         read_done(&cx);
         assert_eq!(queries(&fake), 2);
-        fake.refuse(Some("offline"));
+        fake.refuse(Some((3, "offline")));
         read_done(&cx);
         read(&cx);
         assert_eq!(queries(&fake), 3, "a failed read leaves the next to the poll");
@@ -317,7 +317,6 @@ mod carried {
         assert!(!unlinked.commands.polling.get(), "without the link the poll ends");
     }
 
-    /// How `action` ended when carried out here.
     fn carried(cx: &State, action: Action) -> Option<Outcome> {
         let (sent, got) = answer();
         execute(cx, "mac", &action, Vec::new(), sent);

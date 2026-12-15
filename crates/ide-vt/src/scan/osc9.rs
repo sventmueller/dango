@@ -9,7 +9,6 @@ const BODY_LIMIT: usize = 500;
 /// The progress a program reports with ConEmu's OSC 9;4, which Windows Terminal and Ghostty took up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
-    /// How the work goes.
     pub state: ProgressState,
     /// How much is done, in percent, where the program said.
     pub percent: Option<u8>,
@@ -24,7 +23,6 @@ pub enum ProgressState {
     Error,
     /// It goes on without knowing how far it is.
     Indeterminate,
-    /// It is paused.
     Paused,
 }
 
@@ -34,13 +32,10 @@ pub enum ProgressState {
 pub struct Notification {
     /// The title, which OSC 9 has none of.
     pub title: Option<String>,
-    /// The text.
     pub body: String,
     /// The program's identifier, under which a later notification replaces this one and the terminal answers.
     pub id: Option<String>,
-    /// How urgent it is.
     pub urgency: Urgency,
-    /// When it shows.
     pub occasion: Occasion,
     /// It comes without a sound (`s=silent`).
     pub silent: bool,
@@ -61,7 +56,6 @@ pub struct Notification {
 pub enum Urgency {
     /// It may wait, without sound or banner.
     Low,
-    /// The usual.
     #[default]
     Normal,
     /// It should not wait.
@@ -71,7 +65,6 @@ pub enum Urgency {
 /// When a notification shows (OSC 99 `o`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Occasion {
-    /// Always.
     Always,
     /// While the session does not have the keyboard, as OSC 9 and OSC 777 notifications always came.
     #[default]

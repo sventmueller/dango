@@ -48,7 +48,6 @@ impl Priority {
 pub struct Counts {
     /// Requests that went out, each page of a query counted apart.
     pub operations: u64,
-    /// Records saved.
     pub saved: u64,
     /// Records fetched or found by a query.
     pub fetched: u64,
@@ -63,18 +62,13 @@ pub struct Counts {
 /// What the requests of one database did, by [`Priority`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stats {
-    /// [`Priority::Control`].
     pub control: Counts,
-    /// [`Priority::State`].
     pub state: Counts,
-    /// [`Priority::Watched`].
     pub watched: Counts,
-    /// [`Priority::Bulk`].
     pub bulk: Counts,
 }
 
 impl Stats {
-    /// The counts of `priority`.
     pub fn of(&self, priority: Priority) -> &Counts {
         match priority {
             Priority::Control => &self.control,
@@ -99,14 +93,12 @@ impl Stats {
 pub enum Value {
     /// A number, stored as a double.
     Number(f64),
-    /// A text.
     Text(String),
     /// A file: saved from this path, read as a copy in the temporary folder that the caller deletes once done.
     Asset(std::path::PathBuf),
     /// A text with an encrypted twin `<key>Sealed` (`CKRecord.encryptedValues`): written there when `sealed`, while the
     /// schema allows it, else under the key itself; read from the twin when that holds a value, with `sealed` set.
     Private {
-        /// The text.
         text: String,
         /// It goes, or came, through the encrypted twin.
         sealed: bool,
@@ -173,11 +165,42 @@ const UNKNOWN_ITEM: isize = 11;
 #[cfg(target_vendor = "apple")]
 const PARTIAL_FAILURE: isize = 2;
 
-/// An error's text as the `done` closures receive it.
-#[cfg(any(test, target_vendor = "apple"))]
-fn describe(text: &str, code: isize) -> String {
-    format!("{text} (code {code})")
+/// Why a request to CloudKit failed, as the `done` closures receive it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CloudError {
+    /// CloudKit's own error (`CKErrorDomain`), with its code and its description in the user's language.
+    CloudKit { code: isize, description: String },
+    /// An error of another domain on the way, such as the network's.
+    Other {
+        domain: String,
+        code: isize,
+        description: String,
+    },
 }
+
+impl CloudError {
+    /// The error's code in its domain.
+    pub fn code(&self) -> isize {
+        match self {
+            CloudError::CloudKit { code, .. } | CloudError::Other { code, .. } => *code,
+        }
+    }
+
+    /// The error's description in the user's language, as the system gave it.
+    pub fn description(&self) -> &str {
+        match self {
+            CloudError::CloudKit { description, .. } | CloudError::Other { description, .. } => description,
+        }
+    }
+}
+
+impl std::fmt::Display for CloudError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (code {})", self.description(), self.code())
+    }
+}
+
+impl std::error::Error for CloudError {}
 
 /// The bytes of an asset read as [`Value::Asset`], deleting its copy.
 pub fn take_asset(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
@@ -237,7 +260,17 @@ mod tests {
 
     #[test]
     fn errors_carry_their_code() {
-        assert_eq!(describe("Record not found", UNKNOWN_ITEM), "Record not found (code 11)");
+        let missing = CloudError::CloudKit {
+            code: UNKNOWN_ITEM,
+            description: "Record not found".into(),
+        };
+        assert_eq!(missing.to_string(), "Record not found (code 11)");
+        let offline = CloudError::Other {
+            domain: "NSURLErrorDomain".into(),
+            code: -1009,
+            description: "offline".into(),
+        };
+        assert_eq!(offline.to_string(), "offline (code -1009)");
     }
 
     #[test]

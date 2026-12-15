@@ -13,13 +13,9 @@ pub const STEPS: usize = 5;
 /// One step of the session that works, by what it does.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum NowStep {
-    /// Reads a file.
     Reads(String),
-    /// Changes a file.
     Edits(String),
-    /// Runs a command.
     Runs(String),
-    /// Searches.
     Searches(String),
     /// Anything else, by its title.
     Other(String),
@@ -88,13 +84,13 @@ impl Live {
     pub(super) fn of(order: &Order) -> Live {
         let running = *order.condition() == Condition::Running && !order.finished();
         Live {
-            role: order.turn().filter(|_| running).map(|turn| turn.role()),
-            turns: order.visit_turns(),
+            role: order.crew().turn().filter(|_| running).map(|turn| turn.role()),
+            turns: order.crew().visit_turns(),
             since: order.visits().last().map(|visit| visit.at.wall),
-            spend: if order.spend().is_zero() {
+            spend: if order.accounts().spend().is_zero() {
                 String::new()
             } else {
-                words::spend(order.spend())
+                words::spend(order.accounts().spend())
             },
         }
     }

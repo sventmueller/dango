@@ -35,7 +35,6 @@ const TABLE_HEIGHT: f64 = 120.0;
 /// The height of the other tables, which start empty.
 const SHORT_TABLE: f64 = 82.0;
 
-/// The tab's lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
     not(feature = "selftest"),
@@ -44,7 +43,6 @@ const SHORT_TABLE: f64 = 82.0;
 pub enum List {
     /// The services and the user's endpoints.
     Endpoints,
-    /// The prices per model.
     Prices,
     /// The rules the user allowed for good.
     Rules,
@@ -195,7 +193,6 @@ impl AgentSettings {
         this
     }
 
-    /// Reads everything again and shows it.
     pub(crate) fn reload(&self) {
         self.read();
         if let Some(views) = self.ivars().views.get() {
@@ -236,7 +233,6 @@ impl AgentSettings {
         }
     }
 
-    /// How many rows `list` has.
     fn count(&self, list: List) -> usize {
         match list {
             List::Endpoints => self.ivars().endpoints.borrow().len(),
@@ -384,7 +380,6 @@ fn store_folders(folders: &[PathBuf]) {
     }
 }
 
-/// Sheets that ask for an endpoint, a key, an address, a price and folders.
 impl AgentSettings {
     /// Asks for folders the sandbox lets the agent reach, and keeps those not listed yet.
     fn ask_folders(&self) {
@@ -601,7 +596,6 @@ impl AgentSettings {
     }
 }
 
-/// The defaults of new threads.
 impl AgentSettings {
     fn fill_defaults(&self, views: &Views) {
         let choice = own_agent::default_choice();
@@ -702,7 +696,6 @@ impl AgentSettings {
     }
 }
 
-/// The tab's view.
 impl AgentSettings {
     pub(crate) fn view(&self, state: &State) -> Retained<NSView> {
         let mtm = self.mtm();

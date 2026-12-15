@@ -22,16 +22,13 @@ use ide_ui_common::util::{guarded, ns};
 
 const TABLE_HEIGHT: f64 = 110.0;
 
-/// The two lists of the tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
     not(feature = "selftest"),
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub enum List {
-    /// The host rules.
     Hosts,
-    /// The OAuth apps.
     Apps,
 }
 
@@ -119,7 +116,6 @@ impl CiSettings {
         this
     }
 
-    /// Reads both lists from the user's settings again and shows them.
     pub(crate) fn reload(&self) {
         self.read();
         if let Some(views) = self.ivars().views.get() {
@@ -252,7 +248,6 @@ impl CiSettings {
             });
     }
 
-    /// The tab's view.
     pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
         let (hosts, hosts_scroll) = form::table(mtm, self, &[(t("Host"), 320.0), (t("Dienst"), 0.0)], TABLE_HEIGHT);

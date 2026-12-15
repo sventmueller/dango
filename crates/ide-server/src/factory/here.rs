@@ -129,4 +129,51 @@ mod tests {
     fn a_factory_that_never_started_has_nothing_to_stop() {
         Kept::default().quit();
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_sandbox_runs_its_trial_command_on_a_mac_whatever_the_path() {
+        assert_eq!(sandbox(&[]), Ok(()));
+        let env = vec![("PATH".to_owned(), "/nowhere".to_owned())];
+        assert_eq!(sandbox(&env), Ok(()), "sandbox-exec has a fixed place");
+    }
+
+    #[test]
+    fn the_factory_starts_only_on_the_main_thread_and_otherwise_the_hub_hears_why() {
+        let hub = Hub::new("9.9.9", |_| {});
+        let kept = start(&hub);
+        // Unit tests never run the main queue, so the factory is not started here and quitting returns at once.
+        kept.quit();
+        assert!(kept.0.lock_ignoring_poison().is_none());
+        if let Err(why) = sandbox(&hub.agents().login_environment()) {
+            let heard = ide_core::testing::eventually_ok(Duration::from_secs(10), || {
+                hub.factory_off_why().ok_or("the factory is not said to be off yet")
+            });
+            assert_eq!(heard, why);
+        }
+    }
+
+    /// Keeps the notices posted to it.
+    #[derive(Default)]
+    struct Posted(Mutex<Vec<Notice>>);
+
+    impl Notifier for Posted {
+        fn post(&self, notice: &Notice) {
+            self.0.lock_ignoring_poison().push(notice.clone());
+        }
+    }
+
+    #[test]
+    fn the_factorys_notices_go_out_as_the_servers_sessions_do_while_the_hub_lives() {
+        let hub = Hub::new("9.9.9", |_| {});
+        let posted = Arc::new(Posted::default());
+        hub.agents().set_notifier(posted.clone());
+        let via = ViaHub(Arc::downgrade(&hub));
+        let notice = Notice::finished("order-1", "CSV export", "Claude");
+        via.post(&notice);
+        assert_eq!(*posted.0.lock_ignoring_poison(), std::slice::from_ref(&notice));
+        drop(hub);
+        via.post(&notice);
+        assert_eq!(posted.0.lock_ignoring_poison().len(), 1, "a gone hub posts nothing");
+    }
 }

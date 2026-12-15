@@ -144,7 +144,6 @@ impl Server {
         )
     }
 
-    /// The hover text at `position`.
     pub fn hover(
         &self,
         uri: &Uri,

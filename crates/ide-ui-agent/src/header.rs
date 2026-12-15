@@ -16,6 +16,8 @@ use super::style;
 use super::target::AgentTarget;
 use super::ui;
 use ide_ui_common::util::{ns, symbol};
+use model::{Tint, WorkLook, WorkTip};
+mod model;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -74,7 +76,6 @@ pub(crate) enum Remote {
     Hidden,
     /// Off; a click turns it on.
     Off,
-    /// It connects.
     Connecting,
     /// The current turn must finish before the session moves to the daemon.
     Moving,
@@ -85,7 +86,6 @@ pub(crate) enum Remote {
 }
 
 impl Remote {
-    /// The button for the session's `remote`.
     pub(crate) fn of(remote: &ide_session::RemoteControl) -> Remote {
         use ide_session::RemoteControl;
         match remote {
@@ -254,49 +254,31 @@ impl Header {
 
     /// Shows where the session stands with `reach`'s Remote Control; hidden where the agent does not offer it.
     pub(crate) fn set_remote(&self, remote: &Remote, reach: Reach) {
+        let Some((name, tint)) = model::remote_look(remote) else {
+            self.remote.setHidden(true);
+            return;
+        };
         let interrupted;
-        let (name, color, tip) = match remote {
-            Remote::Hidden => {
-                self.remote.setHidden(true);
-                return;
-            }
-            Remote::Off => (
-                "iphone",
-                NSColor::secondaryLabelColor(),
-                match reach {
-                    Reach::Claude => t("Remote Control: auf dem Handy oder auf claude.ai weiterarbeiten"),
-                    Reach::Codex => t("Remote Control: auf dem Handy in Codex weiterarbeiten"),
-                },
-            ),
-            Remote::Connecting => (
-                "iphone.radiowaves.left.and.right",
-                NSColor::secondaryLabelColor(),
-                t("Remote Control verbindet …"),
-            ),
-            Remote::Moving => (
-                "iphone.radiowaves.left.and.right",
-                NSColor::secondaryLabelColor(),
-                t("Remote Control übernimmt die Sitzung, sobald der Agent fertig ist"),
-            ),
-            Remote::Connected => (
-                "iphone.radiowaves.left.and.right",
-                NSColor::controlAccentColor(),
-                match reach {
-                    Reach::Claude => {
-                        t("Remote Control ist an: diese Sitzung läuft auch auf dem Handy und auf claude.ai")
-                    }
-                    Reach::Codex => {
-                        t("Remote Control ist an: die Codex-Sitzungen dieses Macs laufen auch in Codex auf dem Handy")
-                    }
-                },
-            ),
+        let tip = match remote {
+            Remote::Hidden | Remote::Off => match reach {
+                Reach::Claude => t("Remote Control: auf dem Handy oder auf claude.ai weiterarbeiten"),
+                Reach::Codex => t("Remote Control: auf dem Handy in Codex weiterarbeiten"),
+            },
+            Remote::Connecting => t("Remote Control verbindet …"),
+            Remote::Moving => t("Remote Control übernimmt die Sitzung, sobald der Agent fertig ist"),
+            Remote::Connected => match reach {
+                Reach::Claude => t("Remote Control ist an: diese Sitzung läuft auch auf dem Handy und auf claude.ai"),
+                Reach::Codex => {
+                    t("Remote Control ist an: die Codex-Sitzungen dieses Macs laufen auch in Codex auf dem Handy")
+                }
+            },
             Remote::Failed(why) => {
                 interrupted = tf("Remote Control ist unterbrochen: {}", &[why]);
-                ("iphone.slash", NSColor::systemOrangeColor(), interrupted.as_str())
+                interrupted.as_str()
             }
         };
         self.remote.setImage(symbol(name, tip).as_deref());
-        self.remote.setContentTintColor(Some(&color));
+        self.remote.setContentTintColor(Some(&color(tint)));
         self.remote.setToolTip(Some(&ns(tip)));
         self.remote.setHidden(false);
     }
@@ -307,25 +289,21 @@ impl Header {
         let button = self.work_button(part);
         let (running, ended) = (tally.running.to_string(), tally.ended.to_string());
         let subagents = part == Part::Subagents;
-        let tip = match silent {
-            Some(agent) if subagents => tf("{} meldet keine Subagenten", &[agent]),
-            Some(agent) => tf("{} meldet keine Hintergrundprozesse", &[agent]),
-            None if tally.listed == 0 && subagents => {
-                t("Diese Sitzung hat noch keine Subagenten gestartet").to_string()
-            }
-            None if tally.listed == 0 => t("Diese Sitzung hat noch keine Hintergrundprozesse gestartet").to_string(),
-            None if subagents => tf("Subagenten: {} laufend, {} beendet", &[&running, &ended]),
-            None => tf("Hintergrundprozesse: {} laufend, {} beendet", &[&running, &ended]),
+        let look = WorkLook::of(tally, silent.is_some());
+        let agent = silent.unwrap_or_default();
+        let tip = match look.tip {
+            WorkTip::Silent if subagents => tf("{} meldet keine Subagenten", &[agent]),
+            WorkTip::Silent => tf("{} meldet keine Hintergrundprozesse", &[agent]),
+            WorkTip::NoneYet if subagents => t("Diese Sitzung hat noch keine Subagenten gestartet").to_string(),
+            WorkTip::NoneYet => t("Diese Sitzung hat noch keine Hintergrundprozesse gestartet").to_string(),
+            WorkTip::Counts if subagents => tf("Subagenten: {} laufend, {} beendet", &[&running, &ended]),
+            WorkTip::Counts => tf("Hintergrundprozesse: {} laufend, {} beendet", &[&running, &ended]),
         };
         button.setToolTip(Some(&ns(&tip)));
         ide_ui_common::util::set_label(button, Some(&tip));
-        button.setEnabled(silent.is_none() && tally.listed > 0);
-        let color = if tally.running > 0 && silent.is_none() {
-            NSColor::controlAccentColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
-        button.setContentTintColor(Some(&color));
+        button.setEnabled(look.enabled);
+        let tint = if look.accent { Tint::Accent } else { Tint::Secondary };
+        button.setContentTintColor(Some(&color(tint)));
     }
 
     /// The button that opens the list of `part`; the subagents' for the whole overview.
@@ -346,16 +324,11 @@ impl Header {
         self.badge.setHidden(badge.is_none());
     }
 
-    /// Marks the focus view as on or off.
     pub(crate) fn set_focus_view(&self, on: bool) {
-        let (name, color) = if on {
-            ("text.bubble.fill", NSColor::controlAccentColor())
-        } else {
-            ("text.bubble", NSColor::secondaryLabelColor())
-        };
+        let (name, tint) = model::toggled("text.bubble", "text.bubble.fill", on);
         self.focus
             .setImage(symbol(name, t("Nur die Unterhaltung zeigen")).as_deref());
-        self.focus.setContentTintColor(Some(&color));
+        self.focus.setContentTintColor(Some(&color(tint)));
         self.focus.setState(if on {
             objc2_app_kit::NSControlStateValueOn
         } else {
@@ -364,12 +337,16 @@ impl Header {
     }
 
     pub(crate) fn set_bookmarked(&self, on: bool) {
-        let (name, color) = if on {
-            ("bookmark.fill", NSColor::controlAccentColor())
-        } else {
-            ("bookmark", NSColor::secondaryLabelColor())
-        };
+        let (name, tint) = model::toggled("bookmark", "bookmark.fill", on);
         self.bookmark.setImage(symbol(name, t("Lesezeichen")).as_deref());
-        self.bookmark.setContentTintColor(Some(&color));
+        self.bookmark.setContentTintColor(Some(&color(tint)));
+    }
+}
+
+fn color(tint: Tint) -> Retained<NSColor> {
+    match tint {
+        Tint::Secondary => NSColor::secondaryLabelColor(),
+        Tint::Accent => NSColor::controlAccentColor(),
+        Tint::Warning => NSColor::systemOrangeColor(),
     }
 }

@@ -59,7 +59,8 @@ pub(super) fn behind(run: Run, other: TabId) {
     });
 }
 
-/// Both notifications were heard, posted with the names of the workspace and the tab, and put the red dot on the terminal's tab.
+/// Both notifications were heard, posted with the names of the workspace and the tab, and put the red dot on the
+/// terminal's tab.
 fn notified(run: &Run, hidden: bool, before: (usize, usize)) {
     let heard = heard_since(run, before.0);
     let posted = crate::terminal::notifications_posted() - before.1;

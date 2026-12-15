@@ -17,7 +17,6 @@ use crate::util::{activate, auto_layout, pin_sides};
 pub(crate) struct Around {
     /// The line number column, redrawn when lines change.
     pub(super) gutter: RefCell<Option<Weak<ruler::LineNumbers>>>,
-    /// The view that shows its whitespace.
     pub(super) whitespace: RefCell<Option<Weak<whitespace::Overlay>>>,
     /// The minimap beside it (E107).
     #[cfg(feature = "minimap")]

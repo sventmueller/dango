@@ -41,7 +41,7 @@ impl Loader for ProgramFiles {
 mod tests {
     use std::collections::HashMap;
     use std::sync::Mutex;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use ide_core::testing::scratch;
 
@@ -121,17 +121,14 @@ mod tests {
         };
         let pty = spawn(&launch, &size).expect("sleep starts");
         let (echo, files) = files(pty.file().try_clone().unwrap());
-        let deadline = Instant::now() + Duration::from_secs(5);
         let wanted = real.join("pictures/cat.png");
-        let mut read = None;
-        while Instant::now() < deadline {
-            read = files.read(Medium::Asset, "pictures/cat.png", 0, 0);
+        ide_core::testing::eventually_ok(Duration::from_secs(5), || {
+            let read = files.read(Medium::Asset, "pictures/cat.png", 0, 0);
             if read.as_deref() == Some(wanted.to_str().unwrap().as_bytes()) {
-                break;
+                return Ok(());
             }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(read, Some(wanted.to_str().unwrap().as_bytes().to_vec()));
+            Err(format!("the asset reads as {wanted:?}, not {read:?}"))
+        });
         assert!(
             echo.asked
                 .lock()

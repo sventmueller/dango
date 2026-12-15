@@ -5,14 +5,12 @@ use crate::{Kind, Session, Source, Status, Workspace};
 /// Something that needs the user: a session that waits or failed, or a workspace whose CI failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attention {
-    /// The workspace it is in.
     pub workspace: Workspace,
     /// The session, `None` for the workspace's CI.
     pub session: Option<Session>,
 }
 
 impl Attention {
-    /// Where it stands.
     pub fn status(&self) -> Status {
         match (&self.session, &self.workspace.ci) {
             (Some(session), _) => session.status,

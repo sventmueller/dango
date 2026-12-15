@@ -56,7 +56,6 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDECiPanel"]
     #[ivars = PanelIvars]
-    /// The CI panel of one window.
     pub(crate) struct CiPanel;
 
     unsafe impl NSObjectProtocol for CiPanel {}
@@ -341,7 +340,6 @@ impl CiPanel {
         Workspace::open(self.ivars().window)
     }
 
-    /// The remote workspace whose copy the panel's folder is.
     pub(crate) fn remote(&self) -> Option<&Rc<ide_ui_remote::Remote>> {
         self.ivars().remote.as_ref()
     }
@@ -352,7 +350,6 @@ impl CiPanel {
         self.with_children(item, <[Key]>::to_vec)
     }
 
-    /// How many rows lie below `item`.
     pub(crate) fn child_count(&self, item: Option<&AnyObject>) -> usize {
         self.with_children(item, <[Key]>::len)
     }

@@ -327,7 +327,6 @@ impl Repository {
         self.git.is_unattended()
     }
 
-    /// The git this repository runs.
     pub(crate) fn git(&self) -> &Git {
         &self.git
     }

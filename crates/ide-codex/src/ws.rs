@@ -6,7 +6,6 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{self, BufRead, Read};
 
-/// A text frame.
 pub(crate) const TEXT: u8 = 0x1;
 /// A pong, the answer to a ping.
 pub(crate) const PONG: u8 = 0xA;

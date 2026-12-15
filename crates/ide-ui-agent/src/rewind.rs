@@ -226,7 +226,6 @@ pub(crate) fn keep_in_history(tab: &AgentTab, session: &str) -> Option<ide_threa
     Some(id)
 }
 
-/// The conversation's first prompt.
 fn first_prompt(thread: &Thread) -> Option<EntryId> {
     thread
         .entries(&Lane::Main)

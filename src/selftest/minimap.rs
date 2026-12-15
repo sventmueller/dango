@@ -212,8 +212,8 @@ fn narrow(editor: &EditorTextView) {
     );
 }
 
-/// E25 with the minimap on: a keystroke in a file of 10 000 lines stays within `insets::keystroke()`, edit, layout and
-/// drawing of the minimap together.
+/// The keystroke budget (E25) with the minimap on: a keystroke in a file of 10 000 lines stays within
+/// `insets::keystroke()`, edit, layout and drawing of the minimap together.
 fn budget() {
     let big: String = (0..10_000)
         .map(|n| format!("    let value_{n} = compute({n}, other_{n});\n"))

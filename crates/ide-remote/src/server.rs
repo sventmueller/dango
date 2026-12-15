@@ -77,7 +77,7 @@ impl Found {
 }
 
 /// Whether version `a` is later than `b` by their dotted numbers; a version too old to be told counts as the earliest.
-fn later(a: &str, b: &str) -> bool {
+pub(crate) fn later(a: &str, b: &str) -> bool {
     let numbers = |version: &str| -> Vec<u64> {
         version
             .split('.')
@@ -132,7 +132,6 @@ impl Setup {
     }
 }
 
-/// Why an upload failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failed {
     /// The host may not run programs from its state folder.
@@ -192,7 +191,7 @@ pub fn running(connection: &Connection) -> Result<Option<Running>, Failed> {
 }
 
 /// The server `status` printed, if it printed one.
-fn running_of(printed: &str) -> Option<Running> {
+pub(crate) fn running_of(printed: &str) -> Option<Running> {
     serde_json::from_str(printed.trim()).ok()
 }
 

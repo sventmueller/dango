@@ -33,7 +33,7 @@ fn open(folder: &Path) {
 }
 
 fn shown(controller: &WindowController) -> bool {
-    !controller.is_away() && controller.windows_on_screen() > 0
+    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
 }
 
 fn window(folder: &Path) -> Option<Retained<NSWindow>> {
@@ -138,7 +138,7 @@ fn sizes_on_screen() -> Vec<(f64, f64)> {
 }
 
 fn away(folder: &Path) -> bool {
-    window_of(folder).is_some_and(|w| w.is_away())
+    window_of(folder).is_some_and(|w| w.workspace().is_away())
 }
 
 fn step(from: &Path) {

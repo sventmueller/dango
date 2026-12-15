@@ -18,7 +18,7 @@ use ide_factory::options::{NewOrder, check_new_order};
 use ide_factory::{InputKind, Order, OrderId};
 use serde::{Deserialize, Serialize};
 
-use super::{Back, Command, Leitstand, store};
+use super::{Back, Command, Folders, Leitstand, store};
 use crate::Host;
 
 /// How often the issues are read; modest, since every read counts against the service's rate limit.
@@ -75,20 +75,11 @@ struct Read {
 }
 
 impl Leitstand {
-    /// Starts the reads of issues, once, for as long as the app runs.
-    pub(super) fn start_intake(&self) {
-        if std::mem::replace(&mut self.intake.borrow_mut().ticking, true) {
-            return;
-        }
-        let back = self.back();
-        ide_core::main_thread::main_after(FIRST, move || intake_tick(&back));
-    }
-
     /// Reads the issues of every folder whose intake applies and that is not held back.
     fn poll_intake(&self) {
         let now = ide_ci::now();
-        let services = self.services();
-        for (root, label, project) in self.intake_folders() {
+        let services = self.bridge.services();
+        for (root, label, project) in self.folders.intake_folders() {
             let mut intake = self.intake.borrow_mut();
             let state = intake.folders.entry(root.clone()).or_default();
             if state.reading || now < state.not_before || !services.is_trusted(&root) {
@@ -112,19 +103,6 @@ impl Leitstand {
                 state.reading = false;
             }
         }
-    }
-
-    /// The folders with a confirmed intake and a valid workflow file: root, label and the folder of what is kept.
-    fn intake_folders(&self) -> Vec<(PathBuf, String, PathBuf)> {
-        self.folders
-            .borrow()
-            .iter()
-            .filter(|(_, f)| f.factory.errors().is_empty())
-            .filter_map(|(root, f)| {
-                let intake = f.factory.rules().intake()?;
-                Some((root.clone(), intake.label.clone(), f.project.clone()))
-            })
-            .collect()
     }
 
     /// Takes in the new issues `read` found for `root`; the issues it takes are kept before their orders start.
@@ -157,7 +135,7 @@ impl Leitstand {
             return;
         };
         self.issue_updates(cx, root, &issues);
-        let orders = self.new_issue_orders(root, &issues, &taken);
+        let orders = self.folders.new_issue_orders(root, &issues, &taken);
         if orders.is_empty() {
             return;
         }
@@ -180,11 +158,41 @@ impl Leitstand {
             ide_core::diag::report("keeping the issues taken in", "the disk lane took no more work");
         }
     }
+}
+
+impl Intake {
+    /// Starts the reads of issues, once, for as long as the app runs.
+    pub(super) fn start_intake(&mut self, back: &Back) {
+        if std::mem::replace(&mut self.ticking, true) {
+            return;
+        }
+        let back = back.clone();
+        ide_core::main_thread::main_after(FIRST, move || intake_tick(&back));
+    }
+}
+
+impl Folders {
+    /// The folders with a confirmed intake and a valid workflow file: root, label and the folder of what is kept.
+    pub(super) fn intake_folders(&self) -> Vec<(PathBuf, String, PathBuf)> {
+        self.borrow()
+            .iter()
+            .filter(|(_, f)| f.factory.errors().is_empty())
+            .filter_map(|(root, f)| {
+                let intake = f.factory.rules().intake()?;
+                Some((root.clone(), intake.label.clone(), f.project.clone()))
+            })
+            .collect()
+    }
 
     /// The orders `issues` make for `root`: those with the label by an allowed author, not taken before, not the
     /// origin of an order the folder has, and that the sheet would let start.
-    fn new_issue_orders(&self, root: &Path, issues: &[ide_ci::Issue], taken: &BTreeSet<String>) -> Vec<NewOrder> {
-        let folders = self.folders.borrow();
+    pub(super) fn new_issue_orders(
+        &self,
+        root: &Path,
+        issues: &[ide_ci::Issue],
+        taken: &BTreeSet<String>,
+    ) -> Vec<NewOrder> {
+        let folders = self.borrow();
         let Some(folder) = folders.get(root) else {
             return Vec::new();
         };
@@ -245,7 +253,7 @@ impl Leitstand {
             })
             .flatten();
         let Some((number, url)) = origin else { return };
-        let services = self.services();
+        let services = self.bridge.services();
         if !services.is_trusted(root) {
             return;
         }

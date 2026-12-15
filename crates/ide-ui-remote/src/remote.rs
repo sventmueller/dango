@@ -291,7 +291,6 @@ impl Remote {
         }
     }
 
-    /// The copy of the files there.
     pub fn mirror(&self) -> Mirror {
         self.mirror.lock_ignoring_poison().clone()
     }
@@ -446,10 +445,11 @@ fn on_disk(doing: &'static str, work: impl FnOnce() -> std::io::Result<()> + Sen
     }
 }
 
-/// The connection to `target` with its socket in the folder of all remote workspaces, its questions asked for `token`, and the forward its
-/// terminals and stand-ins read in `bin`.
+/// The connection to `target` with its socket in the folder of all remote workspaces, its questions asked for `token`,
+/// and the forward its terminals and stand-ins read in `bin`.
 fn connection(target: &Target, base: &Path, bin: &Path, token: &str) -> Arc<Connection> {
-    // Above the workspace's own folder, whose name would make the socket's path too long (R25).
+    // Above the workspace's own folder, whose name would push the socket's path past the 104-byte Unix socket limit
+    // (Tapa's R25).
     let dir = base.ancestors().nth(2).unwrap_or(base);
     let askpass = ide_remote::askpass::environment(&executable(), &askpass_socket(), token);
     let connection = Connection::with_options(

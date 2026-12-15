@@ -128,12 +128,10 @@ impl Session {
         self.mcp_call("POST", name, "/connect", None)
     }
 
-    /// Disconnects the MCP server `name`.
     pub fn disconnect_mcp(&self, name: &str) -> Reply<()> {
         self.mcp_call("POST", name, "/disconnect", None)
     }
 
-    /// The stored sessions `query` selects.
     pub fn sessions(&self, query: &SessionQuery) -> Reply<SessionPage> {
         let target = format!("/api/session{}", query.query());
         self.shared.call("GET", target, None, None, manage::session_page)

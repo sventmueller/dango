@@ -1,7 +1,7 @@
 use ide_core::testing::Scratch;
 
 use super::*;
-use crate::tests::{Server, WAIT, not_started, serve_in};
+use crate::tests::{Server, WAIT, not_started, said, serve_in};
 
 fn words(line: &str) -> Vec<String> {
     line.split(' ').map(ToString::to_string).collect()
@@ -43,7 +43,7 @@ fn a_named_terminal_is_opened_once_and_joined_after() {
 fn closing_without_a_server_closes_nothing() {
     let dir = Scratch::new("cli-close-alone");
     let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
-    assert_eq!(close(&endpoint, &words("--name t1")), Ok(()));
+    assert_eq!(said(close(&endpoint, &words("--name t1"))), Ok(()));
 }
 
 #[test]
@@ -51,11 +51,11 @@ fn the_server_is_started_where_none_answers() {
     let dir = Scratch::new("cli-run-start");
     let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
     assert_eq!(
-        connect_or_start(&endpoint, not_started).err().as_deref(),
+        said(connect_or_start(&endpoint, not_started)).err().as_deref(),
         Some("no server was to be started")
     );
     let client = connect_or_start(&endpoint, || serve_in(dir.path(), &endpoint)).unwrap();
-    assert_eq!(crate::terminals_of(&client), Ok("[]".to_string()));
+    assert_eq!(said(crate::terminals_of(&client)), Ok("[]".to_string()));
 }
 
 #[test]

@@ -81,7 +81,6 @@ fn known_of(read: Read) -> Known {
 }
 
 impl Bounded {
-    /// The secrets of `store`.
     pub fn new(store: Arc<dyn SecretStore>) -> Bounded {
         Bounded::on(&KEYCHAIN, store)
     }

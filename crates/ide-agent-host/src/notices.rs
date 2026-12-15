@@ -27,7 +27,6 @@ impl Cycle {
     }
 }
 
-/// A notice to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told {
     pub notice: Notice,

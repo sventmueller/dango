@@ -29,7 +29,6 @@ struct Held {
 }
 
 impl InOrder {
-    /// A queue in front of `lane`.
     pub fn new(lane: &'static Lane) -> InOrder {
         InOrder {
             lane,

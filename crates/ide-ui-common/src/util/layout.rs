@@ -16,7 +16,6 @@ const FLUSH: NSEdgeInsets = NSEdgeInsets {
     right: 0.0,
 };
 
-/// Turns on each of `constraints`, in their order.
 pub fn activate(constraints: impl IntoIterator<Item = Retained<NSLayoutConstraint>>) {
     for constraint in constraints {
         constraint.setActive(true);
@@ -66,7 +65,6 @@ pub fn pin_sides(view: &NSView, other: &NSView, inset: f64) -> [Retained<NSLayou
     constraints
 }
 
-/// Centres `view` on `other`, across and up and down.
 pub fn center_in(view: &NSView, other: &NSView) -> [Retained<NSLayoutConstraint>; 2] {
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
     let constraints = [
@@ -77,7 +75,6 @@ pub fn center_in(view: &NSView, other: &NSView) -> [Retained<NSLayoutConstraint>
     constraints
 }
 
-/// Centres `view` up and down on `other`.
 pub fn center_y(view: &NSView, other: &NSView) -> Retained<NSLayoutConstraint> {
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
     let constraint = view.centerYAnchor().constraintEqualToAnchor(&other.centerYAnchor());
@@ -85,7 +82,6 @@ pub fn center_y(view: &NSView, other: &NSView) -> Retained<NSLayoutConstraint> {
     constraint
 }
 
-/// Makes `view` exactly `width` by `height` points.
 pub fn fixed_size(view: &NSView, width: f64, height: f64) -> [Retained<NSLayoutConstraint>; 2] {
     let constraints = [
         view.widthAnchor().constraintEqualToConstant(width),

@@ -6,7 +6,6 @@ pub(crate) use ide_ui_containers::{ContainersPanel, Reach};
 
 use crate::window::WindowController;
 
-/// The panel of `controller`'s window, for the self-test.
 pub(crate) fn panel_of(controller: &WindowController) -> Option<Retained<ContainersPanel>> {
     ide_ui_containers::panel_of(controller.context().containers(), controller.handle())
 }

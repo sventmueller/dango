@@ -60,9 +60,7 @@ const MOST_PLACEMENTS: usize = 10_000;
 /// An image's pixels: rows of RGBA, straight alpha, sRGB.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pixels {
-    /// Width in pixels.
     pub width: u32,
-    /// Height in pixels.
     pub height: u32,
     /// Four bytes per pixel, row after row.
     pub rgba: Vec<u8>,
@@ -167,7 +165,6 @@ pub(crate) struct Placement {
 pub struct Drawn {
     /// The image's key, which stays as long as its pixels do.
     pub key: u64,
-    /// The pixels.
     pub pixels: Arc<Pixels>,
     /// Where on the grid, x, y, width and height in pixels from the top left of the first cell; may reach past
     /// the screen, which clips it.
@@ -234,7 +231,6 @@ impl Graphics {
         self.images.iter().find(|image| image.key == key)
     }
 
-    /// The image with the program's id `id`.
     pub(crate) fn by_id(&self, id: u32) -> Option<&Image> {
         self.images.iter().rev().find(|image| image.id == id && id != 0)
     }

@@ -56,7 +56,6 @@ impl Http {
         Ok(BufReader::new(response.into_body().into_reader()))
     }
 
-    /// Posts `body` and reads the JSON answer.
     pub fn post_json(&self, url: &str, body: &Value) -> Result<Value, ProviderError> {
         let text = serde_json::to_vec(body).map_err(|e| ProviderError::new(ErrorKind::Malformed, e.to_string()))?;
         let mut response = guarded(self.agent.post(url), url)
@@ -88,7 +87,6 @@ impl Http {
         self.agent.clone().shutdown();
     }
 
-    /// Gets `url` and reads its JSON.
     pub fn get_json(&self, url: &str, headers: &[(&str, String)]) -> Result<Value, ProviderError> {
         let mut call = guarded(self.agent.get(url), url);
         for (name, value) in headers {
@@ -200,7 +198,6 @@ pub(crate) fn error_message(body: &str) -> Option<String> {
     }
 }
 
-/// What kind of failure a request met.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorKind {
@@ -214,7 +211,6 @@ pub enum ErrorKind {
     Billing,
     /// The model or address does not exist.
     NotFound,
-    /// The request is too large.
     TooLarge,
     /// The conversation no longer fits the model's context window.
     ContextLength,
@@ -222,7 +218,6 @@ pub enum ErrorKind {
     RateLimit,
     /// The service is overloaded; try again later.
     Overloaded,
-    /// The service failed.
     Server,
     /// The service refused the request as malformed.
     BadRequest,
@@ -234,10 +229,8 @@ pub enum ErrorKind {
     Incomplete,
 }
 
-/// Why a request failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderError {
-    /// What kind of failure it is.
     pub kind: ErrorKind,
     /// The HTTP status, when there was one.
     pub status: Option<u16>,

@@ -16,24 +16,20 @@ pub trait Host {
     fn name(&self, workspace: WorkspaceId) -> Option<String>;
     /// Gives `workspace` the name `name`; an empty one goes back to the folder's.
     fn rename(&self, workspace: WorkspaceId, name: &str);
-    /// Moves `workspace` to `index` among the window's.
     fn move_to(&self, workspace: WorkspaceId, index: usize);
     /// Closes `workspace` alone; the next takes its place.
     fn remove(&self, workspace: WorkspaceId);
-    /// Opens `folder` as a workspace of the window.
     fn open(&self, folder: PathBuf);
     /// The folders opened last, newest first.
     fn recent_folders(&self) -> Vec<PathBuf>;
-    /// Asks for the machine of a new remote workspace and opens it as a workspace of the window (E25).
+    /// Asks for the machine of a new remote workspace and opens it as a workspace of the window.
     fn open_remote(&self);
-    /// Does `action` to the connection of the remote workspace `workspace`.
     fn connection(&self, workspace: WorkspaceId, action: RemoteAction);
 }
 
 /// What the context menu of a remote workspace's row does to its connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteAction {
-    /// Opens it again.
     Reconnect,
     /// Closes it, which ends the workspace's terminals and agents.
     Disconnect,

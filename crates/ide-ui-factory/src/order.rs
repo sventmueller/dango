@@ -1,8 +1,8 @@
 //! The tab of one order (E175): its condition, the next step with the commands beside it and every command in a
-//! pull-down; the specification with inline comments while it waits for G1 (E178); the request that waits for the user as
+//! pull-down; the specification with inline comments while it waits for approval (G1, E178); the request that waits for the user as
 //! a card it answers without the AI tab (F72); its goal and criteria;
-//! the timeline from the log; the evidence with the deviations first; and the diff's sections, each of which G2 can
-//! reject (C55).
+//! the timeline from the log; the evidence with the deviations first; and the diff's sections, each of which the user can
+//! turn down at acceptance (G2, C55).
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeSet;
@@ -30,7 +30,7 @@ use request::{RequestUi, request_card, show_request};
 /// How wide the tab's text wraps before the tab knows its width.
 const WIDTH: f64 = 640.0;
 
-/// How tall the specification's view is at G1: its text and comments scroll inside it.
+/// How tall the specification's view is while it waits for approval (G1): its text and comments scroll inside it.
 const SPEC_HEIGHT: f64 = 460.0;
 
 /// The key of the tab of the order `id`, which the window finds it by and the layout keeps (E64).
@@ -38,7 +38,6 @@ pub(crate) fn tab_key(id: &OrderId) -> String {
     format!("order:{id}")
 }
 
-/// The order of the tab key `key`.
 pub(crate) fn order_of_key(key: &str) -> Option<OrderId> {
     key.strip_prefix("order:").map(|id| OrderId(id.to_string()))
 }
@@ -56,7 +55,7 @@ pub(crate) struct OrderIvars {
     ages: RefCell<Vec<Retained<NSTextField>>>,
     /// Whether the tab reads the order again once the timeline's age reads differently.
     ageing: Cell<bool>,
-    /// The sections the user turned down for G2.
+    /// The sections the user turned down for acceptance (G2).
     rejected: RefCell<BTreeSet<HunkId>>,
     /// The files the user looked through in the review (E224).
     viewed: RefCell<BTreeSet<std::path::PathBuf>>,
@@ -86,7 +85,7 @@ struct OrderUi {
     /// The pull-down's item per command, in the order of `Command::ALL`.
     items: Vec<Retained<NSMenuItem>>,
     accept_note: Retained<NSTextField>,
-    /// Holds the specification's view at G1.
+    /// Holds the specification's view while it waits for approval (G1).
     spec: Retained<NSView>,
     request: RequestUi,
     body: Retained<NSStackView>,
@@ -334,7 +333,6 @@ impl OrderTab {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
 
-    /// The order it shows.
     pub(crate) fn order(&self) -> &OrderId {
         &self.ivars().order
     }
@@ -559,7 +557,7 @@ impl OrderTab {
         }
     }
 
-    /// Shows the specification while it waits for G1, built again only when a new one replaces it.
+    /// Shows the specification while it waits for approval (G1), built again only when a new one replaces it.
     fn show_spec(&self, detail: Option<&Detail>) {
         let wanted = detail.and_then(Detail::spec).map(str::to_string);
         if *self.ivars().spec.borrow() == wanted {
@@ -640,7 +638,6 @@ impl OrderTab {
         crate::actions::refusals(target, &refused);
     }
 
-    /// The target the section checkboxes and buttons send to.
     /// Whether the test report shows its details.
     pub(crate) fn details_open(&self) -> bool {
         self.ivars().details.get()
