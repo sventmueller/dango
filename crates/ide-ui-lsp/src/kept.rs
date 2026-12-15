@@ -52,8 +52,12 @@ pub(crate) fn keep(workspace: &Workspace, files: &[(PathBuf, String)]) {
 pub(crate) fn refresh(workspace: &Workspace, files: &BTreeMap<PathBuf, FileChange>) {
     let mut held = vec![];
     for path in files.keys() {
+        let servers = servers_for(workspace, path);
+        if servers.is_empty() {
+            continue;
+        }
         let uri = uri::from_path(path);
-        for (server, id) in servers_for(workspace, path) {
+        for (server, id) in servers {
             if server.is_borrowed(&uri) {
                 held.push((path.clone(), server, id));
             }

@@ -29,7 +29,7 @@ pub(crate) type CopyHook = ide_ui_remote::WatcherHook;
 impl Project {
     /// Starts reading the top of `root` and watching it; folders read reach `crate::window::tree_listed`, changed
     /// folders the tree, the open editors and the project search, changed files `ide_ui_lsp::files_changed`, every
-    /// change `ide_ui_git::changed` and `crate::ci_panel::changed`, a changed `.vscode/launch.json` the debugger's
+    /// change outside what git ignores `ide_ui_git::changed` and `crate::ci_panel::changed`, a changed `.vscode/launch.json` the debugger's
     /// configurations, and a change in `.git` the editors' change marks,
     /// all on the main thread; a missed change reaches the language servers too. In a remote workspace `copy` hears
     /// of changed files, so that what someone else changed in the copy is set right.
@@ -110,6 +110,7 @@ fn hearing(
         let root = window_root.clone();
         follower.apply(&event, move |listings| crate::window::tree_listed(&root, listings));
         editors_follow(&window_root, &event);
+        let only_ignored = !follower.concerns_git(&event);
         if let WatchEvent::Changed(changes) = &event
             && !changes.files.is_empty()
         {
@@ -127,14 +128,18 @@ fn hearing(
             WatchEvent::Changed(changes) => changes.files.contains_key(&root.join(".vscode/launch.json")),
             WatchEvent::Rescan(_) => true,
         };
-        main_soon(move || {
-            ide_ui_git::changed(&root);
-            let cx = crate::context::app();
-            crate::ci_panel::changed(&cx, &root);
-            if launch {
-                crate::debug::launch_changed(&cx, &root);
-            }
-        });
+        if !only_ignored || launch {
+            main_soon(move || {
+                let cx = crate::context::app();
+                if !only_ignored {
+                    ide_ui_git::changed(&root);
+                    crate::ci_panel::changed(&cx, &root);
+                }
+                if launch {
+                    crate::debug::launch_changed(&cx, &root);
+                }
+            });
+        }
         let (git, files) = match &event {
             WatchEvent::Changed(changes) => (
                 changes.git_changed,
@@ -148,7 +153,7 @@ fn hearing(
         }
         if files {
             let root = window_root.clone();
-            main_soon(move || crate::window::files_changed_on_disk(&root));
+            main_soon(move || crate::window::files_changed_on_disk(&root, only_ignored));
         }
         if let WatchEvent::Rescan(_) = &event {
             let root = window_root.clone();
