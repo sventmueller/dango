@@ -339,7 +339,7 @@ fn the_ci_steps_read_the_clones_the_variables_name_or_the_first_fitting_one() {
     let steps = steps_of(&fake, "ci");
     assert_eq!(
         steps[1].action.to_string(),
-        format!("IDE_CI_LIVE_REPO={HOME}/Repos/work cargo xtask selftest ci-live"),
+        format!("IDE_CI_LIVE_REPO={HOME}/Repos/work cargo xtask selftest --release ci-live"),
         "a host glab is not signed in to is passed over"
     );
     fake.process

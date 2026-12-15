@@ -74,8 +74,9 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    build and sign target/<profile>/<name>.app without changing the version; --icloud
                                    signs the debug app for CloudKit development, --icloud-production for the release's CloudKit database
   run [--release] [--icloud | --icloud-production]  bundle, then open the app
-  selftest [<scenario>…|--offline] [--except <scenario>]…
-                                   bundle the release with the selftest built in (and dictation for its scenario), then
+  selftest [--release] [<scenario>…|--offline] [--except <scenario>]…
+                                   bundle the debug app, with --release the release, with the selftest built in (and
+                                   dictation for its scenario); timed budgets hold only in the release; then
                                    run each scenario (probe if none, every one without network, account or person with
                                    --offline, none named after --except); compares the pictures that have accepted ones
                                    in tests/snapshots
@@ -216,7 +217,7 @@ fn task(args: &[String]) -> Result<(), String> {
             println!("{}", app.display());
             run(Command::new("open").arg("-n").arg(&app))
         }
-        "selftest" => selftest(&scenarios(rest)?),
+        "selftest" => selftest_task(rest),
         "selftest-accept" => match rest.split_first() {
             Some((scenario, pictures)) if is_scenario(scenario) && pictures.iter().all(|p| is_scenario(p)) => {
                 baseline::accept(scenario, pictures)
@@ -321,6 +322,13 @@ pub(crate) fn flags<const N: usize>(args: &[String], known: [&str; N]) -> Result
         return Err(format!("unknown argument {unknown}\n{USAGE}"));
     }
     Ok(known.map(|flag| args.iter().any(|a| a == flag)))
+}
+
+/// `cargo xtask selftest`: the debug app unless `--release` is among `args`.
+fn selftest_task(args: &[String]) -> Result<(), String> {
+    let release = args.iter().any(|arg| arg == "--release");
+    let names: Vec<String> = args.iter().filter(|arg| *arg != "--release").cloned().collect();
+    selftest(&scenarios(&names)?, release)
 }
 
 /// The scenarios the arguments name, or the default one.

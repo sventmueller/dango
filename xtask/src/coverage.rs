@@ -185,7 +185,7 @@ fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path) 
     for name in NOT_MEASURED {
         scenarios.extend([EXCEPT.to_string(), (*name).to_string()]);
     }
-    let mut cmd = env.command(&["xtask", "selftest"]);
+    let mut cmd = env.command(&["xtask", "selftest", "--release"]);
     cmd.args(&scenarios);
     cmd.env("LLVM_PROFILE_FILE", env.target.join("selftest-%p.profraw"));
     if sh.run(&mut cmd).is_err() {
