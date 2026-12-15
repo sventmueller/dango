@@ -13,7 +13,6 @@ use crate::encoding::Encoding;
 pub struct ServerConfig {
     /// What the activity view shows, such as `gopls`.
     pub label: String,
-    /// The server's executable.
     pub(crate) program: PathBuf,
     /// Its arguments, such as `--stdio`.
     pub args: Vec<String>,
@@ -41,7 +40,6 @@ pub struct ServerConfig {
 }
 
 impl ServerConfig {
-    /// The server's executable.
     pub fn program(&self) -> &Path {
         &self.program
     }

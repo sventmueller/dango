@@ -32,7 +32,7 @@ impl Served {
         let leitstand = cx.leitstand();
         match call {
             Call::Attach(root) => {
-                if leitstand.services().is_trusted(&root) {
+                if leitstand.bridge.services().is_trusted(&root) {
                     leitstand.attached(cx, &root);
                 }
                 Value::Null
@@ -155,7 +155,7 @@ fn read_or_command(cx: &dyn Host, call: Call) -> Value {
             Value::Null
         }
         Call::Spec(root, order) => to(leitstand
-            .with_order(&root, &order, |o| o.spec().map(str::to_string))
+            .with_order(&root, &order, |o| o.review().spec().map(str::to_string))
             .flatten()),
         Call::Worktree(root, order) => to(leitstand.worktree(&root, &order)),
         Call::OrderSession(root, order) => to(found(leitstand, &root, &order)),

@@ -58,7 +58,7 @@ pub struct ViewIvars {
     pub(crate) carets: RefCell<crate::multi::Carets>,
     /// The match the search panel revealed, in UTF-16 offsets, marked in the find colour until the selection moves.
     pub(super) found: RefCell<Option<std::ops::Range<usize>>>,
-    /// Text shown that is not in the file: inlay hints and blame (E81).
+    /// Text shown that is not in the file, such as inlay hints and blame (E81).
     #[cfg(feature = "lsp")]
     pub(crate) insets: RefCell<crate::insets::Insets>,
     /// Who changed which line last (E86).
@@ -167,7 +167,6 @@ impl EditorTextView {
         self.ivars().font_size.get()
     }
 
-    /// Its document.
     pub fn document(&self) -> std::cell::Ref<'_, Document> {
         self.ivars().document.borrow()
     }

@@ -1,5 +1,6 @@
 //! A folder for the scenarios that run orders: a git repository with `files` in its first commit, opened trusted, its
-//! workflow file read and its gate commands confirmed as the Leitstand's dialog does (E190).
+//! workflow file read and its gate commands confirmed as the Leitstand's dialog does, since a project file's gate
+//! commands run only once confirmed on this Mac (E190).
 
 use std::path::PathBuf;
 use std::time::Duration;

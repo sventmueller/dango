@@ -145,7 +145,6 @@ pub(crate) fn views(state: &State, mtm: MainThreadMarker) -> Vec<Retained<NSView
 }
 
 impl CommitMessageSettings {
-    /// Shows the settings as they are.
     fn fill(&self) {
         let Some(views) = self.ivars().views.get() else { return };
         let endpoints = own_agent::endpoints();

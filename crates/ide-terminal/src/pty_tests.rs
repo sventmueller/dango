@@ -1,5 +1,4 @@
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -181,9 +180,7 @@ fn the_program_gets_its_variables_on_top_of_the_apps_and_is_found_on_their_path(
 #[test]
 fn a_script_without_an_interpreter_line_runs_in_sh() {
     let dir = scratch("pty-script");
-    let script = dir.join("plain");
-    std::fs::write(&script, "echo plain-$((40 + 2))\n").expect("the script is written");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("it may run");
+    let script = ide_core::testing::script(&dir, "plain", "echo plain-$((40 + 2))\n");
     let (out, status) = run(&launch(&script.to_string_lossy(), &[], &dir));
     assert!(status.success(), "{out:?}");
     assert!(out.contains("plain-42"), "{out:?}");

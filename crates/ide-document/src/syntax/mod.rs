@@ -70,9 +70,7 @@ pub(crate) struct Bracket {
 #[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BracketPair {
-    /// The opening bracket.
     pub(crate) open: usize,
-    /// The closing bracket.
     pub(crate) close: usize,
 }
 

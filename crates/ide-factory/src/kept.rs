@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 pub enum Source<'a> {
     /// A copy of the file at this path.
     Copy(&'a Path),
-    /// These bytes.
     Bytes(&'a [u8]),
 }
 

@@ -164,7 +164,7 @@ fn a_planner_and_a_reviewer() -> App {
     app.send(InputKind::Approve(id.clone()));
     settle(&mut app);
     assert_eq!(app.station(&id), Station::Acceptance);
-    assert!(app.get(&id).spend().dollars() > 0.0);
+    assert!(app.get(&id).accounts().spend().dollars() > 0.0);
     app
 }
 
@@ -240,7 +240,7 @@ fn spending_whose_entry_could_not_be_written_is_counted_with_the_next_report() {
     app.send(usage(&id, &session, 2.0));
     assert_eq!(app.condition(&id), Condition::Paused(PauseReason::LogUnwritable));
     assert_eq!(
-        app.get(&id).spend().dollars(),
+        app.get(&id).accounts().spend().dollars(),
         0.0,
         "what the log does not hold is not spent"
     );
@@ -248,13 +248,17 @@ fn spending_whose_entry_could_not_be_written_is_counted_with_the_next_report() {
     assert_replays_but_the_pause(&app, &id);
     app.unwritable.clear();
     app.send(usage(&id, &session, 3.0));
-    assert_eq!(app.get(&id).spend().dollars(), 3.0, "the session's whole usage, once");
+    assert_eq!(
+        app.get(&id).accounts().spend().dollars(),
+        3.0,
+        "the session's whole usage, once"
+    );
     assert_replays_but_the_pause(&app, &id);
     app.send(InputKind::Resume(Some(id.clone())));
     app.hold.clear();
     settle(&mut app);
     assert_eq!(app.station(&id), Station::Acceptance);
-    assert_eq!(app.get(&id).spend().dollars(), 3.0);
+    assert_eq!(app.get(&id).accounts().spend().dollars(), 3.0);
 }
 
 #[test]
@@ -264,17 +268,21 @@ fn a_failed_write_leaves_what_earlier_steps_began_running() {
     let id = app.order("o1");
     app.settle();
     assert!(matches!(app.get(&id).phase(), Phase::Committing { .. }));
-    let builder = app.get(&id).session(Role::Builder).unwrap().session().clone();
+    let builder = app.get(&id).crew().session(Role::Builder).unwrap().session().clone();
     app.unwritable.insert(id.clone());
     app.send(InputKind::Session(id.clone(), builder, SessionEvent::Intervened));
     assert_eq!(app.condition(&id), Condition::Paused(PauseReason::LogUnwritable));
-    assert_eq!(app.get(&id).open_operations(), 1, "the commit begun before still runs");
-    assert_eq!(app.get(&id).interventions(), 0);
+    assert_eq!(
+        app.get(&id).work().open_operations(),
+        1,
+        "the commit begun before still runs"
+    );
+    assert_eq!(app.get(&id).crew().interventions(), 0);
     assert_replays_but_the_pause(&app, &id);
     app.unwritable.clear();
     app.hold.clear();
     app.settle();
-    assert_eq!(app.get(&id).open_operations(), 0, "its result is taken");
+    assert_eq!(app.get(&id).work().open_operations(), 0, "its result is taken");
     app.send(InputKind::Resume(Some(id.clone())));
     settle(&mut app);
     assert_eq!(app.asked("commit"), 1, "the commit is made once");
@@ -317,7 +325,7 @@ fn a_resumed_thread_that_reports_its_whole_usage_is_not_counted_twice() {
     );
     let resumed = next.turn_session(&id);
     next.send(usage(&id, &resumed, 2.5));
-    assert_eq!(next.get(&id).spend().dollars(), 2.5);
+    assert_eq!(next.get(&id).accounts().spend().dollars(), 2.5);
     next.assert_replays();
 }
 
@@ -336,8 +344,8 @@ fn a_resumed_thread_that_counts_from_its_new_process_is_counted_whole() {
     next.settle();
     let resumed = next.turn_session(&id);
     next.send(usage(&id, &resumed, 0.4));
-    assert!((next.get(&id).spend().dollars() - 2.4).abs() < 1e-9);
+    assert!((next.get(&id).accounts().spend().dollars() - 2.4).abs() < 1e-9);
     next.send(usage(&id, &resumed, 0.6));
-    assert!((next.get(&id).spend().dollars() - 2.6).abs() < 1e-9);
+    assert!((next.get(&id).accounts().spend().dollars() - 2.6).abs() < 1e-9);
     next.assert_replays();
 }

@@ -72,7 +72,6 @@ pub(crate) enum Inbound {
         /// What it means.
         kind: FailureKind,
     },
-    /// The process ended.
     Ended {
         /// The end of its error output.
         stderr: String,
@@ -83,7 +82,6 @@ pub(crate) enum Inbound {
     Resumed,
     /// Reconciling with the server after a gap ended.
     Resynced(Result<(), ide_agent_core::AgentError>),
-    /// Remote Control changed.
     RemoteControl,
     /// A sign-in ended: to the agent's account, or to the MCP server `server`.
     SignIn {
@@ -92,7 +90,6 @@ pub(crate) enum Inbound {
         /// Whether it succeeded, or why not where the agent says.
         outcome: Result<(), Option<String>>,
     },
-    /// A checkpoint worker reported.
     #[cfg(feature = "checkpoints")]
     Checkpoint(crate::checkpoint::Report),
     /// The user stored a rule of the own agent for the project, which the app keeps.

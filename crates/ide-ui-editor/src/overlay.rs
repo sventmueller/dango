@@ -166,7 +166,6 @@ pub fn follow(editor: &EditorTextView) {
     }
 }
 
-/// Draws the overlay of `editor` again.
 pub(crate) fn redraw(editor: &EditorTextView) {
     if let Some(overlay) = editor.ivars().around.overlay.borrow().as_ref().and_then(Weak::load) {
         overlay.setNeedsDisplay(true);

@@ -23,7 +23,6 @@ struct FileViews {
     previews: Rc<ide_ui_preview::State>,
 }
 
-/// The stored secrets and the machines of the remote workspaces (E25), which sign in with them.
 /// Where the app writes down what its windows show: for the next launch, and for the iPhone.
 #[derive(Default)]
 struct Records {
@@ -31,6 +30,7 @@ struct Records {
     companion: Rc<ide_ui_companion::State>,
 }
 
+/// The stored secrets and the machines of the remote workspaces, which sign in with them.
 #[derive(Default)]
 struct Access {
     secrets: Secrets,
@@ -74,7 +74,7 @@ pub(crate) struct AppContext {
     activity: Rc<ide_ui_activity::State>,
     settings: Rc<ide_ui_settings::State>,
     /// The user's shortcuts as the menus were built with them.
-    keymap: RefCell<ide_core::keymap::Keymap>,
+    keymap: RefCell<ide_keymap::Keymap>,
     /// The editors of every window, with what they share.
     editor: Rc<ide_ui_editor::State>,
     file_views: FileViews,
@@ -152,7 +152,7 @@ impl AppContext {
         &self.settings
     }
 
-    pub(crate) fn keymap(&self) -> &RefCell<ide_core::keymap::Keymap> {
+    pub(crate) fn keymap(&self) -> &RefCell<ide_keymap::Keymap> {
         &self.keymap
     }
 

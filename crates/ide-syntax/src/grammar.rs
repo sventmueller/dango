@@ -8,9 +8,7 @@ use ide_document::syntax::Language;
 /// A language with a Tree-sitter grammar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Grammar {
-    /// Rust.
     Rust,
-    /// Go.
     Go,
     /// TypeScript without JSX.
     TypeScript,
@@ -18,9 +16,7 @@ pub enum Grammar {
     Tsx,
     /// JavaScript, with JSX.
     JavaScript,
-    /// Python.
     Python,
-    /// JSON.
     Json,
 }
 
@@ -140,7 +136,6 @@ impl Grammar {
         })
     }
 
-    /// Tree-sitter's language.
     pub(crate) fn language(self) -> tree_sitter::Language {
         match self {
             Grammar::Rust => tree_sitter_rust::LANGUAGE.into(),
@@ -153,7 +148,6 @@ impl Grammar {
         }
     }
 
-    /// What folds in it.
     pub(crate) fn rules(self) -> &'static Rules {
         match self {
             Grammar::Rust => &RUST,

@@ -31,7 +31,6 @@ impl Outgoing {
         }
     }
 
-    /// The merge request's title.
     pub fn title(&self) -> &str {
         &self.title
     }
@@ -111,19 +110,11 @@ pub enum PublishFailure {
     /// gitleaks is missing, so the outgoing text could not be checked; here that is a failure (F75).
     ScanUnavailable,
     /// The outgoing text holds secrets.
-    SecretsFound {
-        /// How many.
-        count: u32,
-    },
+    SecretsFound { count: u32 },
     /// The log names no commit that G2 accepted, so there is nothing to push.
     NoAcceptedCommit,
     /// A step failed, with the app's words for it.
-    Step {
-        /// Which step.
-        step: PublishStep,
-        /// What went wrong.
-        detail: String,
-    },
+    Step { step: PublishStep, detail: String },
 }
 
 /// Where the order's way to GitHub or GitLab stands, once the user asked for it.

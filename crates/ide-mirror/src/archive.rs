@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 const BLOCK: usize = 512;
 
-/// One member of the archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Member<'a> {
     /// A regular file with its bytes.

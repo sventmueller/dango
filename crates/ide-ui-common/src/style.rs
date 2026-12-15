@@ -84,7 +84,6 @@ pub fn small_system() -> Retained<NSFont> {
     NSFont::systemFontOfSize(NSFont::smallSystemFontSize())
 }
 
-/// The system font at the size of running text.
 pub fn body() -> Retained<NSFont> {
     NSFont::systemFontOfSize(BODY)
 }
@@ -94,17 +93,14 @@ pub fn bold(size: f64) -> Retained<NSFont> {
     NSFont::systemFontOfSize_weight(size, constant!(NSFontWeightSemibold))
 }
 
-/// The system font of medium weight at `size`.
 pub fn medium(size: f64) -> Retained<NSFont> {
     NSFont::systemFontOfSize_weight(size, constant!(NSFontWeightMedium))
 }
 
-/// The system font at the size of secondary lines.
 pub fn small() -> Retained<NSFont> {
     NSFont::systemFontOfSize(SMALL)
 }
 
-/// The monospaced system font at `size`.
 pub fn mono(size: f64) -> Retained<NSFont> {
     NSFont::monospacedSystemFontOfSize_weight(size, constant!(NSFontWeightRegular))
 }
@@ -149,12 +145,10 @@ pub fn code_background() -> Retained<NSColor> {
     NSColor::quaternarySystemFillColor()
 }
 
-/// The background of a removed line of a diff.
 pub fn removed_background() -> Retained<NSColor> {
     NSColor::systemRedColor().colorWithAlphaComponent(0.16)
 }
 
-/// The background of an added line of a diff.
 pub fn added_background() -> Retained<NSColor> {
     NSColor::systemGreenColor().colorWithAlphaComponent(0.16)
 }

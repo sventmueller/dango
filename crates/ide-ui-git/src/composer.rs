@@ -16,6 +16,7 @@ use super::text::Problem;
 use super::ui::Ui;
 use super::work;
 use ide_ui_common::util::ns;
+use model::Refusal;
 
 pub(crate) struct Composer {
     /// The commit message's own undo, apart from the window's, so its steps stay with the message.
@@ -77,14 +78,12 @@ impl Composer {
         let message = ui.message.text();
         let amend = ui.amend.state() == NSControlStateValueOn;
         let staged = !panel.read().model.staged.is_empty();
-        if message.trim().is_empty() && !amend {
-            panel.set_problem(Some(Problem::plain(t("Die Commit-Nachricht fehlt."))));
-            return;
-        }
-        if !staged && !amend {
-            panel.set_problem(Some(Problem::plain(t(
-                "Nichts vorgemerkt. Merke zuerst Änderungen vor (+).",
-            ))));
+        if let Some(refusal) = model::refusal(&message, amend, staged) {
+            let text = match refusal {
+                Refusal::NoMessage => t("Die Commit-Nachricht fehlt."),
+                Refusal::NothingStaged => t("Nichts vorgemerkt. Merke zuerst Änderungen vor (+)."),
+            };
+            panel.set_problem(Some(Problem::plain(text)));
             return;
         }
         self.after.set(after);
@@ -132,3 +131,5 @@ impl Composer {
         panel.start_refresh();
     }
 }
+
+mod model;

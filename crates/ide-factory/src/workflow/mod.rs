@@ -46,11 +46,9 @@ pub struct WorkflowError {
     pub line: Option<usize>,
     /// The column, from one.
     pub column: Option<usize>,
-    /// What is wrong.
     pub kind: WorkflowErrorKind,
 }
 
-/// The kinds of errors in the workflow file.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum WorkflowErrorKind {
@@ -61,50 +59,39 @@ pub enum WorkflowErrorKind {
     },
     /// A key this version does not know.
     UnknownKey,
-    /// A key holds the wrong kind of value.
     WrongKind {
         /// What it should hold.
         expected: Expected,
     },
     /// The file is of a newer version than this build reads.
     NewerVersion {
-        /// The file's version.
         found: u64,
         /// The newest this build reads.
         supported: u32,
     },
-    /// A path pattern does not parse.
     Pattern {
-        /// The pattern.
         pattern: String,
         /// globset's words.
         message: String,
     },
-    /// A gate has no command.
     EmptyCommand,
-    /// Two gates have the same name.
     DuplicateGate {
-        /// The name.
         name: String,
     },
     /// A path to copy is absolute or leaves the repository.
     CopyOutsideRepository {
-        /// The path.
         path: String,
     },
     /// A path to copy names the whole repository.
     CopyWholeRepository {
-        /// The path.
         path: String,
     },
     /// The folder for gate pictures lies inside the repository.
     ImagesInsideRepository {
-        /// The path.
         path: String,
     },
     /// An environment variable's name is not a valid name.
     BadVariableName {
-        /// The name.
         name: String,
     },
     /// A key the table needs is missing or empty.
@@ -116,7 +103,6 @@ pub enum WorkflowErrorKind {
     },
     /// Two recurring orders have the same title.
     DuplicateRecurring {
-        /// The title.
         title: String,
     },
 }
@@ -136,7 +122,8 @@ pub struct GateCommand {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GateSandbox {
-    /// The whole profile of E187.
+    /// The whole profile: writes only in the worktree, build and temp folders, the network limited to the file's
+    /// list, the home folder and Unix sockets closed but for listed ones (E187).
     #[default]
     Strict,
     /// The same with local ports and pseudo-terminals, which test suites of servers and terminals need.
@@ -223,7 +210,6 @@ pub struct Parsed {
 }
 
 impl Workflow {
-    /// The gate commands.
     pub fn gates(&self) -> &[GateCommand] {
         &self.gates
     }
@@ -283,7 +269,6 @@ impl Workflow {
         self.skip_spec_approval
     }
 
-    /// Automatic intake from issues.
     pub fn intake(&self) -> Option<&IssueIntake> {
         self.intake.as_ref()
     }
@@ -293,7 +278,6 @@ impl Workflow {
         self.tools.get(&role).map_or(&[], Vec::as_slice)
     }
 
-    /// The limits the file sets.
     pub fn limits(&self) -> &[(Limit, u64)] {
         &self.limits
     }
@@ -305,7 +289,6 @@ impl Workflow {
             .fold(base.clone(), |limits, &(limit, value)| limits.with(limit, value))
     }
 
-    /// The budgets the file sets.
     pub fn budgets(&self) -> &Budgets {
         &self.budgets
     }

@@ -31,17 +31,14 @@ impl PartView {
         }
     }
 
-    /// Its title.
     pub fn title(&self) -> &str {
         &self.title
     }
 
-    /// What it does.
     pub fn goal(&self) -> &str {
         &self.goal
     }
 
-    /// Its criteria.
     pub fn criteria(&self) -> &[String] {
         &self.criteria
     }
@@ -94,7 +91,6 @@ impl PartChoice {
         self.merge_into
     }
 
-    /// Whether it is struck.
     pub fn struck(&self) -> bool {
         self.struck
     }
@@ -117,12 +113,10 @@ pub struct Child {
 }
 
 impl Child {
-    /// Its order.
     pub fn id(&self) -> &OrderId {
         &self.id
     }
 
-    /// Its tone.
     pub fn tone(&self) -> Tone {
         self.tone
     }

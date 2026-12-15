@@ -37,7 +37,6 @@ pub struct Seen {
     pub problem: Option<String>,
     /// The branch HEAD is on.
     pub branch: Option<String>,
-    /// The branch's upstream.
     pub upstream: Option<String>,
     /// How many commits the branch is ahead of its upstream and behind it.
     pub ahead_behind: Option<(u32, u32)>,
@@ -157,7 +156,6 @@ pub fn untrusted_note(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     panel::of(controller).is_some_and(|panel| !panel.built_ui().untrusted.isHidden())
 }
 
-/// Clicks `control`.
 pub fn click(controller: &(impl AsWorkspace + ?Sized), control: Control) {
     let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else { return };

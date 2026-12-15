@@ -65,7 +65,6 @@ pub fn content() -> Option<Retained<NSView>> {
 /// How often the popover changed the texts of its rows in place.
 pub(super) static UPDATED: AtomicUsize = AtomicUsize::new(0);
 
-/// How often the popover changed the texts of its rows in place, for the self-test.
 pub fn updated_in_place() -> usize {
     UPDATED.load(Ordering::Relaxed)
 }

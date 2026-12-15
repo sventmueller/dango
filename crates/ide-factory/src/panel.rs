@@ -26,10 +26,7 @@ pub enum Hold {
         title: String,
     },
     /// Another order is taken over into the same branch first (E174).
-    Queue {
-        /// The target branch.
-        branch: String,
-    },
+    Queue { branch: String },
     /// The sub-orders it builds on are not taken over yet (E222).
     Predecessors {
         /// Their titles.
@@ -39,7 +36,6 @@ pub enum Hold {
     Parts {
         /// How many are finished.
         finished: usize,
-        /// How many there are.
         total: usize,
     },
 }
@@ -58,7 +54,7 @@ impl Hold {
                 titles: crate::Families::of(factory)
                     .predecessors(order.id())
                     .into_iter()
-                    .filter(|o| !o.taken_over())
+                    .filter(|o| !o.work().taken_over())
                     .map(|o| o.title().to_string())
                     .collect(),
             }),
@@ -69,7 +65,7 @@ impl Hold {
                     total: order.family().children().len(),
                 })
             }
-            Phase::Slot => match factory.overlapping(order) {
+            Phase::Slot => match crate::factory::overlapping(factory.orders(), order) {
                 Some(other) => Some(Hold::Overlap {
                     title: other.title().to_string(),
                 }),
@@ -110,23 +106,20 @@ impl Row {
             agent: current.map(|s| s.entry().agent.to_string()),
             model: current.and_then(|s| s.entry().model.clone()),
             runtime_ms: done_at(order).unwrap_or(now.wall).saturating_sub(order.created().wall),
-            round: order.review_rounds() + u32::from(order.station() >= Station::Review),
-            spend: *order.spend(),
+            round: order.review().rounds() + u32::from(order.station() >= Station::Review),
+            spend: *order.accounts().spend(),
             waiting_since: order.waited().since().map(|s| s.wall),
         }
     }
 
-    /// The order.
     pub fn id(&self) -> &crate::OrderId {
         &self.id
     }
 
-    /// Its title.
     pub fn title(&self) -> &str {
         &self.title
     }
 
-    /// Its station.
     pub fn station(&self) -> Station {
         self.station
     }
@@ -156,7 +149,6 @@ impl Row {
         self.round
     }
 
-    /// What it spent.
     pub fn spend(&self) -> &Spend {
         &self.spend
     }
@@ -233,11 +225,8 @@ impl Panel {
 /// A column of the Leitstand table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum Column {
-    /// Title.
     Title,
-    /// Station.
     Station,
-    /// Agent.
     Agent,
     /// Review round.
     Round,
@@ -282,7 +271,6 @@ impl Board {
         self.filter = if station == self.filter { None } else { station };
     }
 
-    /// The active filter.
     pub fn active_filter(&self) -> Option<Station> {
         self.filter
     }
@@ -351,17 +339,14 @@ pub struct QuotaLine {
 }
 
 impl QuotaLine {
-    /// The account.
     pub fn account(&self) -> &str {
         &self.account
     }
 
-    /// The billing service.
     pub fn service(&self) -> &str {
         &self.service
     }
 
-    /// The window.
     pub fn window(&self) -> &str {
         &self.window
     }
@@ -434,9 +419,9 @@ impl Fleet {
             failed,
             parallel: factory.parallel_limit(),
             quotas,
-            day: factory.day().day().to_string(),
-            day_spent: if factory.day().current(now.wall) {
-                *factory.day().total()
+            day: factory.supply().day().day().to_string(),
+            day_spent: if factory.supply().day().current(now.wall) {
+                *factory.supply().day().total()
             } else {
                 Spend::default()
             },
@@ -482,12 +467,10 @@ impl Fleet {
         &self.day_spent
     }
 
-    /// The day's budget.
     pub fn day_budget(&self) -> &crate::budget::Budget {
         &self.day_budget
     }
 
-    /// Orders done today.
     pub fn done_today(&self) -> usize {
         self.done_today
     }

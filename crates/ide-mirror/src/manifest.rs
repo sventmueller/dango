@@ -57,7 +57,6 @@ pub(crate) struct Kept {
     pub(crate) here: Here,
 }
 
-/// The manifest of a copy.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Manifest {
     pub(crate) version: u32,

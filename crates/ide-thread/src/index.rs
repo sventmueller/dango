@@ -37,7 +37,6 @@ pub struct IndexEntry {
     /// The agent's own id for the conversation, which resuming names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
-    /// The folder the agent works in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<PathBuf>,
     /// What the session cost, in US dollars, as the agent last reported it; none on a subscription (E57).
@@ -63,7 +62,6 @@ impl IndexEntry {
     }
 }
 
-/// Which entries a listing shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filter {
     /// Archived entries instead of the others.
@@ -106,7 +104,6 @@ impl ThreadIndex {
         self.read_only
     }
 
-    /// The entry of `id`.
     pub fn get(&self, id: &ThreadId) -> Option<&IndexEntry> {
         self.entries.iter().find(|e| &e.id == id)
     }
@@ -173,7 +170,6 @@ impl ThreadIndex {
         })
     }
 
-    /// Renames the thread `id`.
     pub fn rename(&mut self, id: &ThreadId, title: &str) -> io::Result<()> {
         self.change(id, |e| e.title = title.to_string())
     }
@@ -189,7 +185,6 @@ impl ThreadIndex {
         self.change(id, |e| e.archived = archived)
     }
 
-    /// Forgets the thread `id`.
     pub fn remove(&mut self, id: &ThreadId) -> io::Result<()> {
         self.update(|entries| {
             let before = entries.len();

@@ -39,7 +39,6 @@ pub(crate) enum Mark {
     Done,
 }
 
-/// The blocks of `text`.
 pub(crate) fn blocks(text: &str) -> Vec<Block> {
     let mut out = Vec::new();
     let mut paragraph: Vec<&str> = Vec::new();

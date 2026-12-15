@@ -135,7 +135,12 @@ impl Connection {
                         );
                         hub.greeted(self);
                     }
-                    Err(reason) => self.reply(id, Reply::Refused { reason }),
+                    Err(reason) => self.reply(
+                        id,
+                        Reply::Refused {
+                            reason: reason.to_string(),
+                        },
+                    ),
                 }
                 None
             }

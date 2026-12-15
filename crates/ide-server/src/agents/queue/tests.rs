@@ -138,3 +138,23 @@ fn the_servers_own_work_does_not_keep_a_queue_alive() {
     drop(queue);
     poster.send(Box::new(|_| {}));
 }
+
+#[test]
+fn a_panic_halfway_through_a_change_leaves_counts_that_match_the_jobs() {
+    let queue = Arc::new(Queue::default());
+    let (job, _) = request(Kind::Request(7));
+    assert!(queue.push(job).is_ok());
+    let (job, _) = request(Kind::Control);
+    assert!(queue.push(job).is_ok());
+    assert!(queue.push(internal()).is_ok());
+    let held = Arc::clone(&queue);
+    let _ = std::thread::spawn(move || {
+        let mut state = held.state.lock().unwrap();
+        state.requests = REQUESTS;
+        state.held = BYTES;
+        panic!("halfway");
+    })
+    .join();
+    assert_eq!(queue.load(), (2, 7));
+    assert!(!queue.state.is_poisoned());
+}

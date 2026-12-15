@@ -61,15 +61,10 @@ pub enum Mark {
     Modified,
     /// It became another kind of file, such as a link.
     TypeChanged,
-    /// It is new.
     Added,
-    /// It is gone.
     Deleted,
-    /// It was renamed.
     Renamed,
-    /// It was copied.
     Copied,
-    /// It has merge conflicts.
     Conflict,
     /// git does not track it.
     Untracked,
@@ -163,7 +158,6 @@ pub struct Model {
     pub changes: Vec<FileRow>,
     /// The worktrees of threads.
     pub worktrees: Vec<TreeState>,
-    /// The entries of the stash.
     pub stashes: Vec<Stash>,
     /// The history read, children before parents.
     pub commits: Vec<Commit>,
@@ -338,7 +332,6 @@ impl Model {
         self.graph.last().map(GraphRow::through).unwrap_or_default()
     }
 
-    /// The thread worktree at `path`.
     pub fn tree(&self, path: &Path) -> Option<&TreeState> {
         self.worktrees.iter().find(|w| w.tree.path == path)
     }
@@ -366,7 +359,6 @@ pub enum RowKey {
     Section(Section),
     /// A file of a section, relative to the repository's root.
     File(Section, PathBuf),
-    /// A commit.
     Commit(CommitId),
     /// A thread's worktree, by its folder.
     Worktree(PathBuf),

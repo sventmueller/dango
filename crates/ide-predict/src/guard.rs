@@ -120,7 +120,6 @@ pub struct Check {
     pub reach: Reach,
     /// The verdicts so far.
     pub scans: Scans,
-    /// The check itself.
     pub scan: Scan,
     /// The question's number, higher for later questions, so that a check that ends late does not overrule a later one.
     pub order: u64,

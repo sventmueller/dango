@@ -202,8 +202,8 @@ fn shown(cx: &AppContext) -> Vec<PathBuf> {
         .windows()
         .all()
         .iter()
-        .filter(|window| !window.is_closed() && window.is_trusted())
-        .filter_map(|window| window.project_root())
+        .filter(|window| !window.is_closed() && window.folder().is_trusted())
+        .filter_map(|window| window.folder().project_root())
         .collect();
     roots.sort();
     roots.dedup();
@@ -252,7 +252,6 @@ pub(crate) fn on_event(back: &crate::leitstand::Back, event: Option<&ide_wire::E
     }
 }
 
-/// Takes in the server's factory event `text`.
 pub(crate) fn heard(cx: &AppContext, text: &str) {
     if let Ok(event) = serde_json::from_str::<Event>(text) {
         took(cx, event);
@@ -320,7 +319,6 @@ fn forge(root: &Path) -> Option<Forge> {
     Some(Forge::of(remote, client.forge(), client.token().map(str::to_string)))
 }
 
-/// An order's own agent reads no diagnostics.
 struct NoDiagnostics;
 
 impl ide_agent::Diagnostics for NoDiagnostics {

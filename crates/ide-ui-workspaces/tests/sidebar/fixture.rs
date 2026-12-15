@@ -210,7 +210,6 @@ pub(crate) fn button(view: &NSView, action: Sel) -> Retained<NSButton> {
         .unwrap_or_else(|| panic!("a button sends {action:?}"))
 }
 
-/// Whether `shown` is `expected`.
 pub(crate) fn same_color(shown: Option<Retained<NSColor>>, expected: &NSColor) -> bool {
     let expected: &AnyObject = expected;
     shown.is_some_and(|shown| shown.isEqual(Some(expected)))

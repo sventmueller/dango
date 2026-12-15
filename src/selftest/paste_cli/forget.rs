@@ -187,7 +187,6 @@ fn replace(file: &Path, before: &str, text: &str) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// Edits `file` with `edit` until the edit lands on the content it was made from, at most a few times.
 /// The files among the CLIs' settings that still name a folder `doomed` picks.
 pub(crate) fn named(home: &Path, doomed: &dyn Fn(&str) -> bool) -> Vec<String> {
     [

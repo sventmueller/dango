@@ -5,7 +5,6 @@ use super::*;
 use crate::selftest::BoardSeen;
 
 impl BoardTab {
-    /// What the tab shows.
     pub(crate) fn seen(&self) -> BoardSeen {
         if self.ivars().stale.get() {
             self.show_changes(crate::now());

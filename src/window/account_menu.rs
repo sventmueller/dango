@@ -22,7 +22,6 @@ use crate::agent_accounts;
 use crate::context::AppContext;
 use crate::util::{guarded, ns};
 
-/// The toolbar item's identifier.
 pub(crate) const ACCOUNT: &str = "ide.claudeAccount";
 
 /// What the menu's target keeps: the app.

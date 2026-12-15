@@ -38,7 +38,6 @@ impl Seen {
     }
 }
 
-/// What the stub answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub status: u16,

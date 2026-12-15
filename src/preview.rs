@@ -33,7 +33,7 @@ pub(crate) struct KeptDocument {
     pub(crate) path: PathBuf,
 }
 
-impl ide_core::layout::Kind for KeptDocument {
+impl ide_layout::Kind for KeptDocument {
     const NAME: &'static str = "document";
 }
 
@@ -43,21 +43,21 @@ pub(crate) struct KeptDrawing {
     pub(crate) path: PathBuf,
 }
 
-impl ide_core::layout::Kind for KeptDrawing {
+impl ide_layout::Kind for KeptDrawing {
     const NAME: &'static str = "drawing";
 }
 
 /// How the preview tab with the key `key` opens again; none for a Markdown preview, which opens with its editor.
-pub(crate) fn kept(key: &str) -> Option<ide_core::layout::Tab> {
+pub(crate) fn kept(key: &str) -> Option<ide_layout::Tab> {
     match key.strip_prefix(DRAWING) {
-        Some(path) => ide_core::layout::Tab::new(&KeptDrawing { path: path.into() }),
-        None if is_document(Path::new(key)) => ide_core::layout::Tab::new(&KeptDocument { path: key.into() }),
+        Some(path) => ide_layout::Tab::new(&KeptDrawing { path: path.into() }),
+        None if is_document(Path::new(key)) => ide_layout::Tab::new(&KeptDocument { path: key.into() }),
         None => None,
     }
 }
 
 /// Opens `tab` again if it is a document's or a drawing's whose file is still there; none for another kind.
-pub(crate) fn reopen(controller: &WindowController, tab: &ide_core::layout::Tab) -> Option<bool> {
+pub(crate) fn reopen(controller: &WindowController, tab: &ide_layout::Tab) -> Option<bool> {
     if let Some(KeptDocument { path }) = tab.read() {
         return Some(path.is_file() && open_document(controller, &path, false));
     }
@@ -167,7 +167,6 @@ pub(crate) fn edited(cx: &AppContext, editor: EditorSerial) {
     ide_ui_preview::edited(cx.previews(), editor);
 }
 
-/// The tab `id` of `controller` is about to close.
 pub(crate) fn closing(controller: &WindowController, id: TabId) {
     ide_ui_preview::tab_closing(controller.context().previews(), controller.handle().id(), id);
 }

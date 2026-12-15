@@ -23,9 +23,7 @@ pub use selftest_probe::*;
 /// Whether something may close: now, not at all, or once the saves the user asked for are over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
-    /// It may close now.
     Yes,
-    /// It stays open.
     No,
     /// It may close once the saves the user asked for are over.
     Later,

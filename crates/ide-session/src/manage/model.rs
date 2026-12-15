@@ -6,18 +6,14 @@ use serde::{Deserialize, Serialize};
 /// A section of `/status`: its title and rows, each a name and a value; a row without a name is a sentence.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSection {
-    /// The title.
     pub title: String,
-    /// The rows.
     pub rows: Vec<(Option<String>, String)>,
 }
 
 /// A question asked beside the conversation and its answer (`/btw`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Aside {
-    /// The question.
     pub question: String,
-    /// The answer.
     pub answer: String,
     /// What to know about the answer, such as that another model gave it.
     pub note: Option<String>,
@@ -26,13 +22,11 @@ pub struct Aside {
 /// The conversation as text, for `/export`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Exported {
-    /// The conversation.
     pub text: String,
     /// The file name to offer when saving it.
     pub file_name: String,
 }
 
-/// How an MCP server stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum McpState {
@@ -44,13 +38,11 @@ pub enum McpState {
     Failed,
     /// It waits for a sign-in.
     NeedsSignIn,
-    /// Switched off.
     Disabled,
     /// The agent does not report it.
     Unknown,
 }
 
-/// How an MCP server is reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Transport {
@@ -75,7 +67,6 @@ impl Transport {
     }
 }
 
-/// Where an MCP server's definition lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
@@ -107,9 +98,7 @@ impl Scope {
 /// An MCP server as `/mcp` lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpServer {
-    /// Its name.
     pub name: String,
-    /// How it stands.
     pub state: McpState,
     /// Why it failed, or what else the agent says about it.
     pub detail: Option<String>,
@@ -167,7 +156,6 @@ pub struct McpCaps {
     pub scopes: Vec<Scope>,
 }
 
-/// What a permission rule does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Behavior {
@@ -215,7 +203,6 @@ pub struct Permissions {
     pub folders: Vec<String>,
 }
 
-/// What `/permissions` can do for an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionCaps {
     #[serde(with = "super::remote::blocked")]
@@ -293,7 +280,6 @@ pub struct Memory {
 /// `Memory::automatic`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoMemory {
-    /// Whether it is on.
     pub on: bool,
     /// Why it cannot be switched here.
     #[serde(with = "super::remote::blocked")]
@@ -337,7 +323,6 @@ pub struct Settings {
 /// chosen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StyleSection {
-    /// The styles to choose from.
     pub styles: Vec<String>,
     /// The one in use, by its place in `styles`.
     pub current: Option<usize>,
@@ -383,17 +368,13 @@ pub struct Skill {
 pub struct Plugin {
     /// Its id, `name@marketplace`.
     pub id: String,
-    /// Its name.
     pub name: String,
-    /// The marketplace it comes from.
     pub marketplace: String,
-    /// What it does.
     pub description: String,
     /// Its version, where known.
     pub version: Option<String>,
     /// Where it is installed; none for one only offered.
     pub scope: Option<Scope>,
-    /// Whether it is switched on.
     pub enabled: bool,
     /// How many installed it, as the marketplace counts.
     pub installs: Option<u64>,
@@ -402,10 +383,8 @@ pub struct Plugin {
     pub update_blocked: Blocked,
 }
 
-/// A marketplace plugins come from.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Marketplace {
-    /// Its name.
     pub name: String,
     /// Where it comes from, such as a GitHub repository.
     pub source: String,
@@ -414,11 +393,9 @@ pub struct Marketplace {
 /// What `/plugins` shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plugins {
-    /// The installed plugins.
     pub installed: Vec<Plugin>,
     /// The plugins the marketplaces offer.
     pub available: Vec<Plugin>,
-    /// The marketplaces.
     pub marketplaces: Vec<Marketplace>,
 }
 
@@ -463,32 +440,26 @@ impl PluginCaps {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginStep {
-    /// It is done.
     Done,
     /// It is done, and the overlay tells the user this.
     Note(String),
     /// It runs a command the marketplace declares, which the user has to see and accept first.
     Confirm {
-        /// The command.
         command: String,
         /// What accepting exactly this command takes.
         sha256: String,
     },
 }
 
-/// A change to a plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginChange {
-    /// Switches it on.
     Enable,
-    /// Switches it off.
     Disable,
     /// Removes it.
     Uninstall,
 }
 
-/// A change to a marketplace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MarketChange {
@@ -496,7 +467,6 @@ pub enum MarketChange {
     Add,
     /// Fetches it again.
     Update,
-    /// Removes it.
     Remove,
 }
 
@@ -555,11 +525,9 @@ pub enum GoalStatus {
 pub struct Goal {
     /// What the agent works towards.
     pub objective: String,
-    /// Where it stands.
     pub status: GoalStatus,
     /// How many tokens it may use; none without a limit.
     pub token_budget: Option<u64>,
-    /// How many tokens it used.
     pub tokens_used: u64,
     /// How long the agent worked on it, in seconds.
     pub seconds_used: u64,
@@ -573,9 +541,7 @@ pub enum ReviewTarget {
     Uncommitted,
     /// The changes against this branch.
     BaseBranch(String),
-    /// One commit.
     Commit {
-        /// Its hash.
         sha: String,
         /// Its title, where known, which the review names.
         title: Option<String>,
@@ -587,13 +553,10 @@ pub enum ReviewTarget {
 /// An app or connector of the account (`/apps`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct App {
-    /// Its name.
     pub name: String,
-    /// What it does.
     pub description: String,
     /// Whether the account can reach it, such as after a sign-in.
     pub reachable: bool,
-    /// Whether it is switched on.
     pub enabled: bool,
 }
 
@@ -604,11 +567,9 @@ pub struct Feature {
     pub name: String,
     /// Its name for the user.
     pub shown: String,
-    /// What it does.
     pub description: String,
     /// How far along it is, as the agent names it, such as `beta`.
     pub stage: String,
-    /// Whether it is on.
     pub enabled: bool,
     /// Why it cannot be switched here.
     #[serde(with = "super::remote::blocked")]
@@ -618,7 +579,6 @@ pub struct Feature {
 /// What `/experimental` shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Features {
-    /// The features.
     pub features: Vec<Feature>,
     /// Whether a switch holds only until this session ends.
     pub session_only: bool,

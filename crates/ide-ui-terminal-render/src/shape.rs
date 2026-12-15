@@ -183,7 +183,6 @@ pub(crate) fn shape(font: &CTFont, text: &str, advance: f64) -> Option<Vec<Shape
 
 /// Where a run of shaped text goes.
 pub(crate) struct Run {
-    /// The screen line.
     pub(crate) line: usize,
     /// The baseline's height in the view.
     pub(crate) baseline: f64,

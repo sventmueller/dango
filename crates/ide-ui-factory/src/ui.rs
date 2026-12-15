@@ -215,7 +215,6 @@ pub(crate) fn title(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField>
     field
 }
 
-/// A push button titled `title` that sends `action` with `tag` to `target`.
 pub(crate) fn button(
     mtm: MainThreadMarker,
     title: &str,
@@ -270,7 +269,6 @@ pub(crate) fn on_screen(view: &NSView) -> bool {
     !view.isHiddenOrHasHiddenAncestor() && view.window().is_some_and(|w| ide_ui_common::panel::in_front(&w))
 }
 
-/// Removes every view of `stack`.
 pub(crate) fn clear(stack: &NSStackView) {
     for view in stack.arrangedSubviews().iter() {
         stack.removeArrangedSubview(&view);

@@ -14,10 +14,8 @@ use ide_core::LockIgnoringPoison;
 pub const FOLDER: &str = "agent-traffic";
 /// How large one recording grows before it stops.
 const MOST: u64 = 50 * 1024 * 1024;
-/// How long a recording is kept.
 const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// Which way a line went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Direction {
     /// From the CLI.

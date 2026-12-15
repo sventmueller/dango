@@ -234,7 +234,7 @@ fn shortcut_of(command: Command) -> Option<&'static str> {
 
 /// A shortcut of the keymap, such as `ctrl+cmd+y`, as macOS writes it: ⌃⌘Y.
 pub(crate) fn key_symbols(keys: &str) -> String {
-    let Some((modifiers, key)) = ide_core::keymap::split(keys) else {
+    let Some((modifiers, key)) = ide_keymap::split(keys) else {
         return keys.to_string();
     };
     let mut text: String = ["ctrl", "alt", "shift", "cmd"]

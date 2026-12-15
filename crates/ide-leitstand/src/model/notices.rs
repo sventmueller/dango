@@ -28,17 +28,14 @@ pub struct Notice {
 }
 
 impl Notice {
-    /// The order.
     pub fn order(&self) -> &OrderId {
         &self.order
     }
 
-    /// The order's title.
     pub fn title(&self) -> &str {
         &self.title
     }
 
-    /// What happened.
     pub fn body(&self) -> &str {
         &self.body
     }

@@ -88,7 +88,11 @@ fn typed(root: PathBuf, key: AgentKey) {
 /// The tab takes the title the shell set a moment after the output that set it shows.
 fn titled(root: PathBuf, key: AgentKey, tab: Option<TabId>) {
     let probe = root.clone();
-    let titles = move || helpers::window_of(&probe).map(|c| c.tab_titles()).unwrap_or_default();
+    let titles = move || {
+        helpers::window_of(&probe)
+            .map(|c| crate::window::tab_titles(&c))
+            .unwrap_or_default()
+    };
     let shown = titles.clone();
     helpers::wait_until(
         move || titles().iter().any(|title| title.contains(TITLE)),
@@ -220,7 +224,7 @@ fn second_terminal(root: PathBuf) {
             let Some(controller) = helpers::window_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
             };
-            let titles = controller.tab_titles();
+            let titles = crate::window::tab_titles(&controller);
             let first_tab = titles
                 .iter()
                 .position(|title| title.contains(TITLE))

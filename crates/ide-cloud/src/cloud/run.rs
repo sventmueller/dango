@@ -3,7 +3,8 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use block2::{DynBlock, RcBlock};
+use block2::{Block, IntoBlock, RcBlock};
+use objc2::encode::{EncodeArguments, EncodeReturn};
 use objc2::rc::Retained;
 use objc2_cloud_kit::{
     CKAccountStatus, CKContainer, CKDatabase, CKDatabaseOperation, CKErrorDomain, CKErrorRetryAfterKey, CKOperation,
@@ -14,7 +15,7 @@ use objc2_foundation::{NSDictionary, NSError, NSNumber, NSQualityOfService, NSSt
 use crate::gate::Failure;
 use crate::schedule::{Pump, Scheduler};
 use crate::seal::Sealing;
-use crate::{Counts, PARTIAL_FAILURE, Priority, Stats, UNKNOWN_ITEM, describe};
+use crate::{CloudError, Counts, PARTIAL_FAILURE, Priority, Stats, UNKNOWN_ITEM};
 
 /// What the handles of one database share.
 pub(super) struct Shared {
@@ -44,30 +45,57 @@ struct Lanes {
 
 /// A request queued until the scheduler lets it go.
 pub(super) enum Held {
-    Operation(Retained<CKDatabaseOperation>),
+    Operation(Unstarted<CKDatabaseOperation>),
     SaveSubscription(
-        Retained<CKSubscription>,
-        RcBlock<dyn Fn(*mut CKSubscription, *mut NSError)>,
+        Unstarted<CKSubscription>,
+        SendBlock<dyn Fn(*mut CKSubscription, *mut NSError)>,
     ),
-    DeleteSubscription(Retained<NSString>, RcBlock<dyn Fn(*mut NSString, *mut NSError)>),
+    DeleteSubscription(Unstarted<NSString>, SendBlock<dyn Fn(*mut NSString, *mut NSError)>),
 }
 
-// SAFETY: a held request is fully configured and nothing else refers to it until it starts, CloudKit takes requests
-// from any thread, and the blocks only capture what is Send.
-unsafe impl Send for Held {}
+/// An object of a request that nothing but the request refers to until it starts.
+pub(super) struct Unstarted<T: ?Sized>(pub(super) Retained<T>);
+
+// SAFETY: only the request refers to the object until CloudKit takes it, which it does from any thread.
+unsafe impl<T: ?Sized> Send for Unstarted<T> {}
+
+/// A block for CloudKit, which calls it on a queue of its own, so only a closure that is `Send` makes one.
+pub(super) struct SendBlock<F: ?Sized>(RcBlock<F>);
+
+impl<F: ?Sized> SendBlock<F> {
+    pub(super) fn new<A, R, C>(closure: C) -> Self
+    where
+        A: EncodeArguments,
+        R: EncodeReturn,
+        C: IntoBlock<'static, A, R, Dyn = F> + Send + 'static,
+    {
+        SendBlock(RcBlock::new(closure))
+    }
+}
+
+impl<F: ?Sized> std::ops::Deref for SendBlock<F> {
+    type Target = Block<F>;
+
+    fn deref(&self) -> &Block<F> {
+        &self.0
+    }
+}
+
+// SAFETY: the constructor takes only closures that are Send, and the block runtime counts references atomically.
+unsafe impl<F: ?Sized> Send for SendBlock<F> {}
 
 impl Held {
     fn start(self, database: &CKDatabase) {
         match self {
             // SAFETY: the operation is configured and added once.
-            Held::Operation(operation) => unsafe { database.addOperation(&operation) },
+            Held::Operation(operation) => unsafe { database.addOperation(&operation.0) },
             // SAFETY: the subscription is valid and the block Send.
             Held::SaveSubscription(subscription, block) => unsafe {
-                database.saveSubscription_completionHandler(&subscription, &block);
+                database.saveSubscription_completionHandler(&subscription.0, &block);
             },
             // SAFETY: the id is valid and the block Send.
             Held::DeleteSubscription(id, block) => unsafe {
-                database.deleteSubscriptionWithID_completionHandler(&id, &block);
+                database.deleteSubscriptionWithID_completionHandler(&id.0, &block);
             },
         }
     }
@@ -120,9 +148,9 @@ impl Shared {
     }
 
     /// Asks for the state of the iCloud account; without a container, in tests, it cannot be determined.
-    pub(super) fn account_status(&self, block: &DynBlock<dyn Fn(CKAccountStatus, *mut NSError)>) {
+    pub(super) fn account_status(&self, block: &SendBlock<dyn Fn(CKAccountStatus, *mut NSError)>) {
         match &self.target {
-            // SAFETY: the block only captures what is Send, as the method requires.
+            // SAFETY: the block is Send, as the method requires.
             Target::CloudKit { container, .. } => unsafe { container.accountStatusWithCompletionHandler(block) },
             #[cfg(test)]
             Target::Kept(_) => block.call((CKAccountStatus::CouldNotDetermine, std::ptr::null_mut())),
@@ -266,8 +294,18 @@ pub(super) fn is_missing(error: &NSError) -> bool {
     error.code() == UNKNOWN_ITEM && *error.domain() == *domain
 }
 
-pub(super) fn text_of(error: &NSError) -> String {
-    describe(&error.localizedDescription().to_string(), error.code())
+pub(super) fn error_of(error: &NSError) -> CloudError {
+    let (code, description) = (error.code(), error.localizedDescription().to_string());
+    // SAFETY: CKErrorDomain is an immutable constant CloudKit exports.
+    if *error.domain() == *unsafe { CKErrorDomain } {
+        CloudError::CloudKit { code, description }
+    } else {
+        CloudError::Other {
+            domain: error.domain().to_string(),
+            code,
+            description,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -316,8 +354,15 @@ mod tests {
             &NSString::from_str("NSURLErrorDomain")
         )));
         assert_eq!(
-            text_of(&error(UNKNOWN_ITEM, "Record not found")),
-            "Record not found (code 11)"
+            error_of(&error(UNKNOWN_ITEM, "Record not found")),
+            CloudError::CloudKit {
+                code: UNKNOWN_ITEM,
+                description: "Record not found".into()
+            }
+        );
+        let foreign = NSError::new(7, &NSString::from_str("NSURLErrorDomain"));
+        assert!(
+            matches!(error_of(&foreign), CloudError::Other { domain, code: 7, .. } if domain == "NSURLErrorDomain")
         );
     }
 

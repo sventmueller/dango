@@ -28,7 +28,7 @@ pub(crate) fn agents() -> Vec<(Agent, bool)> {
 
 /// Whether the window can start a worktree thread: its folder is trusted and a repository with a commit.
 pub(crate) fn can_start(controller: &WindowController) -> bool {
-    controller.is_trusted() && ide_ui_git::has_commit(controller.context().git(), controller)
+    controller.folder().is_trusted() && ide_ui_git::has_commit(controller.context().git(), controller)
 }
 
 /// Asks for the title of a thread of the agent at `index` of [`agents`], then makes its worktree and opens the

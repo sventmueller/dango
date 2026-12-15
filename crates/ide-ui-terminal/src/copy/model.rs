@@ -269,8 +269,6 @@ fn signed(value: usize) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-/// How many of the oldest rows of `old`, whose first `history` are the history's, `new` no longer has: the least
-/// that lets the history go on where `new` begins.
 /// The cell of character `column` of row `row`.
 fn cell_of(cells: &HashMap<usize, Vec<usize>>, row: usize, column: usize) -> usize {
     match cells.get(&row) {

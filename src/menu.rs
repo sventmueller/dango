@@ -1,6 +1,6 @@
 pub(crate) mod palette;
 
-use ide_core::keymap::Keymap;
+use ide_keymap::Keymap;
 use objc2::rc::Retained;
 use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, sel};

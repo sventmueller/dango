@@ -29,9 +29,8 @@ pub struct Folder {
 
 impl Folder {
     /// Starts reading the top of `root`; what is read reaches `show` on the main thread with the root, its links
-    /// resolved. `watch` starts the watcher of
-    /// that root, which keeps the tree current through the [`Follower`]; without one the list
-    /// follows only what the user opens.
+    /// resolved. `watch` starts the watcher of that root, which keeps the tree current through the [`Follower`];
+    /// without one the list follows only what the user opens.
     pub fn open(
         root: &Path,
         options: TreeOptions,

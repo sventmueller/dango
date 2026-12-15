@@ -19,7 +19,6 @@ use crate::workflow::WorktreeLocation;
 /// The branch and commit an order starts from and is taken over into (F49).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BaseRef {
-    /// The base branch.
     pub branch: String,
     /// Its commit when the order started, or when its target was last merged in.
     pub commit: String,
@@ -36,7 +35,6 @@ pub struct OrderOptions {
     pub budget: Option<Budget>,
     /// Fixed entries per role.
     pub casting: std::collections::BTreeMap<Role, RankEntry>,
-    /// Skip G1.
     pub skip_spec_approval: bool,
     /// The issue the order came from (E176).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,7 +75,6 @@ pub enum SkipWhy {
     NoReviewerInStageOne,
 }
 
-/// What a prompt asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PromptKind {
@@ -103,7 +100,6 @@ pub enum TurnOutcome {
     Succeeded,
     /// It failed, with the agent's words.
     Failed(String),
-    /// The user cancelled it.
     Cancelled,
     /// The connection to the agent was lost.
     ConnectionLost,
@@ -115,16 +111,13 @@ pub enum TurnOutcome {
 pub enum Action {
     /// Create the worktree and branch, copy files, run the setup command (E188).
     PrepareWorktree {
-        /// The branch to create.
         branch: String,
         /// The commit it starts at.
         base: String,
-        /// Where the worktree goes.
         location: WorktreeLocation,
     },
     /// Commit the worktree's changes after a turn (E163).
     Commit {
-        /// The branch.
         branch: String,
         /// Its head before.
         parent: String,
@@ -135,19 +128,16 @@ pub enum Action {
         branch: String,
         /// Its head before.
         head: String,
-        /// The target branch.
         target: String,
     },
     /// Reverse the hunks the user rejected at G2 in the worktree, which is clean at `head` before (C55).
     RejectHunks {
         /// The branch's head the worktree is at.
         head: String,
-        /// The hunks.
         hunks: Vec<HunkId>,
     },
     /// Take the order's branch over into the target branch (E164).
     TakeOver {
-        /// The target branch.
         target: String,
         /// The commit taken over.
         head: String,
@@ -161,7 +151,6 @@ pub enum Action {
     },
     /// Remove the worktree and its build folder.
     RemoveWorktree {
-        /// The worktree.
         path: String,
         /// The branch, which is deleted once taken over or aborted.
         branch: String,
@@ -184,7 +173,6 @@ pub enum Action {
     },
     /// Comment on the issue the order came from (E177).
     CommentIssue {
-        /// The issue's number.
         issue: u64,
         /// The marker in the comment.
         marker: String,
@@ -275,20 +263,11 @@ pub enum TargetState {
     /// A worktree is checked out on this branch and its preparation finished: files copied, setup command run (E188,
     /// C69). The app marks a worktree once it is prepared; one without the mark is removed, so it is prepared again.
     #[serde(alias = "worktree_on")]
-    WorktreeReady {
-        /// The branch.
-        branch: String,
-    },
+    WorktreeReady { branch: String },
     /// The order's worktree is at `head` with the hunks reversed, not yet committed (C55).
-    HunksReversed {
-        /// The head.
-        head: String,
-        /// The hunks.
-        hunks: Vec<HunkId>,
-    },
+    HunksReversed { head: String, hunks: Vec<HunkId> },
     /// The branch has a commit on `parent` whose trailer names the operation.
     CommitWithTrailer {
-        /// The branch.
         branch: String,
         /// The commit's parent.
         parent: String,
@@ -297,42 +276,20 @@ pub enum TargetState {
     },
     /// The branch contains `other`, a branch or commit.
     BranchContains {
-        /// The branch.
         branch: String,
         /// What it contains.
         other: String,
     },
     /// The checkpoint threads are gone.
-    CheckpointsGone {
-        /// The threads.
-        threads: Vec<String>,
-    },
+    CheckpointsGone { threads: Vec<String> },
     /// The worktree folder is gone.
-    WorktreeGone {
-        /// The path.
-        path: String,
-    },
+    WorktreeGone { path: String },
     /// The service has the branch at this commit.
-    RemoteBranchAt {
-        /// The branch.
-        branch: String,
-        /// The commit.
-        commit: String,
-    },
+    RemoteBranchAt { branch: String, commit: String },
     /// The service has a merge request of the branch, in any state, with the marker in its text.
-    ChangeFor {
-        /// The branch.
-        branch: String,
-        /// The marker.
-        marker: String,
-    },
+    ChangeFor { branch: String, marker: String },
     /// The issue has a comment with the marker.
-    IssueComment {
-        /// The issue's number.
-        issue: u64,
-        /// The marker.
-        marker: String,
-    },
+    IssueComment { issue: u64, marker: String },
 }
 
 impl TargetState {
@@ -351,23 +308,17 @@ impl TargetState {
 pub enum OpResult {
     /// The worktree is ready; with the setup command's outcome when there was one.
     Prepared {
-        /// The worktree's path.
         path: String,
         /// The tree of the base commit.
         tree: String,
-        /// The setup command's outcome.
         setup: Option<crate::gates::CommandOutcome>,
         /// The files copied, with their hashes, for the manifest (C69).
         copied: Vec<crate::evidence::ManifestEntry>,
     },
-    /// A commit was made.
     Committed {
-        /// The commit.
         commit: String,
-        /// Its tree.
         tree: String,
     },
-    /// There was nothing to commit.
     NothingToCommit,
     /// The rejected hunks are reversed in the worktree.
     Reversed,
@@ -375,7 +326,6 @@ pub enum OpResult {
     Merged {
         /// The order's head after.
         head: String,
-        /// Its tree.
         tree: String,
         /// The target's commit merged in, the order's new base.
         base: String,
@@ -384,7 +334,6 @@ pub enum OpResult {
     },
     /// Merging the target conflicted; nothing was changed.
     Conflict {
-        /// The conflicting paths.
         paths: Vec<String>,
     },
     /// The order is in the target branch.
@@ -394,18 +343,15 @@ pub enum OpResult {
     },
     /// The take-over cannot go ahead now.
     Blocked {
-        /// Why.
         blocker: TakeOverBlocker,
     },
     /// The target branch moved since the merge; it is merged in again.
     TargetMoved,
-    /// Removed.
     Removed,
     /// The branch is on the service at the accepted commit.
     Pushed,
     /// The merge request was opened, or found.
     ChangeOpened {
-        /// It.
         change: crate::publish::ChangeRef,
     },
     /// The issue has the comment, made now or found.
@@ -415,7 +361,6 @@ pub enum OpResult {
     },
     /// It failed, with the app's words.
     Failed {
-        /// What went wrong.
         detail: String,
     },
 }
@@ -424,15 +369,10 @@ pub enum OpResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "event")]
 pub enum Event {
-    /// The order was created.
     Created {
-        /// Title.
         title: String,
-        /// Goal.
         goal: String,
-        /// Criteria.
         criteria: Vec<Criterion>,
-        /// Options.
         options: OrderOptions,
         /// Where it starts.
         base: BaseRef,
@@ -441,41 +381,30 @@ pub enum Event {
     },
     /// An option changed (E185).
     OptionChanged {
-        /// The change.
         change: OptionChange,
     },
     /// The criteria changed (E184).
     CriteriaChanged {
-        /// The new list.
         criteria: Vec<Criterion>,
     },
-    /// The order entered a station.
     Entered {
-        /// The station.
         station: Station,
     },
     /// A station or step was skipped.
     Skipped {
-        /// The station.
         station: Station,
-        /// Why.
         why: SkipWhy,
     },
-    /// The condition changed.
     Condition {
-        /// The new condition.
         condition: Condition,
     },
     /// The factory now waits for this.
     Phase {
-        /// The phase.
         phase: Phase,
     },
     /// A side effect begins.
     Begun {
-        /// Its operation id.
         op: OperationId,
-        /// What it does.
         action: Action,
         /// The state it expects before.
         pre: PreState,
@@ -484,14 +413,12 @@ pub enum Event {
     },
     /// A side effect finished.
     Finished {
-        /// Its operation id.
         op: OperationId,
         /// What it achieved.
         result: OpResult,
     },
     /// A side effect did not happen: a restart found its target state missing.
     Dropped {
-        /// Its operation id.
         op: OperationId,
     },
     /// The agent configuration was frozen outside the builder's reach (E172).
@@ -501,13 +428,11 @@ pub enum Event {
     },
     /// A session started for a role (E170).
     SessionStarted {
-        /// The role.
         role: Role,
         /// The entry of the ranked list.
         entry: RankEntry,
         /// Its place in the list.
         index: usize,
-        /// Its vendor.
         vendor: Vendor,
         /// The app's id of the session.
         session: SessionKey,
@@ -526,37 +451,26 @@ pub enum Event {
     },
     /// A session could not start; routing passes to the next entry (E170).
     SessionFailed {
-        /// The role.
         role: Role,
         /// The entry's place.
         index: usize,
-        /// Why.
         readiness: Readiness,
     },
-    /// A role's session ended.
     SessionEnded {
-        /// The role.
         role: Role,
     },
-    /// A prompt was sent.
     Prompted {
-        /// Its id.
         prompt: PromptId,
-        /// The role.
         role: Role,
-        /// What it asks for.
         kind: PromptKind,
     },
     /// A turn ended (E189).
     TurnEnded {
-        /// Its prompt.
         prompt: PromptId,
-        /// How.
         outcome: TurnOutcome,
     },
     /// The factory stopped a turn (E168).
     TurnStopped {
-        /// Its prompt.
         prompt: PromptId,
         /// Why, when a limit stopped it; `None` when the user or a pause did.
         why: Option<Overdue>,
@@ -572,16 +486,13 @@ pub enum Event {
         attempt: u32,
         /// Whether the failure counted as an attempt; not within the grace after waking.
         counted: bool,
-        /// The wait.
         delay_ms: u64,
     },
     /// A role's session used this much since the last report.
     Spent {
-        /// The role.
         role: Role,
         /// The billing service.
         service: Option<String>,
-        /// What it spent.
         spend: Spend,
         /// The path had no reliable figure.
         unmetered: bool,
@@ -599,12 +510,10 @@ pub enum Event {
     Acknowledged,
     /// A step of the review row ran.
     Gate {
-        /// Its record.
         record: GateRecord,
     },
     /// A review round ended (E179).
     Reviewed {
-        /// The round.
         round: Round,
     },
     /// The review row failed and the order goes back to the builder with this.
@@ -614,19 +523,14 @@ pub enum Event {
         /// Whether it counts as a review round.
         round: bool,
     },
-    /// The evidence was sealed.
     Sealed {
-        /// The evidence.
         evidence: Box<Evidence>,
     },
-    /// The evidence became invalid.
     Invalidated {
-        /// Why.
         why: Invalidation,
     },
     /// A deviation for the evidence.
     Deviated {
-        /// The deviation.
         deviation: Deviation,
     },
     /// The planner's specification (E178).
@@ -642,7 +546,6 @@ pub enum Event {
     Commented {
         /// The role it goes to.
         role: Role,
-        /// The comment.
         text: String,
     },
     /// The user opened the diff, which G2 needs at class high (R70).
@@ -665,7 +568,6 @@ pub enum Event {
     },
     /// Publishing stopped; nothing more goes out until the user tries again (E177).
     PublishFailed {
-        /// Why.
         failure: crate::publish::PublishFailure,
     },
     /// The user took the station over by hand (E184).
@@ -674,21 +576,16 @@ pub enum Event {
     BackToLeitstand,
     /// The user wrote into a session (E184).
     Intervened {
-        /// The role.
         role: Role,
     },
     /// The user switched a session's model (E184).
     ModelSwitched {
-        /// The role.
         role: Role,
-        /// The model.
         model: String,
-        /// Its vendor.
         vendor: Vendor,
     },
     /// Another entry took over a station (E170).
     AgentSwitched {
-        /// The role.
         role: Role,
         /// The agent before.
         from: Agent,
@@ -699,12 +596,9 @@ pub enum Event {
     },
     /// A session waits on the user (E189).
     Asked {
-        /// The request.
         request: RequestId,
     },
-    /// The request was answered.
     Answered {
-        /// The request.
         request: RequestId,
     },
     /// The builder confirmed the criteria, objected to them, or said neither, in a turn that asked for its word
@@ -733,29 +627,23 @@ pub enum Event {
     },
     /// The worktree gained a commit made by the factory or the merge.
     Head {
-        /// The commit.
         commit: String,
-        /// Its tree.
         tree: String,
     },
     /// The planner asked the user before writing the specification (E221).
     Clarifying {
-        /// The questions.
         questions: Vec<String>,
     },
     /// The user answered the planner's questions, one answer per question; none when the user let them pass.
     Clarified {
-        /// The answers.
         answers: Vec<String>,
     },
     /// The planner proposed a split instead of a specification (E222).
     SplitProposed {
-        /// The sub-orders.
         parts: Vec<crate::split::Part>,
     },
     /// The planner's split or questions could not stand; the planner gets the reason.
     SplitRefused {
-        /// Why.
         problem: crate::split::SplitProblem,
     },
     /// G1 approved the split as edited: the order has no worktree from now on, and its sub-orders are these orders.
@@ -787,21 +675,17 @@ pub enum Phase {
     Parts,
     /// The worktree (E188).
     Preparing {
-        /// The operation.
         op: OperationId,
     },
     /// The frozen agent configuration (E172).
     Freezing,
     /// A session of `role`, from the entry at `index`.
     Starting {
-        /// The role.
         role: Role,
         /// The entry.
         index: usize,
     },
-    /// A turn.
     Turn {
-        /// Its prompt.
         prompt: PromptId,
     },
     /// A retry's wait.
@@ -810,7 +694,6 @@ pub enum Phase {
     TurnScan,
     /// The commit after a turn.
     Committing {
-        /// The operation.
         op: OperationId,
     },
     /// The ref watch after a turn (E173).
@@ -821,7 +704,6 @@ pub enum Phase {
     Scanning,
     /// A gate command.
     Gate {
-        /// Its index.
         index: usize,
     },
     /// The reviewer's input: diff and commit messages.
@@ -834,31 +716,25 @@ pub enum Phase {
     Queue,
     /// Merging the target in.
     Merging {
-        /// The operation.
         op: OperationId,
     },
     /// Comparing the diff against the old and the new base (C56).
     Comparing,
-    /// The take-over.
     TakingOver {
-        /// The operation.
         op: OperationId,
     },
     /// Removing checkpoints and the worktree.
     Cleaning {
-        /// The operation.
         op: OperationId,
     },
     /// A restart checks whether an operation happened.
     Verifying {
-        /// The operation.
         op: OperationId,
     },
     /// The secrets scan of the text that goes to GitHub or GitLab (E177, F75).
     PublishScan,
     /// A step of publishing: push, merge request or comment (E177).
     Publishing {
-        /// The operation.
         op: OperationId,
     },
 }

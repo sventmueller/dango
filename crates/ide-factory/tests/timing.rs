@@ -168,7 +168,7 @@ fn failures_in_the_two_minutes_after_waking_do_not_count() {
         "the time asleep does not count towards the stall"
     );
     let session = app.turn_session(&id);
-    let prompt = app.get(&id).turn().unwrap().prompt();
+    let prompt = app.get(&id).crew().turn().unwrap().prompt();
     app.pass(MINUTE);
     app.send(InputKind::Session(
         id.clone(),
@@ -180,7 +180,7 @@ fn failures_in_the_two_minutes_after_waking_do_not_count() {
         },
     ));
     assert_eq!(retries(&app, &id), [(1, false, 10 * SECOND)]);
-    assert_eq!(app.get(&id).attempts(), 0);
+    assert_eq!(app.get(&id).crew().attempts(), 0);
 }
 
 /// An app whose turn has been silent for four minutes when the Mac sleeps for half an hour, with `asleep` letting
@@ -223,7 +223,7 @@ fn a_failure_after_the_grace_counts() {
     app.send(InputKind::Wake);
     app.pass(2 * MINUTE + 10);
     let session = app.turn_session(&id);
-    let prompt = app.get(&id).turn().unwrap().prompt();
+    let prompt = app.get(&id).crew().turn().unwrap().prompt();
     app.send(InputKind::Session(
         id.clone(),
         session,
@@ -301,6 +301,7 @@ fn a_path_without_reliable_figures_is_named_in_the_evidence() {
     app.settle();
     assert!(
         app.get(&id)
+            .review()
             .evidence()
             .unwrap()
             .deviations()
@@ -347,7 +348,7 @@ fn a_station_does_not_start_on_a_window_at_seventy_percent() {
     app.send(InputKind::Quota(observation));
     let id = app.order("o1");
     app.settle();
-    let builder = app.get(&id).session(ide_factory::Role::Builder).unwrap();
+    let builder = app.get(&id).crew().session(ide_factory::Role::Builder).unwrap();
     assert_eq!(builder.entry().agent, Agent::Codex);
 }
 
@@ -395,15 +396,15 @@ fn a_quota_spent_mid_station_hands_the_station_to_the_next_entry() {
         },
     ));
     app.settle();
-    let builder = app.get(&id).session(ide_factory::Role::Builder).unwrap();
+    let builder = app.get(&id).crew().session(ide_factory::Role::Builder).unwrap();
     assert_eq!(builder.entry().agent, Agent::Codex);
     assert!(
         app.effects
             .iter()
             .any(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("take over")))
     );
-    assert!(app.get(&id).switched());
-    assert_eq!(app.get(&id).attempts(), 0, "the switch is no failed attempt");
+    assert!(app.get(&id).crew().switched());
+    assert_eq!(app.get(&id).crew().attempts(), 0, "the switch is no failed attempt");
 }
 
 #[test]
@@ -421,7 +422,12 @@ fn a_start_failure_passes_to_the_next_entry() {
     app.hold.clear();
     app.settle();
     assert_eq!(
-        app.get(&id).session(ide_factory::Role::Builder).unwrap().entry().agent,
+        app.get(&id)
+            .crew()
+            .session(ide_factory::Role::Builder)
+            .unwrap()
+            .entry()
+            .agent,
         Agent::Codex
     );
     assert_eq!(app.station(&id), Station::Acceptance);
@@ -482,8 +488,8 @@ fn the_turn_limit_counts_per_visit_of_the_build() {
     let id = app.order("o1");
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance, "{:?}", app.condition(&id));
-    assert_eq!(app.get(&id).turns_in(Station::Build), 2);
-    assert_eq!(app.get(&id).review_rounds(), 1);
+    assert_eq!(app.get(&id).crew().turns_in(Station::Build), 2);
+    assert_eq!(app.get(&id).review().rounds(), 1);
 }
 
 #[test]
@@ -499,6 +505,7 @@ fn the_window_rule_applies_again_when_the_build_is_entered_anew() {
     app.settle();
     let builder = |app: &App| {
         app.get(&id)
+            .crew()
             .session(ide_factory::Role::Builder)
             .unwrap()
             .entry()

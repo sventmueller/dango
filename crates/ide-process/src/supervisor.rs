@@ -28,7 +28,6 @@ pub enum Kind {
     Agent,
     /// A web server a project runs while it is developed.
     DevServer,
-    /// git.
     Git,
     /// A debug adapter, such as lldb-dap.
     DebugAdapter,
@@ -61,7 +60,6 @@ pub struct ProcessInfo {
     pub kind: Kind,
     /// What the user reads, such as `gopls` or `claude`.
     pub label: String,
-    /// When it started.
     pub started: SystemTime,
     /// How the supervisor knows it.
     pub(crate) origin: Origin,
@@ -73,12 +71,7 @@ pub enum Event {
     /// A process started or was registered.
     Started(ProcessInfo),
     /// A process ended or was forgotten.
-    Ended {
-        /// The process.
-        id: ProcessId,
-        /// How it ended.
-        ending: Ending,
-    },
+    Ended { id: ProcessId, ending: Ending },
 }
 
 /// The pipes of a started process; what the command did not ask for is `None`.

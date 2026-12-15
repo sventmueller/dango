@@ -1,0 +1,5 @@
+HOME=/home/sven
+SYSTEM=Linux x86_64
+SERVER=/home/sven/.local/bin/ide-server	1.0.41
+git
+claude

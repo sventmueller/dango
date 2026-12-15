@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
@@ -24,7 +23,6 @@ pub enum Pictures {
 /// How an app's previews look.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// Who decodes the pictures of a tab.
     pub pictures: Pictures,
     /// The kind of the tabs that show documents.
     pub document_tab: TabKind,
@@ -34,17 +32,12 @@ pub struct Style {
 
 /// What the previews need of the app's editors and tabs.
 pub trait Host {
-    /// The previews' state in the running app.
     fn state(&self) -> Rc<State>;
-    /// How the app's previews look.
     fn style(&self) -> Style;
     /// The text view of `editor`, while it is open.
     fn text_view(&self, editor: EditorSerial) -> Option<Retained<NSTextView>>;
-    /// The text of `editor`.
     fn text(&self, editor: EditorSerial) -> Option<ide_document::Text>;
-    /// The file of `editor`.
     fn path(&self, editor: EditorSerial) -> Option<PathBuf>;
-    /// The point size of the text of `editor`.
     fn font_size(&self, editor: EditorSerial) -> f64;
     /// The byte offset where the first line on screen of `editor` starts.
     fn top_byte(&self, editor: EditorSerial) -> Option<usize>;
@@ -81,19 +74,10 @@ pub trait Host {
     }
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the previews belong to; once, before the first preview opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST.get().expect("the app installs its host before the first preview")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the previews belong to; once, before the first preview opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first preview";
 }
 
 pub(crate) fn state() -> Rc<State> {

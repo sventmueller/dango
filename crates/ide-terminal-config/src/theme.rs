@@ -5,14 +5,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// A colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Color {
-    /// Red.
     pub r: u8,
-    /// Green.
     pub g: u8,
-    /// Blue.
     pub b: u8,
 }
 
@@ -108,9 +104,7 @@ pub fn readable(foreground: Color, background: Color, minimum: f64) -> Color {
 pub struct Theme {
     /// Its name, the file name without extension.
     pub name: String,
-    /// The default text colour.
     pub foreground: Color,
-    /// The default background.
     pub background: Color,
     /// The cursor; `None` draws it in the text colour.
     pub cursor: Option<Color>,
@@ -219,7 +213,6 @@ impl Theme {
         (foreground && background).then_some(theme)
     }
 
-    /// Whether the theme is meant for the dark appearance.
     pub fn is_dark(&self) -> bool {
         self.background.luminance() < 0.2
     }
@@ -275,12 +268,10 @@ impl Themes {
         }
     }
 
-    /// The names, in order.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.by_name.keys().map(String::as_str)
     }
 
-    /// How many themes there are.
     pub fn len(&self) -> usize {
         self.by_name.len()
     }

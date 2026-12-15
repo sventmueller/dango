@@ -26,7 +26,7 @@ pub(super) struct Later {
 }
 
 /// The fewest characters typed before a suggestion shows; after a single letter it mostly guesses wrong (owner's
-/// decision, 2026-11-25).
+/// decision).
 const FEWEST_TYPED: usize = 2;
 
 /// Whether enough of `text` is typed for a suggestion to show.

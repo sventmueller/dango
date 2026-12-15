@@ -184,7 +184,7 @@ fn restored_tabs(flow: Flow, id: OrderId, second: Option<OrderId>) {
     );
     host.open_session(window, &flow.root, &id);
     let worktree = crate::context::app().leitstand().worktree(&flow.root, &id);
-    let panel = controller.inspect().panel;
+    let panel = crate::window::inspect(&controller).panel;
     check(
         "an order without a session shows its worktree in the Git panel once it has one",
         worktree.is_none() || panel == Some(Panel::Git),

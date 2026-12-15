@@ -79,8 +79,10 @@ pub(super) fn run(controller: &WindowController) {
 /// A session the server opened for the iPhone that a tab of the window already shows is not opened again.
 fn adopt_shown(controller: &WindowController) {
     let tabs = ide_ui_agent::of_workspace(controller);
-    let (Some(folder), Some(session)) = (controller.project_root(), tabs.first().and_then(|tab| tab.session_id()))
-    else {
+    let (Some(folder), Some(session)) = (
+        controller.folder().project_root(),
+        tabs.first().and_then(|tab| tab.session_id()),
+    ) else {
         return super::give_up(NAME, "the window shows an AI tab with its session");
     };
     crate::companion::server::adopt(

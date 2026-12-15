@@ -40,17 +40,14 @@ impl Default for Modes {
 }
 
 impl Modes {
-    /// Whether all of `other` are on.
     pub fn contains(self, other: Modes) -> bool {
         self.0 & other.0 == other.0
     }
 
-    /// Switches `other` on.
     pub fn insert(&mut self, other: Modes) {
         self.0 |= other.0;
     }
 
-    /// Switches `other` off.
     pub fn remove(&mut self, other: Modes) {
         self.0 &= !other.0;
     }

@@ -47,7 +47,7 @@ pub(crate) struct WindowRecord {
     /// Whether it was the workspace of its group that showed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) shown: bool,
-    /// The machine of a remote workspace, whose folder on this Mac `project` is (E25).
+    /// The machine of a remote workspace, whose read-only copy on this Mac `project` is (E207).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) remote: Option<ide_remote::Target>,
 }
@@ -277,10 +277,10 @@ impl Restore {
         record: &WindowRecord,
         hidden: bool,
     ) -> Retained<WindowController> {
-        let shown = record
-            .project
-            .as_deref()
-            .and_then(|root| cx.windows().find(|w| w.project_root().as_deref() == Some(root)));
+        let shown = record.project.as_deref().and_then(|root| {
+            cx.windows()
+                .find(|w| w.folder().project_root().as_deref() == Some(root))
+        });
         let controller = shown.unwrap_or_else(|| {
             if hidden {
                 WindowController::open_hidden(cx, mtm, record.project.clone())
@@ -292,7 +292,9 @@ impl Restore {
         if record.tabs.is_empty() && !layout {
             return controller;
         }
-        controller.restore_editor_tabs(|| self.tabs(&controller, record, layout));
+        controller
+            .restoring()
+            .restore_editor_tabs(|| self.tabs(&controller, record, layout));
         controller
     }
 
@@ -309,7 +311,7 @@ impl Restore {
         let mut opened = Vec::with_capacity(record.tabs.len());
         for tab in &record.tabs {
             let id = match tab {
-                TabRecord::Welcome if controller.restores_welcome_later() => None,
+                TabRecord::Welcome if controller.restoring().restores_welcome_later() => None,
                 TabRecord::Welcome => Some(controller.open_welcome()),
                 TabRecord::Editor { path, recovery } => {
                     let open = path
@@ -321,7 +323,12 @@ impl Restore {
                             restored += 1;
                             controller.selected_tab()
                         }
-                        _ if path.as_deref().is_some_and(|path| controller.restores_later(path)) => None,
+                        _ if path
+                            .as_deref()
+                            .is_some_and(|path| controller.restoring().restores_later(path)) =>
+                        {
+                            None
+                        }
                         _ => self.reopen(controller, path.as_deref()),
                     }
                 }
@@ -391,7 +398,7 @@ impl Restore {
     }
 
     fn reopen(&self, controller: &WindowController, path: Option<&Path>) -> Option<TabId> {
-        controller.restore_editor(path?, self.font_size)
+        controller.restoring().restore_editor(path?, self.font_size)
     }
 }
 
@@ -403,13 +410,13 @@ struct Copied {
 
 impl Copied {
     /// Whether the window tab `tab` shows one of them.
-    fn holds(&self, tab: &ide_core::layout::WindowTab) -> bool {
+    fn holds(&self, tab: &ide_layout::WindowTab) -> bool {
         tab.documents().into_iter().any(|document| {
             document
-                .read::<ide_core::layout::Editor>()
+                .read::<ide_layout::Editor>()
                 .is_some_and(|editor| self.paths.contains(&editor.path))
                 || document
-                    .read::<ide_core::layout::Untitled>()
+                    .read::<ide_layout::Untitled>()
                     .is_some_and(|untitled| self.names.contains(&untitled.recovery))
         })
     }

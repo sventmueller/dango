@@ -19,13 +19,10 @@ pub const LOG_VERSION: u32 = 1;
 pub struct LogEntry {
     /// The entry's version.
     pub v: u32,
-    /// The order.
     pub order: OrderId,
     /// Its place in the order's log, from zero.
     pub seq: u64,
-    /// When.
     pub at: Stamp,
-    /// What.
     pub event: Event,
 }
 
@@ -41,7 +38,6 @@ impl LogEntry {
 /// An order's log entries from `seq` on could not be written, so none of the effects that followed them ran.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogFailure {
-    /// The order.
     pub order: OrderId,
     /// The first entry that is not on disk.
     pub seq: u64,
@@ -84,7 +80,6 @@ fn entry(line: &str) -> Option<LogEntry> {
     Some(entry)
 }
 
-/// Reads a log's text.
 pub fn read(text: &str) -> Read {
     let mut out = Read::default();
     let mut next: BTreeMap<OrderId, u64> = BTreeMap::new();

@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use ide_core::layout::{Editor, Tab, Welcome, WindowTab};
+use ide_layout::{Editor, Tab, Welcome, WindowTab};
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::NSWindowOrderingMode;
@@ -63,7 +63,7 @@ fn step(cx: &Rc<AppContext>, window: WindowId, round: u64) {
         return;
     }
     if controller.ivars().closed.get() {
-        controller.cancel_restoring();
+        controller.restoring().cancel();
         return;
     }
     let cx = Rc::clone(cx);
@@ -99,8 +99,8 @@ pub(super) fn opened_at_once(controller: &WindowController) {
 /// Opens the next waiting tab where the layout had it, behind the tab in front; whether tabs still wait.
 fn open_next(controller: &WindowController) -> bool {
     let waiting = &controller.ivars().documents.later;
-    if waiting.busy.get() || controller.restoring_editor_tabs() {
-        return controller.restoring_later();
+    if waiting.busy.get() || controller.restoring().restoring_editor_tabs() {
+        return controller.restoring().later();
     }
     let next = {
         let mut later = waiting.later.borrow_mut();
@@ -120,7 +120,7 @@ fn open_next(controller: &WindowController) -> bool {
         // The user may have opened the file in the meantime.
         Document::File(path) => {
             controller.tab_with_key(&path.to_string_lossy()).is_none()
-                && controller.restore_editor(path, font_size).is_some()
+                && controller.restoring().restore_editor(path, font_size).is_some()
         }
         Document::Untitled(_) => false,
     };
@@ -131,7 +131,7 @@ fn open_next(controller: &WindowController) -> bool {
         editor: RefCell::new(editor),
     };
     let mut built = None;
-    controller.restore_behind(|| {
+    controller.restoring().restore_behind(|| {
         let tab = new_tab_at(controller, index);
         if restore_tab(controller, &opener, &saved, &tab).is_some() {
             built = Some(tab);
@@ -147,7 +147,7 @@ fn open_next(controller: &WindowController) -> bool {
         controller.list_front_tabs();
     }
     hold_place(controller);
-    controller.restoring_later()
+    controller.restoring().later()
 }
 
 /// AppKit may bring a tab added to the group to the front, which the one the user sees stays.
@@ -221,8 +221,8 @@ pub(super) fn keep_place(controller: &WindowController) {
 /// own content's size, and the group follows it.
 pub(super) fn hold_place(controller: &WindowController) {
     if let Some(place) = controller.ivars().documents.later.place.get()
-        && !controller.is_away()
-        && !controller.in_full_screen()
+        && !controller.workspace().is_away()
+        && !controller.workspace().in_full_screen()
         && let Some(window) = controller.window()
         && window.frame() != place
     {
@@ -239,10 +239,26 @@ impl Waiting {
     }
 }
 
+/// What comes back of a window's layout after its first frame: the tabs that wait and the editors that load late.
+pub(crate) struct Restoring<'a> {
+    pub(in crate::window) controller: &'a WindowController,
+    waiting: &'a Waiting,
+}
+
 impl WindowController {
+    pub(crate) fn restoring(&self) -> Restoring<'_> {
+        Restoring {
+            controller: self,
+            waiting: &self.ivars().documents.later,
+        }
+    }
+}
+
+impl Restoring<'_> {
     /// Whether saved tabs of the window still wait to open.
-    pub(crate) fn restoring_later(&self) -> bool {
-        self.ivars()
+    pub(crate) fn later(&self) -> bool {
+        self.controller
+            .ivars()
             .documents
             .later
             .later
@@ -262,7 +278,8 @@ impl WindowController {
     }
 
     fn waits_with(&self, shows: impl Fn(&Tab) -> bool) -> bool {
-        self.ivars()
+        self.controller
+            .ivars()
             .documents
             .later
             .later
@@ -272,17 +289,17 @@ impl WindowController {
     }
 
     /// Opens every waiting tab now, for a command that needs all of them.
-    pub(crate) fn finish_restoring(&self) {
-        let waiting = &self.ivars().documents.later;
+    pub(crate) fn finish(&self) {
+        let waiting = self.waiting;
         if waiting.busy.get() || self.restoring_editor_tabs() {
             return;
         }
-        while open_next(self) {}
+        while open_next(self.controller) {}
     }
 
     /// Forgets the waiting tabs, as the window closes or gets other documents.
-    pub(in crate::window) fn cancel_restoring(&self) {
-        let waiting = &self.ivars().documents.later;
+    pub(in crate::window) fn cancel(&self) {
+        let waiting = self.waiting;
         waiting.round.set(waiting.round.get() + 1);
         waiting.later.borrow_mut().take();
         waiting.place.set(None);
@@ -290,7 +307,7 @@ impl WindowController {
 
     /// The waiting tabs by their index in the layout, and the documents each opened one started with, for a save.
     pub(super) fn waiting_tabs(&self) -> (Vec<(usize, WindowTab)>, Started) {
-        match self.ivars().documents.later.later.borrow().as_ref() {
+        match self.waiting.later.borrow().as_ref() {
             Some(state) => (state.tabs.iter().cloned().collect(), state.opened.clone()),
             None => (Vec::new(), Vec::new()),
         }

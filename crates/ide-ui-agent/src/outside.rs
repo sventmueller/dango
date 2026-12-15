@@ -80,7 +80,6 @@ pub fn ci_log(job: &str, run: &str, excerpt: String) -> Attachment {
     }
 }
 
-/// Whether `path` lies outside the project at `cwd`.
 pub(crate) fn is_outside(path: &Path, cwd: &Path) -> bool {
     let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     !canonical(path).starts_with(canonical(cwd))

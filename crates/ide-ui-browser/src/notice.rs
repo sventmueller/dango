@@ -103,7 +103,6 @@ impl Notice {
         &self.view
     }
 
-    /// Tells that `file` finished downloading.
     pub(crate) fn show_download(&self, file: &NSURL) {
         let name = file
             .lastPathComponent()

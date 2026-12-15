@@ -3,7 +3,6 @@
 //! the settings and limits the tabs follow.
 
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_core::search_engine::SearchEngine;
 
@@ -34,13 +33,9 @@ pub trait Host {
 /// The shortcuts of a browser tab, each such as `cmd+r`; `None` for a command without one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keys {
-    /// Focuses the address field.
     pub focus_address: Option<String>,
-    /// Reloads the page.
     pub reload: Option<String>,
-    /// Goes a page back.
     pub back: Option<String>,
-    /// Goes a page forward.
     pub forward: Option<String>,
 }
 
@@ -89,21 +84,10 @@ impl Default for Limits {
     }
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the browser tabs belong to; once, before the first tab opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(super) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first browser tab")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the browser tabs belong to; once, before the first tab opens.
+    pub fn install(Host);
+    pub(super) fn host() expects "the app installs its host before the first browser tab";
 }
 
 pub(super) fn state() -> Rc<State> {

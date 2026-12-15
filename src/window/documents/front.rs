@@ -21,7 +21,7 @@ impl WindowController {
 
     /// Brings the next or the previous tab of the window in front to the front.
     pub(in crate::window) fn select_relative(&self, next: bool) {
-        self.finish_restoring();
+        self.restoring().finish();
         let Some(current) = self.current_tab() else { return };
         let Some(tabbed) = current.window().tabbedWindows() else {
             return;
@@ -144,11 +144,11 @@ impl WindowController {
     /// Brings `tab` to the front of its tab group and gives it the sidebar.
     pub(super) fn select(&self, tab: &Rc<TabWindow>) {
         let _interval = ide_core::signpost::begin(ide_core::signpost::name!("tab"));
-        if self.restoring_editor_tabs() {
+        if self.restoring().restoring_editor_tabs() {
             *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
             return;
         }
-        if !self.is_away()
+        if !self.workspace().is_away()
             && let Some(group) = tab.window().tabGroup()
         {
             group.setSelectedWindow(Some(&tab.window()));
@@ -177,12 +177,12 @@ impl WindowController {
     /// that shows. The tab it leaves keeps a picture of it while its window stays on screen beside; a tab that comes
     /// on screen later without coming to the front gets its picture then.
     pub(in crate::window) fn make_current(&self, tab: &Rc<TabWindow>) {
-        if self.restoring_editor_tabs() {
+        if self.restoring().restoring_editor_tabs() {
             return;
         }
         let previous = self.current_tab();
         if previous.as_ref().is_some_and(|previous| Rc::ptr_eq(previous, tab)) {
-            self.load_restored_editors(tab);
+            self.restoring().load_restored_editors(tab);
             self.list_front_tabs();
             return;
         }
@@ -190,10 +190,10 @@ impl WindowController {
         self.mark_action();
         let collapsed = previous
             .as_ref()
-            .is_some_and(|previous| self.sidebar_leaves(previous, tab));
+            .is_some_and(|previous| self.sidebar().leaves(previous, tab));
         *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
-        self.sidebar_joins(tab, collapsed);
-        self.load_restored_editors(tab);
+        self.sidebar().joins(tab, collapsed);
+        self.restoring().load_restored_editors(tab);
         self.list_front_tabs();
     }
 
@@ -210,7 +210,7 @@ impl WindowController {
 
     /// A window tab came on screen or left it: one on screen beside the tab in front shows a picture of the sidebar.
     pub(in crate::window) fn tab_visibility_changed(&self, tab: &Rc<TabWindow>) {
-        if self.restoring_editor_tabs() {
+        if self.restoring().restoring_editor_tabs() {
             return;
         }
         let current = self.current_tab();
@@ -222,14 +222,14 @@ impl WindowController {
             .occlusionState()
             .contains(objc2_app_kit::NSWindowOcclusionState::Visible);
         if visible {
-            self.picture_sidebar_in(tab);
+            self.sidebar().picture_sidebar_in(tab);
         }
     }
 
     /// Lists only the tab in front of each tab group in the Window menu and the Dock's menu, so a folder appears once
     /// there however many tabs it has; a tab dragged out into a window of its own stays listed.
     pub(in crate::window) fn list_front_tabs(&self) {
-        if self.is_away() {
+        if self.workspace().is_away() {
             for tab in self.ivars().documents.tabs.borrow().iter() {
                 tab.window().setExcludedFromWindowsMenu(true);
             }
@@ -266,8 +266,8 @@ impl WindowController {
 
     /// A window tab closes: its documents go with it; the window goes with its last tab.
     pub(in crate::window) fn tab_closes(&self, tab: &Rc<TabWindow>) {
-        if self.ivars().documents.tabs.borrow().len() == 1 && self.keeps_workspace() {
-            self.welcome_in_place_of(tab);
+        if self.ivars().documents.tabs.borrow().len() == 1 && self.workspace().keeps() {
+            self.workspace().welcome_in_place_of(tab);
         }
         let last = self.ivars().documents.tabs.borrow().len() == 1;
         if last {
@@ -289,7 +289,7 @@ impl WindowController {
             *documents.current.borrow_mut() = None;
             let next = neighbour.or_else(|| documents.tabs.borrow().first().cloned());
             if let Some(next) = next {
-                if self.restoring_editor_tabs() {
+                if self.restoring().restoring_editor_tabs() {
                     self.select(&next);
                 } else {
                     self.make_current(&next);

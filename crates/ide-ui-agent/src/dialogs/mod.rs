@@ -43,7 +43,6 @@ pub use manage::remove_claude_rule;
 pub(crate) use manage::{Actions, Done, actions_of};
 pub(crate) use rows::confirm;
 
-/// An overlay.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Dialog {
     /// `/status`.
@@ -106,7 +105,6 @@ impl Dialog {
         }
     }
 
-    /// The overlay's title.
     fn title(&self) -> &'static str {
         match self {
             Dialog::Status => t("Status"),
@@ -162,7 +160,6 @@ pub(crate) struct Open {
     pub(crate) frame: Frame,
     /// Tells answers for this overlay from answers for one closed before.
     pub(crate) generation: u64,
-    /// The tab it is open over.
     pub(crate) tab: Weak<AgentTab>,
     /// Whether it waits for the session to start, to fill itself then.
     waiting: Cell<bool>,
@@ -252,7 +249,6 @@ pub(crate) struct Overlays {
 }
 
 impl Overlays {
-    /// The overlay open over the tab.
     pub(crate) fn current(&self) -> Option<Rc<Open>> {
         self.open.borrow().clone()
     }

@@ -200,7 +200,6 @@ impl BarTarget {
 
 /// The format bar, hidden while no Markdown document is in front.
 pub struct FormatBar {
-    /// Its view.
     pub view: Retained<NSView>,
     title: Retained<NSTextField>,
     /// The format controls, which a document that cannot be edited greys out.

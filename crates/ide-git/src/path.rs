@@ -147,7 +147,6 @@ fn climbs_out(path: &Path) -> bool {
     false
 }
 
-/// All `paths` relative to `root`.
 pub(crate) fn all_relative<P: AsRef<Path>>(root: &Path, paths: &[P]) -> Result<Vec<PathBuf>> {
     paths.iter().map(|p| relative(root, p.as_ref())).collect()
 }

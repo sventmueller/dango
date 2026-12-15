@@ -53,7 +53,8 @@ fn installed(remote: &Rc<Remote>, ending: &'static str, asked: bool) {
 fn press_server(controller: &WindowController) {
     let title = tf("{} Server …", &[&ide_core::identity().name]);
     let pressed = controller
-        .workspaces_panel()
+        .workspace()
+        .panel()
         .is_some_and(|panel| panel.press_context_item(1, &title));
     check("a remote row's menu has the server", pressed, title);
 }

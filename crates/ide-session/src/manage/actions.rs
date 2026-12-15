@@ -13,7 +13,6 @@ use crate::handle::{Handle, Inner};
 use crate::history::Resume;
 use crate::launch::PathKind;
 
-/// What an agent's action commands can do.
 pub trait Actions {
     /// Compacts the conversation into a summary.
     fn compact(&self, done: Done<()>) {
@@ -30,12 +29,10 @@ pub trait Actions {
         done(Err(unavailable()));
     }
 
-    /// Archives the session.
     fn archive(&self, done: Done<()>) {
         done(Err(unavailable()));
     }
 
-    /// Deletes the session.
     fn delete(&self, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -67,13 +64,11 @@ pub trait ActionTab {
 
 /// Where the action commands act.
 pub struct ActionPlace {
-    /// The agent the tab runs.
     pub agent: Agent,
     /// The tab, while it is open.
     pub tab: Weak<dyn ActionTab>,
     /// The app's id of the tab's conversation.
     pub thread_id: ThreadId,
-    /// The folder the session works in.
     pub cwd: PathBuf,
     /// Forgets the conversation `id` in the app's list once its stored thread is archived (`true`) or deleted; on
     /// the main thread.

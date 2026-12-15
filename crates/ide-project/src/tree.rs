@@ -21,7 +21,6 @@ const FINDER_STORE: &str = ".DS_Store";
 pub enum Kind {
     /// A regular file.
     File,
-    /// A folder.
     Dir,
     /// Anything else, such as a socket, or the missing target of a broken link.
     Other,
@@ -41,7 +40,6 @@ pub(crate) enum Link {
 /// A file or folder as the tree lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// The file name.
     pub name: String,
     /// The full path, through the links the user opened on the way.
     pub path: PathBuf,

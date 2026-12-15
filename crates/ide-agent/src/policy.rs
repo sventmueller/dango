@@ -56,21 +56,17 @@ pub(crate) enum Action {
         /// Whether it lies in the project or an allowed folder.
         inside: bool,
     },
-    /// Writes at a path.
     Write {
         /// The path as the user reads it.
         path: String,
         /// Whether it lies in the project or an allowed folder.
         inside: bool,
     },
-    /// Runs a command line.
     Command(String),
     /// Runs a command line whose only destructive git discards the work of a checkpointed workspace, which the
     /// checkpoint brings back (E173, C47).
     Discard(String),
-    /// Requests a web page.
     Fetch {
-        /// The page's host.
         host: String,
     },
     /// Changes nothing outside the thread, such as the to-do list.
@@ -80,7 +76,6 @@ pub(crate) enum Action {
 /// What happens to a call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Verdict {
-    /// It runs.
     Allow,
     /// The user decides first.
     Ask {
@@ -93,11 +88,9 @@ pub(crate) enum Verdict {
         /// Whether no answer may be preselected as allowing.
         risky: bool,
     },
-    /// It is refused, for this reason.
     Deny(Refusal),
 }
 
-/// Why a call is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
@@ -125,7 +118,6 @@ impl Refusal {
 /// Why a call asks, beyond the call itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
-    /// The path lies outside the project.
     Outside,
     /// The command destroys work that git cannot bring back.
     Destructive(Destructive),
@@ -134,9 +126,7 @@ pub enum Reason {
 /// The thread's settings that decide.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Policy {
-    /// The tools offered.
     pub profile: Profile,
-    /// How much runs without asking.
     pub approval: Approval,
     /// Whether the thread's sandbox is on: no paths beyond the project and the allowed folders, no network.
     pub sandbox: bool,

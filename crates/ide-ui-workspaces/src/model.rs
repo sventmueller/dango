@@ -13,7 +13,6 @@ use splat_i18n::{t, tf};
 pub enum Panel {
     /// The files of the base folder.
     Files,
-    /// The repository's state.
     Git,
 }
 
@@ -28,17 +27,13 @@ pub enum Status {
     /// The shell waits for input, nothing ran yet.
     #[default]
     Idle,
-    /// A command runs.
     Running,
-    /// The last command succeeded.
     Succeeded,
-    /// The last command failed.
     Failed,
     /// The program rang the bell or sent a notification while the tab was not in front.
     Attention,
     /// An agent waits for the user's approval.
     Waiting,
-    /// The program in the tab ended.
     Ended,
 }
 
@@ -70,17 +65,13 @@ impl Status {
     }
 }
 
-/// What a tab holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Kind {
     /// A terminal with its panes, one session each.
     #[default]
     Terminal,
-    /// An agent's session.
     Agent,
-    /// A browser session.
     Browser,
-    /// An open file.
     File,
 }
 
@@ -89,7 +80,6 @@ pub enum Kind {
 pub struct Entry {
     /// The tab's id in its window.
     pub id: u64,
-    /// What it holds.
     pub kind: Kind,
     /// The icon of the program in front of its active pane.
     pub icon: Icon,
@@ -155,18 +145,14 @@ impl Mark {
 pub struct Ring {
     /// How much of the ring is filled, from 0 to 1; none for work that does not know how far it is.
     pub filled: Option<f64>,
-    /// Its colour.
     pub tone: Tone,
 }
 
 /// The colour of a progress ring.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    /// The work goes on.
     Normal,
-    /// It ran into an error.
     Error,
-    /// It is paused.
     Paused,
 }
 
@@ -252,7 +238,7 @@ pub struct Workspace {
     pub trusted: bool,
     /// Whether it is the window's Terminal, which the user can neither rename nor remove.
     pub fixed: bool,
-    /// The panel that shows in place of the list while it is the selected workspace.
+    /// The panels open for it, which show in place of the list while it is the selected workspace.
     pub panels: Vec<Panel>,
     /// How many files of its repository have changes, as its Git panel counted them last.
     pub changes: usize,
@@ -268,7 +254,6 @@ pub struct Remote {
     pub account: String,
     /// The folder there; empty for the home folder.
     pub folder: String,
-    /// How its connection is.
     pub connection: Connection,
 }
 
@@ -277,7 +262,6 @@ pub struct Remote {
 pub enum Connection {
     /// Opening, perhaps waiting for an answer.
     Connecting,
-    /// Open.
     Connected,
     /// Not open: closed by the user, or ended.
     Disconnected,

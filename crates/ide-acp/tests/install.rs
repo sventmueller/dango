@@ -3,7 +3,7 @@
 
 #![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
-use ide_core::testing::scratch;
+use ide_core::testing::{scratch, script};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -63,19 +63,14 @@ impl Net for FakeNet {
     }
 }
 
-fn script(path: &Path, text: &str) {
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-}
-
 /// A folder of stand-in helpers: npm and uv always, node printing `node` when given.
 fn helpers(dir: &Path, node: Option<&str>) -> PathBuf {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    script(&bin.join("npm"), NPM);
-    script(&bin.join("uv"), UV);
+    script(&bin, "npm", NPM);
+    script(&bin, "uv", UV);
     if let Some(version) = node {
-        script(&bin.join("node"), &format!("#!/bin/sh\necho {version}\n"));
+        script(&bin, "node", &format!("#!/bin/sh\necho {version}\n"));
     }
     bin
 }
@@ -325,7 +320,7 @@ fn archive_plan(url: &str, cmd: &str) -> Plan {
 fn tarball(dir: &Path) -> Vec<u8> {
     let content = dir.join("content");
     std::fs::create_dir_all(content.join("dist")).unwrap();
-    script(&content.join("dist/agent"), "#!/bin/sh\necho tarball\n");
+    script(&content, "dist/agent", "#!/bin/sh\necho tarball\n");
     let file = dir.join("agent.tar.gz");
     let status = std::process::Command::new("/usr/bin/tar")
         .arg("-czf")

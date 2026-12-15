@@ -165,7 +165,6 @@ impl MetricsSection {
         self.ivars().ui.get().expect("the section builds its views in `new`")
     }
 
-    /// What it shows.
     pub(crate) fn view(&self) -> std::cell::Ref<'_, MetricsView> {
         self.ivars().view.borrow()
     }

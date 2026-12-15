@@ -28,7 +28,6 @@ pub(crate) struct Ivars {
 
 define_class!(
     // SAFETY: NSView has no subclassing requirements and `ProgressRing` does not implement Drop.
-    /// A window tab's progress ring.
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDETabProgressRing"]

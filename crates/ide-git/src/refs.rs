@@ -68,7 +68,6 @@ pub struct RefSnapshot {
 pub struct RefChange {
     /// Its full name, such as `refs/heads/main`.
     pub name: String,
-    /// What it is.
     pub kind: RefKind,
     /// What it pointed at in the earlier snapshot; `None` when it was added.
     pub before: Option<String>,
@@ -88,7 +87,6 @@ pub struct RefChanges {
 }
 
 impl RefChanges {
-    /// Whether nothing differs.
     pub fn is_empty(&self) -> bool {
         self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
     }

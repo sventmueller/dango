@@ -37,3 +37,26 @@ pub fn held_id(folder: &std::path::Path) -> String {
 pub fn start(hub: &Arc<Hub>) {
     hub.keep_tabs(crate::state_file());
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn a_held_folder_is_known_by_the_id_of_its_place_below_the_home_folder() {
+        let below_home = ide_core::home().join("projects/app");
+        let id = held_id(Path::new("projects/app"));
+        assert_eq!(id, held_id(&below_home), "an absolute folder names itself");
+        let ids = state::Ids {
+            prefix: state::prefix(),
+        };
+        assert_eq!(
+            id,
+            ids.workspace(&below_home),
+            "the snapshot's id of the kept workspace"
+        );
+        assert_ne!(id, held_id(Path::new("projects/other")));
+    }
+}

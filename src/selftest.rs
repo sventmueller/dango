@@ -298,7 +298,7 @@ fn show() {
     let canonical = folder.canonicalize().unwrap_or(folder);
     if let Some(controller) = window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_ref() == Some(&canonical))
+        .find(|w| w.folder().project().as_ref() == Some(&canonical))
     {
         if std::env::var_os("IDE_SHOW_FILE").is_some() {
             controller.open_file(&canonical.join("src/main.rs"));
@@ -392,7 +392,7 @@ fn probe() {
 
 /// The sidebar's first symbol and title start level with the tabs' top edge, which sits on its safe area's top.
 fn check_sidebar_top(controller: &window::WindowController) {
-    let (tabs, safe, sidebar) = controller.sidebar_top();
+    let (tabs, safe, sidebar) = crate::window::sidebar_top(controller);
     check(
         "the sidebar's symbols and title start level with the tabs",
         (tabs - safe).abs() < 0.5 && (sidebar - (safe + window::SIDEBAR_RAISE)).abs() < 0.5,
@@ -407,7 +407,7 @@ pub(crate) const SETTINGS_BUTTON: usize = 1;
 
 /// The panels, the sidebar and the tabs of the first window.
 fn probe_window(controller: &window::WindowController) {
-    let seen = controller.inspect();
+    let seen = crate::window::inspect(controller);
     check(
         "the sidebar starts at its default width",
         (seen.sidebar_width - DEFAULT_SIDEBAR).abs() < 2.0,
@@ -424,16 +424,16 @@ fn probe_window(controller: &window::WindowController) {
         seen.panel_title.clone(),
     );
     check_sidebar_top(controller);
-    controller.activate_panel(Panel::Agents);
-    let seen = controller.inspect();
+    controller.sidebar().activate_panel(Panel::Agents);
+    let seen = crate::window::inspect(controller);
     check(
         "another panel replaces it",
         seen.panel == Some(Panel::Agents) && seen.panel_title == Panel::Agents.title(),
         seen.panel_title.clone(),
     );
-    controller.activate_panel(Panel::Agents);
-    let again = controller.inspect().panel;
-    let width = controller.inspect().sidebar_width;
+    controller.sidebar().activate_panel(Panel::Agents);
+    let again = crate::window::inspect(controller).panel;
+    let width = crate::window::inspect(controller).sidebar_width;
     check(
         "a click on the active symbol keeps its panel open",
         again == Some(Panel::Agents),
@@ -461,7 +461,7 @@ fn probe_window(controller: &window::WindowController) {
 
 /// The ticked items of the context menu of `panel`'s symbol, by title, and the titles of those that are enabled.
 fn symbol_menu_state(controller: &window::WindowController, panel: Panel) -> (Vec<String>, Vec<String>) {
-    let Some(menu) = controller.activity_menu(panel) else {
+    let Some(menu) = crate::window::activity_menu(controller, panel) else {
         return (vec![], vec![]);
     };
     menu.update();
@@ -489,14 +489,19 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         ticked == titles,
         ticked.join(", "),
     );
-    controller.activate_panel(Panel::Git);
+    controller.sidebar().activate_panel(Panel::Git);
     window::toggle_activity_symbol(&crate::context::app(), Panel::Git);
     let stored = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::HIDDEN_PANELS);
-    let after = controller.inspect().panel;
+    let after = crate::window::inspect(controller).panel;
     check(
         "hiding the shown panel's symbol hides it, remembers that and shows the first panel left",
-        !controller.shown_symbols().contains(&Panel::Git) && stored == ["git"] && after == Some(Panel::Files),
-        format!("{:?}, stored {stored:?}, showing {after:?}", controller.shown_symbols()),
+        !crate::window::shown_symbols(controller).contains(&Panel::Git)
+            && stored == ["git"]
+            && after == Some(Panel::Files),
+        format!(
+            "{:?}, stored {stored:?}, showing {after:?}",
+            crate::window::shown_symbols(controller)
+        ),
     );
     for panel in [
         Panel::Files,
@@ -513,12 +518,12 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     // The workspaces' symbol switches workspaces and does not count among the panels' (E202).
     check(
         "the last symbol stays and its item cannot hide it",
-        controller.shown_symbols() == [Panel::Workspaces, Panel::Ci]
+        crate::window::shown_symbols(controller) == [Panel::Workspaces, Panel::Ci]
             && ticked == [Panel::Workspaces.title(), Panel::Ci.title()]
             && !enabled.iter().any(|title| title == Panel::Ci.title()),
         format!(
             "{:?}, ticked {ticked:?}, enabled {enabled:?}",
-            controller.shown_symbols()
+            crate::window::shown_symbols(controller)
         ),
     );
     if let Some(window) = controller.window() {
@@ -537,16 +542,22 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     ] {
         window::toggle_activity_symbol(&crate::context::app(), panel);
     }
-    controller.activate_panel(Panel::Agents);
+    controller.sidebar().activate_panel(Panel::Agents);
     check(
         "every symbol comes back",
-        controller.shown_symbols() == Panel::ALL,
-        format!("{:?}", controller.shown_symbols()),
+        crate::window::shown_symbols(controller) == Panel::ALL,
+        format!("{:?}", crate::window::shown_symbols(controller)),
     );
     window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
-    let off = (controller.shown_symbols(), controller.workspaces_rule_shown());
+    let off = (
+        crate::window::shown_symbols(controller),
+        crate::window::workspaces_rule_shown(controller),
+    );
     window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
-    let on = (controller.shown_symbols(), controller.workspaces_rule_shown());
+    let on = (
+        crate::window::shown_symbols(controller),
+        crate::window::workspaces_rule_shown(controller),
+    );
     check(
         "hiding the workspaces' symbol takes its line with it, and showing it brings both back",
         !off.0.contains(&Panel::Workspaces) && !off.1 && on.0 == Panel::ALL && on.1,
@@ -557,7 +568,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
 /// The tree lists the folder's top without ignored entries, with them while the setting is on, and then the watcher's
 /// update and quick open's answer.
 fn probe_ignored(root: PathBuf) {
-    let rows_of = |root: &Path| window::for_project(root).map_or(0, |c| c.tree_rows());
+    let rows_of = |root: &Path| window::for_project(root).map_or(0, |c| crate::window::tree_rows(&c));
     let rows = rows_of(&root);
     check(
         "the tree lists the folder's top without ignored entries",
@@ -582,13 +593,16 @@ fn probe_ignored(root: PathBuf) {
                     );
                     let _ = std::fs::write(root.join("added.txt"), "new\n");
                     if let Some(controller) = window::for_project(&root) {
-                        controller.quick_open_with("main");
+                        crate::window::quick_open_with(&controller, "main");
                     }
                     let probe = root.clone();
                     helpers::wait_until(
                         move || {
                             window::for_project(&probe).is_some_and(|c| {
-                                c.tree_rows() > rows && c.quick_open_hits().iter().any(|hit| hit == "src/main.rs")
+                                crate::window::tree_rows(&c) > rows
+                                    && crate::window::quick_open_hits(&c)
+                                        .iter()
+                                        .any(|hit| hit == "src/main.rs")
                             })
                         },
                         move |_| probe_project(root, rows),
@@ -620,34 +634,34 @@ fn clicks_pass_through(mtm: MainThreadMarker) {
 fn probe_project(root: PathBuf, rows_before: isize) {
     let Some(controller) = window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_ref() == Some(&root))
+        .find(|w| w.folder().project().as_ref() == Some(&root))
     else {
         give_up("probe", "the folder's window is open");
         return;
     };
-    let rows = controller.tree_rows();
+    let rows = crate::window::tree_rows(&controller);
     check(
         "a file created outside shows up in the tree",
         rows > rows_before,
         format!("{rows_before} then {rows}"),
     );
-    let hits = controller.quick_open_hits();
+    let hits = crate::window::quick_open_hits(&controller);
     check(
         "open quickly finds a file by a few letters",
         hits.iter().any(|hit| hit == "src/main.rs"),
         hits.join(", "),
     );
-    let tabs = controller.tab_count();
+    let tabs = crate::window::tab_count(&controller);
     controller.open_file(&root.join("src/main.rs"));
     controller.open_file(&root.join("src/main.rs"));
     check(
         "a file opens once in an editor tab",
-        controller.tab_count() == tabs + 1,
-        format!("{tabs} then {}", controller.tab_count()),
+        crate::window::tab_count(&controller) == tabs + 1,
+        format!("{tabs} then {}", crate::window::tab_count(&controller)),
     );
     let windows = controller.tab_windows();
     let front = controller.window();
-    let sidebar = controller.sidebar_window();
+    let sidebar = crate::window::sidebar_window(&controller);
     check(
         "the file opens in a native tab of its own, which has the sidebar, and the tab bar shows",
         windows.len() == 2
@@ -658,12 +672,12 @@ fn probe_project(root: PathBuf, rows_before: isize) {
             && sidebar
                 .zip(front.as_ref())
                 .is_some_and(|(sidebar, front)| std::ptr::eq(&*sidebar, &**front))
-            && controller.tab_bar_visible()
+            && crate::window::tab_bar_visible(&controller)
             && windows
                 .first()
                 .and_then(|w| w.tabbedWindows())
                 .is_some_and(|tabbed| tabbed.count() == 2),
-        format!("{:?}", controller.window_tabs()),
+        format!("{:?}", crate::window::window_tabs(&controller)),
     );
     let file = root.join("src/main.rs");
     if let Some(editor) = crate::editor::editor_of(&controller, &file) {
@@ -688,7 +702,7 @@ fn probe_project(root: PathBuf, rows_before: isize) {
 fn probe_editor(root: PathBuf, file: PathBuf) {
     let Some(controller) = window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_ref() == Some(&root))
+        .find(|w| w.folder().project().as_ref() == Some(&root))
     else {
         give_up("probe", "the folder's window is open");
         return;

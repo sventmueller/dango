@@ -14,12 +14,10 @@ pub(super) struct Blocking {
 }
 
 impl Blocking {
-    /// The calls into `std::fs`.
     pub(super) fn fs(&self) -> usize {
         self.found.get(FS).copied().unwrap_or(0)
     }
 
-    /// The `.recv()` calls.
     pub(super) fn recv(&self) -> usize {
         self.found.get(RECV).copied().unwrap_or(0)
     }

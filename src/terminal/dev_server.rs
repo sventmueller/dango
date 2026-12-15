@@ -19,7 +19,6 @@ use crate::window::WindowController;
 /// The size of the close button's symbol, in points.
 const CLOSE_SYMBOL: f64 = 10.0;
 
-/// What a banner keeps.
 pub(crate) struct Ivars {
     /// The window whose browser tab the button opens the address in.
     controller: Weak<WindowController>,

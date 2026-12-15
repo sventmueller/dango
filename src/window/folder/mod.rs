@@ -8,6 +8,8 @@ pub(super) mod lifecycle;
 pub(super) mod replace;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::*;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -61,10 +63,25 @@ impl State {
     }
 }
 
+/// A window's folder with what reads it and whether the user trusts it.
+pub(crate) struct Folder<'a> {
+    controller: &'a WindowController,
+    state: &'a State,
+}
+
 impl WindowController {
+    pub(crate) fn folder(&self) -> Folder<'_> {
+        Folder {
+            controller: self,
+            state: &self.ivars().folder,
+        }
+    }
+}
+
+impl Folder<'_> {
     /// Reads the folder, shows its tree and asks once whether the user trusts it.
     pub(super) fn load_project(&self) {
-        let state = &self.ivars().folder;
+        let state = self.state;
         if let Some(search) = state.search.borrow_mut().take() {
             search.stop();
         }
@@ -72,19 +89,19 @@ impl WindowController {
             quick_open.close();
         }
         *state.files.borrow_mut() = None;
-        ide_ui_files::detach(self.context().files(), self);
+        ide_ui_files::detach(self.controller.context().files(), self.controller);
         *state.workspace.borrow_mut() = None;
         let remote = self
             .project()
-            .and_then(|root| self.context().remotes().of_folder(&root));
+            .and_then(|root| self.controller.context().remotes().of_folder(&root));
         let before = state.remote.replace(remote);
-        if let Some(before) =
-            before.filter(|before| !crate::window::remote_of(self).is_some_and(|now| Rc::ptr_eq(&now, before)))
+        if let Some(before) = before
+            .filter(|before| !crate::window::remote_of(self.controller).is_some_and(|now| Rc::ptr_eq(&now, before)))
         {
             before.forget();
         }
         let Some(root) = self.project() else { return };
-        let copy = crate::window::remote_of(self).map(|remote| remote.watcher_hook());
+        let copy = crate::window::remote_of(self.controller).map(|remote| remote.watcher_hook());
         let project = match Project::open(&root, copy) {
             Ok(project) => Rc::new(project),
             Err(error) => {
@@ -92,21 +109,25 @@ impl WindowController {
                 return;
             }
         };
-        let tree = ide_ui_files::attach(self.context().files(), self, project.folder().clone());
-        let search = SearchPanel::new(self.mtm(), self, project.root());
-        self.set_files_page(&tree.page(), &tree.buttons());
+        let tree = ide_ui_files::attach(
+            self.controller.context().files(),
+            self.controller,
+            project.folder().clone(),
+        );
+        let search = SearchPanel::new(self.controller.mtm(), self.controller, project.root());
+        self.controller.sidebar().set_files_page(&tree.page(), &tree.buttons());
         if let Some(page) = search.page() {
-            self.set_panel_page(Panel::Search, page);
+            self.controller.sidebar().set_panel_page(Panel::Search, page);
         }
         if let Some(header) = search.header() {
-            self.set_panel_accessory(Panel::Search, header);
+            self.controller.sidebar().set_panel_accessory(Panel::Search, header);
         }
         *state.files.borrow_mut() = Some(tree);
         *state.search.borrow_mut() = Some(search);
         *state.workspace.borrow_mut() = Some(project);
         self.folder_attached();
-        super::welcome::came_back(self);
-        super::sidebar::follow_remote(self);
+        super::welcome::came_back(self.controller);
+        super::sidebar::follow_remote(self.controller);
         if !crate::project::is_trusted(&root) {
             self.ask_trust(root);
         }
@@ -115,19 +136,19 @@ impl WindowController {
     /// The sheet that asks whether the folder may run what it configures itself (E22).
     fn ask_trust(&self, root: PathBuf) {
         // What a remote workspace starts runs on its machine; nothing of it may run on this Mac (E209).
-        if crate::window::remote_of(self).is_some() {
+        if crate::window::remote_of(self.controller).is_some() {
             return;
         }
-        let Some(window) = self.window() else { return };
+        let Some(window) = self.controller.window() else { return };
         // AppKit turns off the tab bars of all windows while a sheet shows, so one on a window off screen, as a
         // workspace's that does not show, would leave the tabs on screen ignoring clicks.
-        if !self.is_on_screen() {
-            self.ivars().folder.trust_waits.set(true);
+        if !self.controller.workspace().is_on_screen() {
+            self.state.trust_waits.set(true);
             return;
         }
         if crate::project::too_broad(&root) {
             let message = splat_i18n::tf("„{}“ lässt sich nicht als Ganzes vertrauen", &[&folder_name(&root)]);
-            Alert::new(self.mtm(), &message)
+            Alert::new(self.controller.mtm(), &message)
                 .informative(t(
                     "Vertrauen gilt für alle Ordner darin, auch für später angelegte. Für den Benutzerordner, die \
                      Wurzel eines Volumes, Schreibtisch, Dokumente, Downloads und Library wäre das jeder Download und \
@@ -139,7 +160,7 @@ impl WindowController {
             return;
         }
         let message = splat_i18n::tf("Vertraust du den Dateien in „{}“?", &[&folder_name(&root)]);
-        let cx = self.context().clone();
+        let cx = self.controller.context().clone();
         let informative = format!(
             "{} {}",
             t(
@@ -148,7 +169,7 @@ impl WindowController {
             ),
             t("Das Vertrauen gilt auch für alle Ordner darin, auch für später angelegte.")
         );
-        Alert::new(self.mtm(), &message)
+        Alert::new(self.controller.mtm(), &message)
             .informative(&informative)
             .button(t("Vertrauen"), Role::Plain)
             .button(t("Eingeschränkt öffnen"), Role::Plain)
@@ -163,8 +184,8 @@ impl WindowController {
     /// Asks again whether the user trusts the folder, for a panel that waits for it.
     pub(crate) fn ask_trust_again(&self) {
         if let Some(root) = self.project_root()
-            && !self.is_away()
-            && self.window().is_some_and(|w| w.attachedSheet().is_none())
+            && !self.controller.workspace().is_away()
+            && self.controller.window().is_some_and(|w| w.attachedSheet().is_none())
         {
             self.ask_trust(root);
         }
@@ -172,7 +193,8 @@ impl WindowController {
 
     /// The folder's root, if the window has one open.
     pub(crate) fn project_root(&self) -> Option<PathBuf> {
-        self.ivars()
+        self.controller
+            .ivars()
             .folder
             .workspace
             .borrow()
@@ -182,39 +204,37 @@ impl WindowController {
 
     /// Whether the window has its folder open and read.
     pub(super) fn has_workspace(&self) -> bool {
-        self.ivars().folder.workspace.borrow().is_some()
+        self.state.workspace.borrow().is_some()
     }
 
-    /// Whether the user trusts this window's folder (E22).
     pub(crate) fn is_trusted(&self) -> bool {
         self.project_root()
             .is_some_and(|root| crate::project::is_trusted(&root))
     }
 
-    /// The folder this window shows.
     pub(crate) fn project(&self) -> Option<PathBuf> {
-        self.ivars().folder.project.borrow().clone()
+        self.state.project.borrow().clone()
     }
 
     pub(super) fn set_project(&self, project: Option<PathBuf>) {
-        *self.ivars().folder.project.borrow_mut() = project;
+        *self.state.project.borrow_mut() = project;
         self.update_title();
-        self.panels_follow_project();
+        self.controller.sidebar().panels_follow_project();
         self.load_project();
-        super::welcome::rebuild(self);
+        super::welcome::rebuild(self.controller);
     }
 
     pub(crate) fn update_title(&self) {
-        for tab in self.open_tabs() {
+        for tab in self.controller.open_tabs() {
             self.update_title_of(&tab.window());
         }
-        super::welcome::renamed(self);
+        super::welcome::renamed(self.controller);
     }
 
     /// Names the workspace in the title bar of `window`, as its row does, over its folder; the tabs name their documents.
     pub(super) fn update_title_of(&self, window: &NSWindow) {
-        let name = crate::window::workspaces::name_of(self);
-        if let Some(remote) = crate::window::remote_of(self) {
+        let name = crate::window::workspaces::name_of(self.controller);
+        if let Some(remote) = crate::window::remote_of(self.controller) {
             window.setTitle(&ns(&name.unwrap_or_else(|| remote.target().folder_name())));
             window.setSubtitle(&ns(&remote.place(None)));
             window.setRepresentedURL(None);
@@ -237,7 +257,7 @@ impl WindowController {
 
     /// Shows the folders the tree of `root` read, if the window has `root` open.
     pub(super) fn tree_listed(&self, root: &Path, listings: &[Listing]) {
-        let state = &self.ivars().folder;
+        let state = self.state;
         let same = state.workspace.borrow().as_ref().is_some_and(|p| p.root() == root);
         if same && let Some(files) = state.files.borrow().as_ref() {
             files.listed(listings);
@@ -246,14 +266,14 @@ impl WindowController {
 
     /// Lets the tree list what Git ignores and the system hides, or leave it out again.
     pub(super) fn show_ignored_files(&self, on: bool) {
-        if let Some(project) = self.ivars().folder.workspace.borrow().as_ref() {
+        if let Some(project) = self.state.workspace.borrow().as_ref() {
             project.set_options(ide_project::TreeOptions { show_ignored: on });
         }
     }
 
     /// Open Quickly of the window, once it opened.
     pub(super) fn quick_open_panel(&self) -> Option<Retained<QuickOpenPanel>> {
-        self.ivars().folder.quick_open.borrow().clone()
+        self.state.quick_open.borrow().clone()
     }
 }
 
@@ -283,15 +303,16 @@ pub(crate) fn rescan_folder(controller: &WindowController) {
 /// that.
 pub(in crate::window) fn ask_waiting_trust(controller: &WindowController) {
     let waits = &controller.ivars().folder.trust_waits;
-    if !waits.get() || !controller.is_on_screen() {
+    if !waits.get() || !controller.workspace().is_on_screen() {
         return;
     }
     waits.set(false);
     if let Some(root) = controller
+        .folder()
         .project_root()
         .filter(|root| !crate::project::is_trusted(root))
     {
-        controller.ask_trust(root);
+        controller.folder().ask_trust(root);
     }
 }
 

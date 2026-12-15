@@ -12,12 +12,7 @@ pub enum Reply {
     /// The option of a permission request at this index of its options.
     Permission(usize),
     /// Option `option` of question `question`; the answers go out once every question has one.
-    Question {
-        /// The question's index.
-        question: u8,
-        /// The option's index.
-        option: u8,
-    },
+    Question { question: u8, option: u8 },
     /// What becomes of a plan.
     Plan(PlanReply),
 }
@@ -25,9 +20,7 @@ pub enum Reply {
 /// What becomes of a plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlanReply {
-    /// It is carried out.
     Approve,
-    /// The agent revises it.
     Revise,
     /// It is not carried out and the agent stops.
     Reject,
@@ -169,7 +162,8 @@ pub(crate) fn declines(kind: &EntryKind, claude: bool) -> bool {
     }
 }
 
-/// How often `tab`'s session has finished since it opened (E285).
+/// How often `tab`'s session has finished since it opened; only this crate decides when a session counts as
+/// finished (E285).
 pub fn finished(tab: &AgentTab) -> u64 {
     tab.attention.finished()
 }
@@ -200,9 +194,7 @@ pub struct Settings {
     pub model: Option<Setting>,
     /// The reasoning effort it runs with.
     pub effort: Option<Setting>,
-    /// The models offered.
     pub models: Vec<Setting>,
-    /// The efforts offered.
     pub efforts: Vec<Setting>,
 }
 

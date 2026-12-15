@@ -29,7 +29,6 @@ pub(crate) struct Parse {
     folds: Option<Lines>,
 }
 
-/// The document changed as `change` says.
 pub(crate) fn edited(view: &EditorTextView, change: &Change) {
     view.ivars().parse.borrow_mut().syntax.edited(change);
 }
@@ -161,7 +160,6 @@ pub(crate) fn symbol_rows(view: &EditorTextView) -> Vec<ide_ui_lsp::SymbolRow> {
         .collect()
 }
 
-/// Whether the parse found symbols.
 pub(crate) fn has_symbols(view: &EditorTextView) -> bool {
     view.ivars()
         .parse

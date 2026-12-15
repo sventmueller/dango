@@ -168,3 +168,21 @@ fn letting_go_ends_a_writer_blocked_on_a_client_that_does_not_read() {
     assert_eq!(account.bytes(), 0);
     drop(client);
 }
+
+#[test]
+fn a_panic_halfway_through_a_change_leaves_byte_counts_that_match_what_waits() {
+    let account = Arc::new(Account::default());
+    let (watching, _client) = view(&account);
+    assert!(watching.offer(&chunk(3)));
+    assert!(watching.offer(&chunk(4)));
+    let held = Arc::clone(&watching);
+    let _ = std::thread::spawn(move || {
+        held.waiting.lock().unwrap().bytes = VIEW_BYTES;
+        held.account.ledger.lock().unwrap().bytes = 0;
+        let _both = (held.waiting.lock().unwrap(), held.account.ledger.lock().unwrap());
+        panic!("halfway");
+    })
+    .join();
+    assert_eq!((watching.waiting(), account.bytes()), (7, 7));
+    assert!(!watching.waiting.is_poisoned() && !account.ledger.is_poisoned());
+}

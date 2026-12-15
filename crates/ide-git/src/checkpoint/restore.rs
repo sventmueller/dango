@@ -7,7 +7,6 @@ use super::{Checkpoint, CheckpointKind, Checkpoints, Parts};
 use crate::error::Result;
 use crate::path::all_relative;
 
-/// How to restore.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoreOptions {
     /// Overwrite files the user changed since, too.
@@ -28,7 +27,6 @@ impl Default for RestoreOptions {
     }
 }
 
-/// The outcome of a restore.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Restore {
     /// Nothing was changed, because the user changed these files after the checkpoint; restore with `force`, or with

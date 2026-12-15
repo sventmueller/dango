@@ -64,7 +64,6 @@ pub(crate) struct Links {
 }
 
 impl DebugPanel {
-    /// The handle of the session `id`.
     pub(crate) fn session(&self, id: u64) -> Option<Session> {
         let links = self.ivars().links.borrow();
         links.sessions.iter().find(|l| l.id == id).map(|l| l.session.clone())

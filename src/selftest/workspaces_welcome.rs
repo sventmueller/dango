@@ -88,7 +88,7 @@ fn opened(root: PathBuf) {
         }
         let probe = root.clone();
         wait_until(
-            move || window_of(&probe).is_some_and(|c| c.tab_titles() == [t("Willkommen")]),
+            move || window_of(&probe).is_some_and(|c| crate::window::tab_titles(&c) == [t("Willkommen")]),
             move |closed| {
                 if !closed {
                     return give_up(scenario(), "closing every tab leaves the welcome tab");
@@ -153,7 +153,7 @@ fn page(root: PathBuf) {
     pictures(&controller);
     let pressed = crate::window::press_welcome(&controller, FILE);
     wait_until(
-        move || window_of(&root).is_some_and(|c| c.tab_titles().iter().any(|title| title == FILE)),
+        move || window_of(&root).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|title| title == FILE)),
         move |opened| {
             check("a click on the file opens it again", pressed && opened, "");
             finish(scenario());

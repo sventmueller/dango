@@ -1,5 +1,6 @@
 //! What the crates' tests and the app's self-tests share, behind the feature `testing`: a folder of its own for each
-//! test that goes away with it, a writer that fails, a wait for a condition, and a thread's CPU time for timing budgets.
+//! test that goes away with it, an executable script in it, a writer that fails, a wait for a condition, and a thread's
+//! CPU time for timing budgets.
 #![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 use std::io;
@@ -25,7 +26,6 @@ impl Scratch {
         Scratch(dir.canonicalize().unwrap_or(dir))
     }
 
-    /// The folder's path.
     pub fn path(&self) -> &Path {
         &self.0
     }
@@ -87,6 +87,15 @@ impl Drop for Scratch {
     }
 }
 
+/// Writes `body` as the executable script `name` in `dir`; its path.
+pub fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, body).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    path
+}
+
 /// A writer that takes a number of bytes and then fails every write, as a full disk or a pipe whose reader died does.
 /// Its clones share what it took.
 #[derive(Debug, Clone)]
@@ -145,6 +154,22 @@ pub fn eventually(limit: std::time::Duration, what: &str, mut condition: impl Fn
     }
 }
 
+/// Polls `attempt` until it gives a value, panicking with what its last refusal said once `limit` passed without one.
+#[track_caller]
+pub fn eventually_ok<T, E: std::fmt::Display>(
+    limit: std::time::Duration,
+    mut attempt: impl FnMut() -> Result<T, E>,
+) -> T {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match attempt() {
+            Ok(value) => return value,
+            Err(why) => assert!(std::time::Instant::now() < deadline, "not within {limit:?}: {why}"),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 /// The CPU time of the calling thread, so other processes competing for the cores do not count against a budget.
 pub fn thread_time() -> std::time::Duration {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
@@ -196,6 +221,33 @@ mod tests {
     #[should_panic(expected = "never")]
     fn eventually_gives_up_at_its_limit() {
         eventually(std::time::Duration::from_millis(30), "never", || false);
+    }
+
+    #[test]
+    fn eventually_ok_hands_out_the_first_value_and_reports_the_last_refusal() {
+        let mut asked = 0;
+        let value = eventually_ok(std::time::Duration::from_secs(30), || {
+            asked += 1;
+            if asked == 3 {
+                Ok(asked * 10)
+            } else {
+                Err(format!("asked {asked}"))
+            }
+        });
+        assert_eq!(value, 30);
+        let refused = std::panic::catch_unwind(|| {
+            eventually_ok::<(), &str>(std::time::Duration::from_millis(30), || Err("still not"));
+        });
+        let message = refused.unwrap_err().downcast::<String>().unwrap();
+        assert!(message.contains("still not"), "{message}");
+    }
+
+    #[test]
+    fn a_script_runs() {
+        let dir = scratch("testing-script");
+        let path = script(&dir, "hello", "#!/bin/sh\necho hello\n");
+        let output = std::process::Command::new(&path).output().unwrap();
+        assert_eq!(output.stdout, b"hello\n");
     }
 
     #[test]

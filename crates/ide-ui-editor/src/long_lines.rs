@@ -32,7 +32,6 @@ pub(super) fn edited(view: &EditorTextView, changes: &[Change]) {
     }
 }
 
-/// Wraps `view` if it does not yet.
 pub(super) fn wrap(view: &EditorTextView) {
     if !super::opening::wraps(view) {
         super::opening::set_wrap(view, true);

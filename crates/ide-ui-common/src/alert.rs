@@ -27,14 +27,12 @@ pub struct Alert {
 }
 
 impl Alert {
-    /// An alert that says `message`.
     pub fn new(mtm: MainThreadMarker, message: &str) -> Alert {
         let alert = NSAlert::new(mtm);
         alert.setMessageText(&ns(message));
         Alert { alert, first: None }
     }
 
-    /// The alert of a warning.
     pub fn warning(self) -> Alert {
         self.alert.setAlertStyle(NSAlertStyle::Warning);
         self
@@ -46,13 +44,11 @@ impl Alert {
         self
     }
 
-    /// `text` below the message, which says more about it.
     pub fn informative(self, text: &str) -> Alert {
         self.alert.setInformativeText(&ns(text));
         self
     }
 
-    /// `view` below the texts, such as a field to type into.
     pub fn accessory(self, view: &NSView) -> Alert {
         self.alert.setAccessoryView(Some(view));
         self
@@ -64,7 +60,7 @@ impl Alert {
         self
     }
 
-    /// A button titled `title` after those added before, which does what `role` says.
+    /// Buttons keep the order they are added in.
     pub fn button(mut self, title: &str, role: Role) -> Alert {
         let button = self.alert.addButtonWithTitle(&ns(title));
         match role {

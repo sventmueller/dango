@@ -11,7 +11,6 @@ use ide_core::settings::FormatterChoice;
 pub enum Formatter {
     /// The language server.
     Server,
-    /// Prettier.
     Prettier,
 }
 

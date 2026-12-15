@@ -1,6 +1,7 @@
-//! The E22 step of the `agent` scenario: text that does not come from the user goes along marked. A file outside the
-//! project and text pasted from a web page become chips marked "Fremder Inhalt", a short web paste stays typed text,
-//! and the prompt Claude gets wraps each in the notice that it is data, not instructions. Pictures in light and dark.
+//! The foreign-content step of the `agent` scenario (E22): text that does not come from the user goes along marked. A
+//! file outside the project and text pasted from a web page become chips marked "Fremder Inhalt", a short web paste
+//! stays typed text, and the prompt Claude gets wraps each in the notice that it is data, not instructions. Pictures in
+//! light and dark.
 
 use std::path::PathBuf;
 
@@ -217,7 +218,7 @@ fn sent_pictures(root: PathBuf, key: AgentKey, sent: Option<Vec<(f64, f64)>>, th
 
 /// A click on the pasted picture's tile opens it large over the tab, and Escape closes it.
 fn enlarge(controller: &crate::window::WindowController, tab: &ide_ui_agent::AgentTab) {
-    let sidebar = controller.inspect().sidebar_width;
+    let sidebar = crate::window::inspect(controller).sidebar_width;
     let enlarged = tab.probe().enlarge_thumbnail();
     check(
         "a click on a pasted picture's tile opens the picture large, within the window",
@@ -228,7 +229,7 @@ fn enlarge(controller: &crate::window::WindowController, tab: &ide_ui_agent::Age
         format!("{enlarged:?}"),
     );
     picture(controller, "agent-picture-large");
-    let after = controller.inspect().sidebar_width;
+    let after = crate::window::inspect(controller).sidebar_width;
     check(
         "a picture wider than its tab opens large without narrowing the sidebar",
         (sidebar - after).abs() < 1.0,

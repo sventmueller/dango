@@ -298,11 +298,9 @@ pub struct PanelRowSeen {
 /// What a draft's tab shows, as the self-test reads it (E219, E220).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftSeen {
-    /// The draft's id.
     pub id: String,
     /// The title's field.
     pub title: String,
-    /// The description.
     pub description: String,
     /// The criteria's fields.
     pub criteria: Vec<String>,
@@ -329,7 +327,6 @@ pub struct DraftSeen {
 /// The setup above a draft, as the self-test reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupSeen {
-    /// The command lines.
     pub commands: Vec<String>,
     /// The line about the trial run.
     pub trial: String,
@@ -342,9 +339,7 @@ pub struct SetupSeen {
 /// What the self-test types into a draft's tab.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DraftTyped {
-    /// The title.
     pub title: String,
-    /// The description.
     pub description: String,
     /// The criteria, one each.
     pub criteria: Vec<String>,

@@ -3,8 +3,8 @@
 //! comes back with its reason; permission cards store a rule, take an edited input, refuse invalid JSON and deny;
 //! questions and a plan are answered; a background command and a subagent are shown, moved and stopped; the turn is
 //! stopped and the queued prompt goes out; then Remote Control, renaming, bookmarks, pasting, rewinding and the
-//! sandbox restart the session, a file the answer links opens, and the AI panel's context menu acts on it. Each answer is checked in what the app
-//! wrote to the stand-in.
+//! sandbox restart the session, a file the answer links opens, and the AI panel's context menu acts on it. Each
+//! answer is checked in what the app wrote to the stand-in.
 
 use std::path::PathBuf;
 
@@ -581,7 +581,7 @@ fn work(root: PathBuf, key: AgentKey) {
     let at = root.clone();
     soon(
         "the background output opens in its tab",
-        move || controller_of(&at).is_some_and(|c| c.tab_titles().iter().any(|t| t == "bg1")),
+        move || controller_of(&at).is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == "bg1")),
         move || {
             let moved = stand_in().requests("background_tasks");
             let stopped = stand_in().requests("stop_task");
@@ -716,7 +716,9 @@ fn history(root: PathBuf, key: AgentKey) {
     let open_tabs = ide_ui_agent::all().len() - before;
     let pressed =
         call_entry(&tab, "toolu_write").is_some_and(|write| tab.timeline().press_on(write, "Im Editor öffnen"));
-    let shown = controller_of(&root).map(|c| c.tab_titles()).unwrap_or_default();
+    let shown = controller_of(&root)
+        .map(|c| crate::window::tab_titles(&c))
+        .unwrap_or_default();
     check(
         "a session of the clock that is open is shown, not opened twice, and a Write card opens its file",
         open_tabs == 0 && pressed && shown.iter().any(|t| t == "hello.txt"),

@@ -9,7 +9,6 @@ pub enum Family {
     StarCoder,
     /// DeepSeek Coder, also V2.
     DeepSeekCoder,
-    /// Code Llama.
     CodeLlama,
     /// Mistral's Codestral.
     Codestral,

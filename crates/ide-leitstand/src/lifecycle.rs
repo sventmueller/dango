@@ -14,7 +14,7 @@ use ide_factory::routing::{Agent, AgentStatus, Readiness};
 use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::{Factory, InputKind, OrderId};
 
-use super::{Delivery, Folder, Leitstand, power, store};
+use super::{Back, Delivery, Folder, Leitstand, power, store};
 use crate::Host;
 
 /// How long quitting waits for the last log entries to reach the disk.
@@ -56,7 +56,7 @@ impl Leitstand {
 
     /// The user trusts `root` now (E22): its factory starts if a window shows it.
     pub fn trust_changed(&self, cx: &dyn Host, root: &Path) {
-        if cx.shows(root) && self.services().is_trusted(root) {
+        if cx.shows(root) && self.bridge.services().is_trusted(root) {
             self.open_folder(cx, root);
         }
     }
@@ -89,7 +89,7 @@ impl Leitstand {
             return;
         }
         self.loading.borrow_mut().push(root.to_path_buf());
-        self.read_shared();
+        self.shared.borrow_mut().read_shared(&self.back());
         power::watch_sleep(self, cx);
         let project = store::project(&store::base(), root);
         let root = root.to_path_buf();
@@ -111,22 +111,6 @@ impl Leitstand {
         });
         if queued.is_err() {
             ide_core::diag::report("reading the order logs", "the disk lane took no more work");
-        }
-    }
-
-    /// Reads the daily account and the quotas once, on the disk lane ahead of the first folder's logs.
-    fn read_shared(&self) {
-        if std::mem::replace(&mut self.shared.borrow_mut().read, true) {
-            return;
-        }
-        let back = self.back();
-        let queued = ide_core::lane::DISK.try_run(move || {
-            let base = store::base();
-            let shared = (store::load_day(&base), store::load_quotas(&base));
-            back.deliver(Delivery::Shared(Box::new(shared)));
-        });
-        if queued.is_err() {
-            ide_core::diag::report("reading the daily account", "the disk lane took no more work");
         }
     }
 
@@ -203,7 +187,7 @@ impl Leitstand {
         );
         self.after(cx, &root, restored.step);
         self.refresh_metrics(&root);
-        self.keep_recurring();
+        self.shared.borrow_mut().keep_recurring(&self.back());
         let (day, quotas) = {
             let mut shared = self.shared.borrow_mut();
             shared.day = super::clock::today(&shared.day, self.clock.now().wall);
@@ -232,7 +216,7 @@ impl Leitstand {
         if let Some(agents) = self.probe.agents() {
             return back.deliver(Delivery::Input(root, Box::new(InputKind::Agents(agents))));
         }
-        let services = self.services();
+        let services = self.bridge.services();
         let started = super::spawn("order-agents", move || {
             let login = services.wait_login(Duration::from_secs(15)).unwrap_or_default();
             let path = ide_process::tool::var(login, "PATH");
@@ -267,7 +251,7 @@ impl Leitstand {
         self.shared.borrow_mut().quitting = true;
         self.broadcast(cx, &InputKind::Quit);
         self.sessions.borrow_mut().stop_all();
-        let roots = self.roots();
+        let roots = self.folders.roots();
         for root in &roots {
             power::hold(self, root, false, 0);
         }
@@ -295,6 +279,24 @@ impl Leitstand {
             ide_core::diag::report("keeping the quotas", "the disk lane took no more work");
         }
         self.broadcast(cx, &InputKind::Quota(observation));
+    }
+}
+
+impl Shared {
+    /// Reads the daily account and the quotas once, on the disk lane ahead of the first folder's logs.
+    pub(super) fn read_shared(&mut self, back: &Back) {
+        if std::mem::replace(&mut self.read, true) {
+            return;
+        }
+        let back = back.clone();
+        let queued = ide_core::lane::DISK.try_run(move || {
+            let base = store::base();
+            let shared = (store::load_day(&base), store::load_quotas(&base));
+            back.deliver(Delivery::Shared(Box::new(shared)));
+        });
+        if queued.is_err() {
+            ide_core::diag::report("reading the daily account", "the disk lane took no more work");
+        }
     }
 }
 

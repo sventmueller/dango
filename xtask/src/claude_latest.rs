@@ -1,8 +1,9 @@
-//! `cargo xtask claude-latest`, the nightly check against the newest Claude CLI (R7): `@anthropic-ai/claude-code` at
-//! its `latest` tag, installed with npm into `target/claude-latest/` and never onto the PATH, then the contract tests
-//! of `ide-claude` against it. Without a sign-in the CLI must keep the recorded contract of a signed-out session, which
-//! needs no account and costs nothing; `--signed-in` adds one short turn with haiku, which needs a sign-in (this Mac's,
-//! or `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` in the environment) and costs a few tokens.
+//! `cargo xtask claude-latest`, the nightly check against the newest Claude CLI, as Claude's protocol comes without a
+//! version guarantee (R7): `@anthropic-ai/claude-code` at its `latest` tag, installed with npm into
+//! `target/claude-latest/` and never onto the PATH, then the contract tests of `ide-claude` against it. Without a
+//! sign-in the CLI must keep the recorded contract of a signed-out session, which needs no account and costs nothing;
+//! `--signed-in` adds one short turn with haiku, which needs a sign-in (this Mac's, or `CLAUDE_CODE_OAUTH_TOKEN` or
+//! `ANTHROPIC_API_KEY` in the environment) and costs a few tokens.
 
 use std::path::Path;
 use std::process::Command;

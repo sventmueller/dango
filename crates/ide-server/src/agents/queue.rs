@@ -3,9 +3,9 @@
 //! run or refused with a reason that says whether it ran.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_core::LockRepairing;
 use ide_wire::Reply;
 
 use super::{Answer, Book, Job, refused};
@@ -134,6 +134,24 @@ struct State {
     closed: bool,
 }
 
+impl State {
+    /// Counts the waiting requests and their bytes again from the jobs.
+    fn repair(&mut self) {
+        self.requests = 0;
+        self.held = 0;
+        for job in &self.jobs {
+            match job.kind {
+                Kind::Request(bytes) => {
+                    self.requests += 1;
+                    self.held += bytes;
+                }
+                Kind::Control => self.requests += 1,
+                Kind::Internal => {}
+            }
+        }
+    }
+}
+
 /// The jobs that wait for the registry's thread, in the order they were taken.
 #[derive(Default)]
 pub(super) struct Queue {
@@ -142,9 +160,13 @@ pub(super) struct Queue {
 }
 
 impl Queue {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock_repairing("agent job queue", State::repair)
+    }
+
     /// Takes `job` at the end, or gives it back with the reason it was not taken.
     pub(super) fn push(&self, job: Queued) -> Result<(), (Queued, &'static str)> {
-        let mut state = self.state.lock_ignoring_poison();
+        let mut state = self.lock();
         if state.closed {
             return Err((job, NOT_RUN));
         }
@@ -174,7 +196,7 @@ impl Queue {
 
     /// The oldest job, once there is one; `None` once the queue is closed.
     pub(super) fn pop(&self) -> Option<Queued> {
-        let mut state = self.state.lock_ignoring_poison();
+        let mut state = self.lock();
         loop {
             if state.closed {
                 return None;
@@ -190,13 +212,19 @@ impl Queue {
                 }
                 return Some(job);
             }
-            state = self.ready.wait(state).ignoring_poison();
+            state = match self.ready.wait(state) {
+                Ok(state) => state,
+                Err(poisoned) => {
+                    drop(poisoned.into_inner());
+                    self.lock()
+                }
+            };
         }
     }
 
     /// Takes no more jobs and hands back those that wait.
     pub(super) fn close(&self) -> Vec<Queued> {
-        let mut state = self.state.lock_ignoring_poison();
+        let mut state = self.lock();
         state.closed = true;
         let left = std::mem::take(&mut state.jobs).into_iter().collect();
         state.requests = 0;
@@ -207,13 +235,13 @@ impl Queue {
     }
 
     pub(super) fn is_closed(&self) -> bool {
-        self.state.lock_ignoring_poison().closed
+        self.lock().closed
     }
 
     /// The clients' requests that wait and the bytes they hold.
     #[cfg(test)]
     pub(super) fn load(&self) -> (usize, usize) {
-        let state = self.state.lock_ignoring_poison();
+        let state = self.lock();
         (state.requests, state.held)
     }
 }

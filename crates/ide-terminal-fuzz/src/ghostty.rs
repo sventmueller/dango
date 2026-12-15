@@ -1,4 +1,4 @@
-//! libghostty-vt 1.0 as a further core to compare with (E11.3, P0): its screen read cell by cell through the C API
+//! libghostty-vt 1.0 as a further core to compare with (E11.3): its screen read cell by cell through the C API
 //! into [`Screen`], which the own core's screen is put into too.
 
 use std::fmt::Write as _;
@@ -6,9 +6,7 @@ use std::fmt::Write as _;
 /// A screen as the comparison sees it: text, cursor and the core attributes of each cell.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Screen {
-    /// Line and column.
     pub cursor: (usize, usize),
-    /// The rows, top first.
     pub rows: Vec<Vec<Cell>>,
 }
 
@@ -39,7 +37,6 @@ impl Screen {
     }
 }
 
-/// libghostty-vt is linked into this build.
 pub const AVAILABLE: bool = cfg!(ghostty);
 
 /// The screen libghostty-vt leaves after `bytes` on a terminal of `columns` × `lines`; none without the library.

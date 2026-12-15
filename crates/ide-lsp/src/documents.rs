@@ -17,7 +17,6 @@ pub struct Documents {
 }
 
 impl Documents {
-    /// No documents open.
     pub fn new() -> Documents {
         Documents::default()
     }

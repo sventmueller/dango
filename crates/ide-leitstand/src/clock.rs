@@ -6,7 +6,6 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use ide_factory::Stamp;
 use ide_factory::budget::DailyAccount;
 
-/// The app's clocks.
 pub(super) struct Clock {
     origin: Instant,
     started: u64,
@@ -29,7 +28,6 @@ pub(super) fn wall_now() -> u64 {
 }
 
 impl Clock {
-    /// Both readings now.
     pub(super) fn now(&self) -> Stamp {
         let mono = u64::try_from(self.origin.elapsed().as_millis()).unwrap_or(u64::MAX);
         Stamp::new(mono, wall_now())

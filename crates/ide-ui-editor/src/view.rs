@@ -150,6 +150,13 @@ define_class!(
             took
         }
 
+        // NSTextView has its text checking controller read the text and every temporary attribute around each viewport
+        // layout even with every checking type off, about a fifth of a key's main thread time; messages to none do nothing.
+        #[unsafe(method(textCheckingController))]
+        fn text_checking_controller(&self) -> *mut AnyObject {
+            std::ptr::null_mut()
+        }
+
         #[unsafe(method(paste:))]
         fn paste(&self, sender: Option<&AnyObject>) {
             if !self.guarded(false, || crate::multi::paste(self) || crate::markdown::paste(self)) {

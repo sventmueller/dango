@@ -149,3 +149,31 @@ pub(crate) fn read(cx: &AppContext, then: impl FnOnce(Reading) + 'static) {
         },
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_open_tabs_pressure_frees_nothing_and_off_the_main_thread_nothing_is_read() {
+        let cx = Rc::new(AppContext::default());
+        pressed(&cx, Level::Normal);
+        pressed(&cx, Level::Critical);
+        relieve(&cx, Duration::ZERO);
+        assert!(
+            cx.memory()
+                .editors
+                .borrow()
+                .due(Duration::ZERO, Instant::now())
+                .is_empty()
+        );
+        assert!(
+            cx.memory()
+                .agents
+                .borrow()
+                .due(Duration::ZERO, Instant::now())
+                .is_empty()
+        );
+        assert_eq!(cx.memory().ledger().peak_total(), 0, "nothing was read");
+    }
+}

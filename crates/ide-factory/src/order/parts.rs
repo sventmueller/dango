@@ -1,0 +1,431 @@
+//! The parts of an order's state, each kept by its own concern: its worktree and operations, its sessions and turns,
+//! its review, its acceptance and what it spent.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use super::{Slot, Turn};
+use crate::budget::{Metering, Spend, UsageReport};
+use crate::event::{Action, TurnOutcome};
+use crate::evidence::{Evidence, GateRecord, Invalidation, ManifestEntry};
+use crate::ids::{HunkId, OperationId, PromptId};
+use crate::relevance::Classification;
+use crate::routing::{Agent, Vendor};
+use crate::station::{RiskClass, Role, Station};
+use crate::time::Millis;
+use crate::verdict::Round;
+
+/// An order's worktree, branch and the operations on them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Work {
+    pub(super) worktree: Option<String>,
+    pub(super) frozen: Option<String>,
+    pub(super) copied: Vec<ManifestEntry>,
+    pub(super) head: Option<(String, String)>,
+    pub(super) next_op: u64,
+    pub(super) ops: BTreeMap<OperationId, Action>,
+    pub(super) taken_over: bool,
+    pub(super) branch_kept: bool,
+    pub(super) checkpoints_removed: bool,
+    pub(super) publication: Option<crate::publish::Publication>,
+}
+
+impl Default for Work {
+    fn default() -> Self {
+        Work {
+            worktree: None,
+            frozen: None,
+            copied: Vec::new(),
+            head: None,
+            next_op: 1,
+            ops: BTreeMap::new(),
+            taken_over: false,
+            branch_kept: false,
+            checkpoints_removed: false,
+            publication: None,
+        }
+    }
+}
+
+impl Work {
+    /// Its worktree, once prepared.
+    pub fn worktree(&self) -> Option<&str> {
+        self.worktree.as_deref()
+    }
+
+    /// Where its agent configuration is frozen.
+    pub fn frozen(&self) -> Option<&str> {
+        self.frozen.as_deref()
+    }
+
+    /// The files copied into its worktree, with hashes.
+    pub fn copied(&self) -> &[ManifestEntry] {
+        &self.copied
+    }
+
+    /// The head commit of its branch and its tree.
+    pub fn head(&self) -> Option<(&str, &str)> {
+        self.head.as_ref().map(|(c, t)| (c.as_str(), t.as_str()))
+    }
+
+    /// The operations begun and not finished, after a restart the ones to verify.
+    pub(crate) fn open_ops(&self) -> &BTreeMap<OperationId, Action> {
+        &self.ops
+    }
+
+    /// How many operations are begun and not finished.
+    pub fn open_operations(&self) -> usize {
+        self.ops.len()
+    }
+
+    pub fn taken_over(&self) -> bool {
+        self.taken_over
+    }
+
+    /// Whether the user kept the order's branch instead of taking it over (E177).
+    pub fn branch_kept(&self) -> bool {
+        self.branch_kept
+    }
+
+    /// Where its way to GitHub or GitLab stands, once the user asked for it (E177).
+    pub fn publication(&self) -> Option<&crate::publish::Publication> {
+        self.publication.as_ref()
+    }
+
+    pub fn checkpoints_removed(&self) -> bool {
+        self.checkpoints_removed
+    }
+}
+
+/// An order's sessions and their turns.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Crew {
+    pub(super) sessions: BTreeMap<Role, Slot>,
+    pub(super) turn: Option<Turn>,
+    pub(super) next_prompt: u64,
+    pub(super) turns: BTreeMap<Station, u32>,
+    pub(super) visit_turns: u32,
+    pub(super) attempts: u32,
+    pub(super) excluded: Vec<usize>,
+    pub(super) retry_due: Option<Millis>,
+    pub(super) builders: Vec<Vendor>,
+    pub(super) interventions: u32,
+    pub(super) switching: Option<(Role, Agent)>,
+    pub(super) switched: bool,
+}
+
+impl Default for Crew {
+    fn default() -> Self {
+        Crew {
+            sessions: BTreeMap::new(),
+            turn: None,
+            next_prompt: 1,
+            turns: BTreeMap::new(),
+            visit_turns: 0,
+            attempts: 0,
+            excluded: Vec::new(),
+            retry_due: None,
+            builders: Vec::new(),
+            interventions: 0,
+            switching: None,
+            switched: false,
+        }
+    }
+}
+
+impl Crew {
+    pub fn session(&self, role: Role) -> Option<&Slot> {
+        self.sessions.get(&role)
+    }
+
+    pub fn turn(&self) -> Option<&Turn> {
+        self.turn.as_ref()
+    }
+
+    pub(crate) fn next_prompt(&self) -> PromptId {
+        PromptId(self.next_prompt)
+    }
+
+    pub fn turns_in(&self, station: Station) -> u32 {
+        self.turns.get(&station).copied().unwrap_or(0)
+    }
+
+    /// The turns taken since the order last entered its station, which the turn limit and the window rule count
+    /// (E168, R11).
+    pub fn visit_turns(&self) -> u32 {
+        self.visit_turns
+    }
+
+    /// The failed attempts of the current station run.
+    pub fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
+    /// Entries of the ranked list that failed in this station run.
+    pub fn excluded(&self) -> &[usize] {
+        &self.excluded
+    }
+
+    /// When the scheduled retry is due.
+    pub fn retry_due(&self) -> Option<Millis> {
+        self.retry_due
+    }
+
+    /// The vendors that built.
+    pub fn builders(&self) -> &[Vendor] {
+        &self.builders
+    }
+
+    /// How often the user wrote into a session.
+    pub fn interventions(&self) -> u32 {
+        self.interventions
+    }
+
+    /// Whether another entry took over a station (E170), which keeps the order out of the first-pass rate (E180).
+    pub fn switched(&self) -> bool {
+        self.switched
+    }
+
+    /// Notes what the session shows now, for the stall rule.
+    pub(crate) fn watch(
+        &mut self,
+        now: Millis,
+        running: bool,
+        tool: Option<Millis>,
+        subagents: u32,
+        background: u32,
+        queued: u32,
+    ) {
+        if let Some(turn) = &mut self.turn {
+            turn.watch.saw(now, running, tool, subagents, background);
+            turn.queued = queued;
+        }
+    }
+
+    /// Notes an event of the session at `now`.
+    pub(crate) fn touch(&mut self, now: Millis) {
+        if let Some(turn) = &mut self.turn {
+            turn.watch.touch(now);
+        }
+    }
+
+    /// Keeps the outcome and answer of a turn whose subagents still run (E189).
+    pub(crate) fn hold_outcome(&mut self, outcome: TurnOutcome, answer: Option<String>) {
+        if let Some(turn) = &mut self.turn {
+            turn.ended = Some(outcome);
+            turn.answer = answer;
+        }
+    }
+
+    /// Takes the held answer of the running turn.
+    pub(crate) fn take_answer(&mut self) -> Option<String> {
+        self.turn.as_mut().and_then(|t| t.answer.take())
+    }
+}
+
+/// What an order's specification, gates and reviewer found.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Review {
+    pub(super) rounds: u32,
+    pub(super) review_log: Vec<Round>,
+    pub(super) gates: Vec<GateRecord>,
+    pub(super) classification: Option<Classification>,
+    pub(super) acknowledged: bool,
+    pub(super) evidence: Option<Evidence>,
+    pub(super) diff_opened: bool,
+    pub(super) findings: Option<String>,
+    pub(super) comment: Option<String>,
+    pub(super) spec: Option<String>,
+    pub(super) spec_risk: Option<RiskClass>,
+    pub(super) approved: bool,
+    pub(super) g1_skipped: bool,
+}
+
+impl Review {
+    /// The review rounds that did not pass.
+    pub fn rounds(&self) -> u32 {
+        self.rounds
+    }
+
+    /// The reviewer's rounds.
+    pub fn log(&self) -> &[Round] {
+        &self.review_log
+    }
+
+    /// The review row of the current review.
+    pub fn gates(&self) -> &[GateRecord] {
+        &self.gates
+    }
+
+    /// The last classification of the diff.
+    pub fn classification(&self) -> Option<&Classification> {
+        self.classification.as_ref()
+    }
+
+    /// Whether the user let the last classification pass.
+    pub fn acknowledged(&self) -> bool {
+        self.acknowledged
+    }
+
+    /// The evidence, valid or not.
+    pub fn evidence(&self) -> Option<&Evidence> {
+        self.evidence.as_ref()
+    }
+
+    /// Whether the user opened the diff (R70).
+    pub fn diff_opened(&self) -> bool {
+        self.diff_opened
+    }
+
+    /// The findings that go to the builder next.
+    pub fn findings(&self) -> Option<&str> {
+        self.findings.as_deref()
+    }
+
+    /// The user's comment that goes to the builder next.
+    pub fn comment(&self) -> Option<&str> {
+        self.comment.as_deref()
+    }
+
+    pub fn spec(&self) -> Option<&str> {
+        self.spec.as_deref()
+    }
+
+    /// Whether G1 approved the specification.
+    pub fn approved(&self) -> bool {
+        self.approved
+    }
+
+    /// Whether G1 was skipped: in stage 1, where the user wrote the specification, or for class low (E185).
+    pub fn g1_skipped(&self) -> bool {
+        self.g1_skipped
+    }
+}
+
+/// Where an order's acceptance (G2) stands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Acceptance {
+    pub(super) accepted: Option<String>,
+    pub(super) reaccept: Option<Invalidation>,
+    pub(super) rejected: Vec<HunkId>,
+    pub(super) partial: bool,
+    pub(super) partial_tree: Option<String>,
+    pub(super) kept: bool,
+}
+
+impl Acceptance {
+    /// The fingerprint G2 accepted.
+    pub fn accepted(&self) -> Option<&str> {
+        self.accepted.as_deref()
+    }
+
+    /// Why the state G2 accepted no longer holds, while the order goes through review and acceptance again.
+    pub fn reacceptance(&self) -> Option<Invalidation> {
+        self.reaccept
+    }
+
+    /// The hunks the last acceptance rejected.
+    pub fn rejected(&self) -> Option<&[HunkId]> {
+        Some(self.rejected.as_slice())
+    }
+
+    /// Whether the acceptance rejected hunks, so it closes once the new state passes (C55).
+    pub fn partial(&self) -> bool {
+        self.partial
+    }
+
+    /// The tree the partial acceptance closes for: the state committed after its hunks were reversed (C55).
+    pub(crate) fn partial_tree(&self) -> Option<&str> {
+        self.partial_tree.as_deref()
+    }
+
+    /// Whether G2 stands after the base moved without changing the diff (C56).
+    pub fn kept(&self) -> bool {
+        self.kept
+    }
+}
+
+/// What an order's sessions spent and how long they ran.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Accounts {
+    pub(super) spend: Spend,
+    pub(super) costs: BTreeMap<Station, Spend>,
+    pub(super) role_spend: BTreeMap<Role, Spend>,
+    pub(super) role_runtime: BTreeMap<Role, u64>,
+    pub(super) metering: Metering,
+    pub(super) usage: BTreeMap<Role, UsageReport>,
+}
+
+impl Accounts {
+    pub fn spend(&self) -> &Spend {
+        &self.spend
+    }
+
+    /// What `role`'s sessions spent for it and how long they ran (ms).
+    pub fn role_use(&self, role: Role) -> (Spend, u64) {
+        (
+            self.role_spend.get(&role).copied().unwrap_or_default(),
+            self.role_runtime.get(&role).copied().unwrap_or(0),
+        )
+    }
+
+    /// Which units could be counted.
+    pub fn metering(&self) -> Metering {
+        self.metering
+    }
+
+    /// The last usage report of `role`'s thread that its spending was counted up to.
+    pub fn usage_counted(&self, role: Role) -> Option<&UsageReport> {
+        self.usage.get(&role)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::event::{BaseRef, Event, OrderOptions};
+    use crate::ids::OrderId;
+    use crate::order::Order;
+    use crate::station::Stage;
+    use crate::time::Stamp;
+
+    #[test]
+    fn the_parts_serialise_as_fields_of_the_order_itself() {
+        let created = Event::Created {
+            title: "t".into(),
+            goal: "g".into(),
+            criteria: Vec::new(),
+            options: OrderOptions::default(),
+            base: BaseRef {
+                branch: "main".into(),
+                commit: "c".into(),
+            },
+            stage: Stage::One,
+        };
+        let order = Order::create(OrderId("o-1".into()), Stamp::default(), &created).expect("a created order");
+        let value = serde_json::to_value(&order).expect("orders serialise");
+        for key in [
+            "worktree",
+            "next_op",
+            "publication",
+            "sessions",
+            "turn",
+            "switched",
+            "rounds",
+            "review_log",
+            "spec_risk",
+            "accepted",
+            "partial_tree",
+            "kept",
+            "spend",
+            "costs",
+            "usage",
+            "deviations",
+        ] {
+            assert!(value.get(key).is_some(), "{key} is missing from {value}");
+        }
+        for part in ["work", "crew", "review", "acceptance", "accounts"] {
+            assert!(value.get(part).is_none(), "{part} is nested in {value}");
+        }
+    }
+}

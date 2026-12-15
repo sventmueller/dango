@@ -32,7 +32,6 @@ impl Kind {
 /// A repository on a CI service: where its API is and how the API names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Forge {
-    /// The service.
     pub kind: Kind,
     /// The host with its port when it is not the scheme's, such as `gitlab.example.com:8443`; tokens belong to it.
     pub host: String,

@@ -44,3 +44,21 @@ pub(super) fn on_battery() -> Option<bool> {
     let kind = unsafe { IOPSGetProvidingPowerSourceType(&snapshot)?.as_ref() };
     Some(kind.to_string() == "Battery Power")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_activity_begins_and_ends_when_it_drops() {
+        let first = Activity::begin("Leitstand test");
+        let second = Activity::begin("Leitstand test");
+        drop(first);
+        drop(second);
+    }
+
+    #[test]
+    fn the_power_source_reads_the_same_twice() {
+        assert_eq!(on_battery(), on_battery());
+    }
+}

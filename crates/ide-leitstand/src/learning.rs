@@ -14,7 +14,8 @@ use ide_factory::workflow::recurring::{RecurringOrder, Schedule};
 use ide_factory::{Condition, InputKind, Order, OrderId, Station, WaitReason};
 use splat_i18n::{t, tf};
 
-use super::{Delivery, Leitstand, store};
+use super::lifecycle::Shared;
+use super::{Back, Delivery, Leitstand, store};
 use crate::Host;
 
 /// How often the recurring orders are looked at while the app runs.
@@ -154,20 +155,12 @@ impl Leitstand {
         }
     }
 
-    /// Looks for due recurring orders every few minutes from now on, once.
-    pub(super) fn keep_recurring(&self) {
-        if std::mem::replace(&mut self.shared.borrow_mut().recurring, true) {
-            return;
-        }
-        self.back().deliver_after(RECURRING_EVERY, Delivery::Recurring);
-    }
-
     /// Creates the recurring orders that are due in every folder, then looks again in a few minutes.
     pub(super) fn recurring_due(&self) {
         if self.shared.borrow().quitting {
             return;
         }
-        for root in self.roots() {
+        for root in self.folders.roots() {
             self.create_recurring(&root);
         }
         self.back().deliver_after(RECURRING_EVERY, Delivery::Recurring);
@@ -213,5 +206,15 @@ impl Leitstand {
                 "the disk lane took no more work",
             );
         }
+    }
+}
+
+impl Shared {
+    /// Looks for due recurring orders every few minutes from now on, once.
+    pub(super) fn keep_recurring(&mut self, back: &Back) {
+        if std::mem::replace(&mut self.recurring, true) {
+            return;
+        }
+        back.deliver_after(RECURRING_EVERY, Delivery::Recurring);
     }
 }

@@ -22,7 +22,6 @@ fn agent_of(tab: &AgentTab) -> Option<Agent> {
     (!tab.agent.is_own()).then(|| tab.agent.clone())
 }
 
-/// The management of `tab`'s agent.
 pub(crate) fn of(tab: &AgentTab) -> Box<dyn Manage> {
     let Some(agent) = agent_of(tab) else {
         return ide_session::manage::nothing();
@@ -42,7 +41,7 @@ pub(crate) fn of(tab: &AgentTab) -> Box<dyn Manage> {
     ide_session::manage::open(handle.as_ref(), place)
 }
 
-/// The action commands of `tab`'s agent (E203).
+/// The commands of `tab`'s agent that its protocol offers a route for, run as actions on the session (E203).
 pub(crate) fn actions_of(tab: &AgentTab) -> Box<dyn Actions> {
     let Some(agent) = agent_of(tab) else {
         return ide_session::manage::actions(None, no_actions(tab));

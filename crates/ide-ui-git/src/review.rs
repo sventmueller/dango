@@ -4,6 +4,7 @@
 
 mod cells;
 mod model;
+mod state;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
@@ -20,8 +21,9 @@ use splat_i18n::t;
 
 use crate::diff_view::{self, LineCells};
 use ide_ui_common::util::{guarded, ns, pin_edges};
-use model::{HUNK_CAP, Row, Shown};
+use model::{HUNK_CAP, Row};
 pub use model::{ReviewFile, ReviewHunk};
+use state::State;
 
 const FILE_HEIGHT: f64 = 34.0;
 const NOTICE_HEIGHT: f64 = 28.0;
@@ -36,14 +38,6 @@ pub trait ReviewOwner {
     fn file_viewed(&self, path: &Path, viewed: bool);
 }
 
-struct State {
-    files: Vec<ReviewFile>,
-    rows: Vec<Row>,
-    shown: Shown,
-    enabled: bool,
-}
-
-/// The parts of a [`ReviewDiff`].
 pub struct ReviewIvars {
     owner: Box<dyn ReviewOwner>,
     table: OnceCell<Retained<NSTableView>>,
@@ -174,12 +168,7 @@ impl ReviewDiff {
             cells: LineCells::new(),
             measure: OnceCell::new(),
             wrap: Cell::new(0.0),
-            state: RefCell::new(State {
-                files: vec![],
-                rows: vec![],
-                shown: Shown::default(),
-                enabled: true,
-            }),
+            state: RefCell::new(State::default()),
         };
         let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -198,16 +187,7 @@ impl ReviewDiff {
     /// Shows `files`. When only their flags changed, the rows stay and only their headers show the new state;
     /// otherwise the rows are built anew, keeping what the user opened and shut of files still there.
     pub fn update(&self, files: Vec<ReviewFile>) {
-        let same = {
-            let mut state = self.ivars().state.borrow_mut();
-            let same = model::same_shape(&state.files, &files);
-            if !same {
-                state.shown = state.shown.carried(&state.files, &files);
-                state.rows = model::rows(&files, &state.shown);
-            }
-            state.files = files;
-            same
-        };
+        let same = self.ivars().state.borrow_mut().update(files);
         if same {
             self.reload_rows(|row| matches!(row, Row::File(_) | Row::Hunk(..)));
             return;
@@ -222,19 +202,15 @@ impl ReviewDiff {
     /// Lets the user change what is kept and looked through, or keeps the checkboxes as they are, as while the
     /// acceptance cannot happen.
     pub fn set_enabled(&self, enabled: bool) {
-        {
-            let mut state = self.ivars().state.borrow_mut();
-            if state.enabled == enabled {
-                return;
-            }
-            state.enabled = enabled;
+        if !self.ivars().state.borrow_mut().set_enabled(enabled) {
+            return;
         }
         self.reload_rows(|row| matches!(row, Row::File(_) | Row::Hunk(..)));
     }
 
     /// Whether every file is marked as looked through, which a review of a high risk class asks before acceptance.
     pub fn all_viewed(&self) -> bool {
-        self.ivars().state.borrow().files.iter().all(|f| f.viewed)
+        self.ivars().state.borrow().all_viewed()
     }
 
     #[expect(
@@ -246,16 +222,11 @@ impl ReviewDiff {
     }
 
     fn row(&self, row: isize) -> Option<Row> {
-        let state = self.ivars().state.borrow();
-        usize::try_from(row).ok().and_then(|r| state.rows.get(r).copied())
+        self.ivars().state.borrow().row(row)
     }
 
     fn line_kind(&self, row: isize) -> Option<ide_git::LineKind> {
-        let Some(Row::Line(f, h, l)) = self.row(row) else {
-            return None;
-        };
-        let state = self.ivars().state.borrow();
-        Some(state.files.get(f)?.diff.hunks.get(h)?.lines.get(l)?.kind)
+        self.ivars().state.borrow().line_kind(row)
     }
 
     fn cell(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
@@ -291,12 +262,7 @@ impl ReviewDiff {
             Some(Row::More(..)) => MORE_HEIGHT,
             Some(Row::Note(f, h, n)) => {
                 let state = self.ivars().state.borrow();
-                let text = state
-                    .files
-                    .get(f)
-                    .and_then(|file| file.hunks.get(h))
-                    .and_then(|hunk| hunk.notes.get(n));
-                text.map_or(NOTICE_HEIGHT, |text| self.note_height(text))
+                state.note(f, h, n).map_or(NOTICE_HEIGHT, |text| self.note_height(text))
             }
             Some(Row::Line(..)) | None => self.ivars().cells.line_height(),
         }
@@ -354,13 +320,7 @@ impl ReviewDiff {
 
     /// Brings the table's rows in line with the state, inserting and removing only the rows that changed.
     fn relayout(&self) {
-        let (start, gone, come) = {
-            let mut state = self.ivars().state.borrow_mut();
-            let rows = model::rows(&state.files, &state.shown);
-            let span = model::changed_span(&state.rows, &rows);
-            state.rows = rows;
-            span
-        };
+        let (start, gone, come) = self.ivars().state.borrow_mut().relayout();
         let table = self.table();
         let none = NSTableViewAnimationOptions::EffectNone;
         table.beginUpdates();
@@ -381,19 +341,8 @@ impl ReviewDiff {
 
     /// Keeps or drops the hunk numbered `ordinal` across all files, as its checkbox does; whether it could.
     fn toggle_hunk(&self, ordinal: usize, accepted: bool) -> bool {
-        let id = {
-            let mut state = self.ivars().state.borrow_mut();
-            if !state.enabled {
-                return false;
-            }
-            let Some((f, h)) = model::at_ordinal(&state.files, ordinal) else {
-                return false;
-            };
-            let Some(hunk) = state.files.get_mut(f).and_then(|file| file.hunks.get_mut(h)) else {
-                return false;
-            };
-            hunk.accepted = accepted;
-            hunk.id.clone()
+        let Some(id) = self.ivars().state.borrow_mut().toggle_hunk(ordinal, accepted) else {
+            return false;
         };
         self.reload_rows(|row| matches!(row, Row::Hunk(..)) && self.is_ordinal(row, ordinal));
         self.ivars().owner.hunk_toggled(&id, accepted);
@@ -401,33 +350,18 @@ impl ReviewDiff {
     }
 
     fn is_ordinal(&self, row: Row, ordinal: usize) -> bool {
-        let Row::Hunk(f, h) = row else { return false };
-        model::ordinal(&self.ivars().state.borrow().files, f, h) == ordinal
+        self.ivars().state.borrow().is_ordinal(row, ordinal)
     }
 
     /// Marks file `f` as looked through, which shuts it, or takes that back, which opens it, as its checkbox does;
     /// whether it could.
     fn mark_viewed(&self, f: usize, viewed: bool) -> bool {
-        let path = {
-            let mut state = self.ivars().state.borrow_mut();
-            if !state.enabled {
-                return false;
-            }
-            let Some(file) = state.files.get_mut(f) else {
-                return false;
-            };
-            file.viewed = viewed;
-            let path = file.path().to_path_buf();
-            if viewed {
-                state.shown.collapsed.insert(path.clone());
-            } else {
-                state.shown.collapsed.remove(&path);
-            }
-            path
+        let Some(path) = self.ivars().state.borrow_mut().mark_viewed(f, viewed) else {
+            return false;
         };
         self.relayout();
         self.reload_rows(|row| row == Row::File(f));
-        let header = self.ivars().state.borrow().rows.iter().position(|r| *r == Row::File(f));
+        let header = self.ivars().state.borrow().header_of(f);
         if viewed && let Some(index) = header {
             self.table().scrollRowToVisible(isize::try_from(index).unwrap_or(0));
         }
@@ -437,33 +371,16 @@ impl ReviewDiff {
 
     /// Opens or shuts file `f`, as its disclosure does.
     fn set_open(&self, f: usize, open: bool) {
-        {
-            let mut state = self.ivars().state.borrow_mut();
-            let Some(path) = state.files.get(f).map(|file| file.path().to_path_buf()) else {
-                return;
-            };
-            if open {
-                state.shown.collapsed.remove(&path);
-            } else {
-                state.shown.collapsed.insert(path);
-            }
+        if self.ivars().state.borrow_mut().set_open(f, open) {
+            self.relayout();
         }
-        self.relayout();
     }
 
     /// Shows all lines of the long hunk numbered `ordinal`.
     fn show_full(&self, ordinal: usize) {
-        {
-            let mut state = self.ivars().state.borrow_mut();
-            let Some((f, h)) = model::at_ordinal(&state.files, ordinal) else {
-                return;
-            };
-            let Some(path) = state.files.get(f).map(|file| file.path().to_path_buf()) else {
-                return;
-            };
-            state.shown.full.insert((path, h));
+        if self.ivars().state.borrow_mut().show_full(ordinal) {
+            self.relayout();
         }
-        self.relayout();
     }
 }
 

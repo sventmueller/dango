@@ -29,7 +29,6 @@ const DOT: f64 = 6.0;
 const CORNER: (f64, f64) = (1.0, 6.0);
 /// The pencil's size against the panel switches'.
 const PENCIL_SCALE: f64 = 0.8;
-/// The room between a row's two lines.
 const LINE_GAP: f64 = 1.0;
 /// How much wider and taller than its symbol a panel switch is, so that it is easy to hit.
 const SWITCH_PADDING: f64 = 9.0;
@@ -298,12 +297,10 @@ impl Cell {
         self.setAccessibilityLabel(Some(&ns(&workspace.spoken(home))));
     }
 
-    /// The field that shows the workspace's name.
     pub(crate) fn name(&self) -> Option<Retained<NSTextField>> {
         self.ivars().parts.get().map(|parts| parts.heading.clone())
     }
 
-    /// Whether the row shows the pencil that renames its workspace.
     pub(crate) fn has_pencil(&self) -> bool {
         self.ivars()
             .parts
@@ -426,8 +423,7 @@ fn show_switches(
     }
 }
 
-/// Shows the switch `button` of `panel` in `workspace`'s row, in the accent colour while the panel is open, and adds
-/// it to `toggles`.
+/// Shows `button` in the accent colour while its panel is open.
 fn show_panel_switch(
     button: &Retained<NSButton>,
     panel: Panel,
@@ -534,7 +530,6 @@ pub fn mark_color(mark: Mark) -> Retained<NSColor> {
     }
 }
 
-/// The dot, tinted for a mark as the row shows one.
 fn dot(mtm: MainThreadMarker) -> Retained<NSImageView> {
     let dot = NSImageView::new(mtm);
     dot.setImage(ide_ui_common::util::symbol_at("circle.fill", "", ui_size::scaled(DOT)).as_deref());

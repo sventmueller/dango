@@ -139,7 +139,6 @@ impl Terminals {
         }
     }
 
-    /// The tab that shows view `view`.
     pub(crate) fn tab_of(&self, view: u64) -> Option<TabId> {
         self.shells.borrow().get(&view).map(|shell| shell.tab)
     }
@@ -379,6 +378,9 @@ impl Terminals {
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+
+#[cfg(test)]
+mod tests;
 
 /// Reads the branch of `folder` for the shell of `view` off the main thread, for what the suggestions weigh.
 fn read_branch(back: Back, view: u64, folder: PathBuf) {

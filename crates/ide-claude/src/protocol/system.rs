@@ -16,18 +16,14 @@ pub enum System {
         status: Option<String>,
         /// The permission mode, when it changed.
         permission_mode: Option<String>,
-        /// Whether a compaction failed.
         compact_failed: bool,
-        /// Why it failed.
         compact_error: Option<String>,
     },
     /// A request failed and is retried.
     ApiRetry(ApiRetry),
     /// The conversation was compacted.
     CompactBoundary(CompactBoundary),
-    /// A task started.
     TaskStarted(TaskStarted),
-    /// A task's progress.
     TaskProgress(TaskProgress),
     /// Fields of a task changed.
     TaskUpdated(TaskUpdated),
@@ -37,22 +33,18 @@ pub enum System {
     BackgroundTasksChanged(Vec<BackgroundTask>),
     /// A hook started, printed or ended.
     Hook(Hook),
-    /// The session's state.
     SessionStateChanged(String),
     /// A text line to show.
     Informational {
-        /// The text.
         content: String,
         /// `info`, `notice`, `suggestion` or `warning`.
         level: String,
     },
     /// What a local slash command printed.
     LocalCommandOutput(String),
-    /// A notification.
     Notification(String),
     /// A tool call was denied without asking.
     PermissionDenied {
-        /// The call.
         tool_use_id: String,
         /// What the model was told.
         message: String,
@@ -64,7 +56,6 @@ pub enum System {
         /// Frames the CLI took back.
         retracted: Vec<String>,
     },
-    /// The slash commands changed.
     CommandsChanged(Vec<Value>),
     /// The disk is full and the transcript is not written.
     WritesLost(String),
@@ -74,7 +65,6 @@ pub enum System {
         state: String,
         /// Which connection it speaks of.
         epoch: Option<u64>,
-        /// Why it failed.
         detail: Option<String>,
     },
     /// Any other subtype.
@@ -146,12 +136,9 @@ pub struct Init {
     pub(crate) model: String,
     #[serde(rename = "permissionMode")]
     pub(crate) permission_mode: String,
-    /// The tools the model can call.
     pub(crate) tools: Vec<String>,
-    /// The MCP servers and their state.
     pub(crate) mcp_servers: Vec<McpServer>,
     pub(crate) slash_commands: Vec<String>,
-    /// The subagent types.
     pub(crate) agents: Vec<String>,
     pub(crate) skills: Vec<String>,
     pub(crate) claude_code_version: String,
@@ -173,16 +160,13 @@ pub(crate) struct McpServer {
     pub(crate) status: String,
 }
 
-/// A request failed and is retried.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ApiRetry {
-    /// The attempt that failed.
     #[serde(default)]
     pub(crate) attempt: u32,
     /// How many attempts are made at most.
     #[serde(default)]
     pub(crate) max_retries: u32,
-    /// How long the CLI waits.
     #[serde(default)]
     pub(crate) retry_delay_ms: u64,
     /// The HTTP status, when there was a response.
@@ -218,7 +202,6 @@ pub struct TaskStarted {
     pub(crate) description: String,
     #[serde(default)]
     pub(crate) subagent_type: Option<String>,
-    /// Whether it started in the background.
     #[serde(default)]
     pub(crate) is_backgrounded: Option<bool>,
     /// The subagent task that started it.
@@ -240,12 +223,10 @@ pub struct TaskStarted {
 #[serde(default)]
 pub(crate) struct TaskUsage {
     pub(crate) total_tokens: u64,
-    /// Tools called.
     pub(crate) tool_uses: u64,
     pub(crate) duration_ms: u64,
 }
 
-/// A task's progress.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TaskProgress {
     pub(crate) task_id: String,
@@ -260,7 +241,6 @@ pub struct TaskProgress {
     /// Counts so far.
     #[serde(default)]
     pub(crate) usage: TaskUsage,
-    /// The tool it called last.
     #[serde(default)]
     pub(crate) last_tool_name: Option<String>,
     /// A one-line status.
@@ -268,18 +248,15 @@ pub struct TaskProgress {
     pub(crate) summary: Option<String>,
 }
 
-/// Fields of a task that changed.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TaskUpdated {
     pub(crate) task_id: String,
     #[serde(default)]
     pub(crate) run_id: Option<String>,
-    /// What changed.
     #[serde(default)]
     pub(crate) patch: TaskPatch,
 }
 
-/// The changed fields of a task.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct TaskPatch {
@@ -289,11 +266,9 @@ pub(crate) struct TaskPatch {
     /// When it ended, in milliseconds since 1970.
     pub(crate) end_time: Option<f64>,
     pub(crate) error: Option<String>,
-    /// Whether it runs in the background.
     pub(crate) is_backgrounded: Option<bool>,
 }
 
-/// A task ended.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TaskNotification {
     pub(crate) task_id: String,
@@ -308,7 +283,6 @@ pub struct TaskNotification {
     /// The file its output went to.
     #[serde(default)]
     pub(crate) output_file: Option<String>,
-    /// A summary of what it did.
     #[serde(default)]
     pub(crate) summary: Option<String>,
     /// Its final counts.
@@ -341,7 +315,6 @@ pub struct Hook {
     pub(crate) hook_id: String,
     #[serde(default)]
     pub(crate) hook_name: String,
-    /// The event it runs for.
     #[serde(default)]
     pub(crate) hook_event: String,
     /// Its combined output.

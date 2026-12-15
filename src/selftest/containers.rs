@@ -1,8 +1,9 @@
 //! The `containers-panel` scenario (B33): with a stand-in `docker` on the panel's PATH, a hidden Containers panel reads
-//! Docker once without watching it; the panel shows an empty state without `docker`, "Docker läuft nicht" while the daemon does not answer and tries again by itself, then
-//! the tree of the folder's Compose project, single containers, images and volumes; its commands stop a container, open
-//! its port in a browser tab and its logs in a terminal tab that does not come back after a restart; Compose commands
-//! only in a trusted folder; deleting a volume asks with a sheet whose destructive button is not the default.
+//! Docker once without watching it; the panel shows an empty state without `docker`, "Docker läuft nicht" while the
+//! daemon does not answer and tries again by itself, then the tree of the folder's Compose project, single containers,
+//! images and volumes; its commands stop a container, open its port in a browser tab and its logs in a terminal tab
+//! that does not come back after a restart; Compose commands only in a trusted folder; deleting a volume asks with a
+//! sheet whose destructive button is not the default.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -156,7 +157,7 @@ fn preloaded(window: &WindowController) {
             let hidden = the_panel().is_some_and(|p| !p.started() && !p.watching());
             let watched = calls().lines().any(|l| l.contains("events"));
             if let Some(window) = controller() {
-                window.activate_panel(Panel::Containers);
+                window.sidebar().activate_panel(Panel::Containers);
             }
             check(
                 "a hidden panel reads Docker once in the background without watching it, and opens with its list",
@@ -229,7 +230,7 @@ fn hidden() {
     let Some(window) = controller() else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    window.activate_panel(Panel::Files);
+    window.sidebar().activate_panel(Panel::Files);
     let calls_before = calls().lines().count();
     wait_within(
         Duration::from_secs(10),
@@ -243,7 +244,7 @@ fn hidden() {
                 format!("{} calls before, {} after", calls_before, calls().lines().count()),
             );
             if let Some(window) = controller() {
-                window.activate_panel(Panel::Containers);
+                window.sidebar().activate_panel(Panel::Containers);
             }
             tree();
         },
@@ -380,7 +381,7 @@ fn logs() {
             check(
                 "the logs open in a terminal tab that does not open again after a restart",
                 opened && kept == Some(false),
-                format!("{kept:?} {:?}", controller().map(|c| c.tab_titles())),
+                format!("{kept:?} {:?}", controller().map(|c| crate::window::tab_titles(&c))),
             );
             compose();
         },
@@ -419,7 +420,7 @@ fn delete() {
     perform(t("Löschen …"));
     wait_within(
         Duration::from_secs(10),
-        || controller().is_some_and(|c| c.has_sheet()),
+        || controller().is_some_and(|c| crate::window::has_sheet(&c)),
         move |asked| {
             let default = sheet_default_button(&root());
             let destructive = sheet_views(&root())

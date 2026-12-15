@@ -1,5 +1,5 @@
-use ide_core::layout::{Editor, Kind, Layout, Tab, Untitled, Welcome, WindowTab};
 use ide_dap::kept::{ConsoleKind, ConsoleLine};
+use ide_layout::{Editor, Kind, Layout, Tab, Untitled, Welcome, WindowTab};
 use serde_json::Value;
 
 use crate::agent_tab::KeptAgent;
@@ -11,7 +11,7 @@ use crate::terminal::{KeptCli, KeptTerminal};
 use ide_ui_agent::KeptSession;
 
 /// A layout file of version 4 as the app writes it, with a document of every kind and the debugger's part.
-const STORED: &str = include_str!("../../../crates/ide-core/src/layout/stored-v4.json");
+const STORED: &str = include_str!("../../../crates/ide-layout/src/stored-v4.json");
 
 /// The names of every kind of document the app keeps in a layout.
 const NAMES: &[&str] = &[
@@ -182,9 +182,9 @@ fn a_console_without_its_history_reads_as_an_empty_one() {
     );
 }
 
-fn panes_mut(node: &mut ide_core::layout::Node) -> Vec<&mut ide_core::layout::Pane> {
+fn panes_mut(node: &mut ide_layout::Node) -> Vec<&mut ide_layout::Pane> {
     match node {
-        ide_core::layout::Node::Pane(pane) => vec![pane],
-        ide_core::layout::Node::Split { children, .. } => children.iter_mut().flat_map(panes_mut).collect(),
+        ide_layout::Node::Pane(pane) => vec![pane],
+        ide_layout::Node::Split { children, .. } => children.iter_mut().flat_map(panes_mut).collect(),
     }
 }

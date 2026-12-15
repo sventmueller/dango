@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use ide_git::{FileDiff, LineKind};
+use ide_git::{Change, FileDiff, LineKind};
 
 /// How many lines of a hunk show before the rest waits behind a button.
 pub(crate) const HUNK_CAP: usize = 300;
@@ -11,7 +11,6 @@ pub(crate) const HUNK_CAP: usize = 300;
 /// One file of the diff under review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewFile {
-    /// The file's diff.
     pub(crate) diff: FileDiff,
     /// One entry for each hunk of `diff`, in their order; a hunk without one shows without its checkbox.
     pub(crate) hunks: Vec<ReviewHunk>,
@@ -25,7 +24,6 @@ impl ReviewFile {
         ReviewFile { diff, hunks, viewed }
     }
 
-    /// The entries of its hunks.
     pub fn hunks(&self) -> &[ReviewHunk] {
         &self.hunks
     }
@@ -181,6 +179,17 @@ pub(crate) fn at_ordinal(files: &[ReviewFile], mut ordinal: usize) -> Option<(us
     None
 }
 
+/// The path as a file's header shows it, both names for a renamed or copied file.
+pub(crate) fn shown_path(file: &ReviewFile) -> String {
+    let diff = &file.diff;
+    match (&diff.change, &diff.old_path, &diff.new_path) {
+        (Change::Renamed { .. } | Change::Copied { .. }, Some(old), Some(new)) if old != new => {
+            format!("{} → {}", old.display(), new.display())
+        }
+        _ => file.path().display().to_string(),
+    }
+}
+
 /// Whether `a` and `b` differ in their flags only, so the rows stay as they are.
 pub(crate) fn same_shape(a: &[ReviewFile], b: &[ReviewFile]) -> bool {
     a.len() == b.len()
@@ -210,7 +219,7 @@ pub(crate) fn changed_span(old: &[Row], new: &[Row]) -> (usize, usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ide_git::{Change, Hunk, Line};
+    use ide_git::{Hunk, Line};
 
     fn hunk(lines: usize) -> Hunk {
         Hunk {
@@ -356,5 +365,21 @@ mod tests {
         assert_eq!(changed_span(&old, &new), (1, 2, 0));
         assert_eq!(changed_span(&new, &old), (1, 0, 2));
         assert_eq!(changed_span(&old, &old), (4, 0, 0));
+    }
+
+    #[test]
+    fn a_renamed_or_copied_file_shows_both_names_and_others_only_theirs() {
+        let mut renamed = file("new.rs", vec![hunk(1)], &[]);
+        renamed.diff.old_path = Some("old.rs".into());
+        renamed.diff.change = Change::Renamed { similarity: 90 };
+        assert_eq!(shown_path(&renamed), "old.rs → new.rs");
+        renamed.diff.change = Change::Copied { similarity: 100 };
+        assert_eq!(shown_path(&renamed), "old.rs → new.rs");
+        renamed.diff.change = Change::Modified;
+        assert_eq!(shown_path(&renamed), "new.rs");
+        let mut deleted = file("gone.rs", vec![], &[]);
+        deleted.diff.new_path = None;
+        deleted.diff.change = Change::Deleted;
+        assert_eq!(shown_path(&deleted), "gone.rs");
     }
 }

@@ -310,7 +310,7 @@ impl AgentTab {
     }
 
     /// Trusts the tab's workspace; its agent tabs then start their sessions again with the project's configuration
-    /// (E21).
+    /// (E22).
     pub(crate) fn trust_workspace(&self) {
         crate::host::host().trust(self.controller.id(), &self.cwd);
     }
@@ -325,7 +325,8 @@ impl AgentTab {
         self.launcher.start(self);
     }
 
-    /// Opens a terminal in the folder, where `claude` signs in by itself.
+    /// Signs an ACP agent in with its method `index`; for Claude, opens a terminal in the folder, where `claude` signs
+    /// in by itself.
     pub fn sign_in(&self, index: usize) {
         if self.agent.is_acp() {
             return self.launcher.acp_sign_in(self, index);
@@ -429,7 +430,6 @@ pub(super) const REMOTE_OPEN: isize = 0;
 pub(super) const REMOTE_COPY: isize = 1;
 pub(super) const REMOTE_END: isize = 2;
 
-/// Puts `text` on the general pasteboard.
 pub(super) fn copy_text(text: &str) {
     let pasteboard = NSPasteboard::generalPasteboard();
     pasteboard.clearContents();

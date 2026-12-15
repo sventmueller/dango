@@ -7,47 +7,38 @@ use ide_process::Ending;
 
 use crate::DownloadError;
 
-/// A stage of an installation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
-    /// Downloading.
     Downloading,
     /// Checking what was downloaded.
     Verifying,
-    /// Unpacking it.
     Unpacking,
     /// Running the installing program, such as `go install`.
     Running,
-    /// Installed.
     Done,
 }
 
 /// What an installation reports while it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Progress {
-    /// A new stage began.
     Step(Step),
     /// Bytes downloaded so far.
     Bytes {
-        /// So far.
         done: u64,
-        /// Of this many, if known.
+        /// None when the size is not known.
         total: Option<u64>,
     },
     /// A line the installing program printed.
     Output(String),
 }
 
-/// Why an installation failed.
 #[derive(Debug)]
 pub enum InstallError {
     /// The user cancelled it.
     Cancelled,
     /// A program it needs is not on the login shell's PATH, such as `go`, `node` or `npm`.
     Missing(&'static str),
-    /// The installing program failed.
     Failed {
-        /// Which.
         program: String,
         /// How it ended; `None` if it took too long.
         ending: Option<Ending>,

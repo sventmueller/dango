@@ -22,7 +22,7 @@ const ANSWER: &str = "Semikolons gehen jetzt auch.";
 
 pub(crate) fn run() {
     helpers::open_project(SCENARIO, PROJECT, &[("README.md", "# CSV\n")], |controller| {
-        let Some(root) = controller.project_root() else {
+        let Some(root) = controller.folder().project_root() else {
             return give_up(SCENARIO, "the window has a folder");
         };
         let turn = ScriptTurn::new(vec![Step::Say(ANSWER.into())], End::Succeed);

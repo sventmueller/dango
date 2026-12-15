@@ -45,7 +45,6 @@ pub enum Refusal {
     OtherBranch {
         /// The branch it is on; `None` when HEAD is detached.
         current: Option<String>,
-        /// The order's base branch.
         base: String,
     },
     /// A merge, rebase, cherry-pick or revert waits in the user's working copy.
@@ -58,7 +57,6 @@ pub enum Refusal {
     },
     /// The order's branch no longer points at the commit the user accepted.
     Moved {
-        /// The accepted commit.
         expected: CommitId,
         /// Where the branch points now; `None` when it is gone.
         actual: Option<CommitId>,
@@ -75,7 +73,6 @@ pub enum Refusal {
 pub enum TakeOverError {
     /// The take-over waits for the user, for this reason.
     Refused(Refusal),
-    /// git failed.
     Git(Error),
 }
 

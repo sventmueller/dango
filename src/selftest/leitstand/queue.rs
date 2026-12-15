@@ -134,7 +134,7 @@ fn opened(root: PathBuf) {
     );
 }
 
-/// Starts the orders of `orders` and hands their ids to `then` once each waits for G1.
+/// Starts the orders of `orders` and hands their ids to `then` once each waits for its specification's approval (G1).
 fn start(root: PathBuf, orders: [(&'static str, &'static str, &'static str); 2], then: fn(PathBuf, Vec<OrderId>)) {
     let cx = crate::context::app();
     let mut ids = Vec::new();
@@ -299,7 +299,9 @@ fn take_over_all(root: PathBuf) {
     for id in &ids {
         let fingerprint = cx
             .leitstand()
-            .with_order(&root, id, |o| o.evidence().map(|e| e.fingerprint().to_string()))
+            .with_order(&root, id, |o| {
+                o.review().evidence().map(|e| e.fingerprint().to_string())
+            })
             .flatten();
         let Some(fingerprint) = fingerprint else {
             return give_up_saying(SCENARIO, "every order has evidence to accept", state(&root, id));

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ide_cloud::{Cloud, DatedRecord, InstanceSlot, Priority, Push};
+use ide_cloud::{Cloud, CloudError, DatedRecord, InstanceSlot, Priority, Push};
 use ide_companion::COMMAND_TYPE;
 use ide_server::Hub;
 use ide_server::bridge::Identity;
@@ -37,8 +37,8 @@ fn wait<T: Send + 'static>(ask: impl FnOnce(Box<dyn FnOnce(Result<T, Error>) + S
 }
 
 /// `done` as CloudKit's callbacks take it, its words as the store's error.
-fn failed<T, E: Into<String>>(done: Box<dyn FnOnce(Result<T, Error>) + Send>) -> impl FnOnce(Result<T, E>) + Send {
-    move |result| done(result.map_err(|why| Error::Failed(why.into())))
+fn failed<T>(done: Box<dyn FnOnce(Result<T, Error>) + Send>) -> impl FnOnce(Result<T, CloudError>) + Send {
+    move |result| done(result.map_err(|why| Error::Failed(why.to_string())))
 }
 
 fn found(kind: &str, records: Vec<DatedRecord>) -> Vec<Found> {
@@ -160,10 +160,14 @@ mod tests {
     #[test]
     fn a_request_waits_for_cloudkits_answer_and_takes_its_words_as_the_error() {
         assert_eq!(wait::<u32>(|done| done(Ok(5))), Ok(5));
-        let refused = wait::<u32>(|done| failed(done)(Err::<u32, &str>("quota exceeded")));
-        assert_eq!(refused, Err(Error::Failed("quota exceeded".to_owned())));
+        let quota = CloudError::CloudKit {
+            code: 25,
+            description: "quota exceeded".to_owned(),
+        };
+        let refused = wait::<u32>(|done| failed(done)(Err(quota)));
+        assert_eq!(refused, Err(Error::Failed("quota exceeded (code 25)".to_owned())));
         let answered = wait::<u32>(|done| {
-            std::thread::spawn(move || failed(done)(Ok::<u32, String>(7)));
+            std::thread::spawn(move || failed(done)(Ok(7)));
         });
         assert_eq!(answered, Ok(7), "an answer from another thread");
     }

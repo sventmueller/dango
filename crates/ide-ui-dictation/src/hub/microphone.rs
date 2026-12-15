@@ -10,7 +10,7 @@ use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAud
 
 use ide_ui_common::util::{guarded, main_soon};
 
-/// Whether macOS has an answer about the microphone yet.
+/// Whether macOS has no answer about the microphone yet; the self-test counts as answered.
 pub(super) fn undecided() -> bool {
     #[cfg(feature = "selftest")]
     if super::in_selftest() {

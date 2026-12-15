@@ -54,7 +54,6 @@ pub struct PlanNote {
     pub id: u64,
     /// Where the passage starts in the plan's rendered text, in UTF-16 units, which tells repeated passages apart.
     pub(crate) location: usize,
-    /// The passage.
     pub quote: String,
     /// What the user says about it.
     pub comment: String,

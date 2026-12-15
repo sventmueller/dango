@@ -64,3 +64,27 @@ fn draft(block: &Block) -> String {
         _ => tf("Die Ausgabe des Befehls „{}“ hängt an.", &[&block.command]),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block(exit_code: Option<i32>) -> Block {
+        Block {
+            command: "cargo test".into(),
+            output: "failed".into(),
+            exit_code,
+        }
+    }
+
+    #[test]
+    fn the_draft_names_the_command_and_the_exit_code_only_of_a_failure() {
+        let failed = draft(&block(Some(101)));
+        assert!(failed.contains("cargo test") && failed.contains("101"), "{failed}");
+        for ended in [Some(0), None] {
+            let draft = draft(&block(ended));
+            assert!(draft.contains("cargo test") && !draft.contains("101"), "{draft}");
+        }
+        assert_ne!(draft(&block(Some(1))), draft(&block(Some(0))));
+    }
+}

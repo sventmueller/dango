@@ -1,7 +1,8 @@
-//! A specification as a document without a session (E178, F63), such as a work order's Markdown file at G1: the text
-//! beside the comments on its passages, laid out as a plan's document. "Kommentare senden" hands every comment under
-//! the passage it quotes to whoever reads the answer, the order's planner; "Freigeben" and "Verwerfen" answer it as
-//! G1 does. The answer goes out on the next turn of the main thread, as it may take the view away.
+//! A specification as a document without a session (E178, F63), such as a work order's Markdown file at G1, the gate
+//! where the user approves it before the build: the text beside the comments on its passages, laid out as a plan's
+//! document. "Kommentare senden" hands every comment under the passage it quotes to whoever reads the answer, the
+//! order's planner; "Freigeben" and "Verwerfen" answer it as G1 does. The answer goes out on the next turn of the main
+//! thread, as it may take the view away.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
@@ -32,13 +33,11 @@ pub enum SpecAnswer {
     Approve,
     /// Send it back with these comments, each under the passage it quotes.
     Comment(String),
-    /// Throw it away.
     Discard,
 }
 
 /// A specification to show, and who hears what the user does with it.
 pub struct Spec {
-    /// Its Markdown.
     pub markdown: String,
     /// Called with each answer, on the main thread.
     pub answer: Rc<dyn Fn(SpecAnswer)>,

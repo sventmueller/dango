@@ -19,7 +19,6 @@ const LEAKS_FOUND: i32 = 3;
 pub enum SecretScan {
     /// gitleaks is not on the login shell's PATH, so nothing was checked.
     NotInstalled,
-    /// Nothing was found.
     Clean,
     /// Possible secrets; their values are not included.
     Found(Vec<Finding>),
@@ -34,9 +33,7 @@ pub struct Finding {
     pub description: String,
     /// The file, relative to the repository's root.
     pub file: PathBuf,
-    /// The line it starts on.
     pub line: u32,
-    /// The line it ends on.
     pub end_line: u32,
     /// The commit it is in; `None` for staged changes.
     pub commit: Option<CommitId>,

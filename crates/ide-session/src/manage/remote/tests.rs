@@ -178,7 +178,7 @@ fn calls_and_replies_cross_as_json_text_unchanged() {
     let replies = [
         ManageReply::Done(Ok(())),
         ManageReply::Address(Ok(None)),
-        ManageReply::Text(Err("nope".into())),
+        ManageReply::Text(Err(Explained("nope".into()))),
         ManageReply::Goal(Ok(Some(Goal {
             objective: "ship".into(),
             status: GoalStatus::Active,

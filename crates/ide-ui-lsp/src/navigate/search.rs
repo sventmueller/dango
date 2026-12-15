@@ -21,7 +21,6 @@ pub(crate) struct Asked {
 /// The asking editor as it is when an answer comes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Now {
-    /// The revision of its document.
     pub(crate) revision: Revision,
     /// Whether its tab is in front in a window.
     pub(crate) in_view: bool,

@@ -76,7 +76,6 @@ fn headers(endpoint: &Endpoint, key: Option<&ApiKey>, model: Option<&str>) -> Ve
     headers
 }
 
-/// The request body.
 pub(crate) fn body(request: &Request<'_>, first_party: bool) -> Value {
     let tools: Vec<Value> = request
         .tools

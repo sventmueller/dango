@@ -17,12 +17,10 @@ impl<E> Responder<E> {
         }
     }
 
-    /// Answers with `result`.
     pub fn ok(mut self, result: serde_json::Value) {
         self.answer(Ok(result));
     }
 
-    /// Refuses with `refusal`.
     pub fn fail(mut self, refusal: E) {
         self.answer(Err(refusal));
     }

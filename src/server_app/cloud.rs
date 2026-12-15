@@ -117,7 +117,7 @@ impl ServerCloud {
             let icloud = match account {
                 Ok(Account::Available) => Availability::Available,
                 Ok(other) => Availability::Unavailable(format!("{other:?}")),
-                Err(why) => Availability::Unavailable(why),
+                Err(why) => Availability::Unavailable(why.to_string()),
             };
             this.log(&format!("iCloud {icloud:?}"));
             this.update(|status| status.icloud = icloud);

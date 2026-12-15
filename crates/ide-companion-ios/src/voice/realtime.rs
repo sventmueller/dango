@@ -28,27 +28,36 @@ pub(crate) enum Event {
     Created,
     /// The configuration took effect.
     Updated,
-    /// The user started speaking.
     SpeechStarted,
-    /// The user stopped speaking.
     SpeechStopped,
     /// The user's turn became item `0` of the conversation.
     Committed(String),
     /// The transcript of the user's turn `item`, `None` when it failed.
-    Transcribed { item: String, text: Option<String> },
+    Transcribed {
+        item: String,
+        text: Option<String>,
+    },
     /// The model started a response.
     ResponseStarted,
     /// A piece of the answer's audio, as samples.
-    Audio { item: String, samples: Vec<i16> },
+    Audio {
+        item: String,
+        samples: Vec<i16>,
+    },
     /// The response ended, with the functions it called and the tokens it was billed.
-    ResponseDone { calls: Vec<Call>, usage: Usage },
+    ResponseDone {
+        calls: Vec<Call>,
+        usage: Usage,
+    },
     /// The server refused something.
-    Error { code: String, message: String },
+    Error {
+        code: String,
+        message: String,
+    },
     /// Nothing the app acts on.
     Other,
 }
 
-/// Reads one server event.
 pub(crate) fn parse(text: &str) -> Event {
     let Ok(event) = serde_json::from_str::<Value>(text) else {
         return Event::Other;

@@ -150,7 +150,7 @@ pub(super) fn run(remote: Rc<Remote>, then: impl FnOnce() + 'static) {
             "the workspace may run programs on its server, as the Git part allowed",
         );
     }
-    let (Some(there), Some(root)) = (remote.mirror().there(&remote.base), controller.project_root()) else {
+    let (Some(there), Some(root)) = (remote.mirror().there(&remote.base), controller.folder().project_root()) else {
         return give_up(SCENARIO, "the copy knows its folder there");
     };
     let names = Rc::new(Names::new());
@@ -199,7 +199,7 @@ fn formatted(part: Part) {
             let Some(view) = super::copy::editor_of(&part.controller, &file).filter(|_| opened) else {
                 return give_up(SCENARIO, "the file Prettier formats opens in an editor");
             };
-            let root = part.controller.project_root().unwrap_or_default();
+            let root = part.controller.folder().project_root().unwrap_or_default();
             let language = view
                 .document()
                 .language()
@@ -249,7 +249,7 @@ fn tested(part: Part) {
     let Some(panel) = crate::tests_panel::panel_of(&part.controller) else {
         return give_up(SCENARIO, "the remote workspace has a Tests panel");
     };
-    part.controller.activate_panel(Panel::Tests);
+    part.controller.sidebar().activate_panel(Panel::Tests);
     panel.list(false);
     let found = panel.clone();
     wait_within(
@@ -291,7 +291,7 @@ fn contained(part: Part) {
     let Some(panel) = crate::containers_panel::panel_of(&part.controller) else {
         return give_up(SCENARIO, "the remote workspace has a Containers panel");
     };
-    part.controller.activate_panel(Panel::Containers);
+    part.controller.sidebar().activate_panel(Panel::Containers);
     panel.set_path(std::path::Path::new(&format!("{}/bin", part.there)));
     let probe = panel.clone();
     wait_within(
@@ -433,7 +433,7 @@ fn stopped(
 
 /// The CI panel reads the repository there and gets as far as its remote.
 fn integrated(part: Part) {
-    part.controller.activate_panel(Panel::Ci);
+    part.controller.sidebar().activate_panel(Panel::Ci);
     crate::ci_panel::shown(&part.controller);
     let probe = part.controller.clone();
     wait_within(

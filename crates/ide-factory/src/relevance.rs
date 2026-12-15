@@ -11,11 +11,8 @@ use crate::station::RiskClass;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind", content = "from")]
 pub enum ChangeKind {
-    /// A new file.
     Added,
-    /// Changed content.
     Modified,
-    /// Removed.
     Deleted,
     /// Moved from the path given, possibly with changes.
     Renamed(String),
@@ -25,17 +22,14 @@ pub enum ChangeKind {
     TypeChanged,
 }
 
-/// One changed path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Change {
     /// The path relative to the repository, after the change.
     pub path: String,
-    /// How it changed.
     pub kind: ChangeKind,
 }
 
 impl Change {
-    /// A change of `kind` at `path`.
     pub fn new(path: &str, kind: ChangeKind) -> Change {
         Change {
             path: path.to_string(),
@@ -103,7 +97,6 @@ const CI_CONFIG: &[&str] = &[
 pub enum TestTool {
     /// Cargo and cargo-nextest.
     Cargo,
-    /// Go.
     Go,
     /// pytest.
     Python,
@@ -112,7 +105,6 @@ pub enum TestTool {
 }
 
 impl TestTool {
-    /// Every tool.
     pub const ALL: [TestTool; 4] = [TestTool::Cargo, TestTool::Go, TestTool::Python, TestTool::JavaScript];
 
     /// Paths of test files; Rust's unit tests inside source files cannot be told apart by path.
@@ -181,10 +173,8 @@ impl TestTool {
     }
 }
 
-/// A path pattern that does not parse.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PatternError {
-    /// The pattern.
     pub pattern: String,
     /// globset's words for what is wrong.
     pub message: String,
@@ -246,7 +236,6 @@ pub struct RelevancePatterns {
 }
 
 impl Relevance {
-    /// The classifier of `patterns`.
     pub fn new(patterns: &RelevancePatterns) -> Result<Relevance, PatternError> {
         let tools: &[TestTool] = if patterns.tools.is_empty() {
             &TestTool::ALL
@@ -268,7 +257,6 @@ impl Relevance {
         })
     }
 
-    /// The classification of `changes`.
     pub fn classify(&self, changes: &[Change]) -> Classification {
         let mut out = Classification::default();
         for change in changes {

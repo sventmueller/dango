@@ -162,7 +162,6 @@ pub struct AgentTab {
     pub(super) composer: Composer,
     pub(super) status: StatusLine,
     pub(super) problem_holder: Retained<NSView>,
-    /// The overlay's line that says how far the agent's installation got.
     pub(super) trust_note: super::tab_trust::TrustNote,
     pub(super) queue_view: Retained<NSStackView>,
     pub(super) state: RefCell<State>,
@@ -496,7 +495,6 @@ impl AgentTab {
         self.state.borrow().title(&untitled(&self.agent))
     }
 
-    /// The thread as it is now.
     pub fn snapshot(&self) -> Thread {
         self.state.borrow().thread().as_ref().clone()
     }

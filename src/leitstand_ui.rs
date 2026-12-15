@@ -128,7 +128,7 @@ fn command(kind: InputKind) -> Option<Command> {
     })
 }
 
-/// The user's defaults for orders (E183).
+/// The user's defaults for orders, kept in the settings (E183).
 pub(crate) fn defaults() -> UserDefaults {
     ide_core::settings::Settings::load_user().get(&crate::leitstand::DEFAULTS)
 }
@@ -423,7 +423,9 @@ impl ide_ui_factory::OpenHost for Orders {
                 false => cx.leitstand().worktree(root, order),
             };
             if let (Some(controller), Some(tree)) = (controller, tree) {
-                controller.activate_panel(ide_ui_common::workbench::Panel::Git);
+                controller
+                    .sidebar()
+                    .activate_panel(ide_ui_common::workbench::Panel::Git);
                 ide_ui_git::reveal_tree(cx.git(), &*controller, &tree);
             }
         });
@@ -505,7 +507,10 @@ impl ide_ui_factory::ViewsHost for Orders {
             Some(spec) => spec.flatten(),
             None => self
                 .0
-                .with(|cx| cx.leitstand().with_order(root, order, |o| o.spec().map(str::to_string)))
+                .with(|cx| {
+                    cx.leitstand()
+                        .with_order(root, order, |o| o.review().spec().map(str::to_string))
+                })
                 .flatten()
                 .flatten(),
         }?;
@@ -627,6 +632,10 @@ impl ide_ui_factory::DescriptionField for DescriptionField {
 
     fn set_attachments(&self, list: Vec<ide_thread::Attachment>) {
         self.field.set_attachments(list);
+    }
+
+    fn arriving(&self) -> bool {
+        self.field.arriving()
     }
 
     fn set_label(&self, label: &str) {

@@ -11,18 +11,14 @@ pub enum Kind {
     Simple,
     /// A rectangle.
     Block,
-    /// Whole words.
     Word,
-    /// Whole lines.
     Line,
 }
 
 /// Which half of a cell a point is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Side {
-    /// The left half.
     Left,
-    /// The right half.
     Right,
 }
 
@@ -31,14 +27,12 @@ pub enum Side {
 pub struct Anchor {
     /// The line, counted from the first row the grid ever had.
     pub line: u64,
-    /// The column.
     pub column: usize,
 }
 
 /// A selection between two anchors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Selection {
-    /// How it grows.
     pub kind: Kind,
     /// Where it started.
     pub start: (Anchor, Side),

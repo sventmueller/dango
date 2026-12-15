@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use ide_core::settings::Key;
@@ -41,7 +40,8 @@ pub trait GeneralHost {
 pub trait ServerHost {
     /// The server's state as it reported it last, while the app is connected to it.
     fn server(&self) -> Option<ServerView>;
-    /// Asks the server to restart.
+    /// Why the app found no server it could talk to, when more went wrong than none running; `None` while connected.
+    fn server_failure(&self) -> Option<ide_core::explain::Explained>;
     fn restart_server(&self);
     /// Asks the server to quit; running work ends with it.
     fn quit_server(&self);
@@ -63,7 +63,6 @@ pub trait ServerHost {
 
 /// The settings sync between the user's Macs (E113), which the General tab switches.
 pub trait SyncHost {
-    /// Whether the user turned the sync on.
     fn sync_enabled(&self) -> bool;
     /// Whether the sync can be turned on: iCloud Drive is on, or the user picked a folder.
     fn sync_available(&self) -> bool;
@@ -133,7 +132,7 @@ pub trait DictationHost {
     fn dictate_with_fn(&self) -> &'static Key<bool>;
 }
 
-/// What the settings window needs of the app (E99).
+/// What the settings window needs of the app, which it reaches only through this host (E99).
 #[cfg(feature = "dictation")]
 pub trait Host:
     StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost
@@ -146,24 +145,15 @@ impl<T> Host for T where
 {
 }
 
-/// What the settings window needs of the app (E99).
+/// What the settings window needs of the app, which it reaches only through this host (E99).
 #[cfg(not(feature = "dictation"))]
 pub trait Host: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
 
 #[cfg(not(feature = "dictation"))]
 impl<T> Host for T where T: StateHost + GeneralHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the settings window belongs to; once, before the window first opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST.get().expect("the app installs its host before the settings open")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the settings window belongs to; once, before the window first opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the settings open";
 }

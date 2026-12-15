@@ -78,6 +78,7 @@ fn collect(controller: &WindowController) {
 /// The orders of the window's folder that are not done, by station.
 fn orders(controller: &WindowController) -> Vec<(OrderId, String, Station)> {
     let Some(panel) = controller
+        .folder()
         .project_root()
         .and_then(|root| crate::leitstand::panel(controller.context(), &root))
     else {
@@ -94,7 +95,11 @@ fn orders(controller: &WindowController) -> Vec<(OrderId, String, Station)> {
 
 /// Reads the sessions of the window's folder on the read lane; the answer finds the window by a weak reference.
 fn read_sessions(controller: &WindowController) {
-    let Some(root) = controller.project_root().or_else(|| controller.project()) else {
+    let Some(root) = controller
+        .folder()
+        .project_root()
+        .or_else(|| controller.folder().project())
+    else {
         return;
     };
     let read = state(controller).reads.get() + 1;
@@ -166,7 +171,7 @@ fn show(controller: &WindowController, section: &NSStackView) {
             )
         })
         .collect();
-    let root = controller.project_root();
+    let root = controller.folder().project_root();
     let files: Vec<(String, String)> = state
         .files
         .borrow()
@@ -273,7 +278,6 @@ pub(in crate::window) fn resume_session(controller: &WindowController, index: is
     });
 }
 
-/// Opens the file at `index`.
 pub(in crate::window) fn open_file(controller: &WindowController, index: isize) {
     if let Some(path) = chosen(&state(controller).files, index) {
         controller.open_file(&path);
@@ -289,8 +293,8 @@ pub(in crate::window) fn open_order(controller: &WindowController, index: isize)
 
 /// Opens a new order's draft; a folder the user does not trust has no Leitstand, so the trust is asked first (E22).
 pub(in crate::window) fn new_order(controller: &WindowController) {
-    if !controller.is_trusted() {
-        return controller.ask_trust_again();
+    if !controller.folder().is_trusted() {
+        return controller.folder().ask_trust_again();
     }
     ide_ui_factory::new_order(controller.handle(), controller.context().factory_ui());
 }

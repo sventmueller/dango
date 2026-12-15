@@ -309,14 +309,12 @@ pub fn rescanned(folder: &Path) {
     }
 }
 
-/// The document was saved.
 pub fn saved(view: &dyn Editor) {
     for (_, server, uri) in servers_of(&state_of(view), view) {
         server.save(&uri);
     }
 }
 
-/// The editor closes.
 pub fn closed(view: &dyn Editor) {
     let state = state_of(view);
     for (_, server, uri) in servers_of(&state, view) {

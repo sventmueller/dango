@@ -22,7 +22,6 @@ pub struct Row {
 /// What a row stands for on disk, as far as the model needs to know.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A folder.
     Folder,
     /// Anything else.
     File,
@@ -39,9 +38,7 @@ pub enum Command {
     OpenAsPreview,
     /// Open an HTML page in a browser tab, served by the app (E131).
     OpenInBrowserTab,
-    /// Make a new file.
     NewFile,
-    /// Make a new folder.
     NewFolder,
     /// Show the row in the Finder.
     Reveal,
@@ -49,7 +46,6 @@ pub enum Command {
     CopyPath,
     /// Copy the path below the folder.
     CopyRelativePath,
-    /// Give the row a new name.
     Rename,
     /// Move the row to the Trash.
     Trash,
@@ -68,7 +64,6 @@ pub enum MenuEntry {
         title: &'static str,
         /// What it runs.
         command: Command,
-        /// Whether it can be chosen.
         enabled: bool,
     },
 }
@@ -80,14 +75,10 @@ pub enum Naming {
     Create {
         /// The folder it goes into.
         parent: PathBuf,
-        /// A file or a folder.
         kind: Kind,
     },
     /// A new name for `path`.
-    Rename {
-        /// What is renamed.
-        path: PathBuf,
-    },
+    Rename { path: PathBuf },
 }
 
 /// Something the controller does for the model.
@@ -125,19 +116,9 @@ pub enum Effect {
         current: String,
     },
     /// Create the file or folder `path`.
-    Create {
-        /// Where it goes.
-        path: PathBuf,
-        /// A file or a folder.
-        kind: Kind,
-    },
+    Create { path: PathBuf, kind: Kind },
     /// Rename `from` to `to`.
-    Rename {
-        /// The present path.
-        from: PathBuf,
-        /// The new path.
-        to: PathBuf,
-    },
+    Rename { from: PathBuf, to: PathBuf },
     /// Tell the user that something did not work.
     Fail {
         /// What went wrong.
@@ -199,7 +180,6 @@ impl Model {
         self.rows.retain(|path, _| live.contains(path));
     }
 
-    /// The row the context menu was opened on.
     pub fn clicked(&self) -> Option<&Path> {
         self.clicked.as_deref()
     }

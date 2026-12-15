@@ -4,7 +4,7 @@
 use crate::control::{Account, CommandInfo, InitializeResult, ModelInfo};
 use crate::protocol::Init;
 
-/// How firmly a feature is promised (E21).
+/// How firmly a feature is promised in the two-tier contract the unversioned protocol needs (R7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
     /// Acceptance depends on it.
@@ -13,18 +13,14 @@ pub enum Tier {
     Experimental,
 }
 
-/// A feature of the Claude connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
     /// Prompts and streamed answers.
     Prompt,
-    /// Thinking.
     Thinking,
-    /// Tool cards.
     ToolCalls,
     /// Permission requests, with the input editable before allowing.
     Permissions,
-    /// Stopping the turn.
     Interrupt,
     /// Changing model and permission mode.
     ModelAndMode,
@@ -32,11 +28,8 @@ pub enum Feature {
     Subagents,
     /// Background tasks, their output and stopping them.
     BackgroundTasks,
-    /// Compaction notices.
     Compaction,
-    /// Rate-limit events.
     RateLimits,
-    /// Retry notices.
     Retries,
     /// Resuming a session by id.
     Resume,
@@ -46,7 +39,6 @@ pub enum Feature {
     ContextBreakdown,
     /// Restoring files with `rewind_files`.
     RewindFiles,
-    /// Hook output.
     HookOutput,
     /// Listing past sessions from `~/.claude/projects`.
     SessionList,
@@ -77,15 +69,12 @@ pub const NEWEST_CHECKED: ide_agent_core::Version = ide_agent_core::Version {
 /// What the running CLI reported about itself.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Capabilities {
-    /// The CLI's version.
     pub version: Option<String>,
-    /// The tools the model can call.
     pub(crate) tools: Vec<String>,
     /// The slash commands, by name.
     pub slash_commands: Vec<String>,
     /// The slash commands with descriptions, from `initialize`.
     pub commands: Vec<CommandInfo>,
-    /// The subagent types.
     pub(crate) agents: Vec<String>,
     pub(crate) skills: Vec<String>,
     /// The MCP servers with their state.
@@ -94,7 +83,6 @@ pub struct Capabilities {
     pub(crate) protocol: Vec<String>,
     /// The models the session can use.
     pub models: Vec<ModelInfo>,
-    /// The signed-in account.
     pub account: Option<Account>,
     /// The output style in effect.
     pub output_style: Option<String>,
@@ -153,7 +141,6 @@ impl Capabilities {
         self.protocol.iter().any(|c| c == name)
     }
 
-    /// Whether the model can call `tool`.
     #[cfg(test)]
     pub(crate) fn has_tool(&self, tool: &str) -> bool {
         self.tools.iter().any(|t| t == tool)

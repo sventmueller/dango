@@ -12,7 +12,6 @@ struct Case {
 }
 
 const CASES: &[Case] = &[
-    // Motions
     Case {
         text: "one two three\n",
         at: (0, 0),
@@ -97,7 +96,6 @@ const CASES: &[Case] = &[
         after: "f(a, b)\n",
         cursor: (0, 6),
     },
-    // Operators with motions
     Case {
         text: "one\ntwo\nthree\n",
         at: (1, 0),
@@ -161,7 +159,6 @@ const CASES: &[Case] = &[
         after: "X b\n",
         cursor: (0, 0),
     },
-    // Text objects
     Case {
         text: "say hello world\n",
         at: (0, 6),
@@ -190,7 +187,6 @@ const CASES: &[Case] = &[
         after: "one three\n",
         cursor: (0, 4),
     },
-    // Repeat
     Case {
         text: "a b c\n",
         at: (0, 0),
@@ -205,7 +201,6 @@ const CASES: &[Case] = &[
         after: "c\n",
         cursor: (0, 0),
     },
-    // Insert forms
     Case {
         text: "abc\n",
         at: (0, 1),
@@ -241,7 +236,6 @@ const CASES: &[Case] = &[
         after: "a\nX\nb\n",
         cursor: (1, 0),
     },
-    // Visual
     Case {
         text: "one two\n",
         at: (0, 0),
@@ -256,7 +250,6 @@ const CASES: &[Case] = &[
         after: "c\n",
         cursor: (0, 0),
     },
-    // Registers and macros
     Case {
         text: "one\ntwo\n",
         at: (0, 0),
@@ -271,7 +264,6 @@ const CASES: &[Case] = &[
         after: "a;\nb;\nc\n",
         cursor: (2, 0),
     },
-    // Search and Ex
     Case {
         text: "alpha\nbeta\ngamma beta\n",
         at: (0, 0),
@@ -392,7 +384,6 @@ const CASES: &[Case] = &[
         after: "alpha beta\nbeta\n",
         cursor: (0, 6),
     },
-    // Lines at the end of the text
     Case {
         text: "a\nb\nc\n",
         at: (0, 0),
@@ -442,7 +433,6 @@ const CASES: &[Case] = &[
         after: "a\nb\nX\n",
         cursor: (2, 0),
     },
-    // Visual block, gv and U
     Case {
         text: "abc\ndef\nghi\n",
         at: (0, 0),
@@ -485,7 +475,6 @@ const CASES: &[Case] = &[
         after: "e two\n",
         cursor: (0, 0),
     },
-    // Paragraphs and sentences
     Case {
         text: "a\n\nb\nc\n\nd\n",
         at: (0, 0),

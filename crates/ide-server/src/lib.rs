@@ -20,7 +20,7 @@ mod serve;
 pub mod tabs;
 mod terminals;
 
-pub use client::{CallError, Client};
+pub use client::{CallError, Client, ConnectError};
 pub use hub::{Ending, Hub};
 pub use serve::serve;
 

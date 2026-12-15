@@ -1,7 +1,7 @@
-//! Workspaces on another machine (E25, E217): their terminals and agents run there over the system's OpenSSH. Each has
-//! a folder on this Mac, the read-only copy of the files there (E207), which its tabs and agents start in, and beside
-//! it a folder of stand-ins for the agent programs installed there; one connection carries everything. The app keeps
-//! its [`Remotes`] and is reached as [`Host`].
+//! Workspaces on another machine (Tapa's E25, E217): their terminals and agents run there over the system's OpenSSH.
+//! Each has a folder on this Mac, the read-only copy of the files there (E207), which its tabs and agents start in, and
+//! beside it a folder of stand-ins for the agent programs installed there; one connection carries everything. The app
+//! keeps its [`Remotes`] and is reached as [`Host`].
 
 mod ask;
 mod copy;

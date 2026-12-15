@@ -6,9 +6,7 @@ use crate::{Commit, CommitId};
 /// A line in one half of a row: from a lane at one edge to a lane at the other, in the colour of `color`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Segment {
-    /// The lane it starts in.
     pub from: usize,
-    /// The lane it ends in.
     pub to: usize,
     /// Its lane colour, an index the view turns into a colour.
     pub color: usize,

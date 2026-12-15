@@ -1,10 +1,11 @@
 //! The `edit-prediction` scenario (B4, E92) with the stub provider: a pause in typing asks, the answer shows as ghost
-//! text after the caret; ⌥→ takes a word, Tab the rest as one undo step, and the provider hears of it; Esc
-//! drops a proposal; an answer that arrives after a further edit never shows; an open completion list and a snippet's
-//! tab stops win over Tab; a replacement and a deletion show as before and after with their range marked; a change
-//! elsewhere shows "Tab: Zeile 1", the first Tab goes there and the second takes it; further lines and an insertion at a
-//! line's start go into the box under the line; a language switched off and a file on the exclusion list ask nothing;
-//! a provider outside the Mac waits for consent; and a keystroke with a proposal on view stays within E25's budget.
+//! text after the caret; ⌥→ takes a word, Tab the rest as one undo step, and the provider hears of it; Esc drops a
+//! proposal; an answer that arrives after a further edit never shows; an open completion list and a snippet's tab stops
+//! win over Tab; a replacement and a deletion show as before and after with their range marked; a change elsewhere
+//! shows "Tab: Zeile 1", the first Tab goes there and the second takes it; further lines and an insertion at a line's
+//! start go into the box under the line; a language switched off and a file on the exclusion list ask nothing; a
+//! provider outside the Mac waits for consent; and a keystroke with a proposal on view stays within the keystroke
+//! budget (E25).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -720,9 +721,9 @@ fn picture_window(window: &NSWindow, name: &str) {
     snapshot(window, name);
 }
 
-/// E25 with predictions on: a proposal on view, which the next keystroke drops, adds under 3 ms to a keystroke's
-/// median in 10 000 lines, in the middle of a line, where it opens a gap, and at its end. Keystrokes with and without a
-/// proposal alternate, so that the load of this Mac weighs on both alike.
+/// The keystroke budget (E25) with predictions on: a proposal on view, which the next keystroke drops, adds under 3 ms
+/// to a keystroke's median in 10 000 lines, in the middle of a line, where it opens a gap, and at its end. Keystrokes
+/// with and without a proposal alternate, so that the load of this Mac weighs on both alike.
 fn budget() {
     let Some(big) = open("big.rs") else {
         return give_up(SCENARIO, "the big file opens");

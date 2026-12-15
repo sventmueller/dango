@@ -8,7 +8,6 @@ use ide_ui_agent::AgentKey;
 use super::agent::{NAME, controller_of, picture, tab_of, terminal, when_drawn};
 use super::{check, give_up, helpers};
 
-/// Completing `@` mentions, the editor's selection as context, and a terminal for `@terminal`.
 pub(super) fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");

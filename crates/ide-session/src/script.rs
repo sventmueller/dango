@@ -35,7 +35,6 @@ impl Script {
     }
 }
 
-/// One turn of a script.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScriptTurn {
     /// What happens, in order.
@@ -51,7 +50,6 @@ impl ScriptTurn {
     }
 }
 
-/// One thing a scripted turn does.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
     /// An answer of the agent.
@@ -65,9 +63,7 @@ pub enum Step {
     },
     /// A tool call that completes.
     Tool {
-        /// The tool's name.
         name: String,
-        /// Its input.
         input: Value,
     },
     /// Writes `contents` to `path`, relative to the session's folder, as an edit card.
@@ -79,9 +75,7 @@ pub enum Step {
     },
     /// Asks to run a tool and waits for the answer; a refusal fails the call.
     Ask {
-        /// The tool's name.
         tool: String,
-        /// Its input.
         input: Value,
     },
     /// Asks the user a question and waits for the answer.
@@ -90,11 +84,9 @@ pub enum Step {
     Plan(String),
     /// Starts background work that runs until it is stopped.
     Background(String),
-    /// Waits.
     Pause(Duration),
 }
 
-/// How a scripted turn ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum End {
     /// The agent finished.

@@ -294,8 +294,7 @@ pub(super) fn line_row(
 }
 
 /// What each match of `line` is replaced with, where the preview shows all of them; else none.
-fn replacements_of(line: &LineResult, replacing: &Replacing) -> Vec<String> {
-    let replace = replacing.replace;
+fn replacements_of(line: &LineResult, replace: &Replace) -> Vec<String> {
     if !replace.regex {
         return vec![replace.with.clone(); line.columns.len()];
     }
@@ -338,7 +337,7 @@ fn marked(line: &LineResult, replacing: Option<&Replacing>) -> Retained<NSMutabl
     }
     let offset = lead.encode_utf16().count();
     let length = preview.text.encode_utf16().count();
-    let with = replacing.map(|r| replacements_of(line, r)).unwrap_or_default();
+    let with = replacing.map(|r| replacements_of(line, r.replace)).unwrap_or_default();
     // From the end, so the replacements put in leave the positions before them as they are.
     for (n, column) in line.columns.iter().enumerate().rev() {
         let start = column.start.saturating_sub(preview.start).min(length);
@@ -407,3 +406,68 @@ fn strike(
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+
+#[cfg(test)]
+mod tests {
+    use ide_project::Preview;
+    use ide_project::SearchOptions;
+
+    use super::*;
+
+    fn line(text: &str, columns: Vec<std::ops::Range<usize>>) -> LineResult {
+        LineResult {
+            line: 1,
+            columns,
+            preview: Preview {
+                text: text.into(),
+                start: 0,
+                cut_before: false,
+                cut_after: false,
+            },
+        }
+    }
+
+    fn regex(pattern: &str, with: &str) -> Replace {
+        let mut options = SearchOptions::new(pattern);
+        options.regex = true;
+        Replace {
+            with: with.into(),
+            regex: true,
+            groups: Replacer::new(&options).ok(),
+        }
+    }
+
+    #[test]
+    fn a_literal_replacement_goes_in_place_of_every_match() {
+        let replace = Replace {
+            with: "dog".into(),
+            regex: false,
+            groups: None,
+        };
+        assert_eq!(
+            replacements_of(&line("cat and cat", vec![0..3, 8..11]), &replace),
+            ["dog", "dog"]
+        );
+    }
+
+    #[test]
+    fn a_regular_expression_fills_in_each_matchs_groups() {
+        let replace = regex(r"(\w)at", "${1}og");
+        assert_eq!(
+            replacements_of(&line("cat and bat", vec![0..3, 8..11]), &replace),
+            ["cog", "bog"]
+        );
+    }
+
+    #[test]
+    fn without_a_replacement_for_every_match_the_preview_shows_none() {
+        let replace = regex(r"(\w)at", "${1}og");
+        assert!(replacements_of(&line("cat", vec![0..3, 5..8]), &replace).is_empty());
+        let invalid = Replace {
+            with: "x".into(),
+            regex: true,
+            groups: None,
+        };
+        assert!(replacements_of(&line("cat cat", vec![0..3, 4..7]), &invalid).is_empty());
+    }
+}

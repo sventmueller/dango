@@ -74,17 +74,19 @@ pub(crate) fn resize() {
         .collect();
     helpers::open_project(RESIZE, RESIZE_PROJECT, &[(NOTES, &notes)], |controller| {
         let root = helpers::root(RESIZE_PROJECT);
-        controller.activate_panel(Panel::Files);
+        controller.sidebar().activate_panel(Panel::Files);
         let replayed = crate::selftest::replay_agent(&controller, RESIZE_SESSION);
         check("the AI tab plays its recording", replayed, "");
         let agent = controller.tab_ids().last().copied();
         if let Some(agent) = agent {
-            controller.open_beside(agent, || crate::terminal::open_tab(&controller, Some(&root)));
+            crate::window::open_beside(&controller, agent, || {
+                crate::terminal::open_tab(&controller, Some(&root))
+            });
         }
         controller.open_file(&root.join(NOTES));
         let probe = root.clone();
         helpers::wait_until(
-            move || window::for_project(&probe).is_some_and(|c| c.tab_count() >= 4),
+            move || window::for_project(&probe).is_some_and(|c| crate::window::tab_count(&c) >= 4),
             move |ready| {
                 check(
                     "a Markdown file with its preview, an AI tab and a terminal are open",
@@ -107,7 +109,7 @@ fn drag_beside_preview(root: PathBuf, agent: Option<TabId>) {
     };
     let notes = controller.tab_with_key(&root.join(NOTES).to_string_lossy());
     measure();
-    let _ = controller.take_ticks();
+    let _ = crate::window::take_ticks(&controller);
     drags(&controller, notes, move |times| {
         let ticks = ticks_of(&root, "snappy-resize: dragging beside a preview");
         measured_within(
@@ -126,7 +128,7 @@ fn drag_beside_preview(root: PathBuf, agent: Option<TabId>) {
                 return give_up(RESIZE, "the folder's window is open");
             };
             measure();
-            let _ = controller.take_ticks();
+            let _ = crate::window::take_ticks(&controller);
             drags(&controller, agent, move |times| {
                 let ticks = ticks_of(&root, "snappy-resize: dragging beside an AI tab and a terminal");
                 measured_within(
@@ -143,7 +145,7 @@ fn drag_beside_preview(root: PathBuf, agent: Option<TabId>) {
 
 /// The missed ticks of the window of `root` since the last reading, recorded as `name`, for a check's detail.
 fn ticks_of(root: &Path, name: &str) -> String {
-    let ticks = window::for_project(root).map_or(window::TickReading::Unavailable, |c| c.take_ticks());
+    let ticks = window::for_project(root).map_or(window::TickReading::Unavailable, |c| crate::window::take_ticks(&c));
     super::snappy_scroll::record_ticks(name, ticks);
     super::snappy_scroll::said(ticks)
 }
@@ -163,18 +165,18 @@ fn drags(controller: &WindowController, id: Option<TabId>, then: impl FnOnce(Vec
         move |at| {
             with(&|c| c.mark_action());
             with(&|c| match at / DRAG {
-                0 => c.set_sidebar_width(240.0 + 160.0 * swing(at)),
-                1 => c.set_inspector_width(220.0 + 200.0 * swing(at)),
+                0 => crate::window::set_sidebar_width(c, 240.0 + 160.0 * swing(at)),
+                1 => crate::window::set_inspector_width(c, 220.0 + 200.0 * swing(at)),
                 _ => {
                     if let Some(id) = id {
-                        c.drag_share_of(id, 0.3 + 0.4 * swing(at));
+                        crate::window::drag_share_of(c, id, 0.3 + 0.4 * swing(at));
                     }
                 }
             });
         },
         move |times| {
             if let Some(controller) = crate::host::window(window) {
-                controller.show_inspector(false);
+                controller.inspector().show(false);
             }
             then(times);
         },
@@ -203,7 +205,7 @@ pub(crate) fn tabs() {
         }
         let probe = root.clone();
         helpers::wait_until(
-            move || window::for_project(&probe).is_some_and(|c| c.tab_count() >= TAB_COUNT),
+            move || window::for_project(&probe).is_some_and(|c| crate::window::tab_count(&c) >= TAB_COUNT),
             move |ready| {
                 check("20 files open in tabs of their own", ready, "");
                 helpers::wait_windows_drawn(move || switch_tabs(root));
@@ -225,10 +227,10 @@ fn switch_tabs(root: PathBuf) {
     // Each tab comes to the front once first, which lays out and draws its window for the first time as opening it does.
     steps(
         TAB_COUNT,
-        move |_| with(&|c| c.select_next_tab()),
+        move |_| with(&|c| crate::window::select_next_tab(c)),
         move |_| {
             let before = crate::host::window(window)
-                .map(|c| c.window_tab_ids())
+                .map(|c| crate::window::window_tab_ids(&c))
                 .unwrap_or_default();
             measure();
             steps(
@@ -236,9 +238,9 @@ fn switch_tabs(root: PathBuf) {
                 move |at| {
                     with(&|c| {
                         if at % 2 == 0 {
-                            c.select_next_tab();
+                            crate::window::select_next_tab(c);
                         } else {
-                            c.move_front_tab_to((at * 7) % TAB_COUNT);
+                            crate::window::move_front_tab_to(c, (at * 7) % TAB_COUNT);
                         }
                     });
                 },
@@ -249,7 +251,7 @@ fn switch_tabs(root: PathBuf) {
                         appkit_budget(),
                     );
                     let after = crate::host::window(window)
-                        .map(|c| c.window_tab_ids())
+                        .map(|c| crate::window::window_tab_ids(&c))
                         .unwrap_or_default();
                     let (mut old, mut new) = (before.concat(), after.concat());
                     let moved = old != new;
@@ -322,7 +324,7 @@ pub(crate) fn tests() {
             ("many_test.go", MANY),
         ],
         |controller| {
-            controller.activate_panel(Panel::Tests);
+            controller.sidebar().activate_panel(Panel::Tests);
             let root = helpers::root(TESTS_PROJECT);
             let probe = root.clone();
             helpers::wait_within(

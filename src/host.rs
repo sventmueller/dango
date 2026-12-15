@@ -225,22 +225,22 @@ impl workspace_host::IdentityHost for AppHost {
     }
 
     fn project_root(&self, window: WorkspaceId) -> Option<PathBuf> {
-        self.window(window)?.project_root()
+        self.window(window)?.folder().project_root()
     }
 
     fn project(&self, window: WorkspaceId) -> Option<PathBuf> {
-        self.window(window)?.project()
+        self.window(window)?.folder().project()
     }
 }
 
 impl workspace_host::TrustHost for AppHost {
     fn is_trusted(&self, window: WorkspaceId) -> bool {
-        self.window(window).is_some_and(|c| c.is_trusted())
+        self.window(window).is_some_and(|c| c.folder().is_trusted())
     }
 
     fn ask_trust_again(&self, window: WorkspaceId) {
         if let Some(c) = self.window(window) {
-            c.ask_trust_again();
+            c.folder().ask_trust_again();
         }
     }
 }
@@ -261,7 +261,7 @@ impl workspace_host::TabsHost for AppHost {
         self.window(window).is_some_and(|c| {
             let found = c.select_tab(key);
             // A tab of a workspace off screen comes forward with its workspace (E202).
-            if found && c.is_away() {
+            if found && c.workspace().is_away() {
                 c.bring_to_front();
             }
             found
@@ -277,7 +277,7 @@ impl workspace_host::TabsHost for AppHost {
     fn select_tab(&self, window: WorkspaceId, tab: TabId) {
         if let Some(c) = self.window(window) {
             c.select_tab_by_id(tab);
-            if c.is_away() {
+            if c.workspace().is_away() {
                 c.bring_to_front();
             }
         }
@@ -331,37 +331,37 @@ impl workspace_host::TabDecorHost for AppHost {
 impl workbench::PanelsHost for AppHost {
     fn activate_panel(&self, window: WorkspaceId, panel: Panel) {
         if let Some(c) = self.window(window) {
-            c.activate_panel(panel);
+            c.sidebar().activate_panel(panel);
         }
     }
 
     fn parts_ready(&self, window: WorkspaceId) {
         if let Some(c) = self.window(window) {
-            c.attach_waiting_parts();
+            c.folder().attach_waiting_parts();
         }
     }
 
     fn set_panel_page(&self, window: WorkspaceId, panel: Panel, page: &NSView) {
         if let Some(c) = self.window(window) {
-            c.set_panel_page(panel, page);
+            c.sidebar().set_panel_page(panel, page);
         }
     }
 
     fn set_symbol_count(&self, window: WorkspaceId, panel: Panel, count: usize) {
         if let Some(c) = self.window(window) {
-            c.set_symbol_count(panel, count);
+            c.sidebar().set_symbol_count(panel, count);
         }
     }
 
     fn set_symbol_status(&self, window: WorkspaceId, panel: Panel, words: Option<&str>) {
         if let Some(c) = self.window(window) {
-            c.set_symbol_status(panel, words);
+            c.sidebar().set_symbol_status(panel, words);
         }
     }
 
     fn set_panel_accessory(&self, window: WorkspaceId, panel: Panel, view: &NSView) {
         if let Some(c) = self.window(window) {
-            c.set_panel_accessory(panel, view);
+            c.sidebar().set_panel_accessory(panel, view);
         }
     }
 }
@@ -369,13 +369,13 @@ impl workbench::PanelsHost for AppHost {
 impl workbench::InspectorHost for AppHost {
     fn set_inspector_content(&self, window: WorkspaceId, view: &NSView) {
         if let Some(c) = self.window(window) {
-            c.set_inspector_content(view);
+            c.inspector().set_content(view);
         }
     }
 
     fn show_inspector(&self, window: WorkspaceId, shown: bool) {
         if let Some(c) = self.window(window) {
-            c.show_inspector(shown);
+            c.inspector().show(shown);
         }
     }
 }
@@ -434,7 +434,7 @@ impl workbench::WorkbenchHost for AppHost {
         }
     }
 
-    fn keymap(&self) -> ide_core::keymap::Keymap {
+    fn keymap(&self) -> ide_keymap::Keymap {
         self.try_context()
             .map(|cx| cx.keymap().borrow().clone())
             .unwrap_or_default()
@@ -699,7 +699,7 @@ impl ide_ui_agent::ContextHost for AppHost {
                         .collect(),
                 );
             };
-            c.query_files(query, limit, Box::new(found));
+            c.folder().query_files(query, limit, Box::new(found));
         }
     }
 
@@ -896,6 +896,7 @@ impl ide_ui_lsp::EditorsHost for AppHost {
     fn when_editor_ready(&self, window: WorkspaceId, path: &Path, ready: ide_ui_lsp::editor::Ready) -> bool {
         self.window(window).is_some_and(|controller| {
             controller
+                .restoring()
                 .when_restored_editor(path, move |editor| ready(crate::editor::lsp_editor(editor.retain())))
                 .is_ok()
         })
@@ -938,7 +939,7 @@ impl ide_ui_lsp::Host for AppHost {
 
     fn show_hierarchy(&self, window: WorkspaceId, hierarchy: ide_ui_lsp::Hierarchy) {
         if let Some(controller) = self.window(window) {
-            controller.show_hierarchy(hierarchy);
+            controller.folder().show_hierarchy(hierarchy);
         }
     }
 

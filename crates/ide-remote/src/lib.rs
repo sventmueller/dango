@@ -4,6 +4,9 @@
 
 pub mod askpass;
 mod connection;
+#[doc(hidden)]
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 pub mod registry;
 mod script;
 pub mod server;

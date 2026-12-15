@@ -243,7 +243,7 @@ fn secrets_cancelled(root: PathBuf, ok: bool, before: Option<String>) {
         format!("top {:?}", top(&controller)),
     );
     panel::commit(&controller, SECRET_SUBJECT);
-    wait_for(root, WindowController::has_sheet, secrets_again);
+    wait_for(root, crate::window::has_sheet, secrets_again);
 }
 
 fn secrets_again(root: PathBuf, ok: bool) {

@@ -79,7 +79,6 @@ impl Drop for UndoGroupGuard<'_> {
 pub struct OnDrop<F: FnOnce()>(Option<F>);
 
 impl<F: FnOnce()> OnDrop<F> {
-    /// The guard that runs `f` when it drops.
     pub fn new(f: F) -> Self {
         Self(Some(f))
     }

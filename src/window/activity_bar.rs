@@ -244,7 +244,6 @@ fn symbols_menu(mtm: MainThreadMarker, target: &WindowController) -> Retained<NS
     menu
 }
 
-/// The line under the workspaces' symbol.
 fn rule(mtm: MainThreadMarker) -> Retained<NSBox> {
     let line = NSBox::new(mtm);
     line.setBoxType(objc2_app_kit::NSBoxType::Separator);

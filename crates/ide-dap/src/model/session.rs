@@ -47,7 +47,6 @@ pub enum Phase {
     },
     /// Over, with the program's exit code if the adapter told it, or why it ended.
     Ended {
-        /// The exit code.
         code: Option<i64>,
         /// Why it ended, if not normally.
         problem: Option<String>,
@@ -88,7 +87,6 @@ pub struct Session {
     pub name: String,
     /// Whose the program is.
     pub origin: Origin,
-    /// Where it stands.
     pub phase: Phase,
     /// What the adapter can do.
     pub caps: Caps,
@@ -118,7 +116,6 @@ impl Session {
         matches!(self.phase, Phase::Paused { .. })
     }
 
-    /// Whether it ended.
     pub fn is_over(&self) -> bool {
         matches!(self.phase, Phase::Ended { .. })
     }
@@ -131,12 +128,10 @@ impl Session {
         }
     }
 
-    /// The thread with `id`.
     pub fn thread(&self, id: i64) -> Option<&Thread> {
         self.threads.iter().find(|t| t.id == id)
     }
 
-    /// The thread with `id`, to change.
     pub(crate) fn thread_mut(&mut self, id: i64) -> Option<&mut Thread> {
         self.threads.iter_mut().find(|t| t.id == id)
     }

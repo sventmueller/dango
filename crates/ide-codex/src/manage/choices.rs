@@ -3,7 +3,6 @@
 
 use serde::Deserialize;
 
-/// A permission profile Codex offers.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PermissionProfile {
     /// Its id, such as `:workspace`.
@@ -19,17 +18,13 @@ pub struct PermissionProfile {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct App {
-    /// Its id.
     pub id: String,
-    /// Its name.
     pub name: String,
-    /// What it does.
     #[serde(default)]
     pub description: Option<String>,
     /// Whether the account has connected it.
     #[serde(default)]
     pub is_accessible: bool,
-    /// Whether Codex uses it.
     #[serde(default = "yes")]
     pub is_enabled: bool,
     /// The page that connects it.
@@ -44,7 +39,6 @@ fn yes() -> bool {
     true
 }
 
-/// An experimental feature of Codex.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExperimentalFeature {
@@ -52,22 +46,18 @@ pub struct ExperimentalFeature {
     pub name: String,
     /// `beta`, `underDevelopment`, `stable`, `deprecated` or `removed`.
     pub stage: String,
-    /// The name it shows.
     #[serde(default)]
     pub display_name: Option<String>,
-    /// What it does.
     #[serde(default)]
     pub description: Option<String>,
     /// What Codex announces about it.
     #[serde(default)]
     pub announcement: Option<String>,
-    /// Whether it is on.
     pub enabled: bool,
     /// Whether it is on unless configured otherwise.
     pub default_enabled: bool,
 }
 
-/// Where the memories stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct MemoryStatus {
     /// How many threads went into them.
@@ -81,7 +71,6 @@ pub struct MemoryStatus {
 /// A collaboration mode, such as plan.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct CollaborationMode {
-    /// The name it shows.
     pub name: String,
     /// The mode `turn/start` names, such as `plan`.
     #[serde(default)]

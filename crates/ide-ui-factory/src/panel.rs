@@ -93,7 +93,6 @@ impl Tree {
     }
 }
 
-/// The views of the panel.
 pub(crate) struct PanelUi {
     pub(crate) outline: Retained<NSOutlineView>,
     pub(crate) empty: Retained<NSStackView>,
@@ -389,7 +388,6 @@ impl FactoryPanel {
         Some(cell)
     }
 
-    /// Runs `f` with the line of `key`.
     fn with_line<T>(&self, key: &Key, f: impl FnOnce(&Line) -> T) -> Option<T> {
         let list = self.list();
         let at = *self.ivars().tree.borrow().index.get(key)?;

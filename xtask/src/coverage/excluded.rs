@@ -28,7 +28,9 @@ pub(super) fn is_unmeasurable(file: &str) -> bool {
 pub(super) const LINUX_ONLY: &[&str] = &[
     "crates/ide-core/src/main_lane.rs",
     "crates/ide-core/src/system/linux.rs",
+    "crates/ide-leitstand/src/power/other.rs",
     "crates/ide-process/src/reaper/pidfd.rs",
+    "crates/ide-process/src/sandbox/landlock.rs",
 ];
 
 /// A file of the iPhone app that no program built for the Mac contains, which only an iPhone runs; the parts of the

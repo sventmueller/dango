@@ -29,12 +29,10 @@ pub(crate) enum Tint {
     Yellow,
 }
 
-/// The icon of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Icon {
     /// Its name in this table, such as `rust`.
     pub id: &'static str,
-    /// What it draws.
     pub shape: Shape,
     pub(crate) tint: Tint,
 }

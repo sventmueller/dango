@@ -11,7 +11,6 @@ use crate::path::{from_bytes, unquoted};
 pub(crate) enum Said {
     /// The `git` found is Apple's stand-in, and the developer tools are not installed.
     GitMissing,
-    /// The folder is in no repository.
     NotARepository,
     /// The repository belongs to another user, so git refuses it.
     DubiousOwnership,

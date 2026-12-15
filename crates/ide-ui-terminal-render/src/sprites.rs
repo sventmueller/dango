@@ -170,7 +170,6 @@ impl Sprites {
         (self.page(Kind::Mask).texture(), self.page(Kind::Colour).texture())
     }
 
-    /// How many pictures this atlas drew.
     pub fn rasterized(&self) -> u64 {
         self.rasterized
     }
@@ -489,7 +488,6 @@ fn text_picture(fonts: &Fonts, text: &str, face: Face, shift: u8, ink: Rgb, colo
 pub struct QuadCanvas<'a> {
     sprites: &'a mut Sprites,
     fonts: &'a Fonts,
-    /// The quads so far.
     pub quads: Vec<Quad>,
 }
 

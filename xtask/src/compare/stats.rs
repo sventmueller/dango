@@ -101,7 +101,6 @@ pub(crate) fn combine(parts: &[Smoothness], all_intervals: &[f64]) -> Option<Smo
     })
 }
 
-/// Nanoseconds as milliseconds.
 pub(crate) fn ms(ns: u64) -> f64 {
     ns as f64 / 1_000_000.0
 }

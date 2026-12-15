@@ -19,9 +19,7 @@ pub struct Look {
 /// Characters next to each other that look the same.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StyledRun {
-    /// The characters.
     pub text: String,
-    /// How they look.
     pub look: Look,
 }
 
@@ -74,7 +72,6 @@ impl StyledText {
         }
     }
 
-    /// Starts a new line.
     pub(crate) fn new_line(&mut self) {
         if self.lines.is_empty() {
             self.lines.push(Vec::new());

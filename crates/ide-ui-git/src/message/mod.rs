@@ -137,7 +137,6 @@ impl GitPanel {
         );
     }
 
-    /// Whether `run` is the request on its way.
     fn is_running(&self, run: u64) -> bool {
         self.read().message.running.as_ref().is_some_and(|r| r.id == run)
     }
@@ -265,7 +264,6 @@ impl GitPanel {
         }
     }
 
-    /// Stops the request on its way.
     pub(crate) fn cancel_message(&self) {
         if let Some(running) = self.read().message.running.as_ref() {
             running.cancel.cancel();

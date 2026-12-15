@@ -29,7 +29,7 @@ pub(super) fn held(cloud: &Cloud) -> Held {
 
 /// The one operation that went to the database since the last look, as the kind it is.
 pub(super) fn sent<T: DowncastTarget>(cloud: &Cloud) -> Retained<T> {
-    let Held::Operation(operation) = held(cloud) else {
+    let Held::Operation(run::Unstarted(operation)) = held(cloud) else {
         panic!("a database operation went");
     };
     operation
@@ -52,6 +52,14 @@ pub(super) fn waiting<T: Send + 'static>() -> (impl FnOnce(T) + Send + 'static, 
         },
         receiver,
     )
+}
+
+/// The error a `done` closure receives for a CloudKit error of `code` described as `text`.
+pub(super) fn failed(code: isize, text: &str) -> crate::CloudError {
+    crate::CloudError::CloudKit {
+        code,
+        description: text.to_owned(),
+    }
 }
 
 pub(super) fn ptr<T>(object: &T) -> *mut T {
@@ -235,7 +243,7 @@ fn a_refusal_without_private_fields_fails_at_once() {
         null_mut(),
         ptr(&*refused),
     ));
-    assert_eq!(result.try_recv(), Ok(Err("Invalid arguments (code 12)".to_owned())));
+    assert_eq!(result.try_recv(), Ok(Err(failed(12, "Invalid arguments"))));
     assert!(cloud.shared.take_kept().is_empty());
     assert!(cloud.shared.sealing.allowed());
 }
@@ -244,10 +252,7 @@ fn a_refusal_without_private_fields_fails_at_once() {
 fn deleting_a_missing_record_succeeds_and_other_failures_do_not() {
     let cases = [
         (Some(error(UNKNOWN_ITEM, "Record not found")), Ok(())),
-        (
-            Some(error(9, "Not authenticated")),
-            Err("Not authenticated (code 9)".to_owned()),
-        ),
+        (Some(error(9, "Not authenticated")), Err(failed(9, "Not authenticated"))),
         (None, Ok(())),
     ];
     for (error, expected) in cases {
@@ -309,7 +314,7 @@ fn a_record_that_failed_fails_the_whole_fetch() {
     let failure = partial(&[("a", &conflict)]);
     // SAFETY: the request is only read.
     answer(&operation, unsafe { operation.fetchRecordsCompletionBlock() }).call((null_mut(), ptr(&*failure)));
-    assert_eq!(result.try_recv(), Ok(Err("conflict (code 14)".to_owned())));
+    assert_eq!(result.try_recv(), Ok(Err(failed(14, "conflict"))));
 }
 
 #[test]
@@ -321,7 +326,7 @@ fn a_failed_fetch_hands_back_its_error() {
     let failure = error(9, "Not authenticated");
     // SAFETY: the request is only read.
     answer(&operation, unsafe { operation.fetchRecordsCompletionBlock() }).call((null_mut(), ptr(&*failure)));
-    assert_eq!(result.try_recv(), Ok(Err("Not authenticated (code 9)".to_owned())));
+    assert_eq!(result.try_recv(), Ok(Err(failed(9, "Not authenticated"))));
 }
 
 #[test]
@@ -412,7 +417,7 @@ fn a_failed_query_hands_back_its_error() {
     let failure = error(9, "Not authenticated");
     // SAFETY: the request is only read.
     answer(&operation, unsafe { operation.queryCompletionBlock() }).call((null_mut(), ptr(&*failure)));
-    assert_eq!(result.try_recv(), Ok(Err("Not authenticated (code 9)".to_owned())));
+    assert_eq!(result.try_recv(), Ok(Err(failed(9, "Not authenticated"))));
 }
 
 #[test]
@@ -474,7 +479,7 @@ fn a_busy_answer_holds_the_next_request_back_until_its_wait_is_over() {
     let refused = busy(0.5);
     // SAFETY: the request is only read.
     answer(&first, unsafe { first.modifyRecordsCompletionBlock() }).call((null_mut(), null_mut(), ptr(&*refused)));
-    assert_eq!(result.try_recv(), Ok(Err("busy (code 7)".to_owned())));
+    assert_eq!(result.try_recv(), Ok(Err(failed(7, "busy"))));
     assert_eq!(cloud.stats().control.busy, 1);
     let (done, _result) = waiting();
     cloud.delete("b", done);

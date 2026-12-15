@@ -65,7 +65,6 @@ impl std::fmt::Display for ThreadId {
 pub struct EntryId(pub(crate) u64);
 
 impl EntryId {
-    /// The number as such.
     pub fn get(self) -> u64 {
         self.0
     }
@@ -88,7 +87,6 @@ pub enum Status {
     /// Nothing runs in the foreground.
     #[default]
     Idle,
-    /// A turn is running.
     Running,
     /// The agent waits for an answer: a permission, a question or a plan.
     RequiresAction,
@@ -100,7 +98,6 @@ pub enum Status {
 pub enum Activity {
     /// It sends a request to the model.
     Requesting,
-    /// It compacts the conversation.
     Compacting,
 }
 
@@ -109,9 +106,7 @@ pub enum Activity {
 pub struct Entry {
     /// Its number in the thread.
     pub id: EntryId,
-    /// When it was added.
     pub at: SystemTime,
-    /// What it shows.
     pub kind: EntryKind,
     /// The agent's id for the last frame of the conversation this entry stands for; resuming up to and including
     /// the entry names it. None for what is not part of the conversation, such as notices and subagent entries.
@@ -121,17 +116,13 @@ pub struct Entry {
     pub follows: Option<String>,
 }
 
-/// What an entry shows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryKind {
-    /// What the user sent.
     UserMessage(UserMessage),
     /// The agent's answer as markdown, possibly still streaming.
     AgentMessage(AgentMessage),
-    /// The agent's reasoning.
     Thought(Thought),
-    /// A tool the agent calls.
     ToolCall(ToolCall),
     /// The agent's to-do list at one point of the turn.
     Todos(Vec<Todo>),

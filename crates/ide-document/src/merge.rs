@@ -157,7 +157,6 @@ pub struct ComparedLine {
     pub old: Option<usize>,
     /// Its number in the new text.
     pub new: Option<usize>,
-    /// The line.
     pub text: String,
 }
 

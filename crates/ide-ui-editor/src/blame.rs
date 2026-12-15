@@ -135,7 +135,6 @@ fn source(view: &EditorTextView) -> Option<(PathBuf, String)> {
     Some((path, super::changes::head_commit(view)?))
 }
 
-/// Whether blame can show for `view`.
 pub(crate) fn available(view: &EditorTextView) -> bool {
     source(view).is_some()
 }
@@ -352,7 +351,6 @@ pub(crate) fn age(time: i64) -> String {
     ide_ui_git::ago(now.saturating_sub(time))
 }
 
-/// The line the cursor of `view` is on.
 fn cursor_line(view: &EditorTextView) -> usize {
     let document = view.document();
     let text = document.text();
@@ -463,7 +461,6 @@ pub(crate) fn marks_changed(view: &EditorTextView) {
     }
 }
 
-/// Shows again what blame shows in `view`.
 fn refresh(view: &EditorTextView) {
     if at_line_end() {
         rest(view);
@@ -471,7 +468,6 @@ fn refresh(view: &EditorTextView) {
     super::blame_column::redraw(view);
 }
 
-/// Shows or hides the blame column of `view`.
 pub(crate) fn toggle_column(view: &EditorTextView) {
     let on = !view.ivars().blame.borrow().column && available(view);
     view.ivars().blame.borrow_mut().column = on;

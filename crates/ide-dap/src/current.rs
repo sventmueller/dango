@@ -37,7 +37,6 @@ pub enum CurrentError {
     WhichBinary(Vec<String>),
     /// The build failed; the compiler's errors, as it wrote them.
     Build(String),
-    /// The build was cancelled.
     Cancelled,
     /// The build succeeded but named no program to run.
     NoProgram,

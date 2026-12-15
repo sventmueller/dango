@@ -20,11 +20,9 @@ pub struct LocalShown {
     pub about: String,
     /// The local server's address.
     pub url: String,
-    /// The model chosen.
     pub model: String,
     /// The models the model field offers.
     pub offered: Vec<String>,
-    /// The note under the model.
     pub note: String,
     /// The patterns of files that never go to a provider.
     pub exclude: String,

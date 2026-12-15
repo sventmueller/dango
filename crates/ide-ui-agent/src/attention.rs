@@ -22,7 +22,6 @@ use ide_agent_host::notify::Notice;
 pub(crate) struct Attention {
     /// A turn ended while the user looked elsewhere.
     wanted: Cell<bool>,
-    /// The work cycle that runs.
     cycle: Cell<Cycle>,
     /// How often the session finished, the decision the iPhone's notice follows (E285).
     finished: Cell<u64>,
@@ -30,7 +29,6 @@ pub(crate) struct Attention {
 }
 
 impl Attention {
-    /// Whether the tab wants the user's attention.
     pub(crate) fn wanted(&self) -> bool {
         self.wanted.get()
     }

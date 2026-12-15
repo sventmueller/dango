@@ -1,4 +1,4 @@
-//! The tab of edit prediction (B4, E91, E101): which provider proposes edits while typing, what each needs (Copilot
+//! The tab of edit prediction (E91): which provider proposes edits while typing, what each needs (Copilot
 //! its server and a sign-in through GitHub's device flow, the local ones a server address and a model), the files
 //! that never go to a provider, the languages switched off in the status bar, and the providers outside the Mac the
 //! user allowed, with taking that back. Local models need no consent: the code does not leave the Mac.
@@ -124,7 +124,6 @@ fn button(
     button
 }
 
-/// The tab's view.
 pub(crate) fn view(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<NSView> {
     let this = PredictionSettings::alloc(mtm).set_ivars(Ivars {
         state: Rc::downgrade(state),

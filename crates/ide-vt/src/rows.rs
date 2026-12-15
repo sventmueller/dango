@@ -14,17 +14,14 @@ pub struct Rows {
 }
 
 impl Rows {
-    /// The number of rows.
     pub fn len(&self) -> usize {
         self.order.len()
     }
 
-    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         self.order.is_empty()
     }
 
-    /// Row `line` from the top.
     pub fn get(&self, line: usize) -> Option<&Row> {
         self.order.get(line).map(|&slot| &self.slots[slot as usize])
     }
@@ -45,7 +42,6 @@ impl Rows {
         self.slots.iter_mut()
     }
 
-    /// Adds `row` at the bottom.
     pub fn push_back(&mut self, row: Row) {
         let slot = self.slot_for(row);
         self.order.push_back(slot);

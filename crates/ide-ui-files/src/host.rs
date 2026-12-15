@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use ide_ui_common::registry::Registry;
 use ide_ui_common::workspace_host::WorkspaceId;
@@ -29,17 +29,13 @@ pub struct Style {
 /// Where a file opens beside the document in front.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
-    /// To its right.
     Right,
-    /// Below it.
     Below,
 }
 
 /// What the file list needs of the app beyond the workspace it belongs to.
 pub trait Host {
-    /// The file lists' state in the running app.
     fn state(&self) -> Rc<State>;
-    /// How the app's file lists look and what they offer.
     fn style(&self) -> Style;
     /// Opens `path` in a tab of `workspace`, in the workspace's preview tab with `preview`.
     fn open_file(&self, workspace: WorkspaceId, path: &Path, preview: bool);
@@ -93,21 +89,10 @@ pub trait Host {
     }
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the file lists belong to; once, before the first list opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first file list")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the file lists belong to; once, before the first list opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first file list";
 }
 
 pub(crate) fn state() -> Rc<State> {

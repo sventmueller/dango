@@ -204,7 +204,6 @@ pub(crate) fn fields(sheet: &NSWindow) -> Vec<Retained<NSTextField>> {
         .collect()
 }
 
-/// The titles of the sheet's buttons.
 pub(crate) fn buttons(sheet: &NSWindow) -> Vec<String> {
     all::<NSButton>(sheet)
         .iter()
@@ -213,7 +212,6 @@ pub(crate) fn buttons(sheet: &NSWindow) -> Vec<String> {
         .collect()
 }
 
-/// Clicks the button titled `title` of `sheet`.
 pub(crate) fn press(sheet: &NSWindow, title: &str) {
     let button = all::<NSButton>(sheet)
         .into_iter()

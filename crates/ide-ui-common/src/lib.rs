@@ -28,3 +28,7 @@ pub mod ui_size;
 pub mod util;
 pub mod workbench;
 pub mod workspace_host;
+
+mod host_slot;
+#[doc(hidden)]
+pub use host_slot::installed_host;

@@ -1,9 +1,9 @@
-//! The `leitstand-intake` scenario (E176, E177, E190): a folder whose origin is a stub of GitHub's API and whose workflow
-//! file asks for intake from issues labelled `factory` by `octo`. The views show the intake waiting for confirmation;
-//! once confirmed, a read takes the one issue by `octo` in as an order and keeps it as taken, a second read takes
-//! nothing twice, a read of the order's issue notes its changed text and a read of the text as frozen drops it again,
-//! and a rate limit holds every read back. Then publishing's steps reach the stub (`publish`) and the views' host
-//! answers as the runtime does (`views`). The workflow's setup command hangs, so no order gets past its worktree.
+//! The `leitstand-intake` scenario (E176, E177, E190): a folder whose origin is a stub of GitHub's API and whose
+//! workflow file asks for intake from issues labelled `factory` by `octo`. The views show the intake waiting for
+//! confirmation; once confirmed, a read takes the one issue by `octo` in as an order and keeps it as taken, a second
+//! read takes nothing twice, a read of the order's issue notes its changed text and a read of the text as frozen drops
+//! it again, and a rate limit holds every read back. Then publishing's steps reach the stub (`publish`) and the views'
+//! host answers as the runtime does (`views`). The workflow's setup command hangs, so no order gets past its worktree.
 
 mod publish;
 mod views;

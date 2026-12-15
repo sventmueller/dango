@@ -74,7 +74,6 @@ const MAX_ENTRIES: usize = 100_000;
 /// What takes the place of a key the repository set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reset {
-    /// This value.
     To(&'static str),
     /// The user's own last value of the key, or this one.
     UserOr(&'static str),
@@ -381,7 +380,6 @@ struct Files<'a> {
     read: Vec<PathBuf>,
     /// The entries that matter, in the order git reads them.
     entries: Vec<Entry>,
-    /// The bytes read so far.
     bytes: u64,
     /// The entries read so far, those that matter or not.
     counted: usize,

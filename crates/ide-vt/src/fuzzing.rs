@@ -27,8 +27,8 @@ const HISTORY: usize = 6000;
 /// up to where the third byte cuts it is written as often as the fourth says, so that a short case fills the history,
 /// then the terminal is resized and the rest written. Each case ends as the owner treats a terminal, in ways the last
 /// byte picks: snapshots of the view scrolled back, a selection and a search over the history before and after it is
-/// packed, and a resize that rewraps the packed history. Only a panic, a hang, a runaway allocation or a packed history that reads differently
-/// fails (F183).
+/// packed, and a resize that rewraps the packed history. Only a panic, a hang, a runaway allocation or a packed
+/// history that reads differently fails (F183).
 pub fn terminal(bytes: &[u8]) {
     let [columns, lines, cut, times, rest @ ..] = bytes else {
         return;

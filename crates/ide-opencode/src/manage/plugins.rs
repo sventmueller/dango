@@ -5,7 +5,6 @@ use serde_json::Value;
 use super::{items, text};
 use crate::session::SessionError;
 
-/// Where a plugin comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginSource {
     /// It comes with OpenCode.
@@ -22,10 +21,7 @@ pub enum PluginSource {
         updating: bool,
     },
     /// A file or folder of the user's.
-    Local {
-        /// Where it is.
-        path: String,
-    },
+    Local { path: String },
     /// Registered by a program through OpenCode's SDK.
     Sdk,
     /// A source this build does not know, by its `type`.
@@ -46,9 +42,7 @@ pub enum PluginState {
 pub struct Plugin {
     /// OpenCode's id of it, once it is loaded.
     pub id: Option<String>,
-    /// Where it comes from.
     pub source: PluginSource,
-    /// Whether it runs.
     pub state: PluginState,
 }
 

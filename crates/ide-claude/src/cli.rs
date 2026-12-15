@@ -33,10 +33,8 @@ pub struct PluginAnswer {
     pub json: Value,
 }
 
-/// Why a subcommand gave no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliError {
-    /// It did not start.
     Start(String),
     /// It ran past its time limit and was stopped.
     TimedOut,
@@ -83,7 +81,6 @@ pub enum PermissionEdit {
     },
     /// Removes `rule` with `behavior` from the settings file `source`.
     Remove {
-        /// The rule.
         rule: String,
         /// `allow`, `ask` or `deny`.
         behavior: String,
@@ -110,7 +107,6 @@ impl PermissionEdit {
 /// Which hook an edit replaces or removes: its event, matcher and definition as the listing gave them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookAt {
-    /// The event.
     pub event: String,
     /// The matcher; empty for none.
     pub matcher: String,
@@ -125,7 +121,6 @@ pub enum HookEdit {
     Add {
         /// The settings file.
         source: String,
-        /// The event.
         event: String,
         /// The matcher; empty for none.
         matcher: String,
@@ -138,18 +133,14 @@ pub enum HookEdit {
         source: String,
         /// The event.
         event: String,
-        /// The matcher.
         matcher: String,
-        /// The new definition.
         hook: Value,
         /// The hook it replaces.
         target: HookAt,
     },
-    /// Removes `target`.
     Remove {
         /// The settings file.
         source: String,
-        /// The hook.
         target: HookAt,
     },
 }
@@ -183,7 +174,6 @@ impl HookEdit {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AuthStatus {
-    /// Whether anyone is signed in.
     pub logged_in: bool,
     /// `none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper` or `third_party`.
     pub auth_method: String,
@@ -210,12 +200,10 @@ impl Cli {
         self.edit("edit-permission-rules", &edit.json())
     }
 
-    /// Changes the hooks.
     pub fn edit_hook(&self, edit: &HookEdit) -> Result<Value, CliError> {
         self.edit("edit-hook", &edit.json())
     }
 
-    /// Switches automatic memory on or off.
     pub fn set_auto_memory(&self, enabled: bool) -> Result<Value, CliError> {
         self.edit("edit-memory-settings", &json!({ "autoMemoryEnabled": enabled }))
     }
@@ -245,7 +233,6 @@ impl Cli {
         self.run(&["mcp", "remove", "-s", scope, name], None, "claude mcp remove")
     }
 
-    /// Who is signed in.
     pub fn auth_status(&self) -> Result<AuthStatus, CliError> {
         let (ending, out, err) = self.run_raw(&["auth", "status"], None, "claude auth status")?;
         // Not signed in ends with 1 and still prints the status on stdout, whatever it warns on stderr.
@@ -256,7 +243,6 @@ impl Cli {
         Err(CliError::Failed(out.trim().to_string()))
     }
 
-    /// Signs out of Claude Code.
     pub fn auth_logout(&self) -> Result<String, CliError> {
         self.run(&["auth", "logout"], None, "claude auth logout")
     }

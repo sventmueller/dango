@@ -54,13 +54,10 @@ fn light_number_attributes(font_size: f64) -> Retained<NSDictionary<NSString, ob
     )
 }
 
-/// The column's width for a text of `lines` lines in `font_size` with `margin` before the numbers: as wide as its
+/// The column's width for a text of `lines` lines whose digit is `zero` wide, with `margin` before the numbers: as wide as its
 /// highest number needs.
-pub(crate) fn width_for(lines: usize, font_size: f64, margin: f64) -> f64 {
-    let digits = lines.max(1).to_string();
-    let widest = ns(&"0".repeat(digits.len()));
-    // SAFETY: The attributes hold a font and a colour, as the method expects.
-    let numbers = unsafe { widest.sizeWithAttributes(Some(&number_attributes(font_size))) }.width;
+fn width_for(lines: usize, zero: f64, margin: f64) -> f64 {
+    let numbers = zero * lines.max(1).to_string().len() as f64;
     (margin + numbers + NUMBERS_GAP + FOLD_WIDTH + CHANGE_STRIP).ceil()
 }
 
@@ -264,11 +261,8 @@ impl LineNumbers {
             NUMBERS_LEFT
         };
         self.ivars().margin.set(margin);
-        let width = width_for(
-            editor.document().text().line_count(),
-            editor.ivars().font_size.get(),
-            margin,
-        );
+        let zero = self.looks(editor.ivars().font_size.get()).digits[0];
+        let width = width_for(editor.document().text().line_count(), zero, margin);
         if let Some(constraint) = self.ivars().width.borrow().as_ref()
             && (constraint.constant() - width).abs() > 0.5
         {

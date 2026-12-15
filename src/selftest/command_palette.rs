@@ -53,7 +53,7 @@ fn listed(controller: Retained<WindowController>) {
             && all.iter().all(|entry| !entry.is_empty()),
         format!("{went}, open {opened}, {} entries: {all:?}", all.len()),
     );
-    let before = controller.tab_count();
+    let before = crate::window::tab_count(&controller);
     let found = palette::drive(t("Neues Terminal"), true);
     check(
         "typing finds the command by its title first",
@@ -63,7 +63,7 @@ fn listed(controller: Retained<WindowController>) {
     let probe = controller.clone();
     wait_within(
         Duration::from_secs(10),
-        move || !palette::is_open() && probe.tab_count() > before && front_is_terminal(&probe),
+        move || !palette::is_open() && crate::window::tab_count(&probe) > before && front_is_terminal(&probe),
         move |ran| {
             check(
                 "Return runs the command as its menu item does: a terminal tab opens and the palette closes",
@@ -71,7 +71,7 @@ fn listed(controller: Retained<WindowController>) {
                 format!(
                     "open {}, tabs {before} → {}, terminal in front {}",
                     palette::is_open(),
-                    controller.tab_count(),
+                    crate::window::tab_count(&controller),
                     front_is_terminal(&controller)
                 ),
             );

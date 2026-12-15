@@ -17,13 +17,11 @@ pub struct Pane<T> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Node<T> {
-    /// One pane.
     Pane(Pane<T>),
     /// Parts next to one another.
     Split {
         /// Left to right when true, top to bottom when false.
         side_by_side: bool,
-        /// The parts.
         children: Vec<Node<T>>,
         /// Each part's share of the width or height, adding up to 1.
         shares: Vec<f64>,
@@ -32,7 +30,7 @@ pub enum Node<T> {
 
 impl<T> Node<T> {
     /// A pane holding the one document `document`.
-    pub(crate) fn single(document: T) -> Node<T> {
+    pub fn single(document: T) -> Node<T> {
         Node::Pane(Pane {
             documents: vec![document],
             selected: 0,
@@ -116,7 +114,7 @@ pub struct WindowTab<T> {
 
 impl<T> WindowTab<T> {
     /// A window tab with the one document `document`.
-    pub(crate) fn single(document: T) -> WindowTab<T> {
+    pub fn single(document: T) -> WindowTab<T> {
         WindowTab {
             root: Node::single(document),
         }
@@ -131,7 +129,6 @@ impl<T> WindowTab<T> {
 /// The window tabs of a window, in the order of its tab bar, and the one in front.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Layout<T> {
-    /// The window tabs.
     pub tabs: Vec<WindowTab<T>>,
     /// The index of the window tab in front.
     pub selected: Option<usize>,
@@ -147,7 +144,6 @@ impl<T> Default for Layout<T> {
 }
 
 impl<T: PartialEq> Layout<T> {
-    /// Whether a window tab shows `document`.
     pub fn has(&self, document: &T) -> bool {
         self.tabs
             .iter()

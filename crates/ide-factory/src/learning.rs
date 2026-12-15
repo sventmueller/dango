@@ -65,7 +65,7 @@ pub fn recurring<'a>(orders: impl IntoIterator<Item = &'a Order>) -> Vec<Recurri
 /// What `order` found, once per kind: key and the text first seen.
 fn findings_of(order: &Order) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
-    for finding in order.review_log().iter().flat_map(|round| &round.findings) {
+    for finding in order.review().log().iter().flat_map(|round| &round.findings) {
         let key = words(&finding.text);
         if !key.is_empty() {
             let text = format!("{}: {}", finding.file, finding.text.trim());
@@ -73,9 +73,10 @@ fn findings_of(order: &Order) -> BTreeMap<String, String> {
         }
     }
     let records = order
+        .review()
         .gates()
         .iter()
-        .chain(order.evidence().into_iter().flat_map(|e| e.gates()));
+        .chain(order.review().evidence().into_iter().flat_map(|e| e.gates()));
     for record in records {
         let Some(failure) = &record.failure else { continue };
         if !matches!(record.step, GateStep::Command(_)) {

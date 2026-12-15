@@ -158,22 +158,17 @@ pub fn thread_record(session: &str) -> String {
 pub struct ThreadView {
     /// The session id of the Macs' snapshots.
     pub session: String,
-    /// The workspace it belongs to.
     pub workspace: String,
-    /// The tab's title.
     pub title: String,
     /// The agent's id, such as `claude` or `codex`.
     pub agent: String,
-    /// Where the thread stands.
     pub status: Status,
     /// The newest entries in order, as many as fit [`THREAD_BYTES`].
     pub lines: Vec<Line>,
     /// What waits for the user's answer.
     pub requests: Vec<Request>,
-    /// The model the agent runs with.
     #[serde(default)]
     pub model: Option<Setting>,
-    /// The reasoning effort it runs with.
     #[serde(default)]
     pub effort: Option<Setting>,
     /// The models an [`Action::Configure`] can choose.
@@ -195,11 +190,9 @@ pub struct ThreadView {
 pub struct Task {
     /// The agent's task id, which an [`Action::StopTask`] names.
     pub id: String,
-    /// What sort of work it is.
     pub kind: TaskKind,
     /// What the user reads, such as the command.
     pub label: String,
-    /// Where it stands.
     pub state: TaskState,
     /// When it started, in milliseconds since 1970.
     pub started: Option<u64>,
@@ -210,37 +203,26 @@ pub struct Task {
 /// What sort of work a [`Task`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TaskKind {
-    /// A shell command.
     Shell,
     /// A command watched for output.
     Monitor,
-    /// A subagent.
     Subagent,
-    /// A workflow.
     Workflow,
-    /// Something else.
     Other,
 }
 
-/// Where a [`Task`] stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TaskState {
-    /// Not yet running.
     Pending,
-    /// Running.
     Running,
-    /// Paused.
     Paused,
-    /// Finished.
     Completed,
-    /// Failed.
     Failed,
     /// Stopped before it finished.
     Stopped,
 }
 
 impl TaskState {
-    /// Whether it has ended.
     pub fn ended(self) -> bool {
         matches!(self, TaskState::Completed | TaskState::Failed | TaskState::Stopped)
     }
@@ -260,7 +242,6 @@ pub struct Setting {
 pub struct Line {
     /// The entry's id in the thread, stable while the entry changes.
     pub id: u64,
-    /// What the entry is.
     pub role: Role,
     /// The message, the thought, a tool's title, a to-do list or a notice as plain text or markdown.
     pub text: String,
@@ -270,16 +251,12 @@ pub struct Line {
     pub streaming: bool,
 }
 
-/// What an entry is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
-    /// The user's message.
     User,
-    /// The agent's answer.
     Agent,
     /// The agent's reasoning.
     Thought,
-    /// A tool the agent calls.
     Tool,
     /// The agent's to-do list.
     Todos,
@@ -289,16 +266,11 @@ pub enum Role {
     Request,
 }
 
-/// Where a tool call stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Step {
-    /// Not started.
     Pending,
-    /// Runs.
     Running,
-    /// Finished.
     Done,
-    /// Ended with an error.
     Failed,
 }
 
@@ -307,7 +279,6 @@ pub enum Step {
 pub struct Request {
     /// The entry's id, which an [`Action::Answer`] names.
     pub entry: u64,
-    /// What kind of request it is.
     pub kind: RequestKind,
     /// What is asked, in one line.
     pub title: String,
@@ -366,11 +337,9 @@ pub fn request_token(thread: &str, entry: u64, request_id: &str, at_ms: u64) -> 
 /// A question the agent asks, with the options it offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
-    /// The question.
     pub question: String,
     /// Its short title, if the agent gave one.
     pub header: Option<String>,
-    /// The options offered.
     pub options: Vec<Offered>,
     /// Several options may be chosen together.
     pub multi: bool,
@@ -393,7 +362,6 @@ pub const ANSWERS_CHOICE: &str = "answers";
 /// The choice of an [`Action::Answer`] that cancels a question as Esc does on the Mac: declined, and the turn stops.
 pub const CANCEL_CHOICE: &str = "cancel";
 
-/// What kind of request it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RequestKind {
     /// The agent asks to use a tool.
@@ -425,11 +393,9 @@ pub struct Command {
     pub id: String,
     /// When it was sent, in milliseconds since 1970.
     pub sent: f64,
-    /// What it asks.
     pub action: Action,
 }
 
-/// An image attached to a prompt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Image {
     /// Its file name, if it had one.
@@ -444,14 +410,11 @@ pub struct Image {
     pub data: Option<String>,
 }
 
-/// What a command asks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Action {
     /// Sends `text` with `images` to thread `session` as the user's message, queued while a turn runs.
     Prompt {
-        /// The thread's session id.
         session: String,
-        /// The message.
         text: String,
         /// The images attached, at most [`MAX_IMAGES`]; their files are assets of the command's record.
         #[serde(default)]
@@ -459,7 +422,6 @@ pub enum Action {
     },
     /// Answers request `entry` of thread `session` with choice `choice`.
     Answer {
-        /// The thread's session id.
         session: String,
         /// The request's entry id.
         entry: u64,
@@ -476,13 +438,9 @@ pub enum Action {
         token: String,
     },
     /// Stops the turn that runs in thread `session`.
-    Stop {
-        /// The thread's session id.
-        session: String,
-    },
+    Stop { session: String },
     /// Stops background task `task` of thread `session`.
     StopTask {
-        /// The thread's session id.
         session: String,
         /// The [`Task::id`].
         task: String,
@@ -490,16 +448,12 @@ pub enum Action {
     /// Has thread `session` run with `model` and `effort`, ids of its [`ThreadView::models`] and
     /// [`ThreadView::efforts`]; `None` keeps what it runs with.
     Configure {
-        /// The thread's session id.
         session: String,
-        /// The model's id.
         model: Option<String>,
-        /// The effort's id.
         effort: Option<String>,
     },
     /// Opens a thread of agent `agent` in workspace `workspace`, sending `prompt` if there is one.
     NewThread {
-        /// The workspace's id.
         workspace: String,
         /// The agent's id, such as `claude` or `codex`.
         agent: String,
@@ -511,7 +465,6 @@ pub enum Action {
     /// Restores the project of agent thread `session` to checkpoint `checkpoint`, refused when HEAD is no longer
     /// `head` (E249, E250).
     Restore {
-        /// The thread's session id.
         session: String,
         /// The [`crate::Checkpoint::id`].
         checkpoint: String,
@@ -520,71 +473,54 @@ pub enum Action {
     },
     /// Commits every change of workspace `workspace` with `message`, refused when HEAD is no longer `head` (E252).
     Commit {
-        /// The workspace's id.
         workspace: String,
-        /// The commit message.
         message: String,
         /// The HEAD commit the iPhone saw.
         head: String,
     },
     /// Pushes workspace `workspace`'s branch, refused when HEAD is no longer `head` (E252).
     Push {
-        /// The workspace's id.
         workspace: String,
         /// The HEAD commit the iPhone saw.
         head: String,
     },
     /// Runs the failed jobs of CI run `run` of workspace `workspace` again.
     RerunCi {
-        /// The workspace's id.
         workspace: String,
         /// The [`crate::CiRun::id`].
         run: String,
     },
     /// Opens an agent thread in workspace `workspace` with the end of CI job `job`'s log, as the Mac's CI panel does.
     FixCi {
-        /// The workspace's id.
         workspace: String,
         /// The [`crate::CiJob::id`].
         job: String,
     },
     /// Stops what terminal `session` runs, as Ctrl-C does (E253).
-    Interrupt {
-        /// The terminal's session id.
-        session: String,
-    },
+    Interrupt { session: String },
     /// Closes terminal or agent thread `session` on the Mac, as its tab's close button does (E270).
     Close {
         /// The terminal's or thread's session id.
         session: String,
     },
     /// Does `act` with order `session` of the Software Factory (E254).
-    Order {
-        /// The order's session id.
-        session: String,
-        /// What to do.
-        act: OrderAct,
-    },
+    Order { session: String, act: OrderAct },
     /// Starts an order in workspace `workspace` from `text`, its first line the title.
     NewOrder {
-        /// The workspace's id.
         workspace: String,
         /// What the order asks for.
         text: String,
     },
     /// Creates file `path` of workspace `workspace` with `text`, refused when it exists (E258).
     CreateFile {
-        /// The workspace's id.
         workspace: String,
         /// The file's path in the project.
         path: String,
-        /// What the file holds.
         text: String,
     },
     /// Replaces the text of file `path` of workspace `workspace` with `text`, refused when the file no longer has the
     /// content `revision` names or an editor on the Mac holds unsaved changes of it (E263).
     SaveFile {
-        /// The workspace's id.
         workspace: String,
         /// The file's path in the project.
         path: String,
@@ -602,16 +538,10 @@ pub enum Action {
     },
     /// Opens a terminal in workspace `workspace` that runs `command` if there is one; the Mac answers with the
     /// terminal's lines as a detail, whose [`crate::TextTail::session`] names it (E259).
-    NewTerminal {
-        /// The workspace's id.
-        workspace: String,
-        /// The command to run.
-        command: Option<String>,
-    },
+    NewTerminal { workspace: String, command: Option<String> },
     /// Types `text` and Enter into terminal `session` (E259): a command when `running` is `None` and the shell
     /// waits, else an answer to the program `running` names, refused when another one runs by then.
     TypeLine {
-        /// The terminal's session id.
         session: String,
         /// The line.
         text: String,
@@ -701,7 +631,6 @@ pub fn command_record(id: &str) -> String {
 }
 
 impl Command {
-    /// The record name of the command.
     pub fn record(&self) -> String {
         command_record(&self.id)
     }

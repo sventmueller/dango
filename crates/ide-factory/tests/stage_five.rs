@@ -98,7 +98,7 @@ fn the_planner_asks_first_and_writes_the_spec_with_the_answers() {
         })
     );
     assert_eq!(app.get(&id).family().open_questions(), Some(questions.as_slice()));
-    assert!(app.get(&id).spec().is_none());
+    assert!(app.get(&id).review().spec().is_none());
     assert!(
         prompts(&app, &id)[0].contains(r#""questions""#),
         "the first prompt offers questions"
@@ -182,7 +182,7 @@ fn independent_parts_build_side_by_side_and_a_dependent_one_on_the_new_base() {
     assert_eq!(before, [&child(1)]);
     app.settle();
     assert!(
-        app.get(&id).worktree().is_none(),
+        app.get(&id).work().worktree().is_none(),
         "the split order gives up its worktree"
     );
     assert_eq!(*app.get(&id).phase(), Phase::Parts);
@@ -328,7 +328,7 @@ fn the_parts_share_the_parent_s_budget() {
         .collect();
     assert_eq!(paused.len(), 2, "the planner and both builders spent 1.2 of 1.0");
     assert!(
-        paused.iter().all(|c| app.get(c).spend().dollars() < 1.0),
+        paused.iter().all(|c| app.get(c).accounts().spend().dollars() < 1.0),
         "each one's own spending is under the budget"
     );
     assert!(Families::of(&app.factory).family_spend(&id).dollars() >= 1.0);

@@ -25,7 +25,6 @@ pub const VERSION: u32 = 2;
 pub struct Saved {
     /// The layout of the file, [`VERSION`] once read.
     pub version: u32,
-    /// The windows.
     pub windows: Vec<SavedWindow>,
 }
 
@@ -69,22 +68,22 @@ pub struct SavedWorkspace {
     /// Whether the user trusted it, where trust is kept per workspace rather than per folder on disk.
     #[serde(default)]
     pub trusted: bool,
-    /// Its agent tabs, which resume their sessions (E21).
+    /// Its agent tabs, which resume their sessions (Tapa's E21).
     #[serde(default)]
     pub agents: Vec<SavedAgent>,
-    /// Its browser tabs, which load their pages again once they first show (E22).
+    /// Its browser tabs, which load their pages again once they first show (Tapa's E22).
     #[serde(default)]
     pub browsers: Vec<SavedBrowser>,
-    /// Its editor tabs, which read their files again (E22).
+    /// Its editor tabs, which read their files again (Tapa's E22).
     #[serde(default)]
     pub files: Vec<SavedFile>,
-    /// The file list and the Git panel in its sidebar entry, open or not, with their heights (E22).
+    /// The file list and the Git panel in its sidebar entry, open or not, with their heights (Tapa's E22).
     #[serde(default)]
     pub panels: SavedPanels,
     /// The windows the user dragged out of its tab group, which come back beside it.
     #[serde(default)]
     pub separate: Vec<SavedGroup>,
-    /// The machine of a remote workspace, whose `base` is its placeholder folder on this Mac (E25).
+    /// The machine of a remote workspace, whose `base` is its placeholder folder on this Mac (Tapa's E25).
     #[serde(default)]
     pub remote: Option<ide_remote::Target>,
     /// What each tab shows, in their order, where the folder's layout file keeps the tabs themselves.
@@ -124,7 +123,6 @@ pub enum SavedDocument {
     /// An editor: its file, if it has one, and the name of its copy against a crash, which exists while its text is
     /// unsaved.
     Editor {
-        /// Its file.
         path: Option<PathBuf>,
         /// The name of its copy of unsaved text.
         recovery: String,
@@ -158,7 +156,6 @@ pub struct SavedAgent {
 pub struct SavedBrowser {
     /// Its place among the workspace's tabs.
     pub at: usize,
-    /// The address of its page.
     pub url: String,
     /// Whether it was the tab in front.
     #[serde(default)]
@@ -170,7 +167,6 @@ pub struct SavedBrowser {
 pub struct SavedFile {
     /// Its place among the workspace's tabs.
     pub at: usize,
-    /// Its file.
     pub path: PathBuf,
     /// Whether it was the tab in front.
     #[serde(default)]
@@ -221,7 +217,6 @@ impl SavedWindowV1 {
 pub struct SavedSession {
     /// Its working folder.
     pub folder: PathBuf,
-    /// Its title.
     #[serde(default)]
     pub title: Option<String>,
     /// Whether its pane was the active one of its tab.
@@ -230,7 +225,7 @@ pub struct SavedSession {
     /// The last rows of its history and screen, oldest first.
     #[serde(default)]
     pub rows: Vec<String>,
-    /// Whether its input field was on (F209); none from before that was stored, which follows the settings.
+    /// Whether its input field was on (Tapa's F209); none from before that was stored, which follows the settings.
     #[serde(default)]
     pub field: Option<bool>,
 }
@@ -238,7 +233,6 @@ pub struct SavedSession {
 /// One panel of a workspace's sidebar entry: whether it shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct SavedPanel {
-    /// Whether it shows.
     #[serde(default)]
     pub open: bool,
 }
@@ -246,10 +240,8 @@ pub struct SavedPanel {
 /// The file list and the Git panel of a workspace's sidebar entry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct SavedPanels {
-    /// The file list.
     #[serde(default)]
     pub files: SavedPanel,
-    /// The Git panel.
     #[serde(default)]
     pub git: SavedPanel,
 }

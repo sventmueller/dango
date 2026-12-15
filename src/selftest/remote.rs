@@ -1,8 +1,8 @@
-//! The `remote` scenario (E25, phase 16 stage 1), run twice in one home against the machine `IDE_REMOTE_TARGET` names
-//! as `host|port|user|password|folder`, with `IDE_REMOTE_SSH_OPTIONS` as options before ssh's others, such as a test's
-//! own configuration; without the variable it is skipped. The first launch opens a remote workspace from "+" of the
-//! workspaces panel, answers ssh's questions with the password, and checks that it connects with a terminal there,
-//! that its row and title bar name the machine, that the Leitstand is greyed, that its folder here is never trusted and
+//! The `remote` scenario (phase 16 stage 1), run twice in one home against the machine `IDE_REMOTE_TARGET` names as
+//! `host|port|user|password|folder`, with `IDE_REMOTE_SSH_OPTIONS` as options before ssh's others, such as a test's own
+//! configuration; without the variable it is skipped. The first launch opens a remote workspace from "+" of the
+//! workspaces panel, answers ssh's questions with the password, and checks that it connects with a terminal there, that
+//! its row and title bar name the machine, that the Leitstand is greyed, that its folder here is never trusted and
 //! starts nothing on this Mac; then it quits. The second checks that the workspace came back on the same machine,
 //! connected again, with its terminal, then the read-only copy of its files (`copy`), changes the file list and the
 //! editor make on the server (`writes`), Git there (`git`), the language servers on the copy (`servers`) and the
@@ -97,9 +97,10 @@ fn ask(root: std::path::PathBuf, values: Values) {
     let Some(local) = window_of(&root) else {
         return give_up(SCENARIO, "a folder opens in a window");
     };
-    local.activate_panel(Panel::Workspaces);
+    local.sidebar().activate_panel(Panel::Workspaces);
     let items = local
-        .workspaces_panel()
+        .workspace()
+        .panel()
         .map(|panel| panel.plus_menu())
         .unwrap_or_default();
     check(
@@ -142,7 +143,8 @@ fn opened(local: &WindowController) {
     };
     let place = remote.place(None);
     let rows = local
-        .workspaces_panel()
+        .workspace()
+        .panel()
         .map(|panel| panel.row_texts())
         .unwrap_or_default();
     check(
@@ -156,7 +158,7 @@ fn opened(local: &WindowController) {
         !bars.is_empty() && bars.iter().all(|(_, below)| *below == place),
         format!("{bars:?}"),
     );
-    let titles = controller.tab_titles();
+    let titles = crate::window::tab_titles(&controller);
     check(
         "it opens with a terminal there in place of the welcome tab",
         titles.len() == 1 && titles[0] != t("Willkommen"),
@@ -177,7 +179,7 @@ fn opened(local: &WindowController) {
         "",
     );
     finish_by(SCENARIO, |_| {
-        controller.click_close_button();
+        crate::window::click_close_button(&controller);
     });
 }
 
@@ -195,9 +197,9 @@ fn refuses(controller: &WindowController, remote: &Remote) {
         why.as_deref().is_some_and(|why| why.contains("Server")),
         format!("{why:?}"),
     );
-    controller.attach_waiting_parts();
-    controller.activate_panel(Panel::Leitstand);
-    let seen = controller.panel_seen();
+    controller.folder().attach_waiting_parts();
+    controller.sidebar().activate_panel(Panel::Leitstand);
+    let seen = crate::window::panel_seen(controller);
     check(
         "the Software Factory's panel is in place, not the placeholder of a panel that never came",
         seen.as_ref()
@@ -250,7 +252,7 @@ fn came_back(values: Values) {
         move || weak.upgrade().is_some_and(|remote| connected(&remote, &answers)),
         move |ok| {
             check("it connects again", ok, values.host());
-            let titles = controller.tab_titles();
+            let titles = crate::window::tab_titles(&controller);
             check(
                 "its terminal comes back",
                 titles.iter().any(|title| *title != t("Willkommen")),

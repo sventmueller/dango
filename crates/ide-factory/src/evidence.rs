@@ -27,7 +27,6 @@ pub enum ManifestEntry {
     Dependency {
         /// The path as the build names it.
         path: String,
-        /// Its state.
         state: String,
     },
 }
@@ -46,7 +45,6 @@ impl Manifest {
         Manifest { entries }
     }
 
-    /// The entries.
     pub fn entries(&self) -> &[ManifestEntry] {
         &self.entries
     }
@@ -87,13 +85,10 @@ impl Bound {
     }
 }
 
-/// Why evidence is no longer valid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Invalidation {
-    /// The tree changed.
     Tree,
-    /// The rule set changed.
     Rules,
     /// The base changed (C56).
     Base,
@@ -114,20 +109,13 @@ pub enum Deviation {
     /// gitleaks is missing, so secrets were not checked (F75).
     SecretsNotChecked,
     /// The diff changes agent or scanner configuration (E172).
-    AgentConfigChanged {
-        /// The paths.
-        paths: Vec<String>,
-    },
+    AgentConfigChanged { paths: Vec<String> },
     /// The diff changes existing tests or lint, CI or build configuration (E172).
-    ChecksChanged {
-        /// The paths.
-        paths: Vec<String>,
-    },
+    ChecksChanged { paths: Vec<String> },
     /// The reviewer is of a builder's vendor (E162).
     SameVendorReview,
     /// Another entry of the role's list took over the station (E170).
     AgentSwitched {
-        /// The role.
         role: Role,
         /// The agent before.
         from: Agent,
@@ -135,17 +123,9 @@ pub enum Deviation {
         to: Agent,
     },
     /// The user switched the model in the session (E184).
-    ModelSwitched {
-        /// The role.
-        role: Role,
-        /// The new model.
-        model: String,
-    },
+    ModelSwitched { role: Role, model: String },
     /// The user wrote into an order's session (E184).
-    Interventions {
-        /// How often.
-        count: u32,
-    },
+    Interventions { count: u32 },
     /// The user worked on a station by hand (E184).
     ByHand,
     /// A path without a reliable figure, limited only by runtime and turns (E168).
@@ -160,7 +140,6 @@ pub enum Deviation {
     BaseUpdated,
     /// Routing chose a later entry of the role's list over an equally ready one by its first-pass rate (E170, E180).
     TieBreak {
-        /// The role.
         role: Role,
         /// The entry chosen.
         chosen: RankEntry,
@@ -195,7 +174,7 @@ impl Deviation {
     }
 }
 
-/// Sorts `deviations` into E163's order and drops repeats.
+/// Sorts `deviations` into the evidence package's fixed order (E163) and drops repeats.
 pub fn order_deviations(deviations: &mut Vec<Deviation>) {
     deviations.sort_by_key(Deviation::rank);
     deviations.dedup();
@@ -204,7 +183,6 @@ pub fn order_deviations(deviations: &mut Vec<Deviation>) {
 /// One gate's entry in the evidence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateRecord {
-    /// Which step.
     pub step: GateStep,
     /// Its name, such as the gate command's.
     pub name: String,
@@ -212,7 +190,6 @@ pub struct GateRecord {
     /// set after the rules changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
-    /// The failure, if it failed.
     pub failure: Option<GateFailure>,
     /// What the command did, for gate commands.
     pub command: Option<CommandOutcome>,
@@ -225,13 +202,10 @@ pub struct GateRecord {
 /// Where one turn's work came from (E163).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
-    /// The role.
     pub role: Role,
-    /// The agent.
     pub agent: Agent,
     /// The model, when known.
     pub model: Option<String>,
-    /// The vendor.
     pub vendor: Vendor,
     /// The commit the factory made after the turn, when it changed anything.
     pub commit: Option<String>,
@@ -240,9 +214,7 @@ pub struct Provenance {
 /// Cost and runtime of a station (E163).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct StationCost {
-    /// The station.
     pub station: Option<Station>,
-    /// What it spent.
     pub spend: Spend,
     /// How long it ran, in milliseconds.
     pub runtime_ms: u64,
@@ -305,12 +277,10 @@ impl Evidence {
         self
     }
 
-    /// The fingerprint.
     pub fn fingerprint(&self) -> &str {
         &self.fingerprint
     }
 
-    /// What it is bound to.
     pub fn bound(&self) -> &Bound {
         &self.bound
     }
@@ -320,7 +290,7 @@ impl Evidence {
         &self.commit
     }
 
-    /// The deviations, in E163's order.
+    /// The deviations, in the evidence package's fixed order (E163).
     pub fn deviations(&self) -> &[Deviation] {
         &self.deviations
     }
@@ -331,12 +301,10 @@ impl Evidence {
         order_deviations(&mut self.deviations);
     }
 
-    /// Every gate with its result.
     pub fn gates(&self) -> &[GateRecord] {
         &self.gates
     }
 
-    /// The review rounds.
     pub fn rounds(&self) -> &[Round] {
         &self.rounds
     }

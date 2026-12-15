@@ -1,0 +1,26 @@
+[package]
+name = "ide-companion-fuzz"
+description = "Fuzz targets of ide-companion (E341); `cargo xtask fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-companion = { path = "../../crates/ide-companion" }
+
+[[bin]]
+name = "companion_snapshot"
+path = "fuzz_targets/companion_snapshot.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "companion_grant"
+path = "fuzz_targets/companion_grant.rs"
+test = false
+doc = false
+bench = false

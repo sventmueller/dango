@@ -18,6 +18,8 @@ ide-companion = { path = "crates/ide-companion" }
 ide-codex = { path = "crates/ide-codex" }
 ide-opencode = { path = "crates/ide-opencode" }
 ide-core = { path = "crates/ide-core" }
+ide-keymap = { path = "crates/ide-keymap" }
+ide-layout = { path = "crates/ide-layout" }
 ide-dap = { path = "crates/ide-dap" }
 ide-document = { path = "crates/ide-document" }
 ide-syntax = { path = "crates/ide-syntax" }
@@ -180,6 +182,8 @@ ide-agent.workspace = true
 ide-claude = { workspace = true, features = ["orders"] }
 ide-ci.workspace = true
 ide-core.workspace = true
+ide-keymap.workspace = true
+ide-layout.workspace = true
 ide-dap.workspace = true
 ide-document.workspace = true
 ide-restore.workspace = true

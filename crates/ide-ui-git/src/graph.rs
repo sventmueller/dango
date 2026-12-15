@@ -81,10 +81,7 @@ impl GraphView {
         let middle = height / 2.0;
         let (lane_width, radius, stroke) = (lane(), scaled(DOT_RADIUS), scaled(LINE_WIDTH));
         let rtl = self.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft;
-        let x = |lane: usize| {
-            let along = lane as f64 * lane_width + lane_width / 2.0;
-            if rtl { bounds.size.width - along } else { along }
-        };
+        let x = |lane: usize| model::lane_x(lane, lane_width, bounds.size.width, rtl);
         let gap = |lane: usize| if lane == row.lane { radius + scaled(1.0) } else { 0.0 };
         for segment in &row.top {
             line(
@@ -137,9 +134,9 @@ pub(crate) fn lane() -> f64 {
     scaled(LANE)
 }
 
-/// How far a selection keeps from the list's edges, and how round its corners are, as the source list draws it.
 /// The identifier the outline keeps row views under for reuse.
 const ROW_ID: &str = "git.row";
+/// How far a selection keeps from the list's edges, and how round its corners are, as the source list draws it.
 const SELECTION_INSET: f64 = 10.0;
 const SELECTION_RADIUS: f64 = 5.0;
 /// How far a selection reaches past a cell that begins closer to the edge than `SELECTION_INSET`.
@@ -235,36 +232,21 @@ impl GraphRowView {
     /// its cell, whichever is nearer the edge, to the trailing inset.
     fn selection_rect(&self) -> Option<NSRect> {
         let bounds = self.bounds();
-        let (mut start, mut end) = (
-            bounds.origin.x + SELECTION_INSET,
-            bounds.origin.x + bounds.size.width - SELECTION_INSET,
-        );
         let rtl = self.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft;
-        for cell in self
+        let span = |rect: NSRect| (rect.origin.x, rect.size.width);
+        let cells: Vec<(f64, f64)> = self
             .subviews()
             .iter()
             .filter(|v| v.isKindOfClass(NSTableCellView::class()))
-        {
-            let frame = cell.frame();
-            if rtl {
-                end = end.max(frame.origin.x + frame.size.width + SELECTION_MARGIN);
-            } else {
-                start = start.min(frame.origin.x - SELECTION_MARGIN);
-            }
-        }
-        let (start, end) = (start.max(bounds.origin.x), end.min(bounds.origin.x + bounds.size.width));
-        // The dot's lane ends a little past the dot, so the selection may start just inside the lanes.
-        let (left, right) = match graph_in(self).map(|g| self.convertRect_fromView(g.bounds(), Some(&g))) {
-            Some(lanes) if rtl => (start, lanes.origin.x + 1.0),
-            Some(lanes) => (lanes.origin.x + lanes.size.width - 1.0, end),
-            None => (start, end),
-        };
-        (right > left).then(|| {
-            NSRect::new(
-                NSPoint::new(left, bounds.origin.y),
-                NSSize::new(right - left, bounds.size.height),
-            )
-        })
+            .map(|cell| span(cell.frame()))
+            .collect();
+        let lanes = graph_in(self).map(|g| span(self.convertRect_fromView(g.bounds(), Some(&g))));
+        let (left, right) =
+            model::selection_span(span(bounds), cells, lanes, (SELECTION_INSET, SELECTION_MARGIN), rtl)?;
+        Some(NSRect::new(
+            NSPoint::new(left, bounds.origin.y),
+            NSSize::new(right - left, bounds.size.height),
+        ))
     }
 }
 
@@ -292,3 +274,5 @@ fn line(start: NSPoint, end: NSPoint, color: usize, width: f64) {
     lane_color(color).setStroke();
     path.stroke();
 }
+
+mod model;

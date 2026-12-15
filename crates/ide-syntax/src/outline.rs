@@ -8,24 +8,17 @@ use tree_sitter::{Node, Tree};
 use crate::grammar::Grammar;
 use crate::structure::{last_line, line_at, text_of, utf16};
 
-/// What a symbol is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// A function outside a type.
     Function,
     /// A function of a type, a class, an implementation or a trait.
     Method,
-    /// A class.
     Class,
-    /// A struct.
     Struct,
-    /// An enum.
     Enum,
-    /// A trait.
     Trait,
-    /// An interface.
     Interface,
-    /// An implementation block.
     Impl,
     /// A type alias or another named type.
     Type,
@@ -50,7 +43,6 @@ impl Kind {
 pub struct Symbol {
     /// Its name, as the code writes it; an implementation's is `impl Trait for Type`.
     pub name: String,
-    /// What it is.
     pub kind: Kind,
     /// The whole symbol.
     pub range: Range<usize>,
@@ -58,7 +50,6 @@ pub struct Symbol {
     pub head: Range<usize>,
     /// The line of its name.
     pub head_line: usize,
-    /// The line it ends on.
     pub end_line: usize,
     /// How many symbols it is inside.
     pub depth: usize,

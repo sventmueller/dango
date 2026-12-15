@@ -50,7 +50,6 @@ pub enum Condition {
     Paused(PauseReason),
     /// The station failed; the order goes on only on the user's word.
     Failed(FailReason),
-    /// The user aborted it.
     Aborted,
 }
 
@@ -72,7 +71,6 @@ pub struct Asked {
     pub tool: Option<String>,
 }
 
-/// Why an order waits for the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
 pub enum WaitReason {
@@ -82,7 +80,6 @@ pub enum WaitReason {
     Acceptance,
     /// The agent asked a question in free text, or a request outside the order's bounds (E189, C72).
     Question {
-        /// The request.
         request: RequestId,
         /// What it asks; empty in logs written before the factory kept it.
         #[serde(default)]
@@ -96,17 +93,11 @@ pub enum WaitReason {
         text: String,
     },
     /// The diff changes agent or scanner configuration (E172).
-    AgentConfigChanged {
-        /// The changed paths.
-        paths: Vec<String>,
-    },
+    AgentConfigChanged { paths: Vec<String> },
     /// The measured risk class exceeds the class G1 was skipped for, or the diff leaves the path scope (E163).
     LateSpecApproval,
     /// Refs of the main repository changed in a way Dango cannot account for (E173).
-    RefsChanged {
-        /// The refs.
-        refs: Vec<String>,
-    },
+    RefsChanged { refs: Vec<String> },
     /// The gate command set changed outside the Leitstand and needs the user's confirmation (E190).
     GateCommandsChanged,
     /// No tool was found and the workflow file names no gate command (E163).
@@ -122,10 +113,7 @@ pub enum WaitReason {
     /// The user works on the station by hand (E184).
     ByHand,
     /// The take-over waits: the working copy is on another branch or not clean (F49).
-    TakeOverBlocked {
-        /// Why.
-        blocker: TakeOverBlocker,
-    },
+    TakeOverBlocked { blocker: TakeOverBlocker },
     /// The planner asks before it writes the specification (E221); answered by [`crate::InputKind::AnswerQuestions`].
     Clarification {
         /// The questions, at most [`crate::split::MAX_QUESTIONS`].
@@ -135,9 +123,7 @@ pub enum WaitReason {
     SplitApproval,
     /// A sub-order this one builds on stopped (E222); it goes on once that one does, or without it on the user's word.
     PredecessorStopped {
-        /// The predecessor.
         order: crate::ids::OrderId,
-        /// How it stopped.
         stop: PredecessorStop,
     },
 }
@@ -148,7 +134,6 @@ pub enum WaitReason {
 pub enum PredecessorStop {
     /// A station of it failed.
     Failed,
-    /// The user aborted it.
     Aborted,
     /// The user kept its branch instead of taking it over (E177), so the base never gets it.
     BranchKept,
@@ -164,15 +149,11 @@ pub enum TakeOverBlocker {
     Dirty,
 }
 
-/// Why an order paused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
 pub enum PauseReason {
     /// A budget is spent (E168).
-    Budget {
-        /// Which one.
-        scope: crate::budget::BudgetScope,
-    },
+    Budget { scope: crate::budget::BudgetScope },
     /// No entry of the role has quota left (E170).
     Quota,
     /// The Mac sleeps (E169).
@@ -183,13 +164,12 @@ pub enum PauseReason {
     LogUnwritable,
     /// The workflow file is invalid, so no new station starts (E190).
     InvalidWorkflow,
-    /// The folder has no window open (E166).
+    /// The folder has no window open; orders belong to the folder and pause without one (E166).
     NoWindow,
     /// A session's event stream had a gap that could not be reconciled (C62).
     StreamGap,
 }
 
-/// Why a station failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
 pub enum FailReason {
@@ -198,24 +178,16 @@ pub enum FailReason {
     /// The station used up its turns (E168).
     TurnsSpent,
     /// A side effect failed, with the app's words for it.
-    Effect {
-        /// Which effect.
-        effect: String,
-        /// What went wrong.
-        detail: String,
-    },
+    Effect { effect: String, detail: String },
 }
 
 /// A risk class (E163).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RiskClass {
-    /// Low.
     #[default]
     Low,
-    /// Medium.
     Medium,
-    /// High.
     High,
 }
 
@@ -229,7 +201,6 @@ impl RiskClass {
         }
     }
 
-    /// The class of `key`.
     pub fn from_key(key: &str) -> Option<RiskClass> {
         [RiskClass::Low, RiskClass::Medium, RiskClass::High]
             .into_iter()
@@ -252,7 +223,6 @@ pub enum Role {
 }
 
 impl Role {
-    /// Every role.
     pub const ALL: [Role; 4] = [Role::Planner, Role::Builder, Role::Reviewer, Role::Scout];
 
     /// The key in the workflow file and settings.
@@ -265,7 +235,6 @@ impl Role {
         }
     }
 
-    /// The role of `key`.
     pub fn from_key(key: &str) -> Option<Role> {
         Role::ALL.into_iter().find(|role| role.key() == key)
     }

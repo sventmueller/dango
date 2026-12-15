@@ -15,7 +15,7 @@ use ide_factory::workflow::{
 use ide_factory::{InputKind, Stage};
 use ide_test::Tool;
 
-use super::{Delivery, Leitstand};
+use super::{Delivery, Folders, Leitstand};
 
 /// The highest stage of phase 13 this build ships; new orders of a folder run in it while ready paths of two vendors
 /// can fill builder and reviewer, else in stage 1 (`ide_factory::routing::stage_for`). Only from stage 3 on do orders
@@ -26,7 +26,7 @@ pub(super) const HIGHEST: Stage = Stage::Three;
 pub(super) fn stage(factory: &ide_factory::Factory) -> Stage {
     let rules = factory.rules();
     ide_factory::routing::stage_for(
-        factory.agents(),
+        factory.supply().agents(),
         rules.role(ide_factory::Role::Builder),
         rules.role(ide_factory::Role::Reviewer),
         HIGHEST,
@@ -131,13 +131,13 @@ impl Leitstand {
         let Some(confirmed) = self.folders.borrow().get(root).map(|f| f.confirmations.clone()) else {
             return;
         };
-        if !self.services().is_trusted(root) {
+        if !self.bridge.services().is_trusted(root) {
             return;
         }
         let root = root.to_path_buf();
         let defaults = self.defaults();
         let back = self.back();
-        self.with_environment(move |login| {
+        self.bridge.with_environment(move |login| {
             let queued = ide_core::lane::DISK.try_run(move || {
                 let path = login
                     .iter()
@@ -153,17 +153,9 @@ impl Leitstand {
     }
 
     pub(super) fn reload_all_rules(&self) {
-        for root in self.roots() {
+        for root in self.folders.roots() {
             self.reload_rules(&root);
         }
-    }
-
-    /// Whether `rules` would change what the factory of `root` holds, so an unchanged file leaves no step behind.
-    pub(super) fn rules_differ(&self, root: &Path, rules: &Rules) -> bool {
-        self.folders
-            .borrow()
-            .get(root)
-            .is_none_or(|folder| folder.factory.rules() != rules || folder.factory.errors() != rules.errors())
     }
 
     /// Stores the confirmation `hash` for `root` on this Mac (E190) and reads the rules again with it.
@@ -179,6 +171,15 @@ impl Leitstand {
             ide_core::diag::report("keeping a confirmation", "the disk lane took no more work");
         }
         self.reload_rules(root);
+    }
+}
+
+impl Folders {
+    /// Whether `rules` would change what the factory of `root` holds, so an unchanged file leaves no step behind.
+    pub(super) fn rules_differ(&self, root: &Path, rules: &Rules) -> bool {
+        self.borrow()
+            .get(root)
+            .is_none_or(|folder| folder.factory.rules() != rules || folder.factory.errors() != rules.errors())
     }
 }
 

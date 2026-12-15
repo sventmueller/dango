@@ -25,7 +25,6 @@ impl<F: Fn(SessionId) + Send + Sync> Wake for F {
     }
 }
 
-/// The drivers of the running sessions.
 pub struct Registry {
     supervisor: Supervisor,
     wake: Arc<dyn Wake>,
@@ -90,7 +89,6 @@ impl Registry {
         woken
     }
 
-    /// The driver of `session`.
     pub fn get(&self, session: SessionId) -> Option<&Driver> {
         self.drivers.get(&session)
     }
@@ -128,12 +126,10 @@ impl Registry {
             .collect()
     }
 
-    /// How many sessions there are.
     pub fn len(&self) -> usize {
         self.drivers.len()
     }
 
-    /// Whether there is none.
     pub fn is_empty(&self) -> bool {
         self.drivers.is_empty()
     }

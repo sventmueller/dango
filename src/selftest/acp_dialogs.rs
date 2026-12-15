@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ide_core::mcp_servers::USER_SERVERS;
+use ide_acp::mcp_servers::USER_SERVERS;
 use ide_core::settings::State;
 
 use super::agent::{controller_of, picture, tab_of};

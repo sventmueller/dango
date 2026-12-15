@@ -65,7 +65,7 @@ pub(crate) fn wait_drawn(window: &NSWindow, then: impl FnOnce() + 'static) {
 pub(crate) fn when_drawn(root: PathBuf, then: impl FnOnce(PathBuf) + 'static) {
     let window = window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_ref() == Some(&root))
+        .find(|w| w.folder().project().as_ref() == Some(&root))
         .and_then(|controller| controller.window());
     match window {
         Some(window) => wait_drawn(&window, move || then(root)),
@@ -220,7 +220,7 @@ pub(crate) fn wait_on_within(
 pub(crate) fn project_window(root: &Path) -> Option<Retained<WindowController>> {
     window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_deref() == Some(root))
+        .find(|w| w.folder().project().as_deref() == Some(root))
 }
 
 /// The end of a scenario's time, below the runner's limit for it in `xtask/src/selftest.rs`, so that the scenario
@@ -340,12 +340,11 @@ pub(crate) fn open_project(
     });
 }
 
-/// The window whose folder is `folder`.
 pub(crate) fn window_of(folder: &Path) -> Option<Retained<WindowController>> {
     let root = folder.canonicalize().ok()?;
     window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_ref() == Some(&root))
+        .find(|w| w.folder().project().as_ref() == Some(&root))
 }
 
 /// Opens `folder` in a window of its own, as "In neuem Fenster öffnen" does, for a scenario that needs two folders
@@ -365,7 +364,7 @@ pub(crate) fn editor(controller: &WindowController, title: &str) -> Option<Retai
 
 /// The id of the tab titled `title`.
 pub(crate) fn tab(controller: &WindowController, title: &str) -> Option<TabId> {
-    let titles = controller.tab_titles();
+    let titles = crate::window::tab_titles(controller);
     let index = titles.iter().position(|t| t == title)?;
     controller.tab_ids().get(index).copied()
 }
@@ -385,7 +384,6 @@ pub(crate) fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// The text of `view`.
 pub(crate) fn text_of(view: &EditorTextView) -> String {
     view.document().text().to_string()
 }

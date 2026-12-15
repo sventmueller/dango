@@ -53,10 +53,7 @@ fn at(path: &Path, line: u32, character: u32) -> Location {
 
 /// A folder of its own for one test, empty.
 fn folder(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("ide-lsp-listing-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    root
+    ide_core::testing::scratch(&format!("lsp-listing-{name}")).keep()
 }
 
 /// A large text with indented, empty, blank, long, non-ASCII and CRLF lines and trailing whitespace.

@@ -29,22 +29,11 @@ pub enum Loosening {
     /// The reviewer rule "preferred".
     ReviewerPreferred,
     /// Copying files with credentials into worktrees, each named on its own (E188, C50).
-    CopyCredentials {
-        /// The paths.
-        paths: Vec<String>,
-    },
+    CopyCredentials { paths: Vec<String> },
     /// Tools switched on for a role (E191).
-    Tools {
-        /// The role.
-        role: Role,
-        /// The tools.
-        tools: Vec<String>,
-    },
+    Tools { role: Role, tools: Vec<String> },
     /// Orders the workflow file creates by itself at intervals (B47), which start agents without the user.
-    RecurringOrders {
-        /// The orders.
-        orders: Vec<RecurringOrder>,
-    },
+    RecurringOrders { orders: Vec<RecurringOrder> },
 }
 
 impl Loosening {
@@ -61,24 +50,20 @@ pub struct Confirmations {
 }
 
 impl Confirmations {
-    /// Confirmations of `hashes`.
     pub fn new(hashes: impl IntoIterator<Item = String>) -> Confirmations {
         Confirmations {
             hashes: hashes.into_iter().collect(),
         }
     }
 
-    /// Whether `hash` is confirmed.
     pub fn has(&self, hash: &str) -> bool {
         self.hashes.contains(hash)
     }
 
-    /// Confirms `hash`.
     pub fn add(&mut self, hash: String) {
         self.hashes.insert(hash);
     }
 
-    /// Every confirmed hash.
     pub fn hashes(&self) -> impl Iterator<Item = &String> {
         self.hashes.iter()
     }
@@ -346,12 +331,10 @@ impl Rules {
         &self.gate_hash
     }
 
-    /// Whether the user confirmed the gate command set.
     pub fn gates_confirmed(&self) -> bool {
         self.gates_confirmed
     }
 
-    /// Marks the gate command set confirmed.
     pub fn confirm_gates(&mut self) {
         self.gates_confirmed = true;
     }
@@ -361,22 +344,18 @@ impl Rules {
         self.detected
     }
 
-    /// The limits.
     pub fn limits(&self) -> &Limits {
         &self.limits
     }
 
-    /// The budgets.
     pub fn budgets(&self) -> &Budgets {
         &self.budgets
     }
 
-    /// The ranked list of `role`.
     pub fn role(&self, role: Role) -> &[RankEntry] {
         self.roles.get(&role).map_or(&[], Vec::as_slice)
     }
 
-    /// The reviewer rule.
     pub fn reviewer_rule(&self) -> ReviewerRule {
         self.reviewer_rule
     }
@@ -386,7 +365,6 @@ impl Rules {
         self.skip_spec_approval
     }
 
-    /// Automatic intake from issues.
     pub fn intake(&self) -> Option<&IssueIntake> {
         self.intake.as_ref()
     }
@@ -436,7 +414,6 @@ impl Rules {
         self.sandbox
     }
 
-    /// Where worktrees lie.
     pub fn location(&self) -> WorktreeLocation {
         self.location
     }
@@ -446,7 +423,6 @@ impl Rules {
         &self.copy
     }
 
-    /// The setup command.
     pub fn setup(&self) -> Option<&str> {
         self.setup.as_deref()
     }
@@ -456,7 +432,6 @@ impl Rules {
         Relevance::new(&self.relevance)
     }
 
-    /// Whether orders resume by themselves after a restart.
     pub fn resume_after_restart(&self) -> bool {
         self.resume_after_restart
     }

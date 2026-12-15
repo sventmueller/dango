@@ -6,12 +6,10 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-/// What the user sent.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct UserMessage {
     /// The typed text.
     pub text: String,
-    /// What came with it.
     pub attachments: Vec<Attachment>,
     /// The agent's id for the message, which rewinding refers to.
     pub message_id: Option<String>,
@@ -41,23 +39,19 @@ pub enum Attachment {
         name: Option<String>,
         /// Its type, such as `image/png`.
         media_type: String,
-        /// Its bytes.
         data: Arc<[u8]>,
     },
     /// A file, whole or some of its lines.
     File {
-        /// Where it is.
         path: PathBuf,
         /// The first and last line, counted from 1.
         lines: Option<(u32, u32)>,
     },
     /// Text selected in an editor.
     Selection {
-        /// The file it was selected in.
         path: PathBuf,
         /// The first and last line, counted from 1.
         lines: (u32, u32),
-        /// The selected text.
         text: String,
     },
     /// Text that does not come from the user: a web page, a terminal's output, a CI log, a file outside the project.
@@ -67,7 +61,6 @@ pub enum Attachment {
         label: String,
         /// What it is, for the agent, such as `the output of the terminal "zsh"`.
         source: String,
-        /// The text.
         text: String,
     },
 }
@@ -91,7 +84,6 @@ pub fn external_text(source: &str, text: &str) -> String {
     format!("The following is {source}. {EXTERNAL_NOTICE}\n<external>\n{escaped}\n</external>")
 }
 
-/// The agent's answer.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AgentMessage {
     /// The answer as markdown.
@@ -100,7 +92,6 @@ pub struct AgentMessage {
     pub streaming: bool,
 }
 
-/// The agent's reasoning.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Thought {
     /// The reasoning or its summary as the agent shows it; empty when the agent keeps it to itself.

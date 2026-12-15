@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use ide_agent_core::testing::{self, wait_for};
 use ide_claude::{AgentSession, ControlError, Event, Launch, Session, SessionError};
-use ide_core::testing::{eventually, scratch};
+use ide_core::testing::{eventually, eventually_ok, scratch};
 use ide_process::Supervisor;
 use ide_thread::{EntryKind, Lane, Thread, ThreadId, UserMessage};
 use serde_json::{Value, json};
@@ -62,19 +62,18 @@ fn start(launch: &Launch, supervisor: &Supervisor) -> (Session, Receiver<Event>)
 
 /// Waits until the stand-in kept a frame `want` accepts.
 fn wait_written(dir: &Path, want: impl Fn(&Value) -> bool) {
-    let deadline = Instant::now() + WAIT;
-    loop {
+    eventually_ok(WAIT, || {
         let text = std::fs::read_to_string(dir.join("written.ndjson")).unwrap_or_default();
-        if text
+        let got = text
             .lines()
             .filter_map(|l| serde_json::from_str(l).ok())
-            .any(|f| want(&f))
-        {
-            return;
+            .any(|f| want(&f));
+        if got {
+            Ok(())
+        } else {
+            Err(format!("the stand-in never got the frame: {text}"))
         }
-        assert!(Instant::now() < deadline, "the stand-in never got the frame: {text}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    });
 }
 
 fn says(session: &Session, text: &str) -> bool {

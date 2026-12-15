@@ -9,7 +9,6 @@ use super::Dialog;
 /// How a tab's agent runs, which decides what its `/` commands do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Route {
-    /// Claude Code.
     Claude,
     /// An agent over ACP, also Codex and OpenCode through their ACP adapters.
     Acp,

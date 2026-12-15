@@ -1,6 +1,7 @@
-//! Codex's overlays and commands of E203 against the stand-in app-server: `/btw` on a side thread, the plugins,
-//! the read-only hooks, permissions without rules, a goal set from the command line, the apps, a feature switched
-//! on, the review of a commit, and the actions that go to Codex's methods instead of the model or ask first.
+//! Codex's own commands, which the AI tab mirrors as overlays or actions (E203), against the stand-in app-server:
+//! `/btw` on a side thread, the plugins, the read-only hooks, permissions without rules, a goal set from the command
+//! line, the apps, a feature switched on, the review of a commit, and the actions that go to Codex's methods instead of
+//! the model or ask first.
 
 use objc2_app_kit::NSAlertSecondButtonReturn;
 use splat_i18n::t;
@@ -192,7 +193,7 @@ fn actions(walk: Walk, then: Then) {
 fn noticed(text: &str) -> bool {
     crate::window::open_windows()
         .iter()
-        .any(|window| window.notice().is_some_and(|notice| notice.contains(text)))
+        .any(|window| crate::window::notice(window).is_some_and(|notice| notice.contains(text)))
 }
 
 /// Sends `command` after arranging to decline the question it asks.

@@ -10,9 +10,7 @@ pub(crate) struct Section {
     pub(crate) mac: String,
     /// What a command about its accounts names.
     pub(crate) target: String,
-    /// The agent's id.
     pub(crate) agent: String,
-    /// The agent's name.
     pub(crate) name: String,
     pub(crate) accounts: Vec<AccountShown>,
 }

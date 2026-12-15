@@ -36,7 +36,6 @@ pub use programs::{BROWSER, PROGRAM, REMOTE, SHELL, program_icon, shell_icon};
 /// The point size of the symbols, which matches the logos' drawn size.
 const SYMBOL_SIZE: f64 = 12.0;
 
-/// The icon of a file called `name`.
 pub fn icon_of(name: &str) -> Icon {
     kinds::icon_of(name)
 }

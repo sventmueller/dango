@@ -1679,6 +1679,8 @@ dependencies = [
  "ide-document",
  "ide-factory",
  "ide-git",
+ "ide-keymap",
+ "ide-layout",
  "ide-leitstand",
  "ide-lsp",
  "ide-mirror",
@@ -1869,6 +1871,7 @@ dependencies = [
  "ide-core",
  "ide-dap",
  "ide-document",
+ "ide-layout",
  "ide-net",
  "ide-process",
  "ide-product",
@@ -1938,6 +1941,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-keymap"
+version = "1.0.0"
+dependencies = [
+ "ide-core",
+ "ide-workspace-hack",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-layout"
+version = "1.0.41"
+dependencies = [
+ "ide-core",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ide-leitstand"
 version = "1.0.41"
 dependencies = [
@@ -1945,7 +1967,6 @@ dependencies = [
  "globset",
  "ide-agent",
  "ide-ci",
- "ide-codex",
  "ide-core",
  "ide-factory",
  "ide-git",
@@ -2360,6 +2381,7 @@ dependencies = [
  "block2",
  "dispatch2",
  "ide-core",
+ "ide-keymap",
  "ide-workspace-hack",
  "objc2",
  "objc2-app-kit",
@@ -2421,6 +2443,7 @@ dependencies = [
  "ide-core",
  "ide-dap",
  "ide-document",
+ "ide-keymap",
  "ide-lsp",
  "ide-net",
  "ide-process",
@@ -2461,6 +2484,7 @@ dependencies = [
  "ide-core",
  "ide-document",
  "ide-git",
+ "ide-keymap",
  "ide-lsp",
  "ide-net",
  "ide-predict",
@@ -2518,6 +2542,7 @@ dependencies = [
  "ide-core",
  "ide-factory",
  "ide-git",
+ "ide-layout",
  "ide-leitstand",
  "ide-product",
  "ide-thread",

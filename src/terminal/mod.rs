@@ -46,20 +46,19 @@ pub(crate) use state::Terminals;
 /// How long a new terminal waits for the login shell's environment, which the app reads once at launch.
 const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
 
-/// The fish script of the app's own terminal before E199, which fish would load beside Tapa's.
+/// The fish script of the app's own terminal before it took Tapa's terminal crates (E199), which fish would load beside Tapa's.
 const OLD_FISH_INTEGRATION: &str = "shell-integration/fish/vendor_conf.d/ide-shell-integration.fish";
 
 /// A terminal as the layout keeps it, opened again as a new shell in the folder it was in.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct KeptTerminal {
-    /// The shell's working folder.
     pub(crate) folder: PathBuf,
     /// The server's terminal it showed, which it joins again while that runs (E290).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) server: Option<u64>,
 }
 
-impl ide_core::layout::Kind for KeptTerminal {
+impl ide_layout::Kind for KeptTerminal {
     const NAME: &'static str = "terminal";
 }
 
@@ -73,12 +72,12 @@ pub(crate) struct KeptCli {
     pub(crate) session: Option<String>,
 }
 
-impl ide_core::layout::Kind for KeptCli {
+impl ide_layout::Kind for KeptCli {
     const NAME: &'static str = "cli";
 }
 
 /// Readies the terminal crates as the app starts: the suggestions' programs run through the supervisor, and the
-/// shell integration of the app's own terminal before E199 goes.
+/// shell integration of the app's own terminal from before Tapa's (E199) goes.
 pub(crate) fn install() {
     ide_suggest::install_programs(&processes::Programs);
     let old = ide_core::cache_dir().join(OLD_FISH_INTEGRATION);
@@ -186,8 +185,8 @@ fn open_in(
 ) -> Retained<TerminalView> {
     let cwd = cwd
         .map(Path::to_path_buf)
-        .or_else(|| controller.project_root())
-        .or_else(|| controller.project())
+        .or_else(|| controller.folder().project_root())
+        .or_else(|| controller.folder().project())
         .filter(|dir| dir.is_dir())
         .unwrap_or_else(ide_core::paths::home);
     let cx = controller.context();
@@ -208,7 +207,7 @@ fn open_in(
     }
     let banner = dev_server::DevServerBanner::new(mtm, controller);
     let content = dev_server::above(mtm, &banner, &root);
-    let restored = controller.restoring_editor_tabs();
+    let restored = controller.restoring().restoring_editor_tabs();
     if restored {
         let id = view.id();
         let back = cx.back();
@@ -314,7 +313,6 @@ pub(crate) fn agents_running() -> Vec<String> {
         .collect()
 }
 
-/// Starts the shell now if the login shell's environment is known, else once it is.
 /// Starts the shell of restored terminal `view` before it first shows, as the iPhone asks for it; nothing if it runs.
 pub(crate) fn wake(cx: &AppContext, view: &TerminalView) {
     if !view.is_started() {
@@ -400,7 +398,6 @@ pub(crate) fn tab_of_process(controller: &WindowController, pid: u32) -> Option<
     None
 }
 
-/// The parent of process `pid`.
 fn parent_of(pid: u32) -> Option<u32> {
     let mut info: libc::proc_bsdinfo = unsafe_zeroed();
     let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;

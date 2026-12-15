@@ -250,7 +250,6 @@ pub(crate) fn outcomes(running: &Running, mut reports: Vec<(usize, Report)>) -> 
     reports
 }
 
-/// Stops the run.
 pub(crate) fn stop(running: &mut Running) {
     running.stopped = true;
     Supervisor::global().stop(running.id, Duration::from_secs(2));

@@ -50,9 +50,8 @@ pub(super) fn record(name: &str, samples: &[Duration]) {
     }
 }
 
-/// Starts a measured part.
 pub(super) fn measure() {
-    let _ = stall::take_worst();
+    stall::restart();
 }
 
 /// Checks that no main thread step since `measure` held up input.
@@ -72,7 +71,7 @@ pub(super) fn measured_within(name: &'static str, what: &str, bound: Duration) {
 }
 
 fn tree_rows(root: &Path) -> isize {
-    window::for_project(root).map_or(0, |c| c.tree_rows())
+    window::for_project(root).map_or(0, |c| crate::window::tree_rows(&c))
 }
 
 const TREE: &str = "snappy-tree";
@@ -88,7 +87,7 @@ pub(crate) fn tree() {
         let _ = std::fs::write(wide.join(format!("file{n}.txt")), "");
     }
     helpers::open_project(TREE, TREE_PROJECT, &[("README.md", "# Wide\n")], |controller| {
-        controller.activate_panel(Panel::Files);
+        controller.sidebar().activate_panel(Panel::Files);
         let root = helpers::root(TREE_PROJECT);
         let probe = root.clone();
         helpers::wait_within(LISTING, move || tree_rows(&probe) >= 2, move |_| tree_opens(root));
@@ -100,7 +99,7 @@ fn tree_opens(root: PathBuf) {
         return give_up(TREE, "the folder's window is open");
     };
     measure();
-    controller.click_in_tree(&root.join("wide"), false);
+    crate::window::click_in_tree(&controller, &root.join("wide"), false);
     let probe = root.clone();
     helpers::wait_within(
         LISTING,
@@ -109,14 +108,14 @@ fn tree_opens(root: PathBuf) {
             let rows = tree_rows(&root);
             check("a folder of 5 000 entries opens", listed, format!("{rows} rows"));
             if let Some(controller) = window::for_project(&root) {
-                if let Some(outline) = controller.file_tree_outline() {
+                if let Some(outline) = crate::window::file_tree_outline(&controller) {
                     outline.scrollRowToVisible(rows - 1);
                     outline.scrollRowToVisible(0);
                 }
                 if let Some(window) = controller.window() {
                     window.displayIfNeeded();
                 }
-                controller.click_in_tree(&root.join("wide"), false);
+                crate::window::click_in_tree(&controller, &root.join("wide"), false);
             }
             check(
                 "the folder closes again",

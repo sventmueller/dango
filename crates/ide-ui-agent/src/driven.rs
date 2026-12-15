@@ -65,11 +65,9 @@ pub trait Sessions {
 /// What an agent tab attaches to: a running session of the registry, the badge that says whom it works for, and the
 /// title the tab shows.
 pub struct Attach {
-    /// The session.
     pub session: SessionId,
     /// The words of the badge over the conversation, such as "Auftrag CSV-Export · Builder".
     pub badge: String,
-    /// The tab's title.
     pub title: String,
     /// The registry the session runs in.
     pub sessions: Rc<dyn Sessions>,
@@ -82,7 +80,6 @@ pub(crate) struct Driven {
     subscriber: SubscriberId,
     sessions: Rc<dyn Sessions>,
     badge: String,
-    /// The path the session takes.
     kind: PathKind,
     /// Whether the tab started the session for the user, so it ends with the tab and nobody logs what happens in it.
     own: bool,
@@ -148,17 +145,14 @@ impl Driven {
         }
     }
 
-    /// The registry's id of the session.
     pub(crate) fn id(&self) -> SessionId {
         self.session
     }
 
-    /// Whether the session runs on when the app quits.
     pub(crate) fn outlives_app(&self) -> bool {
         self.sessions.outlives_app(self.session)
     }
 
-    /// The badge over the conversation.
     pub(crate) fn badge(&self) -> &str {
         &self.badge
     }
@@ -170,7 +164,6 @@ impl Driven {
             && self.state().is_some_and(|state| !state.ended)
     }
 
-    /// The path the session takes.
     pub(crate) fn kind(&self) -> PathKind {
         self.kind
     }
@@ -243,12 +236,10 @@ impl Driven {
         }
     }
 
-    /// Switches the session to the mode `mode` of its settings.
     pub(crate) fn set_mode(&self, mode: &str) -> Result<(), Explained> {
         applied(self.command(Command::SetMode(mode.to_string())))
     }
 
-    /// Sets the setting `option` of its settings to `value`.
     pub(crate) fn set_option(&self, option: &str, value: &str) -> Result<(), Explained> {
         applied(self.command(Command::SetOption {
             option: option.to_string(),
@@ -325,7 +316,6 @@ impl Driven {
         self.after_answer(request, answered)
     }
 
-    /// Answers the questions of `request`.
     pub(crate) fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), Explained> {
         let answered = self.command(Command::AnswerQuestions {
             request: request.to_string(),
@@ -334,7 +324,6 @@ impl Driven {
         self.after_answer(request, answered)
     }
 
-    /// Answers the plan `request`.
     pub(crate) fn answer_plan(&self, request: &str, reply: PlanAnswer) -> Result<(), Explained> {
         let answered = self.command(Command::AnswerPlan {
             request: request.to_string(),

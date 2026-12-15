@@ -11,7 +11,6 @@ use crate::conversation::Message;
 /// The format's version; a file of another one is not read.
 const VERSION: u32 = 1;
 
-/// What a stored thread holds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Stored {
     pub(crate) version: u32,
@@ -21,7 +20,6 @@ pub struct Stored {
     /// The model it used last.
     pub model: String,
     pub(crate) messages: Vec<Message>,
-    /// The tokens and cost so far.
     pub(crate) totals: Totals,
     /// The same, by model.
     #[serde(default)]
@@ -45,17 +43,13 @@ pub enum LoadError {
 pub(crate) struct Totals {
     /// Input tokens neither read from nor written to the cache.
     pub(crate) input: u64,
-    /// Output tokens.
     pub(crate) output: u64,
-    /// Input tokens read from the cache.
     pub(crate) cache_read: u64,
-    /// Input tokens written to the cache.
     pub(crate) cache_write: u64,
     /// What it cost, as far as the prices are known.
     pub(crate) cost_usd: Option<f64>,
 }
 
-/// Reads the thread stored at `path`.
 pub fn load(path: &Path) -> Result<Stored, LoadError> {
     let text = std::fs::read_to_string(path).map_err(|e| LoadError::Unreadable(e.to_string()))?;
     let stored: Stored = serde_json::from_str(&text).map_err(|e| LoadError::Unreadable(e.to_string()))?;
@@ -65,16 +59,12 @@ pub fn load(path: &Path) -> Result<Stored, LoadError> {
     Ok(stored)
 }
 
-/// Why a thread was not written.
 #[derive(Debug)]
 pub(crate) enum SaveError {
     /// It could not be written as JSON.
     Encode(serde_json::Error),
-    /// Writing `path` failed.
     Io {
-        /// The file or folder.
         path: PathBuf,
-        /// The system's reason.
         error: std::io::Error,
     },
 }

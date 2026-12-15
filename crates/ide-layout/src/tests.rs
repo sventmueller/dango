@@ -101,7 +101,7 @@ fn sample() -> Layout {
 
 #[test]
 fn a_layout_comes_back_as_it_was_saved() {
-    let scratch_dir = crate::store::tests::scratch("layout");
+    let scratch_dir = ide_core::testing::scratch("layout");
     let file = scratch_dir.join("layouts/shop.json");
     assert_eq!(load_from(file.clone()), None);
     save_to(file.clone(), &sample()).unwrap();
@@ -116,7 +116,7 @@ fn a_layout_comes_back_as_it_was_saved() {
 
 #[test]
 fn a_stored_layout_of_version_four_is_written_again_byte_for_byte() {
-    let scratch_dir = crate::store::tests::scratch("layout-bytes");
+    let scratch_dir = ide_core::testing::scratch("layout-bytes");
     let file = scratch_dir.join("layouts/shop.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, STORED).unwrap();
@@ -203,7 +203,7 @@ fn a_document_needs_a_kind_and_has_no_field_of_that_name() {
 
 #[test]
 fn a_feature_keeps_its_part_beside_the_tabs() {
-    let scratch_dir = crate::store::tests::scratch("layout-part");
+    let scratch_dir = ide_core::testing::scratch("layout-part");
     let file = scratch_dir.join("layouts/shop.json");
     assert_eq!(load_part(file.clone(), "debugging"), None);
     let part = json!({"breakpoints": [{"path": "/p/a.rs", "line": 3}]});
@@ -219,7 +219,7 @@ fn a_feature_keeps_its_part_beside_the_tabs() {
 
 #[test]
 fn a_newer_layout_is_never_overwritten_by_this_version() {
-    let scratch_dir = crate::store::tests::scratch("layout-newer");
+    let scratch_dir = ide_core::testing::scratch("layout-newer");
     let file = scratch_dir.join("layouts/shop.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let newer = r#"{"version": 99, "debugging": {"breakpoints": []}}"#;
@@ -231,7 +231,7 @@ fn a_newer_layout_is_never_overwritten_by_this_version() {
 
 #[test]
 fn the_panels_of_version_one_become_window_tabs_in_reading_order() {
-    let scratch_dir = crate::store::tests::scratch("layout-panels");
+    let scratch_dir = ide_core::testing::scratch("layout-panels");
     let file = scratch_dir.join("layouts/shop.json");
     let old = r#"{
       "version": 1,
@@ -258,7 +258,7 @@ fn the_panels_of_version_one_become_window_tabs_in_reading_order() {
 
 #[test]
 fn a_layout_of_version_two_keeps_its_tabs_and_has_no_part() {
-    let scratch_dir = crate::store::tests::scratch("layout-two");
+    let scratch_dir = ide_core::testing::scratch("layout-two");
     let file = scratch_dir.join("layouts/shop.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(
@@ -278,7 +278,7 @@ fn a_layout_of_version_two_keeps_its_tabs_and_has_no_part() {
 
 #[test]
 fn two_documents_side_by_side_of_version_three_become_two_panes() {
-    let scratch_dir = crate::store::tests::scratch("layout-split");
+    let scratch_dir = ide_core::testing::scratch("layout-split");
     let file = scratch_dir.join("layouts/shop.json");
     let old = r#"{"version": 3, "tabs": {"tabs": [
         {"documents": [{"kind": "editor", "path": "/p/a.rs"}, {"kind": "welcome"}], "share": 0.7},

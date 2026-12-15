@@ -56,12 +56,10 @@ impl Replay {
         self
     }
 
-    /// Plays every line of `recording`.
     pub fn feed_all(&mut self, recording: &str) -> Vec<Change> {
         recording.lines().flat_map(|line| self.feed(line)).collect()
     }
 
-    /// Plays one line.
     pub fn feed(&mut self, line: &str) -> Vec<Change> {
         let now = self.clock;
         self.clock += self.step;
@@ -84,7 +82,6 @@ impl Replay {
         self.feed(&format!("{SENT}{frame}"))
     }
 
-    /// The thread as it is now.
     pub fn thread(&self) -> &Thread {
         &self.thread
     }

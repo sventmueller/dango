@@ -82,7 +82,6 @@ pub enum Report {
 
 type Listener = Box<dyn Fn(Report) + Send + Sync>;
 
-/// The copy of one remote workspace.
 #[derive(Clone)]
 pub struct Mirror {
     inner: Arc<Inner>,
@@ -308,12 +307,10 @@ impl Mirror {
         rel.is_some_and(|rel| self.inner.manifest.lock_ignoring_poison().files.contains_key(rel))
     }
 
-    /// How many files the copy holds.
     pub fn len(&self) -> usize {
         self.inner.manifest.lock_ignoring_poison().files.len()
     }
 
-    /// Whether the copy holds no file.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

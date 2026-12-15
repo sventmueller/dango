@@ -110,7 +110,6 @@ pub struct GitSummary {
 /// A workspace branch's latest CI run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CiSummary {
-    /// Where it stands.
     pub status: Status,
     /// How it ended, when it is [`Status::Idle`].
     #[serde(default)]
@@ -122,7 +121,6 @@ pub struct CiSummary {
 /// How a CI run or job that is [`Status::Idle`] ended; a Mac that does not send it means success.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CiEnd {
-    /// It passed.
     #[default]
     Success,
     /// Someone stopped it.
@@ -142,12 +140,9 @@ pub struct AgentOffer {
     pub name: String,
 }
 
-/// What a session is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
-    /// A terminal tab.
     Terminal,
-    /// An agent thread.
     Agent,
     /// A Software Factory order.
     Order,
@@ -158,7 +153,6 @@ impl Kind {
     pub const ALL: [Kind; 3] = [Kind::Agent, Kind::Terminal, Kind::Order];
 }
 
-/// Where a session stands.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     /// It works: a command runs, an agent answers, an order is being done.
@@ -168,24 +162,18 @@ pub enum Status {
     /// Nothing runs.
     #[default]
     Idle,
-    /// It ended with an error.
     Failed,
 }
 
-/// A session of a workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
     /// What the Mac knows it by.
     pub id: String,
-    /// The workspace it belongs to.
     pub workspace: String,
-    /// What it is.
     pub kind: Kind,
-    /// Its tab's title.
     pub title: String,
     /// One line about it: a terminal's command, an agent's last step, an order's stage.
     pub detail: String,
-    /// Where it stands.
     pub status: Status,
     /// The agent's id for an agent thread or order, such as `claude` or `codex`.
     pub agent: Option<String>,
@@ -203,7 +191,6 @@ fn is_zero(count: &u64) -> bool {
 pub trait Source {
     /// Every workspace, those of one Mac together.
     fn workspaces(&self) -> Vec<Workspace>;
-    /// The sessions of workspace `id`.
     fn sessions(&self, workspace: &str) -> Vec<Session>;
 }
 

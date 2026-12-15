@@ -126,7 +126,6 @@ pub(crate) enum Read {
 }
 
 impl State {
-    /// How many commits the graph reads.
     pub(crate) fn history_limit(&self) -> usize {
         HISTORY_PAGE * (self.more_pages + 1)
     }
@@ -262,7 +261,6 @@ impl State {
         all
     }
 
-    /// Whether the row of `key` can open.
     pub(crate) fn expandable(&self, key: &RowKey) -> bool {
         match key {
             RowKey::Section(_) | RowKey::Stash(_) | RowKey::Commit(_) => true,

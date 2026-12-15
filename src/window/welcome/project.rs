@@ -60,7 +60,7 @@ fn name_and_place(controller: &WindowController, root: &Path) -> (String, String
 /// Names the workspace anew on the page in `view`, as after the user renamed it.
 pub(super) fn show_name(controller: &WindowController, view: &NSView) {
     let (Some(root), Some(title)) = (
-        controller.project(),
+        controller.folder().project(),
         find(view, "welcome.title").and_then(|v| v.downcast::<NSTextField>().ok()),
     ) else {
         return;
@@ -91,7 +91,6 @@ pub(super) fn secondary(mtm: MainThreadMarker, text: &str) -> Retained<NSTextFie
     label
 }
 
-/// A section's heading.
 pub(super) fn heading(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let heading = label(mtm, text);
     heading.setFont(Some(&NSFont::boldSystemFontOfSize(style::HEADING)));

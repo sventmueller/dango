@@ -13,7 +13,6 @@ impl SessionId {
         SessionId(number)
     }
 
-    /// The number as such.
     pub fn get(self) -> u64 {
         self.0
     }
@@ -30,7 +29,6 @@ impl std::fmt::Display for SessionId {
 pub struct TurnId(pub(crate) u64);
 
 impl TurnId {
-    /// The number as such.
     pub fn get(self) -> u64 {
         self.0
     }
@@ -47,7 +45,6 @@ impl std::fmt::Display for TurnId {
 pub struct SubscriberId(pub(crate) u64);
 
 impl SubscriberId {
-    /// The number as such.
     pub fn get(self) -> u64 {
         self.0
     }

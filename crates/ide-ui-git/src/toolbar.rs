@@ -8,7 +8,6 @@ use objc2_app_kit::{NSBezelStyle, NSMenu, NSMenuDelegate, NSMenuItem, NSPopUpBut
 use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use super::model::Phase;
 use super::panel::GitPanel;
 use ide_ui_common::util::{guarded, ns, symbol};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
@@ -169,13 +168,7 @@ impl GitPanel {
                     tf("Losgelöst bei {}", &[short])
                 }
             };
-            // While it loads again, the item keeps what it shows: hiding it would lay out the whole toolbar twice.
-            let hidden = match state.phase {
-                Phase::Ready => Some(false),
-                Phase::Loading => None,
-                _ => Some(true),
-            };
-            (hidden, title)
+            (model::hidden(&state.phase), title)
         };
         for (item, popup) in shown {
             let Some(hidden) = hidden else { continue };
@@ -200,6 +193,8 @@ impl GitPanel {
         }
     }
 }
+
+mod model;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

@@ -17,7 +17,6 @@ pub use crate::store::Locked;
 /// The migrations of the settings file, in order; see `store::migrate`.
 const SETTINGS_MIGRATIONS: &[Migration] = &[];
 
-/// The migrations of the state file.
 const STATE_MIGRATIONS: &[Migration] = &[];
 
 /// Where a setting may be set.
@@ -94,7 +93,6 @@ impl<T> Key<T> {
         }
     }
 
-    /// The value when nobody set one.
     pub fn default_value(&self) -> T {
         (self.default)()
     }
@@ -231,7 +229,6 @@ pub mod keys {
 pub enum FormatterChoice {
     /// The language server.
     Server,
-    /// Prettier.
     Prettier,
     /// A word the app does not know, kept as written; the language then follows the project's configuration.
     #[serde(untagged)]
@@ -310,7 +307,6 @@ pub struct KnownModel {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AgentChoice {
-    /// The model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// How much the model thinks.
@@ -506,7 +502,6 @@ pub struct StateKey<T> {
 }
 
 impl<T> StateKey<T> {
-    /// An entry of the state file.
     pub const fn new(name: &'static str, default: fn() -> T) -> StateKey<T> {
         StateKey {
             name,
@@ -523,7 +518,6 @@ pub struct State {
 }
 
 impl State {
-    /// The state from `path`.
     #[cfg(test)]
     pub(crate) fn load(path: PathBuf) -> State {
         State {
@@ -538,7 +532,6 @@ impl State {
         }
     }
 
-    /// The value of `key`, or its default.
     pub fn get<T: DeserializeOwned>(&self, key: &StateKey<T>) -> T {
         self.store
             .get(key.name)

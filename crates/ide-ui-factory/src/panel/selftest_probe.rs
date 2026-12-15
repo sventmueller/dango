@@ -6,7 +6,6 @@ use objc2_app_kit::{NSImageView, NSTextField};
 use crate::selftest::{PanelRowSeen, PanelSeen};
 
 impl FactoryPanel {
-    /// What the panel shows.
     pub(crate) fn seen(&self) -> PanelSeen {
         let list = self.list();
         PanelSeen {

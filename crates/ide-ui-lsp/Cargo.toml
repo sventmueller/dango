@@ -30,6 +30,9 @@ objc2-quartz-core.workspace = true
 serde_json.workspace = true
 ide-workspace-hack.workspace = true
 
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
 [features]
 # What the self-test reads of the language servers and does with them.
 selftest = []

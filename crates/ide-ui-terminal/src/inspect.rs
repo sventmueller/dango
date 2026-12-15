@@ -171,7 +171,6 @@ impl TerminalView {
         })
     }
 
-    /// The text selected in the terminal.
     pub fn selection(&self) -> Option<String> {
         self.ivars().process.selected_text()
     }

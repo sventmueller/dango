@@ -101,7 +101,9 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
 
 /// A window shows `controller`'s folder now; a trusted folder's factory starts, or hears that it has a window.
 pub(crate) fn attached(cx: &AppContext, controller: &WindowController) {
-    let Some(root) = controller.project_root() else { return };
+    let Some(root) = controller.folder().project_root() else {
+        return;
+    };
     if remote::is_remote(&root) {
         // Attaches now or, while the machine's server is being reached, once it answers.
         if remote::runs_orders(&root) {
@@ -109,7 +111,7 @@ pub(crate) fn attached(cx: &AppContext, controller: &WindowController) {
         }
         return;
     }
-    if controller.is_trusted() {
+    if controller.folder().is_trusted() {
         if !remote::served(cx) {
             cx.leitstand().attached(cx, &root);
         } else if cx.server().client().is_some() {
@@ -131,7 +133,9 @@ pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
 /// `controller`'s window lets its folder go, closing or showing another; without another window of the folder its
 /// orders pause (E166).
 pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
-    let Some(root) = controller.project_root() else { return };
+    let Some(root) = controller.folder().project_root() else {
+        return;
+    };
     // In the server the orders run on without a window (E289).
     if remote::served_at(cx, &root) {
         return;
@@ -143,7 +147,11 @@ pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
 /// The names of the running orders of `controller`'s folder, which would pause if it lost this window: none when
 /// another window shows the folder.
 pub(crate) fn would_pause(cx: &AppContext, controller: &WindowController) -> Vec<String> {
-    let Some(root) = controller.project_root().filter(|root| !remote::served_at(cx, root)) else {
+    let Some(root) = controller
+        .folder()
+        .project_root()
+        .filter(|root| !remote::served_at(cx, root))
+    else {
         return Vec::new();
     };
     cx.leitstand()
@@ -172,7 +180,9 @@ pub(crate) fn may_close(cx: &AppContext, controller: &WindowController, mtm: Mai
 /// Whether another open window than `controller`'s shows `root`.
 fn shown_elsewhere(cx: &AppContext, controller: &WindowController, root: &Path) -> bool {
     cx.windows().all().iter().any(|window| {
-        !std::ptr::eq(&**window, controller) && !window.is_closed() && window.project_root().as_deref() == Some(root)
+        !std::ptr::eq(&**window, controller)
+            && !window.is_closed()
+            && window.folder().project_root().as_deref() == Some(root)
     })
 }
 
@@ -358,6 +368,26 @@ pub(crate) mod models {
 }
 
 pub(crate) mod remote;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_without_a_factory_has_no_orders_sessions_or_tab_to_open() {
+        let cx = AppContext::default();
+        let root = Path::new("/no/such/folder");
+        assert!(panel(&cx, root).is_none());
+        assert!(!has(&cx, root));
+        assert!(!working_in(&cx, root));
+        assert!(activity(&cx, root).is_empty());
+        stop_turn(&cx, root, &ide_factory::SessionKey("s1".into()));
+        assert!(
+            !open_tab(&cx, WindowId::new(1), root, &OrderId("o1".into())),
+            "no such window"
+        );
+    }
+}
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

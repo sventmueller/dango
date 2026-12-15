@@ -26,7 +26,6 @@ impl<J, M> Default for Replacing<J, M> {
 
 /// A replacement whose turn came.
 pub struct Due<J, M> {
-    /// Its ticket.
     pub ticket: u64,
     /// What it does.
     pub job: J,
@@ -70,7 +69,6 @@ impl<J, M> Replacing<J, M> {
         self.waiting.insert(ticket, Entry { job, resolved: None });
     }
 
-    /// Whether none waits.
     pub fn is_empty(&self) -> bool {
         self.waiting.is_empty()
     }

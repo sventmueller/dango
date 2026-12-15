@@ -18,7 +18,7 @@ pub use selftest_probe::*;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use lowspeak::audio::recorder::StartError;
@@ -107,7 +107,6 @@ pub struct State {
 
 /// The app dictation runs in, as far as it needs it.
 pub trait Host {
-    /// The dictations of the running app.
     fn state(&self) -> Rc<State>;
     /// The choices as the app's settings hold them now; lowspeak's threads ask at the start of each dictation.
     fn choices(&self) -> Choices;
@@ -132,21 +131,10 @@ pub trait Host {
     }
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the dictations belong to; once, before the first field registers.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first dictation")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the dictations belong to; once, before the first field registers.
+    pub fn install(Host);
+    fn host() expects "the app installs its host before the first dictation";
 }
 
 /// Whether the self-test plays the microphone and the engine.
@@ -379,7 +367,6 @@ pub struct MenuState {
     pub enabled: bool,
 }
 
-/// What the menu action would do now.
 pub fn menu_state(mtm: MainThreadMarker) -> MenuState {
     let state = state();
     let recording = with_hub(&state, |hub| hub.desk.recording()).flatten().is_some();

@@ -49,7 +49,6 @@ pub(super) fn entries(root: &Path, mut locations: Vec<Location>, open: &Open, re
     rows
 }
 
-/// Orders `locations` by file, line and column.
 fn sort(locations: &mut [Location]) {
     fn key(location: &Location) -> (&str, u32, u32) {
         let start = location.range.start;

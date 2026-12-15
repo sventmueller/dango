@@ -4,7 +4,6 @@
 
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_ui_common::registry::Registry;
 use ide_ui_common::workbench::Panel;
@@ -21,7 +20,6 @@ pub struct State {
 
 /// Whether a folder of this Mac may run its Compose files (E22).
 pub trait TrustHost {
-    /// Whether the user trusts `root`.
     fn is_trusted(&self, root: &Path) -> bool;
 }
 
@@ -43,23 +41,11 @@ pub trait OpenHost {
 
 /// What the Containers panel needs of the app.
 pub trait Host: TrustHost + SidebarHost + OpenHost {
-    /// The Containers panels' state in the running app.
     fn state(&self) -> Rc<State>;
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the Containers panel belongs to; once, before the first window opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first Containers panel")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the Containers panel belongs to; once, before the first window opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first Containers panel";
 }

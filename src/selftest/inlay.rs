@@ -1,7 +1,7 @@
 //! The `inlay-hints` scenario (E83): inlay hints from the real rust-analyzer and gopls, drawn in gaps of their lines
-//! (E81); a hint with a place jumps there; hints follow an edit and scrolling; the View menu and the settings turn
-//! them off for all editors or one language; and a keystroke in 10 000 lines with hints on stays within E25's budget.
-//! Without a server on this Mac its part reports itself skipped.
+//! (E81); a hint with a place jumps there; hints follow an edit and scrolling; the View menu and the settings turn them
+//! off for all editors or one language; and a keystroke in 10 000 lines with hints on stays within the keystroke budget
+//! (E25). Without a server on this Mac its part reports itself skipped.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -261,18 +261,21 @@ fn jump(view: &EditorTextView) {
         target.rect.origin.x + target.rect.size.width / 2.0,
         target.rect.origin.y + target.rect.size.height / 2.0,
     );
-    let before = window::for_project(&root).map(|c| c.tab_titles()).unwrap_or_default();
+    let before = window::for_project(&root)
+        .map(|c| crate::window::tab_titles(&c))
+        .unwrap_or_default();
     let hit = insets::hits(view, point);
     let label = insets::of(view, Layer::Inlay).get(target.index).map(|i| i.text.clone());
     view.setSelectedRange(NSRange::new(0, 0));
     super::insets::click_at(view, point);
     let moved = move || {
-        let opened = window::for_project(&rust_root()).is_some_and(|c| c.tab_titles().len() > before.len());
+        let opened =
+            window::for_project(&rust_root()).is_some_and(|c| crate::window::tab_titles(&c).len() > before.len());
         opened || self::view(&rust_root(), "src/main.rs").is_some_and(|v| v.selectedRange().location > 0)
     };
     poll(Duration::from_secs(20), None, moved, move |ok, _| {
         let titles = window::for_project(&rust_root())
-            .map(|c| c.tab_titles())
+            .map(|c| crate::window::tab_titles(&c))
             .unwrap_or_default();
         let selection = self::view(&rust_root(), "src/main.rs").map(|v| v.selectedRange().location);
         check(

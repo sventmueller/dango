@@ -15,9 +15,7 @@ pub enum ContextCount {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ContextUsage {
-    /// The rows of the breakdown.
     pub(crate) categories: Vec<ContextCategory>,
-    /// Tokens in use.
     pub total_tokens: u64,
     /// The window measured against.
     pub(crate) raw_max_tokens: u64,
@@ -30,18 +28,14 @@ pub struct ContextUsage {
     pub(crate) is_auto_compact_enabled: bool,
     /// The memory files, such as `CLAUDE.md`.
     pub(crate) memory_files: Vec<ContextFile>,
-    /// The tools of MCP servers.
     pub(crate) mcp_tools: Vec<ContextMcpTool>,
-    /// The custom agents.
     pub(crate) agents: Vec<ContextAgent>,
     pub(crate) skills: Option<ContextSkills>,
-    /// The built-in tools.
     pub(crate) system_tools: Option<Vec<ContextNamed>>,
     /// The conversation by kind of message.
     pub(crate) message_breakdown: Option<ContextMessages>,
 }
 
-/// A memory file in the context.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct ContextFile {
@@ -57,7 +51,6 @@ pub(crate) struct ContextMcpTool {
     pub(crate) tokens: u64,
 }
 
-/// A custom agent in the context.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct ContextAgent {
@@ -70,7 +63,6 @@ pub(crate) struct ContextAgent {
 pub(crate) struct ContextSkills {
     /// Their tokens together.
     pub(crate) tokens: u64,
-    /// Each skill.
     pub(crate) skill_frontmatter: Vec<ContextNamed>,
 }
 

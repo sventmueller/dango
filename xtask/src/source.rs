@@ -3,6 +3,7 @@
 //! graph puts it in, and whether it is built into the product, only into the self-test or only into tests.
 
 mod cfg;
+mod host_slot;
 mod index;
 mod modules;
 mod walk;
@@ -87,7 +88,6 @@ impl Workspace {
         Ok(Workspace { files: parsed, index })
     }
 
-    /// The file at `relative`.
     #[cfg(test)]
     pub(crate) fn file(&self, relative: &str) -> Option<&Source> {
         self.files.iter().find(|file| file.relative == relative)

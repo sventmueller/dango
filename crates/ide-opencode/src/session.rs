@@ -57,11 +57,9 @@ pub type Event = ide_agent_core::Event<SessionError>;
 /// An answer of the server with an error status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerError {
-    /// The HTTP status.
     pub status: u16,
     /// The error's `_tag`, such as `SessionNotFoundError`.
     pub tag: Option<String>,
-    /// What the server says.
     pub message: String,
 }
 
@@ -90,7 +88,6 @@ impl std::fmt::Display for ServerError {
 /// Why a session cannot do what was asked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionError {
-    /// The program is not there.
     NotFound(PathBuf),
     /// The process did not start or named no address.
     Start(String),
@@ -106,7 +103,6 @@ pub enum SessionError {
     SignIn,
     /// The request did not reach the server or its answer was not HTTP.
     Http(HttpError),
-    /// The server answered with an error.
     Server(ServerError),
     /// The server's answer has another shape than the schema describes.
     Malformed(String),
@@ -116,7 +112,6 @@ pub enum SessionError {
     UnknownOption(String),
     /// A turn is being started, and a message can follow once it runs; or a turn runs, which a command waits for.
     Busy,
-    /// No answer came in time.
     Timeout,
     /// The session has ended or has not opened yet.
     Closed,

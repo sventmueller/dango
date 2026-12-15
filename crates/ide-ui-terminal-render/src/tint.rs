@@ -16,9 +16,7 @@ pub enum Kind {
     Command,
     /// A subcommand its spec knows.
     Subcommand,
-    /// An option.
     Option,
-    /// A variable.
     Variable,
     /// An operator between commands, such as `|` or `&&`.
     Operator,
@@ -63,7 +61,6 @@ pub struct Tint {
     pub start: Point,
     /// Where the cursor was when the parts were found; they show only while it is still there.
     pub cursor: Point,
-    /// The parts.
     pub spans: Vec<Span>,
 }
 

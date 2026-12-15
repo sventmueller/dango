@@ -224,7 +224,7 @@ fn taking_the_change_at_g1_updates_goal_criteria_and_specification() {
     assert!(order.goal().starts_with("Opening an empty or tiny file"));
     let texts: Vec<&str> = order.criteria().iter().map(|c| c.text()).collect();
     assert_eq!(texts, ["an empty file opens", "a tiny file opens"]);
-    assert!(order.spec().is_some_and(|s| s.contains("a tiny file opens")));
+    assert!(order.review().spec().is_some_and(|s| s.contains("a tiny file opens")));
     assert!(order.options().issue.as_ref().is_some_and(|o| o.unchanged(CHANGED)));
     assert_eq!(order.issue_update(), None);
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));
@@ -244,7 +244,7 @@ fn taking_the_change_after_the_build_voids_the_evidence_and_builds_again() {
         body: CHANGED.into(),
     });
     assert!(
-        app.get(&id).evidence().is_some_and(|e| e.invalid().is_none()),
+        app.get(&id).review().evidence().is_some_and(|e| e.invalid().is_none()),
         "a noted change voids nothing"
     );
     app.hold.insert("send_prompt");

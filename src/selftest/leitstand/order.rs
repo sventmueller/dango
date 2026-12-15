@@ -1,13 +1,13 @@
-//! The `leitstand-order` scenario (B42, F61, R12): one work order runs through every station on a git repository of
-//! its own with the scripted session in place of an agent and a gate command that passes (`true`). Only Claude counts
-//! as ready, so the order runs in stage 1: the specification is skipped, the builder writes a file in the order's
+//! The `leitstand-order` scenario (B42, F61, R12): one work order runs through every station on a git repository of its
+//! own with the scripted session in place of an agent and a gate command that passes (`true`). Only Claude counts as
+//! ready, so the order runs in stage 1: the specification is skipped, the builder writes a file in the order's
 //! worktree, the factory commits it, the path scope, the secrets scan and the gate pass, the reviewer agent is skipped,
 //! and the evidence waits for acceptance. The order comes in through "Ablage ▸ Neuer Auftrag …" and the sheet. At
 //! acceptance the order's tab offers the report the path scope names and a terminal in the worktree beside its next
-//! step, and both open; G2 from the tab takes it over into the base branch of the working copy, the worktree goes and
-//! the report is kept in the project folder. The done order stays in the panel until "Auftrag löschen …" deletes it,
-//! which removes its log and its kept report. The order holds the wake lock while it runs and lets it go while it
-//! waits; no notification reaches the user and no activity keeps the Mac awake.
+//! step, and both open; accepting the evidence (G2) from the tab takes it over into the base branch of the working
+//! copy, the worktree goes and the report is kept in the project folder. The done order stays in the panel until
+//! "Auftrag löschen …" deletes it, which removes its log and its kept report. The order holds the wake lock while it
+//! runs and lets it go while it waits; no notification reaches the user and no activity keeps the Mac awake.
 
 mod acceptance;
 
@@ -118,7 +118,8 @@ fn opened(root: PathBuf) {
     );
 }
 
-/// Confirms the gate command, as the Leitstand's dialog does (E190).
+/// Confirms the gate command as the Leitstand's dialog does; a project file's gate commands run only once confirmed
+/// on this Mac (E190).
 fn confirm(root: PathBuf) {
     let cx = crate::context::app();
     let Some((hash, _)) = cx.leitstand().gates(&root) else {
@@ -283,13 +284,15 @@ fn at_acceptance(root: &Path, id: &OrderId, notices: usize) {
             .map(|v| v.station)
             .filter(|s| matches!(s, Station::Build | Station::Review | Station::Acceptance))
             .collect(),
-        spec_skipped: o.g1_skipped(),
+        spec_skipped: o.review().g1_skipped(),
         gates: o
+            .review()
             .gates()
             .iter()
             .map(|g| (g.name.clone(), g.failure.is_none(), g.skipped))
             .collect(),
         evidence: o
+            .review()
             .evidence()
             .map(|e| (e.fingerprint().to_string(), e.invalid().is_none())),
     });
@@ -504,7 +507,10 @@ fn accept(root: PathBuf, id: OrderId) {
 
 fn taken_over(root: &Path, id: &OrderId) {
     let cx = crate::context::app();
-    let over = cx.leitstand().with_order(root, id, |o| o.taken_over()).unwrap_or(false);
+    let over = cx
+        .leitstand()
+        .with_order(root, id, |o| o.work().taken_over())
+        .unwrap_or(false);
     let file = std::fs::read_to_string(root.join(WRITTEN)).ok();
     check(
         "accepting takes the order over into the working copy's base branch",

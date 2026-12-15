@@ -65,7 +65,11 @@ fn trust_sheet(root: PathBuf, ok: bool) {
             if !ok {
                 answer_sheet(&root, NSAlertFirstButtonReturn, None);
             }
-            when(root, |c| c.tree_rows() > 0 && !c.has_sheet(), files);
+            when(
+                root,
+                |c| crate::window::tree_rows(c) > 0 && !crate::window::has_sheet(c),
+                files,
+            );
         },
     );
 }
@@ -75,24 +79,20 @@ fn files(root: PathBuf, ok: bool) {
     walk("the files panel misses nothing");
     picture(&root, "files");
     let Some(controller) = window_of(&root) else { return };
-    let closed = controller
-        .file_tree_outline()
+    let closed = crate::window::file_tree_outline(&controller)
         .and_then(|outline| crate::selftest::search::closed_folder_image(&outline));
     check(
         "a closed folder's chevron points the way the interface reads",
         closed.and_then(|image| super::points_ahead(&image)) == Some(true),
         "",
     );
-    controller.show_search();
-    if let Some(panel) = controller.search_panel() {
+    controller.folder().show_search();
+    if let Some(panel) = crate::window::search_panel(&controller) {
         search_selftest::type_query(&panel, "greet");
     }
     when(
         root,
-        |c| {
-            c.search_panel()
-                .is_some_and(|p| search_selftest::seen(&p).files.len() == 1)
-        },
+        |c| crate::window::search_panel(c).is_some_and(|p| search_selftest::seen(&p).files.len() == 1),
         search,
     );
 }
@@ -101,16 +101,14 @@ fn search(root: PathBuf, ok: bool) {
     check("the project search finds the file", ok, "");
     walk("the project search misses nothing");
     let Some(controller) = window_of(&root) else { return };
-    let replace = controller
-        .search_panel()
-        .and_then(|panel| search_selftest::replace_chevron(&panel));
+    let replace = crate::window::search_panel(&controller).and_then(|panel| search_selftest::replace_chevron(&panel));
     check(
         "the closed replace chevron points the way the interface reads",
         replace.and_then(|chevron| super::points_ahead(&chevron)) == Some(true),
         "",
     );
-    controller.quick_open_with("app");
-    when(root, |c| !c.quick_open_hits().is_empty(), quick_open);
+    crate::window::quick_open_with(&controller, "app");
+    when(root, |c| !crate::window::quick_open_hits(c).is_empty(), quick_open);
 }
 
 fn quick_open(root: PathBuf, ok: bool) {
@@ -134,7 +132,7 @@ fn editor(root: PathBuf) {
     walk("the editor with its status bar misses nothing");
     picture(&root, "editor");
     let Some(controller) = window_of(&root) else { return };
-    controller.activate_panel(Panel::Git);
+    controller.sidebar().activate_panel(Panel::Git);
     when(root, |c| git::seen(c).is_some_and(|s| s.changes.len() >= 3), git_panel);
 }
 
@@ -161,7 +159,7 @@ fn diff(root: PathBuf, ok: bool) {
     picture(&root, "diff");
     let Some(controller) = window_of(&root) else { return };
     git::discard(&controller, std::path::Path::new(SCRIPT));
-    when(root, |c| c.has_sheet(), confirm_sheet);
+    when(root, crate::window::has_sheet, confirm_sheet);
 }
 
 fn confirm_sheet(root: PathBuf, ok: bool) {
@@ -174,7 +172,7 @@ fn confirm_sheet(root: PathBuf, ok: bool) {
     let script = root.join(SCRIPT);
     when(
         root,
-        |c| !c.has_sheet(),
+        |c| !crate::window::has_sheet(c),
         move |root, ok| {
             let kept = std::fs::read_to_string(&script).is_ok_and(|text| text.contains("Hello"));
             check("Esc on the sheet keeps the change", ok && kept, "");
@@ -188,7 +186,7 @@ fn confirm_sheet(root: PathBuf, ok: bool) {
 
 fn ci(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
-    controller.activate_panel(Panel::Ci);
+    controller.sidebar().activate_panel(Panel::Ci);
     when(
         root,
         |c| crate::ci_panel::selftest::seen(c).is_some_and(|s| s.runs.len() == 2),
@@ -232,7 +230,7 @@ fn ai_tab(root: PathBuf, key: AgentKey) {
     walk("the AI tab misses nothing");
     picture(&root, "ai");
     let Some(controller) = window_of(&root) else { return };
-    controller.activate_panel(Panel::Agents);
+    controller.sidebar().activate_panel(Panel::Agents);
     settled(root, move |root| agents_panel(root, key));
 }
 
@@ -314,7 +312,11 @@ fn terminal(root: PathBuf, ok: bool) {
     crate::browser::open_tab(&controller, Some(&crate::selftest::browser::page_url("/")));
     when(
         root,
-        |c| c.tab_titles().iter().any(|t| t == crate::selftest::browser::PAGE_TITLE),
+        |c| {
+            crate::window::tab_titles(c)
+                .iter()
+                .any(|t| t == crate::selftest::browser::PAGE_TITLE)
+        },
         browser,
     );
 }
@@ -324,7 +326,7 @@ fn browser(root: PathBuf, ok: bool) {
     walk("the browser tab misses nothing");
     let Some(controller) = window_of(&root) else { return };
     controller.open_file_beside(&root.join("notes.txt"), crate::window::panes::Side::Right);
-    when(root, |c| c.pane_bars().len() == 2, beside);
+    when(root, |c| crate::window::pane_bars(c).len() == 2, beside);
 }
 
 fn beside(root: PathBuf, ok: bool) {
@@ -334,8 +336,13 @@ fn beside(root: PathBuf, ok: bool) {
     if let Some(controller) = window_of(&root) {
         check(
             "every pane shows its own tab bar in place of the window's (E145)",
-            !controller.tab_bar_visible() && controller.pane_bars().iter().all(|(bar, _)| *bar),
-            format!("{:?} {:?}", controller.window_tabs(), controller.pane_bars()),
+            !crate::window::tab_bar_visible(&controller)
+                && crate::window::pane_bars(&controller).iter().all(|(bar, _)| *bar),
+            format!(
+                "{:?} {:?}",
+                crate::window::window_tabs(&controller),
+                crate::window::pane_bars(&controller)
+            ),
         );
     }
     let Some(mtm) = MainThreadMarker::new() else { return };

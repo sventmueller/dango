@@ -3,6 +3,7 @@
 //! Steps already done stay done, so trying again goes on where it stopped. After a restart the factory only verifies
 //! what was begun; nothing more goes out until the user clicks again.
 
+use super::ledger::Ledger;
 use super::{Cx, Factory, Refused};
 use crate::effect::Effect;
 use crate::event::{Action, Event, OpResult, Phase};
@@ -24,27 +25,29 @@ impl Factory {
         texts: Outgoing,
     ) {
         if let Some(fingerprint) = fingerprint {
-            if !self.acceptable(cx, id, &fingerprint) {
+            if !self.ledger.acceptable(cx, id, &fingerprint) {
                 return;
             }
             let partial = !rejected.is_empty();
-            self.emit(cx, id, Event::Accepted { fingerprint, rejected });
-            self.emit(cx, id, Event::BranchKept);
-            self.emit(cx, id, Event::PublishRequested { texts });
+            self.ledger.emit(cx, id, Event::Accepted { fingerprint, rejected });
+            self.ledger.emit(cx, id, Event::BranchKept);
+            self.ledger.emit(cx, id, Event::PublishRequested { texts });
             self.accepted_on(cx, id, partial);
             return;
         }
-        if !self.known(cx, id) {
+        if !self.ledger.known(cx, id) {
             return;
         }
-        if !self.orders.get(id).is_some_and(Order::can_publish) {
+        if !self.ledger.orders.get(id).is_some_and(Order::can_publish) {
             cx.refuse(Some(id), Refused::NotNow);
             return;
         }
-        self.emit(cx, id, Event::PublishRequested { texts });
-        self.publish_start(cx, id);
+        self.ledger.emit(cx, id, Event::PublishRequested { texts });
+        self.ledger.publish_start(cx, id);
     }
+}
 
+impl Ledger {
     /// Has everything that is to go out scanned for secrets, the first step of every attempt.
     pub(super) fn publish_start(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(text) = self.orders.get(id).and_then(outgoing_text) else {
@@ -69,9 +72,9 @@ impl Factory {
     }
 
     /// Begins the first step not done yet: push, merge request, comment; with all done, publishing rests.
-    fn publish_next(&mut self, cx: &mut Cx, id: &OrderId) {
+    pub(super) fn publish_next(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.orders.get(id) else { return };
-        let Some(publication) = order.publication() else {
+        let Some(publication) = order.work().publication() else {
             return;
         };
         let (op, branch, marker) = (order.next_op(), id.branch(), marker(id));
@@ -156,7 +159,7 @@ impl Factory {
         self.publish_next(cx, id);
     }
 
-    fn publish_failed(&mut self, cx: &mut Cx, id: &OrderId, failure: PublishFailure) {
+    pub(super) fn publish_failed(&mut self, cx: &mut Cx, id: &OrderId, failure: PublishFailure) {
         self.emit(cx, id, Event::PublishFailed { failure });
         self.set_phase(cx, id, Phase::Idle);
     }
@@ -180,7 +183,7 @@ impl Factory {
     pub(super) fn publish_when_done(&mut self, cx: &mut Cx, id: &OrderId) {
         let due = self.orders.get(id).is_some_and(|o| {
             o.station() == Station::Done
-                && o.publication().is_some_and(|p| p.failure().is_none())
+                && o.work().publication().is_some_and(|p| p.failure().is_none())
                 && !o.published()
                 && !o.publishing()
         });
@@ -193,15 +196,16 @@ impl Factory {
 /// The commit G2 accepted: the evidence's, which a kept branch still points at.
 fn accepted_commit(order: &Order) -> Option<String> {
     order
+        .review()
         .evidence()
         .map(|e| e.commit().to_string())
-        .or_else(|| order.head().map(|(commit, _)| commit.to_string()))
+        .or_else(|| order.work().head().map(|(commit, _)| commit.to_string()))
         .filter(|c| !c.is_empty())
 }
 
 /// Everything that goes out, as one text for the scan: title, body and comment, markers included.
 fn outgoing_text(order: &Order) -> Option<String> {
-    let texts = order.publication()?.texts();
+    let texts = order.work().publication()?.texts();
     let mut parts = vec![texts.title().to_string(), marked(texts.body(), order.id())];
     if order.options().issue.is_some() {
         parts.push(marked(texts.comment(), order.id()));

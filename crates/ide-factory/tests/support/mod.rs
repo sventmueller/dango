@@ -387,6 +387,7 @@ impl App {
     fn head_of(&self, order: &OrderId) -> (String, String, String) {
         let order = self.factory.order(order).expect("the order exists");
         let (head, tree) = order
+            .work()
             .head()
             .map_or(("".into(), "".into()), |(c, t)| (c.to_string(), t.to_string()));
         (head, tree, order.base().commit.clone())
@@ -396,7 +397,7 @@ impl App {
         let order = self.factory.order(order)?;
         let role = ide_factory::Role::ALL
             .into_iter()
-            .find(|r| order.session(*r).is_some_and(|s| s.session() == session))?;
+            .find(|r| order.crew().session(*r).is_some_and(|s| s.session() == session))?;
         match role {
             ide_factory::Role::Planner => Some(self.plans.pop_front().unwrap_or_else(|| SPEC.to_string())),
             ide_factory::Role::Scout => Some(SPEC.to_string()),
@@ -451,7 +452,12 @@ impl App {
 
     /// The current evidence's fingerprint.
     pub(crate) fn fingerprint(&self, id: &OrderId) -> String {
-        self.get(id).evidence().expect("sealed").fingerprint().to_string()
+        self.get(id)
+            .review()
+            .evidence()
+            .expect("sealed")
+            .fingerprint()
+            .to_string()
     }
 
     /// Accepts the current evidence whole.
@@ -467,8 +473,8 @@ impl App {
     /// The session of the running turn.
     pub(crate) fn turn_session(&self, id: &OrderId) -> SessionKey {
         let order = self.get(id);
-        let role = order.turn().expect("a turn runs").role();
-        order.session(role).expect("a session").session().clone()
+        let role = order.crew().turn().expect("a turn runs").role();
+        order.crew().session(role).expect("a session").session().clone()
     }
 }
 

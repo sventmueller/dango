@@ -21,7 +21,6 @@ const ROW_HEIGHT: f64 = 42.0;
 const ROW_INSET: f64 = 16.0;
 /// Where a row starts against its cell, so that its name lines up with the panel's title.
 const LEAD: f64 = 2.0;
-/// The size of a row's status dot.
 const DOT: f64 = 7.0;
 /// The size of the ring around a row's status dot.
 const RING: f64 = 10.0;
@@ -29,13 +28,12 @@ const RING: f64 = 10.0;
 /// A workspace as its row shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    /// The workspace.
     pub id: WorkspaceId,
     /// The name it shows.
     pub title: String,
     /// Its folder, if it has one on this Mac.
     pub folder: Option<PathBuf>,
-    /// The machine and folder of a remote workspace, which works there (E25).
+    /// The machine and folder of a remote workspace, which works there.
     pub remote: Option<crate::model::Remote>,
     /// What its documents report.
     pub status: Status,
@@ -49,7 +47,6 @@ pub enum Status {
     /// Nothing works and nothing waits.
     #[default]
     Quiet,
-    /// Something works.
     Working,
     /// Something waits for the user.
     Waiting,
@@ -62,7 +59,6 @@ pub(super) fn follow_row_height(table: &NSTableView) {
     });
 }
 
-/// The cell of `row`.
 pub(super) fn cell(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
     let title = label(mtm, &row.title);
     ui_size::set_system_font(&title, ide_ui_common::style::BODY);

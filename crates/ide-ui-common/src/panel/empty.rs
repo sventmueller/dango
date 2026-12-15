@@ -17,20 +17,14 @@ use crate::util::{borderless_button, is_own_symbol, label, ns, set_action, symbo
 pub enum EmptyButton<'a> {
     /// Text in the accent colour without a bezel, sending `action` to `target`, or along the responder chain without.
     Link {
-        /// The button's title.
         title: &'a str,
-        /// The object that answers the action.
         target: Option<&'a AnyObject>,
-        /// The action the button sends.
         action: Sel,
     },
     /// A push button at the regular control size, sending `action` to `target`.
     Push {
-        /// The button's title.
         title: &'a str,
-        /// The object that answers the action.
         target: &'a AnyObject,
-        /// The action the button sends.
         action: Sel,
     },
 }
@@ -41,13 +35,11 @@ pub struct EmptyState<'a> {
     pub symbol: &'a str,
     /// The title, which also describes the symbol for VoiceOver.
     pub title: &'a str,
-    /// The line of explanation below the title.
     pub detail: &'a str,
     /// The width at which the explanation wraps, usually [`style::EXPLANATION_WIDTH`].
     pub width: f64,
     /// The title in the semibold weight instead of the bold one.
     pub semibold: bool,
-    /// The button below the explanation.
     pub button: Option<EmptyButton<'a>>,
 }
 

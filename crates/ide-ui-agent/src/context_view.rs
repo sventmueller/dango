@@ -21,6 +21,8 @@ use super::format::{dollars, elapsed, percent, tokens};
 use super::{style, ui};
 use crate::AgentKey;
 use ide_ui_common::util::{activate, guarded, ns, pin_inset, set_action};
+use model::{SMALLEST, Shade};
+mod model;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -30,8 +32,6 @@ pub use selftest_probe::*;
 const WIDTH: f64 = 340.0;
 /// The tallest the popover grows before its content scrolls.
 const MAX_HEIGHT: f64 = 460.0;
-/// Parts listed per group before the rest is counted.
-const PARTS_SHOWN: usize = 6;
 
 thread_local! {
     static OPENER: OnceCell<Retained<Opener>> = const { OnceCell::new() };
@@ -40,7 +40,6 @@ thread_local! {
 /// The context gauges of the agent tabs and the breakdown on view.
 #[derive(Default)]
 pub(crate) struct ContextGauges {
-    /// The gauge of each tab, by the tab's key.
     gauges: RefCell<HashMap<AgentKey, Weak<NSButton>>>,
     shown: RefCell<Option<Shown>>,
 }
@@ -183,8 +182,7 @@ fn show(key: AgentKey, anchor: &NSView) {
 
 /// The popover's content: the totals, a bar of the window, the rows and what some rows consist of.
 fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSView> {
-    let size = breakdown.size.max(1);
-    let share = |n: u64| super::format::percent(n as f64 / size as f64);
+    let share = |n: u64| super::format::percent(model::share(breakdown, n));
     let title = ui::label(mtm, t("Kontext"), &style::bold(13.0), &NSColor::labelColor());
     let totals = ui::label(
         mtm,
@@ -224,11 +222,8 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
             &NSColor::secondaryLabelColor(),
         )));
     }
-    for group in GROUPS {
-        let parts: Vec<&ContextPart> = breakdown.parts.iter().filter(|p| p.group == group).collect();
-        if !parts.is_empty() {
-            views.extend(group_views(mtm, group, &parts));
-        }
+    for (group, parts, rest) in model::groups(breakdown) {
+        views.extend(group_views(mtm, group, &parts, rest));
     }
     let refs: Vec<&NSView> = views.iter().map(|v| &**v).collect();
     let column = padded(mtm, &ui::column(mtm, 5.0, &refs));
@@ -263,15 +258,12 @@ fn padded(mtm: MainThreadMarker, column: &NSStackView) -> Retained<NSView> {
 
 /// An amount in dollars, with one too small for the format said to be below its smallest step.
 fn amount(cost: f64) -> String {
-    if cost > 0.0 && cost < SMALLEST {
+    if model::below_smallest(cost) {
         tf("< {}", &[&dollars(SMALLEST)])
     } else {
         dollars(cost)
     }
 }
-
-/// The smallest amount `dollars` shows.
-const SMALLEST: f64 = 0.001;
 
 /// One row: its colour, its name, its tokens and its share of the window.
 fn row_view(mtm: MainThreadMarker, row: &ContextRow, share: &str) -> Retained<NSView> {
@@ -304,17 +296,13 @@ fn row_view(mtm: MainThreadMarker, row: &ContextRow, share: &str) -> Retained<NS
     Retained::into_super(line)
 }
 
-const GROUPS: [ContextGroup; 6] = [
-    ContextGroup::MemoryFile,
-    ContextGroup::McpTool,
-    ContextGroup::Agent,
-    ContextGroup::Skill,
-    ContextGroup::SystemTool,
-    ContextGroup::Message,
-];
-
-/// A group's heading and its largest parts, with the rest counted.
-fn group_views(mtm: MainThreadMarker, group: ContextGroup, parts: &[&ContextPart]) -> Vec<Retained<NSView>> {
+/// A group's heading and its largest parts, with the `rest` counted.
+fn group_views(
+    mtm: MainThreadMarker,
+    group: ContextGroup,
+    parts: &[&ContextPart],
+    rest: usize,
+) -> Vec<Retained<NSView>> {
     let heading = ui::label(
         mtm,
         group_name(group),
@@ -322,9 +310,7 @@ fn group_views(mtm: MainThreadMarker, group: ContextGroup, parts: &[&ContextPart
         &NSColor::secondaryLabelColor(),
     );
     let mut views = vec![ui::view(&heading)];
-    let mut sorted = parts.to_vec();
-    sorted.sort_by_key(|p| std::cmp::Reverse(p.tokens));
-    for part in sorted.iter().take(PARTS_SHOWN) {
+    for part in parts {
         let name = ui::label(mtm, &part_name(part), &style::small(), &NSColor::labelColor());
         name.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
         name.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
@@ -338,8 +324,8 @@ fn group_views(mtm: MainThreadMarker, group: ContextGroup, parts: &[&ContextPart
         let spacer = ui::spacer(mtm);
         views.push(Retained::into_super(ui::row(mtm, 6.0, &[&name, &spacer, &amount])));
     }
-    if sorted.len() > PARTS_SHOWN {
-        let rest = (sorted.len() - PARTS_SHOWN).to_string();
+    if rest > 0 {
+        let rest = rest.to_string();
         views.push(ui::view(&ui::label(
             mtm,
             &tf("und {} weitere", &[&rest]),
@@ -398,21 +384,18 @@ fn part_name(part: &ContextPart) -> String {
 
 /// The colour a row has in the bar and beside its name.
 fn color_of(row: &ContextRow) -> Retained<NSColor> {
-    match row.kind {
-        ContextKind::Free => return NSColor::quaternaryLabelColor(),
-        ContextKind::Buffer => return NSColor::tertiaryLabelColor(),
-        ContextKind::Deferred => return NSColor::separatorColor(),
-        ContextKind::Used => {}
-    }
-    match row.id.as_deref() {
-        Some("system_prompt") => NSColor::systemGrayColor(),
-        Some("system_tools") => NSColor::systemBlueColor(),
-        Some("mcp_tools" | "mcp_instructions") => NSColor::systemTealColor(),
-        Some("custom_agents") => NSColor::systemPurpleColor(),
-        Some("memory_files") => NSColor::systemPinkColor(),
-        Some("skills") => NSColor::systemYellowColor(),
-        Some("messages") => NSColor::systemGreenColor(),
-        _ => NSColor::systemBrownColor(),
+    match model::shade(row) {
+        Shade::Free => NSColor::quaternaryLabelColor(),
+        Shade::Buffer => NSColor::tertiaryLabelColor(),
+        Shade::Deferred => NSColor::separatorColor(),
+        Shade::SystemPrompt => NSColor::systemGrayColor(),
+        Shade::SystemTools => NSColor::systemBlueColor(),
+        Shade::Mcp => NSColor::systemTealColor(),
+        Shade::Agents => NSColor::systemPurpleColor(),
+        Shade::Memory => NSColor::systemPinkColor(),
+        Shade::Skills => NSColor::systemYellowColor(),
+        Shade::Messages => NSColor::systemGreenColor(),
+        Shade::Other => NSColor::systemBrownColor(),
     }
 }
 
@@ -458,14 +441,11 @@ define_class!(
 
 impl Bar {
     fn new(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<Bar> {
-        let size = breakdown.size.max(1) as f64;
-        let segments = breakdown
-            .rows
-            .iter()
-            .filter(|r| r.kind != ContextKind::Deferred && r.tokens > 0)
-            .map(|r| (r.tokens as f64 / size, color_of(r)))
+        let segments = model::segments(breakdown)
+            .into_iter()
+            .map(|(share, row)| (share, color_of(row)))
             .collect();
-        let mark = breakdown.auto_compact_at.map(|at| at as f64 / size);
+        let mark = model::compact_mark(breakdown);
         let this = Bar::alloc(mtm).set_ivars(BarIvars { segments, mark });
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let bar: Retained<Bar> = unsafe { msg_send![super(this), init] };
@@ -480,20 +460,23 @@ impl Bar {
         NSColor::quaternaryLabelColor().setFill();
         clip.fill();
         clip.addClip();
-        let mut x = bounds.origin.x;
-        for (share, color) in &self.ivars().segments {
-            let width = (share * bounds.size.width).max(0.0);
+        let segments = &self.ivars().segments;
+        let spans = model::spans(
+            segments.iter().map(|(share, _)| *share),
+            bounds.origin.x,
+            bounds.size.width,
+        );
+        for ((_, color), (x, width)) in segments.iter().zip(spans) {
             color.setFill();
             objc2_app_kit::NSRectFill(NSRect::new(
                 NSPoint::new(x, bounds.origin.y),
                 NSSize::new(width, bounds.size.height),
             ));
-            x += width;
         }
-        if let Some(mark) = self.ivars().mark.filter(|m| (0.0..=1.0).contains(m)) {
+        if let Some(x) = model::mark_start(self.ivars().mark, bounds.origin.x, bounds.size.width) {
             NSColor::labelColor().setFill();
             objc2_app_kit::NSRectFill(NSRect::new(
-                NSPoint::new(bounds.origin.x + mark * bounds.size.width - 0.5, bounds.origin.y),
+                NSPoint::new(x, bounds.origin.y),
                 NSSize::new(1.0, bounds.size.height),
             ));
         }

@@ -54,10 +54,10 @@ impl Mapper {
         let lane = ask
             .agent_id
             .as_ref()
-            .and_then(|agent| self.tasks.get(agent))
+            .and_then(|agent| self.tasks.get(agent.as_str()))
             .and_then(|task| task.subagent.clone())
             .map(Lane::Subagent)
-            .or_else(|| self.tools.get(&ask.tool_use_id).map(|t| t.lane.clone()))
+            .or_else(|| self.tools.get(ask.tool_use_id.as_str()).map(|t| t.lane.clone()))
             .unwrap_or(Lane::Main);
         let call = ask.tool_use_id.clone();
         let mut out = Vec::new();
@@ -67,7 +67,7 @@ impl Mapper {
                     self.unnamed += 1;
                     format!("ask:{request_id}:{}", self.unnamed)
                 } else {
-                    self.tool_requests.insert(call.clone(), request_id.to_string());
+                    self.tool_requests.insert(call.as_str().into(), request_id.into());
                     call.clone()
                 };
                 let entry = if tools::shape(&ask.tool_name) == Shape::Question {
@@ -104,7 +104,13 @@ impl Mapper {
                 key
             }
         };
-        self.asks.insert(request_id.to_string(), Ask { key, tool_use_id: call });
+        self.asks.insert(
+            request_id.into(),
+            Ask {
+                key,
+                tool_use_id: call.into(),
+            },
+        );
         out.push(self.status(Status::RequiresAction));
         out
     }
@@ -125,7 +131,7 @@ impl Mapper {
             )
         {
             out.push(Update::Tool {
-                key: ask.tool_use_id.clone(),
+                key: ask.tool_use_id.into(),
                 patch: ToolPatch {
                     status: Some(ToolStatus::InProgress),
                     ..ToolPatch::default()

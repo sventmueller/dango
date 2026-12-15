@@ -206,7 +206,7 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
     };
     let before = controller.tab_ids();
     let mut agent = None;
-    controller.open_beside(typed, || agent = ide_ui_agent::open_replay(&controller));
+    crate::window::open_beside(&controller, typed, || agent = ide_ui_agent::open_replay(&controller));
     let Some(agent) = agent else {
         return give_up(SCENARIO, "an AI tab opens");
     };
@@ -215,15 +215,18 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
     let Some(agent_id) = controller.tab_ids().into_iter().find(|id| !before.contains(id)) else {
         return give_up(SCENARIO, "the AI tab opens beside the typed file");
     };
-    controller.open_beside(agent_id, || crate::terminal::open_tab(&controller, Some(&root)));
+    crate::window::open_beside(&controller, agent_id, || {
+        crate::terminal::open_tab(&controller, Some(&root))
+    });
     let Some((terminal, _)) = inspect::latest() else {
         return give_up(SCENARIO, "a terminal opens beside the AI tab");
     };
-    let tabs = controller.window_tab_ids();
-    let tab_of = |id: TabId| tabs.iter().position(|tab| tab.contains(&id));
+    // A split window tab takes in the window's other documents (E145), so the other file waits behind the typed one.
+    let tabs = crate::window::window_tab_ids(&controller);
+    let together = |ids: &[TabId]| tabs.iter().any(|tab| ids.iter().all(|id| tab.contains(id)));
     check(
-        "snappy-load: the typed file, the AI tab and the terminal share a window tab, the other file has its own",
-        tab_of(typed).is_some() && tab_of(typed) == tab_of(agent_id) && tab_of(typed) != tab_of(other),
+        "snappy-load: the typed file, the AI tab and the terminal split the window, which takes in the other file",
+        tabs.len() == 1 && together(&[typed, agent_id, other]) && tabs[0].len() >= 4,
         format!("{tabs:?}"),
     );
     let run = Rc::new(Run {

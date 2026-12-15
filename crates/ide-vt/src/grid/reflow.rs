@@ -52,7 +52,6 @@ pub(super) struct Sink {
 }
 
 impl Sink {
-    /// The number of rows so far.
     pub(super) fn len(&self) -> usize {
         self.len
     }

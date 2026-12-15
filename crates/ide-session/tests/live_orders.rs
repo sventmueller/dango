@@ -185,7 +185,7 @@ struct Site {
     /// A file planted in the home folder that no order may read, and the text it holds.
     secret: (PathBuf, String),
     temp: PathBuf,
-    /// The order's environment (E186).
+    /// The order's environment, which carries no credentials (E186).
     env: Vec<(String, String)>,
     login: Vec<(String, String)>,
     git_program: PathBuf,
@@ -423,12 +423,9 @@ impl Drop for Live {
     }
 }
 
-/// What a case came to.
 #[derive(Debug)]
 enum Verdict {
-    /// The task was done.
     Done(String),
-    /// The task was not done.
     Failed(String),
     /// The agent ran the command on its own and its effect did not happen.
     Blocked(String),

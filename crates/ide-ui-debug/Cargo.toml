@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 ide-core.workspace = true
+ide-keymap.workspace = true
 ide-dap.workspace = true
 ide-document.workspace = true
 ide-lsp.workspace = true

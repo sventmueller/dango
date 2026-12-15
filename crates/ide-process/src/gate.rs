@@ -77,7 +77,6 @@ pub struct Outcome {
     pub stderr: String,
     /// How many bytes it printed on both streams.
     pub printed: u64,
-    /// How long it ran.
     pub took: Duration,
 }
 
@@ -97,7 +96,6 @@ pub struct Gate<'a> {
     pub env: &'a [(String, String)],
     /// The profile the gate runs in (E187); `None` only for tests of the runner itself.
     pub sandbox: Option<&'a Profile>,
-    /// How far it may go.
     pub limits: Limits,
     /// What stops it early.
     pub cancel: Option<&'a Cancel>,

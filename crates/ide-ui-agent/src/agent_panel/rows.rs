@@ -40,7 +40,6 @@ fn icon(mtm: MainThreadMarker, name: &str, points: f64, color: &NSColor) -> Reta
     view
 }
 
-/// What a row shows.
 pub(super) struct Look<'a> {
     /// Whether the session is open in a tab: a green circle in front, else an empty one.
     pub(crate) open: bool,

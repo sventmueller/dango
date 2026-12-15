@@ -4,6 +4,7 @@
 //! jump lands on. The language server's colours paint over them. Markdown's font traits change the layout and so go
 //! into the storage, but only for the lines on screen (`traits`).
 
+mod lines;
 mod traits;
 mod unpainted;
 
@@ -16,7 +17,7 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use ide_document::syntax::Language;
-use ide_document::{Change, Text, Unit};
+use ide_document::{Change, Text};
 use objc2::sel;
 use objc2_app_kit::{NSColor, NSForegroundColorAttributeName, NSTextContentStorage, NSTextLayoutManager, NSView};
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
@@ -39,9 +40,6 @@ pub(crate) struct Paint {
 
 /// How long one slice of background colouring may hold the main thread.
 const SLICE: Duration = Duration::from_millis(4);
-
-/// Lines beyond the screen coloured with it, so a short scroll shows colour at once.
-const MARGIN: usize = 40;
 
 /// Marks the lines `change` touched for painting, which `schedule` then does.
 pub(crate) fn edited(view: &EditorTextView, change: &Change) {
@@ -140,8 +138,7 @@ pub(crate) fn recolor_all(view: &EditorTextView) {
 /// The lines of `visible` from the top of the screen down: the font traits of a line above it would make TextKit lay
 /// it out from an estimated height, which moves the lines below.
 fn on_screen(view: &EditorTextView, visible: &Range<usize>) -> Range<usize> {
-    let top = line_at(view, NSPoint::new(0.0, view.visibleRect().origin.y)).unwrap_or(visible.start);
-    top.clamp(visible.start, visible.end)..visible.end
+    lines::from_top(line_at(view, NSPoint::new(0.0, view.visibleRect().origin.y)), visible)
 }
 
 /// Paints the lines of `lines` whose colours wait; whether there were any.
@@ -219,13 +216,7 @@ pub(crate) fn repaint(view: &EditorTextView, range: &Range<usize>) {
 
 /// The lines the UTF-16 range `range` touches.
 fn lines_of(view: &EditorTextView, range: &Range<usize>) -> Range<usize> {
-    let document = view.document();
-    let text = document.text();
-    let line = |utf16: usize| {
-        text.utf16_to_byte(utf16.min(text.len_utf16()))
-            .map_or(0, |byte| text.line_of(byte))
-    };
-    line(range.start)..line(range.end) + 1
+    lines::touched(view.document().text(), range)
 }
 
 fn layout_of(view: &EditorTextView) -> Option<(Retained<NSTextLayoutManager>, Retained<NSTextContentStorage>)> {
@@ -322,10 +313,9 @@ pub(super) fn visible_lines(view: &EditorTextView) -> Range<usize> {
 
 /// The lines laid out in `rect` of the view, with a margin on both sides.
 pub(super) fn lines_in(view: &EditorTextView, rect: objc2_foundation::NSRect) -> Range<usize> {
-    let top = line_at(view, NSPoint::new(0.0, rect.origin.y)).unwrap_or(0);
-    let bottom = line_at(view, NSPoint::new(0.0, rect.origin.y + rect.size.height)).unwrap_or(top + 80);
-    let count = view.document().text().line_count();
-    top.saturating_sub(MARGIN)..(bottom + MARGIN).min(count)
+    let top = line_at(view, NSPoint::new(0.0, rect.origin.y));
+    let bottom = line_at(view, NSPoint::new(0.0, rect.origin.y + rect.size.height));
+    lines::with_margin(top, bottom, view.document().text().line_count())
 }
 
 /// The line laid out at `point` of the view.
@@ -346,21 +336,13 @@ pub(crate) fn line_at(view: &EditorTextView, point: NSPoint) -> Option<usize> {
 
 /// The UTF-16 range of line `line` with its line break.
 fn line_range(text: &Text, line: usize, length: usize) -> Option<NSRange> {
-    let utf16 = |byte: usize| text.byte_to_utf16(byte).ok();
-    let start = text.offset(line, 0, Unit::Utf16).ok().and_then(utf16)?;
-    let end = text
-        .offset(line + 1, 0, Unit::Utf16)
-        .ok()
-        .and_then(utf16)
-        .unwrap_or(length);
-    Some(NSRange::new(start, end - start))
+    lines::line_range(text, line, length).map(|range| NSRange::new(range.start, range.len()))
 }
 
 /// Columns `start..end` of a line laid out at `line`, where any of them are inside it.
 fn part(line: NSRange, start: u32, end: u32) -> Option<NSRange> {
-    let from = line.location + start as usize;
-    let to = (line.location + end as usize).min(line.location + line.length);
-    (from < to).then(|| NSRange::new(from, to - from))
+    lines::part(line.location..line.location + line.length, start, end)
+        .map(|range| NSRange::new(range.start, range.len()))
 }
 
 #[cfg(feature = "selftest")]

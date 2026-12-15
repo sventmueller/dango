@@ -4,7 +4,6 @@ use ide_ui_common::workspace_host::WorkspaceId;
 use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ide_ui_common::registry::Registry;
 use objc2::rc::Retained;
@@ -49,19 +48,10 @@ pub trait Host {
     fn ran_there(&self, root: &Path);
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the debugger belongs to; once, before the first window opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST.get().expect("the app installs its host before the first debugger")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the debugger belongs to; once, before the first window opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first debugger";
 }
 
 pub(crate) fn state() -> Rc<State> {

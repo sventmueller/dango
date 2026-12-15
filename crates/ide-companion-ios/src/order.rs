@@ -202,7 +202,6 @@ impl OrderController {
         this
     }
 
-    /// The order session this screen shows.
     pub(crate) fn session(&self) -> &str {
         &self.ivars().session
     }

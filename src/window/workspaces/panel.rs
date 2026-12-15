@@ -14,7 +14,6 @@ use crate::window::WindowController;
 pub(super) struct Owner(pub(super) Weak<WindowController>);
 
 impl Owner {
-    /// The workspace `workspace` of the owner's window.
     fn member(&self, workspace: WorkspaceId) -> Option<Retained<WindowController>> {
         self.0.load()?.context().windows().get(workspace.get())
     }
@@ -51,7 +50,7 @@ impl Host for Owner {
 
     fn remove(&self, workspace: WorkspaceId) {
         if let Some(target) = self.member(workspace) {
-            target.remove_workspace();
+            target.workspace().remove();
         }
     }
 

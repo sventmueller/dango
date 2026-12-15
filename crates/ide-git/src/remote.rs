@@ -58,7 +58,6 @@ pub enum PullMode {
 /// What to pull.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PullOptions {
-    /// How to join.
     pub mode: PullMode,
     /// The remote; `None` for the upstream.
     pub remote: Option<String>,
@@ -89,7 +88,6 @@ pub struct PushOutcome {
 /// One ref of a push, from `git push --porcelain`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushedRef {
-    /// What happened to it.
     pub flag: PushFlag,
     /// The local ref.
     pub(crate) from: String,
@@ -102,22 +100,17 @@ pub struct PushedRef {
 /// What a push did with a ref.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PushFlag {
-    /// Fast-forwarded.
     FastForward,
-    /// Forced.
     Forced,
-    /// Deleted.
     Deleted,
     /// Created.
     New,
     /// Rejected, or the remote failed to update it.
     Rejected,
-    /// Already up to date.
     UpToDate,
 }
 
 impl Repository {
-    /// The remotes with their URLs.
     pub fn remotes(&self) -> Result<Vec<Remote>> {
         let output = self.git().ok(self.call(["remote", "-v"]))?;
         Ok(parse_remotes(&String::from_utf8_lossy(&output.stdout)))

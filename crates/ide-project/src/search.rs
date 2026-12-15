@@ -77,7 +77,6 @@ impl SearchOptions {
 /// The matching lines of one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileResult {
-    /// The file.
     pub path: PathBuf,
     /// Its matching lines in order.
     pub lines: Vec<LineResult>,

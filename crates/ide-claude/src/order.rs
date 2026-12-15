@@ -51,7 +51,7 @@ pub const BEYOND_WORKTREE: [&str; 27] = [
 ];
 
 /// Git commands that discard only the worktree's own work, which the checkpoint before each turn brings back
-/// (E173, C47): allowed with the owner's decision O1, asked otherwise.
+/// (E173, C47): allowed once unattended runs may approve without asking (O1), asked otherwise.
 pub const OWN_WORKTREE_DISCARDS: [&str; 2] = ["git reset --hard", "git clean"];
 
 /// Tools that reach the network past the sandbox, which no order session gets (E191).
@@ -67,7 +67,7 @@ pub struct OrderBounds {
     /// only reads, and its commands write nowhere in either.
     pub builds: bool,
     /// Whether a call outside the rules asks through the app's permission prompt instead of being refused by the
-    /// CLI itself: without the owner's decision O1, such requests go to the user (C72).
+    /// CLI itself: until unattended runs may approve without asking (O1), such requests go to the user (C72).
     pub asks: bool,
     /// The order's worktree, which is the session's working folder.
     pub worktree: PathBuf,
@@ -145,8 +145,9 @@ impl OrderBounds {
         rules
     }
 
-    /// The rules that ask instead of allowing: without O1, git that discards the worktree's own work goes to the
-    /// user (E173, C47); with it, those commands run, the checkpoint covering them.
+    /// The rules that ask instead of allowing: until unattended runs may approve without asking (O1), git that
+    /// discards the worktree's own work goes to the user (E173, C47); then those commands run, the checkpoint
+    /// covering them.
     fn ask_rules(&self) -> Vec<String> {
         if !self.asks {
             return Vec::new();

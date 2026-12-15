@@ -4,7 +4,6 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use ide_core::explain::Explained;
 use ide_factory::options::NewOrder;
@@ -40,18 +39,15 @@ pub struct State {
 /// count (E72).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notification {
-    /// The order.
     pub order: OrderId,
-    /// The order's title.
     pub title: String,
     /// What happened, in the user's language.
     pub body: String,
 }
 
-/// What the user does with an order's specification at G1 (E178), in the view the app's host builds.
+/// What the user does with an order's specification at its approval gate G1 (E178), in the view the app's host builds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpecAction {
-    /// Approve it.
     Approve,
     /// Send it back to the planner with these comments, each under the passage it quotes.
     Comment(String),
@@ -92,7 +88,7 @@ pub trait CommandsHost {
     /// refused, empty when it took the command.
     fn send(&self, root: &Path, command: InputKind) -> Vec<Refusal>;
     /// Allows or refuses the permission request `request` of the order's session that waits for the user, since
-    /// without O1 requests beyond an order's bounds reach the user (C72); what the factory refused.
+    /// without automatic approvals (O1) requests beyond an order's bounds reach the user (C72); what the factory refused.
     fn decide(&self, root: &Path, order: &OrderId, request: &RequestId, allow: bool) -> Vec<Refusal>;
     /// Confirms `loosening` for `root` on this Mac (E190).
     fn confirm_loosening(&self, root: &Path, loosening: &Loosening);
@@ -110,7 +106,6 @@ pub trait DraftsHost {
     fn drafts(&self, root: &Path) -> Vec<Draft>;
     /// The drafts of `root` as [`DraftsHost::drafts`] reads them, `None` while they cannot be read.
     fn read_drafts(&self, root: &Path) -> Option<Vec<Draft>>;
-    /// An id for a new draft of `root`.
     fn new_draft_id(&self, root: &Path) -> String;
     /// Keeps `draft` of `root` as it reads now, across restarts.
     fn save_draft(&self, root: &Path, draft: Draft);
@@ -159,8 +154,8 @@ pub trait OpenHost {
 
 /// The views the app builds for the Leitstand's tabs.
 pub trait ViewsHost {
-    /// The specification of `order` as a document with inline comments for `window`, while it waits for G1 (E178,
-    /// F63); `then` hears what the user does with it. `None` while there is none to show.
+    /// The specification of `order` as a document with inline comments for `window`, while it waits for approval (G1,
+    /// E178); `then` hears what the user does with it. `None` while there is none to show.
     fn spec_view(
         &self,
         window: WorkspaceId,
@@ -213,14 +208,14 @@ pub trait FieldOwner {
 pub trait DescriptionField {
     /// The field with its attachments.
     fn view(&self) -> &objc2_app_kit::NSView;
-    /// What the user typed.
     fn text(&self) -> String;
     /// Puts `text` into the field, as the user's.
     fn set_text(&self, text: &str);
     /// What goes along with the text.
     fn attachments(&self) -> Vec<ide_thread::Attachment>;
-    /// Makes `list` what goes along with the text.
     fn set_attachments(&self, list: Vec<ide_thread::Attachment>);
+    /// Whether dropped or pasted files and pictures are still being read; they are not in `attachments` yet.
+    fn arriving(&self) -> bool;
     /// What VoiceOver calls the text.
     fn set_label(&self, label: &str);
     /// Lets the user pick files and pictures to bring along.
@@ -246,19 +241,8 @@ pub struct FolderNotices {
     pub blocked: Option<String>,
 }
 
-static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
-
-/// Makes `host` the app the Leitstand belongs to; once, before the first window opens.
-pub fn install(host: &'static (dyn Host + Sync)) {
-    let _ = HOST.set(host);
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "the app installs its host at startup, before any view of this crate exists"
-)]
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST
-        .get()
-        .expect("the app installs its host before the first Leitstand")
+ide_ui_common::host_slot! {
+    /// Makes `host` the app the Leitstand belongs to; once, before the first window opens.
+    pub fn install(Host);
+    pub(crate) fn host() expects "the app installs its host before the first Leitstand";
 }

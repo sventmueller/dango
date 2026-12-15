@@ -1,5 +1,5 @@
 //! The Software Factory tab (E175; the Kanban board struck, F66): without orders the four steps of an order and "Neuer
-//! Auftrag …" (E228); with orders the fleet line with the figures of E180 folded under it once five orders give them
+//! Auftrag …" (E228); with orders the fleet line with the figures read from the orders' logs (E180) folded under it once five orders give them
 //! weight, the station strip whose buttons filter the table, and the sortable table of every order, which shows first
 //! what has waited longest for the user. A double click or Return opens an order's tab; the gear opens "Software
 //! Factory für <Ordner>".
@@ -50,7 +50,7 @@ pub(crate) struct BoardIvars {
     ui: OnceCell<BoardUi>,
 }
 
-/// How many orders the figures of E180 rest on before the tab shows them (E228).
+/// How many orders the figures from the logs (E180) rest on before the tab shows them (E228).
 const FIGURES_FROM: u32 = 5;
 
 struct BoardUi {
@@ -331,7 +331,6 @@ impl BoardTab {
         self.ivars().tab.get()
     }
 
-    /// What it shows.
     pub(crate) fn view(&self) -> std::cell::Ref<'_, BoardView> {
         self.ivars().view.borrow()
     }

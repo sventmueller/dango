@@ -15,7 +15,6 @@ pub struct Accounts {
     pub agents: Vec<AgentAccounts>,
 }
 
-/// The accounts of one agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentAccounts {
     /// The agent's id, such as `claude` or `codex`.
@@ -26,7 +25,6 @@ pub struct AgentAccounts {
     pub accounts: Vec<AccountShown>,
 }
 
-/// One account of an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountShown {
     pub id: String,

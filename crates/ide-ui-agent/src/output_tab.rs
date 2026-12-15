@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Weak as RcWeak;
 use std::time::{Duration, Instant};
 
+use model::{Reads, Shown};
+
 use dispatch2::MainThreadBound;
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing};
@@ -23,29 +25,21 @@ use splat_i18n::{t, tf};
 
 use super::cards::status_text;
 use super::tab::AgentTab;
-use super::task_output::{self, Change, Found, MAX_SHOWN};
+use super::task_output::{self, Change, Found};
+
+mod model;
 
 /// How often a shown tab reads the output of a running task again.
 const EVERY: Duration = Duration::from_secs(1);
-/// After how long a read that has not answered no longer holds the next one back.
-const STALE: Duration = Duration::from_secs(5);
-/// How many reads follow the end of the task, for the file the agent names with it.
-const AFTER_END: u8 = 2;
 
 pub(crate) struct OutputIvars {
     agent: RcWeak<AgentTab>,
     task: String,
     ui: OnceCell<OutputUi>,
-    /// The file shown and how far it is read; none while the agent's text is shown.
-    file: RefCell<Option<(PathBuf, u64)>>,
-    /// The agent's text as shown, which the next one extends.
-    text: RefCell<String>,
-    /// The number of the latest read and when it started, while it runs.
-    reads: Cell<u64>,
-    reading: Cell<Option<Instant>>,
+    shown: RefCell<Shown>,
+    reads: RefCell<Reads>,
     /// Whether the next output goes to the end, as when the tab opens.
     to_end: Cell<bool>,
-    reads_after_end: Cell<u8>,
 }
 
 pub(crate) struct OutputUi {
@@ -119,12 +113,9 @@ impl OutputTab {
             agent: agent.me.borrow().clone(),
             task: task.to_string(),
             ui: OnceCell::new(),
-            file: RefCell::new(None),
-            text: RefCell::new(String::new()),
-            reads: Cell::new(0),
-            reading: Cell::new(None),
+            shown: RefCell::new(Shown::default()),
+            reads: RefCell::new(Reads::default()),
             to_end: Cell::new(true),
-            reads_after_end: Cell::new(0),
         };
         let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -148,10 +139,10 @@ impl OutputTab {
         let Some(agent) = self.ivars().agent.upgrade() else {
             return;
         };
-        if self.ivars().reads_after_end.get() > AFTER_END {
+        if self.ivars().reads.borrow().over() {
             return;
         }
-        let waiting = self.ivars().reading.get().is_some_and(|since| since.elapsed() < STALE);
+        let waiting = self.ivars().reads.borrow().waiting(Instant::now());
         if !waiting && self.is_shown() {
             self.read(&agent);
         }
@@ -191,17 +182,12 @@ impl OutputTab {
     fn read(&self, agent: &AgentTab) {
         let mut look = self.look(agent);
         // The CLI lists a task it started only with its next list of background work.
-        let ended = look.status.map_or_else(|| agent.session().is_none(), |s| s.is_final());
-        if ended {
-            self.ivars().reads_after_end.set(self.ivars().reads_after_end.get() + 1);
-        }
+        let ended = model::ended(look.status, agent.session().is_some());
         let label = look.status.map_or("", status_text);
         self.ui().state.setStringValue(&ns(label));
-        let read = self.ivars().reads.get() + 1;
-        self.ivars().reads.set(read);
-        self.ivars().reading.set(Some(Instant::now()));
+        let read = self.ivars().reads.borrow_mut().start(Instant::now(), ended);
         let me = MainThreadBound::new(Weak::from(self), MainThreadMarker::from(self));
-        let file = self.ivars().file.borrow().clone();
+        let file = self.ivars().shown.borrow().file.clone();
         let has_file = look.agent_file.as_deref().is_some_and(Path::is_file);
         look.session = if has_file { None } else { agent.session() };
         let notice = notice(agent, &self.ivars().task, ended);
@@ -228,42 +214,11 @@ impl OutputTab {
 
     /// Shows what read `read` found, unless a later read started meanwhile.
     fn take(&self, read: u64, found: Found, notice: &str) {
-        if read != self.ivars().reads.get() {
+        if !self.ivars().reads.borrow_mut().answered(read) {
             return;
         }
-        self.ivars().reading.set(None);
-        let change = match found {
-            Found::File { path, read, change } => {
-                let same = self
-                    .ivars()
-                    .file
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|(shown, _)| *shown == path);
-                *self.ivars().file.borrow_mut() = Some((path, read));
-                self.ivars().text.borrow_mut().clear();
-                match change {
-                    Change::Append(added) if !same => Change::Replace(added),
-                    change => change,
-                }
-            }
-            Found::Text(text) => {
-                let from_file = self.ivars().file.borrow_mut().take().is_some();
-                let change = if from_file {
-                    Change::Replace(text.clone())
-                } else {
-                    task_output::change(&self.ivars().text.borrow(), &text)
-                };
-                *self.ivars().text.borrow_mut() = text;
-                change
-            }
-            Found::Nothing => {
-                *self.ivars().file.borrow_mut() = None;
-                self.ivars().text.borrow_mut().clear();
-                Change::Replace(String::new())
-            }
-        };
-        self.ui().open.setHidden(self.ivars().file.borrow().is_none());
+        let change = self.ivars().shown.borrow_mut().take(found);
+        self.ui().open.setHidden(self.ivars().shown.borrow().file.is_none());
         self.show(change, notice);
     }
 
@@ -278,9 +233,7 @@ impl OutputTab {
             Change::Same => {}
             Change::Append(added) => {
                 with_editing(&storage, || storage.mutableString().appendString(&ns(&added)));
-                if storage.length() as u64 > 2 * MAX_SHOWN {
-                    self.ivars().file.borrow_mut().take();
-                }
+                self.ivars().shown.borrow_mut().appended(storage.length() as u64);
             }
             Change::Replace(text) => {
                 let empty = text.is_empty();
@@ -315,7 +268,7 @@ impl OutputTab {
     /// Opens the file shown in an editor, which takes it again when it is open already: a file outside the project's
     /// folders changes unwatched.
     fn open_in_editor(&self) {
-        let path = self.ivars().file.borrow().as_ref().map(|(path, _)| path.clone());
+        let path = self.ivars().shown.borrow().file.as_ref().map(|(path, _)| path.clone());
         let controller = self.ivars().agent.upgrade().and_then(|agent| agent.controller());
         if let (Some(path), Some(controller)) = (path, controller) {
             controller.open_file(&path);
@@ -345,7 +298,7 @@ fn is_at_end(scroll: &NSScrollView) -> bool {
         return true;
     };
     let visible = scroll.contentView().bounds();
-    visible.origin.y + visible.size.height >= document.frame().size.height - 4.0
+    model::at_end(visible.origin.y + visible.size.height, document.frame().size.height)
 }
 
 impl OutputUi {

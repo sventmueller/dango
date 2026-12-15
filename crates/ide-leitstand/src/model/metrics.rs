@@ -10,14 +10,11 @@ use splat_i18n::{t, tf};
 use super::list::agent;
 use super::words;
 
-/// A column of the figures' table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MetricsColumn {
-    /// The role.
     Role,
     /// Agent and model.
     Agent,
-    /// The risk class.
     Risk,
     /// The orders the key took part in.
     Orders,
@@ -43,7 +40,6 @@ pub const METRICS_COLUMNS: [(MetricsColumn, &str); 8] = [
     (MetricsColumn::Runtime, "metrics-runtime"),
 ];
 
-/// The title of `column`'s header.
 pub fn metrics_column_title(column: MetricsColumn) -> &'static str {
     match column {
         MetricsColumn::Role => t("Rolle"),
@@ -57,7 +53,6 @@ pub fn metrics_column_title(column: MetricsColumn) -> &'static str {
     }
 }
 
-/// The column of `key`.
 pub fn metrics_column_of(key: &str) -> Option<MetricsColumn> {
     METRICS_COLUMNS
         .iter()
@@ -65,7 +60,6 @@ pub fn metrics_column_of(key: &str) -> Option<MetricsColumn> {
         .map(|(column, _)| *column)
 }
 
-/// The key of `column`.
 pub fn metrics_key_of(column: MetricsColumn) -> &'static str {
     METRICS_COLUMNS
         .iter()
@@ -106,7 +100,6 @@ impl MetricsRow {
         }
     }
 
-    /// The text of `column`.
     pub fn cell(&self, column: MetricsColumn) -> &str {
         let index = METRICS_COLUMNS.iter().position(|(c, _)| *c == column).unwrap_or(0);
         &self.cells[index]
@@ -223,7 +216,6 @@ impl MetricsView {
         self.apply();
     }
 
-    /// The column and direction sorted by.
     pub fn sorting(&self) -> (MetricsColumn, bool) {
         (self.sort, self.ascending)
     }
@@ -238,12 +230,10 @@ impl MetricsView {
         &self.lines
     }
 
-    /// Opens or closes the section.
     pub fn toggle(&mut self) {
         self.open = !self.open;
     }
 
-    /// Whether the section shows its table.
     pub fn open(&self) -> bool {
         self.open
     }

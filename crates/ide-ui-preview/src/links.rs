@@ -76,7 +76,6 @@ impl LinkTargets {
         self.wanted.replace(wanted);
     }
 
-    /// Whether a look at the disk is under way.
     pub(super) fn looking(&self) -> bool {
         self.looking.get()
     }

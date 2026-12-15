@@ -33,7 +33,6 @@ pub trait Host {
     fn quit(&self);
 }
 
-/// How the menu ends the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum End {
     Restart,
@@ -166,7 +165,6 @@ impl MenuBar {
         MenuBar { item, state, target }
     }
 
-    /// Shows the host's current state line.
     pub fn refresh(&self) {
         self.state.setTitle(&ns(&self.target.ivars().state()));
     }

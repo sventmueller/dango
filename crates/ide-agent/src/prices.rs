@@ -14,7 +14,6 @@ use crate::provider::ProviderKind;
 /// Dollars per million tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Price {
-    /// Input tokens.
     pub input: f64,
     /// Output tokens, reasoning included.
     pub output: f64,
@@ -32,9 +31,7 @@ pub struct Price {
 pub(crate) struct LongPrompt {
     /// Prompts above this many tokens cost these prices.
     pub(crate) above: u64,
-    /// Input tokens.
     pub(crate) input: f64,
-    /// Output tokens.
     pub(crate) output: f64,
 }
 
@@ -122,7 +119,6 @@ pub(crate) fn anthropic(model: &str) -> Option<Price> {
 /// The prices the user entered, by model id, which win over every other source.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PriceTable {
-    /// The user's prices.
     #[serde(default)]
     pub models: HashMap<String, Price>,
 }

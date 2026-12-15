@@ -151,7 +151,6 @@ pub enum Taken {
 pub struct ThreadRead {
     /// The [`tail_record`].
     pub tail: Option<String>,
-    /// The thread record.
     pub thread: Option<String>,
     /// Whether the thread record was asked for.
     pub whole: bool,
@@ -163,7 +162,6 @@ impl ThreadCopy {
         self.base.is_none() || self.legacy
     }
 
-    /// Takes in `read`.
     pub fn take(&mut self, read: &ThreadRead) -> Taken {
         let thread = || read.thread.as_deref().and_then(from_json::<WholeRead>);
         let Some(tail) = read.tail.as_deref().and_then(from_json::<ThreadTail>) else {

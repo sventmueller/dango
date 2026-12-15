@@ -67,7 +67,6 @@ struct Server<W: Write> {
     work: tasks::Work,
     shared: bool,
     home: Option<std::path::PathBuf>,
-    /// The thread's goal.
     goal: Option<Value>,
     asides: aside::Asides,
 }

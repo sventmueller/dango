@@ -45,7 +45,6 @@ pub struct NotNow;
 /// next start.
 pub type Stored = Result<Option<Saved>, NotNow>;
 
-/// Writes `saved` sealed by `sealer` over the file at `path`.
 pub fn write(path: &Path, saved: &Saved, sealer: &dyn Sealer) -> Result<(), String> {
     let plain = serde_json::to_vec(saved).map_err(|error| error.to_string())?;
     let sealed = sealer.seal(&plain)?;

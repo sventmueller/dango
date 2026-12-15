@@ -215,7 +215,7 @@ const INSERT_CONTROL: &str = "orwu";
 /// show.
 #[cfg(test)]
 fn shadowed() -> Vec<&'static str> {
-    ide_core::keymap::DEFAULTS
+    ide_keymap::DEFAULTS
         .iter()
         .filter(|binding| {
             binding.key.strip_prefix("ctrl+").is_some_and(|rest| {

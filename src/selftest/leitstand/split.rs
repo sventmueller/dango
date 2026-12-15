@@ -1,7 +1,7 @@
 //! The `leitstand-split` scenario (E221, E222): the scripted planner first asks a question, which the order's tab
-//! answers, then proposes three sub-orders, the second and third building on the first. At G1 the tab renames the third
-//! and comments the second, then approves. The two dependent sub-orders wait while the first runs; each is accepted as
-//! it waits, and the parent is done once all three are taken over.
+//! answers, then proposes three sub-orders, the second and third building on the first. At the specification's approval
+//! (G1) the tab renames the third and comments the second, then approves. The two dependent sub-orders wait while the
+//! first runs; each is accepted as it waits, and the parent is done once all three are taken over.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -188,7 +188,7 @@ fn answer(root: PathBuf, id: OrderId) {
     );
 }
 
-/// Renames the third part and comments the second at G1, then approves the split.
+/// Renames the third part and comments the second at the specification's approval (G1), then approves the split.
 fn approve(root: PathBuf, id: OrderId) {
     let shown = plan(&root, &id).map(|p| p.parts).unwrap_or_default();
     let titles: Vec<&str> = shown.iter().map(PartChoice::title).collect();
@@ -304,7 +304,7 @@ fn accept_waiting(root: &Path, parent: &OrderId) {
             .leitstand()
             .with_order(root, &child, |o| {
                 (*o.condition() == Condition::Waiting(WaitReason::Acceptance))
-                    .then(|| o.evidence().map(|e| e.fingerprint().to_string()))
+                    .then(|| o.review().evidence().map(|e| e.fingerprint().to_string()))
                     .flatten()
             })
             .flatten();

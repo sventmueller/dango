@@ -17,7 +17,6 @@ selftest = ["ide-session/selftest"]
 [dependencies]
 ide-agent.workspace = true
 ide-ci.workspace = true
-ide-codex = { workspace = true, features = ["orders"] }
 ide-core.workspace = true
 ide-factory.workspace = true
 ide-git = { workspace = true, features = ["orders"] }

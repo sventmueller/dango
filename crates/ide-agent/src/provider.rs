@@ -7,17 +7,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderKind {
-    /// Anthropic's Claude API.
     Anthropic,
-    /// OpenAI's API.
     OpenAi,
-    /// Google's Gemini API.
     Gemini,
     /// Ollama on this Mac or another one.
     Ollama,
     /// OpenRouter, which routes to many providers.
     OpenRouter,
-    /// LM Studio's local server.
     LmStudio,
     /// Any server that speaks OpenAI's chat completions.
     OpenAiCompatible,
@@ -25,7 +21,6 @@ pub enum ProviderKind {
     AnthropicCompatible,
 }
 
-/// The protocol of an endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Wire {
@@ -77,7 +72,6 @@ impl ProviderKind {
         }
     }
 
-    /// The protocol it speaks.
     pub fn wire(self) -> Wire {
         match self {
             ProviderKind::Anthropic | ProviderKind::AnthropicCompatible => Wire::Anthropic,
@@ -121,7 +115,6 @@ impl ProviderKind {
         }
     }
 
-    /// The kind with this id.
     pub fn from_id(id: &str) -> Option<ProviderKind> {
         ProviderKind::ALL.into_iter().find(|kind| kind.id() == id)
     }

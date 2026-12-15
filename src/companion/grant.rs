@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use ide_cloud::{Cloud, Priority};
+use ide_cloud::{Cloud, CloudError, Fields, Priority};
 use ide_companion::{GRANT_FIELD, GRANT_TYPE, Grant, grant_record, granted_fingerprint, to_json};
 use ide_core::explain::Explained;
 use ide_core::settings::Settings;
@@ -14,7 +14,7 @@ use ide_remote::Connection;
 /// Hands the iPhone this Mac's own server, reached through `client`, known by the computer's name `name`.
 pub(crate) fn local(client: Arc<ide_server::Client>, name: String) {
     hand_on("this Mac's server", move |granted| {
-        ide_server::grant::grant(&client, &name, granted).map_err(Explained)
+        ide_server::grant::grant(&client, &name, granted).map_err(|error| Explained(error.to_string()))
     });
 }
 
@@ -41,10 +41,8 @@ fn hand_on(what: &'static str, make: impl FnOnce(&[String]) -> Result<Option<Gra
     let cloud = Cloud::new(ide_product::ICLOUD_CONTAINER).at(Priority::Control);
     let saver = cloud.clone();
     cloud.query(GRANT_TYPE, &[], move |found| {
-        let granted = match found {
-            Ok(records) => fingerprints(records.iter().map(|(name, _)| name.as_str())),
-            // Before the first grant the development schema lacks the record type.
-            Err(why) if why.contains("record type") => Vec::new(),
+        let granted = match held(found) {
+            Ok(granted) => granted,
             Err(why) => return ide_core::diag::report("reading what the iPhone may reach directly", why),
         };
         ide_core::thread::detach_or_run("making a device for the iPhone", move || {
@@ -63,6 +61,16 @@ fn hand_on(what: &'static str, make: impl FnOnce(&[String]) -> Result<Option<Gra
             });
         });
     });
+}
+
+/// The fingerprints of the servers the iPhone holds grants for, from the grant records `found`.
+fn held(found: Result<Vec<(String, Fields)>, CloudError>) -> Result<Vec<String>, CloudError> {
+    match found {
+        Ok(records) => Ok(fingerprints(records.iter().map(|(name, _)| name.as_str()))),
+        // Before the first grant the development schema lacks the record type.
+        Err(why) if why.description().contains("record type") => Ok(Vec::new()),
+        Err(why) => Err(why),
+    }
 }
 
 /// The fingerprints the grant records named `names` carry.
@@ -88,6 +96,59 @@ mod tests {
         assert_eq!(
             parsed(&format!("{printed}\n")).map(|grant| grant.name),
             Some("evo-1".into())
+        );
+    }
+
+    #[test]
+    fn the_servers_held_come_from_the_records_and_a_missing_record_type_means_none() {
+        let records = vec![
+            ("access-aa".to_owned(), Fields::new()),
+            ("mac-x".to_owned(), Fields::new()),
+        ];
+        assert_eq!(held(Ok(records)), Ok(vec!["aa".to_owned()]));
+        let unknown = CloudError::CloudKit {
+            code: 12,
+            description: "Did not find record type: Access".into(),
+        };
+        assert_eq!(held(Err(unknown)), Ok(Vec::new()));
+        let offline = CloudError::Other {
+            domain: "NSURLErrorDomain".into(),
+            code: -1009,
+            description: "The Internet connection appears to be offline.".into(),
+        };
+        assert_eq!(held(Err(offline.clone())), Err(offline));
+    }
+
+    #[test]
+    fn a_mac_without_the_iphone_entitlement_hands_on_no_server() {
+        assert!(
+            !super::super::entitled(),
+            "a test binary carries no provisioning profile"
+        );
+        let dir = ide_core::testing::Scratch::new("grant-unentitled");
+        let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+        let hub = ide_server::Hub::new("9.9.9", |_| {});
+        ide_server::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
+        let client = Arc::new(ide_server::Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap());
+        local(Arc::clone(&client), "Mac".to_owned());
+        assert_eq!(
+            Arc::strong_count(&client),
+            1,
+            "no work kept the client to make a device"
+        );
+        let target = ide_remote::Target {
+            host: "box".into(),
+            port: None,
+            user: None,
+            folder: String::new(),
+        };
+        let options = vec!["-F".to_owned(), "/dev/null".to_owned()];
+        let connection = Connection::with_options(target, dir.path().join("c"), Vec::new(), options, None);
+        remote(Arc::clone(&connection));
+        assert_eq!(
+            Arc::strong_count(&connection),
+            1,
+            "no work kept the connection to ask the remote server"
         );
     }
 }

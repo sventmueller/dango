@@ -16,12 +16,7 @@ pub enum Event {
     Bell,
     /// The program asked to put `text` on a clipboard (OSC 52); of several for one clipboard in one read of its
     /// output, the last, unless it also asked to read a clipboard in that read.
-    ClipboardStore {
-        /// Which clipboard.
-        clipboard: Clipboard,
-        /// What to put there.
-        text: String,
-    },
+    ClipboardStore { clipboard: Clipboard, text: String },
     /// The program asked to read a clipboard (OSC 52); only sent when the session allows it. The answer goes to
     /// `Session::answer_clipboard`.
     ClipboardLoad(Clipboard),

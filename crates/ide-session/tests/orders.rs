@@ -275,7 +275,6 @@ fn follow(harness: &mut Harness, launch: Launch) -> (SessionId, ide_session::Sub
     (session, harness.follow(session))
 }
 
-/// Sends the user's message `text`.
 fn say(harness: &mut Harness, session: SessionId, text: &str) -> ide_session::TurnId {
     send(harness, session, Prompt::new(text))
 }

@@ -56,13 +56,13 @@ pub(crate) fn run() {
 
 fn opened(controller: Retained<WindowController>) {
     let root = helpers::root(PROJECT);
-    let tabs = controller.tab_count();
+    let tabs = crate::window::tab_count(&controller);
     crate::terminal::open_tab(&controller, None);
     let opened = inspect::latest();
     check(
         "a terminal opens in a tab of its own",
-        controller.tab_count() == tabs + 1 && opened.is_some(),
-        format!("{tabs} then {} tabs", controller.tab_count()),
+        crate::window::tab_count(&controller) == tabs + 1 && opened.is_some(),
+        format!("{tabs} then {} tabs", crate::window::tab_count(&controller)),
     );
     let Some((id, _)) = opened else {
         give_up(NAME, "the terminal tab opens");
@@ -545,10 +545,10 @@ fn close_tab(id: u64, root: PathBuf) {
     };
     let shell = view.shell();
     drop(view);
-    let tabs = controller.tab_count();
+    let tabs = crate::window::tab_count(&controller);
     // SAFETY: The action takes its sender, which may be nil.
     let () = unsafe { msg_send![&*controller, ideCloseTab: None::<&AnyObject>] };
-    let after = controller.tab_count();
+    let after = crate::window::tab_count(&controller);
     let gone = move || {
         inspect::view(id).is_none()
             && shell.is_some_and(|pid| Supervisor::global().running().iter().all(|process| process.pid != pid))
@@ -577,12 +577,12 @@ fn exit_shell(root: PathBuf) {
         Duration::from_secs(25),
         |view| view.prompts() > 0,
         move |_| {
-            let tabs = controller_of(&root).map_or(0, |controller| controller.tab_count());
+            let tabs = controller_of(&root).map_or(0, |controller| crate::window::tab_count(&controller));
             if let Some(view) = inspect::view(id) {
                 view.type_text("exit\r");
             }
             wait(id, Duration::from_secs(10), TerminalView::has_exited, move |exited| {
-                let kept = controller_of(&root).map_or(0, |controller| controller.tab_count());
+                let kept = controller_of(&root).map_or(0, |controller| crate::window::tab_count(&controller));
                 check(
                     "a shell that exits keeps its tab",
                     exited && kept == tabs,

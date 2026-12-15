@@ -20,7 +20,6 @@ pub struct AuthMethod {
     pub id: String,
     /// The name shown.
     pub name: String,
-    /// What it does.
     pub description: Option<String>,
     /// For a sign-in in a terminal, how to run it; `None` when the agent signs in by itself, such as through the
     /// browser.
@@ -34,7 +33,6 @@ pub struct Mode {
     pub id: String,
     /// The name shown.
     pub name: String,
-    /// What it does.
     pub description: Option<String>,
 }
 
@@ -42,9 +40,7 @@ pub struct Mode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Category {
-    /// The session mode.
     Mode,
-    /// The model.
     Model,
     /// A setting of the model.
     ModelConfig,
@@ -63,24 +59,19 @@ pub struct OptionChoice {
     pub value: String,
     /// The name shown.
     pub name: String,
-    /// What it means.
     pub description: Option<String>,
     /// The group it is listed under, when the agent groups the choices.
     pub group: Option<String>,
 }
 
-/// The value of a configuration option.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OptionValue {
     /// One of a list.
     Select {
-        /// The value in use.
         current: String,
-        /// The values to choose from.
         choices: Vec<OptionChoice>,
     },
-    /// On or off.
     Bool(bool),
 }
 
@@ -91,9 +82,7 @@ pub struct ConfigOption {
     pub id: String,
     /// The name shown.
     pub name: String,
-    /// What it does.
     pub description: Option<String>,
-    /// What it is about.
     pub category: Category,
     pub value: OptionValue,
 }
@@ -124,7 +113,6 @@ impl ConfigOption {
 pub struct SlashCommand {
     /// Its name without the slash.
     pub name: String,
-    /// What it does.
     pub description: String,
     /// What the input after the name should be, when it takes one.
     pub hint: Option<String>,
@@ -137,15 +125,11 @@ pub struct Capabilities {
     pub protocol_version: Option<u16>,
     /// The agent's name, title and version, as it reports them.
     pub agent: Option<(String, Option<String>, String)>,
-    /// Whether past sessions can be loaded.
     pub load_session: bool,
-    /// Whether past sessions can be listed.
     pub list_sessions: bool,
     /// Whether a session can be resumed without replaying it.
     pub resume_session: bool,
-    /// Whether prompts may hold images.
     pub images: bool,
-    /// Whether prompts may hold audio.
     pub audio: bool,
     /// Whether prompts may embed the content of files.
     pub embedded_context: bool,
@@ -159,13 +143,9 @@ pub struct Capabilities {
     pub fork: bool,
     /// Whether a session can be closed without ending the agent (`session/close`).
     pub close: bool,
-    /// The ways to sign in.
     pub auth_methods: Vec<AuthMethod>,
-    /// The modes of the session.
     pub modes: Vec<Mode>,
-    /// The mode in use.
     pub mode: Option<String>,
-    /// The settings of the session.
     pub options: Vec<ConfigOption>,
     pub commands: Vec<SlashCommand>,
     /// Extension fields the app does not read, as name and JSON text.

@@ -334,8 +334,11 @@ fn graph(ok: bool) {
     let short: String = head().chars().take(7).collect();
     wait_until(
         move || {
-            window::for_project(&root())
-                .is_some_and(|c| c.tab_titles().iter().any(|t| t.contains(FILE) && t.contains(&short)))
+            window::for_project(&root()).is_some_and(|c| {
+                crate::window::tab_titles(&c)
+                    .iter()
+                    .any(|t| t.contains(FILE) && t.contains(&short))
+            })
         },
         clicks,
     );
@@ -343,7 +346,9 @@ fn graph(ok: bool) {
 
 /// A click on the line end opens the popover; outside a trusted folder blame does not run.
 fn clicks(ok: bool) {
-    let titles = window::for_project(&root()).map(|c| c.tab_titles()).unwrap_or_default();
+    let titles = window::for_project(&root())
+        .map(|c| crate::window::tab_titles(&c))
+        .unwrap_or_default();
     check(
         "\"Diff zeigen\" opens the commit's diff of the file in a tab",
         ok,

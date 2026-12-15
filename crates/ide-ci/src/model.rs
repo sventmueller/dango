@@ -5,7 +5,6 @@
 pub enum State {
     /// Waiting to start, for a runner, a resource or an approval.
     Queued,
-    /// Running.
     Running,
     /// Finished and passed.
     Success,
@@ -51,7 +50,6 @@ pub struct Run {
     pub id: u64,
     /// The workflow's name, or the pipeline's name, else `Pipeline`.
     pub name: String,
-    /// How far it got.
     pub state: State,
     /// Its page.
     pub url: String,
@@ -95,7 +93,6 @@ pub struct Job {
     pub name: String,
     /// GitLab's stage; `None` on GitHub.
     pub stage: Option<String>,
-    /// How far it got.
     pub state: State,
     /// Its page.
     pub url: String,
@@ -186,7 +183,6 @@ impl Issue {
         self.number
     }
 
-    /// Its title.
     pub fn title(&self) -> &str {
         &self.title
     }
@@ -274,7 +270,6 @@ pub struct Step {
     /// Its position, from 1.
     pub number: u32,
     pub name: String,
-    /// How far it got.
     pub state: State,
 }
 

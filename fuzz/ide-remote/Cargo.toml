@@ -1,0 +1,40 @@
+[package]
+name = "ide-remote-fuzz"
+description = "Fuzz targets of ide-remote (E341); `cargo xtask fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-remote = { path = "../../crates/ide-remote", features = ["fuzzing"] }
+
+[[bin]]
+name = "remote_probe"
+path = "fuzz_targets/remote_probe.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "remote_status"
+path = "fuzz_targets/remote_status.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "remote_askpass"
+path = "fuzz_targets/remote_askpass.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "remote_transcript"
+path = "fuzz_targets/remote_transcript.rs"
+test = false
+doc = false
+bench = false

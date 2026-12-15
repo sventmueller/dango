@@ -12,7 +12,6 @@ use crate::repo::Repository;
 /// Which untracked files status lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Untracked {
-    /// None.
     No,
     /// Untracked folders as one entry each, as `git status` shows them.
     Folders,
@@ -24,7 +23,6 @@ pub enum Untracked {
 /// What status lists beyond tracked changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct StatusOptions {
-    /// Which untracked files.
     pub untracked: Untracked,
     /// Whether ignored files and folders are listed too.
     pub ignored: bool,
@@ -33,7 +31,6 @@ pub struct StatusOptions {
 /// The state of the working tree and its branch.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Status {
-    /// The branch and its upstream.
     pub branch: BranchStatus,
     /// How many entries the stash holds.
     pub stash: usize,
@@ -54,7 +51,6 @@ pub struct BranchStatus {
     pub ahead_behind: Option<(u32, u32)>,
 }
 
-/// One file in the status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusEntry {
     /// The path relative to the repository's root; for a rename, the new one.
@@ -75,14 +71,12 @@ pub enum EntryKind {
     Ordinary,
     /// A tracked file renamed in the index.
     Renamed {
-        /// The old path.
         from: PathBuf,
         /// The similarity in percent.
         score: u8,
     },
     /// A tracked file copied in the index.
     Copied {
-        /// The source.
         from: PathBuf,
         /// The similarity in percent.
         score: u8,
@@ -172,7 +166,6 @@ impl Repository {
     }
 }
 
-/// The status in `output`.
 pub(crate) fn parse(output: &[u8]) -> Result<Status> {
     let mut status = Status::default();
     let mut records = crate::path::nul_fields(output);

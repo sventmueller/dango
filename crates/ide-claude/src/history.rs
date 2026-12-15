@@ -30,13 +30,11 @@ pub struct PastSession {
     /// The title the user set or the CLI generated.
     pub title: Option<String>,
     pub first_prompt: Option<String>,
-    /// The latest prompt.
     pub last_prompt: Option<String>,
     /// The git branch it began on.
     pub git_branch: Option<String>,
     /// When the transcript last changed.
     pub modified: SystemTime,
-    /// The transcript file.
     pub path: PathBuf,
 }
 
@@ -488,7 +486,6 @@ mod tests {
         );
     }
 
-    /// A picture's type and bytes.
     type Picture = (String, Vec<u8>);
 
     #[test]

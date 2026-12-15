@@ -9,7 +9,6 @@ use super::Driver;
 use crate::feed::Signal;
 use crate::rule::{Request, Verdict};
 
-/// Why an answer did not reach the agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnswerError {
@@ -124,7 +123,6 @@ impl Driver {
             .map_err(AnswerError::Path)
     }
 
-    /// Answers the questions of `request`.
     pub fn answer_questions(&mut self, request: &str, answers: Vec<Answer>) -> Result<(), AnswerError> {
         let Some(EntryKind::Question(_)) = self.pending(request) else {
             return Err(AnswerError::NoRequest(request.into()));
@@ -134,7 +132,6 @@ impl Driver {
             .map_err(AnswerError::Path)
     }
 
-    /// Answers the plan `request`.
     pub fn answer_plan(&mut self, request: &str, reply: PlanAnswer) -> Result<(), AnswerError> {
         let Some(EntryKind::PlanApproval(_)) = self.pending(request) else {
             return Err(AnswerError::NoRequest(request.into()));

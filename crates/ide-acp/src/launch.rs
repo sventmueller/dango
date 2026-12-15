@@ -17,7 +17,6 @@ pub enum Origin {
     OnPath,
     /// A version the app installed.
     Installed {
-        /// The version.
         version: String,
         /// Whether it was installed as a combination `make test-integration` verified.
         verified: bool,
@@ -45,11 +44,10 @@ pub struct Launch {
     pub(crate) session_meta: Option<Value>,
     /// The agent's id of a session to load instead of starting a new one.
     pub resume: Option<String>,
-    /// Where the program came from.
     pub origin: Origin,
     /// The MCP servers handed over when the session opens, only in a trusted workspace.
     pub mcp_servers: Vec<crate::mcp::McpServerSpec>,
-    /// Whether the workspace is trusted (E22).
+    /// Whether the workspace is trusted; until it is, nothing the project configures runs (E22).
     pub trusted: bool,
     /// How the agent starts when the workspace is not trusted.
     pub untrusted: Untrusted,

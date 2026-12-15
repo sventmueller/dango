@@ -9,7 +9,6 @@ use serde_json::Value;
 pub enum RequestState {
     /// It waits for the user.
     Pending,
-    /// The user decided.
     Decided(Decision),
     /// The agent no longer needs an answer.
     Withdrawn,
@@ -26,16 +25,12 @@ pub enum Decision {
         /// Whether the user changed the input before allowing it.
         edited: bool,
     },
-    /// The tool may not run.
     Denied {
         /// What the agent is told.
         message: Option<String>,
     },
-    /// The questions were answered.
     Answered(Vec<Answer>),
-    /// The plan was approved.
     Approved,
-    /// The plan was not accepted.
     Rejected {
         /// What the user wants changed.
         feedback: Option<String>,
@@ -47,7 +42,6 @@ pub enum Decision {
 /// The answer to every question of a request the user declined, which the model reads, so not translated.
 pub const DECLINED_ANSWER: &str = "The user declined to answer this question.";
 
-/// The answer to one question.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Answer {
     pub question: String,
@@ -60,9 +54,7 @@ pub struct Answer {
 pub struct PermissionRequest {
     /// The agent's id for the request, which the answer names.
     pub request_id: String,
-    /// The tool call it is about.
     pub tool_call: Option<String>,
-    /// The tool's name.
     pub tool_name: String,
     /// The agent's headline for the request.
     pub title: Option<String>,
@@ -74,11 +66,9 @@ pub struct PermissionRequest {
     pub blocked_path: Option<String>,
     /// The input the tool would run with, which the user may change before allowing it.
     pub input: Value,
-    /// What the user can answer.
     pub options: Vec<PermissionOption>,
     /// Whether no option may be preselected as allowing.
     pub default_to_no: bool,
-    /// Where it stands.
     pub state: RequestState,
 }
 
@@ -86,7 +76,6 @@ pub struct PermissionRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionOption {
-    /// Allow this call.
     AllowOnce,
     /// Allow this call and store a rule so that similar calls need no question.
     AllowAlways {
@@ -94,16 +83,13 @@ pub enum PermissionOption {
         suggestion: usize,
         /// What the rule allows, as the user reads it.
         rule: String,
-        /// Where the rule is stored.
         scope: RuleScope,
     },
-    /// Refuse this call.
     Deny,
     /// Refuse this call and every similar one from now on (E284).
     DenyAlways,
 }
 
-/// Where a stored rule applies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleScope {
@@ -126,9 +112,7 @@ pub struct Question {
     pub request_id: Option<String>,
     /// The tool call that asks.
     pub tool_call: String,
-    /// The questions.
     pub items: Vec<QuestionItem>,
-    /// Where it stands.
     pub state: RequestState,
 }
 
@@ -138,16 +122,12 @@ pub struct QuestionItem {
     /// A short label for the question.
     pub header: Option<String>,
     pub question: String,
-    /// The options offered.
     pub options: Vec<QuestionOption>,
-    /// Whether several options may be chosen.
     pub multi_select: bool,
 }
 
-/// One option of a question.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuestionOption {
-    /// What the option says.
     pub label: String,
     /// What choosing it means.
     pub description: Option<String>,
@@ -162,6 +142,5 @@ pub struct PlanApproval {
     pub tool_call: String,
     /// The plan as markdown.
     pub plan: String,
-    /// Where it stands.
     pub state: RequestState,
 }

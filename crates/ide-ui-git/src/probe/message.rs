@@ -10,7 +10,6 @@ use ide_ui_common::workspace_host::AsWorkspace;
 /// What the commit message and its controls show.
 #[derive(Debug, Clone, Default)]
 pub struct MessageSeen {
-    /// The commit message.
     pub text: String,
     /// Whether the user can edit the message.
     pub editable: bool,

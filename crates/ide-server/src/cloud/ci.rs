@@ -263,4 +263,4 @@ fn word(state: State) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

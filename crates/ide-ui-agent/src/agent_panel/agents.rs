@@ -22,7 +22,6 @@ pub(super) struct OfferedAgents {
 
 pub(crate) struct TargetIvars {
     controller: Workspace,
-    /// The state that holds the offered agents.
     agents: std::rc::Weak<crate::State>,
 }
 

@@ -11,9 +11,7 @@ pub struct Seen {
     pub selected: bool,
     /// The window in front has the keyboard.
     pub key: bool,
-    /// The app is active.
     pub app_active: bool,
-    /// The app is hidden.
     pub app_hidden: bool,
     /// The window in front is on screen, not in the Dock.
     pub on_screen: bool,

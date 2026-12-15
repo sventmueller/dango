@@ -21,7 +21,6 @@ pub use selftest_probe::*;
 /// The browser tabs of every workspace.
 #[derive(Default)]
 pub(crate) struct BrowserTabs {
-    /// The open browser tabs of all workspaces.
     tabs: RefCell<Vec<Weak<BrowserView>>>,
     /// Numbers the keys of tabs that show no particular address.
     serial: Cell<u64>,

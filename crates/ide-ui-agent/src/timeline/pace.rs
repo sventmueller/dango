@@ -14,7 +14,6 @@ pub(super) const SUBAGENT: Duration = Duration::from_millis(250);
 /// What to do with a row that changed.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Ask {
-    /// Bring it up to date now.
     Now,
     /// It is brought up to date later; a timer has to fire after the duration given, if any.
     Later(Option<Duration>),

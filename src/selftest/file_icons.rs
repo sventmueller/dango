@@ -78,14 +78,14 @@ pub(crate) fn run() {
     let _ = std::fs::create_dir_all(helpers::folder(PROJECT).join("src"));
     let files: Vec<(&str, &str)> = FILES.iter().map(|file| (*file, "x\n")).collect();
     helpers::open_project(NAME, PROJECT, &files, |controller| {
-        if controller.inspect().panel != Some(Panel::Files) {
-            controller.activate_panel(Panel::Files);
+        if crate::window::inspect(&controller).panel != Some(Panel::Files) {
+            controller.sidebar().activate_panel(Panel::Files);
         }
         let root = helpers::root(PROJECT);
         let probe = root.clone();
         helpers::wait_within(
             LISTING,
-            move || controller_of(&probe).is_some_and(|c| c.tree_rows() == expected_rows()),
+            move || controller_of(&probe).is_some_and(|c| crate::window::tree_rows(&c) == expected_rows()),
             move |_| listed(root),
         );
     });
@@ -101,7 +101,7 @@ fn listed(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let rows = controller.tree_rows();
+    let rows = crate::window::tree_rows(&controller);
     let expected = expected_rows();
     check(
         "the Files panel lists a file of every kind",
@@ -164,10 +164,10 @@ fn contrast(root: PathBuf) {
     };
     picture(&controller, "file-icons-contrast");
     appearance(&controller, constant!(NSAppearanceNameAqua));
-    controller.quick_open_with("a");
+    crate::window::quick_open_with(&controller, "a");
     let probe = root.clone();
     helpers::wait_until(
-        move || controller_of(&probe).is_some_and(|c| c.quick_open_hits().len() > 5),
+        move || controller_of(&probe).is_some_and(|c| crate::window::quick_open_hits(&c).len() > 5),
         move |_| quick_open(root),
     );
 }
@@ -176,7 +176,7 @@ fn quick_open(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let hits = controller.quick_open_hits();
+    let hits = crate::window::quick_open_hits(&controller);
     check(
         "Open Quickly lists files of several kinds",
         hits.len() > 5,
@@ -210,8 +210,9 @@ fn gone(root: PathBuf) {
             helpers::wait_within(
                 LISTING,
                 move || {
-                    controller_of(&probe)
-                        .is_some_and(|c| !ide_ui_files::selftest::folder_gone(&*c) && c.tree_rows() == expected_rows())
+                    controller_of(&probe).is_some_and(|c| {
+                        !ide_ui_files::selftest::folder_gone(&*c) && crate::window::tree_rows(&c) == expected_rows()
+                    })
                 },
                 move |listed| {
                     check(

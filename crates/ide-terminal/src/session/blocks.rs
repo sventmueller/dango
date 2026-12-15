@@ -11,13 +11,11 @@ use crate::snapshot::Point;
 /// A block with some of its lines in the view.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShownBlock {
-    /// The block.
     pub block: Block,
     /// The first and last view line it covers.
     pub lines: (usize, usize),
     /// The view line of its prompt, where that shows.
     pub prompt_line: Option<usize>,
-    /// Its output is collapsed.
     pub folded: bool,
     /// How many lines of output it has; for a collapsed block, how many it hides.
     pub output_lines: u64,
@@ -59,7 +57,6 @@ impl Session {
         self.with_own(|own| own.blocks_view())
     }
 
-    /// The text `part` of block `id`.
     pub fn block_text(&self, id: u64, part: BlockPart) -> Option<String> {
         self.with_own(|own| own.block_text(id, part))
     }

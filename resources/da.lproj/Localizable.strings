@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Der er ingen adgang til arkiver lige nu. Dine ændringer er ikke gemt og bliver i editoren.";
 "Ohne Ergebnis" = "Uden resultat";
 "Der Job wurde übersprungen und hat kein Log." = "Jobbet blev sprunget over og har ingen log.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Serveren bruger en anden protokolversion end denne app.";

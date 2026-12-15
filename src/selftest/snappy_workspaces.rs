@@ -49,7 +49,7 @@ fn open_next(folders: Vec<PathBuf>, at: usize) {
     }
     let probe = root.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|c| !c.is_away()),
+        move || window_of(&probe).is_some_and(|c| !c.workspace().is_away()),
         move |opened| {
             let Some(controller) = window_of(&root).filter(|_| opened) else {
                 return give_up(SCENARIO, "each folder opens as a workspace that shows");
@@ -60,7 +60,7 @@ fn open_next(folders: Vec<PathBuf>, at: usize) {
             crate::terminal::open_tab(&controller, Some(&root));
             let probe = root.clone();
             wait_until(
-                move || window_of(&probe).is_some_and(|c| c.tab_count() > FILES),
+                move || window_of(&probe).is_some_and(|c| crate::window::tab_count(&c) > FILES),
                 move |ready| {
                     if !ready {
                         return give_up(SCENARIO, "each workspace has its editor tabs and a terminal");
@@ -80,7 +80,7 @@ fn group(folders: &[PathBuf]) -> Option<WindowId> {
 fn switch(id: WindowId) {
     let shown = crate::host::window(id).and_then(|c| {
         let members = workspaces::members(&c);
-        members.into_iter().find(|member| !member.is_away())
+        members.into_iter().find(|member| !member.workspace().is_away())
     });
     if let Some(shown) = shown {
         workspaces::step(&shown, 1);
@@ -118,7 +118,12 @@ fn measure_switches(id: WindowId) {
                 appkit_budget(),
             );
             let shown = crate::host::window(id)
-                .map(|c| workspaces::members(&c).iter().filter(|m| !m.is_away()).count())
+                .map(|c| {
+                    workspaces::members(&c)
+                        .iter()
+                        .filter(|m| !m.workspace().is_away())
+                        .count()
+                })
                 .unwrap_or_default();
             check("one workspace shows after the switches", shown == 1, format!("{shown}"));
             finish(SCENARIO);

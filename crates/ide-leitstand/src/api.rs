@@ -34,21 +34,18 @@ pub enum Command {
     Approve(OrderId),
     /// Comment the specification for the planner.
     CommentSpec(OrderId, String),
-    /// The user opened the order's diff (R70).
+    /// The user opened the order's diff, which G2 at class high needs first (R70).
     DiffOpened(OrderId),
     /// G2: accept the evidence of `fingerprint`, without the `rejected` hunks (C55), named by their file and content
     /// in the diff of the order since its base.
     Accept {
-        /// The order.
         order: OrderId,
         /// The fingerprint of the evidence the user saw.
         fingerprint: String,
-        /// The hunks the user rejected.
         rejected: Vec<HunkId>,
     },
     /// G2 with the order's branch kept instead of taken over (E177 without O2), without the `rejected` hunks.
     KeepBranch {
-        /// The order.
         order: OrderId,
         /// The fingerprint of the evidence the user saw.
         fingerprint: String,
@@ -58,7 +55,6 @@ pub enum Command {
     /// Push the kept branch, open a merge request and comment the issue, with G2 when `fingerprint` is given (E177),
     /// which rejects the `rejected` hunks.
     Publish {
-        /// The order.
         order: OrderId,
         /// The fingerprint of the evidence the user saw, for G2 on the way.
         fingerprint: Option<String>,
@@ -77,7 +73,6 @@ pub enum Command {
     ByHand(OrderId),
     /// Hand an order taken over by hand back to the Leitstand.
     BackToLeitstand(OrderId),
-    /// Abort the order.
     Abort(OrderId),
     /// Delete the finished order with its log and kept reports.
     Delete(OrderId),
@@ -87,20 +82,14 @@ pub enum Command {
     Continue(OrderId),
     /// Answer a question of the order's session in the user's words.
     Answer {
-        /// The order.
         order: OrderId,
-        /// The request.
         request: RequestId,
-        /// The answer.
         text: String,
     },
     /// Allow or refuse a permission request outside the order's bounds, which reaches the user without O1 (C72).
     Decide {
-        /// The order.
         order: OrderId,
-        /// The request.
         request: RequestId,
-        /// Whether the user allows it.
         allow: bool,
     },
     /// Confirm the gate command set of this hash (E190).
@@ -111,14 +100,12 @@ pub enum Command {
     ConfirmLoosening(Loosening),
     /// Answer the planner's questions, one answer per question (E221).
     AnswerQuestions {
-        /// The order.
         order: OrderId,
         /// One answer per question.
         answers: Vec<String>,
     },
     /// G1 of a split with the user's edits (E222).
     ApproveSplit {
-        /// The order.
         order: OrderId,
         /// The user's edits of the split.
         edits: Vec<ide_factory::split::SplitEdit>,
@@ -321,7 +308,7 @@ impl Leitstand {
     pub(super) fn new_order_as(&self, root: &Path, id: OrderId, order: NewOrder) {
         let (folder, new) = (root.to_path_buf(), id.clone());
         let back = self.back();
-        self.with_environment(move |login| {
+        self.bridge.with_environment(move |login| {
             let queued = GIT.try_run(move || {
                 // Without a repository the order still comes in, and its worktree fails in words the user reads.
                 let main = git::open(&folder, login).ok();
@@ -358,10 +345,10 @@ impl Leitstand {
         allow: bool,
     ) -> Option<OrderId> {
         let session = self.with_order(root, order, |o| {
-            let role = o.turn().map(|t| t.role())?;
-            o.session(role).map(|s| s.session().clone())
+            let role = o.crew().turn().map(|t| t.role())?;
+            o.crew().session(role).map(|s| s.session().clone())
         })??;
-        if self.decide(&session, &request.0, allow) {
+        if self.sessions.borrow_mut().decide(&session, &request.0, allow) {
             let answered = InputKind::Session(order.clone(), session, SessionEvent::Answered { request });
             self.input(cx, root, answered);
         }
@@ -394,7 +381,7 @@ impl Leitstand {
     /// Every order that runs, by name, for the question before quitting (E23, C58).
     pub fn running(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        for root in self.roots() {
+        for root in self.folders.roots() {
             for name in self.running_in(&root) {
                 if !names.contains(&name) {
                     names.push(name);
@@ -409,14 +396,9 @@ impl Leitstand {
         self.changed(root);
     }
 
-    /// Tells the activity views of the windows of `root` that its sessions changed.
-    pub(super) fn refresh_activity(&self, cx: &dyn Host, root: &Path) {
-        cx.refresh_activity(root);
-    }
-
     /// The folder of the worktree of `order`, while it has one, as its factory knows it.
     pub fn worktree(&self, root: &Path, order: &OrderId) -> Option<PathBuf> {
-        self.with_order(root, order, |o| o.worktree().map(PathBuf::from))
+        self.with_order(root, order, |o| o.work().worktree().map(PathBuf::from))
             .flatten()
     }
 
@@ -458,7 +440,7 @@ impl Leitstand {
     /// `key` names.
     fn read_sections(&self, root: &Path, order: &OrderId, key: String) {
         let Some((base, worktree)) = self.with_order(root, order, |o| {
-            (o.base().commit.clone(), o.worktree().map(PathBuf::from))
+            (o.base().commit.clone(), o.work().worktree().map(PathBuf::from))
         }) else {
             return;
         };
@@ -472,7 +454,7 @@ impl Leitstand {
         }
         let (folder, id) = (root.to_path_buf(), order.clone());
         let back = self.back();
-        self.with_environment(move |login| {
+        self.bridge.with_environment(move |login| {
             let queued = GIT.try_run(move || {
                 let sections = worktree
                     .and_then(|tree| {
@@ -545,9 +527,9 @@ fn files_of(diffs: Vec<ide_git::FileDiff>) -> Vec<ReviewFile> {
 fn diff_key(order: &Order) -> String {
     format!(
         "{}|{}|{}",
-        order.head().map_or("", |(commit, _)| commit),
-        order.evidence().map_or("", |evidence| evidence.fingerprint()),
-        order.worktree().unwrap_or_default()
+        order.work().head().map_or("", |(commit, _)| commit),
+        order.review().evidence().map_or("", |evidence| evidence.fingerprint()),
+        order.work().worktree().unwrap_or_default()
     )
 }
 

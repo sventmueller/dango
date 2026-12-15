@@ -146,7 +146,6 @@ pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
 }
 
 impl GitCommands {
-    /// The Git panel of the workspace in front.
     fn front_panel(&self) -> Option<Retained<GitPanel>> {
         let shared = self.ivars().upgrade()?;
         let workspace = Workspace::frontmost()?;

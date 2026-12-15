@@ -75,7 +75,6 @@ pub(crate) enum Wake {
 pub(crate) struct Ivars {
     /// The browser's state, which lists the tab.
     browser: Rc<State>,
-    /// The id of the workspace the tab belongs to.
     workspace: WorkspaceId,
     key: String,
     tab: Cell<Option<TabId>>,
@@ -597,7 +596,6 @@ impl BrowserView {
         self.ivars().tab.set(Some(id));
     }
 
-    /// The browser's state, which lists the tab.
     pub(crate) fn browser(&self) -> &Rc<State> {
         &self.ivars().browser
     }

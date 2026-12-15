@@ -9,7 +9,6 @@ use ide_session::{End, Script, ScriptTurn, Step};
 
 use super::*;
 
-/// The longest a test waits.
 const WAIT: Duration = Duration::from_secs(20);
 
 struct Harness {
@@ -663,11 +662,16 @@ fn without_a_registry_nothing_works_and_nothing_is_answered_or_stopped() {
     let leitstand = Leitstand::default();
     let key = SessionKey("k-1".into());
     for stop in [Stop::Turn, Stop::Background, Stop::Session] {
-        leitstand.stop_session(&key, stop);
+        leitstand.sessions.borrow_mut().stop_session(&key, stop);
     }
     let answer = ide_factory::effect::Answer::Text("yes".into());
-    assert!(!leitstand.answer(&key, &RequestId("q".into()), &answer));
-    assert!(!leitstand.decide(&key, "p", true));
+    assert!(
+        !leitstand
+            .sessions
+            .borrow_mut()
+            .answer(&key, &RequestId("q".into()), &answer)
+    );
+    assert!(!leitstand.sessions.borrow_mut().decide(&key, "p", true));
     leitstand.end_unwanted_starts(Path::new("/w"));
     let mut sessions = leitstand.sessions.borrow_mut();
     assert!(sessions.working().is_empty());

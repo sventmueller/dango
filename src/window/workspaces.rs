@@ -35,7 +35,7 @@ pub(crate) use coming::Coming;
 pub(crate) use ide_ui_workspaces::panel::Status;
 pub(crate) use remote::ask_for_machine;
 #[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::title_bars;
+pub(crate) use selftest_probe::*;
 pub(in crate::window) use swap::{Away, loosen, place_away};
 
 /// How Dango's windows and workspaces behave where the apps differ: no pinned workspace, the last tab leaves the welcome
@@ -130,9 +130,12 @@ pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::pane
         .map(|member| ide_ui_workspaces::panel::Row {
             id: WorkspaceId::new(member.id().get()),
             title: title_of(member),
-            folder: member.project().filter(|_| crate::window::remote_of(member).is_none()),
+            folder: member
+                .folder()
+                .project()
+                .filter(|_| crate::window::remote_of(member).is_none()),
             remote: crate::window::remote_of(member).map(|remote| crate::remote::row(&remote)),
-            status: member.workspace_status(),
+            status: member.workspace().status(),
             shown: selected.map_or(member.id() == controller.id(), |id| id == member.id().get()),
         })
         .collect();
@@ -150,29 +153,28 @@ pub(crate) fn show(target: &WindowController) {
         .selected()
         .filter(|id| *id != target.id().get())
         .and_then(|id| cx.windows().get(id))
-        .filter(|member| !member.is_away() && !member.is_closed());
-    if shown
-        .as_ref()
-        .is_some_and(|shown| !target.is_on_screen() && shown.in_full_screen() && exchange::blocked(shown))
-    {
+        .filter(|member| !member.workspace().is_away() && !member.is_closed());
+    if shown.as_ref().is_some_and(|shown| {
+        !target.workspace().is_on_screen() && shown.workspace().in_full_screen() && exchange::blocked(shown)
+    }) {
         objc2_app_kit::NSBeep();
         return;
     }
     cx.workspaces()
         .update(target.id(), |group| group.select(target.id().get()));
     match shown {
-        Some(shown) if !target.is_on_screen() => {
-            if shown.in_full_screen() {
+        Some(shown) if !target.workspace().is_on_screen() => {
+            if shown.workspace().in_full_screen() {
                 exchange::exchange(&shown, target);
             } else {
                 swap::swap(&shown, target);
             }
         }
         _ => {
-            if target.is_away() {
+            if target.workspace().is_away() {
                 let place = target.window().map(|window| window.frame());
                 if let Some(place) = place {
-                    target.come_back_at(place, None, None);
+                    target.workspace().come_back_at(place, None, None);
                 }
             } else if let Some(window) = target.window() {
                 window.makeKeyAndOrderFront(None);
@@ -198,7 +200,7 @@ pub(crate) fn step(controller: &WindowController, step: isize) {
 /// that shows `folder` already comes forward instead.
 pub(crate) fn join(front: &WindowController, folder: PathBuf) -> Retained<WindowController> {
     let cx = Rc::clone(front.context());
-    if let Some(open) = cx.windows().find(|w| w.project().as_deref() == Some(&*folder)) {
+    if let Some(open) = cx.windows().find(|w| w.folder().project().as_deref() == Some(&*folder)) {
         open.bring_to_front();
         return open;
     }
@@ -249,12 +251,12 @@ pub(crate) fn put_back(cx: &AppContext, restored: Vec<Restored>) {
         }
         let front = members
             .iter()
-            .find(|member| member.shown && member.controller.is_on_screen())
+            .find(|member| member.shown && member.controller.workspace().is_on_screen())
             .or_else(|| members.first());
         for member in &members {
             let is_front = front.is_some_and(|front| front.controller.id() == member.controller.id());
-            if !is_front || !member.controller.is_on_screen() {
-                member.controller.take_away();
+            if !is_front || !member.controller.workspace().is_on_screen() {
+                member.controller.workspace().take_away();
             }
         }
         if let Some(front) = front {
@@ -265,7 +267,7 @@ pub(crate) fn put_back(cx: &AppContext, restored: Vec<Restored>) {
     }
     cx.workspaces().set(groups);
     for front in fronts {
-        if !front.is_on_screen() {
+        if !front.workspace().is_on_screen() {
             show(&front);
         }
         refresh(&front);
@@ -291,7 +293,7 @@ pub(crate) fn rejoin(
         group.push(id, name);
         group.move_to(id, index);
     });
-    controller.take_away();
+    controller.workspace().take_away();
     refresh(front);
 }
 
@@ -328,7 +330,7 @@ pub(crate) fn name_of(controller: &WindowController) -> Option<String> {
 pub(crate) fn title_of(controller: &WindowController) -> String {
     ide_workspaces::windows::title(
         name_of(controller).as_deref(),
-        controller.project().as_deref(),
+        controller.folder().project().as_deref(),
         t("Ohne Ordner"),
     )
 }
@@ -350,7 +352,7 @@ pub(crate) fn set_enabled(cx: &AppContext, on: bool) {
 pub(crate) fn symbols_changed(cx: &AppContext) {
     let hidden = activity_bar::hidden();
     for window in cx.windows().all() {
-        window.leave_out_symbols(&hidden);
+        window.sidebar().leave_out_symbols(&hidden);
     }
     if hidden.contains(&Panel::Workspaces) {
         closing::come_apart(cx);
@@ -360,24 +362,39 @@ pub(crate) fn symbols_changed(cx: &AppContext) {
 /// Lists the group of `controller` anew in the workspaces panel of each of its windows, and names them anew.
 pub(crate) fn refresh(controller: &WindowController) {
     for member in members(controller) {
-        member.update_title();
-        member.refresh_workspaces_panel();
+        member.folder().update_title();
+        member.workspace().refresh_panel();
     }
 }
 
+/// A window as a workspace of its group, with what it keeps while off screen.
+pub(crate) struct Workspace<'a> {
+    controller: &'a WindowController,
+    state: &'a State,
+}
+
 impl WindowController {
+    pub(crate) fn workspace(&self) -> Workspace<'_> {
+        Workspace {
+            controller: self,
+            state: &self.ivars().workspace,
+        }
+    }
+}
+
+impl Workspace<'_> {
     /// Whether the window is off screen as a workspace that does not show.
     pub(crate) fn is_away(&self) -> bool {
-        self.ivars().workspace.away.borrow().is_some()
+        self.state.away.borrow().is_some()
     }
 
     /// Whether the window of the tab in front is on screen.
     pub(in crate::window) fn is_on_screen(&self) -> bool {
-        !self.is_away() && self.window().is_some_and(|window| window.isVisible())
+        !self.is_away() && self.controller.window().is_some_and(|window| window.isVisible())
     }
 
     pub(in crate::window) fn in_full_screen(&self) -> bool {
-        self.window().is_some_and(|window| {
+        self.controller.window().is_some_and(|window| {
             window
                 .styleMask()
                 .contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
@@ -385,9 +402,9 @@ impl WindowController {
     }
 
     /// What the documents of the window report, the most pressing first.
-    pub(crate) fn workspace_status(&self) -> Status {
+    pub(crate) fn status(&self) -> Status {
         let mut status = Status::Quiet;
-        for document in self.documents() {
+        for document in self.controller.documents() {
             match document.status_colour() {
                 Some(colour) if *colour == *objc2_app_kit::NSColor::systemRedColor() => return Status::Waiting,
                 Some(_) => status = Status::Working,
@@ -400,35 +417,42 @@ impl WindowController {
     /// A document's dot changed: the workspaces panels of the group follow when the workspace's state did.
     pub(in crate::window) fn status_may_have_changed(&self) {
         ide_ui_companion::changed();
-        let status = self.workspace_status();
-        if self.ivars().workspace.status.replace(status) != status {
-            refresh(self);
+        let status = self.status();
+        if self.state.status.replace(status) != status {
+            refresh(self.controller);
         }
     }
 
     /// Lists the group anew in this window's workspaces panel.
-    pub(crate) fn refresh_workspaces_panel(&self) {
-        if let Some(panel) = self.workspaces_panel() {
+    pub(crate) fn refresh_panel(&self) {
+        if let Some(panel) = self.panel() {
             panel.refresh();
         }
     }
 
-    /// The workspaces panel of the window.
-    pub(crate) fn workspaces_panel(&self) -> Option<Retained<WorkspacesPanel>> {
-        self.ivars().workspace.panel.borrow().clone()
+    pub(crate) fn panel(&self) -> Option<Retained<WorkspacesPanel>> {
+        self.state.panel.borrow().clone()
     }
 
     /// Puts the workspaces panel into the sidebar, made the first time, after the pages were made anew for a folder.
-    pub(in crate::window) fn install_workspaces_panel(&self) {
+    pub(in crate::window) fn install_panel(&self) {
         let panel = self
-            .ivars()
-            .workspace
+            .state
             .panel
             .borrow_mut()
-            .get_or_insert_with(|| WorkspacesPanel::new(self.mtm(), Rc::new(panel::Owner(objc2::rc::Weak::from(self)))))
+            .get_or_insert_with(|| {
+                WorkspacesPanel::new(
+                    self.controller.mtm(),
+                    Rc::new(panel::Owner(objc2::rc::Weak::from(self.controller))),
+                )
+            })
             .clone();
-        self.set_panel_page(Panel::Workspaces, panel.view());
-        self.set_panel_accessory(Panel::Workspaces, panel.header());
+        self.controller
+            .sidebar()
+            .set_panel_page(Panel::Workspaces, panel.view());
+        self.controller
+            .sidebar()
+            .set_panel_accessory(Panel::Workspaces, panel.header());
         panel.refresh();
     }
 }

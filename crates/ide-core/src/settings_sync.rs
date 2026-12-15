@@ -24,7 +24,6 @@ pub struct Entry {
     /// The value as the settings file stores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
-    /// When it was set.
     pub clock: Clock,
 }
 

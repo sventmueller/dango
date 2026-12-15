@@ -2,7 +2,6 @@
 
 use super::*;
 
-/// Runs `f` with the picture shown large.
 fn with_shown<R>(f: impl FnOnce(&RefCell<Option<Retained<Shade>>>) -> R) -> R {
     f(&crate::host::state().enlarged_picture.shown)
 }

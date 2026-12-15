@@ -27,7 +27,6 @@ const CLAUDE_ACP: &str = "claude-acp";
 /// What switching an agent's sandbox on limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxEffect {
-    /// No sandbox for this agent.
     None,
     /// Shell commands are sandboxed; the agent's own file tools are not.
     ShellCommands,
@@ -46,14 +45,12 @@ pub struct AcpAgent {
     name: String,
     /// Its colour as `#RRGGBB`, where it has one.
     colour: Option<String>,
-    /// How its sandbox is switched on.
     sandbox: Sandbox,
     /// What its sandbox limits.
     effect: Effect,
 }
 
 impl AcpAgent {
-    /// The agent `preset` describes.
     pub fn of_preset(preset: &Preset) -> AcpAgent {
         AcpAgent {
             id: preset.id.to_string(),
@@ -166,7 +163,6 @@ impl AcpAgent {
         }
     }
 
-    /// How its sandbox is switched on.
     pub(crate) fn sandbox(&self) -> &Sandbox {
         &self.sandbox
     }

@@ -111,7 +111,6 @@ impl CiPanel {
     }
 }
 
-/// The label below `view` with the identifier `id`.
 fn labelled(view: &NSView, id: &NSString) -> Option<Retained<NSTextField>> {
     for sub in view.subviews() {
         if sub.identifier().is_some_and(|own| own.isEqualToString(id)) {

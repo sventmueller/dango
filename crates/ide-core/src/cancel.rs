@@ -48,7 +48,6 @@ impl Cancel {
         }
     }
 
-    /// Whether stopping was asked for.
     pub fn is_cancelled(&self) -> bool {
         self.0.cancelled.load(Ordering::SeqCst)
     }

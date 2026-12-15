@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-/// One acceptance criterion.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Criterion {
     id: String,
@@ -11,7 +10,6 @@ pub struct Criterion {
 }
 
 impl Criterion {
-    /// A criterion with `id` and `text`.
     pub fn new(id: &str, text: &str) -> Criterion {
         Criterion {
             id: id.to_string(),

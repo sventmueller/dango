@@ -1,0 +1,2 @@
+SYSTEM=Linux aarch64
+SERVER=/usr/local/bin/ide-server	

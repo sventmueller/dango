@@ -100,7 +100,7 @@ fn make_repository(folder: &Path) -> Result<(), String> {
 fn open(folder: PathBuf) {
     let root = super::helpers::open_trusted(&folder);
     if let Some(controller) = window_of(&root) {
-        controller.activate_panel(Panel::Git);
+        controller.sidebar().activate_panel(Panel::Git);
     }
     wait_for(root, crate::worktrees::can_start, ready);
 }
@@ -130,7 +130,7 @@ fn ready(root: PathBuf, ok: bool) {
         .collect();
     // The menu offers the agents as they were read in the background, after the window opened.
     let (probe, wanted) = (root.clone(), expected.clone());
-    let read = move || window_of(&probe).is_some_and(|c| c.worktree_menu_titles() == wanted);
+    let read = move || window_of(&probe).is_some_and(|c| crate::window::worktree_menu_titles(&c) == wanted);
     super::helpers::wait_within(std::time::Duration::from_secs(20), read, move |_| {
         offered(root, expected)
     });
@@ -140,7 +140,7 @@ fn offered(root: PathBuf, expected: Vec<String>) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let offered = controller.worktree_menu_titles();
+    let offered = crate::window::worktree_menu_titles(&controller);
     check(
         "the worktree menu offers the installed agents: Claude, the ACP agents, the own agent last",
         offered == expected && expected.len() > 3,
@@ -239,7 +239,7 @@ fn diffed(root: PathBuf, ok: bool) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let titles = controller.tab_titles();
+    let titles = crate::window::tab_titles(&controller);
     check(
         "the worktree's file opens as a diff against the thread's base",
         ok && titles.iter().any(|t| t == "lib.rs (Thread)"),
@@ -254,7 +254,11 @@ fn diffed(root: PathBuf, ok: bool) {
     panel::open_tree_file(&controller, &tree(), Path::new(LIBRARY));
     wait_for(
         root,
-        |c| c.tab_titles().iter().any(|t| t == "lib.rs · Worktree login-reparieren"),
+        |c| {
+            crate::window::tab_titles(c)
+                .iter()
+                .any(|t| t == "lib.rs · Worktree login-reparieren")
+        },
         |root, ok| {
             check("a file opened from the worktree says so in its tab", ok, "");
             save_in_editor(root);
@@ -271,7 +275,7 @@ fn save_in_editor(root: PathBuf) {
         return give_up_saying(
             SCENARIO,
             "the worktree's file has an editor",
-            format!("{:?}", controller.tab_titles()),
+            format!("{:?}", crate::window::tab_titles(&controller)),
         );
     };
     note_counts();
@@ -320,7 +324,7 @@ fn taken(root: PathBuf, ok: bool) {
         ok && library.contains("check_password") && root.join(NOTES).exists(),
         format!("{:?}", panel::worktrees(&controller)),
     );
-    let titles = controller.tab_titles();
+    let titles = crate::window::tab_titles(&controller);
     check(
         "taking over closes the thread's diff tabs, whose changes are the user's branch's now",
         !titles.iter().any(|t| t == "lib.rs (Thread)") && titles.iter().any(|t| t.starts_with("lib.rs · Worktree")),
@@ -395,7 +399,7 @@ fn aborted(root: PathBuf, ok: bool) {
     let problem = panel::seen(&controller).and_then(|s| s.problem).unwrap_or_default();
     check(
         "a worktree its thread still works in stays",
-        problem.contains(TITLE) && !controller.has_sheet() && tree().exists(),
+        problem.contains(TITLE) && !crate::window::has_sheet(&controller) && tree().exists(),
         &problem,
     );
     close_thread(&controller, &tree());
@@ -430,7 +434,7 @@ fn reopened(root: PathBuf, ok: bool) {
             if let Some(controller) = window_of(&root) {
                 panel::tree_action(&controller, &tree(), TreeAction::Remove);
             }
-            wait_for(root, WindowController::has_sheet, |root, ok| {
+            wait_for(root, crate::window::has_sheet, |root, ok| {
                 let cleared = window_of(&root)
                     .and_then(|c| panel::seen(&c))
                     .is_some_and(|s| s.problem.is_none());

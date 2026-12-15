@@ -32,7 +32,7 @@ const PROJECT: &str = "leitstand-project";
 
 pub(crate) fn run() {
     helpers::open_project(SCENARIO, PROJECT, &[("README.md", "# Leitstand\n")], |controller| {
-        controller.activate_panel(Panel::Leitstand);
+        controller.sidebar().activate_panel(Panel::Leitstand);
         let probe = controller.clone();
         wait_until(
             move || ide_ui_factory::selftest::panel(probe.handle(), probe.context().factory_ui()).is_some(),
@@ -54,7 +54,7 @@ fn empty_panel(controller: &Retained<WindowController>) {
         seen.as_ref().is_some_and(|seen| seen.empty && seen.lines.is_empty()),
         format!("{seen:?}"),
     );
-    let (tip, _) = controller.symbol_tip(Panel::Leitstand);
+    let (tip, _) = crate::window::symbol_tip(controller, Panel::Leitstand);
     check(
         "the symbol names the Leitstand alone while no order waits",
         tip.as_deref() == Some(Panel::Leitstand.title()),

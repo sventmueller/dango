@@ -154,7 +154,9 @@ fn reject_stale(root: PathBuf, id: OrderId, hunk: ide_factory::HunkId) {
     }
     let Some(fingerprint) = cx
         .leitstand()
-        .with_order(&root, &id, |o| o.evidence().map(|e| e.fingerprint().to_string()))
+        .with_order(&root, &id, |o| {
+            o.review().evidence().map(|e| e.fingerprint().to_string())
+        })
         .flatten()
     else {
         return give_up(SCENARIO, "the order has evidence to accept");

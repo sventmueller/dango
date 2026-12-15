@@ -3,12 +3,10 @@
 pub(crate) use super::state::Heard;
 use super::*;
 
-/// The tab that shows the terminal view `id`.
 pub(crate) fn tab_of_view(id: u64) -> Option<TabId> {
     crate::context::app().terminals().tab_of(id)
 }
 
-/// The dev server banner above the terminal view `id`.
 pub(crate) fn dev_server_banner(id: u64) -> Option<Retained<dev_server::DevServerBanner>> {
     crate::context::app().terminals().banner_of(id)
 }
@@ -18,7 +16,6 @@ pub(crate) fn dev_server_banner(id: u64) -> Option<Retained<dev_server::DevServe
 pub(crate) struct Signals {
     /// Whether the app keeps the red dot for the tab, after a bell or a notification the user has not seen.
     pub(crate) waits: bool,
-    /// Whether the tab shows a red dot.
     pub(crate) red_dot: bool,
     /// The progress the program reported last, until it ended.
     pub(crate) progress: Option<ide_terminal::event::Progress>,
@@ -33,14 +30,13 @@ pub(crate) fn signals_of_view(id: u64) -> Option<Signals> {
     let (waits, progress) = terminals.signals_of(id)?;
     let tab = terminals.tab_of(id)?;
     let controller = cx.windows().get(find(id)?.window_id().get())?;
-    let red_dot = controller
-        .tab_dot(tab)
+    let red_dot = crate::window::tab_dot(&controller, tab)
         .is_some_and(|color| *color == *objc2_app_kit::NSColor::systemRedColor());
     Some(Signals {
         waits,
         red_dot,
         progress,
-        ring: controller.tab_ring(tab),
+        ring: crate::window::tab_ring(&controller, tab),
     })
 }
 

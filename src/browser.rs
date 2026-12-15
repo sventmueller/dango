@@ -3,9 +3,9 @@
 
 use std::rc::Rc;
 
-use ide_core::keymap::Keymap;
 use ide_core::search_engine::SearchEngine;
 use ide_core::settings::{Settings, keys};
+use ide_keymap::Keymap;
 use ide_ui_browser::{FilesRead, Host, Keys, Limits, State};
 use objc2::MainThreadOnly;
 
@@ -18,11 +18,10 @@ pub(crate) use selftest_probe::*;
 /// A browser tab as the layout keeps it: the page it showed.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct KeptPage {
-    /// The page.
     pub(crate) url: String,
 }
 
-impl ide_core::layout::Kind for KeptPage {
+impl ide_layout::Kind for KeptPage {
     const NAME: &'static str = "browser";
 }
 
@@ -30,7 +29,7 @@ impl ide_core::layout::Kind for KeptPage {
 /// reloads, since a dev server that called it has new content. A tab the window restores loads once it first shows.
 pub(crate) fn open_tab(controller: &WindowController, url: Option<&str>) {
     match url {
-        Some(url) if controller.restoring_editor_tabs() => {
+        Some(url) if controller.restoring().restoring_editor_tabs() => {
             let _ = ide_ui_browser::open_restored_tab(controller.mtm(), controller.handle().id(), url);
         }
         _ => {

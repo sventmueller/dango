@@ -42,7 +42,6 @@ impl Menus {
         self.offered.borrow_mut()
     }
 
-    /// What the menus offered last.
     pub(crate) fn offered(&self) -> std::cell::Ref<'_, Offered> {
         self.offered.borrow()
     }

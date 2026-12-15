@@ -48,15 +48,9 @@ pub enum Mark {
     /// The prompt ended and the user's input begins (OSC 133 B).
     Input,
     /// The shell started a command line (OSC 133 C), with its text where the integration sent it as `cmdline_url`.
-    CommandStarted {
-        /// The command line.
-        command: Option<String>,
-    },
+    CommandStarted { command: Option<String> },
     /// The command line ended (OSC 133 D), with its exit code when the shell reported one.
-    CommandFinished {
-        /// The exit code.
-        exit_code: Option<i32>,
-    },
+    CommandFinished { exit_code: Option<i32> },
     /// The shell reported its working directory (OSC 7).
     WorkingDirectory(WorkingDirectory),
     /// The output announced a local web server, such as `http://localhost:5173/`; each address once per session.
@@ -89,7 +83,6 @@ pub enum ShellReport {
 pub struct WorkingDirectory {
     /// The host the shell runs on; empty when the shell left it out.
     pub host: String,
-    /// The directory.
     pub path: PathBuf,
 }
 
@@ -466,8 +459,6 @@ fn shell_report(rest: &[u8]) -> Option<ShellReport> {
     })
 }
 
-/// The length of the control sequence at the start of `bytes`, where it is whole and made of parameter and
-/// intermediate bytes only: the common case, which holds nothing to find.
 /// Whether `lines` start no string, end their last sequence and hold nothing a server address needs. An address
 /// whose `://`, ` on ` or ` at ` an escape splits is missed here, which no server's announcement does.
 fn passes_over(lines: &[u8]) -> bool {

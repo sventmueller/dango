@@ -59,18 +59,15 @@ impl FileIndex {
         &self.root
     }
 
-    /// How many files the index holds.
     pub(crate) fn len(&self) -> usize {
         self.files.len()
     }
 
-    /// Whether the index holds no file.
     #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.files.is_empty()
     }
 
-    /// Whether the index holds the file at `relative`.
     #[cfg(test)]
     pub(crate) fn contains(&self, relative: &str) -> bool {
         self.files.binary_search_by(|f| (**f).cmp(relative)).is_ok()
@@ -498,9 +495,7 @@ impl Drop for Visitor<'_> {
 /// A finished walk over the whole project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Indexed {
-    /// How many files the index holds.
     pub(crate) files: usize,
-    /// How long the walk took.
     pub(crate) took: Duration,
 }
 
@@ -873,16 +868,12 @@ mod tests {
             dirs: [root.join("src/module3")].into(),
             ..Changes::default()
         }));
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
+        ide_core::testing::eventually(Duration::from_secs(10), "the new file showed up", || {
             let again = sender.clone();
             quick.query("brandnew", 1, move |hits| again.send(hits).unwrap());
             let hits = answers.recv_timeout(Duration::from_secs(10)).unwrap();
-            if hits.first().is_some_and(|h| h.path == "src/module3/brand_new.rs") {
-                break;
-            }
-            assert!(Instant::now() < deadline, "the new file never showed up");
-        }
+            hits.first().is_some_and(|h| h.path == "src/module3/brand_new.rs")
+        });
     }
 
     #[test]

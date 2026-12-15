@@ -16,8 +16,10 @@ mod endings;
 mod errors;
 mod lookups;
 mod pauses;
+mod poison;
 mod probes;
 mod statics;
+mod string_errors;
 mod threads;
 
 use std::collections::BTreeSet;
@@ -71,7 +73,7 @@ const STATE_LOOKUPS: usize = 227;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 55;
+const FS_CALLS: usize = 54;
 
 /// How many `.recv()` calls the app's production code may make, which wait for a channel without a limit, a ratchet
 /// like `APP_LOOKUPS` (E197).
@@ -80,6 +82,13 @@ const RECV_CALLS: usize = 1;
 /// How many fixed pauses (`helpers::after`, `sleep`) the self-test may make, each a duration the step is about, such
 /// as a key held, and none where it could wait for a state; a ratchet like `APP_LOOKUPS`.
 const SELFTEST_PAUSES: usize = 32;
+
+/// How many calls of `lock_ignoring_poison` production code may make, each on data every step leaves whole; data kept
+/// consistent across several fields takes `lock_repairing` (E336), a ratchet like `APP_LOOKUPS`.
+const IGNORED_POISON: usize = 403;
+/// How many `Result<_, String>` the production code of `crates/` and `src/` may name, whose error loses its cause on
+/// the way up; a ratchet like `APP_LOOKUPS` (E335).
+const STRING_ERRORS: usize = 55;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();
@@ -96,7 +105,9 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
     let mut found = BTreeSet::new();
     let mut blocking = blocking::Blocking::default();
     let mut pauses = 0;
+    let mut ignored_poison = 0;
     for source in &ws.files {
+        ignored_poison += hooked(source, ws, poison::IgnoredPoison::default()).found;
         problems.extend(hooked(source, ws, threads::Discarded::default()).problems);
         problems.extend(hooked(source, ws, copy_writes::CopyWrites::default()).problems);
         if pauses::in_selftest(&source.relative) {
@@ -153,14 +164,30 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         "fixed pauses in the self-test",
         "wait for the state the step needs with wait_until, wait_for, wait_drawn or next_turn, or check a non-event with stays",
     ));
+    problems.extend(ratchet(
+        ignored_poison,
+        IGNORED_POISON,
+        "IGNORED_POISON",
+        "calls of lock_ignoring_poison",
+        "take lock_repairing with a repair that restores the data's consistency after a panic (E336)",
+    ));
+    let string_errors = string_errors::count(ws);
+    let string_errors_total: usize = string_errors.values().sum();
+    problems.extend(ratchet(
+        string_errors_total,
+        STRING_ERRORS,
+        "STRING_ERRORS",
+        &format!("errors as a bare String ({})", split(&string_errors)),
+        "give the error a type with a variant per cause that keeps its source (E335)",
+    ));
     problems.extend(docs::undocumented(ws));
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
     Ok(format!(
         "{} Rust files: {} stateful statics, all listed in {INVENTORY}; callbacks guarded, no leaks, sizes from style.rs, no thread that may fail unseen, no scenario that ends early unseen; {} lookups of the app context ({}) and {} of the \
-         UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; crates and public \
-         modules documented",
+         UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; {} errors as a bare \
+         String; crates and public modules documented",
         ws.files.len(),
         found.len(),
         lookups.app_total(),
@@ -170,6 +197,7 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         blocking.fs(),
         blocking.recv(),
         pauses,
+        string_errors_total,
     ))
 }
 
@@ -274,6 +302,8 @@ mod tests {
             "0 lookups of a UI crate's state (none), fewer than",
             "0 calls into std::fs, fewer than",
             "0 .recv() calls, fewer than",
+            "0 calls of lock_ignoring_poison, fewer than",
+            "1 errors as a bare String (src 1), fewer than",
             "src/a.rs:11: a self-test module outside selftest_probe",
             "crates/ide-ui-export/src/lib.rs: the crate root has no //!",
         ] {

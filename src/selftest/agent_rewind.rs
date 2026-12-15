@@ -6,7 +6,6 @@ use super::agent::{NAME, QUESTION, controller_of, picture};
 use super::agent_rows::squeezed;
 use super::{check, give_up, give_up_saying};
 
-/// Rewinding the conversation to just before the second prompt of a recorded session.
 pub(super) fn rewind(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");

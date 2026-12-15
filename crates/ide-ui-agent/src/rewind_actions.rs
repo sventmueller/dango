@@ -125,7 +125,7 @@ pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str) {
             let alert = match result {
                 Ok(files) => Alert::new(mtm, t("Code zurückgespult"))
                     .informative(&tf("{} Dateien geändert.", &[&files.len().to_string()])),
-                Err(why) => Alert::new(mtm, t("Zurückspulen fehlgeschlagen")).informative(&why),
+                Err(why) => Alert::new(mtm, t("Zurückspulen fehlgeschlagen")).informative(&why.0),
             };
             alert.run_modal();
         });

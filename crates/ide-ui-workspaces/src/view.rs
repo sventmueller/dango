@@ -33,14 +33,10 @@ type Toggled = Box<dyn Fn(u64, Panel)>;
 /// What the sidebar calls with a workspace's id and the name the user gave it in its row.
 pub(crate) type Renamed = Box<dyn Fn(u64, String)>;
 
-/// A panel that shows in place of the list: whose and which it is, its title, its view and the buttons of its title
-/// row.
+/// A panel that shows in place of the list.
 pub struct PanelView {
-    /// The workspace's id.
     pub workspace: u64,
-    /// Which panel.
     pub panel: Panel,
-    /// Its title.
     pub title: String,
     /// What it shows; none in the sidebars of the tab windows the user does not work in, as a view lives in one
     /// window only.
@@ -54,7 +50,6 @@ pub struct PanelView {
 pub enum RowAction {
     /// A new tab in the workspace, in its base folder.
     NewTab,
-    /// Give the workspace another name.
     Rename,
     /// Close the workspace with its tabs.
     Close,
@@ -68,7 +63,6 @@ pub enum RowAction {
     EditConnection,
 }
 
-/// What the sidebar keeps.
 pub struct Ivars {
     pub(crate) entries: RefCell<Rc<[Workspace]>>,
     selected: Cell<Option<u64>>,
@@ -461,7 +455,6 @@ impl Sidebar {
         }
     }
 
-    /// The workspace whose row is selected.
     pub fn selected(&self) -> Option<u64> {
         self.ivars().selected.get()
     }
@@ -487,8 +480,7 @@ impl Sidebar {
         }
     }
 
-    /// Has the rows' context menus offer a new tab, renaming and closing, which `acted` does for the workspace with the
-    /// given id.
+    /// Has `acted` carry out what the user chose in a row's context menu, for the workspace with the given id.
     pub fn on_action(&self, acted: impl Fn(u64, RowAction) + 'static) {
         *self.ivars().acted.borrow_mut() = Some(Box::new(acted));
     }
@@ -587,13 +579,10 @@ impl Sidebar {
         (row < self.ivars().entries.borrow().len()).then_some(row)
     }
 
-    /// The table row of workspace `id`.
-    /// The table of workspaces.
     pub(crate) fn table(&self) -> Option<Retained<NSTableView>> {
         self.ivars().table.borrow().clone()
     }
 
-    /// The workspaces it shows.
     pub(crate) fn entries(&self) -> Rc<[Workspace]> {
         self.ivars().entries.borrow().clone()
     }

@@ -62,11 +62,8 @@ pub struct Job<'a> {
 /// What a job printed and how it ended.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Ran {
-    /// Its exit code.
     pub code: i32,
-    /// Standard output.
     pub stdout: Vec<u8>,
-    /// Standard error.
     pub stderr: Vec<u8>,
     /// The trace2 events, for a job with [`Job::trace`].
     pub trace: Option<Vec<u8>>,

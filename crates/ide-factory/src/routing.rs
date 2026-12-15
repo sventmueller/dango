@@ -66,25 +66,16 @@ impl fmt::Display for Agent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Vendor {
-    /// Anthropic.
     Anthropic,
-    /// OpenAI.
     OpenAi,
-    /// Google.
     Google,
-    /// Mistral AI.
     Mistral,
-    /// Meta.
     Meta,
-    /// DeepSeek.
     DeepSeek,
     /// Alibaba (Qwen).
     Alibaba,
-    /// xAI.
     XAi,
-    /// Moonshot AI.
     Moonshot,
-    /// Zhipu AI.
     Zhipu,
     /// Not in the table; never counts as a change of vendor.
     Unknown,
@@ -159,7 +150,6 @@ pub fn vendors_differ(a: Vendor, b: Vendor) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RankEntry {
-    /// The agent.
     pub agent: Agent,
     /// The model; `None` is the agent's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -185,7 +175,6 @@ impl RankEntry {
         self
     }
 
-    /// The vendor of this entry.
     pub fn vendor(&self) -> Vendor {
         vendor_of(&self.agent, self.model.as_deref())
     }
@@ -209,7 +198,8 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// What E173 says about `agent`. OpenCode and Antigravity take no role until a confined profile is enforced and
+    /// What `agent` can do in orders, which run without questions in fixed bounds, so only paths with a sandbox build
+    /// (E173). OpenCode and Antigravity take no role until a confined profile is enforced and
     /// tested (C48, C72); unknown ACP agents neither.
     pub fn of(agent: &Agent) -> Capabilities {
         let none = Capabilities {
@@ -265,11 +255,8 @@ impl Capabilities {
 pub enum Readiness {
     /// Installed and signed in as far as known.
     Ready,
-    /// Not installed.
     NotInstalled,
-    /// Signing in failed.
     SignInFailed(String),
-    /// Starting failed.
     StartFailed(String),
 }
 
@@ -277,7 +264,6 @@ pub enum Readiness {
 /// can do.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentStatus {
-    /// Whether it can start.
     pub readiness: Readiness,
     /// The account its quota hangs on.
     pub account: Option<String>,
@@ -351,22 +337,15 @@ pub enum ReviewerRule {
     Preferred,
 }
 
-/// Why routing passed over an entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "why")]
 pub enum Skip {
     /// The path may not take the role (E173).
     CannotTakeRole,
     /// The path is not ready, with the app's reason.
-    NotReady {
-        /// Why.
-        readiness: Readiness,
-    },
+    NotReady { readiness: Readiness },
     /// The quota is at or above the start limit, or refused.
-    Quota {
-        /// What is known.
-        state: QuotaState,
-    },
+    Quota { state: QuotaState },
     /// A budget of the path's service is reached.
     Budget,
     /// The reviewer would be of a builder's vendor.
@@ -380,9 +359,7 @@ pub enum Skip {
 pub struct Choice {
     /// Its place in the list.
     pub index: usize,
-    /// The entry.
     pub entry: RankEntry,
-    /// Its vendor.
     pub vendor: Vendor,
     /// Its quota when chosen; unknown is named in the evidence.
     pub quota: QuotaState,
@@ -411,7 +388,6 @@ pub struct TieBreak {
 /// What routing decided for a role.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Route {
-    /// The chosen entry, if any.
     pub choice: Option<Choice>,
     /// Each entry passed over, by its place, with why.
     pub skipped: Vec<(usize, Skip)>,
@@ -423,7 +399,6 @@ pub struct Route {
 pub struct RouteContext<'a> {
     /// The paths the app knows; a path it does not list is not ready.
     pub agents: &'a BTreeMap<Agent, AgentStatus>,
-    /// The quotas.
     pub quotas: &'a QuotaBook,
     /// Wall-clock now, for the age of quotas.
     pub now_wall: u64,
@@ -435,7 +410,6 @@ pub struct RouteContext<'a> {
     pub excluded: &'a [usize],
     /// The vendors that built in this order, for the reviewer.
     pub builders: &'a [Vendor],
-    /// The reviewer rule.
     pub rule: ReviewerRule,
     /// The first-pass rate of an entry in this role for the order's risk class, for the tie-break (E170, E180).
     pub first_pass: &'a dyn Fn(&RankEntry) -> Option<Rate>,

@@ -70,7 +70,6 @@ fn process_lines(controller: &WindowController, now: SystemTime) -> Vec<Line> {
         .collect()
 }
 
-/// The lines of the window's debug sessions.
 fn debug_lines(controller: &WindowController) -> Vec<Line> {
     let workspace = controller.handle();
     let state = controller.context().debug();
@@ -100,6 +99,7 @@ fn debug_lines(controller: &WindowController) -> Vec<Line> {
 /// The working sessions of the orders of `controller`'s folder (C58), which run without an agent tab.
 fn orders(controller: &WindowController) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
     controller
+        .folder()
         .project_root()
         .map_or_else(Vec::new, |root| crate::leitstand::activity(controller.context(), &root))
 }
@@ -108,7 +108,7 @@ fn orders(controller: &WindowController) -> Vec<(String, ide_factory::Role, ide_
 /// waiting for the user.
 fn order_lines(controller: &WindowController) -> Vec<Line> {
     let workspace = controller.handle();
-    let root = controller.project_root().unwrap_or_default();
+    let root = controller.folder().project_root().unwrap_or_default();
     orders(controller)
         .into_iter()
         .map(|(name, kind, key)| {

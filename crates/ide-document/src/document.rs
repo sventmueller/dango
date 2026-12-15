@@ -171,7 +171,6 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// The text.
     pub fn text(&self) -> &Text {
         &self.text
     }
@@ -298,7 +297,6 @@ impl Document {
         document
     }
 
-    /// The text.
     pub fn text(&self) -> &Text {
         &self.text
     }

@@ -13,7 +13,6 @@ use crate::repo::Repository;
 /// A working tree of the repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
-    /// Its folder.
     pub path: PathBuf,
     /// The commit it has checked out; `None` before the first commit.
     pub head: Option<CommitId>,

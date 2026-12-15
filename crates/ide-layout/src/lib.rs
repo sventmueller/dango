@@ -1,5 +1,5 @@
-//! The window tabs of a project's window, their panes and the documents they show (E60, E145), kept per project in the app's data folder
-//! rather than in the project, since a layout is the user's and not the repository's.
+//! The window tabs of a project's window, their panes and the documents they show, kept per project in the app's data
+//! folder rather than in the project, since a layout is the user's and not the repository's.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,14 +9,13 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::panes::layout as panes;
-use crate::paths;
-use crate::store::{Migration, Store};
+use ide_core::panes::layout as panes;
+use ide_core::paths;
+use ide_core::store::{Migration, Store};
 
 /// The migrations of a layout file.
-pub(crate) const MIGRATIONS: &[Migration] = &[panels_to_tabs, console_tabs, split_to_panes];
+pub const MIGRATIONS: &[Migration] = &[panels_to_tabs, console_tabs, split_to_panes];
 
-/// The field that holds the window tabs.
 const FIELD: &str = "tabs";
 
 /// A document that can be opened again: the name of its kind, which the feature that opens it gives, and what that
@@ -33,7 +32,6 @@ pub trait Kind: Serialize + DeserializeOwned {
     const NAME: &'static str;
 }
 
-/// The field of a stored document that names its kind.
 const KIND: &str = "kind";
 
 impl Tab {
@@ -49,12 +47,10 @@ impl Tab {
         }
     }
 
-    /// The name of its kind.
     pub fn kind(&self) -> &str {
         &self.kind
     }
 
-    /// Whether it is of the kind `K`.
     pub fn is<K: Kind>(&self) -> bool {
         self.kind == K::NAME
     }
@@ -100,7 +96,6 @@ impl<'de> Deserialize<'de> for Tab {
     }
 }
 
-/// The welcome page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Welcome {}
 
@@ -111,7 +106,6 @@ impl Kind for Welcome {
 /// A file in an editor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Editor {
-    /// The file.
     pub path: PathBuf,
 }
 
@@ -130,7 +124,7 @@ impl Kind for Untitled {
     const NAME: &'static str = "untitled";
 }
 
-/// Documents behind one another in a part of a window tab, one of them in front (E145).
+/// Documents stacked in one part of a window tab, one of them in front, as Xcode's editor areas do (E145).
 pub type Pane = panes::Pane<Tab>;
 
 /// How a window tab is divided: a pane, or parts side by side or one above the other.
@@ -154,7 +148,6 @@ pub fn load(root: &Path) -> Option<Layout> {
     load_from(file_of(root))
 }
 
-/// Saves `layout` for the project at `root`.
 pub fn save(root: &Path, layout: &Layout) -> io::Result<()> {
     save_to(file_of(root), layout)
 }
@@ -177,7 +170,7 @@ pub fn load_part(file: PathBuf, name: &str) -> Option<Value> {
 
 /// Keeps `value` under `name` in the layout file `file`, beside the window tabs and what other features keep there.
 pub fn save_part(file: PathBuf, name: &str, value: Value) -> io::Result<()> {
-    if name == FIELD || name == crate::store::VERSION_FIELD {
+    if name == FIELD || name == ide_core::store::VERSION_FIELD {
         return Err(io::Error::other(format!("{name} is the layout's own field")));
     }
     write(file, name, value)

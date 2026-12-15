@@ -24,11 +24,9 @@ pub enum GateStep {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "scan")]
 pub enum SecretScan {
-    /// Nothing.
     Clean,
     /// Secrets, with where.
     Found {
-        /// How many.
         count: u32,
         /// Files and lines, without the secrets themselves.
         places: Vec<String>,
@@ -42,7 +40,6 @@ pub enum SecretScan {
 pub struct TestCount {
     /// Tests that ran, skipped ones excluded.
     pub ran: u32,
-    /// Tests that failed.
     pub failed: u32,
     /// Tests skipped or ignored.
     pub skipped: u32,
@@ -61,7 +58,6 @@ pub struct CommandOutcome {
     pub tests: Option<TestCount>,
     /// Paths `git status` showed after it; a gate must leave the tree clean (F53).
     pub left_behind: Vec<String>,
-    /// How long it ran.
     pub duration_ms: u64,
     /// The cut-down log for the builder and the evidence (I8).
     pub excerpt: String,
@@ -69,23 +65,18 @@ pub struct CommandOutcome {
     pub images: Vec<String>,
 }
 
-/// Why a gate failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "failure")]
 pub enum GateFailure {
     /// The diff leaves the path scope.
     OutsideScope {
-        /// The paths outside.
         paths: Vec<String>,
     },
-    /// The secrets scan found secrets.
     Secrets {
-        /// How many.
         count: u32,
     },
     /// The command exited with this status.
     Exit {
-        /// The status.
         code: i32,
     },
     /// The command ran past its deadline.
@@ -98,12 +89,10 @@ pub enum GateFailure {
     NoTests,
     /// The reviewer found criteria not met or a finding of severity high (E179).
     Reviewer {
-        /// The criteria not met.
         not_met: Vec<String>,
     },
     /// The command left files behind (F53).
     LeftBehind {
-        /// The paths.
         paths: Vec<String>,
     },
 }
@@ -148,7 +137,6 @@ pub struct PathScope {
 }
 
 impl PathScope {
-    /// The scope of `patterns`.
     pub fn new(patterns: &[String]) -> Result<PathScope, crate::relevance::PatternError> {
         Ok(PathScope {
             patterns: patterns.to_vec(),
@@ -156,7 +144,6 @@ impl PathScope {
         })
     }
 
-    /// The patterns.
     pub fn patterns(&self) -> &[String] {
         &self.patterns
     }
@@ -179,7 +166,6 @@ impl PathScope {
     }
 }
 
-/// The verdict on the path scope.
 pub fn judge_scope(scope: &PathScope, changes: &[Change]) -> Result<(), GateFailure> {
     let paths = scope.outside(changes);
     if paths.is_empty() {

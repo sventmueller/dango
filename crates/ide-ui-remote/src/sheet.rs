@@ -1,5 +1,5 @@
-//! The sheet that asks where a remote workspace works (E25): the host, from `~/.ssh/config` or typed, the port and
-//! user where they differ from ssh's own, an optional password for the keychain, and the folder there.
+//! The sheet that asks where a remote workspace works (Tapa's E25): the host, from `~/.ssh/config` or typed, the port
+//! and user where they differ from ssh's own, an optional password for the keychain, and the folder there.
 
 use std::rc::Rc;
 

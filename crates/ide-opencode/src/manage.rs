@@ -8,6 +8,7 @@ mod skills;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ide_agent_core::json::text;
 use serde_json::{Map, Value, json};
 
 use crate::capabilities::ModelRef;
@@ -20,10 +21,6 @@ pub(crate) use plugins::plugins;
 pub use plugins::{Plugin, PluginSource, PluginState};
 pub use skills::Skill;
 pub(crate) use skills::skills;
-
-fn text(value: &Value, name: &str) -> Option<String> {
-    value.get(name).and_then(Value::as_str).map(str::to_string)
-}
 
 fn time(value: Option<&Value>, name: &str) -> Option<SystemTime> {
     let since = crate::mapping::duration_ms(value?.get(name)?).filter(|d| !d.is_zero())?;
@@ -55,11 +52,8 @@ pub(crate) fn generated(result: Value) -> Result<String, SessionError> {
 /// The server as `GET /api/info` describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerInfo {
-    /// Its release.
     pub version: String,
-    /// Its process id.
     pub pid: u64,
-    /// The URLs it listens on.
     pub urls: Vec<String>,
 }
 
@@ -77,7 +71,6 @@ pub(crate) fn server_info(result: Value) -> Result<ServerInfo, SessionError> {
     })
 }
 
-/// Where an MCP server stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpStatus {
     /// Its tools are there.
@@ -99,7 +92,6 @@ pub struct McpServer {
     pub name: String,
     /// What the user reads, if it differs from the name.
     pub title: Option<String>,
-    /// Where it stands.
     pub status: McpStatus,
 }
 
@@ -138,14 +130,11 @@ pub enum McpConfig {
         command: Vec<String>,
         /// Its environment beyond OpenCode's.
         environment: Vec<(String, String)>,
-        /// Where it runs.
         cwd: Option<PathBuf>,
         /// Whether it stays off.
         disabled: bool,
     },
-    /// A server at a URL.
     Remote {
-        /// Its URL.
         url: String,
         /// Headers every request carries.
         headers: Vec<(String, String)>,
@@ -272,15 +261,10 @@ pub struct SessionSummary {
     pub title: Option<String>,
     /// The session it was started from, for a subagent's or a fork.
     pub parent: Option<String>,
-    /// The folder it works in.
     pub directory: PathBuf,
-    /// When it was created.
     pub created: Option<SystemTime>,
-    /// When it changed last.
     pub updated: Option<SystemTime>,
-    /// Its agent.
     pub agent: Option<String>,
-    /// Its model.
     pub model: Option<ModelRef>,
     /// What it cost so far, in US dollars.
     pub cost: f64,
@@ -314,10 +298,8 @@ pub(crate) fn session(result: Value) -> Result<SessionSummary, SessionError> {
         .ok_or_else(|| malformed("the session"))
 }
 
-/// One page of stored sessions.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionPage {
-    /// The sessions.
     pub sessions: Vec<SessionSummary>,
     /// Where the next page starts; `None` on the last.
     pub next_cursor: Option<String>,
@@ -337,13 +319,10 @@ pub(crate) fn session_page(result: Value) -> Result<SessionPage, SessionError> {
 /// A changed file a revert takes back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
-    /// The file.
     pub file: String,
     /// Its unified diff.
     pub patch: String,
-    /// The lines added.
     pub additions: u64,
-    /// The lines removed.
     pub deletions: u64,
     /// `added`, `deleted` or `modified`.
     pub status: String,
@@ -380,10 +359,8 @@ pub(crate) fn revert(result: Value) -> Result<Revert, SessionError> {
     })
 }
 
-/// How a credential signs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CredentialKind {
-    /// An API key.
     Key,
     /// An OAuth sign-in, such as a subscription's.
     OAuth,
@@ -402,7 +379,6 @@ pub struct Credential {
     pub label: String,
     /// Whether it is the one in use for its integration.
     pub active: bool,
-    /// How it signs in.
     pub kind: CredentialKind,
 }
 

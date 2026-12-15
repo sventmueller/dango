@@ -43,7 +43,7 @@ impl Forward {
 
     fn ask<T: Carried>(&self, call: ManageCall, done: Done<T>) {
         self.remote.then(self.handle_call(call), read::<T>, move |answer| {
-            done(answer.unwrap_or_else(|| Err(crate::words::gone().0)).map_err(Explained))
+            done(answer.unwrap_or_else(|| Err(crate::words::gone())))
         });
     }
 
@@ -56,7 +56,7 @@ impl Forward {
 }
 
 /// The answer `reply` carries; none where the session is gone or answered something else.
-fn read<T: Carried>(reply: Option<HandleReply>) -> Option<Result<T, String>> {
+fn read<T: Carried>(reply: Option<HandleReply>) -> Option<Result<T, Explained>> {
     match reply {
         Some(HandleReply::Manage(reply)) => T::unwrap(reply),
         _ => None,

@@ -5,7 +5,6 @@ use super::*;
 use crate::selftest::{DraftControl, DraftSeen, DraftTyped, SetupSeen};
 
 impl DraftTab {
-    /// What the tab shows.
     pub(crate) fn seen(&self) -> DraftSeen {
         let ui = self.ui();
         let draft = self.ivars().draft.borrow().clone();

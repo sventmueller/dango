@@ -144,3 +144,29 @@ fn the_writer_waiting_for_a_message_wakes_when_one_comes_or_the_queue_ends() {
     queue.end();
     assert_eq!(writer.join().unwrap(), 2);
 }
+
+#[test]
+fn a_panic_halfway_through_a_change_leaves_counts_that_match_what_waits() {
+    let queue = Arc::new(Queue::default());
+    push(&queue, 10, Room::Regular).unwrap();
+    let data: Arc<[u8]> = Arc::from(vec![0; 40]);
+    built(&queue, Held::of_arc(&data, 40)).unwrap();
+    built(&queue, Held::of_arc(&data, 40)).unwrap();
+    push(&queue, 5, Room::Reserved).unwrap();
+    let held = Arc::clone(&queue);
+    let _ = std::thread::spawn(move || {
+        let mut state = held.state.lock().unwrap();
+        state.bytes = BYTES;
+        state.reserved_bytes += 1;
+        state.shared.clear();
+        panic!("halfway");
+    })
+    .join();
+    assert_eq!(queue.load(), (4, 55), "the counts follow the waiting messages again");
+    assert!(!queue.state.is_poisoned());
+    for _ in 0..4 {
+        queue.pop().unwrap();
+    }
+    let state = queue.state.lock().unwrap();
+    assert_eq!((state.bytes, state.reserved_bytes, state.shared.len()), (0, 0, 0));
+}

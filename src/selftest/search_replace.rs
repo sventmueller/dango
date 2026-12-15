@@ -13,7 +13,7 @@ use crate::window::{self, search_selftest as search};
 const CRLF: &[u8] = b"\xEF\xBB\xBFa needle\r\nsecond line\r\n";
 
 fn panel(root: &Path) -> Option<objc2::rc::Retained<window::SearchPanel>> {
-    window::for_project(root).and_then(|c| c.search_panel())
+    window::for_project(root).and_then(|c| crate::window::search_panel(&c))
 }
 
 fn seen(root: &Path) -> Option<search::Seen> {
@@ -141,7 +141,7 @@ fn everything(root: PathBuf, then: fn(PathBuf)) {
         move |ok| {
             let crlf = std::fs::read(root.join("crlf.txt")).unwrap_or_default();
             let lib = std::fs::read_to_string(root.join("src/lib.rs")).unwrap_or_default();
-            let note = window::for_project(&root).and_then(|c| c.notice());
+            let note = window::for_project(&root).and_then(|c| crate::window::notice(&c));
             check(
                 "Alle ersetzen asks with the counts, then replaces in every file",
                 asked && ok && lib == "pub fn pins() {}\n// pin in capitals\n" && !main_text(&root).contains("needle"),

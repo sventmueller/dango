@@ -30,15 +30,15 @@ fn restore(controller: &WindowController, paths: &[PathBuf]) {
     let before = memory();
     let started = Instant::now();
     controller.clear_tabs();
-    controller.restore_editor_tabs(|| {
+    controller.restoring().restore_editor_tabs(|| {
         for path in paths {
-            controller.restore_editor(path, 13.0);
+            controller.restoring().restore_editor(path, 13.0);
         }
     });
     let front = paths[TABS - 1].clone();
     let other = paths[0].clone();
     let window = controller.id();
-    let queued = controller.when_restored_editor(&front, move |view| {
+    let queued = controller.restoring().when_restored_editor(&front, move |view| {
         helpers::type_at(view, NSRange::new(0, 0), "x");
         show(window);
         check(
@@ -65,7 +65,7 @@ fn switch_to(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) {
     let started = Instant::now();
     controller.open_file(&path);
     let edit = path.clone();
-    let queued = controller.when_restored_editor(&path, move |_| {
+    let queued = controller.restoring().when_restored_editor(&path, move |_| {
         show(window);
         check(
             "the first background tab opens on demand",

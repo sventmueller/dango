@@ -43,7 +43,6 @@ fn path_of(pid: libc::pid_t) -> Option<PathBuf> {
     String::from_utf8(buffer).ok().map(PathBuf::from)
 }
 
-/// Whether the process `pid` still exists.
 fn alive(pid: libc::pid_t) -> bool {
     // SAFETY: signal 0 only asks whether the process exists.
     unsafe { libc::kill(pid, 0) == 0 }

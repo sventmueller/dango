@@ -14,6 +14,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectNSDelayedPerforming, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
 use ide_ui_common::util::{center_y, guarded};
+use model::Waited;
 
 /// How long the pointer stays on a row before the row reads what it tells on hover.
 const REST: Duration = Duration::from_millis(350);
@@ -229,16 +230,20 @@ impl HoverCell {
     /// that scrolled waits again.
     fn waited(&self) {
         let ivars = self.ivars();
-        if !self.under_pointer() {
-            return;
-        }
+        let under = self.under_pointer();
         let origin = self.scrolled_to();
-        if origin != ivars.origin.get() || NSEvent::pressedMouseButtons() != 0 {
-            ivars.origin.set(origin);
-            return self.wait();
-        }
-        if let Some(rested) = ivars.rest.get() {
-            rested();
+        let scrolled = origin != ivars.origin.get();
+        match model::waited(under, scrolled, under && NSEvent::pressedMouseButtons() != 0) {
+            Waited::Nothing => {}
+            Waited::Again => {
+                ivars.origin.set(origin);
+                self.wait();
+            }
+            Waited::Rested => {
+                if let Some(rested) = ivars.rest.get() {
+                    rested();
+                }
+            }
         }
     }
 
@@ -253,3 +258,5 @@ impl HoverCell {
         self.mouse_inRect(point, self.bounds())
     }
 }
+
+mod model;

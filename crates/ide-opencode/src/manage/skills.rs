@@ -16,7 +16,6 @@ pub struct Skill {
     pub name: String,
     /// When the agent uses it.
     pub description: Option<String>,
-    /// Its file.
     pub path: PathBuf,
 }
 

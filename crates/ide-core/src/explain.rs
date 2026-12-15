@@ -18,8 +18,10 @@ pub trait Explain {
     fn explain(&self) -> String;
 }
 
-/// An error already put in the user's words, for code that only passes it on to be shown.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// An error already put in the user's words, for code that only passes it on to be shown; on the wire it is the bare
+/// string.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
 pub struct Explained(pub String);
 
 impl Explained {
@@ -79,6 +81,16 @@ mod tests {
             let text = io::Error::from(kind).explain();
             assert!(!text.is_empty() && !text.contains(&format!("{kind:?}")), "{text}");
         }
+    }
+
+    #[test]
+    fn an_explained_error_travels_as_its_bare_text() {
+        let json = serde_json::to_string(&Explained("Kaputt.".into())).unwrap();
+        assert_eq!(json, "\"Kaputt.\"");
+        assert_eq!(
+            serde_json::from_str::<Explained>(&json).unwrap(),
+            Explained("Kaputt.".into())
+        );
     }
 
     #[test]

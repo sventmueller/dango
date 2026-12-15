@@ -29,7 +29,6 @@ const RETURN_KEYS: [u16; 2] = [36, 76];
 const SPACE_KEY: u16 = 49;
 const DELETE_KEY: u16 = 51;
 
-/// The height of the row for `key`.
 pub(crate) fn height(key: Option<&RowKey>) -> f64 {
     scaled(match key {
         Some(RowKey::Section(_)) => SECTION_HEIGHT,
@@ -237,7 +236,6 @@ impl GitOutlineView {
         object.downcast::<GitPanel>().ok()
     }
 
-    /// The keys of the selected rows.
     pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
         (0..self.numberOfRows())
             .filter(|row| self.isRowSelected(*row))
@@ -254,7 +252,6 @@ impl GitOutlineView {
         self.selected_keys()
     }
 
-    /// Opens `item` when it is closed, else closes it.
     pub(crate) fn toggle(&self, item: &AnyObject) {
         // SAFETY: The item came from this outline view, which knows it.
         unsafe {

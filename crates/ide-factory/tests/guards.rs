@@ -27,7 +27,7 @@ fn partially_accepted_in_review(app: &mut App) -> ide_factory::OrderId {
     });
     app.settle();
     assert_eq!(app.station(&id), Station::Review);
-    assert!(app.get(&id).partial());
+    assert!(app.get(&id).acceptance().partial());
     app.pending.clear();
     app.hold.clear();
     id
@@ -36,8 +36,8 @@ fn partially_accepted_in_review(app: &mut App) -> ide_factory::OrderId {
 /// After new work of the builder the order waits for G2 again instead of being taken over (E164).
 fn asks_g2_again(app: &App, id: &ide_factory::OrderId) {
     assert_eq!(app.condition(id), Condition::Waiting(WaitReason::Acceptance));
-    assert_eq!(app.get(id).accepted(), None);
-    assert!(!app.get(id).partial());
+    assert_eq!(app.get(id).acceptance().accepted(), None);
+    assert!(!app.get(id).acceptance().partial());
     assert!(!app.effects.iter().any(|e| matches!(e, Effect::TakeOver { .. })));
 }
 
@@ -107,15 +107,15 @@ fn a_rule_change_voids_an_acceptance_kept_over_a_moved_base() {
     app.hold.insert("take_over");
     app.accept(&id);
     app.settle();
-    assert!(app.get(&id).kept() && matches!(app.get(&id).phase(), Phase::TakingOver { .. }));
+    assert!(app.get(&id).acceptance().kept() && matches!(app.get(&id).phase(), Phase::TakingOver { .. }));
     app.pending.clear();
     app.hold.clear();
     let stricter = rules(&format!("{WORKFLOW}[limits]\nturns_per_station = 10\n"));
     app.send(InputKind::Rules(Box::new(stricter)));
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
-    assert!(!app.get(&id).kept());
-    assert_eq!(app.get(&id).accepted(), None);
+    assert!(!app.get(&id).acceptance().kept());
+    assert_eq!(app.get(&id).acceptance().accepted(), None);
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn a_late_commit_does_not_move_an_order_the_user_sent_back_to_the_builder() {
         "the builder's new turn goes on"
     );
     assert_eq!(
-        app.get(&id).head().map(|(c, _)| c),
+        app.get(&id).work().head().map(|(c, _)| c),
         Some("c1"),
         "the commit is recorded"
     );
@@ -288,6 +288,7 @@ fn a_gate_set_changed_during_the_review_reruns_what_changed_and_the_evidence_bin
     assert_eq!(runs, ["make check", "make lint", "make test"]);
     let bound: Vec<Option<&str>> = app
         .get(&id)
+        .review()
         .evidence()
         .expect("sealed")
         .gates()

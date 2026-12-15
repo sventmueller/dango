@@ -32,7 +32,6 @@ pub(crate) fn panel_and_path(editor: &EditorTextView) -> Option<(Retained<DebugP
     ))
 }
 
-/// The editors of `controller`'s window.
 fn editors_of(controller: &WindowController) -> Vec<Retained<EditorTextView>> {
     controller
         .context()
@@ -68,7 +67,7 @@ pub(crate) fn gutter_click(editor: &EditorTextView, line: usize) -> bool {
     let (Some(controller), Some(path)) = (editor.controller(), editor.document().path().map(Path::to_path_buf)) else {
         return false;
     };
-    controller.attach_waiting_parts();
+    controller.folder().attach_waiting_parts();
     ide_ui_debug::gutter::click(controller.context().debug(), controller.handle(), &path, line)
 }
 
@@ -76,7 +75,7 @@ pub(crate) fn gutter_click(editor: &EditorTextView, line: usize) -> bool {
 pub(crate) fn gutter_menu(editor: &EditorTextView, line: usize) -> Option<Retained<NSMenu>> {
     let controller = editor.controller()?;
     let path = editor.document().path()?.to_path_buf();
-    controller.attach_waiting_parts();
+    controller.folder().attach_waiting_parts();
     ide_ui_debug::gutter::menu(controller.context().debug(), controller.handle(), &path, line)
 }
 

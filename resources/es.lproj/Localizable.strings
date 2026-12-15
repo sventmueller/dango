@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Ahora mismo no se puede acceder a los archivos. Tus cambios no se han guardado y se quedan en el editor.";
 "Ohne Ergebnis" = "Sin resultado";
 "Der Job wurde übersprungen und hat kein Log." = "El job se ha omitido y no tiene log.";
+"Der Server spricht eine andere Protokollversion als diese App." = "El servidor usa una versión del protocolo distinta de la de esta app.";

@@ -7,7 +7,6 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 
 use ide_core::LockIgnoringPoison;
 
-/// Why a write was not queued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteError {
     /// Too much waits for the agent to read it.
@@ -33,7 +32,6 @@ impl Writer {
         )
     }
 
-    /// Queues `bytes`.
     pub fn send(&self, bytes: Vec<u8>) -> Result<(), WriteError> {
         let queue = self.queue.lock_ignoring_poison();
         let queue = queue.as_ref().ok_or(WriteError::Closed)?;

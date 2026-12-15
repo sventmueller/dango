@@ -6,7 +6,6 @@ use serde_json::Value;
 
 use crate::provider::Wire;
 
-/// Who said something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -19,14 +18,12 @@ pub enum Role {
 /// One turn of the conversation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Message {
-    /// Who said it.
     pub role: Role,
     /// What it holds, in order.
     pub content: Vec<Block>,
 }
 
 impl Message {
-    /// A user message of plain text.
     pub fn user(text: &str) -> Message {
         Message {
             role: Role::User,
@@ -45,7 +42,6 @@ impl Message {
             .collect()
     }
 
-    /// The tool calls it makes.
     pub fn tool_uses(&self) -> impl Iterator<Item = (&str, &str, &Value)> {
         self.content.iter().filter_map(|block| match block {
             Block::ToolUse { id, name, input, .. } => Some((id.as_str(), name.as_str(), input)),
@@ -54,13 +50,10 @@ impl Message {
     }
 }
 
-/// One part of a message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
-    /// Text.
     Text {
-        /// The text.
         text: String,
         /// Gemini's signature of its reasoning, returned with the part it came on.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,15 +77,11 @@ pub enum Block {
         wire: Wire,
     },
     /// Reasoning the provider returns only as opaque data, to be sent back unchanged.
-    RedactedThinking {
-        /// The data.
-        data: String,
-    },
+    RedactedThinking { data: String },
     /// A call of one of the agent's tools.
     ToolUse {
         /// The provider's id for the call, which the result names.
         id: String,
-        /// The tool.
         name: String,
         /// Its input, always an object.
         input: Value,
@@ -103,15 +92,12 @@ pub enum Block {
         #[serde(skip)]
         invalid: Option<String>,
     },
-    /// What a tool call returned.
     ToolResult {
-        /// The call.
         tool_use_id: String,
         /// The tool, which Gemini's answer names.
         name: String,
         /// What the model reads.
         content: String,
-        /// Whether the call failed.
         #[serde(default)]
         is_error: bool,
         /// What the call's card says, which the app words again when the thread is resumed; no provider sees it.
@@ -121,7 +107,6 @@ pub enum Block {
 }
 
 impl Block {
-    /// A text block.
     pub fn text(text: &str) -> Block {
         Block::Text {
             text: text.to_string(),

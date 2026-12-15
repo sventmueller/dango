@@ -162,7 +162,7 @@ fn configurations(root: PathBuf) {
     let Some(controller) = front(&root) else {
         return give_up(SCENARIO, "the folder opens");
     };
-    controller.activate_panel(Panel::Debug);
+    controller.sidebar().activate_panel(Panel::Debug);
     let items = debug::configuration_items(&controller);
     let expected = [
         (t("Aktuelles Programm debuggen"), true),
@@ -856,7 +856,7 @@ fn restarted(root: PathBuf, ok: bool) {
     let front_tab = controller
         .selected_tab()
         .and_then(|id| controller.tab_ids().iter().position(|t| *t == id))
-        .and_then(|index| controller.tab_titles().get(index).cloned());
+        .and_then(|index| crate::window::tab_titles(&controller).get(index).cloned());
     check(
         "the Debug menu brings the console to the front",
         shown && front_tab == Some(splat_i18n::tf("Debug-Konsole: {}", &["main.rs"])),
@@ -864,7 +864,7 @@ fn restarted(root: PathBuf, ok: bool) {
     );
     let listed = ide_ui_debug::activity(controller.context().debug(), controller.handle());
     ide_ui_debug::show(controller.handle());
-    let panel = controller.inspect().panel;
+    let panel = crate::window::inspect(&controller).panel;
     if let Some((id, _, _)) = listed.first() {
         ide_ui_debug::stop(controller.context().debug(), controller.handle(), *id);
     }
@@ -896,7 +896,7 @@ fn terminal(root: PathBuf) {
     let program = root.join("run.sh");
     let _ = std::fs::write(&program, "#!/bin/sh\necho scripted program in a terminal\n");
     let _ = std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755));
-    let tabs = controller.tab_titles().len();
+    let tabs = crate::window::tab_titles(&controller).len();
     let scripted = ide_dap::fake::Script {
         path: program,
         lines: vec![1, 2],
@@ -907,11 +907,11 @@ fn terminal(root: PathBuf) {
     let probe = root.clone();
     wait_until(
         move || {
-            front(&probe).is_some_and(|c| c.tab_titles().len() > tabs)
+            front(&probe).is_some_and(|c| crate::window::tab_titles(&c).len() > tabs)
                 && console(&probe, "run.sh").is_some_and(|(_, input)| !input)
         },
         move |ok| {
-            let titles = front(&root).map(|c| c.tab_titles()).unwrap_or_default();
+            let titles = front(&root).map(|c| crate::window::tab_titles(&c)).unwrap_or_default();
             check(
                 "a program the adapter wants in a terminal runs in a new tab, and the session ends after it",
                 ok,
@@ -948,7 +948,7 @@ fn restricted(folder: PathBuf, asked: bool) {
     let Some(controller) = front(&folder) else {
         return give_up(SCENARIO, "the untrusted folder opens");
     };
-    controller.activate_panel(Panel::Debug);
+    controller.sidebar().activate_panel(Panel::Debug);
     controller.open_file(&folder.join("src/main.rs"));
     let items = debug::configuration_items(&controller);
     let state = debug::trust_state(&controller);

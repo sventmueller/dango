@@ -144,14 +144,14 @@ fn an_unpaired_device_is_refused() {
     let error = Client::remote(&address, &stranger, ClientKind::Phone, "1")
         .err()
         .unwrap();
-    assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    assert_eq!(unreachable(error), ErrorKind::PermissionDenied);
     let forged = Credentials {
         key: Key::new().unwrap(),
         ..paired
     };
     let error = Client::remote(&address, &forged, ClientKind::Phone, "1").err().unwrap();
     assert_eq!(
-        error.kind(),
+        unreachable(error),
         ErrorKind::PermissionDenied,
         "a paired id with another key"
     );
@@ -184,7 +184,7 @@ fn a_server_with_another_certificate_is_refused_by_the_pin() {
     let error = Client::remote(&server.address(), &wrong_pin, ClientKind::Mac, "1")
         .err()
         .unwrap();
-    assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    assert_eq!(unreachable(error), ErrorKind::PermissionDenied);
 }
 
 #[test]
@@ -251,4 +251,12 @@ fn reach_goes_direct_first_and_reports_unreachable_without_a_way() {
         ide_server::net::reach(&nowhere, Some(&credentials), None, ClientKind::Mac, "1"),
         ide_server::net::Reached::Unreachable(_)
     ));
+}
+
+/// The kind of the error that kept a client from reaching the server.
+fn unreachable(error: ide_server::ConnectError) -> ErrorKind {
+    match error {
+        ide_server::ConnectError::Unreachable(error) => error.kind(),
+        other => panic!("not refused on the way in: {other}"),
+    }
 }

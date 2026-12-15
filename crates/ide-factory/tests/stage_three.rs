@@ -232,8 +232,13 @@ fn an_order_from_an_issue_in_stage_one_shows_its_text_for_g1() {
     app.settle();
     assert_eq!(app.station(&id), Station::Spec);
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));
-    assert!(app.get(&id).spec().is_some_and(|s| s.contains("From issue #3")));
-    assert!(!app.get(&id).g1_skipped());
+    assert!(
+        app.get(&id)
+            .review()
+            .spec()
+            .is_some_and(|s| s.contains("From issue #3"))
+    );
+    assert!(!app.get(&id).review().g1_skipped());
     app.send(InputKind::Approve(id.clone()));
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
@@ -252,7 +257,7 @@ fn keeping_the_branch_accepts_removes_the_worktree_and_takes_nothing_over() {
     });
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
-    assert!(app.get(&id).branch_kept() && !app.get(&id).taken_over());
+    assert!(app.get(&id).work().branch_kept() && !app.get(&id).work().taken_over());
     assert!(!app.effects.iter().any(|e| matches!(e, Effect::TakeOver { .. })));
     assert!(
         app.effects

@@ -31,7 +31,6 @@ impl Settle {
         self.last.set(Some(now));
     }
 
-    /// Whether a write is due.
     pub(crate) fn pending(&self) -> bool {
         self.pending.get()
     }

@@ -48,7 +48,6 @@ macro_rules! constant {
     };
 }
 
-/// The `NSString` with the text of `s`.
 pub fn ns(s: &str) -> Retained<NSString> {
     NSString::from_str(s)
 }

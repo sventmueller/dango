@@ -57,8 +57,6 @@ pub struct Name(
 );
 
 impl Name {
-    /// The name `name`.
-    ///
     /// # Safety
     ///
     /// `name` must be static data of the image `__dso_handle` stands for, as the bytes of a literal in code linked

@@ -50,7 +50,6 @@ fn command(program: &std::path::Path, args: &ide_docker::Command, env: &[(String
 pub(crate) enum DockerError {
     /// No `docker` on the user's PATH.
     Missing,
-    /// It did not start.
     Start(std::io::Error),
     /// No thread could watch it.
     NoThread(Explained),

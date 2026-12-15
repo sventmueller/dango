@@ -15,6 +15,8 @@ use splat_i18n::t;
 use super::view::EditorTextView;
 use crate::util::ns;
 
+mod model;
+
 fn text_of(object: &AnyObject) -> Option<String> {
     if let Some(s) = object.downcast_ref::<NSString>() {
         return Some(s.to_string());
@@ -69,11 +71,12 @@ fn insert(view: &EditorTextView, text: &str) {
 /// whatever the view's substitution switches say; in code the second space stays a space. Whether it was that.
 pub(crate) fn double_space(view: &EditorTextView, object: &AnyObject, replacement: NSRange) -> bool {
     let selection = view.selectedRange();
-    let substituted = replacement.length == 1
-        && selection.length == 0
-        && replacement.location + 1 == selection.location
-        && text_of(object).as_deref() == Some(". ")
-        && piece(view, replacement.location, selection.location).1 == " ";
+    let substituted = model::is_double_space(
+        replacement.location..replacement.end(),
+        selection.location..selection.end(),
+        text_of(object).as_deref(),
+        || piece(view, replacement.location, selection.location).1,
+    );
     if substituted {
         insert(view, " ");
     }
@@ -102,8 +105,7 @@ pub(crate) fn typed(view: &EditorTextView, object: &AnyObject, replacement: NSRa
         return false;
     }
     let Some(text) = text_of(object) else { return false };
-    let mut chars = text.chars();
-    let (Some(c), None) = (chars.next(), chars.next()) else {
+    let Some(c) = model::single(&text) else {
         return false;
     };
     let selection = view.selectedRange();
@@ -215,11 +217,11 @@ pub(crate) fn go_to_line(view: &EditorTextView) {
     if !first(alert.run_modal()) {
         return;
     }
-    let Ok(line) = field.stringValue().to_string().trim().parse::<usize>() else {
+    let count = view.document().text().line_count();
+    let Some(line) = model::line_to_go(&field.stringValue().to_string(), count) else {
         return;
     };
-    let count = view.document().text().line_count();
-    if let Some(start) = view.line_start(line.clamp(1, count.max(1)) - 1) {
+    if let Some(start) = view.line_start(line) {
         view.setSelectedRange(NSRange::new(start, 0));
         view.scrollRangeToVisible(NSRange::new(start, 0));
     }

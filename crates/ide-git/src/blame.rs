@@ -15,9 +15,7 @@ use crate::run::{Call, Git};
 /// A commit that last changed some lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlameCommit {
-    /// Its name.
     pub hash: CommitId,
-    /// The author's name.
     pub author: String,
     /// The author's email address, without its angle brackets.
     pub author_email: String,

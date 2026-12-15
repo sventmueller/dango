@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use ide_agent_core::json::text;
 use ide_thread::{Hunk, TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
 use serde_json::Value;
 
@@ -28,13 +29,8 @@ pub(crate) fn shape(name: &str) -> Shape {
     }
 }
 
-/// Whether the tool starts a subagent.
 pub(crate) fn starts_subagent(name: &str) -> bool {
     matches!(name, "Agent" | "Task")
-}
-
-fn text(input: &Value, field: &str) -> Option<String> {
-    input.get(field).and_then(Value::as_str).map(str::to_string)
 }
 
 fn number(input: &Value, field: &str) -> Option<u64> {

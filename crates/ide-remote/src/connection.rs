@@ -145,7 +145,6 @@ fn succeeds_within(command: Command, limit: Duration, label: &str) -> bool {
     }
 }
 
-/// Where a connection is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
     /// Not opened yet, or closed by the user.
@@ -173,7 +172,7 @@ pub struct Probe {
 
 impl Probe {
     /// What `output` of the probe's script says about `programs`.
-    fn read(output: &str, programs: &[&str]) -> Probe {
+    pub(crate) fn read(output: &str, programs: &[&str]) -> Probe {
         let mut probe = Probe::default();
         for line in output.lines() {
             if probe.server.read_line(line) {
@@ -245,12 +244,10 @@ impl Connection {
         })
     }
 
-    /// The machine and folder it reaches.
     pub fn target(&self) -> &Target {
         &self.target
     }
 
-    /// Where it is now.
     pub fn state(&self) -> State {
         self.state.lock_ignoring_poison().clone()
     }

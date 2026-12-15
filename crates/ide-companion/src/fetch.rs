@@ -53,13 +53,9 @@ pub fn live_record(session: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Want {
     /// The checkpoints of agent thread `session` with the files each changed.
-    Changes {
-        /// The thread's session id.
-        session: String,
-    },
+    Changes { session: String },
     /// The diff of `file` in checkpoint `checkpoint` of agent thread `session`.
     CheckpointDiff {
-        /// The thread's session id.
         session: String,
         /// The [`Checkpoint::id`].
         checkpoint: String,
@@ -67,63 +63,45 @@ pub enum Want {
         file: String,
     },
     /// Workspace `workspace`'s branch and the files changed in its working copy.
-    Git {
-        /// The workspace's id.
-        workspace: String,
-    },
+    Git { workspace: String },
     /// The diff of `file` in workspace `workspace`'s working copy.
     WorkingDiff {
-        /// The workspace's id.
         workspace: String,
         /// The file's path in the project.
         file: String,
     },
     /// The CI runs of workspace `workspace`'s branch with their jobs.
-    Ci {
-        /// The workspace's id.
-        workspace: String,
-    },
+    Ci { workspace: String },
     /// The end of the log of job `job` in workspace `workspace`'s CI.
     JobLog {
-        /// The workspace's id.
         workspace: String,
         /// The [`CiJob::id`].
         job: String,
     },
     /// The last [`TERMINAL_LINES`] lines of terminal `session`.
-    Terminal {
-        /// The terminal's session id.
-        session: String,
-    },
+    Terminal { session: String },
     /// The entries of folder `path` of workspace `workspace`, `""` for the project's folder.
     Folder {
-        /// The workspace's id.
         workspace: String,
         /// The folder's path in the project.
         path: String,
     },
     /// The text of file `path` of workspace `workspace`.
     File {
-        /// The workspace's id.
         workspace: String,
         /// The file's path in the project.
         path: String,
     },
     /// File `path` of workspace `workspace` to preview, with its content (E264).
     Preview {
-        /// The workspace's id.
         workspace: String,
         /// The file's path in the project.
         path: String,
     },
     /// Order `session` of the Software Factory.
-    Order {
-        /// The order's session id.
-        session: String,
-    },
+    Order { session: String },
     /// The diff of `file` in order `session`'s branch against its base.
     OrderDiff {
-        /// The order's session id.
         session: String,
         /// The file's path in the project.
         file: String,
@@ -168,7 +146,6 @@ impl Want {
     }
 }
 
-/// What a Mac fetched.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Detail {
     /// For [`Want::Changes`].
@@ -191,14 +168,10 @@ pub enum Detail {
     Order(OrderView),
 }
 
-/// How a file changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Change {
-    /// It is new.
     Added,
-    /// Its content changed.
     Modified,
-    /// It is gone.
     Deleted,
     /// It moved, maybe changing too.
     Renamed,
@@ -206,16 +179,13 @@ pub enum Change {
     Untracked,
 }
 
-/// A changed file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileChange {
     /// Its path in the project.
     pub path: String,
-    /// How it changed.
     pub change: Change,
     /// Lines added, `None` when not counted, as for a binary file.
     pub added: Option<u32>,
-    /// Lines removed.
     pub removed: Option<u32>,
 }
 
@@ -235,7 +205,6 @@ pub struct Checkpoint {
 /// The checkpoints of an agent thread, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Changes {
-    /// The checkpoints.
     pub checkpoints: Vec<Checkpoint>,
     /// The HEAD commit when they were read, which a restore names.
     pub head: String,
@@ -243,29 +212,23 @@ pub struct Changes {
     pub reason: Option<String>,
 }
 
-/// What a diff line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiffKind {
     /// A hunk's header, such as `@@ -1,3 +1,4 @@`.
     Hunk,
     /// Unchanged.
     Context,
-    /// Added.
     Added,
-    /// Removed.
     Removed,
 }
 
-/// A line of a diff.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiffLine {
-    /// What it is.
     pub kind: DiffKind,
     /// Its text without the leading `+`, `-` or space.
     pub text: String,
 }
 
-/// The diff of one file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileDiff {
     /// Its path in the project.
@@ -343,14 +306,11 @@ pub struct GitView {
     pub reason: Option<String>,
 }
 
-/// A CI job.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CiJob {
     /// What a [`Want::JobLog`] and an [`crate::Action::FixCi`] name.
     pub id: String,
-    /// Its name.
     pub name: String,
-    /// Where it stands.
     pub status: Status,
     /// How it ended, when it is [`Status::Idle`].
     #[serde(default)]
@@ -364,7 +324,6 @@ pub struct CiRun {
     pub id: String,
     /// Its title, such as the commit message or the workflow.
     pub title: String,
-    /// Where it stands.
     pub status: Status,
     /// How it ended, when it is [`Status::Idle`].
     #[serde(default)]
@@ -373,16 +332,13 @@ pub struct CiRun {
     pub commit: String,
     /// When it started, in milliseconds since 1970.
     pub at: Option<u64>,
-    /// Its jobs.
     pub jobs: Vec<CiJob>,
 }
 
 /// The CI of a workspace's branch, newest run first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CiView {
-    /// The branch.
     pub branch: String,
-    /// The runs.
     pub runs: Vec<CiRun>,
     /// Why there are none, such as no CI signed in.
     pub reason: Option<String>,
@@ -421,12 +377,9 @@ impl TextTail {
     }
 }
 
-/// An entry of a folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
-    /// Its name.
     pub name: String,
-    /// It is a folder.
     pub folder: bool,
     /// Its size in bytes, for a file.
     pub size: Option<u64>,
@@ -443,7 +396,6 @@ pub struct Listing {
     pub reason: Option<String>,
 }
 
-/// A file's text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileText {
     /// Its path in the project.
@@ -476,7 +428,6 @@ pub struct OrderRequest {
 pub struct OrderCheck {
     /// Its name, such as the gate's command.
     pub name: String,
-    /// It passed.
     pub passed: bool,
 }
 
@@ -495,22 +446,18 @@ pub enum OrderAction {
     Continue,
     /// Resume after a failure.
     Resume,
-    /// Abort it.
     Abort,
 }
 
 /// An order of the Software Factory.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderView {
-    /// Its title.
     pub title: String,
-    /// Where it stands.
     pub status: Status,
     /// Its station and state in words, such as „Bau · läuft“.
     pub state: String,
     /// What the order asks for, as markdown.
     pub description: String,
-    /// The acceptance criteria.
     pub criteria: Vec<String>,
     /// What waits for the user.
     pub requests: Vec<OrderRequest>,
@@ -547,11 +494,9 @@ pub struct OrderDraft {
 /// What a draft reads after the iPhone changed it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftEdit {
-    /// Its title.
     pub title: String,
     /// What it asks for.
     pub description: String,
-    /// Its acceptance criteria.
     pub criteria: Vec<String>,
     /// It runs with the planner first.
     pub planned: bool,
@@ -560,9 +505,7 @@ pub struct DraftEdit {
 /// What an [`crate::Action::Order`] does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OrderAct {
-    /// Approves the specification.
     Approve,
-    /// Comments on the specification.
     Comment(String),
     /// Sends the order back to the builder.
     Back(String),
@@ -570,14 +513,12 @@ pub enum OrderAct {
     Answer {
         /// The [`OrderRequest::id`].
         request: String,
-        /// The answer.
         text: String,
     },
     /// Allows or refuses request `request`.
     Decide {
         /// The [`OrderRequest::id`].
         request: String,
-        /// Allows it.
         allow: bool,
     },
     /// The user saw the diff.
@@ -591,7 +532,6 @@ pub enum OrderAct {
     Continue,
     /// Resumes after a failure.
     Resume,
-    /// Aborts the order.
     Abort,
     /// Deletes the order once it finished, aborting it first while it is still open (E270); discards a draft.
     Delete,
@@ -601,7 +541,6 @@ pub enum OrderAct {
     StartDraft(DraftEdit),
 }
 
-/// How a command ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
     /// Carried out; for a `Fetch`, its detail is there.
@@ -613,9 +552,7 @@ pub enum Outcome {
 /// A Mac's acknowledgement of a command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Receipt {
-    /// The command's id.
     pub command: String,
-    /// How it ended.
     pub outcome: Outcome,
     /// When, in milliseconds since 1970.
     pub at: u64,

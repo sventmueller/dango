@@ -43,12 +43,10 @@ impl OrderLine {
         }
     }
 
-    /// The order.
     pub fn id(&self) -> &OrderId {
         &self.id
     }
 
-    /// Its title.
     pub fn title(&self) -> &str {
         &self.title
     }
@@ -101,7 +99,6 @@ pub enum Line {
     Draft(String, String),
     /// The heading of a station with how many orders stand there.
     Station(Station, usize),
-    /// An order.
     Order(OrderLine),
 }
 
@@ -139,20 +136,16 @@ impl Line {
     }
 }
 
-/// What a line stands for.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Key {
     /// The drafts' heading.
     Drafts,
-    /// A draft by its id.
     Draft(String),
     /// A station's heading.
     Station(Station),
-    /// An order.
     Order(OrderId),
 }
 
-/// The panel's list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct List {
     lines: Vec<Line>,
@@ -225,7 +218,6 @@ impl List {
         orders
     }
 
-    /// The line of the order `id`.
     pub fn order(&self, id: &OrderId) -> Option<&OrderLine> {
         self.lines.iter().find_map(|line| match line {
             Line::Order(order) if order.id == *id => Some(order),

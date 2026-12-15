@@ -79,7 +79,7 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
     );
     if !window::open_windows()
         .iter()
-        .any(|w| w.project().as_ref() == Some(&canonical))
+        .any(|w| w.folder().project().as_ref() == Some(&canonical))
     {
         give_up("probe", "the opened folder has its window");
         return;
@@ -87,13 +87,13 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
     // The question waits until the window shows, which AppKit may report only after this call.
     let asking = canonical.clone();
     helpers::wait_until(
-        move || window::for_project(&asking).is_some_and(|c| c.has_sheet()),
+        move || window::for_project(&asking).is_some_and(|c| crate::window::has_sheet(&c)),
         move |asked| {
             check("an untrusted folder asks for trust", asked, "");
             clicks_pass_through(mtm);
             let probe = canonical.clone();
             helpers::wait_until(
-                move || window::for_project(&probe).is_some_and(|c| c.tree_rows() > 0),
+                move || window::for_project(&probe).is_some_and(|c| crate::window::tree_rows(&c) > 0),
                 move |_| probe_ignored(canonical),
             );
         },
@@ -151,7 +151,7 @@ pub(super) fn probe_markdown() {
 fn probe_markdown_shown(root: &std::path::Path) {
     let controller = window::open_windows()
         .into_iter()
-        .find(|w| w.project().as_deref() == Some(root));
+        .find(|w| w.folder().project().as_deref() == Some(root));
     let editor = controller
         .as_ref()
         .and_then(|c| crate::editor::editor_of(c, &root.join("NOTES.md")));
@@ -177,7 +177,7 @@ fn probe_markdown_shown(root: &std::path::Path) {
     let rendered = move || {
         crate::preview::seen::text(&file).is_some_and(|(text, _)| text.contains("fn main()"))
             && helpers::tab(&shown, "NOTES.md")
-                .and_then(|id| shown.format_bar_title(id))
+                .and_then(|id| crate::window::format_bar_title(&shown, id))
                 .is_some_and(|title| title == "NOTES.md")
     };
     helpers::wait_until(rendered, move |ok| {

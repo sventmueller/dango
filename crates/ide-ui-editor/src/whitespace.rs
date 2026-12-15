@@ -15,6 +15,9 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use super::view::EditorTextView;
 use crate::State;
 use crate::util::guarded;
+use model::Mark;
+
+mod model;
 
 /// Whether editors show their whitespace, as the user last chose; read from the settings once.
 #[derive(Default)]
@@ -168,14 +171,8 @@ fn draw_fragment(fragment: &NSTextLayoutFragment, corner: NSPoint, shown: std::o
     let Some(first) = lines.firstObject() else { return };
     let paragraph = first.attributedString().string();
     let unit = |index: usize| paragraph.characterAtIndex(index);
-    let end = (0..paragraph.length())
-        .rev()
-        .find(|&i| unit(i) != u16::from(b'\n') && unit(i) != u16::from(b'\r'))
-        .map_or(0, |i| i + 1);
-    let trailing = (0..end)
-        .rev()
-        .find(|&i| unit(i) != u16::from(b' ') && unit(i) != u16::from(b'\t'))
-        .map_or(0, |i| i + 1);
+    let end = model::text_end(paragraph.length(), unit);
+    let trailing = model::trailing_start(end, unit);
     for fragment in &lines {
         let bounds = fragment.typographicBounds();
         let origin = NSPoint::new(corner.x + bounds.origin.x, corner.y + bounds.origin.y);
@@ -198,9 +195,8 @@ fn draw_fragment(fragment: &NSTextLayoutFragment, corner: NSPoint, shown: std::o
 }
 
 fn draw_line(line: &Line<'_>, span: std::ops::Range<usize>, trailing: usize) {
-    let from = span.start.max(trailing);
-    if from < span.end {
-        let left = line.x(from);
+    if let Some(tinted) = model::trailing_part(&span, trailing) {
+        let left = line.x(tinted.start);
         let right = line.x(span.end);
         NSColor::systemRedColor().colorWithAlphaComponent(0.16).setFill();
         objc2_app_kit::NSRectFill(NSRect::new(
@@ -212,24 +208,21 @@ fn draw_line(line: &Line<'_>, span: std::ops::Range<usize>, trailing: usize) {
     let middle = line.origin.y + line.height / 2.0;
     let mut next_x = None;
     for index in span {
-        let unit = line.paragraph.characterAtIndex(index);
-        let is_space = unit == u16::from(b' ');
-        let is_tab = unit == u16::from(b'\t');
-        if !is_space && !is_tab {
+        let Some(mark) = model::mark(line.paragraph.characterAtIndex(index)) else {
             next_x = None;
             continue;
-        }
+        };
         let left = next_x.unwrap_or_else(|| line.x(index));
         let right = line.x(index + 1);
         next_x = Some(right);
-        if is_space {
+        if mark == Mark::Space {
             let size = 2.0;
             let dot = NSRect::new(
                 NSPoint::new((left + right - size) / 2.0, middle - size / 2.0),
                 NSSize::new(size, size),
             );
             NSBezierPath::bezierPathWithOvalInRect(dot).fill();
-        } else if right - left > 6.0 {
+        } else if model::arrow_fits(left, right) {
             arrow(left + 2.0, right - 2.0, middle);
         }
     }

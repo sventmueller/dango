@@ -13,7 +13,6 @@ use splat_i18n::t;
 
 use ide_ui_common::util::{label, ns, symbol_at};
 
-/// The height of a chip.
 pub(super) const HEIGHT: f64 = 18.0;
 
 /// What the chips say for the folder `cwd`, with `home` as `~`, and the branch, if any.
@@ -60,7 +59,6 @@ impl Chip {
     }
 }
 
-/// The row of chips.
 pub(super) struct Chips {
     row: Retained<NSStackView>,
     folder: Chip,

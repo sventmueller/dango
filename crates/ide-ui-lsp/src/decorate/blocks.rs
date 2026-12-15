@@ -11,9 +11,7 @@ pub(crate) const BLOCK: usize = 64;
 
 /// Something placed in the document by one or more UTF-16 ranges, which all move with the text.
 pub(crate) trait Ranged {
-    /// The range that says where it is.
     fn range(&self) -> &Range<usize>;
-    /// Calls `f` with each of its ranges.
     fn each_range(&mut self, f: impl FnMut(&mut Range<usize>));
     /// The least start and the greatest end of its ranges.
     fn span(&self) -> (usize, usize) {

@@ -21,7 +21,6 @@ pub struct ProjectSymbol {
     pub kind: SymbolKind,
     /// The name of what contains it, such as a module or type, if the server said.
     pub container: Option<String>,
-    /// Its document.
     pub uri: Uri,
     /// Its range in UTF-16; `None` until `resolve_project_symbol` fills it in, for servers that leave it out.
     pub range: Option<Range>,
@@ -53,7 +52,6 @@ pub struct HierarchyItem {
     pub kind: SymbolKind,
     /// More about it, such as its signature, if the server said.
     pub(crate) detail: Option<String>,
-    /// Its document.
     pub uri: Uri,
     /// All of it, in UTF-16.
     pub(crate) range: Range,

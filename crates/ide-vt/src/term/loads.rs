@@ -114,7 +114,6 @@ impl Terminal {
         std::mem::take(&mut self.loads.requests)
     }
 
-    /// Whether the output waits for a load.
     pub fn waits_for_load(&self) -> bool {
         self.loads.waiting()
     }

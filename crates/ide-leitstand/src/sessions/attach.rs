@@ -20,11 +20,9 @@ mod selftest_probe;
 /// An order's session as its AI tab shows it.
 #[derive(Debug, Clone)]
 pub struct Found {
-    /// The session.
     pub id: SessionId,
     /// What the tab's badge says: the order and the role.
     pub badge: String,
-    /// The order's title.
     pub title: String,
 }
 
@@ -73,12 +71,6 @@ impl Leitstand {
         };
         let (root, order, key) = target;
         self.input(cx, &root, InputKind::Session(order, key, event));
-    }
-
-    /// The AI tabs on session `id` take what its driver published for them, after its flush; on a session the
-    /// registry let go they show it ended.
-    pub(super) fn views_fed(&self, cx: &dyn Host, id: SessionId) {
-        cx.session_fed(id);
     }
 }
 

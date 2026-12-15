@@ -50,7 +50,6 @@ impl At {
         }
     }
 
-    /// The folder.
     pub fn root(&self) -> &Path {
         &self.root
     }

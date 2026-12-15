@@ -563,7 +563,6 @@ impl CompletionMenu {
         self.choose(view, None);
     }
 
-    /// Whether the menu is open.
     pub(crate) fn is_open(&self) -> bool {
         self.open.try_borrow().is_ok_and(|menu| menu.is_some())
     }

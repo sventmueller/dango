@@ -87,7 +87,7 @@ pub(in crate::window) fn format_slot(mtm: MainThreadMarker) -> Retained<NSView> 
 /// The view of one pane: the bar over its documents, the documents behind one another with the one in front showing,
 /// and what an empty pane offers.
 pub(crate) struct Pane {
-    /// The bar over the documents.
+    /// The pane's whole view, its bar above its documents.
     pub(in crate::window) host: Retained<NSView>,
     pub(super) bar: PaneBar,
     /// Where the format bar of a Markdown document in the pane goes while the window tab is split (E195).
@@ -142,7 +142,6 @@ impl Pane {
         })
     }
 
-    /// Whether `view` is in the pane.
     pub(in crate::window) fn holds_view(&self, view: &NSView) -> bool {
         view.isDescendantOf(&self.host)
     }

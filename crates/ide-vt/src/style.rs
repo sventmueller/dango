@@ -28,17 +28,14 @@ impl Attrs {
 }
 
 impl Attrs {
-    /// Whether all of `other` are set.
     pub fn contains(self, other: Attrs) -> bool {
         self.0 & other.0 == other.0
     }
 
-    /// Sets `other`.
     pub fn insert(&mut self, other: Attrs) {
         self.0 |= other.0;
     }
 
-    /// Clears `other`.
     pub fn remove(&mut self, other: Attrs) {
         self.0 &= !other.0;
     }
@@ -49,7 +46,6 @@ impl Attrs {
 pub struct Style {
     /// The text colour.
     pub fg: Color,
-    /// The background.
     pub bg: Color,
     /// The underline's colour; none for the text colour.
     pub underline: Option<Color>,
@@ -176,7 +172,6 @@ impl Styles {
         }
     }
 
-    /// The style numbered `id`.
     pub fn get(&self, id: StyleId) -> Style {
         self.styles.get(usize::from(id.0)).copied().unwrap_or_default()
     }
@@ -186,7 +181,6 @@ impl Styles {
         self.serial
     }
 
-    /// How many styles there are.
     pub fn len(&self) -> usize {
         self.styles.len()
     }

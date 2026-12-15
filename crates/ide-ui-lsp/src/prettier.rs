@@ -78,7 +78,6 @@ fn run_for(view: &dyn Editor) -> Option<Run> {
     })
 }
 
-/// Whether Prettier formats the document of `view`.
 pub(crate) fn formats(view: &dyn Editor) -> bool {
     run_for(view).is_some()
 }

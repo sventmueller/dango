@@ -82,7 +82,7 @@ fn run_rerun(root: PathBuf, ok: bool) {
         format!("{workflows:?}"),
     );
     panel::start_run(&controller);
-    wait_for(root, WindowController::has_sheet, workflow_sheet);
+    wait_for(root, crate::window::has_sheet, workflow_sheet);
 }
 
 fn workflow_sheet(root: PathBuf, ok: bool) {
@@ -228,7 +228,7 @@ fn played(root: PathBuf, ok: bool) {
     };
     check("a manual GitLab job starts", ok, "");
     panel::start_run(&controller);
-    wait_for(root, WindowController::has_sheet, pipeline_sheet);
+    wait_for(root, crate::window::has_sheet, pipeline_sheet);
 }
 
 fn pipeline_sheet(root: PathBuf, ok: bool) {

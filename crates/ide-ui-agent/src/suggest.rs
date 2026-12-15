@@ -16,7 +16,6 @@ use ide_ui_common::util::{ns, set_action, symbol};
 /// How many completions show at most.
 pub(crate) const SHOWN: usize = 8;
 
-/// One completion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Item {
     pub(crate) label: String,
@@ -109,7 +108,6 @@ impl Suggestions {
         self.draw();
     }
 
-    /// Chooses row `index`.
     pub(crate) fn choose(&self, index: usize) {
         if index < self.items.borrow().len() {
             self.selected.set(index);

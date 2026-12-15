@@ -21,16 +21,13 @@ pub struct PluginList {
     pub featured: Vec<String>,
 }
 
-/// A marketplace of plugins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Marketplace {
     /// Its name, which installing from a remote marketplace names.
     pub name: String,
     /// Where it lies, for a local one; installing names it.
     pub path: Option<PathBuf>,
-    /// The name it shows.
     pub display_name: Option<String>,
-    /// Its plugins.
     pub plugins: Vec<Plugin>,
 }
 
@@ -66,18 +63,15 @@ impl<'de> Deserialize<'de> for Marketplace {
 pub struct MarketplaceLoadError {
     /// The marketplace's file.
     pub marketplace_path: PathBuf,
-    /// What went wrong.
     pub message: String,
 }
 
-/// A plugin of a marketplace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plugin {
     /// Its id, which uninstalling names.
     pub id: String,
     /// Its name in the marketplace, which installing names.
     pub name: String,
-    /// The name it shows.
     pub display_name: Option<String>,
     /// What it does, in short.
     pub description: Option<String>,
@@ -85,11 +79,8 @@ pub struct Plugin {
     pub version: Option<String>,
     /// The version installed.
     pub local_version: Option<String>,
-    /// Whether Codex uses it.
     pub enabled: bool,
-    /// Whether it is installed.
     pub installed: bool,
-    /// Where it comes from.
     pub source: PluginSource,
     /// `NOT_AVAILABLE`, `AVAILABLE` or `INSTALLED_BY_DEFAULT`.
     pub install_policy: String,
@@ -159,19 +150,14 @@ impl<'de> Deserialize<'de> for Plugin {
     }
 }
 
-/// Where a plugin comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum PluginSource {
-    /// A folder.
     Local {
-        /// The folder.
         path: PathBuf,
     },
-    /// A git repository.
     #[serde(rename_all = "camelCase")]
     Git {
-        /// The repository.
         url: String,
         /// The folder in it.
         #[serde(default)]
@@ -179,13 +165,10 @@ pub enum PluginSource {
         /// The branch or tag.
         #[serde(default)]
         ref_name: Option<String>,
-        /// The commit.
         #[serde(default)]
         sha: Option<String>,
     },
-    /// An npm package.
     Npm {
-        /// The package.
         package: String,
         /// The version or range.
         #[serde(default)]
@@ -204,21 +187,15 @@ pub enum PluginSource {
 /// One plugin with what it brings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginDetail {
-    /// The plugin.
     pub plugin: Plugin,
-    /// Its marketplace's name.
     pub marketplace_name: String,
     /// Its marketplace's file, for a local one.
     pub marketplace_path: Option<PathBuf>,
     /// What it does, at length.
     pub description: Option<String>,
-    /// Its skills.
     pub skills: Vec<PluginSkill>,
-    /// The apps it needs.
     pub apps: Vec<AppSummary>,
-    /// Its hooks.
     pub hooks: Vec<PluginHook>,
-    /// The names of its MCP servers.
     pub mcp_servers: Vec<String>,
 }
 
@@ -256,23 +233,17 @@ impl<'de> Deserialize<'de> for PluginDetail {
     }
 }
 
-/// A skill a plugin brings.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PluginSkill {
-    /// Its name.
     pub name: String,
-    /// What it does.
     #[serde(default)]
     pub description: String,
-    /// Whether Codex uses it.
     pub enabled: bool,
 }
 
-/// A hook a plugin brings.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginHook {
-    /// Its key.
     pub key: String,
     /// The event it runs on, such as `preToolUse`.
     #[serde(rename = "eventName")]
@@ -283,11 +254,8 @@ pub struct PluginHook {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSummary {
-    /// Its id.
     pub id: String,
-    /// Its name.
     pub name: String,
-    /// What it does.
     #[serde(default)]
     pub description: Option<String>,
     /// The page that connects it.
@@ -314,7 +282,6 @@ impl PluginOrigin {
     }
 }
 
-/// The answer to an installation.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginInstalled {
@@ -326,11 +293,9 @@ pub struct PluginInstalled {
     pub auth_policy: String,
 }
 
-/// The answer to adding a marketplace.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplaceAdded {
-    /// Its name.
     pub marketplace_name: String,
     /// Where Codex keeps it.
     pub installed_root: PathBuf,
@@ -339,18 +304,15 @@ pub struct MarketplaceAdded {
     pub already_added: bool,
 }
 
-/// The answer to removing a marketplace.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplaceRemoved {
-    /// Its name.
     pub marketplace_name: String,
     /// Where Codex kept it.
     #[serde(default)]
     pub installed_root: Option<PathBuf>,
 }
 
-/// The answer to fetching marketplaces anew.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplaceUpgraded {
@@ -360,7 +322,6 @@ pub struct MarketplaceUpgraded {
     /// The folders it updated.
     #[serde(default)]
     pub upgraded_roots: Vec<PathBuf>,
-    /// What failed.
     #[serde(default)]
     pub errors: Vec<MarketplaceError>,
 }
@@ -369,9 +330,7 @@ pub struct MarketplaceUpgraded {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplaceError {
-    /// The marketplace.
     pub marketplace_name: String,
-    /// What went wrong.
     pub message: String,
 }
 

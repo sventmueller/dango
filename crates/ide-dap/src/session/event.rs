@@ -40,7 +40,6 @@ pub enum Event {
     /// The breakpoints of one file as the adapter set them, in the order they were asked for; sent when the
     /// session sets them during its start and for every `Session::set_breakpoints`.
     BreakpointsSet {
-        /// The file.
         path: PathBuf,
         /// The lines asked for, from 1.
         lines: Vec<u32>,

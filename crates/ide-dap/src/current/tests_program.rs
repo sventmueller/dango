@@ -32,7 +32,6 @@ pub enum TestProgram {
     },
     /// A Go package's folder in Delve's test mode with `args`.
     Go {
-        /// The package's folder.
         package: PathBuf,
         /// The test binary's arguments.
         args: Vec<String>,
@@ -41,18 +40,13 @@ pub enum TestProgram {
     PythonModule {
         /// The module, such as `pytest`.
         module: String,
-        /// Its arguments.
         args: Vec<String>,
-        /// Where it runs.
         cwd: PathBuf,
     },
     /// A Node program with `args` in `cwd`.
     Node {
-        /// The program.
         program: PathBuf,
-        /// Its arguments.
         args: Vec<String>,
-        /// Where it runs.
         cwd: PathBuf,
     },
 }

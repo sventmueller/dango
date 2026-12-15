@@ -46,7 +46,6 @@ mod stand_in {
             MainBound(ManuallyDrop::new(value))
         }
 
-        /// The value.
         pub fn get(&self, _: MainThread) -> &T {
             &self.0
         }

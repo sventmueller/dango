@@ -367,7 +367,6 @@ impl Joints {
         all.push(Rc::downgrade(joint));
     }
 
-    /// The editor `serial` closed.
     pub(crate) fn closed(&self, serial: EditorSerial) {
         let live: Vec<Rc<Joint>> = self.0.borrow().iter().filter_map(Weak::upgrade).collect();
         for joint in live {

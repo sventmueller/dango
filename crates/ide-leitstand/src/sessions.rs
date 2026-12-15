@@ -1,7 +1,7 @@
-//! The sessions of orders (E165, E173): one `ide_session::Registry` for all of them, started in each order's bounds,
+//! The sessions of orders: one `ide_session::Registry` for all of them (E165), started in each order's bounds,
 //! and what their drivers report mapped into the factory's own terms: the typed end of each turn with the prompt it
-//! answers, requests left to the user, the session's activity for the stall rule (E168), its usage for the budgets and
-//! its quota windows (C64, C65), gaps in its stream (C62) and the end of its process.
+//! answers, requests left to the user, the session's activity for the stall rule, its usage for the budgets and
+//! its quota windows, gaps in its stream and the end of its process.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,6 @@ const CHECKPOINT_DEADLINE: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The program a session starts, as looked for on the login shell's PATH.
 pub(super) enum Program {
-    /// Claude Code.
     Claude(PathBuf),
     /// Codex with an app server of its own (E193), and the MCP servers its configuration starts, which the order
     /// switches off (E191).
@@ -68,9 +67,8 @@ pub(super) struct Ready {
     /// Folders outside the worktree the order's build reads, such as path dependencies beside the repository (E188).
     pub(super) read_roots: Vec<PathBuf>,
     pub(super) program: Program,
-    /// The login shell's environment.
     pub(super) login: Vec<(String, String)>,
-    /// What the order's sessions get of it (E186).
+    /// The login shell's environment without credentials, which the order's sessions get (E186).
     pub(super) env: Vec<(String, String)>,
     pub(super) network: Vec<String>,
 }
@@ -150,7 +148,6 @@ impl Sessions {
         })
     }
 
-    /// The session of `key`.
     fn find(&self, key: &SessionKey) -> Option<SessionId> {
         self.links.iter().find(|(_, link)| link.key == *key).map(|(id, _)| *id)
     }
@@ -357,14 +354,14 @@ impl Leitstand {
             }
         };
         let Some((root, mapped, views)) = flushed else {
-            return self.views_fed(cx, id);
+            return cx.session_fed(id);
         };
         if views {
-            self.views_fed(cx, id);
+            cx.session_fed(id);
         }
         if self.started_unwanted(id, &mapped) {
-            self.end_unwanted(id);
-            return self.refresh_activity(cx, &root);
+            self.sessions.borrow_mut().end_unwanted(id);
+            return cx.refresh_activity(&root);
         }
         if mapped.ended {
             let mut sessions = self.sessions.borrow_mut();
@@ -383,7 +380,7 @@ impl Leitstand {
         if now {
             self.changed(&root);
         }
-        self.refresh_activity(cx, &root);
+        cx.refresh_activity(&root);
     }
 
     /// Whether session `id` reported its start while its order no longer waits for it: the order moved on while the
@@ -416,17 +413,8 @@ impl Leitstand {
             .collect();
         for (id, order, role, index) in starting {
             if !self.waits_for(root, &order, role, index) {
-                self.end_unwanted(id);
+                self.sessions.borrow_mut().end_unwanted(id);
             }
-        }
-    }
-
-    /// Ends session `id`, which no order waits for, and lets it go; its order never hears of it.
-    fn end_unwanted(&self, id: SessionId) {
-        let mut sessions = self.sessions.borrow_mut();
-        sessions.links.remove(&id);
-        if let Some(registry) = sessions.registry.as_mut() {
-            registry.remove(id);
         }
     }
 
@@ -474,10 +462,21 @@ impl Leitstand {
             self.input(cx, root, ended);
         }
     }
+}
+
+impl Sessions {
+    /// Ends session `id`, which no order waits for, and lets it go; its order never hears of it.
+    pub(super) fn end_unwanted(&mut self, id: SessionId) {
+        let sessions = self;
+        sessions.links.remove(&id);
+        if let Some(registry) = sessions.registry.as_mut() {
+            registry.remove(id);
+        }
+    }
 
     /// Stops what `stop` says of the session `key`.
-    pub(super) fn stop_session(&self, key: &SessionKey, stop: Stop) {
-        let mut sessions = self.sessions.borrow_mut();
+    pub(super) fn stop_session(&mut self, key: &SessionKey, stop: Stop) {
+        let sessions = self;
         let Some(id) = sessions.find(key) else { return };
         match stop {
             Stop::Turn => {
@@ -500,8 +499,13 @@ impl Leitstand {
     }
 
     /// Answers the request `request` of session `key` with `answer`; true when it reached the agent.
-    pub(super) fn answer(&self, key: &SessionKey, request: &RequestId, answer: &ide_factory::effect::Answer) -> bool {
-        let mut sessions = self.sessions.borrow_mut();
+    pub(super) fn answer(
+        &mut self,
+        key: &SessionKey,
+        request: &RequestId,
+        answer: &ide_factory::effect::Answer,
+    ) -> bool {
+        let sessions = self;
         let Some(id) = sessions.find(key) else { return false };
         let kind = sessions
             .links
@@ -539,8 +543,8 @@ impl Leitstand {
 
     /// Allows or refuses a permission request of session `key` the user decides, which the factory hears of as
     /// answered (C72).
-    pub(super) fn decide(&self, key: &SessionKey, request: &str, allow: bool) -> bool {
-        let mut sessions = self.sessions.borrow_mut();
+    pub(super) fn decide(&mut self, key: &SessionKey, request: &str, allow: bool) -> bool {
+        let sessions = self;
         let Some(id) = sessions.find(key) else { return false };
         let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
             return false;
@@ -549,7 +553,6 @@ impl Leitstand {
     }
 }
 
-/// What to stop of a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Stop {
     Turn,

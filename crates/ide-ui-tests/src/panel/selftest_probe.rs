@@ -22,7 +22,6 @@ impl TestsPanel {
             .is_some_and(|scroll| !scroll.isHidden())
     }
 
-    /// The tools the panel found, for the self-test.
     pub fn tools_found(&self) -> Vec<Tool> {
         self.ivars().tools.borrow().iter().map(|(tool, _)| *tool).collect()
     }

@@ -217,7 +217,6 @@ fn show(button: &PictureButton) {
     *shown.shown.borrow_mut() = Some(shade);
 }
 
-/// Closes the picture shown large, if one is open.
 fn close() {
     close_in(&crate::host::state().enlarged_picture);
 }

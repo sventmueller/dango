@@ -36,7 +36,6 @@ pub fn open_session_row(controller: &(impl AsWorkspace + ?Sized), row: usize) {
     }
 }
 
-/// What the self-test reads from the panel.
 pub struct Inspection {
     /// The rows top to bottom: "AI" or "CLI", whether the session is open, and its title.
     pub rows: Vec<(&'static str, bool, String)>,

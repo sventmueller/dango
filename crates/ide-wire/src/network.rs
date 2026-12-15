@@ -31,7 +31,6 @@ pub struct NetworkState {
     pub listening: Vec<String>,
     /// The SHA-256 of the server's certificate in hexadecimal, which paired devices pin.
     pub fingerprint: String,
-    /// The open pairing code, if any.
     pub pairing: Option<PairingCode>,
 }
 
@@ -87,7 +86,6 @@ pub fn listen_addresses() -> Vec<IpAddr> {
     addresses
 }
 
-/// Every address of this machine's interfaces.
 fn interface_addresses() -> Vec<IpAddr> {
     let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: `getifaddrs` writes a list it allocated into the pointer, which is freed below.

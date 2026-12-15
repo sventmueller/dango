@@ -561,7 +561,6 @@ fn write_new(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     std::io::Write::write_all(&mut file, text.as_bytes())
 }
 
-/// Room of `vertical` above and below and `horizontal` at the sides.
 fn insets(vertical: f64, horizontal: f64) -> NSEdgeInsets {
     NSEdgeInsets {
         top: vertical,

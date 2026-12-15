@@ -1,4 +1,4 @@
-//! The icon of the program in front of a session (E9, F211): its logo where Simple Icons has one we may use, else an
+//! The icon of the program in front of a session: its logo where Simple Icons has one we may use, else an
 //! SF Symbol for its kind; a shell waiting for input shows the terminal symbol.
 
 use crate::kinds::{Icon, Shape, Tint};

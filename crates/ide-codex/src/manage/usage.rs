@@ -2,13 +2,10 @@
 
 use serde::Deserialize;
 
-/// The account's token usage.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
-    /// The totals.
     pub summary: UsageSummary,
-    /// The tokens per day.
     #[serde(default, rename = "dailyUsageBuckets", deserialize_with = "or_empty")]
     pub daily: Vec<DailyUsage>,
 }
@@ -27,7 +24,6 @@ pub struct UsageSummary {
     /// The most tokens of one day.
     #[serde(default)]
     pub peak_daily_tokens: Option<u64>,
-    /// The longest turn, in seconds.
     #[serde(default)]
     pub longest_running_turn_sec: Option<u64>,
     /// The days in a row up to today.
@@ -38,13 +34,11 @@ pub struct UsageSummary {
     pub longest_streak_days: Option<u64>,
 }
 
-/// The tokens of one day.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DailyUsage {
     /// The day, as `YYYY-MM-DD`.
     pub start_date: String,
-    /// Its tokens.
     pub tokens: u64,
 }
 

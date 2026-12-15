@@ -79,7 +79,6 @@ impl CheckpointThread {
         }
     }
 
-    /// The name.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -94,7 +93,6 @@ impl std::fmt::Display for CheckpointThread {
 /// A checkpoint as listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checkpoint {
-    /// The thread it belongs to.
     pub thread: CheckpointThread,
     /// Its number in the thread, counting from 1.
     pub number: u64,
@@ -102,9 +100,7 @@ pub struct Checkpoint {
     pub commit: CommitId,
     /// The caller's label, on one line.
     pub label: String,
-    /// When it was taken.
     pub(crate) created: SystemTime,
-    /// Why it was taken.
     pub kind: CheckpointKind,
     /// Whether the turn it started has ended.
     pub finished: bool,

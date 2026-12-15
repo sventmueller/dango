@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use ide_server::Client;
 use ide_wire::{Call, ClientKind, Endpoint, Event, Reply, TerminalProgram, TerminalSpec};
 
+use crate::CliError;
+
 const ASK: Duration = Duration::from_secs(5);
 /// How long a server started here may take until it answers.
 const STARTUP: Duration = Duration::from_secs(5);
@@ -19,10 +21,12 @@ const COMEBACK: Duration = Duration::from_secs(10);
 /// `run [--name <name>] -- <program> [<arguments>…]`: joins this terminal to the server's terminal of that name, or
 /// to a new one running the program; the exit code. When the server ends under it, as in a restart after an update,
 /// it opens the terminal again in the next server instead of ending.
-pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, String> {
+pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, CliError> {
     let (name, command) = named(args);
     let Some((program, arguments)) = command.split_first() else {
-        return Err("usage: ide-server run [--name <name>] -- <program> [<arguments>…]".into());
+        return Err(CliError::Usage(
+            "usage: ide-server run [--name <name>] -- <program> [<arguments>…]",
+        ));
     };
     loop {
         let (client, id) = terminal(endpoint, crate::service::start, (program, arguments), name.clone())?;
@@ -76,10 +80,10 @@ fn wait_for_comeback(endpoint: &Endpoint) {
 /// or a new one running `program` with its arguments.
 fn terminal(
     endpoint: &Endpoint,
-    start: impl FnOnce() -> Result<(), String>,
+    start: impl FnOnce() -> Result<(), CliError>,
     (program, arguments): (&str, &[String]),
     name: Option<String>,
-) -> Result<(Client, u64), String> {
+) -> Result<(Client, u64), CliError> {
     let client = connect_or_start(endpoint, start)?;
     let id = match name.as_deref().and_then(|name| find(&client, name)) {
         Some(id) => id,
@@ -89,17 +93,15 @@ fn terminal(
 }
 
 /// `close --name <name>`: ends the server's terminal of that name, if there is one.
-pub(crate) fn close(endpoint: &Endpoint, args: &[String]) -> Result<(), String> {
+pub(crate) fn close(endpoint: &Endpoint, args: &[String]) -> Result<(), CliError> {
     let (Some(name), _) = named(args) else {
-        return Err("usage: ide-server close --name <name>".into());
+        return Err(CliError::Usage("usage: ide-server close --name <name>"));
     };
     let Ok(client) = Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION) else {
         return Ok(());
     };
     if let Some(id) = find(&client, &name) {
-        client
-            .call(Call::CloseTerminal { id }, ASK)
-            .map_err(|error| error.to_string())?;
+        client.call(Call::CloseTerminal { id }, ASK)?;
     }
     Ok(())
 }
@@ -131,7 +133,7 @@ fn find(client: &Client, name: &str) -> Option<u64> {
     }
 }
 
-fn open(client: &Client, program: &str, arguments: &[String], name: Option<String>) -> Result<u64, String> {
+fn open(client: &Client, program: &str, arguments: &[String], name: Option<String>) -> Result<u64, CliError> {
     let (columns, rows) = ide_server::attach::terminal_size();
     let spec = TerminalSpec {
         program: TerminalProgram::Command {
@@ -149,13 +151,13 @@ fn open(client: &Client, program: &str, arguments: &[String], name: Option<Strin
     };
     match client.call(Call::OpenTerminal(spec), ASK) {
         Ok(Reply::Terminal { id, .. }) => Ok(id),
-        Ok(_) => Err("unexpected answer".into()),
-        Err(error) => Err(error.to_string()),
+        Ok(_) => Err(CliError::Unexpected),
+        Err(error) => Err(CliError::Call(error)),
     }
 }
 
 /// The server, started by `start` when none answers, as on a host without `systemd --user` (E296).
-fn connect_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), String>) -> Result<Client, String> {
+fn connect_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<Client, CliError> {
     if let Ok(client) = Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION) {
         return Ok(client);
     }
@@ -165,7 +167,7 @@ fn connect_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), Stri
         std::thread::sleep(Duration::from_millis(100));
         match Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION) {
             Ok(client) => return Ok(client),
-            Err(error) if std::time::Instant::now() >= deadline => return Err(format!("no server answers: {error}")),
+            Err(error) if std::time::Instant::now() >= deadline => return Err(CliError::NoServer(error)),
             Err(_) => {}
         }
     }

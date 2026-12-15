@@ -1,6 +1,6 @@
 //! A subagent's card: what it is to do, how far it got and what it used, and its own timeline once opened.
 
-use ide_thread::{Entry, EntryId, EntryKind, Lane, Subagent, TaskStatus, Thread, ToolCall, ToolView};
+use ide_thread::{EntryId, Lane, Subagent, TaskStatus, ToolCall, ToolView};
 use objc2::rc::Retained;
 use objc2::sel;
 use objc2_app_kit::{NSColor, NSView};
@@ -14,8 +14,8 @@ use super::super::style;
 use super::super::ui;
 use super::{Ctx, Part, build, disclosure, head, markdown_text, output_text, pack};
 
-/// How many entries of a subagent's timeline an open card shows, the latest.
-const SHOWN_ENTRIES: usize = 40;
+mod model;
+
 /// How far a subagent's timeline is set in.
 const INDENT: f64 = 14.0;
 
@@ -33,11 +33,7 @@ pub(crate) fn status_text(status: TaskStatus) -> &'static str {
 /// The facts of a subagent on one line: status, running time, tokens, tool calls and the last tool.
 pub(super) fn facts(ctx: &Ctx<'_>, sub: &Subagent) -> String {
     let mut parts = vec![status_text(sub.status).to_string()];
-    let elapsed = if sub.status == TaskStatus::Running {
-        super::since(ctx, sub.started).max(sub.elapsed)
-    } else {
-        sub.elapsed
-    };
+    let elapsed = model::running_time(sub, super::since(ctx, sub.started));
     parts.push(format::elapsed(elapsed));
     if sub.tokens > 0 {
         parts.push(tf("{} Tokens", &[&format::tokens(sub.tokens)]));
@@ -73,7 +69,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
     if running {
         trailing.push(ui::view(&ui::spinner(mtm)));
     }
-    if sub.is_some_and(|s| s.status == TaskStatus::Running && s.task_id.is_some() && s.cancellable) {
+    if sub.is_some_and(model::stoppable) {
         trailing.push(ui::view(&ui::button(
             mtm,
             t("Stopp"),
@@ -86,7 +82,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
     let mut parts: Vec<Retained<NSView>> = vec![ui::view(&head(ctx, &name, description, &refs))];
     if let Some(sub) = sub {
         parts.push(ui::view(&facts_line(ctx, sub)));
-        if let Some(summary) = sub.summary.as_ref().filter(|_| sub.status == TaskStatus::Running) {
+        if let Some(summary) = model::progress(sub) {
             parts.push(ui::view(&ui::wrapping(
                 mtm,
                 summary,
@@ -119,8 +115,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
         if open {
             parts.push(nested(ctx, &lane));
         } else {
-            let mut asks = Vec::new();
-            waiting(ctx.thread, &lane, 0, &mut asks);
+            let asks = model::waiting(ctx.thread, &lane);
             let inner = Ctx {
                 nested: true,
                 ..ctx.narrower(0.0)
@@ -128,8 +123,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
             parts.extend(asks.into_iter().map(|entry| build(&inner, entry)));
         }
     }
-    let finished = sub.filter(|s| s.status.is_final()).and_then(|s| s.summary.clone());
-    let report = finished.or_else(|| call.output.as_ref().map(output_text).map(|o| report_of(&o)));
+    let report = model::report(sub, || call.output.as_ref().map(output_text));
     // The opened timeline ends with the same report.
     let shown = count == 0 || !ctx.is_open(id, Part::Subagent);
     if let Some(report) = report.filter(|r| shown && !r.trim().is_empty()) {
@@ -137,34 +131,6 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
     }
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
     ui::view(&ui::column(mtm, 5.0, &refs))
-}
-
-/// How deep subagents started by subagents are searched for requests.
-const NESTING: usize = 8;
-
-/// The requests in `lane` and in the timelines of the subagents it started that wait for the user, in order; a folded
-/// card shows them so they can be answered without opening it.
-fn waiting<'a>(thread: &'a Thread, lane: &Lane, depth: usize, out: &mut Vec<&'a Entry>) {
-    for entry in thread.entries(lane) {
-        if entry.kind.waits_for_answer() {
-            out.push(entry);
-        }
-        if depth < NESTING
-            && let EntryKind::ToolCall(call) = &entry.kind
-            && matches!(call.view, ToolView::Agent { .. })
-        {
-            waiting(thread, &Lane::Subagent(call.call_id.clone()), depth + 1, out);
-        }
-    }
-}
-
-/// The subagent's own report in a tool result, without the frame the CLI wraps it in for the model.
-fn report_of(output: &str) -> String {
-    let body = output
-        .find("The report follows:")
-        .map_or(output, |at| &output[at + "The report follows:".len()..]);
-    let body = body.split("agentId:").next().unwrap_or(body);
-    body.split("<usage>").next().unwrap_or(body).trim().to_string()
 }
 
 fn facts_line(ctx: &Ctx<'_>, sub: &Subagent) -> Retained<NSView> {
@@ -190,7 +156,7 @@ fn nested(ctx: &Ctx<'_>, lane: &Lane) -> Retained<NSView> {
         .filter(|entry| !crate::timeline::is_hidden_hook(entry))
         .cloned()
         .collect();
-    let skipped = entries.len().saturating_sub(SHOWN_ENTRIES);
+    let skipped = model::skipped(entries.len());
     let mut cards: Vec<Retained<NSView>> = Vec::new();
     if skipped > 0 {
         cards.push(ui::view(&ui::label(

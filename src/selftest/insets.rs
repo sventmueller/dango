@@ -784,8 +784,8 @@ pub(crate) fn keystrokes(view: &EditorTextView, count: usize) -> (Duration, Dura
     (times[times.len() / 2], times[times.len() - 1])
 }
 
-/// E25 with insets on: after a jump, a keystroke in a file of 10 000 lines with an inset on every line stays within
-/// `keystroke()`, edit, layout and drawing together.
+/// The keystroke budget (E25) with insets on: after a jump, a keystroke in a file of 10 000 lines with an inset on
+/// every line stays within `keystroke()`, edit, layout and drawing together.
 fn budget() {
     let big: String = (0..10_000)
         .map(|n| format!("    let value_{n} = compute({n}, other_{n});\n"))

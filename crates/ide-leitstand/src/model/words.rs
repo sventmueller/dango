@@ -16,7 +16,6 @@ use ide_factory::workflow::{Expected, WorkflowError, WorkflowErrorKind};
 use ide_factory::{Refusal, Refused, RestoreProblem};
 use splat_i18n::{t, tf};
 
-/// The name of `station`.
 pub fn station(station: Station) -> &'static str {
     match station {
         Station::Intake => t("Eingang"),
@@ -29,7 +28,6 @@ pub fn station(station: Station) -> &'static str {
     }
 }
 
-/// The name of `role`.
 pub fn role(role: Role) -> &'static str {
     match role {
         Role::Planner => t("Planer"),
@@ -39,7 +37,6 @@ pub fn role(role: Role) -> &'static str {
     }
 }
 
-/// The name of `class`.
 pub fn risk(class: RiskClass) -> &'static str {
     match class {
         RiskClass::Low => t("niedrig"),
@@ -177,7 +174,6 @@ fn quoted(titles: &[String]) -> String {
         .join(", ")
 }
 
-/// Why an order paused.
 pub fn pause(reason: &PauseReason) -> String {
     match reason {
         PauseReason::Budget { scope } => tf("Budget aufgebraucht ({})", &[&budget_scope(scope)]),
@@ -199,7 +195,6 @@ fn budget_scope(scope: &BudgetScope) -> String {
     }
 }
 
-/// Why a station failed.
 pub fn fail(reason: &FailReason) -> String {
     match reason {
         FailReason::AttemptsSpent => t("Alle Versuche gescheitert").into(),
@@ -246,7 +241,6 @@ pub fn deviation(deviation: &Deviation) -> String {
     }
 }
 
-/// Why evidence is no longer valid.
 pub fn invalidation(why: Invalidation) -> &'static str {
     match why {
         Invalidation::Tree => t("Stand geändert"),
@@ -283,7 +277,6 @@ pub fn gate_step(step: GateStep, name: &str) -> String {
     }
 }
 
-/// Why a gate failed.
 pub fn gate_failure(failure: &GateFailure) -> String {
     match failure {
         GateFailure::OutsideScope { paths } => tf("Außerhalb der erlaubten Pfade: {}", &[&paths.join(", ")]),
@@ -368,7 +361,6 @@ fn ratio(a: u64, b: u64) -> f64 {
     a as f64 / b as f64
 }
 
-/// Why the factory refused a command.
 pub fn refusal(refusal: &Refusal) -> String {
     match &refusal.why {
         Refused::UnknownOrder => t("Diesen Auftrag gibt es nicht mehr.").into(),
@@ -416,7 +408,6 @@ pub fn split_problem(problem: &SplitProblem) -> String {
     }
 }
 
-/// Why an option cannot change now.
 pub fn change_refusal(refusal: &ChangeRefusal) -> String {
     match refusal {
         ChangeRefusal::StationBegun { station: s } => tf("Die Station {} hat schon begonnen.", &[station(*s)]),

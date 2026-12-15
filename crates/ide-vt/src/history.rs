@@ -78,17 +78,14 @@ struct Line {
 }
 
 impl History {
-    /// The number of rows.
     pub fn len(&self) -> usize {
         self.len
     }
 
-    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    /// Forgets all rows.
     pub fn clear(&mut self) {
         self.pages.clear();
         self.len = 0;
@@ -227,14 +224,12 @@ impl History {
         self.spare = Vec::new();
     }
 
-    /// Takes the oldest row.
     pub fn pop_front(&mut self) -> Option<Row> {
         let row = self.get(0)?.into_owned();
         self.drop_front();
         Some(row)
     }
 
-    /// Takes the newest row.
     pub fn pop_back(&mut self) -> Option<Row> {
         let page = self.pages.back_mut()?;
         let before = page.bytes();

@@ -7,7 +7,6 @@ pub trait Keyed {
     /// The item's id, unique in the app.
     type Id: Copy + Eq;
 
-    /// The item's id.
     fn key(&self) -> Self::Id;
 }
 
@@ -34,7 +33,6 @@ impl<T: Keyed> Default for Ordered<T> {
 }
 
 impl<T: Keyed> Ordered<T> {
-    /// A list without items.
     pub fn new() -> Ordered<T> {
         Ordered {
             items: Vec::new(),
@@ -42,47 +40,38 @@ impl<T: Keyed> Ordered<T> {
         }
     }
 
-    /// The items in their order.
     pub fn items(&self) -> &[Rc<T>] {
         &self.items
     }
 
-    /// Whether it has no items.
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
-    /// How many items it has.
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
-    /// The ids of the items in their order.
     pub fn ids(&self) -> Vec<T::Id> {
         self.items.iter().map(|item| item.key()).collect()
     }
 
-    /// Whether item `id` is one of them.
     pub fn contains(&self, id: T::Id) -> bool {
         self.position(id).is_some()
     }
 
-    /// Item `id`.
     pub fn get(&self, id: T::Id) -> Option<Rc<T>> {
         self.items.iter().find(|item| item.key() == id).cloned()
     }
 
-    /// The place of item `id`.
     pub fn position(&self, id: T::Id) -> Option<usize> {
         self.items.iter().position(|item| item.key() == id)
     }
 
-    /// The id of the selected item.
     pub fn selected_id(&self) -> Option<T::Id> {
         self.selected
     }
 
-    /// The selected item.
     pub fn selected(&self) -> Option<Rc<T>> {
         self.get(self.selected?)
     }
@@ -95,7 +84,6 @@ impl<T: Keyed> Ordered<T> {
         self.selected.replace(id) != Some(id)
     }
 
-    /// Adds `item` at the end.
     pub fn push(&mut self, item: Rc<T>) {
         self.items.push(item);
     }

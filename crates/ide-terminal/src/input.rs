@@ -100,19 +100,16 @@ impl KittyFlags {
     /// The text a key types is reported with its sequence.
     pub(crate) const ASSOCIATED_TEXT: KittyFlags = KittyFlags(16);
 
-    /// Whether all of `flags` are set.
     pub(crate) fn contains(self, flags: KittyFlags) -> bool {
         self.0 & flags.0 == flags.0
     }
 
-    /// These flags and `flags`.
     #[must_use]
     #[cfg(test)]
     pub(crate) fn with(self, flags: KittyFlags) -> KittyFlags {
         KittyFlags(self.0 | flags.0)
     }
 
-    /// Whether no flag is set.
     #[cfg(test)]
     pub(crate) fn is_empty(self) -> bool {
         self.0 == 0
@@ -184,7 +181,6 @@ impl Modifiers {
     }
 }
 
-/// A key event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Key {
     pub code: KeyCode,
@@ -222,7 +218,6 @@ impl Key {
         }
     }
 
-    /// The key with `modifiers` held.
     #[must_use]
     pub fn with(mut self, modifiers: Modifiers) -> Key {
         self.modifiers = modifiers;
@@ -240,7 +235,6 @@ pub enum KeyCode {
     Named(NamedKey),
 }
 
-/// Keys by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NamedKey {
     Enter,
@@ -270,7 +264,6 @@ pub enum NamedKey {
     Modifier(ModifierKey, Side),
 }
 
-/// A modifier key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModifierKey {
     Shift,
@@ -694,13 +687,11 @@ pub enum MouseAction {
 /// A mouse event in a cell of the visible screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MouseEvent {
-    /// What happened.
     pub action: MouseAction,
     /// The line on screen, from 0 at the top.
     pub line: usize,
     /// The column, from 0 at the left.
     pub column: usize,
-    /// The modifiers held.
     pub modifiers: Modifiers,
 }
 

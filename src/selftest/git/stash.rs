@@ -209,8 +209,11 @@ fn reloaded(root: PathBuf, ok: bool) {
     let dirty = shown.len() < 2 || shown.iter().any(|(_, dirty)| *dirty);
     check(
         "the clean editors take the files as the stash left them, without asking",
-        ok && !dirty && !controller.has_sheet(),
-        format!("waited {ok}, sheet {}, editors {shown:?}", controller.has_sheet()),
+        ok && !dirty && !crate::window::has_sheet(&controller),
+        format!(
+            "waited {ok}, sheet {}, editors {shown:?}",
+            crate::window::has_sheet(&controller)
+        ),
     );
     let hash = probe::stashes(&controller).remove(0).0;
     probe::open_stash(&controller, &hash);
@@ -310,7 +313,15 @@ fn pop_into_conflict(root: PathBuf) {
             };
             let hash = probe::stashes(&controller).remove(0).0;
             probe::stash_action(&controller, &hash, StashAction::Pop);
-            wait_on(root.clone(), |c| probe::stash_conflict(c).is_some() && idle(c), popped);
+            wait_on(
+                root.clone(),
+                |c| {
+                    probe::stash_conflict(c).is_some()
+                        && idle(c)
+                        && panel::seen(c).is_some_and(|s| !s.conflicts.is_empty())
+                },
+                popped,
+            );
         },
     );
 }

@@ -6,11 +6,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// What a budget limits.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "scope", content = "provider")]
 pub enum BudgetScope {
-    /// One order.
     Order,
     /// One day across all projects.
     Day,
@@ -18,7 +16,6 @@ pub enum BudgetScope {
     Provider(String),
 }
 
-/// A unit of spending.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Unit {
@@ -48,7 +45,6 @@ fn stricter<T: PartialOrd + Copy>(a: Option<T>, b: Option<T>) -> Option<T> {
 }
 
 impl Budget {
-    /// A budget of these ceilings.
     pub fn new(dollars: Option<f64>, tokens: Option<u64>, window_percent: Option<f64>) -> Budget {
         Budget {
             dollars,
@@ -57,12 +53,10 @@ impl Budget {
         }
     }
 
-    /// The ceiling in dollars.
     pub fn dollars(&self) -> Option<f64> {
         self.dollars
     }
 
-    /// The ceiling in tokens.
     pub fn tokens(&self) -> Option<u64> {
         self.tokens
     }
@@ -72,7 +66,6 @@ impl Budget {
         self.window_percent
     }
 
-    /// Whether no unit is limited.
     pub fn is_unlimited(&self) -> bool {
         self.dollars.is_none() && self.tokens.is_none() && self.window_percent.is_none()
     }
@@ -128,17 +121,14 @@ pub struct Budgets {
 }
 
 impl Budgets {
-    /// Budgets of these ceilings.
     pub fn new(order: Budget, day: Budget, providers: BTreeMap<String, Budget>) -> Budgets {
         Budgets { order, day, providers }
     }
 
-    /// The budget of one order.
     pub fn order(&self) -> &Budget {
         &self.order
     }
 
-    /// The budget of one day.
     pub fn day(&self) -> &Budget {
         &self.day
     }
@@ -197,12 +187,10 @@ impl Spend {
         }
     }
 
-    /// Dollars.
     pub fn dollars(&self) -> f64 {
         self.dollars
     }
 
-    /// Tokens.
     pub fn tokens(&self) -> u64 {
         self.tokens
     }
@@ -212,14 +200,12 @@ impl Spend {
         self.window_share
     }
 
-    /// Adds `other`.
     pub fn add(&mut self, other: &Spend) {
         self.dollars += other.dollars;
         self.tokens = self.tokens.saturating_add(other.tokens);
         self.window_share += other.window_share;
     }
 
-    /// Whether nothing was spent.
     pub fn is_zero(&self) -> bool {
         self.dollars == 0.0 && self.tokens == 0 && self.window_share == 0.0
     }
@@ -285,12 +271,10 @@ impl DailyAccount {
         self.ends == 0 || wall < self.ends
     }
 
-    /// The day.
     pub fn day(&self) -> &str {
         &self.day
     }
 
-    /// The day's spending.
     pub fn total(&self) -> &Spend {
         &self.total
     }

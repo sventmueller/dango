@@ -21,7 +21,6 @@ pub(crate) struct Project {
     _watched: Option<ide_core::settings::Watched>,
 }
 
-/// What hears the watcher's reports.
 type Heard = Arc<Mutex<dyn FnMut(WatchEvent) + Send>>;
 
 /// What hears of paths someone else changed in a remote workspace's copy (E210).

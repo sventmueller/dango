@@ -60,7 +60,6 @@ pub struct Launch {
     pub args: Vec<String>,
     /// What the activity view shows.
     pub label: String,
-    /// Where it was found.
     pub source: Source,
 }
 
@@ -170,7 +169,6 @@ impl Registry {
         }
     }
 
-    /// The tools folder.
     pub fn tools(&self) -> &Path {
         &self.tools
     }

@@ -13,6 +13,7 @@ use super::model::Task;
 use super::panel::{GitPanel, with_panel};
 use super::text::Problem;
 use super::{sheets, work};
+use model::Next;
 
 #[derive(Default)]
 pub(crate) struct Remote {
@@ -85,14 +86,14 @@ impl Remote {
 
     /// A pull that cannot fast-forward asks how to join the branches instead of only saying so.
     fn pull_done(&self, panel: &GitPanel, task: Task, result: Option<ide_git::Result<()>>) {
-        let diverged = matches!(result, Some(Err(Error::NotFastForward { .. })));
+        let next = model::next(task, result.as_ref());
         let window = panel.controller().and_then(|c| c.window());
-        if let (Some(Err(error @ Error::NoCredentialsThere { .. })), Some(window)) = (&result, &window) {
+        if let (Next::AskAgent, Some(Err(error)), Some(window)) = (next, &result, &window) {
             panel.end();
             self.push_after_pull.set(false);
             return ask_agent(window, panel, task, error);
         }
-        let (true, Task::Pull, Some(window)) = (diverged, task, window) else {
+        let (Next::AskMode, Some(window)) = (next, window) else {
             self.done(panel, result);
             return;
         };
@@ -114,7 +115,7 @@ impl Remote {
     pub(crate) fn done(&self, panel: &GitPanel, result: Option<ide_git::Result<()>>) {
         panel.end();
         let push = self.push_after_pull.take();
-        if push && matches!(result, Some(Ok(()))) {
+        if model::push_follows(push, result.as_ref()) {
             self.run(panel, Task::Push);
             return;
         }
@@ -160,16 +161,15 @@ fn push(
     let mut options = ide_git::PushOptions::default();
     if !has_upstream {
         let remotes = repo.remotes()?;
-        let remote = remotes
-            .iter()
-            .find(|r| r.name == "origin")
-            .or_else(|| remotes.first())
-            .ok_or_else(|| Error::NoUpstream { output: String::new() })?;
+        let names: Vec<&str> = remotes.iter().map(|r| r.name.as_str()).collect();
+        let remote = model::push_remote(&names).ok_or_else(|| Error::NoUpstream { output: String::new() })?;
         options = ide_git::PushOptions {
-            remote: Some(remote.name.clone()),
+            remote: Some(remote.to_string()),
             refspec: Some("HEAD".into()),
             set_upstream: true,
         };
     }
     repo.push(&options, progress, cancel).map(drop)
 }
+
+mod model;

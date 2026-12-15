@@ -1,8 +1,8 @@
-//! Text shown in the editor that is not in the file (E81): inlay hints, blame and edit prediction's ghost text, later
-//! the debugger's values. None of it enters the text, its undo or the saved file. At the end of a line it is only drawn, in the
-//! overlay. In the middle of a line the last code point before it gets a kern attribute as wide as the text, an
-//! attribute change without a text change or an undo step, and the overlay draws into the gap. Where no character
-//! precedes it on its line, it goes to the line's end.
+//! Text shown in the editor that is not in the file (E81): edit prediction's ghost text, inlay hints, the debugger's
+//! values, diagnostics and blame. None of it enters the text, its undo or the saved file. At the end of a line it is
+//! only drawn, by the layout fragment of its paragraph. In the middle of a line the last code point before it gets a
+//! kern attribute as wide as the text, an attribute change without a text change or an undo step, and the fragment
+//! draws into the gap. Where no character precedes it on its line, it goes to the line's end.
 
 mod draw;
 mod measure;
@@ -68,9 +68,7 @@ pub type Action = Rc<dyn Fn(&EditorTextView)>;
 pub struct Inset {
     /// The UTF-16 offset it belongs to.
     pub at: usize,
-    /// What it shows.
     pub text: String,
-    /// Where it sits.
     pub place: Place,
     /// What the mouse resting on it shows.
     pub tooltip: Option<String>,
@@ -130,9 +128,7 @@ struct Kerned {
 /// Where an inset was drawn last, in the editor's coordinates.
 #[derive(Debug, Clone)]
 pub struct Shown {
-    /// The rectangle.
     pub rect: NSRect,
-    /// The part of the app it belongs to.
     pub layer: Layer,
     /// Its place among the insets of its layer.
     pub index: usize,
@@ -171,7 +167,7 @@ fn text_size(font_size: f64) -> f64 {
 }
 
 /// The colour of an inset's text in `view`: the secondary label colour, the label colour itself with increased
-/// contrast, where the secondary one stays below E66's 4.5:1 on the box.
+/// contrast, where the secondary one stays below the 4.5:1 contrast that Apple's guidelines ask for on the box (E66).
 fn text_color(view: &EditorTextView) -> Retained<NSColor> {
     use objc2_app_kit::NSAppearanceCustomization;
     let system = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();

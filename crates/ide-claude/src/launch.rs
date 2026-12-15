@@ -24,11 +24,9 @@ pub enum Thinking {
 /// Everything that decides how a Claude session starts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Launch {
-    /// The `claude` executable.
     pub(crate) executable: PathBuf,
     /// The login shell's environment, which the process gets instead of the app's.
     pub env: Vec<(String, String)>,
-    /// The folder the agent works in.
     pub cwd: PathBuf,
     /// The paths of a workspace on another machine, where the agent runs; none on this Mac.
     pub there: Option<PathMap>,
@@ -38,7 +36,6 @@ pub struct Launch {
     pub permission_mode: Option<String>,
     /// The reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`.
     pub effort: Option<String>,
-    /// How much the model thinks.
     pub thinking: Thinking,
     /// How thinking is shown: `summarized` or `omitted`.
     pub(crate) thinking_display: Option<String>,
@@ -95,7 +92,6 @@ pub struct Launch {
 /// What a work order's bounds put in place of a launch's own choices (feature `orders`).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Bounds {
-    /// The permission mode.
     pub(crate) mode: &'static str,
     /// Tool rules added to the launch's.
     pub(crate) allowed: Vec<String>,

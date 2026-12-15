@@ -101,7 +101,6 @@ pub struct Variables {
     pub scopes: Option<Vec<Node>>,
     /// The place of the scope with each key.
     scope_places: HashMap<String, usize>,
-    /// The watch expressions.
     pub watches: Vec<Watch>,
 }
 
@@ -160,7 +159,6 @@ impl Variables {
         }
     }
 
-    /// The node at `path`.
     pub fn node(&self, path: &Path) -> Option<&Node> {
         match path {
             Path::Scope(names) => {
@@ -267,7 +265,6 @@ impl Variables {
 pub enum Part {
     /// The selected frame's scopes.
     Variables,
-    /// The watch expressions.
     Watches,
 }
 

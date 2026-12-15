@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Saat ini file tidak dapat diakses. Perubahan Anda belum disimpan dan tetap ada di editor.";
 "Ohne Ergebnis" = "Tanpa hasil";
 "Der Job wurde übersprungen und hat kein Log." = "Job dilewati dan tidak memiliki log.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Server menggunakan versi protokol yang berbeda dari app ini.";

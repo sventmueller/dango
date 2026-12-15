@@ -137,6 +137,10 @@ impl Description {
         self.owner.quiet.set(false);
     }
 
+    pub(super) fn arriving(&self) -> bool {
+        self.field.arriving()
+    }
+
     #[cfg(feature = "selftest")]
     pub(super) fn set_text(&self, text: &str) {
         self.field.set_text(text);

@@ -15,7 +15,6 @@ fn lines(lines: &[&str]) -> Detail {
     ))
 }
 
-/// The receipt a field holds.
 fn receipt_in(fields: &[(String, Value)]) -> Receipt {
     let (key, value) = &fields[0];
     assert_eq!(key, RECEIPT_FIELD);
@@ -134,7 +133,7 @@ fn a_detail_with_its_file_removes_the_scratch_file_whether_or_not_it_was_saved()
     let fields = fake.saved(&detail_record("c5")).unwrap();
     assert_eq!(fields[0], (DETAIL_ASSET.to_owned(), Value::Asset(saved)));
     assert!(fake.saved(&receipt_record("c5")).is_some());
-    fake.refuse(Some("full"));
+    fake.refuse(Some((25, "full")));
     let refused = asset("refused.json");
     save_detail(&cx, "c6".into(), Vec::new(), Some(refused.clone()));
     assert!(!refused.exists());

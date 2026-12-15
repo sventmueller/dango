@@ -6,13 +6,9 @@ use std::str::FromStr;
 /// A key with its modifiers, written `ctrl+alt+shift+cmd+key` in any order of the modifiers.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Chord {
-    /// ⌃.
     pub ctrl: bool,
-    /// ⌥.
     pub alt: bool,
-    /// ⇧.
     pub shift: bool,
-    /// ⌘.
     pub cmd: bool,
     /// The key: a character in lower case, or a name such as `enter`, `left` or `f5`.
     pub key: String,

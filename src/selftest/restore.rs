@@ -91,15 +91,15 @@ fn arrange(a: PathBuf, b: PathBuf) {
     if let Some(tab) = ide_ui_agent::of_workspace(&first).first() {
         tab.probe().pick_all(PICKS.0, PICKS.1, PICKS.2);
     }
-    first.activate_panel(Panel::Git);
-    first.set_sidebar_width(SIDEBAR);
+    first.sidebar().activate_panel(Panel::Git);
+    crate::window::set_sidebar_width(&first, SIDEBAR);
     if let Some(window) = first.window() {
         let visible = objc2_app_kit::NSScreen::mainScreen(window.mtm()).map_or(NSRect::ZERO, |s| s.visibleFrame());
         let origin = NSPoint::new(visible.origin.x + FRAME.origin.x, visible.origin.y + FRAME.origin.y);
         window.setFrame_display(NSRect::new(origin, FRAME.size), true);
     }
     second.open_file(&b.join("lib.rs"));
-    second.toggle_sidebar();
+    crate::window::toggle_sidebar(&second);
     check("the AI thread plays its recording before the quit", replayed, "");
     let probe = (a.clone(), b.clone());
     wait_until(
@@ -107,9 +107,9 @@ fn arrange(a: PathBuf, b: PathBuf) {
             let (Some(first), Some(second)) = (window_of(&probe.0), window_of(&probe.1)) else {
                 return false;
             };
-            first.window_tabs().len() >= 4
-                && (first.inspect().sidebar_width - SIDEBAR).abs() < 2.0
-                && second.sidebar_folded()
+            crate::window::window_tabs(&first).len() >= 4
+                && (crate::window::inspect(&first).sidebar_width - SIDEBAR).abs() < 2.0
+                && crate::window::sidebar_folded(&second)
         },
         move |_| quit(&a, &b),
     );
@@ -125,20 +125,20 @@ fn quit(a: &Path, b: &Path) {
         }
     }
     let before = Before {
-        first: first.window_tabs(),
-        second: second.window_tabs(),
+        first: crate::window::window_tabs(&first),
+        second: crate::window::window_tabs(&second),
         frame: first.window().map_or([0.0; 4], |w| rect(w.frame())),
         second_frame: second.window().map_or([0.0; 4], |w| rect(w.frame())),
-        sidebar: first.inspect().sidebar_width,
+        sidebar: crate::window::inspect(&first).sidebar_width,
     };
     check(
         "the first window has its documents, frame and sidebar before the quit, the second its sidebar folded",
-        before.first.len() >= 4 && (before.sidebar - SIDEBAR).abs() < 2.0 && second.sidebar_folded(),
+        before.first.len() >= 4 && (before.sidebar - SIDEBAR).abs() < 2.0 && crate::window::sidebar_folded(&second),
         format!(
             "{:?}, sidebar {}, folded {}",
             before.first,
             before.sidebar,
-            second.sidebar_folded()
+            crate::window::sidebar_folded(&second)
         ),
     );
     if let Ok(json) = serde_json::to_string(&before) {
@@ -187,7 +187,9 @@ fn came_back_whole(a: &Path, b: &Path) -> bool {
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
     match (before, window_of(a), window_of(b)) {
         (Some(before), Some(first), Some(second)) => {
-            first.window_tabs() == before.first && second.window_tabs() == before.second && second.sidebar_folded()
+            crate::window::window_tabs(&first) == before.first
+                && crate::window::window_tabs(&second) == before.second
+                && crate::window::sidebar_folded(&second)
         }
         _ => false,
     }
@@ -225,7 +227,7 @@ fn came_back(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>) {
     let tabs = move || {
         window_of(&at)
             .zip(window_of(&bt))
-            .map(|(f, s)| (f.window_tabs(), s.window_tabs()))
+            .map(|(f, s)| (crate::window::window_tabs(&f), crate::window::window_tabs(&s)))
     };
     let shown = tabs.clone();
     wait_until(
@@ -255,7 +257,7 @@ fn whole(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>, before: &B
             && frame.is_some_and(|frame| frame.iter().zip(before.frame).all(|(now, was)| (now - was).abs() < 4.0)),
         format!("{frame:?}, saved {saved:?}, set {:?}", before.frame),
     );
-    let seen = first.inspect();
+    let seen = crate::window::inspect(&first);
     check(
         "the sidebar comes back as wide, with the Git panel",
         (seen.sidebar_width - before.sidebar).abs() < 2.0 && seen.panel == Some(Panel::Git),
@@ -263,8 +265,12 @@ fn whole(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>, before: &B
     );
     check(
         "a sidebar folded away stays folded",
-        second.sidebar_folded() && !first.sidebar_folded(),
-        format!("{} / {}", second.sidebar_folded(), first.sidebar_folded()),
+        crate::window::sidebar_folded(&second) && !crate::window::sidebar_folded(&first),
+        format!(
+            "{} / {}",
+            crate::window::sidebar_folded(&second),
+            crate::window::sidebar_folded(&first)
+        ),
     );
     newcomer(&c, before);
     finish(SCENARIO);
@@ -354,11 +360,11 @@ fn continued_once(
     for id in &saved {
         let _ = index.remove(id);
     }
-    let shown = controller.inspect().panel;
-    controller.activate_panel(Panel::Agents);
+    let shown = crate::window::inspect(controller).panel;
+    controller.sidebar().activate_panel(Panel::Agents);
     let rows = ide_ui_agent::agent_panel::inspect(controller).map(|seen| seen.rows);
     if let Some(panel) = shown {
-        controller.activate_panel(panel);
+        controller.sidebar().activate_panel(panel);
     }
     rows
 }

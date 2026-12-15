@@ -27,7 +27,9 @@ impl ide_ui_tests::Host for crate::host::AppHost {
 
 /// The window shows a folder: its panel lists the tests once it shows or an editor's gutter needs them.
 pub(crate) fn attach(controller: &WindowController) {
-    let Some(root) = controller.project_root() else { return };
+    let Some(root) = controller.folder().project_root() else {
+        return;
+    };
     let remote = crate::window::remote_of(controller);
     ide_ui_tests::attach(controller.context().tests(), controller.handle(), root, remote);
 }
@@ -47,7 +49,6 @@ pub(crate) fn run_at_cursor(controller: &WindowController) {
     ide_ui_tests::run_at_cursor(controller.context().tests(), controller.handle());
 }
 
-/// Debugs the test at the caret.
 pub(crate) fn debug_at_cursor(controller: &WindowController) {
     ide_ui_tests::debug_at_cursor(controller.context().tests(), controller.handle());
 }
@@ -57,7 +58,6 @@ pub(crate) fn rerun(controller: &WindowController) {
     ide_ui_tests::rerun(controller.context().tests(), controller.handle());
 }
 
-/// Runs every test of the folder.
 pub(crate) fn run_all(controller: &WindowController) {
     ide_ui_tests::run_all(controller.context().tests(), controller.handle());
 }

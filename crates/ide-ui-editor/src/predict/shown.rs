@@ -44,7 +44,6 @@ pub(crate) struct Parts {
     button: Option<Retained<NSButton>>,
 }
 
-/// Shows `proposal` in `view`.
 pub(crate) fn present(view: &EditorTextView, proposal: &Proposal) {
     let at = super::utf16(view, proposal.range.start);
     match &proposal.kind {

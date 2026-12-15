@@ -154,7 +154,6 @@ fn details(
     text
 }
 
-/// The remote branches among the names at `commit`.
 pub(crate) fn remotes_at(state: &State, commit: &Commit) -> Vec<String> {
     state
         .branches
@@ -186,7 +185,6 @@ fn add_graph(mtm: MainThreadMarker, cell: &NSView, graph: GraphRow) -> Retained<
     view
 }
 
-/// The row of the commit `hash`.
 pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitId) -> Option<Retained<NSView>> {
     let state = panel.read();
     let (commit, graph) = state.model.commit_row(hash)?;
@@ -381,7 +379,6 @@ impl History {
         }
     }
 
-    /// Reads the next page of the history.
     pub(crate) fn read_more(&self, panel: &GitPanel) {
         panel.state().more_pages += 1;
         panel.start_refresh();

@@ -34,7 +34,6 @@ pub struct Stored {
 pub struct Microphone {
     /// CoreAudio's UID.
     pub id: String,
-    /// The device's name.
     pub name: String,
 }
 

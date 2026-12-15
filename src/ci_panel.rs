@@ -18,11 +18,11 @@ pub(crate) use ide_ui_ci::{
 
 impl ide_ui_ci::SidebarHost for AppHost {
     fn shown_panel(&self, workspace: WorkspaceId) -> Option<Panel> {
-        self.window(workspace)?.shown_panel()
+        self.window(workspace)?.sidebar().shown_panel()
     }
 
     fn symbol_hidden(&self, panel: Panel) -> bool {
-        WindowController::symbol_hidden(panel)
+        crate::window::symbol_hidden(panel)
     }
 }
 
@@ -62,7 +62,9 @@ impl ide_ui_ci::Host for AppHost {
 
 /// Puts the CI panel of the window's folder in place.
 pub(crate) fn attach(controller: &WindowController) {
-    let Some(root) = controller.project_root() else { return };
+    let Some(root) = controller.folder().project_root() else {
+        return;
+    };
     let remote = crate::window::remote_of(controller);
     ide_ui_ci::attach(controller.context().ci(), controller.handle(), root, remote);
 }

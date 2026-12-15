@@ -11,7 +11,6 @@ use crate::limits::Limits;
 use crate::routing::{Agent, RankEntry, ReviewerRule};
 use crate::station::Role;
 
-/// The user's defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserDefaults {
@@ -49,42 +48,34 @@ impl Default for UserDefaults {
 }
 
 impl UserDefaults {
-    /// The ranked list of `role`.
     pub fn role(&self, role: Role) -> &[RankEntry] {
         self.roles.get(&role).map_or(&[], Vec::as_slice)
     }
 
-    /// Sets the ranked list of `role`.
     pub fn set_role(&mut self, role: Role, entries: Vec<RankEntry>) {
         self.roles.insert(role, entries);
     }
 
-    /// The reviewer rule.
     pub fn reviewer_rule(&self) -> ReviewerRule {
         self.reviewer_rule
     }
 
-    /// Sets the reviewer rule.
     pub fn set_reviewer_rule(&mut self, rule: ReviewerRule) {
         self.reviewer_rule = rule;
     }
 
-    /// The limits.
     pub fn limits(&self) -> &Limits {
         &self.limits
     }
 
-    /// Sets the limits.
     pub fn set_limits(&mut self, limits: Limits) {
         self.limits = limits;
     }
 
-    /// The budgets.
     pub fn budgets(&self) -> &Budgets {
         &self.budgets
     }
 
-    /// Sets the budgets.
     pub fn set_budgets(&mut self, budgets: Budgets) {
         self.budgets = budgets;
     }
@@ -114,7 +105,6 @@ impl UserDefaults {
         self.location
     }
 
-    /// Sets where worktrees lie.
     pub fn set_location(&mut self, location: WorktreeLocation) {
         self.location = location;
     }

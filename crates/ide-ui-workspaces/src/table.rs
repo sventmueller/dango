@@ -44,7 +44,6 @@ define_class!(
 );
 
 impl Table {
-    /// The table of `sidebar`.
     pub(crate) fn make(mtm: MainThreadMarker, sidebar: &Sidebar) -> Retained<NSTableView> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             sidebar: Weak::from(sidebar),

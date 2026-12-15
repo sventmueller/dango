@@ -91,7 +91,7 @@ impl Mapper {
                     Lane::Subagent(p) => Some(p.clone()),
                 };
                 let mut out = Vec::new();
-                if !self.tools.contains_key(id) {
+                if !self.tools.contains_key(id.as_str()) {
                     self.tool_use(lane, parent.as_ref(), id, name, input, false, now, &mut out);
                 }
                 return out;

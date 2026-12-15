@@ -183,7 +183,7 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, th
             "the workspace may run programs on its server, as the Git part allowed",
         );
     }
-    let Some(root) = controller.project_root() else {
+    let Some(root) = controller.folder().project_root() else {
         return give_up(SCENARIO, "the remote workspace's window shows its copy");
     };
     let (adapters, ended): (Arc<Mutex<Vec<_>>>, Arc<Mutex<Vec<_>>>) = Default::default();
@@ -206,7 +206,7 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, th
         listening: RefCell::new(Some(listening)),
         then: RefCell::new(Some(Box::new(then))),
     });
-    part.controller.activate_panel(Panel::Debug);
+    part.controller.sidebar().activate_panel(Panel::Debug);
     installed(part);
 }
 

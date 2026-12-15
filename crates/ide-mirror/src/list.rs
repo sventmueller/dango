@@ -18,7 +18,6 @@ pub struct Stat {
     /// the file changed in the second the listing ran.
     #[serde(default)]
     pub ctime_ns: u32,
-    /// The size in bytes.
     pub size: u64,
     /// The mode with the type bits.
     pub mode: u32,
@@ -35,12 +34,10 @@ impl Stat {
         self.ctime_ns == UNSURE
     }
 
-    /// Whether it is a symbolic link.
     pub fn is_link(&self) -> bool {
         self.mode & TYPE == 0o120_000
     }
 
-    /// Whether it is a regular file.
     pub fn is_file(&self) -> bool {
         self.mode & TYPE == 0o100_000
     }

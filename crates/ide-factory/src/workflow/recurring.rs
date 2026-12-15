@@ -20,21 +20,16 @@ use super::read::{Reader, join};
 use crate::ids::OrderId;
 use crate::options::NewOrder;
 
-/// One day in milliseconds.
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// The longest interval in days.
 const MAX_DAYS: u32 = 366;
 
-/// How often a recurring order comes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "every", content = "days")]
 pub enum Interval {
-    /// Every day.
     Daily,
-    /// Every seven days.
     Weekly,
-    /// Every so many days.
     Days(u32),
 }
 
@@ -77,7 +72,6 @@ pub struct RecurringOrder {
 }
 
 impl RecurringOrder {
-    /// A recurring order of these parts.
     pub fn new(title: &str, goal: &str, criteria: &[&str], interval: Interval) -> RecurringOrder {
         RecurringOrder {
             title: title.to_string(),
@@ -87,22 +81,18 @@ impl RecurringOrder {
         }
     }
 
-    /// The title.
     pub fn title(&self) -> &str {
         &self.title
     }
 
-    /// The goal.
     pub fn goal(&self) -> &str {
         &self.goal
     }
 
-    /// The criteria.
     pub fn criteria(&self) -> &[String] {
         &self.criteria
     }
 
-    /// How often it comes.
     pub fn interval(&self) -> Interval {
         self.interval
     }

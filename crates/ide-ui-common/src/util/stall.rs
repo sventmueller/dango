@@ -70,6 +70,12 @@ fn stepped(activity: CFRunLoopActivity, threshold: u64) {
     }
 }
 
+/// Starts the count of the longest step from now, so that what ran before in the current step does not count.
+pub fn restart() {
+    LAST.store(now(), Ordering::Relaxed);
+    WORST.store(0, Ordering::Relaxed);
+}
+
 /// The longest the main thread held up input since the last call, which starts the count again.
 pub fn take_worst() -> Duration {
     Duration::from_micros(WORST.swap(0, Ordering::Relaxed))

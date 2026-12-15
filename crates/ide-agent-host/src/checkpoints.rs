@@ -162,7 +162,6 @@ impl Store {
 /// Why a checkpoint did not come back.
 #[derive(Debug)]
 pub enum RestoreError {
-    /// git refused.
     Git(ide_git::Error),
     /// No thread could do it.
     NoThread(ide_core::explain::Explained),

@@ -26,7 +26,7 @@ pub(crate) fn deliver(id: WindowId, f: impl FnOnce(&WindowController) + Send + '
 /// Shows the folders the tree of `root` read in the windows that have it open.
 pub(crate) fn tree_listed(root: &Path, listings: &[Listing]) {
     for window in crate::context::app().windows().all() {
-        window.tree_listed(root, listings);
+        window.folder().tree_listed(root, listings);
     }
 }
 
@@ -48,7 +48,7 @@ pub(crate) fn toggle_activity_symbol(cx: &AppContext, panel: Panel) {
     }
     activity_bar::store_hidden(&hidden);
     for window in cx.windows().all() {
-        window.leave_out_symbols(&hidden);
+        window.sidebar().leave_out_symbols(&hidden);
         if !hidden.contains(&Panel::Ci) {
             crate::ci_panel::shown(&window);
         }
@@ -58,14 +58,14 @@ pub(crate) fn toggle_activity_symbol(cx: &AppContext, panel: Panel) {
 /// Lets the tree of every window list what Git ignores and the system hides, or leave it out again.
 pub(crate) fn show_ignored_files(cx: &AppContext, on: bool) {
     for window in cx.windows().all() {
-        window.show_ignored_files(on);
+        window.folder().show_ignored_files(on);
     }
 }
 
 /// Hands quick-open hits to the window whose folder is `root`.
 pub(super) fn quick_open_answered(root: &Path, asked: u64, hits: Vec<ide_project::Hit>) {
     for window in crate::context::app().windows().all() {
-        if let Some(panel) = window.quick_open_panel()
+        if let Some(panel) = window.folder().quick_open_panel()
             && panel.root() == root
         {
             panel.answered(asked, hits);
@@ -86,7 +86,7 @@ pub(crate) fn save_layouts(cx: &AppContext) {
 
 /// The folders open in windows, front to back.
 pub(crate) fn open_projects(cx: &AppContext) -> Vec<PathBuf> {
-    cx.windows().all().iter().filter_map(|w| w.project()).collect()
+    cx.windows().all().iter().filter_map(|w| w.folder().project()).collect()
 }
 
 /// The project window in front: the main window, else the first on screen.
@@ -106,11 +106,10 @@ pub(crate) fn frontmost_in(cx: &AppContext, mtm: MainThreadMarker) -> Option<Ret
         .find_map(|window| controllers.iter().find(|c| c.owns_window(window)).cloned())
 }
 
-/// The window that shows `root`.
 pub(crate) fn for_project(root: &Path) -> Option<Retained<WindowController>> {
     crate::context::app()
         .windows()
-        .find(|w| w.project_root().as_deref() == Some(root))
+        .find(|w| w.folder().project_root().as_deref() == Some(root))
 }
 
 /// What each open window shows, in the order they opened, for the next launch; the workspaces of a group follow one

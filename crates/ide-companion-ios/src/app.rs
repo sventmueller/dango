@@ -37,7 +37,6 @@ pub(crate) struct Delegate {
     reach: crate::reach::Reach,
     /// The background push being handled, whose reads [`push_hold`] joins while its notifications are posted.
     push: RefCell<Option<Arc<PushWait>>>,
-    /// What the active Macs can (E272, E277).
     abilities: RefCell<ide_companion::Abilities>,
     watching: RefCell<Watching>,
 }

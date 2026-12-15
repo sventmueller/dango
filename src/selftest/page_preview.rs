@@ -19,7 +19,7 @@ const MODULE: &str = "import { word } from './word.js';\n\
                       document.title = word + ' ' + getComputedStyle(document.querySelector('h1')).color;\n";
 
 fn titles(controller: &WindowController) -> Vec<String> {
-    controller.tab_titles()
+    crate::window::tab_titles(controller)
 }
 
 pub(crate) fn run() {

@@ -3,6 +3,7 @@
 
 mod assistant;
 mod context;
+mod ids;
 mod requests;
 mod result;
 mod stream;
@@ -22,6 +23,7 @@ use crate::control::UsageReport;
 use crate::protocol::{BackgroundTask, Message, ModelUsage};
 
 pub(crate) use assistant::sign_in_problem;
+use ids::{RequestId, TaskId, ToolUseId};
 pub(crate) use result::rewind_rejected;
 use system::rate_limit;
 pub(crate) use user::image;
@@ -53,7 +55,7 @@ struct Tool {
 
 #[derive(Debug)]
 struct Task {
-    tool_use_id: Option<String>,
+    tool_use_id: Option<ToolUseId>,
     subagent: Option<String>,
     started: SystemTime,
     output_file: Option<String>,
@@ -61,8 +63,9 @@ struct Task {
 
 #[derive(Debug)]
 struct Ask {
+    /// The thread key of the entry that shows the request.
     key: String,
-    tool_use_id: String,
+    tool_use_id: ToolUseId,
 }
 
 /// The state that turns a stream of frames into thread updates; one per session.
@@ -75,17 +78,20 @@ pub struct Mapper {
     streamed: HashMap<String, Vec<Streamed>>,
     open: Vec<String>,
     unnamed: u64,
-    tools: HashMap<String, Tool>,
-    running: HashSet<String>,
-    tool_requests: HashMap<String, String>,
-    tasks: HashMap<String, Task>,
-    runs: HashMap<String, String>,
+    tools: HashMap<ToolUseId, Tool>,
+    running: HashSet<ToolUseId>,
+    tool_requests: HashMap<ToolUseId, RequestId>,
+    tasks: HashMap<TaskId, Task>,
+    /// The latest run id known per task, against which frames of earlier runs count as late.
+    runs: HashMap<TaskId, String>,
     level: Vec<BackgroundTask>,
-    seen: HashMap<String, SystemTime>,
+    seen: HashMap<TaskId, SystemTime>,
+    /// The thread keys of the subagents still running: their call's id, or the task id when the call is unknown.
     live_subagents: HashSet<String>,
-    asks: HashMap<String, Ask>,
+    asks: HashMap<RequestId, Ask>,
     /// The tool calls whose request the user answered in this session, whose result must not overwrite the answer.
-    answered: HashSet<String>,
+    answered: HashSet<ToolUseId>,
+    /// The thread keys each assistant frame put into the timeline, by its uuid, for a frame that supersedes it.
     frames: HashMap<String, Vec<String>>,
     auth_reported: bool,
     chain: Vec<String>,
@@ -93,7 +99,6 @@ pub struct Mapper {
     totals: Totals,
     /// Whether `totals` are not known, as when the CLI resumed a session and may count from an earlier process.
     totals_unknown: bool,
-    /// The prompts sent so far.
     prompts: u64,
     /// The ids of the prompts the app sent, whose echoes it leaves out.
     sent: HashSet<String>,
@@ -308,7 +313,6 @@ impl Mapper {
         self.totals_unknown = true;
     }
 
-    /// The prompts sent so far.
     pub(crate) fn prompts(&self) -> u64 {
         self.prompts
     }
@@ -331,13 +335,13 @@ impl Mapper {
     /// The updates when the CLI's process has ended: nothing streams, waits or runs any more.
     pub fn ended(&mut self, now: SystemTime) -> Vec<Update> {
         let mut out = self.close_streams(now);
-        let asks: Vec<String> = self.asks.keys().cloned().collect();
+        let asks: Vec<RequestId> = self.asks.keys().cloned().collect();
         for request in asks {
             out.extend(self.withdrawn(&request));
         }
         for call in self.running.drain() {
             out.push(Update::Tool {
-                key: call,
+                key: call.into(),
                 patch: ToolPatch {
                     status: Some(ToolStatus::Failed),
                     ended: Some(now),

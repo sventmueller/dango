@@ -37,7 +37,6 @@ pub enum Error {
     },
     /// The service answered with another error.
     Http {
-        /// The status code.
         status: u16,
         /// What it said.
         message: String,

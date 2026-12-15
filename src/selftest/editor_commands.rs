@@ -1,9 +1,9 @@
-//! The `editor-commands` scenario, in a folder the user does not trust, so no language server runs: brackets and
-//! quotes typed in pairs, Return and Tab indenting, commenting lines in and out per language and "Gehe zu Zeile" as the
-//! keyboard and the menu bar send them; folds, extra carets, growing the selection and line wrapping from their commands; saving over a file
-//! changed outside, a save that fails, closing a tab with unsaved changes; a compiler's line and column opened; a
-//! workspace edit that renames an open file, one over several files undone as a whole (in `undo_across`); and a
-//! server's question with its answers as a sheet.
+//! The `editor-commands` scenario, in a folder the user does not trust, so no language server runs: brackets and quotes
+//! typed in pairs, Return and Tab indenting, commenting lines in and out per language and "Gehe zu Zeile" as the
+//! keyboard and the menu bar send them; folds, extra carets, growing the selection and line wrapping from their
+//! commands; saving over a file changed outside, a save that fails, closing a tab with unsaved changes; a compiler's
+//! line and column opened; a workspace edit that renames an open file, one over several files undone as a whole (in
+//! `undo_across`); and a server's question with its answers as a sheet.
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
@@ -898,7 +898,7 @@ fn file_operations() {
         change_annotations: None,
     };
     ide_ui_lsp::apply_workspace_edit(&root(), &edit, |applied| {
-        let titles = controller().map(|c| c.tab_titles()).unwrap_or_default();
+        let titles = controller().map(|c| crate::window::tab_titles(&c)).unwrap_or_default();
         let renamed = root().join("renamed.txt");
         let follows = controller().and_then(|c| editor::editor_for(&c, &renamed)).is_some();
         check(

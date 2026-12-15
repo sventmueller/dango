@@ -17,7 +17,6 @@ use crate::model::detail::ForgeAccess;
 
 /// What the Leitstand needs of the app on the main thread.
 pub trait Host: WindowsHost + ViewsHost + SleepHost {
-    /// The Leitstand the app holds.
     fn leitstand(&self) -> &Leitstand;
 }
 
@@ -69,7 +68,6 @@ pub trait LoginHost {
 
 /// Which folders the user trusts (E22).
 pub trait TrustHost {
-    /// Whether the user trusts `root`.
     fn is_trusted(&self, root: &Path) -> bool;
 }
 

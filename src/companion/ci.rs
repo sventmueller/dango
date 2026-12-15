@@ -30,7 +30,7 @@ struct Ci {
 impl Ci {
     fn of(cx: &AppContext, prefix: &str, workspace: &str) -> Result<Ci, Explained> {
         let controller = find_controller(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
-        if !controller.is_trusted() {
+        if !controller.folder().is_trusted() {
             return Err(Explained(not_trusted().to_owned()));
         }
         Ok(Ci {

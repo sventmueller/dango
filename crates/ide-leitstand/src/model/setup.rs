@@ -28,12 +28,10 @@ impl SetupCommand {
         }
     }
 
-    /// Its name.
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// The shell command.
     pub fn run(&self) -> &str {
         &self.run
     }
@@ -66,13 +64,11 @@ impl CopyChoice {
     }
 }
 
-/// How the trial run went.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Trial {
     /// None ran for these choices.
     #[default]
     NotRun,
-    /// It runs.
     Running,
     /// Every command passed.
     Passed {
@@ -81,7 +77,6 @@ pub enum Trial {
         /// The tests that ran, where their tools say how many.
         tests: Option<u32>,
     },
-    /// A command failed.
     Failed {
         /// Why, in the user's words.
         reason: String,
@@ -124,12 +119,10 @@ impl Setup {
         }
     }
 
-    /// The check commands.
     pub fn commands(&self) -> &[SetupCommand] {
         &self.commands
     }
 
-    /// The paths offered for copying.
     pub fn copy(&self) -> &[CopyChoice] {
         &self.copy
     }

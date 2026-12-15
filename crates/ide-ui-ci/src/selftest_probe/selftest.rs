@@ -10,7 +10,6 @@ pub type JobSeen = (String, u64, State, usize);
 
 /// The panel's phase, account and runs.
 pub struct Seen {
-    /// The phase's name.
     pub phase: String,
     /// The service the folder's remote is on.
     pub forge: Option<String>,
@@ -24,7 +23,6 @@ pub struct Seen {
     pub runs: Vec<(String, u64, State, Vec<JobSeen>)>,
     /// How many rows the list shows.
     pub rows: isize,
-    /// The tab the list shows.
     pub tab: Tab,
     /// The open merge requests or issues by number and title.
     pub items: Vec<(u64, String)>,

@@ -372,7 +372,6 @@ fn inspector_row(variables: &super::model::variables::Variables, row: &Row) -> O
     })
 }
 
-/// Whether `menu` is the context menu of `view`.
 fn menu_belongs_to(menu: &NSMenu, view: &NSOutlineView) -> bool {
     view.menu().is_some_and(|own| std::ptr::eq(&*own, menu))
 }

@@ -75,9 +75,7 @@ impl Bench {
     pub(crate) fn program(&self, name: &str, script: &str) -> PathBuf {
         let bin = self.server.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
-        let file = bin.join(name);
-        std::fs::write(&file, script).unwrap();
-        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ide_core::testing::script(&bin, name, script);
         bin
     }
 }

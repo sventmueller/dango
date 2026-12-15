@@ -157,7 +157,6 @@ fn responded(cx: &AppContext, view: u64, identifier: &str, response: Response) {
     close_shown(cx, identifier);
 }
 
-/// Writes `reply` to the program of `view`.
 fn answer(cx: &AppContext, view: u64, reply: &str) {
     #[cfg(feature = "selftest")]
     cx.terminals().asks().note_answer(view, reply);
@@ -237,7 +236,6 @@ fn show_dot(cx: &AppContext, view: u64, waits: bool) {
     }
 }
 
-/// The window and the tab that show `view`.
 fn tab_of(cx: &AppContext, view: u64) -> Option<(Retained<WindowController>, TabId)> {
     let tab = cx.terminals().tab_of(view)?;
     let controller = cx.windows().get(find(view)?.window_id().get())?;
@@ -327,5 +325,62 @@ mod tests {
         assert_eq!(text(Some("cargo"), "3 failed"), "cargo: 3 failed");
         assert_eq!(text(Some("Done"), ""), "Done");
         assert_eq!(text(None, ""), "~/Repos/dango");
+    }
+
+    #[test]
+    fn a_notification_that_is_not_urgent_comes_quietly_and_without_buttons_has_no_category() {
+        let cx = AppContext::default();
+        let low = Notification {
+            urgency: Urgency::Low,
+            ..notification(None, "done")
+        };
+        let look_low = look(&cx, &low);
+        assert!(look_low.silent && look_low.passive);
+        assert_eq!(look_low.category, None);
+        let normal = look(&cx, &notification(None, "done"));
+        assert!(!normal.silent && !normal.passive);
+        let silent = Notification {
+            silent: true,
+            ..notification(None, "done")
+        };
+        assert!(look(&cx, &silent).silent);
+    }
+
+    fn asked(view: u64, id: &str) -> Asked {
+        Asked {
+            view,
+            id: id.into(),
+            focus: false,
+            report: false,
+            report_close: false,
+            posted: false,
+        }
+    }
+
+    #[test]
+    fn a_click_a_button_or_a_dismissal_closes_the_notification_it_answers() {
+        let cx = AppContext::default();
+        let asks = cx.terminals().asks();
+        for response in [Response::Dismissed, Response::Opened, Response::Button(1)] {
+            asks.keep("terminal-7:a".into(), asked(7, "a"));
+            responded(&cx, 7, "terminal-7:a", response);
+            assert!(asks.get("terminal-7:a").is_none(), "{response:?}");
+        }
+        responded(&cx, 7, "terminal-7:gone", Response::Dismissed);
+    }
+
+    #[test]
+    fn the_program_closes_its_notification_and_looking_at_the_terminal_takes_the_dotted_ones_away() {
+        let cx = AppContext::default();
+        let asks = cx.terminals().asks();
+        asks.keep("terminal-7:a".into(), asked(7, "a"));
+        close(&cx, 7, "a");
+        assert!(asks.get("terminal-7:a").is_none());
+        asks.keep("terminal-7:b".into(), asked(7, "b"));
+        asks.keep("terminal-8:c".into(), asked(8, "c"));
+        seen(&cx, 7);
+        assert!(asks.get("terminal-7:b").is_none(), "only the red dot showed it");
+        assert!(asks.get("terminal-8:c").is_some(), "another terminal's");
+        reported(&cx, 99, None);
     }
 }

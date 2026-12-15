@@ -150,7 +150,6 @@ pub(super) fn observe(scroll: &NSScrollView, follow: &Rc<Follow>) -> Retained<Pr
 }
 
 impl Timeline {
-    /// Whether the timeline follows its end.
     pub fn follows(&self) -> bool {
         self.follow.on()
     }

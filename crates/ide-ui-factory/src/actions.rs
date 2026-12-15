@@ -60,7 +60,7 @@ pub(crate) fn run_on(target: &Target, id: &OrderId, command: Command) {
     }
 }
 
-/// Runs `command` on `detail`'s order; `rejected` are the sections G2 turns down (C55).
+/// Runs `command` on `detail`'s order; `rejected` are the sections the user turned down at acceptance (G2, C55).
 pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: &BTreeSet<HunkId>) {
     if !detail.can(command) {
         if command == Command::Accept && detail.accept_block() == Some(AcceptBlock::OpenDiffFirst) {
@@ -174,7 +174,7 @@ fn accept(target: &Target, detail: &Detail, rejected: &BTreeSet<HunkId>) {
     }
 }
 
-/// Sends `input`, after asking first when its G2 turns sections down (C55).
+/// Sends `input`, after asking first when its acceptance (G2) turns sections down (C55).
 fn confirm_rejected(target: &Target, input: InputKind) {
     let count = rejected_count(&input);
     if count == 0 {
@@ -293,7 +293,7 @@ fn written(folder: &Path, reports: &[String]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// How many sections the G2 of `input` turns down.
+/// How many sections the acceptance (G2) of `input` turns down.
 fn rejected_count(input: &InputKind) -> usize {
     match input {
         InputKind::Accept { rejected, .. }

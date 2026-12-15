@@ -1,5 +1,5 @@
-//! The `browser-dev` scenario: what a dev server asks of a browser tab. A self-signed certificate on this Mac, served by
-//! `openssl s_server`; an HTTP login, a JavaScript `prompt` and a download, served by a thread.
+//! The `browser-dev` scenario: what a dev server asks of a browser tab. A self-signed certificate on this Mac, served
+//! by `openssl s_server`; an HTTP login, a JavaScript `prompt` and a download, served by a thread.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -207,7 +207,7 @@ fn tls_refused(offered: bool, server: TlsServer) {
     check("“Trotzdem öffnen” is pressed", pressed, "");
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| c.tab_titles().iter().any(|t| t == TLS_TITLE)),
+        || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == TLS_TITLE)),
         move |loaded| tls_accepted(loaded, server),
     );
 }
@@ -217,13 +217,13 @@ fn tls_accepted(loaded: bool, (id, _input): TlsServer) {
     check(
         "the accepted certificate opens the page",
         loaded,
-        controller.tab_titles().join(", "),
+        crate::window::tab_titles(&controller).join(", "),
     );
     Supervisor::global().stop(id, Duration::from_millis(500));
     crate::browser::open_tab(&controller, Some(&url("/private")));
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| c.has_sheet()),
+        || first_window().is_some_and(|c| crate::window::has_sheet(&c)),
         login_asked,
     );
 }
@@ -238,18 +238,22 @@ fn login_asked(asked: bool) {
     check("the login sheet takes a user name and password", answered, "");
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| c.tab_titles().iter().any(|t| t == PRIVATE_TITLE)),
+        || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == PRIVATE_TITLE)),
         logged_in,
     );
 }
 
 fn logged_in(ok: bool) {
     let Some(controller) = first_window() else { return };
-    check("the login opens the page", ok, controller.tab_titles().join(", "));
+    check(
+        "the login opens the page",
+        ok,
+        crate::window::tab_titles(&controller).join(", "),
+    );
     crate::browser::open_tab(&controller, Some(&url("/prompt")));
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| c.has_sheet()),
+        || first_window().is_some_and(|c| crate::window::has_sheet(&c)),
         prompt_asked,
     );
 }
@@ -263,14 +267,18 @@ fn prompt_asked(asked: bool) {
     crate::browser::answer_asking(&[ANSWER]);
     wait_within(
         Duration::from_secs(20),
-        || first_window().is_some_and(|c| c.tab_titles().iter().any(|t| t == ANSWER)),
+        || first_window().is_some_and(|c| crate::window::tab_titles(&c).iter().any(|t| t == ANSWER)),
         prompt_answered,
     );
 }
 
 fn prompt_answered(ok: bool) {
     let Some(controller) = first_window() else { return };
-    check("the page gets the typed answer", ok, controller.tab_titles().join(", "));
+    check(
+        "the page gets the typed answer",
+        ok,
+        crate::window::tab_titles(&controller).join(", "),
+    );
     crate::browser::open_tab(&controller, Some(&url("/report.txt")));
     wait_within(
         Duration::from_secs(20),

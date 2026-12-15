@@ -40,6 +40,13 @@ pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
     })
 }
 
+/// The names of the MCP servers the configuration of the Codex at `program` starts, which a work order switches off
+/// by name (E191), or why they could not be listed; this waits for Codex, so it runs off the main thread.
+#[cfg(feature = "orders")]
+pub fn codex_mcp_servers(program: &Path, env: &[(String, String)]) -> Result<Vec<String>, ide_codex::SessionError> {
+    ide_codex::order::mcp_servers(ide_process::Supervisor::global(), program, env)
+}
+
 /// How the Codex choice starts in `cwd` with the login shell's `env`: the app-server when an installed Codex outside
 /// `cwd` speaks its protocol (E22); none to take the ACP adapter. This runs Codex, so it runs off the main thread.
 pub(crate) fn codex_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_codex::Launch> {
@@ -180,7 +187,6 @@ pub fn prepare(
 }
 
 impl Prepared {
-    /// The path the session takes.
     pub fn kind(&self) -> PathKind {
         match self.way {
             Way::Codex(_) => PathKind::Codex,

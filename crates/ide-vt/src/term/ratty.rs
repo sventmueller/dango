@@ -118,7 +118,6 @@ impl Default for Style {
 /// How the terminal is looked at (the `c` verb).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Camera {
-    /// How the terminal is shown.
     pub kind: CameraKind,
     /// The orthographic scale, at least 0.01.
     pub scale: f32,
@@ -156,7 +155,6 @@ pub enum CameraKind {
 /// height), the terminal's size in pixels, how it looks, and the seconds its animation has run.
 #[derive(Debug, Clone)]
 pub struct Drawn3d {
-    /// The model.
     pub model: Arc<Model>,
     /// Its cells, x, y, width and height.
     pub cells: [f64; 4],
@@ -164,7 +162,6 @@ pub struct Drawn3d {
     pub screen: [f64; 2],
     /// A cell's height, which an animated object bobs by a part of.
     pub cell_height: f64,
-    /// How it looks.
     pub style: Style,
     /// How long its animation has run.
     pub seconds: f32,
@@ -197,7 +194,6 @@ impl Terminal {
         }
     }
 
-    /// The camera the terminal is looked at with.
     pub fn camera(&self) -> Camera {
         self.ratty.cameras[self.ratty.active]
     }

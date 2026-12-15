@@ -26,7 +26,6 @@ const WEIGHED: usize = 20_000;
 /// One command as the shell ran it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// The command line.
     pub line: String,
     /// The folder it ran in.
     pub folder: PathBuf,
@@ -221,12 +220,10 @@ impl History {
             .collect()
     }
 
-    /// How many commands are in memory.
     pub fn len(&self) -> usize {
         lock(&self.memory).entries.len()
     }
 
-    /// Whether no command is in memory.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

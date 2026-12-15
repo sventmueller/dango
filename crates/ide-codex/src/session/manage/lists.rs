@@ -134,7 +134,6 @@ impl Session {
         self.shared.call(method::COLLABORATION_MODE_LIST, json!({}), None, data)
     }
 
-    /// The account's token usage.
     pub fn usage(&self) -> Reply<Usage> {
         self.shared
             .call(method::ACCOUNT_USAGE_READ, json!({}), None, reply::typed)

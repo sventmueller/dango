@@ -10,11 +10,9 @@ use ide_process::tool::Helper;
 /// A running process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
-    /// Its number.
     pub pid: u32,
     /// The name of its program.
     pub name: String,
-    /// Its command line.
     pub(crate) command: String,
 }
 

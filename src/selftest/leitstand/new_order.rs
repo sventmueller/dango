@@ -113,7 +113,7 @@ fn typed(controller: &Retained<WindowController>) {
 /// Where planning cannot run, "Mit Planung" is off with its reason; the tab's picture; then the draft goes.
 fn course(controller: &Retained<WindowController>) {
     let shown = seen(controller);
-    let root = controller.project_root().unwrap_or_default();
+    let root = controller.folder().project_root().unwrap_or_default();
     let why = crate::leitstand::draft_context(crate::context::app().leitstand(), &root).why_no_planning();
     check(
         "\"Mit Planung\" can be chosen, or is off and says why",
@@ -140,7 +140,7 @@ fn discard(controller: &Retained<WindowController>, then: fn(&Retained<WindowCon
     wait_until(
         move || seen(&probe).is_none(),
         move |gone| {
-            let root = controller.project_root().unwrap_or_default();
+            let root = controller.folder().project_root().unwrap_or_default();
             let kept = crate::leitstand::drafts(crate::context::app().leitstand(), &root);
             if !pressed || !gone {
                 return give_up(SCENARIO, "\"Verwerfen\" closes the draft's tab");

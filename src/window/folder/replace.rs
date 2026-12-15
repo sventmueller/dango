@@ -9,7 +9,7 @@ use objc2::MainThreadOnly;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
 use splat_i18n::{t, tf};
 
-use super::folder_name;
+use super::{Folder, folder_name};
 use crate::window::{WindowController, layout};
 
 /// What replacing a window's folder would lose.
@@ -56,23 +56,23 @@ impl Losses {
     }
 }
 
-impl WindowController {
+impl Folder<'_> {
     /// Shows `folder` in this window in place of its own folder: at once when nothing would be lost, else after the
     /// sheet that asks. A window that waits for the answer to a sheet keeps its folder, and `folder` gets a window of
     /// its own, since replacing would answer that sheet for the user.
     pub(crate) fn open_in_place(&self, folder: PathBuf) {
-        let Some(window) = self.window() else { return };
+        let Some(window) = self.controller.window() else { return };
         if window.attachedSheet().is_some() {
-            return open_beside(self, folder);
+            return open_beside(self.controller, folder);
         }
-        let losses = Losses::of(self);
+        let losses = Losses::of(self.controller);
         if losses.is_empty() {
             return self.replace_project(folder);
         }
         let old = self.project().map(|p| folder_name(&p)).unwrap_or_default();
-        let this = objc2::rc::Weak::from(self);
+        let this = objc2::rc::Weak::from(self.controller);
         Alert::new(
-            self.mtm(),
+            self.controller.mtm(),
             &tf("„{}“ statt „{}“ öffnen?", &[&folder_name(&folder), &old]),
         )
         .warning()
@@ -85,7 +85,7 @@ impl WindowController {
             if response == NSAlertFirstButtonReturn {
                 open_beside(&this, folder);
             } else if response == NSAlertSecondButtonReturn {
-                this.replace_project(folder);
+                this.folder().replace_project(folder);
             }
         });
     }
@@ -94,14 +94,14 @@ impl WindowController {
     /// with its own layout in the tab in front; the other tabs close. Closing a document ends its terminal or agent
     /// session.
     fn replace_project(&self, folder: PathBuf) {
-        layout::save(self);
-        crate::editor::discard_changes(self);
-        self.clear_tabs();
-        self.folder_closes();
+        layout::save(self.controller);
+        crate::editor::discard_changes(self.controller);
+        self.controller.clear_tabs();
+        self.closes();
         self.set_project(Some(folder));
-        self.restore_layout();
-        if self.tab_ids().is_empty() {
-            self.open_welcome();
+        self.controller.restore_layout();
+        if self.controller.tab_ids().is_empty() {
+            self.controller.open_welcome();
         }
         crate::session::changed();
     }

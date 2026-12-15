@@ -22,7 +22,6 @@ fn headers(key: Option<&ApiKey>) -> Vec<(&'static str, String)> {
         .unwrap_or_default()
 }
 
-/// The request body.
 pub(crate) fn body(request: &Request<'_>) -> Value {
     let contents: Vec<Value> = merged(request.messages).iter().filter_map(content).collect();
     let mut thinking = json!({"includeThoughts": true});

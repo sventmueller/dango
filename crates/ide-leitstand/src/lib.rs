@@ -2,7 +2,7 @@
 //! held by the app context, since orders belong to the folder and not to a window (E166). Every event becomes an
 //! `Input` with both clocks; the step's log entries go to each order's log on the disk lane before any of its effects
 //! run (E167), and the effects run on the app's lanes, their results coming back to the main thread by id (E142,
-//! E143). Sessions run through one `ide_session::Registry` (E165). The views of B42 read and command it through the
+//! E143). Sessions run through one `ide_session::Registry` (E165). The Leitstand's views read and command it through the
 //! functions in `api`, and show what `model` makes of it. The app is reached through its [`Host`] and [`Services`]
 //! (E99).
 
@@ -127,9 +127,7 @@ enum Delivery {
     Trial(PathBuf, u64, crate::model::setup::Trial),
     /// The workflow file of `root` was written with the hash of its check commands, or what went wrong.
     SetupWritten(PathBuf, Result<String, ide_core::explain::Explained>),
-    /// Time passed.
     Tick,
-    /// The user's defaults changed.
     Settings,
     /// The login shell's environment is known, or waiting for it gave up.
     Environment,
@@ -175,7 +173,7 @@ struct Folder {
 /// Every folder's factory, the sessions of their orders, and what holds across folders.
 #[derive(Default)]
 pub struct Leitstand {
-    folders: RefCell<BTreeMap<PathBuf, Folder>>,
+    folders: Folders,
     /// Folders whose logs are being read.
     loading: RefCell<Vec<PathBuf>>,
     sessions: RefCell<sessions::Sessions>,
@@ -186,17 +184,37 @@ pub struct Leitstand {
     /// Steps whose log entries are on their way to disk; effects of later steps wait behind them.
     writing: Cell<usize>,
     listeners: RefCell<Vec<(ListenerId, Listener)>>,
-    back: OnceCell<Back>,
-    services: OnceCell<Arc<dyn Services>>,
+    bridge: Bridge,
     intake: RefCell<intake::Intake>,
     /// The number of the last order id given out.
     last_order: Cell<u64>,
-    /// The jobs that wait for the login shell's environment, oldest first.
-    environment: RefCell<Vec<EnvironmentJob>>,
     /// The user's defaults as a client sent them, in place of the settings file (E294).
     sent_defaults: RefCell<Option<UserDefaults>>,
     #[cfg(feature = "selftest")]
     probe: selftest_probe::Probe,
+}
+
+/// Every folder's factory with what the app keeps beside it, by the folder's root.
+#[derive(Default)]
+struct Folders(RefCell<BTreeMap<PathBuf, Folder>>);
+
+impl Folders {
+    fn borrow(&self) -> std::cell::Ref<'_, BTreeMap<PathBuf, Folder>> {
+        self.0.borrow()
+    }
+
+    fn borrow_mut(&self) -> std::cell::RefMut<'_, BTreeMap<PathBuf, Folder>> {
+        self.0.borrow_mut()
+    }
+}
+
+/// The Leitstand's way to the app: its host on the main thread, its services, and the jobs that wait for the login
+/// shell's environment, oldest first.
+#[derive(Default)]
+struct Bridge {
+    back: OnceCell<Back>,
+    services: OnceCell<Arc<dyn Services>>,
+    environment: RefCell<Vec<EnvironmentJob>>,
 }
 
 /// The way back from other threads to the app's host on the main thread (E142, E143): work the Leitstand starts
@@ -212,7 +230,6 @@ impl Back {
         ide_core::main_thread::main_soon(move || back.take(delivery));
     }
 
-    /// `deliver` after `delay`.
     fn deliver_after(&self, delay: Duration, delivery: Delivery) {
         let back = self.clone();
         ide_core::main_thread::main_after(delay, move || back.take(delivery));
@@ -243,39 +260,20 @@ impl Back {
 impl Leitstand {
     /// Binds the Leitstand to the host that holds it and to the app's services, once, as the app starts.
     pub fn bind(&self, host: Weak<dyn Host>, services: Arc<dyn Services>, mtm: MainThread) {
-        let _ = self.back.set(Back(Arc::new(MainBound::new(host, mtm))));
-        let _ = self.services.set(services);
-        self.start_intake();
+        let _ = self.bridge.back.set(Back(Arc::new(MainBound::new(host, mtm))));
+        let _ = self.bridge.services.set(services);
+        self.intake.borrow_mut().start_intake(&self.back());
     }
 
     /// The way back to the main thread for work that starts now.
-    #[expect(
-        clippy::expect_used,
-        reason = "the app delegate binds the Leitstand at startup, before any window opens"
-    )]
     pub fn back(&self) -> Back {
-        self.back
-            .get()
-            .cloned()
-            .expect("the app delegate binds the Leitstand before any window opens")
-    }
-
-    /// The app's services, for work on any thread.
-    #[expect(
-        clippy::expect_used,
-        reason = "the app delegate binds the Leitstand at startup, before any window opens"
-    )]
-    fn services(&self) -> Arc<dyn Services> {
-        self.services
-            .get()
-            .cloned()
-            .expect("the app delegate binds the Leitstand before any window opens")
+        self.bridge.back()
     }
 
     fn take(&self, cx: &dyn Host, delivery: Delivery) {
         match delivery {
             Delivery::Input(root, kind) => match *kind {
-                InputKind::Rules(rules) if !self.rules_differ(&root, &rules) => {}
+                InputKind::Rules(rules) if !self.folders.rules_differ(&root, &rules) => {}
                 InputKind::Agents(agents) => {
                     if let Some(folder) = self.folders.borrow_mut().get_mut(&root) {
                         folder.agents.clone_from(&agents);
@@ -330,7 +328,7 @@ impl Leitstand {
             }
             Delivery::Tick => self.tick(cx),
             Delivery::Settings => self.reload_all_rules(),
-            Delivery::Environment => self.environment_known(),
+            Delivery::Environment => self.bridge.environment_known(),
             Delivery::Sleep(asleep) => self.sleep(cx, asleep),
         }
     }
@@ -368,7 +366,7 @@ impl Leitstand {
         };
         let ended = learning::ended(&step.log);
         self.after(cx, root, step);
-        self.stop_setups(root);
+        self.folders.stop_setups(root);
         self.end_unwanted_starts(root);
         self.learn(root, &ended);
         self.changed(root);
@@ -436,28 +434,10 @@ impl Leitstand {
         }
     }
 
-    /// Whether any order of any folder runs, which keeps the ticks going.
-    fn any_running(&self) -> bool {
-        self.folders.borrow().values().any(|folder| {
-            folder
-                .factory
-                .orders()
-                .any(|o| !o.finished() && *o.condition() == ide_factory::Condition::Running)
-        })
-    }
-
-    /// Whether an order of any folder waits for a new day, which only the ticks bring (E168).
-    fn any_waits_for_day(&self) -> bool {
-        self.folders
-            .borrow()
-            .values()
-            .any(|folder| folder.factory.waits_for_day())
-    }
-
     /// Starts the ticks while an order runs or waits for a new day's budget (E168); they stop by themselves once none
     /// does.
     fn keep_ticking(&self) {
-        if self.shared.borrow().ticking || !(self.any_running() || self.any_waits_for_day()) {
+        if self.shared.borrow().ticking || !(self.folders.any_running() || self.folders.any_waits_for_day()) {
             return;
         }
         self.shared.borrow_mut().ticking = true;
@@ -486,16 +466,58 @@ impl Leitstand {
         self.keep_ticking();
     }
 
-    /// The folders with a factory.
-    fn roots(&self) -> Vec<PathBuf> {
-        self.folders.borrow().keys().cloned().collect()
-    }
-
     /// Hands `kind` to every folder's factory.
     fn broadcast(&self, cx: &dyn Host, kind: &InputKind) {
-        for root in self.roots() {
+        for root in self.folders.roots() {
             self.input(cx, &root, kind.clone());
         }
+    }
+}
+
+impl Bridge {
+    /// The way back to the main thread for work that starts now.
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate binds the Leitstand at startup, before any window opens"
+    )]
+    fn back(&self) -> Back {
+        self.back
+            .get()
+            .cloned()
+            .expect("the app delegate binds the Leitstand before any window opens")
+    }
+
+    /// The app's services, for work on any thread.
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate binds the Leitstand at startup, before any window opens"
+    )]
+    fn services(&self) -> Arc<dyn Services> {
+        self.services
+            .get()
+            .cloned()
+            .expect("the app delegate binds the Leitstand before any window opens")
+    }
+}
+
+impl Folders {
+    /// Whether any order of any folder runs, which keeps the ticks going.
+    fn any_running(&self) -> bool {
+        self.borrow().values().any(|folder| {
+            folder
+                .factory
+                .orders()
+                .any(|o| !o.finished() && *o.condition() == ide_factory::Condition::Running)
+        })
+    }
+
+    /// Whether an order of any folder waits for a new day, which only the ticks bring (E168).
+    fn any_waits_for_day(&self) -> bool {
+        self.borrow().values().any(|folder| folder.factory.waits_for_day())
+    }
+
+    fn roots(&self) -> Vec<PathBuf> {
+        self.borrow().keys().cloned().collect()
     }
 }
 
@@ -516,7 +538,7 @@ fn runs_while_quitting(effect: &Effect) -> bool {
 /// What waits on the main thread for the login shell's environment, in the order it came.
 type EnvironmentJob = Box<dyn FnOnce(&'static [(String, String)])>;
 
-impl Leitstand {
+impl Bridge {
     /// Runs `job` on the main thread with the login shell's environment once it is known, or with none after waiting
     /// for it in vain, after the jobs that wait already; no lane's worker is held while it waits, and the jobs queue
     /// their lane work in the order they came.

@@ -34,7 +34,6 @@ pub(super) fn show(view: &EditorTextView, found: Option<((usize, usize), (usize,
     view.ivars().vim.borrow_mut().marked = Some(marked);
 }
 
-/// Takes the mark away.
 pub(super) fn clear(view: &EditorTextView) {
     let Some(marked) = view.ivars().vim.borrow_mut().marked.take() else {
         return;

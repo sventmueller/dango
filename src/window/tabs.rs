@@ -133,7 +133,6 @@ impl Document {
         })
     }
 
-    /// What the document shows, such as a file's path.
     pub(crate) fn key(&self) -> Option<String> {
         self.key.borrow().clone()
     }
@@ -421,7 +420,7 @@ impl TabWindow {
         let controller_ref = Weak::from(controller);
         let follow = move || {
             if let Some(controller) = controller_ref.load() {
-                controller.follow_toolbar();
+                controller.sidebar().follow_toolbar();
             }
         };
         let toolbar_watch = super::full_screen::follow_frames(&[&content, &top], follow);
@@ -448,7 +447,6 @@ impl TabWindow {
         tab
     }
 
-    /// The window that shows the tab.
     pub(crate) fn window(&self) -> Retained<NSWindow> {
         self.shell.borrow().clone()
     }
@@ -531,7 +529,7 @@ impl TabWindow {
         self.panes.set_active(pane);
         self.refresh();
         if let Some(controller) = self.controller.load() {
-            controller.load_restored_editors(self);
+            controller.restoring().load_restored_editors(self);
         }
         match self.panes.focus_target(pane) {
             Some(view) => self.window().makeFirstResponder(Some(&view)),
@@ -587,7 +585,7 @@ impl TabWindow {
     pub(crate) fn refresh_accessory(&self) {
         self.show_accessory(&self.documents());
         if let Some(controller) = self.controller.load() {
-            controller.status_may_have_changed();
+            controller.workspace().status_may_have_changed();
         }
     }
 
@@ -645,7 +643,6 @@ impl TabWindow {
         title.clone_into(&mut self.shown_title.borrow_mut());
     }
 
-    /// The title last put on the tab.
     pub(super) fn shown_title(&self) -> String {
         self.shown_title.borrow().clone()
     }
@@ -677,7 +674,6 @@ impl TabWindow {
         self.picture.setImage(None);
     }
 
-    /// Whether the tab shows a picture of the sidebar.
     pub(crate) fn has_picture(&self) -> bool {
         self.picture.image().is_some()
     }
@@ -692,7 +688,6 @@ impl TabWindow {
         super::full_screen::toolbar_reach(&self.window(), &self.slot, &self.content)
     }
 
-    /// The width of the sidebar now.
     pub(crate) fn sidebar_width(&self) -> f64 {
         self.sidebar
             .viewController(self.window().mtm())

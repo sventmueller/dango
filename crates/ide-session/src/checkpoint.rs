@@ -10,21 +10,16 @@ use ide_git::{Checkpoint, CheckpointThread, Checkpoints, CommitId, Git};
 use crate::id::TurnId;
 use crate::inbox::{Inbound, Inbox};
 
-/// What a checkpoint worker reports.
 #[derive(Debug)]
 pub(crate) enum Report {
     /// The checkpoint before the prompt of `turn` was taken, or not.
     Taken {
         turn: TurnId,
         /// The checkpoint, or why there is none.
-        result: Result<Checkpoint, String>,
+        result: ide_git::Result<Checkpoint>,
     },
     /// Recording the end of `turn` in its checkpoint failed.
-    FinishFailed {
-        turn: TurnId,
-        /// Why.
-        message: String,
-    },
+    FinishFailed { turn: TurnId, message: String },
     /// The end of `turn` is recorded in its checkpoint.
     Finished {
         turn: TurnId,
@@ -54,14 +49,14 @@ impl Checkpointer {
         }
     }
 
-    fn with<R>(&self, f: impl FnOnce(&Checkpoints, &CheckpointThread) -> ide_git::Result<R>) -> Result<R, String> {
-        let thread = CheckpointThread::new(self.thread.clone()).map_err(|e| e.to_string())?;
+    fn with<R>(&self, f: impl FnOnce(&Checkpoints, &CheckpointThread) -> ide_git::Result<R>) -> ide_git::Result<R> {
+        let thread = CheckpointThread::new(self.thread.clone())?;
         let mut open = self.open.lock_or_reset("checkpoints");
         let checkpoints = match open.take() {
             Some(checkpoints) => checkpoints,
-            None => Checkpoints::open(&self.git, &self.folder).map_err(|e| e.to_string())?,
+            None => Checkpoints::open(&self.git, &self.folder)?,
         };
-        f(open.insert(checkpoints), &thread).map_err(|e| e.to_string())
+        f(open.insert(checkpoints), &thread)
     }
 
     /// Takes the checkpoint before the prompt of `turn`, with the unsaved `buffers`.
@@ -77,7 +72,7 @@ impl Checkpointer {
         if let Err(error) = spawned {
             reporting.push(Inbound::Checkpoint(Report::Taken {
                 turn,
-                result: Err(error.to_string()),
+                result: Err(error.into()),
             }));
         }
     }
@@ -94,7 +89,10 @@ impl Checkpointer {
                     started: checkpoint.commit.clone(),
                     finished,
                 })),
-                Err(message) => inbox.push(Inbound::Checkpoint(Report::FinishFailed { turn, message })),
+                Err(error) => inbox.push(Inbound::Checkpoint(Report::FinishFailed {
+                    turn,
+                    message: error.to_string(),
+                })),
             });
         if let Err(error) = spawned {
             reporting.push(Inbound::Checkpoint(Report::FinishFailed {

@@ -43,7 +43,6 @@ impl TrustNote {
         }
     }
 
-    /// The note's view.
     pub(super) fn view(&self) -> &NSStackView {
         &self.view
     }
@@ -93,7 +92,6 @@ impl TrustNote {
         true
     }
 
-    /// Whether the note shows.
     #[cfg(feature = "selftest")]
     pub(crate) fn is_shown(&self) -> bool {
         !self.view.isHidden()

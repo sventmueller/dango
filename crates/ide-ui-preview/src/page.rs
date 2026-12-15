@@ -148,7 +148,6 @@ impl Views {
         self.bar_height.setConstant(if on { BAR_HEIGHT } else { 0.0 });
     }
 
-    /// Whether the offer shows.
     pub(crate) fn offers_web_pictures(&self) -> bool {
         !self.bar.isHidden()
     }

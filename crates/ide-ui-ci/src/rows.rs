@@ -28,7 +28,6 @@ const RETURN_KEYS: [u16; 2] = [36, 76];
 const RUN_HEIGHT: f64 = 36.0;
 pub(crate) const JOB_HEIGHT: f64 = 24.0;
 const STEP_HEIGHT: f64 = 22.0;
-/// The size of a row's state symbol.
 const SYMBOL_POINTS: f64 = 12.0;
 /// The room between a row's text and the value at its end.
 const VALUE_GAP: f64 = 6.0;
@@ -144,7 +143,6 @@ impl CiPanel {
         self.read().items.iter().find(|i| i.number == number).cloned()
     }
 
-    /// Whether the panel talks to GitHub.
     pub(crate) fn is_github(&self) -> bool {
         self.read().forge.as_ref().is_some_and(|f| f.kind == Kind::GitHub)
     }
@@ -205,7 +203,6 @@ impl CiPanel {
         Some(styled_cell(self.mtm(), &self.texts(key)?))
     }
 
-    /// What the row of `key` shows.
     pub(crate) fn texts(&self, key: &Key) -> Option<Texts> {
         let state = self.read();
         Some(match *key {
@@ -240,7 +237,6 @@ impl CiPanel {
         })
     }
 
-    /// The keys of the selected rows.
     pub(crate) fn selected_keys(&self) -> Vec<Key> {
         let outline = &self.ui().outline;
         (0..outline.numberOfRows())
@@ -516,7 +512,6 @@ impl CiPanel {
     }
 }
 
-/// Finds job `id` of `run` without copying it.
 /// The colour of `state`, which its symbol and word say too.
 pub(crate) fn color(state: State) -> Retained<NSColor> {
     match state {
@@ -600,7 +595,6 @@ fn item_texts(item: &Item, change: bool, github: bool) -> Texts {
     }
 }
 
-/// A row as `texts` has it.
 fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSView> {
     let cell = NSTableCellView::new(mtm);
     let icon = NSImageView::new(mtm);

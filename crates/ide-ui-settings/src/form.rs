@@ -47,7 +47,6 @@ const LINE: &str = "settings.line";
 const EXTRA: &str = "settings.extra";
 const GROUP: &str = "settings.group";
 
-/// A section's heading.
 pub(crate) fn heading(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let heading = label(mtm, &plain(text));
     heading.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
@@ -96,7 +95,6 @@ pub(crate) fn problem(mtm: MainThreadMarker) -> Retained<NSTextField> {
     problem
 }
 
-/// A switch that sends `action` to `target`, on when `on`.
 pub(crate) fn switch(mtm: MainThreadMarker, target: &AnyObject, action: Sel, on: bool) -> Retained<NSSwitch> {
     let switch = NSSwitch::new(mtm);
     switch.setControlSize(NSControlSize::Small);
@@ -105,7 +103,6 @@ pub(crate) fn switch(mtm: MainThreadMarker, target: &AnyObject, action: Sel, on:
     switch
 }
 
-/// Turns `switch` on or off.
 pub(crate) fn set_on(switch: &NSSwitch, on: bool) {
     switch.setState(isize::from(on));
 }
@@ -180,7 +177,6 @@ impl Row {
         }
     }
 
-    /// The row's title, if it has one.
     pub(crate) fn caption(&self) -> Option<&NSTextField> {
         self.title.as_deref()
     }

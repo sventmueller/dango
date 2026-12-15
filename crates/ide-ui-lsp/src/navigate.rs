@@ -359,9 +359,7 @@ fn parsed_symbols(view: &dyn Editor) {
 pub struct SymbolRow {
     /// How many symbols it is inside.
     pub depth: usize,
-    /// What it is.
     pub kind: SymbolKind,
-    /// Its name.
     pub name: String,
     /// The UTF-16 offset of its name, where choosing it goes.
     pub offset: usize,

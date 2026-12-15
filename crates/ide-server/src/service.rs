@@ -6,6 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::CliError;
+
 /// The unit's name, neutral like the program's (E18).
 const UNIT: &str = "ide-server.service";
 /// The exit code that asks systemd for a restart: `Restart=on-failure` restarts on any code but 0.
@@ -22,19 +24,19 @@ pub(crate) struct Setup {
 }
 
 /// `setup`: enables the unit where the user has systemd and prints what it found as JSON.
-pub(crate) fn setup() -> Result<(), String> {
+pub(crate) fn setup() -> Result<(), CliError> {
     let found = setup_in(&System::here())?;
-    println!("{}", serde_json::to_string(&found).map_err(|error| error.to_string())?);
+    println!("{}", serde_json::to_string(&found)?);
     Ok(())
 }
 
 /// `uninstall`: stops and removes the unit, if there is one.
-pub(crate) fn uninstall() -> Result<(), String> {
+pub(crate) fn uninstall() -> Result<(), CliError> {
     uninstall_in(&System::here())
 }
 
 /// Starts the server through its unit where it has one, else detached.
-pub(crate) fn start() -> Result<(), String> {
+pub(crate) fn start() -> Result<(), CliError> {
     let system = System::here();
     if system.unit().exists() && system.systemctl(&["start", UNIT]) {
         return Ok(());
@@ -97,7 +99,7 @@ impl System {
     }
 }
 
-fn setup_in(system: &System) -> Result<Setup, String> {
+fn setup_in(system: &System) -> Result<Setup, CliError> {
     if !system.systemctl(&["show-environment"]) {
         return Ok(Setup {
             systemd: false,
@@ -106,12 +108,12 @@ fn setup_in(system: &System) -> Result<Setup, String> {
     }
     let unit = system.unit();
     if let Some(folder) = unit.parent() {
-        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        std::fs::create_dir_all(folder)?;
     }
     let text = unit_text(&exec_of(&system.program, &system.home));
-    std::fs::write(&unit, text).map_err(|error| format!("{}: {error}", unit.display()))?;
+    std::fs::write(&unit, text).map_err(|error| CliError::File(unit.clone(), error))?;
     if !system.systemctl(&["daemon-reload"]) || !system.systemctl(&["enable", UNIT]) {
-        return Err("systemctl --user could not enable the server".into());
+        return Err(CliError::NotEnabled);
     }
     Ok(Setup {
         systemd: true,
@@ -119,13 +121,13 @@ fn setup_in(system: &System) -> Result<Setup, String> {
     })
 }
 
-fn uninstall_in(system: &System) -> Result<(), String> {
+fn uninstall_in(system: &System) -> Result<(), CliError> {
     let unit = system.unit();
     if !unit.exists() {
         return Ok(());
     }
     system.systemctl(&["disable", "--now", UNIT]);
-    std::fs::remove_file(&unit).map_err(|error| format!("{}: {error}", unit.display()))?;
+    std::fs::remove_file(&unit).map_err(|error| CliError::File(unit.clone(), error))?;
     system.systemctl(&["daemon-reload"]);
     Ok(())
 }

@@ -396,7 +396,7 @@ fn answer(
             Ok(fields) => fields,
             Err(why) => {
                 eprintln!("companion: answer not read: {why}");
-                return done(Err(why));
+                return done(Err(why.to_string()));
             }
         };
         let (mut receipt, mut detail, mut asset) = (None::<Receipt>, None, None);

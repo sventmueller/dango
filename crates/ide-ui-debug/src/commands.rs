@@ -191,7 +191,6 @@ impl DebugCommands {
         self.ivars().upgrade()?.panels.of(window)
     }
 
-    /// The debugger of the window in front.
     fn front_panel(&self) -> Option<Retained<DebugPanel>> {
         let window = Workspace::frontmost()?;
         window.parts_ready();

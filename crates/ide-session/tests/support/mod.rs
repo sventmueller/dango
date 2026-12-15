@@ -185,7 +185,6 @@ pub(crate) fn claude(
     std::fs::write(dir.join("frames.ndjson"), frames.join("\n") + "\n").unwrap();
     std::fs::write(dir.join("after.ndjson"), after.join("\n") + "\n").unwrap();
     let sent = dir.join("sent.ndjson");
-    let script = dir.join("claude");
     let then = if exit {
         "exit 0".to_string()
     } else {
@@ -207,8 +206,7 @@ pub(crate) fn claude(
         sent = sent.display(),
         frames = dir.join("frames.ndjson").display(),
     );
-    std::fs::write(&script, body).unwrap();
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let script = ide_core::testing::script(dir, "claude", &body);
     let env = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
     (AgentPath::claude(script), env)
 }

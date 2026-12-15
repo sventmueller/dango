@@ -32,7 +32,6 @@ pub const LIMITS: [Limit; 10] = [
     Limit::WindowStartPercent,
 ];
 
-/// The title of `limit`'s row.
 pub fn limit_title(limit: Limit) -> &'static str {
     match limit {
         Limit::StallMinutes => t("Hängt nach (min):"),
@@ -98,7 +97,6 @@ pub struct DefaultsForm {
 }
 
 impl DefaultsForm {
-    /// The form over `defaults`.
     pub fn new(defaults: UserDefaults) -> DefaultsForm {
         DefaultsForm { defaults }
     }
@@ -108,7 +106,6 @@ impl DefaultsForm {
         &self.defaults
     }
 
-    /// The ranked list of `role`.
     pub fn list(&self, role: Role) -> &[RankEntry] {
         self.defaults.role(role)
     }
@@ -174,7 +171,6 @@ impl DefaultsForm {
         self.defaults.set_budgets(budgets);
     }
 
-    /// The value of `limit`.
     pub fn limit(&self, limit: Limit) -> u64 {
         self.defaults.limits().get(limit)
     }
@@ -336,7 +332,6 @@ impl ProjectValue {
         isize::try_from(index).unwrap_or(0)
     }
 
-    /// The value of `tag`.
     pub fn of_tag(tag: isize) -> Option<ProjectValue> {
         ProjectValue::all().get(usize::try_from(tag).ok()?).copied()
     }
@@ -462,7 +457,6 @@ impl ProjectFile {
             .unwrap_or_default()
     }
 
-    /// The text as edited.
     pub fn text(&self) -> &str {
         &self.text
     }

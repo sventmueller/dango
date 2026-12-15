@@ -1,4 +1,4 @@
-//! Underlines and strike lines (F8): the kinds of underline, which cells carry which, and how each is drawn.
+//! Underlines and strike lines (F30): the kinds of underline, which cells carry which, and how each is drawn.
 
 use ide_terminal::{Cell, CellFlags, Point};
 use objc2_core_foundation::CGRect;
@@ -9,15 +9,10 @@ use crate::render::{Canvas, INSET_Y, Metrics, rect};
 /// The kinds of underline a cell can carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stroke {
-    /// One line.
     Single,
-    /// Two lines.
     Double,
-    /// A wave.
     Curly,
-    /// Dots.
     Dotted,
-    /// Dashes.
     Dashed,
 }
 

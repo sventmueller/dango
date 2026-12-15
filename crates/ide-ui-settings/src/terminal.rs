@@ -101,7 +101,6 @@ define_class!(
     }
 );
 
-/// A switch of the tab.
 pub(super) struct Switch {
     /// The heading of the section the switch opens; `None` where it goes on in the section above.
     pub(super) group: Option<&'static str>,

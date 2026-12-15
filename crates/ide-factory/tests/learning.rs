@@ -100,7 +100,7 @@ fn the_better_first_pass_rate_breaks_a_tie_between_builders_and_the_evidence_say
     app.send(InputKind::Approve(next.clone()));
     app.settle();
     let order = app.get(&next);
-    let builder = order.session(Role::Builder).map(|s| s.entry().agent.clone());
+    let builder = order.crew().session(Role::Builder).map(|s| s.entry().agent.clone());
     assert_eq!(
         builder,
         Some(Agent::Codex),
@@ -119,7 +119,7 @@ fn the_better_first_pass_rate_breaks_a_tie_between_builders_and_the_evidence_say
         })
     };
     assert_eq!(note(order.deviations()), Some((Role::Builder, Agent::Claude, 100, 0)));
-    let evidence = order.evidence().expect("sealed");
+    let evidence = order.review().evidence().expect("sealed");
     assert_eq!(
         note(evidence.deviations()),
         Some((Role::Builder, Agent::Claude, 100, 0))
@@ -137,7 +137,7 @@ fn without_enough_orders_the_ranked_list_decides() {
     app.settle();
     let order = app.get(&next);
     assert_eq!(
-        order.session(Role::Builder).map(|s| s.entry().agent.clone()),
+        order.crew().session(Role::Builder).map(|s| s.entry().agent.clone()),
         Some(Agent::Claude)
     );
     assert!(
@@ -189,10 +189,10 @@ fn a_rule_proposal_waits_at_g1_with_the_scouts_specification_even_in_stage_one()
     assert_eq!(order.station(), Station::Spec);
     assert_eq!(*order.condition(), Condition::Waiting(WaitReason::SpecApproval));
     assert_eq!(
-        order.session(Role::Scout).map(|s| s.entry().agent.clone()),
+        order.crew().session(Role::Scout).map(|s| s.entry().agent.clone()),
         Some(Agent::Own)
     );
-    assert!(order.session(Role::Planner).is_none());
+    assert!(order.crew().session(Role::Planner).is_none());
     assert_eq!(
         order.criteria().len(),
         1,
@@ -203,7 +203,10 @@ fn a_rule_proposal_waits_at_g1_with_the_scouts_specification_even_in_stage_one()
     app.send(InputKind::Approve(id.clone()));
     app.settle();
     assert_eq!(app.station(&id), Station::Build);
-    assert!(app.get(&id).accepted().is_none(), "nothing is taken over without G2");
+    assert!(
+        app.get(&id).acceptance().accepted().is_none(),
+        "nothing is taken over without G2"
+    );
 }
 
 #[test]

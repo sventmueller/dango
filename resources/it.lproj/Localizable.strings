@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Al momento non è possibile accedere ai file. Le tue modifiche non sono salvate e restano nell’editor.";
 "Ohne Ergebnis" = "Nessun risultato";
 "Der Job wurde übersprungen und hat kein Log." = "Il job è stato saltato e non ha un log.";
+"Der Server spricht eine andere Protokollversion als diese App." = "Il server usa una versione del protocollo diversa da quella di questa app.";

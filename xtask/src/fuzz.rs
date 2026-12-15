@@ -41,6 +41,28 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
     ("ide-project", "editorconfig", &["fuzz/ide-project/seeds/editorconfig"]),
     ("ide-project", "ignore_rules", &["fuzz/ide-project/seeds/ignore_rules"]),
     ("ide-restore", "restore", &["fuzz/ide-restore/seeds/restore"]),
+    (
+        "ide-companion",
+        "companion_snapshot",
+        &["fuzz/ide-companion/seeds/companion_snapshot"],
+    ),
+    (
+        "ide-companion",
+        "companion_grant",
+        &["fuzz/ide-companion/seeds/companion_grant"],
+    ),
+    ("ide-remote", "remote_probe", &["fuzz/ide-remote/seeds/remote_probe"]),
+    ("ide-remote", "remote_status", &["fuzz/ide-remote/seeds/remote_status"]),
+    (
+        "ide-remote",
+        "remote_askpass",
+        &["fuzz/ide-remote/seeds/remote_askpass"],
+    ),
+    (
+        "ide-remote",
+        "remote_transcript",
+        &["fuzz/ide-remote/seeds/remote_transcript"],
+    ),
     ("ide-terminal", "scan", &["fuzz/ide-terminal/seeds/scan"]),
     ("ide-terminal", "procargs", &["fuzz/ide-terminal/seeds/procargs"]),
     ("ide-terminal", "terminal", &["fuzz/ide-terminal/seeds/terminal"]),

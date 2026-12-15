@@ -24,7 +24,6 @@ impl EditorSerial {
         EditorSerial(number)
     }
 
-    /// The serial's number.
     pub const fn get(self) -> u64 {
         self.0
     }

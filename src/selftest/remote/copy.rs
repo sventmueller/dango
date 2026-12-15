@@ -39,15 +39,15 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>) {
                 return give_up(SCENARIO, "the copy holds a text file");
             };
             read_only(&first);
-            controller.activate_panel(Panel::Files);
+            controller.sidebar().activate_panel(Panel::Files);
             let tree = controller.clone();
             wait_until(
-                move || tree.tree_rows() > 0,
+                move || crate::window::tree_rows(&tree) > 0,
                 move |shown| {
                     check(
                         "the file list shows the copy",
                         shown,
-                        controller.tree_rows().to_string(),
+                        crate::window::tree_rows(&controller).to_string(),
                     );
                     opened(controller, remote, files);
                 },
@@ -125,7 +125,7 @@ fn opened(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec
 
 /// The project search finds a word of the first of `files` in the copy, and offers replacing there.
 fn searched(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<PathBuf>) {
-    let Some(panel) = controller.search_panel() else {
+    let Some(panel) = crate::window::search_panel(&controller) else {
         return give_up(SCENARIO, "the remote workspace has a search panel");
     };
     let word = std::fs::read_to_string(&files[0]).ok().and_then(|text| word_of(&text));
@@ -137,7 +137,7 @@ fn searched(controller: Retained<WindowController>, remote: Rc<Remote>, files: V
         );
         return quick(controller, remote, files);
     };
-    controller.activate_panel(Panel::Search);
+    controller.sidebar().activate_panel(Panel::Search);
     search::type_query(&panel, &word);
     let relative = relative(&remote.base, &files[0]);
     let probe = panel.clone();
@@ -168,19 +168,23 @@ fn quick(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    controller.quick_open_with(&name);
+    crate::window::quick_open_with(&controller, &name);
     let (probe, wanted) = (controller.clone(), name.clone());
     wait_within(
         FIND,
-        move || probe.quick_open_hits().iter().any(|hit| hit.contains(&wanted)),
+        move || {
+            crate::window::quick_open_hits(&probe)
+                .iter()
+                .any(|hit| hit.contains(&wanted))
+        },
         move |found| {
-            let hits = controller.quick_open_hits();
+            let hits = crate::window::quick_open_hits(&controller);
             check(
                 "Open Quickly finds a file of the copy",
                 found,
                 format!("{name}: {hits:?}"),
             );
-            controller.close_quick_open();
+            crate::window::close_quick_open(&controller);
             previewed(controller, remote, files);
         },
     );

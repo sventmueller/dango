@@ -171,21 +171,21 @@ fn timeline(root: PathBuf) {
 }
 
 fn tree_rows(root: &Path) -> isize {
-    window::for_project(root).map_or(0, |c| c.tree_rows())
+    window::for_project(root).map_or(0, |c| crate::window::tree_rows(&c))
 }
 
 fn tree(root: PathBuf) {
     let Some(controller) = window::for_project(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    controller.activate_panel(Panel::Files);
+    controller.sidebar().activate_panel(Panel::Files);
     let probe = root.clone();
     helpers::wait_within(
         LISTING,
         move || tree_rows(&probe) >= 2,
         move |_| {
             if let Some(controller) = window::for_project(&root) {
-                controller.click_in_tree(&root.join("wide"), false);
+                crate::window::click_in_tree(&controller, &root.join("wide"), false);
             }
             let probe = root.clone();
             helpers::wait_within(
@@ -208,7 +208,7 @@ fn scroll_tree(root: PathBuf) {
     let Some(controller) = window::for_project(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(scroll) = controller.file_tree_outline().and_then(|o| o.enclosingScrollView()) else {
+    let Some(scroll) = crate::window::file_tree_outline(&controller).and_then(|o| o.enclosingScrollView()) else {
         return give_up(NAME, "the file tree shows");
     };
     both(&controller, scroll, 1.0, TREE, || finish(NAME));
@@ -246,7 +246,7 @@ fn scroll_through(
     then: impl FnOnce(Vec<Duration>, TickReading) + 'static,
 ) {
     let window = controller.id();
-    let _ = controller.take_ticks();
+    let _ = crate::window::take_ticks(controller);
     steps(
         pace.away + pace.back,
         move |at| {
@@ -261,7 +261,7 @@ fn scroll_through(
 }
 
 fn ticks_of(window: WindowId) -> TickReading {
-    crate::host::window(window).map_or(TickReading::Unavailable, |c| c.take_ticks())
+    crate::host::window(window).map_or(TickReading::Unavailable, |c| crate::window::take_ticks(&c))
 }
 
 /// Moves what `scroll` shows by `screens` of its height, as far as its document goes.
@@ -275,7 +275,6 @@ fn scroll_by(scroll: &NSScrollView, screens: f64) {
     scroll.reflectScrolledClipView(&clip);
 }
 
-/// The `percent` percentile of `sorted`.
 pub(super) fn percentile(sorted: &[Duration], percent: usize) -> Duration {
     let index = (sorted.len().saturating_sub(1) * percent + 50) / 100;
     sorted.get(index).copied().unwrap_or_default()

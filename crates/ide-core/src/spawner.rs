@@ -51,17 +51,14 @@ struct Entry {
 }
 
 impl Processes {
-    /// An empty register.
     pub fn new() -> Processes {
         Processes::default()
     }
 
-    /// How many processes are registered.
     pub fn len(&self) -> usize {
         self.running.lock_ignoring_poison().len()
     }
 
-    /// Whether no process is registered.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

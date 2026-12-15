@@ -33,7 +33,6 @@ pub struct Answer {
 }
 
 impl Job {
-    /// The revision it parses.
     pub fn revision(&self) -> Revision {
         self.revision
     }
@@ -65,7 +64,6 @@ impl Job {
 }
 
 impl Answer {
-    /// The revision it was parsed from.
     pub fn revision(&self) -> Revision {
         self.revision
     }

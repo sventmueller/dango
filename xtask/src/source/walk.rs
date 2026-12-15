@@ -10,6 +10,7 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, ImplItem, Item, Macro, Stmt, Token, TraitItem};
 
+use super::host_slot;
 use super::index::{BlockScope, Imports};
 use super::{Build, Index, Source, cfg};
 
@@ -169,7 +170,12 @@ impl<H: Hooks> Walker<'_, '_, H> {
     fn macro_body(&mut self, mac: &Macro) {
         let tokens = mac.tokens.clone();
         let name = mac.path.segments.last().map(|s| name(&s.ident)).unwrap_or_default();
-        let items = syn::parse2::<syn::File>(tokens.clone()).or_else(|error| {
+        let items = if name == host_slot::NAME {
+            host_slot::expand(tokens.clone(), syn::spanned::Spanned::span(&mac.path))
+        } else {
+            syn::parse2::<syn::File>(tokens.clone())
+        };
+        let items = items.or_else(|error| {
             if name != "thread_local" {
                 return Err(error);
             }

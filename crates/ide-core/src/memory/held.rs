@@ -160,7 +160,6 @@ impl Reading {
         reading
     }
 
-    /// The bytes of `kind`.
     pub fn get(&self, kind: Kind) -> u64 {
         self.bytes[kind.index()]
     }
@@ -207,7 +206,6 @@ impl Ledger {
         self.peak_total = self.peak_total.max(reading.total());
     }
 
-    /// The latest reading.
     pub fn last(&self) -> Reading {
         self.last
     }

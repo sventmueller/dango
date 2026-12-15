@@ -59,7 +59,6 @@ fn folders() -> Vec<PathBuf> {
     )
 }
 
-/// One rule of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Row {
     pub(crate) project: PathBuf,
@@ -228,7 +227,6 @@ impl StoredRules {
         self.update_button();
     }
 
-    /// What column `column` of row `row` shows.
     fn cell(&self, row: usize, column: usize) -> Option<String> {
         let rows = self.ivars().rows.borrow();
         row_cells(rows.get(row)?).into_iter().nth(column)

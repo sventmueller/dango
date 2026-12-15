@@ -222,7 +222,6 @@ impl Vim {
         1 + self.buffer.get_followers(self.group).len()
     }
 
-    /// The mode the keys are in.
     pub fn mode(&self) -> Mode {
         if self.search.is_open() {
             return Mode::Prompt;

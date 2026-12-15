@@ -9,7 +9,6 @@ use crate::run::Output;
 use crate::said::Said;
 use crate::status::{EntryKind, StatusOptions, Untracked};
 
-/// How to commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CommitOptions {
     /// Replace the last commit; an empty message keeps its message.
@@ -89,7 +88,6 @@ impl Repository {
         Ok(self.resolve("MERGE_HEAD")?.is_some())
     }
 
-    /// The files with merge conflicts.
     pub(crate) fn unmerged_paths(&self) -> Result<Vec<PathBuf>> {
         let status = self.status(StatusOptions {
             untracked: Untracked::No,

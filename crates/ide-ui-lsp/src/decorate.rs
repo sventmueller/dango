@@ -263,10 +263,12 @@ fn show_marks(view: &dyn Editor, source: u64, marks: Vec<Mark>, lines: Option<Li
         state.marks = marks.into();
         state.line_marks = lines.filter(|_| alone).map(|lines| (revision, Rc::new(lines)));
     }
-    paint(view);
+    // The colours do not depend on the marks, which the squiggles' overlay draws; painting them again took milliseconds.
+    redraw_squiggles(view);
     view.redraw_gutter();
     view.diagnostics_changed();
     super::status::refresh(view);
+    super::actions::diagnostics_changed(view);
 }
 
 /// The stretches `tokens` colour in `text`, the text they were computed for, which the editor's lexer colours when
@@ -341,13 +343,13 @@ fn changed_within(old: &[Painted], new: &[Painted], visible: &Range<usize>) -> O
     Some(start.max(visible.start)..end.min(visible.end)).filter(|range| !range.is_empty())
 }
 
-/// The marks of `old` from other servers than `source` with `new`, the marks `source` sends now (E140).
 /// Whether the marks of `source` among `old` are `new`, in the same order.
 fn same_marks(old: &[Mark], source: u64, new: &[Mark]) -> bool {
     let mut kept = old.iter().filter(|m| m.source == source);
     new.iter().all(|mark| kept.next() == Some(mark)) && kept.next().is_none()
 }
 
+/// The marks of `old` from other servers than `source` with `new`, the marks `source` sends now (E140).
 fn replaced(old: Vec<Mark>, source: u64, mut new: Vec<Mark>) -> Vec<Mark> {
     new.extend(old.into_iter().filter(|m| m.source != source));
     new
@@ -470,6 +472,10 @@ pub fn paint_tokens(view: &dyn Editor, range: &Range<usize>) {
 
 fn finish_paint(view: &dyn Editor) {
     view.paint_found();
+    redraw_squiggles(view);
+}
+
+fn redraw_squiggles(view: &dyn Editor) {
     if let Some(overlay) = view.lsp().borrow().squiggles.as_ref().and_then(Weak::load) {
         overlay.setNeedsDisplay(true);
     }

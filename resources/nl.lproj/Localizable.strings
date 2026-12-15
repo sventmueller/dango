@@ -3246,3 +3246,4 @@
 "Gerade ist kein Dateizugriff möglich. Deine Änderungen sind nicht gesichert und bleiben im Editor." = "Op dit moment is geen toegang tot bestanden mogelijk. Je wijzigingen zijn niet bewaard en blijven in de editor.";
 "Ohne Ergebnis" = "Zonder resultaat";
 "Der Job wurde übersprungen und hat kein Log." = "De job is overgeslagen en heeft geen log.";
+"Der Server spricht eine andere Protokollversion als diese App." = "De server gebruikt een andere protocolversie dan deze app.";

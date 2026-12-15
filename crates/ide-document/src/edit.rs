@@ -49,7 +49,6 @@ pub struct Change {
     pub new_end: Point,
     /// The new text's length in UTF-16 code units.
     pub text_utf16: usize,
-    /// The new text.
     pub text: String,
 }
 
@@ -448,7 +447,7 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
 
-        /// The edits a document's text gets in place are those of its copy as a string, the path before E323.
+        /// The edits a document's text gets in place are those of its copy as a string, the slower path E323 replaced.
         #[test]
         fn a_text_compared_in_place_gets_the_edits_of_its_copy(
             old in lines(),

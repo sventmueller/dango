@@ -21,7 +21,6 @@ fn headers(key: Option<&ApiKey>) -> Vec<(&'static str, String)> {
         .unwrap_or_default()
 }
 
-/// The request body.
 pub(crate) fn body(request: &Request<'_>, kind: ProviderKind) -> Value {
     let mut messages = vec![json!({"role": "system", "content": request.system})];
     for message in merged(request.messages) {

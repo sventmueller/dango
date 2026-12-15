@@ -82,7 +82,7 @@ fn panel(folders: Rc<Vec<PathBuf>>, n: usize, readings: Readings) {
     let Some(controller) = folders.last().and_then(|folder| helpers::window_of(folder)) else {
         return give_up(NAME, "the last workspace is open");
     };
-    controller.activate_panel(panel);
+    controller.sidebar().activate_panel(panel);
     settled(move || {
         read(&readings, format!("panel {panel:?}"));
         self::panel(folders, n + 1, readings);
@@ -123,7 +123,7 @@ fn tabs(folders: Rc<Vec<PathBuf>>, readings: Readings) {
     helpers::wait_until(
         move || {
             shown(&first)
-                && (others.iter()).all(|folder| helpers::window_of(folder).is_some_and(|w| w.is_away()))
+                && (others.iter()).all(|folder| helpers::window_of(folder).is_some_and(|w| w.workspace().is_away()))
                 && !ide_ui_browser::web_content_pids().is_empty()
         },
         move |loaded| {
@@ -200,7 +200,7 @@ fn panel_views(folders: &[PathBuf]) -> Held {
     folders
         .iter()
         .filter_map(|folder| helpers::window_of(folder))
-        .flat_map(|controller| Panel::ALL.map(|panel| (panel, controller.panel_page(panel))))
+        .flat_map(|controller| Panel::ALL.map(|panel| (panel, crate::window::panel_page(&controller, panel))))
         .filter_map(|(panel, page)| Some((panel, page?)))
         .flat_map(|(panel, page)| page.subviews().to_vec().into_iter().map(move |view| (panel, view)))
         .map(|(panel, view)| (format!("panel {panel:?}"), Weak::from(&*view)))
@@ -229,7 +229,7 @@ fn close(folders: &[PathBuf], readings: Readings) {
     let tabs = tab_views(&folders[1..]);
     for folder in &folders[1..] {
         if let Some(controller) = helpers::window_of(folder) {
-            controller.remove_workspace();
+            controller.workspace().remove();
         }
     }
     let gone: Vec<PathBuf> = folders[1..].to_vec();
@@ -315,5 +315,5 @@ fn read(readings: &Readings, what: String) {
 }
 
 fn shown(controller: &WindowController) -> bool {
-    !controller.is_away() && controller.windows_on_screen() > 0
+    !controller.workspace().is_away() && crate::window::windows_on_screen(controller) > 0
 }

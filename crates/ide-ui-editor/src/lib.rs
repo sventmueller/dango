@@ -209,7 +209,6 @@ pub fn find_editor_in(cx: &State, serial: EditorSerial) -> Option<Retained<Edito
     cx.editors().live().into_iter().find(|v| v.ivars().serial == serial)
 }
 
-/// The editor of `path` in `workspace`.
 pub fn editor_for(workspace: &(impl AsWorkspace + ?Sized), path: &Path) -> Option<Retained<EditorTextView>> {
     workspace_editors(&workspace.as_workspace())
         .into_iter()
@@ -230,7 +229,6 @@ pub fn utf16_in(view: &EditorTextView, rect: NSRect) -> std::ops::Range<usize> {
     start..end.max(start)
 }
 
-/// The tab that shows `view`.
 pub fn tab_of(view: &EditorTextView) -> Option<TabId> {
     view.ivars().tab.get()
 }
@@ -400,7 +398,6 @@ pub fn open_tab(workspace: &(impl AsWorkspace + ?Sized), path: &Path, font_size:
     );
 }
 
-/// Opens an empty, untitled editor tab in `workspace`.
 pub fn new_untitled(workspace: &(impl AsWorkspace + ?Sized), font_size: f64) {
     opening::new_untitled(&workspace.as_workspace(), font_size);
 }
@@ -562,7 +559,6 @@ pub fn display_name(path: &Path) -> String {
         .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// The title of a file's tab.
 pub fn tab_title(path: &Path) -> String {
     host::host().tab_title(path)
 }
@@ -576,7 +572,6 @@ fn document_path(path: &Path) -> PathBuf {
     }
 }
 
-/// The key of the editor tab of `path`.
 pub fn tab_key(path: &Path) -> String {
     document_path(path).to_string_lossy().into_owned()
 }
@@ -628,24 +623,20 @@ pub fn check_recovered(ids: &[RecoveryId]) {
     }
 }
 
-/// The editor of the document `tab` in `workspace`.
 pub fn editor_of_tab(workspace: &(impl AsWorkspace + ?Sized), tab: TabId) -> Option<Retained<EditorTextView>> {
     tab_editor(&state(), &workspace.as_workspace(), tab)
 }
 
-/// The editor of `cx` of the document `tab` in `workspace`.
 fn tab_editor(cx: &State, workspace: &Workspace, tab: TabId) -> Option<Retained<EditorTextView>> {
     editors_in(cx, workspace)
         .into_iter()
         .find(|view| view.ivars().tab.get() == Some(tab))
 }
 
-/// The open editors of `workspace`.
 fn workspace_editors(workspace: &Workspace) -> Vec<Retained<EditorTextView>> {
     editors_in(&state(), workspace)
 }
 
-/// The editors of `cx` in `workspace`.
 fn editors_in(cx: &State, workspace: &Workspace) -> Vec<Retained<EditorTextView>> {
     cx.editors()
         .live()

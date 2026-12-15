@@ -1,5 +1,5 @@
-//! Drawing the insets: at the end of a line or into the gap their kern left, from the overlay or from TextKit's layout
-//! fragments, and what lies under the pointer for clicks and tooltips.
+//! Drawing the insets: at the end of a line or into the gap their kern left, from TextKit's layout fragments, and what
+//! lies under the pointer for clicks and tooltips.
 
 use std::ops::Range;
 
@@ -16,8 +16,9 @@ use super::{
 use crate::EditorTextView;
 use crate::util::{constant, ns};
 
-/// Draws the insets of `view` in `dirty`, as the overlay asks. While scrolling, AppKit draws ahead of the visible
-/// part, and what it drew there is shown later without drawing again, so `dirty` decides, not the visible part.
+/// Records where the insets of `view` in `dirty` show, as the overlay draws, for their clicks and tooltips; the layout
+/// fragments draw them. While scrolling, AppKit draws ahead of the visible part, and what it drew there is shown later
+/// without drawing again, so `dirty` decides, not the visible part.
 pub fn draw(view: &EditorTextView, dirty: NSRect) {
     let seen = view.visibleRect();
     let top = dirty.origin.y.min(seen.origin.y);

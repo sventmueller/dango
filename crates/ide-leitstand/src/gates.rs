@@ -28,7 +28,6 @@ pub(super) const IMAGES_VARIABLE: &str = "GATE_IMAGES_DIR";
 /// One run of a gate or setup command.
 pub(super) struct Job {
     pub(super) run: SandboxRun,
-    /// The worktree it runs in.
     pub(super) worktree: PathBuf,
     /// The run's own folder, for its temporary files.
     pub(super) folder: PathBuf,
@@ -41,7 +40,7 @@ pub(super) struct Job {
     pub(super) dependencies: Vec<PathBuf>,
     /// The links beside the worktree that lead to them.
     pub(super) links: Vec<PathBuf>,
-    /// E186's environment.
+    /// The login shell's environment without credentials (E186).
     pub(super) env: Vec<(String, String)>,
     /// The order's gitleaks rules, frozen from the main checkout (C52), which its output is cleaned with.
     pub(super) rules: ide_git::FrozenRules,

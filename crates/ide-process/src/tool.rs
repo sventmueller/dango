@@ -28,7 +28,6 @@ const GRACE: Duration = Duration::from_millis(500);
 /// What a helper printed and how it ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
-    /// How it ended.
     pub ending: Ending,
     /// The end of its standard output, at most [`KEPT`] bytes.
     pub stdout: String,

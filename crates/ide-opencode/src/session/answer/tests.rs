@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_agent_core::AgentSession;
 use ide_thread::{Activity, EntryKind, Notice, Question, QuestionItem, RequestState, Status, Thread};
@@ -32,11 +32,7 @@ fn sending(session: &Session, id: &str) -> Option<Decision> {
 }
 
 fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !done() {
-        assert!(Instant::now() < deadline, "no {what}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    ide_core::testing::eventually(Duration::from_secs(10), &format!("no {what}"), done);
 }
 
 fn once() -> Decision {

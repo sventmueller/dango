@@ -27,7 +27,6 @@ const SUPPORTED: &str = "?:states=idle,working,done,blocked,error:kinds=permissi
 pub struct Record {
     /// The record's path, `build/test` a child of `build`; empty for the program's own, the root record.
     pub id: String,
-    /// How it goes.
     pub state: State,
     /// What a blocked program waits for.
     pub kind: Option<Kind>,
@@ -46,7 +45,6 @@ pub struct Record {
 pub enum State {
     /// At rest, waiting for the user's next instruction.
     Idle,
-    /// Running.
     Working,
     /// Finished a piece of work the user has not looked at yet.
     Done,

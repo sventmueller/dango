@@ -21,7 +21,6 @@ pub const COLUMNS: [(Column, &str); 6] = [
     (Column::WaitingSince, "waiting"),
 ];
 
-/// The title of `column`'s header.
 pub fn column_title(column: Column) -> &'static str {
     match column {
         Column::Title => t("Titel"),
@@ -33,12 +32,10 @@ pub fn column_title(column: Column) -> &'static str {
     }
 }
 
-/// The column of `key`.
 pub fn column_of(key: &str) -> Option<Column> {
     COLUMNS.iter().find(|(_, k)| *k == key).map(|(column, _)| *column)
 }
 
-/// The key of `column`.
 pub fn key_of(column: Column) -> &'static str {
     COLUMNS
         .iter()
@@ -55,12 +52,10 @@ pub struct Stop {
 }
 
 impl Stop {
-    /// The station.
     pub fn station(&self) -> Station {
         self.station
     }
 
-    /// How many orders stand there.
     pub fn count(&self) -> usize {
         self.count
     }
@@ -127,7 +122,6 @@ impl TableRow {
         }
     }
 
-    /// The order.
     pub fn id(&self) -> &OrderId {
         &self.id
     }
@@ -137,7 +131,6 @@ impl TableRow {
         self.tone
     }
 
-    /// The text of `column`.
     pub fn cell(&self, column: Column) -> &str {
         let index = COLUMNS.iter().position(|(c, _)| *c == column).unwrap_or(0);
         &self.cells[index]

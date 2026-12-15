@@ -13,7 +13,6 @@ use splat_i18n::{t, tf};
 use crate::editor::Editor;
 use ide_ui_common::util::{activate, label, ns, pin_inset, set_action, symbol};
 
-/// The height of the bar.
 pub const HEIGHT: f64 = 24.0;
 
 /// What the bar's button does.
@@ -44,7 +43,12 @@ pub(crate) struct Bar {
     crumbs: Retained<NSButton>,
     server: Retained<NSTextField>,
     button: Retained<NSButton>,
+    /// What the bar shows now; a server sends many events that change none of it, and setting a symbol costs layout.
+    shown: std::cell::RefCell<Option<Shown>>,
 }
+
+/// The problem counts, the server's state, the breadcrumbs and the button's action a bar shows.
+type Shown = (Option<(usize, usize)>, String, String, Action);
 
 /// The bar of `view`, with a line above it.
 pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
@@ -116,6 +120,7 @@ pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
         crumbs,
         server,
         button,
+        shown: std::cell::RefCell::default(),
     });
     refresh(view);
     container
@@ -136,6 +141,11 @@ pub(crate) fn refresh_in(state: &crate::LspState, view: &dyn Editor) {
     let crumbs = super::outline::breadcrumbs(view).join(" › ");
     let view_state = view.lsp().borrow();
     let Some(bar) = view_state.status.as_ref() else { return };
+    let shown = (counts, text.clone(), crumbs.clone(), action);
+    if bar.shown.borrow().as_ref() == Some(&shown) {
+        return;
+    }
+    *bar.shown.borrow_mut() = Some(shown);
     match counts {
         None => bar.problems.setHidden(true),
         Some((errors, warnings)) => {

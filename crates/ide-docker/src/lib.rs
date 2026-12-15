@@ -44,9 +44,7 @@ pub struct Port {
 pub enum Protocol {
     /// `tcp`, the one a browser tab can open.
     Tcp,
-    /// `udp`.
     Udp,
-    /// `sctp`.
     Sctp,
     /// One a later Docker adds, in its words.
     Other(String),
@@ -68,7 +66,6 @@ impl Protocol {
 pub enum ContainerState {
     /// Made and never started.
     Created,
-    /// Running.
     Running,
     /// Frozen by `docker pause`.
     Paused,
@@ -76,7 +73,6 @@ pub enum ContainerState {
     Restarting,
     /// Being deleted.
     Removing,
-    /// Ended.
     Exited,
     /// Could not be deleted completely.
     Dead,
@@ -105,20 +101,15 @@ pub struct Container {
     pub id: String,
     pub name: String,
     pub image: String,
-    /// Where it is in its life.
     pub state: ContainerState,
     /// What Docker says of it, such as `Up 2 hours`.
     pub status: String,
-    /// The ports it publishes.
     pub ports: Vec<Port>,
-    /// The Compose project it belongs to.
     pub project: Option<String>,
-    /// Its Compose service.
     pub service: Option<String>,
 }
 
 impl Container {
-    /// Whether it runs.
     pub fn running(&self) -> bool {
         matches!(self.state, ContainerState::Running | ContainerState::Restarting)
     }
@@ -169,7 +160,6 @@ impl Image {
 pub struct Volume {
     pub(crate) name: String,
     pub(crate) driver: String,
-    /// The Compose project it belongs to.
     pub(crate) project: Option<String>,
 }
 
@@ -179,14 +169,12 @@ pub struct Context {
     pub name: String,
     /// Whether it is the user's current one.
     pub current: bool,
-    /// What it says of itself.
     pub(crate) description: String,
 }
 
 /// A change `docker events` reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
-    /// What changed.
     pub(crate) kind: ObjectKind,
     pub(crate) action: EventAction,
     /// The id or name of what changed.
@@ -196,13 +184,9 @@ pub struct Event {
 /// What a change of `docker events` is about, by its `Type`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ObjectKind {
-    /// A container.
     Container,
-    /// An image.
     Image,
-    /// A volume.
     Volume,
-    /// A network.
     Network,
     /// Anything else, such as `daemon` or `plugin`, in Docker's words.
     Other(String),
@@ -261,7 +245,6 @@ impl EventAction {
 }
 
 impl Event {
-    /// Whether it can change what the panel lists.
     pub fn changes_listing(&self) -> bool {
         matches!(self.action, EventAction::Listed(_))
     }
@@ -447,12 +430,10 @@ pub fn list_containers(context: &str) -> Command {
     docker(context, &["ps", "-a", "--no-trunc", "--format", JSON])
 }
 
-/// Lists the images.
 pub fn list_images(context: &str) -> Command {
     docker(context, &["images", "--format", JSON])
 }
 
-/// Lists the volumes.
 pub fn list_volumes(context: &str) -> Command {
     docker(context, &["volume", "ls", "--format", JSON])
 }
@@ -478,17 +459,13 @@ pub fn watch_events(context: &str) -> Command {
 /// What can be done to a container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Start it.
     Start,
-    /// Stop it.
     Stop,
-    /// Restart it.
     Restart,
     /// Delete it, destructive.
     Remove,
 }
 
-/// Does `action` to container `id`.
 pub fn container(context: &str, action: Action, id: &str) -> Command {
     let verb = match action {
         Action::Start => "start",
@@ -526,7 +503,6 @@ pub enum Compose {
     Up,
     /// Stop and remove its containers.
     Down,
-    /// Pull its images.
     Pull,
 }
 

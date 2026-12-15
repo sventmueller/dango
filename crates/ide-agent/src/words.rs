@@ -58,7 +58,6 @@ pub fn destructive_text(why: Destructive) -> String {
     .to_string()
 }
 
-/// What a stored rule allows.
 pub fn rule_text(rule: &Rule) -> String {
     match rule {
         Rule::Command { prefix } => format!("{prefix} …"),

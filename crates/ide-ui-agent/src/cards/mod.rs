@@ -105,14 +105,12 @@ pub struct Inputs {
 }
 
 impl Inputs {
-    /// The text of the editor of request `id`.
     pub(crate) fn editor_text(&self, id: u64) -> Option<String> {
         let scroll = self.editors.get(&id)?;
         let view = scroll.documentView()?.downcast::<NSTextView>().ok()?;
         Some(view.string().to_string())
     }
 
-    /// The text typed into field `what` of entry `id`.
     pub(crate) fn field_text(&self, id: u64, what: u8) -> Option<String> {
         self.fields
             .get(&(id, what))
@@ -157,7 +155,6 @@ pub(crate) struct Live {
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx<'a> {
     pub(crate) mtm: MainThreadMarker,
-    /// The width the card has.
     pub(crate) width: f64,
     pub(crate) thread: &'a Thread,
     pub(crate) expanded: &'a HashSet<(u64, Part)>,
@@ -204,7 +201,6 @@ impl Ctx<'_> {
     }
 }
 
-/// The card of `entry`.
 pub(crate) fn build(ctx: &Ctx<'_>, entry: &Entry) -> Retained<NSView> {
     let view = match &entry.kind {
         EntryKind::UserMessage(message) => turn::user(ctx, entry, message),
@@ -399,7 +395,6 @@ pub(crate) fn summary(thread: &Thread, entry: &Entry) -> String {
     }
 }
 
-/// The colour a notice is written in.
 pub(crate) fn notice_color(notice: &Notice) -> Retained<NSColor> {
     match notice {
         Notice::Error { .. } => NSColor::systemRedColor(),
@@ -451,7 +446,6 @@ pub(crate) fn output_str(output: &ToolOutput) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// How long ago `since` was, as a duration.
 pub(crate) fn since(ctx: &Ctx<'_>, since: SystemTime) -> Duration {
     ctx.now.duration_since(since).unwrap_or_default()
 }

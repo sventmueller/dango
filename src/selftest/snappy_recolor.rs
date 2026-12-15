@@ -75,7 +75,8 @@ pub(super) fn delete(view: &EditorTextView, range: NSRange) {
     unsafe { text_view.doCommandBySelector(objc2::sel!(deleteBackward:)) };
 }
 
-/// Checks that the longest main thread step since `measure` stays within the run's bound and, in a timed run, took at most `EXTRA` more than a plain keystroke's.
+/// Checks that the longest main thread step since `measure` stays within the run's bound and, in a timed run, took at
+/// most `EXTRA` more than a plain keystroke's.
 pub(super) fn no_longer(name: &'static str, done: bool, plain: Duration) {
     let worst = stall::take_worst();
     // A text whose plain keystroke TextKit already holds above a frame keeps the bound of such parts.

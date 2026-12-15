@@ -156,7 +156,6 @@ impl Recovery {
         Recovery::new(ide_core::paths::data_dir().join("recovery"))
     }
 
-    /// The folder.
     pub fn dir(&self) -> &Path {
         &self.dir
     }

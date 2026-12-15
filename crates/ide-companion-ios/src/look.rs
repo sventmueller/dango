@@ -67,7 +67,6 @@ pub(crate) fn status_word(status: Status) -> String {
     lowercase_first(status_text(status))
 }
 
-/// `text` with its first letter lowercase.
 pub(crate) fn lowercase_first(text: &str) -> String {
     let mut chars = text.chars();
     chars

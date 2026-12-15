@@ -4,9 +4,9 @@
 
 use std::path::Path;
 
-use ide_acp::mcp::{McpOrigin, McpServerSpec, McpTransport};
+use ide_acp::mcp::{McpServerSpec, McpTransport};
+use ide_acp::mcp_servers::{self, SWITCHED_OFF, StoredMcpServer, USER_SERVERS, secret_account};
 use ide_core::explain::Explained;
-use ide_core::mcp_servers::{self, SWITCHED_OFF, StoredMcpServer, USER_SERVERS, secret_account};
 use ide_core::settings::{Declared, Key, Settings, Sharing, State, remembered};
 use ide_session::manage::McpStore;
 use ide_session::manage::model::{Blocked, McpDraft, Transport};
@@ -30,7 +30,7 @@ pub(crate) fn settings_changed(names: &[String]) {
 #[serde(transparent)]
 pub(crate) struct KeptAgent(pub(crate) ide_ui_agent::KeptSession);
 
-impl ide_core::layout::Kind for KeptAgent {
+impl ide_layout::Kind for KeptAgent {
     const NAME: &'static str = "agent";
 }
 
@@ -116,7 +116,7 @@ impl McpStore for AppMcpStore {
                     .flatten()
                     .and_then(|text| serde_json::from_str::<Value>(&text).ok())
                     .unwrap_or(Value::Null);
-                handed(mcp_servers::user_server(stored, &secrets))
+                mcp_servers::user_server(stored, &secrets)
             })
             .collect()
     }
@@ -155,9 +155,9 @@ impl McpStore for AppMcpStore {
         users.push(StoredMcpServer {
             name: draft.name.clone(),
             transport: Some(match draft.transport {
-                Transport::Stdio => mcp_servers::McpTransport::Stdio,
-                Transport::Http => mcp_servers::McpTransport::Http,
-                Transport::Sse => mcp_servers::McpTransport::Sse,
+                Transport::Stdio => McpTransport::Stdio,
+                Transport::Http => McpTransport::Http,
+                Transport::Sse => McpTransport::Sse,
             }),
             command,
             args,
@@ -177,28 +177,6 @@ impl McpStore for AppMcpStore {
         ide_ui_agent::own_agent::secrets()
             .delete(&secret_account(name))
             .map_err(|e| Explained::of(&e))
-    }
-}
-
-/// `server` of the user's state as the ACP session hands it over.
-fn handed(server: mcp_servers::McpServerSpec) -> McpServerSpec {
-    McpServerSpec {
-        name: server.name,
-        transport: match server.transport {
-            mcp_servers::McpTransport::Stdio => McpTransport::Stdio,
-            mcp_servers::McpTransport::Http => McpTransport::Http,
-            mcp_servers::McpTransport::Sse => McpTransport::Sse,
-        },
-        command: server.command,
-        args: server.args,
-        url: server.url,
-        env: server.env,
-        headers: server.headers,
-        origin: match server.origin {
-            mcp_servers::McpOrigin::Project => McpOrigin::Project,
-            mcp_servers::McpOrigin::User => McpOrigin::User,
-        },
-        enabled: server.enabled,
     }
 }
 

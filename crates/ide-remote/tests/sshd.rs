@@ -65,15 +65,11 @@ fn wait_for(connection: &Connection, states: &Mutex<Vec<State>>, done: impl Fn(&
 }
 
 fn askpass_script(dir: &Path) -> PathBuf {
-    let script = dir.join("askpass");
-    std::fs::write(
-        &script,
+    ide_core::testing::script(
+        dir,
+        "askpass",
         "#!/bin/sh\necho \"$1\" >>\"$(dirname \"$0\")/asked\"\ncase \"$1\" in *yes/no*) echo yes;; *assword*) echo secret;; *) exit 1;; esac\n",
     )
-    .expect("the askpass script is written");
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("the askpass script runs");
-    script
 }
 
 fn runs_there(connection: &Connection) {
@@ -95,19 +91,15 @@ fn runs_there(connection: &Connection) {
 
 /// The app's executable for the stand-ins: this test program, whose test `app` runs the stand-in mode.
 fn app_script(dir: &Path) -> PathBuf {
-    let script = dir.join("app");
     let tests = std::env::current_exe().expect("the test's files and programs are there");
-    std::fs::write(
-        &script,
-        format!(
+    ide_core::testing::script(
+        dir,
+        "app",
+        &format!(
             "#!/bin/sh\nshift\nTERM_REMOTE_TEST_APP=$(printf '%s\\037' \"$@\") exec '{}' --exact app --nocapture\n",
             tests.display()
         ),
     )
-    .expect("the test's files and programs are there");
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("the test's files and programs are there");
-    script
 }
 
 #[test]

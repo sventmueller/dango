@@ -30,7 +30,7 @@ pub(super) fn view(controller: &WindowController) -> Retained<NSView> {
 }
 
 fn fill(controller: &WindowController, view: &NSView) {
-    match controller.project() {
+    match controller.folder().project() {
         Some(root) => project::fill(controller, view, &root),
         None => start::fill(controller, view),
     }
@@ -78,7 +78,7 @@ pub(super) fn status_changed(controller: &WindowController) {
 /// The work orders of the folder `root` changed: the welcome pages of its windows list those that run.
 pub(crate) fn orders_changed(cx: &AppContext, root: &Path) {
     for controller in cx.windows().all() {
-        if controller.project_root().as_deref() == Some(root)
+        if controller.folder().project_root().as_deref() == Some(root)
             && let Some(page) = page(&controller)
         {
             resume::orders_changed(&controller, &page);

@@ -120,12 +120,10 @@ impl Panes {
         self.read(PaneTree::all)
     }
 
-    /// Whether the window tab has the pane `pane`.
     pub(crate) fn has(&self, pane: PaneId) -> bool {
         self.read(|tree| tree.pane(pane).is_some())
     }
 
-    /// The pane numbered `number`.
     pub(crate) fn by_number(&self, number: usize) -> Option<PaneId> {
         let pane = PaneId::from_number(number);
         self.has(pane).then_some(pane)
@@ -135,7 +133,6 @@ impl Panes {
         self.read(|tree| tree.pane(pane).map_or(0, ide_core::panes::Pane::count))
     }
 
-    /// The document in front of `pane`.
     pub(crate) fn front(&self, pane: PaneId) -> Option<Rc<Document>> {
         let id = self.read(|tree| tree.pane(pane)?.front())?;
         self.document_of(id)
@@ -216,7 +213,6 @@ impl Panes {
         self.read(PaneTree::spread)
     }
 
-    /// Puts `document` where `place` says and returns its pane.
     pub(crate) fn insert(&self, document: Rc<Document>, place: Place) -> PaneId {
         let id = document.id;
         self.documents.borrow_mut().insert(id, document);
@@ -276,7 +272,6 @@ impl Panes {
         self.change(|tree| tree.split_off(id, side)).is_some()
     }
 
-    /// The pane `view` is in.
     pub(crate) fn pane_holding(&self, view: &NSView) -> Option<PaneId> {
         let panes = self.panes.borrow();
         self.all()
@@ -454,17 +449,14 @@ impl Panes {
 
     /// The tree as the layout file keeps it, `reopen` saying how each document opens again; none without a document
     /// that does.
-    pub(crate) fn layout(
-        &self,
-        reopen: &dyn Fn(&Document) -> Option<ide_core::layout::Tab>,
-    ) -> Option<ide_core::layout::Node> {
+    pub(crate) fn layout(&self, reopen: &dyn Fn(&Document) -> Option<ide_layout::Tab>) -> Option<ide_layout::Node> {
         let tree = self.read(PaneTree::clone);
         tree.to_layout(&|id| self.document_of(id).and_then(|document| reopen(&document)))
     }
 
     /// Divides the window tab, which holds one empty pane, as `layout` says; its panes, empty, each with the
     /// documents of the layout it is to show.
-    pub(crate) fn build<'a>(&self, layout: &'a ide_core::layout::Node) -> Vec<(PaneId, &'a ide_core::layout::Pane)> {
+    pub(crate) fn build<'a>(&self, layout: &'a ide_layout::Node) -> Vec<(PaneId, &'a ide_layout::Pane)> {
         self.change(|tree| tree.build(layout))
     }
 

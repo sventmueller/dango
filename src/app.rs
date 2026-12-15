@@ -352,8 +352,6 @@ impl AppDelegate {
     }
 }
 
-/// The windows of the last run with their tabs, if the user wants them back, and what a crash left unsaved; else one
-/// empty window.
 /// Takes the interface size from the settings when the settings `names` that changed include it.
 pub(crate) fn interface_size_changed(names: &[String]) {
     let key = &ide_core::settings::keys::INTERFACE_FONT_SIZE;
@@ -502,12 +500,12 @@ pub(crate) fn open_project_from(
     let shown = window::open_projects(cx).contains(&folder);
     let front = match &target {
         None => Front::None,
-        Some(target) if target.project().is_none() => Front::Empty,
+        Some(target) if target.folder().project().is_none() => Front::Empty,
         Some(target) if target.window().is_some_and(|w| w.attachedSheet().is_some()) => Front::Asking,
         Some(_) => Front::Folder,
     };
     match (route(window::workspaces::enabled(), front, shown), target) {
-        (Route::Replace, Some(target)) => target.open_in_place(folder),
+        (Route::Replace, Some(target)) => target.folder().open_in_place(folder),
         (Route::Join, Some(target)) => {
             window::workspaces::join(&target, folder);
         }
@@ -546,7 +544,7 @@ fn open_file_from(cx: &Rc<AppContext>, mtm: MainThreadMarker, file: &std::path::
     let file = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
     let shown = cx
         .windows()
-        .find(|w| w.project_root().is_some_and(|root| file.starts_with(root)));
+        .find(|w| w.folder().project_root().is_some_and(|root| file.starts_with(root)));
     let controller = shown.unwrap_or_else(|| {
         let home = ide_core::paths::home();
         let folder = splat_git::find(&file)

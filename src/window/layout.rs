@@ -3,15 +3,16 @@
 //!
 //! Documents come back by opening what they showed: files, a new shell in the terminal's last folder, a page, an AI
 //! session; a CLI thread of an older version comes back as a terminal. Terminals and AI sessions run what the folder
-//! configures, so they come back only in a trusted folder (E22); a document whose file is gone stays away, and a tab left without documents with it. Editors open through
-//! the caller, so a launch can put the copies a crash left in their places (`session::restore`).
+//! configures, so they come back only in a trusted folder (E22); a document whose file is gone stays away, and a tab
+//! left without documents with it. Editors open through the caller, so a launch can put the copies a crash left in
+//! their places (`session::restore`).
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_core::layout::{Editor, Layout, Node, Tab, Untitled, Welcome, WindowTab};
+use ide_layout::{Editor, Layout, Node, Tab, Untitled, Welcome, WindowTab};
 
 use objc2::DefinedClass;
 
@@ -20,7 +21,7 @@ use super::{TabId, TabKind, WindowController};
 
 mod later;
 
-pub(in crate::window) use later::Waiting;
+pub(in crate::window) use later::{Restoring, Waiting};
 
 /// A document an editor of a layout shows.
 pub(crate) enum Document<'a> {
@@ -34,13 +35,15 @@ pub(crate) type Opener<'a> = dyn FnMut(&WindowController, Document) -> bool + 'a
 
 /// Saves the window tabs of `controller`'s window for its folder; a window without a folder keeps nothing.
 pub(crate) fn save(controller: &WindowController) {
-    let Some(root) = controller.project_root() else { return };
+    let Some(root) = controller.folder().project_root() else {
+        return;
+    };
     if controller.ivars().closing.get() || controller.context().session().is_quitting() {
         return;
     }
     let selected = controller.selected_tab();
     let mut layout = Layout::default();
-    let (waiting, opened) = controller.waiting_tabs();
+    let (waiting, opened) = controller.restoring().waiting_tabs();
     let mut waiting = waiting.into_iter().peekable();
     for tab in controller.ordered_tabs() {
         let ids = super::documents::ids_of(&tab.documents());
@@ -68,7 +71,7 @@ pub(crate) fn save(controller: &WindowController) {
     controller
         .context()
         .session()
-        .write_soon("saving the window tabs", move || ide_core::layout::save(&root, &layout));
+        .write_soon("saving the window tabs", move || ide_layout::save(&root, &layout));
 }
 
 /// How the document `id` opens again, if it can.
@@ -130,9 +133,11 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
 /// the window started with gives way once anything opened, unless the layout has one. Only the tab in front, a split
 /// layout's tabs and those `now` asks for open at once; the others follow one per frame (`later`).
 pub(crate) fn restore(controller: &WindowController, editor: &mut Opener, now: &dyn Fn(&WindowTab) -> bool) {
-    controller.cancel_restoring();
-    let Some(root) = controller.project_root() else { return };
-    let Some(layout) = ide_core::layout::load(&root).filter(|layout| layout.document_count() > 0) else {
+    controller.restoring().cancel();
+    let Some(root) = controller.folder().project_root() else {
+        return;
+    };
+    let Some(layout) = ide_layout::load(&root).filter(|layout| layout.document_count() > 0) else {
         return;
     };
     let welcome = controller
@@ -143,7 +148,7 @@ pub(crate) fn restore(controller: &WindowController, editor: &mut Opener, now: &
     // A remote workspace's terminals and agents run on its machine, so they come back without trust here (E209).
     let opener = Documents {
         root: &root,
-        trusted: controller.is_trusted() || crate::window::remote_of(controller).is_some(),
+        trusted: controller.folder().is_trusted() || crate::window::remote_of(controller).is_some(),
         editor: RefCell::new(editor),
     };
     later::keep_place(controller);
@@ -258,7 +263,7 @@ fn restore_tab(
     if tab.documents().len() == 1
         && let Some(id) = first
     {
-        controller.allow_restored_preview(id);
+        controller.restoring().allow_restored_preview(id);
         if let Some(view) = crate::editor::editor_of_tab(controller, id) {
             crate::markdown::opened(&view);
         }
@@ -287,7 +292,7 @@ impl Documents<'_, '_> {
         if let Some(Untitled { recovery }) = tab.read() {
             return (self.editor.borrow_mut())(controller, Document::Untitled(&recovery));
         }
-        controller.attach_waiting_parts();
+        controller.folder().attach_waiting_parts();
         if let Some(crate::browser::KeptPage { url }) = tab.read() {
             crate::browser::open_tab(controller, Some(&url));
             return true;
@@ -359,9 +364,9 @@ impl WindowController {
     /// Opens the tabs the folder's window had when it closed, as opening a folder does.
     pub(crate) fn restore_layout(&self) {
         let size = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE);
-        self.restore_editor_tabs(|| {
+        self.restoring().restore_editor_tabs(|| {
             let mut editor = |controller: &WindowController, document: Document| match document {
-                Document::File(path) => controller.restore_editor(path, size).is_some(),
+                Document::File(path) => controller.restoring().restore_editor(path, size).is_some(),
                 Document::Untitled(_) => false,
             };
             restore(self, &mut editor, &|_| false);
@@ -380,7 +385,7 @@ impl WindowController {
         use crate::session::TabRecord;
         let selected = self.selected_tab();
         let mut record = crate::session::WindowRecord {
-            project: self.project(),
+            project: self.folder().project(),
             remote: crate::window::remote_of(self).map(|remote| remote.target()),
             ..Default::default()
         };
@@ -388,7 +393,7 @@ impl WindowController {
             let tab = match document.kind {
                 TabKind::Welcome => TabRecord::Welcome,
                 TabKind::Editor => match crate::editor::tab_document(self, document.id)
-                    .or_else(|| self.restored_editor_record(document.id))
+                    .or_else(|| self.restoring().restored_editor_record(document.id))
                 {
                     Some((path, recovery)) => TabRecord::Editor {
                         path,

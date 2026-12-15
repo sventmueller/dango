@@ -1,7 +1,7 @@
 //! Installing an agent on the user's word, as Dango does (E21): the question before an installation, the progress
 //! meanwhile and the registry fetched on the user's request, on the main thread; where the app keeps its agents and
 //! what an installation does, `ide_session::install` knows. Nothing here reaches the network unless the user asked
-//! for it (F179).
+//! for it (E16).
 
 use crate::tab_session::Launcher;
 use ide_core::explain::Explained;
@@ -29,7 +29,7 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 pub fn fetch_register(mtm: MainThreadMarker, done: impl FnOnce(Result<usize, Explained>) + 'static) {
     let done = MainThreadBound::new(done, mtm);
     let work = move || {
-        let result = ide_session::install::fetch_register().map_err(Explained);
+        let result = ide_session::install::fetch_register().map_err(|error| Explained(error.to_string()));
         main_soon(move || {
             if let Some(mtm) = MainThreadMarker::new() {
                 (done.into_inner(mtm))(result);
@@ -128,7 +128,8 @@ fn install_reporting(plan: Plan, name: &str, heard: impl Fn(String)) -> Result<I
             heard(progress_text(name, step));
         }
     };
-    ide_session::install::install(plan, ide_ui_common::workspace_host::environment, &step).map_err(Explained)
+    ide_session::install::install(plan, ide_ui_common::workspace_host::environment, &step)
+        .map_err(|error| Explained::of(&error))
 }
 
 impl Launcher {

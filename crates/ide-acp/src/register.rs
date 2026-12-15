@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ide_agent_core::json::text;
 use ide_net::Net;
 use serde_json::Value;
 
@@ -23,11 +24,9 @@ const MAX_REGISTRY_BYTES: u64 = 8 * 1024 * 1024;
 pub struct Register {
     /// The version of the registry's format.
     pub(crate) version: String,
-    /// The agents.
     pub entries: Vec<Entry>,
 }
 
-/// One agent of the registry.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Entry {
     /// The registry's id, such as `codex-acp`.
@@ -37,13 +36,10 @@ pub struct Entry {
     /// The version the entry offers.
     pub version: String,
     pub description: String,
-    /// Its source code.
     pub repository: Option<String>,
-    /// Its web site.
     pub website: Option<String>,
     /// Its license, an SPDX id or `proprietary`.
     pub license: Option<String>,
-    /// Who makes it.
     pub authors: Vec<String>,
     /// Its icon, a URL of a monochrome SVG.
     pub icon: Option<String>,
@@ -62,13 +58,11 @@ pub enum Distribution {
         archive: String,
         /// The program inside the unpacked archive.
         cmd: String,
-        /// Its arguments.
         args: Vec<String>,
         env: Vec<(String, String)>,
         /// The archive's SHA-256, when the entry gives one.
         sha256: Option<String>,
     },
-    /// A Node package.
     Npm(Package),
     /// A Python package, run with `uv`.
     Uvx(Package),
@@ -77,7 +71,6 @@ pub enum Distribution {
 /// A package of a package manager, as an entry names it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Package {
-    /// The package's name.
     pub name: String,
     /// The version the entry asks for, when it names one.
     pub version: Option<String>,
@@ -88,7 +81,6 @@ pub struct Package {
 /// Why the registry could not be read.
 #[derive(Debug)]
 pub enum FetchError {
-    /// The network failed.
     Net(io::Error),
     /// The file is not a registry.
     Format(String),
@@ -159,10 +151,6 @@ fn env_of(value: &Value) -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-fn text(value: &Value, key: &str) -> Option<String> {
-    value.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
 fn package(value: &Value) -> Option<Package> {
@@ -236,7 +224,6 @@ impl Register {
         })
     }
 
-    /// The entry with `id`.
     pub fn entry(&self, id: &str) -> Option<&Entry> {
         self.entries.iter().find(|e| e.id == id)
     }
@@ -270,22 +257,18 @@ impl Register {
 pub enum Pinned {
     /// A Node package installed with npm.
     Npm {
-        /// The package.
         package: &'static str,
-        /// Its version.
         version: &'static str,
         /// The package's `dist.integrity` in the npm registry, which the installed lock file must name.
         integrity: &'static str,
         /// The program the package installs.
         bin: &'static str,
-        /// The program's arguments.
         args: &'static [&'static str],
         /// The lowest Node major version the package asks for, when it names one.
         node_major: Option<u32>,
     },
     /// An archive for each Mac.
     Binary {
-        /// Its version.
         version: &'static str,
         /// The archive for Apple silicon and its SHA-256.
         arm64: (&'static str, &'static str),
@@ -293,7 +276,6 @@ pub enum Pinned {
         x86_64: (&'static str, &'static str),
         /// The program inside the unpacked archive.
         cmd: &'static str,
-        /// Its arguments.
         args: &'static [&'static str],
     },
 }
@@ -337,7 +319,6 @@ pub struct Preset {
     pub verified: bool,
     /// How its sandbox is switched on.
     pub sandbox: Sandbox,
-    /// What that sandbox limits.
     pub effect: Effect,
     /// How it starts in a workspace that is not trusted.
     pub untrusted: Untrusted,
@@ -501,7 +482,6 @@ impl Preset {
     }
 }
 
-/// The preset with `id`.
 pub fn preset(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|p| p.id == id)
 }

@@ -21,7 +21,8 @@ const CLIENT: u64 = u64::MAX;
 pub(crate) struct Agent {
     pub(crate) id: u64,
     pub(crate) thread: Thread,
-    /// How often it finished (E285).
+    /// How often it finished, counted when its turn, subagents and background work stayed quiet, not when it went idle
+    /// (E285).
     pub(crate) finished: u64,
 }
 

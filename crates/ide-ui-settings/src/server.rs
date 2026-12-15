@@ -113,6 +113,12 @@ impl ServerSettings {
         for value in [&views.started, &views.version, &views.clients] {
             form::show(value, connected);
         }
+        if !connected {
+            let offline = host
+                .server_failure()
+                .map_or_else(|| t("Nicht verbunden").to_string(), |why| why.0);
+            views.offline.setStringValue(&ns(&offline));
+        }
         form::show(&views.offline, !connected);
         views.restart.setEnabled(connected);
         views.quit.setEnabled(connected);
@@ -169,7 +175,6 @@ impl ServerSettings {
         }
     }
 
-    /// The page's view.
     pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
         let login = form::switch(mtm, self, sel!(ideServerStartsAtLogin:), false);

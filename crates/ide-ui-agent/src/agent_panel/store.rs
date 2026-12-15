@@ -105,12 +105,10 @@ pub(crate) fn record(entry: IndexEntry, subscription: bool, title: Option<String
     });
 }
 
-/// Renames the thread `id` in the index.
 pub(crate) fn rename(id: &ThreadId, title: &str) {
     change(Change::Rename(id.clone(), title.to_string()));
 }
 
-/// Archives the thread `id` or brings it back.
 pub(crate) fn set_archived(id: &ThreadId, archived: bool) {
     change(Change::Archive(id.clone(), archived));
 }
@@ -120,7 +118,6 @@ pub(crate) fn upsert(entry: IndexEntry) {
     change(Change::Upsert(entry));
 }
 
-/// Takes the thread `id` out of the index.
 pub(crate) fn remove(id: &ThreadId) {
     change(Change::Remove(id.clone()));
 }

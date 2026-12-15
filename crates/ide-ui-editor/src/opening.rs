@@ -129,7 +129,6 @@ pub(super) fn place_cursor(view: &EditorTextView, line: usize, column: usize) {
     }
 }
 
-/// Opens an empty, untitled editor tab.
 pub(crate) fn new_untitled(workspace: &Workspace, font_size: f64) {
     add_tab(
         workspace,

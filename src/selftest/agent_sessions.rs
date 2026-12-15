@@ -23,7 +23,7 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    controller.activate_panel(Panel::Agents);
+    controller.sidebar().activate_panel(Panel::Agents);
     let row_of = |title: &str| {
         ide_ui_agent::agent_panel::inspect(&controller)
             .and_then(|seen| seen.rows.iter().position(|(_, _, t)| t == title))
@@ -174,7 +174,7 @@ fn out_of_view(root: PathBuf, key: AgentKey, away: Away) {
         return give_up(NAME, "the AI panel lists the session");
     };
     match away {
-        Away::Panel => controller.activate_panel(Panel::Files),
+        Away::Panel => controller.sidebar().activate_panel(Panel::Files),
         Away::Window => window.orderOut(None),
     }
     answer_when_shown(NSAlertFirstButtonReturn, Some(after));
@@ -200,7 +200,7 @@ fn out_of_view(root: PathBuf, key: AgentKey, away: Away) {
                     format!("renamed {renamed}, unlisted {kept}"),
                 );
                 match (away, controller_of(&root)) {
-                    (Away::Panel, Some(controller)) => controller.activate_panel(Panel::Agents),
+                    (Away::Panel, Some(controller)) => controller.sidebar().activate_panel(Panel::Agents),
                     _ => window.makeKeyAndOrderFront(None),
                 }
                 let shown = root.clone();
@@ -279,9 +279,9 @@ fn signed_out(root: PathBuf, key: AgentKey) {
                 return give_up(NAME, "the AI tab is open");
             };
             let shown = tab.probe().problem_texts();
-            let terminals = controller_of(&root).map_or(0, |c| c.tab_titles().len());
+            let terminals = controller_of(&root).map_or(0, |c| crate::window::tab_titles(&c).len());
             let signed = tab.probe().press_problem("claude im Terminal anmelden");
-            let opened = controller_of(&root).map_or(0, |c| c.tab_titles().len()) > terminals;
+            let opened = controller_of(&root).map_or(0, |c| crate::window::tab_titles(&c).len()) > terminals;
             let _ = std::fs::write(&answer, usual);
             tab.probe().press_problem("Erneut versuchen");
             soon(
@@ -324,7 +324,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
     let (folder, wanted) = (root.clone(), title.clone());
     let listed = move || {
         controller_of(&folder).is_some_and(|controller| {
-            controller.activate_panel(Panel::Agents);
+            controller.sidebar().activate_panel(Panel::Agents);
             let rows = ide_ui_agent::agent_panel::inspect(&controller)
                 .map(|seen| seen.rows)
                 .unwrap_or_default();
@@ -337,7 +337,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
-        controller.activate_panel(Panel::Agents);
+        controller.sidebar().activate_panel(Panel::Agents);
         let rows = ide_ui_agent::agent_panel::inspect(&controller)
             .map(|seen| seen.rows)
             .unwrap_or_default();

@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_opencode::{AgentSession, Launch, Session};
 use ide_process::Supervisor;
@@ -28,11 +28,9 @@ fn the_installed_opencode_answers_the_routes_of_the_new_commands() {
     let supervisor = Supervisor::new();
     let thread = Thread::new(ThreadId::from("live"), ide_opencode::AGENT, dir.clone());
     let session = Session::start(&supervisor, Launch::new(program, env, &dir), thread, |_| {}).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !session.is_ready() {
-        assert!(Instant::now() < deadline, "the server answers its handshake");
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    ide_core::testing::eventually(Duration::from_secs(60), "the server answers its handshake", || {
+        session.is_ready()
+    });
     let session = Arc::new(session);
     let commands = session.commands().wait().unwrap();
     assert!(

@@ -140,7 +140,7 @@ impl CiPanel {
         }
     }
 
-    /// Puts every view in line with the state and the activity bar's dot with the runs.
+    /// Puts every view in line with the state and the activity bar symbol's status word with the runs.
     pub(crate) fn show(&self) {
         let phase = self.read().phase.clone();
         self.ui().show_phase(self, &phase);

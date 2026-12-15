@@ -29,7 +29,6 @@ const SETTINGS: &[&[Declared]] = &[
     ],
 ];
 
-/// Every declared setting.
 pub(super) fn all() -> impl Iterator<Item = Declared> {
     SETTINGS.iter().flat_map(|settings| settings.iter().copied())
 }

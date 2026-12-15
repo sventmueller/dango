@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn every_command_has_its_shortcut_in_the_table_and_a_tag_of_its_own() {
-        let keymap = ide_core::keymap::Keymap::default();
+        let keymap = ide_keymap::Keymap::default();
         let in_table: Vec<&str> = keymap.terminal_keys().map(|(name, _)| name).collect();
         for command in Command::ALL {
             assert_eq!(Command::from_tag(command.tag()), Some(command));
@@ -414,5 +414,18 @@ mod tests {
         assert!(in_table.iter().all(|name| Command::named(name).is_some()));
         assert_eq!(Command::from_tag(-1), None);
         assert_eq!(Command::of_finder(12), None);
+    }
+
+    #[test]
+    fn every_command_has_a_title_and_the_find_menus_items_stand_for_the_search() {
+        for command in Command::ALL {
+            assert!(!command.title().is_empty(), "{command:?}");
+        }
+        assert_eq!(Command::of_finder(1), Some(Command::Find));
+        assert_eq!(Command::of_finder(2), Some(Command::FindNext));
+        assert_eq!(Command::of_finder(3), Some(Command::FindPrevious));
+        let items = context_items();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, Command::BlockToAgent.title());
     }
 }
