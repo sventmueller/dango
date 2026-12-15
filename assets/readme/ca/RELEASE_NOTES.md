@@ -1,7 +1,5 @@
-## Editor
-- Una tecla triga aproximadament la meitat que abans: la revisió ortogràfica i gramatical desactivada, l'amplada dels números de línia i les mides de pantalla completa de la finestra ja no es calculen a cada pulsació.
-- Els diagnòstics que arriben ja no tornen a pintar els colors de tota la pantalla, de manera que escriure i desar continua sent fluid mentre un servidor de llenguatge treballa.
-- La bombeta de correcció ràpida també apareix quan nous diagnòstics porten correccions per a la línia sota el cursor.
+## iPhone
+- Mentre està oberta, l’app de l’iPhone manté una connexió amb cada servidor al qual arriba per la xarxa en lloc de tornar a connectar-se per a cada lectura, de manera que la configuració i la barra de menús del servidor la mostren connectada tot el temps. Un servidor tanca la connexió d’un iPhone que passa un minut en silenci, ja que iOS suspèn l’app sense tancar-la.
 
-## Software Factory
-- Una ordre de treball només comença quan s'han llegit els fitxers arrossegats o enganxats, de manera que sempre en formen part, també de la comprovació de secrets.
+## Agents
+- Remote Control per a Claude Code i Codex recorda la teva última elecció: un cop el desactives en una pestanya, les pestanyes noves comencen sense, igual que comencen amb el model que vas triar l’última vegada.

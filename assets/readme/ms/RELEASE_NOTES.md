@@ -1,7 +1,5 @@
-## Editor
-- Satu tekanan kekunci kini mengambil kira-kira separuh masa berbanding sebelum ini: semakan ejaan dan tatabahasa yang dimatikan, lebar nombor baris dan saiz skrin penuh tetingkap tidak lagi dikira pada setiap tekanan.
-- Diagnostik yang tiba tidak lagi mewarnakan semula seluruh skrin, jadi menaip dan menyimpan kekal lancar semasa pelayan bahasa bekerja.
-- Mentol pembetulan pantas juga muncul apabila diagnostik baharu membawa pembetulan untuk baris di bawah kursor.
+## iPhone
+- Semasa ia dibuka, app iPhone mengekalkan satu sambungan ke setiap pelayan yang dicapainya melalui rangkaian dan bukannya menyambung semula untuk setiap bacaan, jadi seting dan bar menu pelayan menunjukkannya sebagai disambungkan sepanjang masa. Pelayan menamatkan sambungan iPhone yang senyap selama seminit, kerana iOS menggantung app tanpa menutupnya.
 
-## Software Factory
-- Pesanan kerja hanya bermula selepas fail yang diseret atau ditampal selesai dibaca, jadi fail itu sentiasa sebahagian daripadanya dan daripada semakan rahsianya.
+## Ejen
+- Remote Control untuk Claude Code dan Codex mengingati pilihan terakhir anda: sebaik sahaja anda mematikannya dalam satu tab, tab baharu bermula tanpanya, sama seperti tab baharu bermula dengan model yang terakhir anda pilih.

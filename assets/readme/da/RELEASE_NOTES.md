@@ -1,7 +1,5 @@
-## Editor
-- Et tastetryk tager cirka halvt så lang tid som før: den slåede stave- og grammatikkontrol, bredden af linjenumrene og vinduets fuldskærmsstørrelser beregnes ikke længere ved hvert tastetryk.
-- Indkommende diagnostik maler ikke længere farverne på hele skærmen igen, så skrivning og gemning forbliver flydende, mens en sprogserver arbejder.
-- Pæren for hurtig rettelse vises også, når ny diagnostik bringer rettelser til linjen under markøren.
+## iPhone
+- Mens den er åben, holder iPhone-appen én forbindelse til hver server, den når over netværket, i stedet for at oprette forbindelse på ny for hver aflæsning, så serverens indstillinger og menulinje viser den som forbundet hele tiden. En server afslutter forbindelsen til en iPhone, der er tavs i et minut, da iOS sætter appen på pause uden at lukke den.
 
-## Software Factory
-- En arbejdsordre starter først, når trukne eller indsatte filer er læst, så de altid er en del af den og af dens kontrol for hemmeligheder.
+## Agenter
+- Remote Control til Claude Code og Codex husker dit sidste valg: når du slår det fra i en fane, starter nye faner uden, ligesom de starter med den model, du valgte sidst.

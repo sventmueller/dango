@@ -1,7 +1,5 @@
-## Editor
-- Ein Tastendruck braucht etwa halb so viel Zeit wie bisher: Die ausgeschaltete Rechtschreib- und Grammatikprüfung, die Breite der Zeilennummern und die Vollbildgrößen des Fensters werden nicht mehr bei jedem Tastendruck berechnet.
-- Eintreffende Diagnosen färben nicht mehr den ganzen Bildschirm neu, so bleiben Tippen und Sichern flüssig, während ein Sprachserver arbeitet.
-- Die Glühbirne für Schnellkorrekturen erscheint auch, wenn neue Diagnosen Korrekturen für die Zeile unter dem Cursor bringen.
+## iPhone
+- Solange sie offen ist, hält die iPhone-App zu jedem Server, den sie über das Netzwerk erreicht, eine Verbindung, statt sich für jede Abfrage neu zu verbinden; Einstellungen und Menüleiste des Servers zeigen sie dadurch die ganze Zeit als verbunden. Ein Server beendet die Verbindung eines iPhones, das eine Minute lang schweigt, weil iOS die App anhält, ohne sie zu schließen.
 
-## Software Factory
-- Ein Auftrag startet erst, wenn hineingezogene oder eingefügte Dateien gelesen sind; so gehören sie immer zu ihm und zu seiner Prüfung auf Geheimnisse.
+## Agenten
+- Remote Control für Claude Code und Codex merkt sich deine letzte Wahl: Schaltest du es in einem Tab aus, starten neue Tabs ohne, so wie sie mit dem zuletzt gewählten Modell starten.

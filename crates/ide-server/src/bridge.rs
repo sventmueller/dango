@@ -73,6 +73,8 @@ pub(crate) struct Companion {
     ci: crate::cloud::fresh::Fresh<ide_companion::CiSummary>,
     /// The agents installed on this machine, searched for on the `PATH` again once a minute.
     agents: crate::cloud::fresh::Fresh<Vec<ide_companion::AgentOffer>>,
+    /// The threads of Claude tabs whose session the server does not run yet.
+    saved: crate::cloud::saved::Saved,
 }
 
 impl Default for Companion {
@@ -84,6 +86,7 @@ impl Default for Companion {
             git: crate::cloud::fresh::Fresh::default(),
             ci: crate::cloud::fresh::Fresh::new(std::time::Duration::from_secs(60)),
             agents: crate::cloud::fresh::Fresh::new(crate::cloud::catalogue::KEPT),
+            saved: crate::cloud::saved::Saved::default(),
         }
     }
 }
@@ -97,6 +100,11 @@ impl Companion {
     /// The CI lines of trusted workspaces no client reports.
     pub(crate) fn ci(&self) -> &crate::cloud::fresh::Fresh<ide_companion::CiSummary> {
         &self.ci
+    }
+
+    /// The threads of Claude tabs whose session the server does not run yet.
+    pub(crate) fn saved(&self) -> &crate::cloud::saved::Saved {
+        &self.saved
     }
 
     /// The Git lines of workspaces no client reports.
@@ -196,7 +204,9 @@ pub(crate) fn is_slow(call: &Call) -> bool {
 fn thread(hub: &Hub, session: &str) -> Option<String> {
     let identity = hub.companion().identity();
     let ids = identity.ids();
-    let id = ids.agent_of(session)?;
+    let Some(id) = ids.agent_of(session) else {
+        return hub.companion().saved().thread(hub, &ids, &state::agents(hub), session);
+    };
     let SessionReply::Thread(thread) = state::command(hub, id, &SessionCommand::Thread)? else {
         return None;
     };

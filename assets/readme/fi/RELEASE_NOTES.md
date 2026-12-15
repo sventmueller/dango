@@ -1,7 +1,5 @@
-## Editori
-- Näppäimen painallus vie noin puolet aiemmasta ajasta: pois kytkettyä oikeinkirjoituksen ja kieliopin tarkistusta, rivinumeroiden leveyttä ja ikkunan koko näytön kokoja ei enää lasketa jokaisella painalluksella.
-- Saapuvat diagnostiikat eivät enää maalaa koko näytön värejä uudelleen, joten kirjoittaminen ja tallentaminen pysyvät sujuvina kielipalvelimen työskennellessä.
-- Pikakorjauksen lamppu näkyy myös, kun uudet diagnostiikat tuovat korjauksia kohdistimen alla olevalle riville.
+## iPhone
+- Kun iPhone-sovellus on auki, se pitää yhden yhteyden jokaiseen palvelimeen, jonka se tavoittaa verkon kautta, sen sijaan että muodostaisi yhteyden uudelleen jokaista lukemaa varten, joten palvelimen asetukset ja valikkorivi näyttävät sen yhdistettynä koko ajan. Palvelin katkaisee yhteyden iPhoneen, joka on minuutin hiljaa, koska iOS keskeyttää sovelluksen sulkematta sitä.
 
-## Software Factory
-- Työtilaus alkaa vasta, kun vedetyt tai liitetyt tiedostot on luettu, joten ne kuuluvat aina siihen ja sen salaisuustarkistukseen.
+## Agentit
+- Claude Coden ja Codexin Remote Control muistaa viimeisimmän valintasi: kun laitat sen pois päältä välilehdessä, uudet välilehdet alkavat ilman sitä, samaan tapaan kuin ne alkavat viimeksi valitsemallasi mallilla.

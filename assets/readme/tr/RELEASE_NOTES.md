@@ -1,7 +1,5 @@
-## Düzenleyici
-- Bir tuş vuruşu artık eskisinin yaklaşık yarısı kadar sürüyor: kapatılmış yazım ve dil bilgisi denetimi, satır numaralarının genişliği ve pencerenin tam ekran boyutları artık her tuş vuruşunda hesaplanmıyor.
-- Gelen tanılamalar artık tüm ekranın renklerini yeniden boyamıyor; böylece bir dil sunucusu çalışırken yazmak ve kaydetmek akıcı kalıyor.
-- Hızlı düzeltme ampulü, yeni tanılamalar imlecin altındaki satır için düzeltmeler getirdiğinde de görünür.
+## iPhone
+- iPhone uygulaması açık olduğu sürece, her okuma için yeniden bağlanmak yerine ağ üzerinden ulaştığı her sunucuyla tek bir bağlantı sürdürür; bu sayede sunucunun ayarları ve menü çubuğu onu sürekli bağlı olarak gösterir. iOS uygulamayı kapatmadan askıya aldığı için, bir sunucu bir dakika boyunca sessiz kalan bir iPhone’un bağlantısını sonlandırır.
 
-## Software Factory
-- Bir iş emri, sürüklenen veya yapıştırılan dosyalar okunduktan sonra başlar; böylece bu dosyalar her zaman iş emrinin ve gizli bilgi denetiminin parçası olur.
+## Ajanlar
+- Claude Code ve Codex için Remote Control son seçiminizi hatırlar: bir sekmede kapattığınızda yeni sekmeler, en son seçtiğiniz modelle başladıkları gibi, Remote Control olmadan başlar.

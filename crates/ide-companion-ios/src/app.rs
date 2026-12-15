@@ -205,6 +205,7 @@ define_class!(
         fn became_active(&self, _scene: &UIScene) {
             guarded((), || {
                 self.uncover();
+                crate::direct::pool::set_front(true);
                 link::announce();
                 link::became_active();
                 if !launched_with("-demo") {
@@ -231,6 +232,7 @@ define_class!(
         fn entered_background(&self, _scene: &UIScene) {
             guarded((), || {
                 self.cover();
+                crate::direct::pool::set_front(false);
                 crate::voice::backgrounded(self.mtm());
             });
         }

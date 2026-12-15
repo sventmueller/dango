@@ -44,6 +44,11 @@ fn backs(agent: &Agent, tab: &Tab) -> bool {
     tab.session == Some(agent.id) || named || thread == Some(agent.thread.id().to_string().as_str())
 }
 
+/// Whether a session of `agents` runs behind `tab`.
+pub(crate) fn runs(agents: &[Agent], tab: &Tab) -> bool {
+    agents.iter().any(|agent| backs(agent, tab))
+}
+
 /// The server's snapshot under `identity`.
 pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snapshot {
     let ids = identity.ids();

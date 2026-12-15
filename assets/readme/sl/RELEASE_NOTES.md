@@ -1,7 +1,5 @@
-## Urejevalnik
-- Pritisk tipke traja približno pol manj časa kot prej: izklopljeno preverjanje črkovanja in slovnice, širina številk vrstic in velikosti okna v celozaslonskem načinu se ne izračunavajo več ob vsakem pritisku.
-- Prispele diagnostike ne pobarvajo več celotnega zaslona na novo, zato tipkanje in shranjevanje ostaneta tekoča, medtem ko jezikovni strežnik dela.
-- Žarnica hitrega popravka se prikaže tudi, ko nove diagnostike prinesejo popravke za vrstico pod kazalko.
+## iPhone
+- Dokler je odprta, aplikacija za iPhone ohranja eno povezavo z vsakim strežnikom, ki ga doseže prek omrežja, namesto da bi se za vsako branje znova povezovala, zato jo nastavitve in menijska vrstica strežnika ves čas prikazujejo kot povezano. Strežnik prekine povezavo iPhona, ki eno minuto molči, ker iOS aplikacijo začasno ustavi, ne da bi jo zaprl.
 
-## Software Factory
-- Delovni nalog se začne šele, ko so povlečene ali prilepljene datoteke prebrane, zato so vedno njegov del in del preverjanja skrivnosti.
+## Agenti
+- Remote Control za Claude Code in Codex si zapomni vašo zadnjo izbiro: ko ga v zavihku izklopite, se novi zavihki začnejo brez njega, tako kot se začnejo z modelom, ki ste ga nazadnje izbrali.

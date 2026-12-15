@@ -1,7 +1,5 @@
-## Editor
-- Uma tecla demora cerca de metade do tempo de antes: a verificação ortográfica e gramatical desligada, a largura dos números de linha e os tamanhos de ecrã inteiro da janela já não são calculados a cada tecla.
-- Os diagnósticos que chegam já não voltam a pintar as cores do ecrã inteiro, por isso escrever e guardar continuam fluidos enquanto um servidor de linguagem trabalha.
-- A lâmpada de correção rápida também aparece quando novos diagnósticos trazem correções para a linha sob o cursor.
+## iPhone
+- Enquanto está aberta, a aplicação do iPhone mantém uma ligação a cada servidor que alcança pela rede, em vez de voltar a ligar-se a cada leitura, pelo que as definições e a barra de menus do servidor a mostram como ligada durante todo o tempo. Um servidor termina a ligação de um iPhone que fica em silêncio durante um minuto, porque o iOS suspende a aplicação sem a fechar.
 
-## Software Factory
-- Uma ordem de trabalho só começa depois de os ficheiros arrastados ou colados terem sido lidos, por isso fazem sempre parte dela e da verificação de segredos.
+## Agentes
+- O Remote Control para o Claude Code e o Codex lembra-se da sua última escolha: depois de o desativar num separador, os novos separadores começam sem ele, tal como começam com o último modelo escolhido.

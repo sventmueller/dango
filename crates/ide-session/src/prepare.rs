@@ -151,20 +151,22 @@ enum Way {
 
 /// Finds how `agent`, one beside Claude, starts with the login shell's environment `env` in the workspace `cwd`,
 /// which the user trusts or not (E22): Codex and OpenCode over their own protocols where the installed release speaks
-/// them, else over ACP, with the project's MCP servers in a trusted workspace. Where it cannot start, what it would
-/// take, if anything is known. This runs the agents' programs, so it runs off the main thread.
+/// them, else over ACP, with the project's MCP servers in a trusted workspace. Codex joins Remote Control unless the
+/// user's last choice `remote` was off. Where it cannot start, what it would take, if anything is known. This runs the
+/// agents' programs, so it runs off the main thread.
 pub fn prepare(
     agent: &Agent,
     env: &[(String, String)],
     cwd: &Path,
     trusted: bool,
+    remote: Option<bool>,
     mcp: &dyn crate::manage::McpStore,
 ) -> Result<Prepared, Option<Availability>> {
     let found = |way| Ok(Prepared { way, trusted });
     if matches!(agent, Agent::Codex)
         && let Some(mut launch) = codex_launch(env, cwd)
     {
-        if trusted && ide_remote::registry::bin_for(cwd).is_none() {
+        if trusted && remote != Some(false) && ide_remote::registry::bin_for(cwd).is_none() {
             share(&mut launch);
         }
         return found(Way::Codex(launch));

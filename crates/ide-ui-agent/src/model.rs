@@ -136,7 +136,7 @@ impl State {
             custom_title: None,
             queue: Vec::new(),
             sandbox: false,
-            remote: None,
+            remote: choice.remote,
             picks: Picks {
                 mode: choice.mode.unwrap_or_else(|| "default".into()),
                 model: choice.model,

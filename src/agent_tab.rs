@@ -44,6 +44,7 @@ pub(crate) fn choice(agent: &str) -> ide_ui_agent::AgentChoice {
         model: kept.model,
         effort: kept.effort,
         mode: kept.mode,
+        remote: kept.remote,
     }
 }
 
@@ -57,6 +58,7 @@ pub(crate) fn remember_choice(agent: &str, choice: ide_ui_agent::AgentChoice) {
             model: choice.model,
             effort: choice.effort,
             mode: choice.mode,
+            remote: choice.remote,
         },
     );
     if let Err(error) = state.set(&remembered::AGENT_CHOICES, &choices) {
