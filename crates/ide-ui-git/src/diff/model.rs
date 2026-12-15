@@ -5,11 +5,14 @@ use std::path::Path;
 use ide_git::{CommitId, EntryKind, FileDiff, FileState, LineKind, StatusEntry};
 
 use crate::diff_view::{self, Row};
+use crate::inline::{Inline, Mark};
 
 /// The diff on view, its rows and where reading and changing it stand.
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) diff: Option<FileDiff>,
+    /// The marks inside the lines of `diff`, made with it on the git lane.
+    pub(crate) inline: Inline,
     pub(crate) rows: Vec<Row>,
     loading: bool,
     again: bool,
@@ -40,14 +43,23 @@ impl State {
     }
 
     /// Takes `diff` as the one on view; `false` when it is the one already shown, which leaves the table as it is.
-    pub(crate) fn show(&mut self, diff: Option<FileDiff>) -> bool {
+    pub(crate) fn show(&mut self, diff: Option<FileDiff>, inline: Inline) -> bool {
         if self.loaded && self.diff == diff {
             return false;
         }
         self.loaded = true;
         self.rows = diff.as_ref().map(diff_view::rows).unwrap_or_default();
         self.diff = diff;
+        self.inline = inline;
         true
+    }
+
+    /// The marks of the line at `row`.
+    pub(crate) fn mark(&self, row: isize) -> Option<&Mark> {
+        let Some(Row::Line(hunk, line)) = self.row(row) else {
+            return None;
+        };
+        self.inline.get(hunk, line)
     }
 
     /// The diff a hunk action works on, unless one runs already or there is no diff.

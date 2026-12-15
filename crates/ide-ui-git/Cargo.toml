@@ -21,6 +21,7 @@ ide-ui-common.workspace = true
 ide-ui-icons.workspace = true
 splat-i18n.workspace = true
 block2.workspace = true
+dispatch2.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true

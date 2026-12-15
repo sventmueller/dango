@@ -1,0 +1,19 @@
+[package]
+name = "ide-core-fuzz"
+description = "Fuzz targets of ide-core (E95); `cargo xtask fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-core = { path = "../../crates/ide-core", features = ["fuzzing"] }
+
+[[bin]]
+name = "inline_diff"
+path = "fuzz_targets/inline_diff.rs"
+test = false
+doc = false
+bench = false

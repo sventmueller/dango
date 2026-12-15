@@ -1861,6 +1861,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "similar",
  "splat-i18n",
 ]
 
@@ -2579,6 +2580,7 @@ name = "ide-ui-git"
 version = "1.0.0"
 dependencies = [
  "block2",
+ "dispatch2",
  "ide-agent",
  "ide-core",
  "ide-git",

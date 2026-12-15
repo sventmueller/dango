@@ -5,9 +5,12 @@ use std::path::PathBuf;
 use ide_git::LineKind;
 
 use super::model::{self, ReviewFile, Row, Shown};
+use crate::inline::{Inline, Mark};
 
 pub(crate) struct State {
     pub(crate) files: Vec<ReviewFile>,
+    /// The marks inside the lines of each file, by its index; empty while they are being made.
+    pub(crate) inline: Vec<Inline>,
     pub(crate) rows: Vec<Row>,
     pub(crate) shown: Shown,
     pub(crate) enabled: bool,
@@ -17,6 +20,7 @@ impl Default for State {
     fn default() -> State {
         State {
             files: vec![],
+            inline: vec![],
             rows: vec![],
             shown: Shown::default(),
             enabled: true,
@@ -59,6 +63,14 @@ impl State {
             return None;
         };
         Some(self.files.get(f)?.diff.hunks.get(h)?.lines.get(l)?.kind)
+    }
+
+    /// The marks of the line at `row`.
+    pub(crate) fn mark(&self, row: isize) -> Option<&Mark> {
+        let Some(Row::Line(f, h, l)) = self.row(row) else {
+            return None;
+        };
+        self.inline.get(f)?.get(h, l)
     }
 
     /// The text of note `n` of hunk `h` of file `f`.

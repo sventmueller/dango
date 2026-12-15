@@ -8,8 +8,11 @@ mod state;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use objc2::rc::Retained;
+use dispatch2::MainThreadBound;
+use ide_git::FileDiff;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
@@ -20,7 +23,8 @@ use objc2_foundation::{NSIndexSet, NSMutableIndexSet, NSObjectProtocol, NSPoint,
 use splat_i18n::t;
 
 use crate::diff_view::{self, LineCells};
-use ide_ui_common::util::{guarded, ns, pin_edges};
+use crate::inline::{self, Inline};
+use ide_ui_common::util::{guarded, main_soon, ns, pin_edges, spawn};
 use model::{HUNK_CAP, Row};
 pub use model::{ReviewFile, ReviewHunk};
 use state::State;
@@ -28,6 +32,9 @@ use state::State;
 const FILE_HEIGHT: f64 = 34.0;
 const NOTICE_HEIGHT: f64 = 28.0;
 const MORE_HEIGHT: f64 = 30.0;
+/// Up to this many lines the marks inside them are made on the main thread, before the rows show.
+const MARK_AT_ONCE: usize = 600;
+const MARK_AT_ONCE_TIME: Duration = Duration::from_millis(20);
 
 /// What a [`ReviewDiff`] tells the one who shows it. The review keeps it as long as it lives, so it should reach its
 /// owner weakly or by an id.
@@ -43,6 +50,8 @@ pub struct ReviewIvars {
     table: OnceCell<Retained<NSTableView>>,
     text_column: OnceCell<Retained<NSTableColumn>>,
     cells: LineCells,
+    /// Counts the diffs shown, so that marks made for an older one are dropped.
+    generation: Cell<u64>,
     /// The label that measures a finding's height.
     measure: OnceCell<Retained<NSTextField>>,
     /// The width the findings wrap at.
@@ -96,7 +105,8 @@ define_class!(
         fn did_add_row_view(&self, _table: &NSTableView, view: &NSTableRowView, row: isize) {
             guarded((), || {
                 if let Some(kind) = self.line_kind(row) {
-                    let color = diff_view::background(kind).unwrap_or_else(NSColor::clearColor);
+                    let moved = self.ivars().state.borrow().mark(row).is_some_and(|mark| mark.moved.is_some());
+                    let color = diff_view::background(kind, moved).unwrap_or_else(NSColor::clearColor);
                     view.setBackgroundColor(&color);
                 }
             });
@@ -166,6 +176,7 @@ impl ReviewDiff {
             table: OnceCell::new(),
             text_column: OnceCell::new(),
             cells: LineCells::new(),
+            generation: Cell::new(0),
             measure: OnceCell::new(),
             wrap: Cell::new(0.0),
             state: RefCell::new(State::default()),
@@ -196,6 +207,52 @@ impl ReviewDiff {
             let lines = state.files.iter().flat_map(|f| &f.diff.hunks).flat_map(|h| &h.lines);
             self.ivars().cells.fit(column, lines);
         }
+        self.mark_lines();
+        self.table().reloadData();
+    }
+
+    /// Makes the marks inside the lines: at once for a small diff, on a thread of its own for a large one, whose
+    /// answer only counts while no newer diff came.
+    fn mark_lines(&self) {
+        let generation = self.ivars().generation.get().wrapping_add(1);
+        self.ivars().generation.set(generation);
+        let mut state = self.ivars().state.borrow_mut();
+        state.inline.clear();
+        let lines: usize = state
+            .files
+            .iter()
+            .flat_map(|f| &f.diff.hunks)
+            .map(|h| h.lines.len())
+            .sum();
+        if lines <= MARK_AT_ONCE {
+            let deadline = Instant::now() + MARK_AT_ONCE_TIME;
+            let marks = state.files.iter().map(|f| Inline::of(&f.diff, deadline)).collect();
+            state.inline = marks;
+            return;
+        }
+        let diffs: Vec<FileDiff> = state.files.iter().map(|f| f.diff.clone()).collect();
+        drop(state);
+        let review = MainThreadBound::new(Weak::from(self), self.mtm());
+        let started = spawn("review marks", move || {
+            let deadline = Instant::now() + inline::BUDGET;
+            let marks: Vec<Inline> = diffs.iter().map(|diff| Inline::of(diff, deadline)).collect();
+            main_soon(move || {
+                let Some(mtm) = MainThreadMarker::new() else { return };
+                if let Some(review) = review.into_inner(mtm).load() {
+                    review.marked(generation, marks);
+                }
+            });
+        });
+        if let Err(why) = started {
+            ide_core::diag::report("marking the lines of a review", why.0);
+        }
+    }
+
+    fn marked(&self, generation: u64, marks: Vec<Inline>) {
+        if generation != self.ivars().generation.get() {
+            return;
+        }
+        self.ivars().state.borrow_mut().inline = marks;
         self.table().reloadData();
     }
 
@@ -245,7 +302,10 @@ impl ReviewDiff {
             Row::Note(f, h, n) => cells::note(mtm, files.get(f)?.hunks.get(h)?.notes.get(n)?, self.note_width()),
             Row::Line(f, h, l) => {
                 let line = files.get(f)?.diff.hunks.get(h)?.lines.get(l)?;
-                self.ivars().cells.cell(table, &column?.identifier().to_string(), line)
+                let mark = state.inline.get(f).and_then(|marks| marks.get(h, l));
+                self.ivars()
+                    .cells
+                    .cell(table, &column?.identifier().to_string(), line, mark)
             }
             Row::More(f, h) => {
                 let hidden = files.get(f)?.diff.hunks.get(h)?.lines.len().saturating_sub(HUNK_CAP);

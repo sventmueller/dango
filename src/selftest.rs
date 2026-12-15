@@ -46,6 +46,7 @@ mod codex;
 mod command_palette;
 mod containers;
 mod dialog_shapes;
+mod diff_inline;
 mod leitstand;
 mod markdown;
 mod markdown_commands;
