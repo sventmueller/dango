@@ -170,6 +170,11 @@ pub(crate) fn follow(view: &EditorTextView, check: DiskCheck) {
 
 fn take(view: &EditorTextView, check: DiskCheck) {
     let held = matches!(check, DiskCheck::Changed(_)).then(|| Held::of(view));
+    let lossy = matches!(
+        view.document().read_only(),
+        Some(ide_document::ReadOnly::Binary | ide_document::ReadOnly::Undecodable)
+    );
+    let clean = (held.is_some() && !lossy && !view.document().is_dirty()).then(|| view.document().snapshot());
     let outcome = view.document_mut().take_disk(check);
     match outcome {
         Ok(Outcome::Reloaded(changes) | Outcome::Merged(changes)) => {
@@ -253,7 +258,7 @@ pub(crate) fn refresh(view: &EditorTextView) {
     let shown = notice.map(|notice| match notice {
         Notice::ReadOnly => (
             view.document().read_only().map(|why| why.explain()).unwrap_or_default(),
-            Vec::new(),
+            crate::encoding::bar_buttons(view),
         ),
         Notice::Changed => (
             tf("„{}“ wurde außerhalb geändert.", &[&name]),

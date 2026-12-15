@@ -99,6 +99,7 @@ mod editor_commands;
 mod editor_multi;
 mod editor_scroll;
 mod editor_undo;
+mod encoding;
 mod ending;
 mod export;
 mod external_checkout;

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use splat_file_state::{Encoding, FileFormat};
 
+use crate::charset::Charset;
 use crate::disk;
 use crate::document::{Document, Snapshot};
 
@@ -98,6 +99,7 @@ pub struct Recovered {
     text: String,
     base: Option<String>,
     format: FileFormat,
+    charset: Option<Charset>,
 }
 
 impl Recovered {
@@ -108,7 +110,12 @@ impl Recovered {
 
     /// The document as it was, unsaved; a look at its file then merges what changed there meanwhile.
     pub fn into_document(self) -> Document {
-        Document::recovered(&self.text, self.pending.path, self.format, self.base.as_deref())
+        Document::recovered(
+            &self.text,
+            self.pending.path,
+            (self.format, self.charset),
+            self.base.as_deref(),
+        )
     }
 }
 
@@ -214,7 +221,10 @@ impl Recovery {
             version: FORMAT_VERSION,
             path: snapshot.path.clone(),
             title: title.map(str::to_string),
-            encoding: encoding_name(snapshot.format.encoding).to_string(),
+            encoding: snapshot
+                .charset
+                .map_or_else(|| encoding_name(snapshot.format.encoding), Charset::name)
+                .to_string(),
             bom: snapshot.format.bom,
             revision: snapshot.revision.get(),
             saved: SystemTime::now()
@@ -285,6 +295,7 @@ impl Recovery {
                 text,
                 base: None,
                 format: FileFormat::default(),
+                charset: None,
             });
         }
         let description = self.description(id)?;
@@ -293,8 +304,9 @@ impl Recovery {
             Some(_) => Some(self.read_text(id, BASE)?),
             None => None,
         };
+        let charset = Charset::named(&description.encoding);
         let format = FileFormat {
-            bom: description.bom,
+            bom: description.bom && charset.is_none(),
             crlf: false,
             encoding: encoding_named(&description.encoding),
         };
@@ -303,6 +315,7 @@ impl Recovery {
             text,
             base,
             format,
+            charset,
         })
     }
 

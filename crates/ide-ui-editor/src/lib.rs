@@ -24,6 +24,7 @@ mod conflict;
 mod container;
 mod context_menu;
 mod editing;
+mod encoding;
 mod file;
 mod fold;
 mod highlight;

@@ -13,6 +13,8 @@ pub struct DiskProbe {
     pub(super) path: PathBuf,
     pub(super) stamp: Stamp,
     pub(super) fingerprint: Fingerprint,
+    /// The encoding the user chose for the file, which a changed file is read in again.
+    pub(super) charset: Option<crate::charset::Charset>,
 }
 
 impl DiskProbe {
@@ -22,7 +24,7 @@ impl DiskProbe {
         if now == self.stamp {
             return Ok(DiskCheck::Unchanged);
         }
-        let content = match FileContent::read(&self.path) {
+        let content = match FileContent::read_as(&self.path, self.charset) {
             Ok(content) => content,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(DiskCheck::Missing),
             Err(error) => return Err(error),

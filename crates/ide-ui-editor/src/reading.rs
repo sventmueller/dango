@@ -9,7 +9,7 @@ use std::time::Duration;
 use dispatch2::MainThreadBound;
 use ide_core::lane::{Answer, READS};
 use ide_core::signpost;
-use ide_document::{DiskCheck, Document};
+use ide_document::{Charset, DiskCheck, Document};
 use ide_ui_common::workspace_host::{Tabs, Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -89,7 +89,8 @@ pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f6
         return;
     }
     let read = path.to_path_buf();
-    match READS.ask_within(BUDGET, move || read_file(&read)) {
+    let charset = crate::host::host().charset(path);
+    match READS.ask_within(BUDGET, move || read_file(&read, charset)) {
         Ok(Answer::Now(document)) => opened(workspace, path, finished(document), font_size, preview),
         Ok(Answer::Later(pending)) => {
             reads.start(window, path.to_path_buf(), preview);
@@ -103,9 +104,10 @@ pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f6
     }
 }
 
-fn read_file(path: &Path) -> std::io::Result<Document> {
+/// Reads `path` in the encoding the user chose for it, if any (E346).
+fn read_file(path: &Path, charset: Option<Charset>) -> std::io::Result<Document> {
     let _interval = signpost::begin(signpost::name!("open read"));
-    Document::open(path)
+    Document::open_as(path, charset)
 }
 
 fn arrived(window: WorkspaceId, path: PathBuf, document: Option<std::io::Result<Document>>, font_size: f64) {
@@ -118,8 +120,9 @@ fn read_later(window: WorkspaceId, path: PathBuf, font_size: f64, tries: u32) {
     crate::util::main_after(RETRY, move || {
         let read = path.clone();
         let late = path.clone();
+        let charset = crate::host::host().charset(&path);
         let queued = READS.ask(
-            move || read_file(&read),
+            move || read_file(&read, charset),
             move |document| arrived(window, late, document, font_size),
         );
         match queued {
