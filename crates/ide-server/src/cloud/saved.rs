@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use ide_companion::{Backing, Kind, THREAD_BYTES, fit};
-use ide_core::LockIgnoringPoison;
+use ide_core::LockRepairing;
 use ide_thread::{Thread, ThreadId, Update};
 
 use super::state::{Agent, Ids};
@@ -79,7 +79,7 @@ impl Saved {
             .filter_map(|waiting| Some((waiting.session.clone(), self.built(env, ids, waiting)?)))
             .collect();
         self.built
-            .lock_ignoring_poison()
+            .lock_or_reset("saved thread records")
             .retain(|session, _| found.iter().any(|(known, _)| known == session));
         found
     }
@@ -88,13 +88,13 @@ impl Saved {
     fn built(&self, env: &[(String, String)], ids: &Ids, waiting: &Waiting<'_>) -> Option<String> {
         let path = ide_session::history::transcript(env, &waiting.workspace.folder, waiting.conversation)?;
         let stamp = Stamp::of(path)?;
-        if let Some(built) = self.built.lock_ignoring_poison().get(&waiting.session)
+        if let Some(built) = self.built.lock_or_reset("saved thread records").get(&waiting.session)
             && built.transcript == stamp
         {
             return Some(built.json.clone());
         }
         let json = build(ids, waiting, &stamp.path)?;
-        self.built.lock_ignoring_poison().insert(
+        self.built.lock_or_reset("saved thread records").insert(
             waiting.session.clone(),
             Built {
                 transcript: stamp,
