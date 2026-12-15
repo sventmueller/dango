@@ -647,6 +647,9 @@ pub(super) fn pill(mtm: MainThreadMarker, text: &str, fill: &NSColor, color: &NS
     pill_with(mtm, None, text, fill, color)
 }
 
+/// The height of a pill with a symbol, as tall as VS Code's ref badges.
+const BADGE_HEIGHT: f64 = 18.0;
+
 /// A pill with the symbol `symbol_name` before its text, or only the symbol when `text` is empty.
 pub(super) fn pill_with(
     mtm: MainThreadMarker,
@@ -658,17 +661,13 @@ pub(super) fn pill_with(
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     let with_symbol = symbol_name.is_some();
-    // A label's cell already pads its text by about 2 points on either side.
-    row.setSpacing(if with_symbol {
-        0.0
-    } else {
-        scaled(ide_ui_common::style::space::XXS)
-    });
+    row.setSpacing(scaled(ide_ui_common::style::space::XXS));
+    let vertical = scaled(if with_symbol { 0.0 } else { 1.0 });
     row.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-        top: scaled(1.0),
-        left: scaled(if with_symbol { 3.0 } else { 6.0 }),
-        bottom: scaled(1.0),
-        right: scaled(if with_symbol { 2.0 } else { 6.0 }),
+        top: vertical,
+        left: scaled(if with_symbol { 5.0 } else { 6.0 }),
+        bottom: vertical,
+        right: scaled(6.0),
     });
     if let Some(image) = symbol_name.and_then(|name| ide_ui_common::util::symbol(name, "")) {
         let icon = objc2_app_kit::NSImageView::imageViewWithImage(&image, mtm);
@@ -701,12 +700,18 @@ pub(super) fn pill_with(
     pill.setBoxType(objc2_app_kit::NSBoxType::Custom);
     pill.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
     pill.setBorderWidth(0.0);
-    pill.setCornerRadius(scaled(if with_symbol { 8.0 } else { 7.0 }));
+    pill.setCornerRadius(scaled(if with_symbol { BADGE_HEIGHT / 2.0 } else { 7.0 }));
     pill.setFillColor(fill);
     pill.setContentViewMargins(NSSize::new(0.0, 0.0));
     if let Some(content) = pill.contentView() {
         content.addSubview(&row);
         ide_ui_common::util::pin_edges(&row, &content);
+    }
+    if with_symbol {
+        // The stack's insets across do not make the box taller, so it gets its height here.
+        pill.heightAnchor()
+            .constraintEqualToConstant(scaled(BADGE_HEIGHT))
+            .setActive(true);
     }
     pill.setContentHuggingPriority_forOrientation(750.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
     pill.setContentCompressionResistancePriority_forOrientation(
