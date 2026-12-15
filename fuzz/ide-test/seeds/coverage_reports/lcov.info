@@ -1,0 +1,14 @@
+TN:
+SF:src/lib.rs
+FN:3,add
+FNDA:2,add
+DA:3,2
+DA:4,2
+DA:7,0
+LF:3
+LH:2
+end_of_record
+SF:/abs/other.rs
+DA:1,18446744073709551616
+DA:2,0
+end_of_record

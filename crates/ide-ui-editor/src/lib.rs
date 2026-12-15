@@ -117,7 +117,7 @@ pub use blame::{at_line_end as blame_at_line_end, set_line_end as set_blame_at_l
 pub use closing::{Again, Answer, confirm_quit, save_below, save_every, unsaved_below};
 pub use container::redraw_gutter;
 pub use fold::hidden_by_fold;
-pub use host::{Host, LineMarks, NoCopies, Settings, Style, TestMark, Then, Tools, install};
+pub use host::{Host, LineCoverage, LineMarks, NoCopies, Settings, Style, TestMark, Then, Tools, install};
 #[cfg(feature = "lsp")]
 pub use lsp_editor::lsp_editor;
 pub use markdown::{format_menu, open_in_splat_item, open_in_splat_menu_item, paste_plain_item, preview_item};

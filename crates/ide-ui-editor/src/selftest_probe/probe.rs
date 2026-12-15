@@ -42,6 +42,21 @@ pub fn gutter_offset(view: &EditorTextView) -> Option<f64> {
     gutter.offset_from(view)
 }
 
+/// The tooltips the line number column of `view` offers for what it drew last, each with the top of its place, for
+/// the self-test.
+pub fn gutter_tips(view: &EditorTextView) -> Vec<(f64, String)> {
+    let gutter = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load);
+    gutter.map(|gutter| gutter.offered_tips()).unwrap_or_default()
+}
+
+/// What the last test run with coverage says of each line of `view`, from 0, and whether its file changed since, as
+/// the line number column asks for it, for the self-test.
+pub fn coverage_lines(view: &EditorTextView) -> Option<(Vec<Option<bool>>, bool)> {
+    let coverage = crate::host::tools().coverage(view)?;
+    let lines = view.document().text().line_count();
+    Some(((0..lines).map(|line| coverage.at(line)).collect(), coverage.stale()))
+}
+
 /// Whether the line number column of `view` holds a test's symbol whole before the numbers, for the self-test.
 pub fn gutter_holds_test_symbol(view: &EditorTextView) -> bool {
     view.ivars()

@@ -71,6 +71,11 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
     ("ide-suggest", "git_refs", &["fuzz/ide-suggest/seeds/git_refs"]),
     ("ide-syntax", "reparse", &["fuzz/ide-syntax/seeds/reparse"]),
     (
+        "ide-test",
+        "coverage_reports",
+        &["fuzz/ide-test/seeds/coverage_reports"],
+    ),
+    (
         "ide-ui-terminal",
         "git_files",
         &["fuzz/ide-ui-terminal/seeds/git_files"],

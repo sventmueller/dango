@@ -257,6 +257,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
         alone: true,
         ..limited("tests-panel", tests_panel::run, Duration::from_secs(400))
     },
+    plain("coverage", coverage::run),
     plain("containers-panel", containers::run),
     plain("leitstand", leitstand::run),
     plain("leitstand-attach", leitstand::attach::run),

@@ -278,6 +278,7 @@ fn tools_defaults(mtm: MainThreadMarker, view: &EditorTextView) {
     assert!(!tools.run_test(view, 0, false));
     assert!(!tools.run_test(view, 0, true));
     assert!(tools.test_mark(view, 0).is_none());
+    assert!(tools.coverage(view).is_none());
     assert!(!tools.toggle_breakpoint(view, 0));
     assert_eq!(tools.paused_line(view), None);
     tools.draw_paused_line(view);

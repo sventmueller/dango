@@ -521,6 +521,7 @@ impl LineNumbers {
             diagnostics: crate::lsp::line_marks(editor),
             folds: super::fold::gutter_within(editor, lines_of(&[&shown, &dirty])),
             debugger: crate::host::tools().line_marks(editor),
+            coverage: crate::host::tools().coverage(editor),
             bulb: crate::lsp::bulb_line(editor),
         };
         let mut tips = Vec::new();
@@ -576,9 +577,18 @@ impl LineNumbers {
             tips.push((margin, message.clone()));
         }
         Self::change_mark(editor, line, band, number.is_some(), tips);
+        let left = self.ivars().margin.get();
+        let numbers = NSRect::new(
+            NSPoint::new(left, band.origin.y),
+            NSSize::new(self.fold_left() - left, row.height),
+        );
         let Some(number) = number else {
+            if let Some(tip) = marks.coverage.as_deref().and_then(|c| coverage::tip(c, line)) {
+                tips.push((numbers, tip.to_string()));
+            }
             return;
         };
+        coverage::draw(marks.coverage.as_deref(), line, numbers);
         let debugger = marks.debugger.as_deref();
         let paused = debugger.is_some_and(|marks| marks.is_paused(line));
         let fold_strip = NSRect::new(
@@ -632,6 +642,7 @@ struct Marks {
     diagnostics: std::rc::Rc<std::collections::BTreeMap<usize, (crate::lsp::Severity, String)>>,
     folds: super::fold::Gutter,
     debugger: Option<Box<dyn crate::host::LineMarks>>,
+    coverage: Option<Box<dyn crate::host::LineCoverage>>,
     bulb: Option<usize>,
 }
 
@@ -778,6 +789,8 @@ fn draw_test_mark(row: NSRect, mark: &crate::host::TestMark) {
     let image = image.imageWithSymbolConfiguration(&palette).unwrap_or(image);
     image.drawInRect(rect);
 }
+
+mod coverage;
 
 #[cfg(test)]
 mod tests;
