@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use splat_file_state::{Encoding, FileFormat, Fingerprint, Stamp};
 
+use crate::charset::{Charset, Unmappable};
 use crate::store::Checksum;
 
 /// The largest file a document opens.
@@ -76,11 +77,19 @@ pub struct FileContent {
     pub(crate) checksum: Checksum,
     /// The file is in the copy of a remote workspace, written on its server (E207).
     pub(crate) copy: bool,
+    /// The encoding the user chose for the file and its text was read in (E346).
+    pub(crate) charset: Option<Charset>,
 }
 
 impl FileContent {
     /// Reads the file at `path`, following symbolic links. A file that changes while it is read is read again.
     pub fn read(path: &Path) -> io::Result<FileContent> {
+        FileContent::read_as(path, None)
+    }
+
+    /// Reads the file at `path` as `read` does, in `charset` where the user chose one; bytes that are no text in it
+    /// open read-only as if none had been chosen.
+    pub fn read_as(path: &Path, charset: Option<Charset>) -> io::Result<FileContent> {
         ide_core::main_guard::blocking("reading a file");
         // Opening a named pipe waits until a program writes into it, so only files and folders are opened.
         let kind = fs::metadata(path)?.file_type();
@@ -109,11 +118,41 @@ impl FileContent {
                 stamp_of(&before) == stamp_of(&after) && u64::try_from(bytes.len()).is_ok_and(|len| len == after.len());
             if settled || tries == 3 {
                 let (protected, copy) = protection(path, &after);
-                let mut content = FileContent::decode(bytes, stamp_of(&after), protected);
+                let mut content = match charset {
+                    Some(charset) => FileContent::decode_as(bytes, stamp_of(&after), protected, charset),
+                    None => FileContent::decode(bytes, stamp_of(&after), protected),
+                };
                 content.copy = copy;
                 return Ok(content);
             }
         }
+    }
+
+    /// The content of a file that holds `bytes` in `charset`, or as `decode` reads it if they are no text in it.
+    pub(crate) fn decode_as(
+        bytes: Vec<u8>,
+        stamp: Stamp,
+        protected: Option<ReadOnly>,
+        charset: Charset,
+    ) -> FileContent {
+        let Some(text) = charset.decode(&bytes) else {
+            return FileContent::decode(bytes, stamp, protected);
+        };
+        FileContent {
+            fingerprint: Fingerprint::of(&bytes),
+            checksum: Checksum::of(&bytes),
+            text,
+            format: FileFormat::default(),
+            read_only: protected,
+            stamp,
+            copy: false,
+            charset: Some(charset),
+        }
+    }
+
+    /// The encoding the text was read in, where the user chose one.
+    pub fn charset(&self) -> Option<Charset> {
+        self.charset
     }
 
     /// The content of a file that holds `bytes`.
@@ -152,6 +191,7 @@ impl FileContent {
             fingerprint,
             checksum,
             copy: false,
+            charset: None,
         }
     }
 }
@@ -160,6 +200,14 @@ impl FileContent {
 /// only what was edited and the file afterwards holds exactly the text.
 pub(crate) fn encode(format: FileFormat, text: &str) -> Vec<u8> {
     FileFormat { crlf: false, ..format }.encode(text)
+}
+
+/// `encode`, in `charset` where the user chose one, which names the first character it cannot write.
+pub(crate) fn encode_as(format: FileFormat, charset: Option<Charset>, text: &str) -> Result<Vec<u8>, Unmappable> {
+    match charset {
+        Some(charset) => charset.encode(text),
+        None => Ok(encode(format, text)),
+    }
 }
 
 /// The stamp of the file at `path` now, following symbolic links; unreachable if there is none.
@@ -358,6 +406,27 @@ pub(crate) mod tests {
         assert_eq!(latin1.read_only, Some(ReadOnly::Undecodable));
         assert_eq!(latin1.text, "Gr\u{FFFD}\u{FFFD}e");
         assert!(ReadOnly::Undecodable.is_lossy() && !ReadOnly::Protected.is_lossy());
+    }
+
+    #[test]
+    fn a_chosen_encoding_opens_an_undecodable_or_seemingly_binary_file_as_text() {
+        let latin1 = FileContent::decode_as(b"Gr\xFC\xDFe".to_vec(), Stamp::UNREACHABLE, None, Charset::Latin1);
+        assert_eq!((latin1.text.as_str(), latin1.read_only), ("Grüße", None));
+        assert_eq!(latin1.charset(), Some(Charset::Latin1));
+        let wide = FileContent::decode_as(b"h\0i\0".to_vec(), Stamp::UNREACHABLE, None, Charset::Utf16Le);
+        assert_eq!((wide.text.as_str(), wide.read_only), ("hi", None));
+        let protected = Some(ReadOnly::Protected);
+        let locked = FileContent::decode_as(b"\xFC".to_vec(), Stamp::UNREACHABLE, protected, Charset::Latin1);
+        assert_eq!(locked.read_only, protected, "the encoding lifts no other reason");
+        let broken = FileContent::decode_as(b"\x82".to_vec(), Stamp::UNREACHABLE, None, Charset::ShiftJis);
+        assert_eq!(
+            (broken.read_only, broken.charset()),
+            (Some(ReadOnly::Undecodable), None)
+        );
+        assert_eq!(
+            encode_as(FileFormat::default(), Some(Charset::Latin1), "ü"),
+            Ok(vec![0xFC])
+        );
     }
 
     #[test]

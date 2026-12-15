@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use splat_file_state::{FileFormat, Fingerprint, Stamp};
 
+use crate::charset::Charset;
 use crate::disk::{self, FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 use crate::edit::{ByteEdit, Change, Edit, EditError, edits_between, fine_edits_between};
 use crate::merge::{self, Conflict, Reconciliation};
@@ -51,7 +52,7 @@ pub struct LineEndings {
 }
 
 impl LineEndings {
-    fn of(text: &Text) -> LineEndings {
+    pub(crate) fn of(text: &Text) -> LineEndings {
         let (mut lf, mut crlf, mut cr) = (0usize, 0usize, 0usize);
         let mut after_cr = false;
         for chunk in text.chunks() {
@@ -152,6 +153,10 @@ pub struct Document {
     language_chosen: bool,
     /// Why the file opened as a large one, read-only and never coloured, if it did (E235).
     large: Option<ReadOnly>,
+    /// The encoding the user chose for the file, which a save writes in place of `format`'s (E346).
+    charset: Option<Charset>,
+    /// The user asked to write the file in UTF-8 from now on, and no save did yet.
+    reencoded: bool,
 }
 
 impl Default for Document {
@@ -167,7 +172,9 @@ pub struct Snapshot {
     pub(crate) revision: Revision,
     pub(crate) path: Option<PathBuf>,
     pub(crate) format: FileFormat,
+    pub(crate) charset: Option<Charset>,
     pub(crate) base: Option<(Text, u64)>,
+    pub(crate) copy: bool,
 }
 
 impl Snapshot {
@@ -238,14 +245,21 @@ impl Document {
         let read_only = content.read_only.or(why);
         let mut document = Document::build(text, Some(path), content.format, read_only, Some(disk), why);
         document.copy = content.copy;
+        document.charset = content.charset;
         document
     }
 
     /// A document brought back after a crash: its text, its file if it had one, and the text that file held then.
-    pub(crate) fn recovered(text: &str, path: Option<PathBuf>, format: FileFormat, base: Option<&str>) -> Document {
+    pub(crate) fn recovered(
+        text: &str,
+        path: Option<PathBuf>,
+        (format, charset): (FileFormat, Option<Charset>),
+        base: Option<&str>,
+    ) -> Document {
         let shared = Text::new(text);
         let disk = path.as_ref().map(|_| {
-            let bytes = disk::encode(format, base.unwrap_or(text));
+            let held = base.unwrap_or(text);
+            let bytes = disk::encode_as(format, charset, held).unwrap_or_else(|_| disk::encode(format, held));
             OnDisk {
                 base: base.map_or_else(|| shared.clone(), Text::new),
                 revision: None,
@@ -262,6 +276,7 @@ impl Document {
             .is_some_and(|path| ide_core::copy_mark::writable_there(path).is_some());
         let mut document = Document::build(shared, path, format, None, disk, None);
         document.copy = copy;
+        document.charset = charset;
         document.dirty = true;
         document
     }
@@ -292,6 +307,8 @@ impl Document {
             dirty: false,
             language_chosen: false,
             large,
+            charset: None,
+            reencoded: false,
         };
         document.refresh_dirty();
         document
@@ -391,7 +408,9 @@ impl Document {
             revision: self.revision,
             path: self.path.clone(),
             format: self.format,
+            charset: self.charset,
             base: self.disk.as_ref().map(|disk| (disk.base.clone(), disk.generation)),
+            copy: self.copy,
         }
     }
 
@@ -532,7 +551,7 @@ impl Document {
     fn refresh_dirty(&mut self) {
         self.dirty = match &self.disk {
             Some(disk) if disk.removed => true,
-            _ => self.has_own_changes(),
+            _ => self.reencoded || self.has_own_changes(),
         };
     }
 
@@ -561,6 +580,7 @@ impl Document {
             path,
             stamp,
             fingerprint,
+            charset: self.charset,
         })
     }
 
@@ -645,6 +665,7 @@ impl Document {
         });
         self.copy = disk.copy;
         self.format = disk.format;
+        self.charset = disk.charset;
         self.read_only = match (disk.read_only, self.read_only) {
             (Some(why), _) if why.is_lossy() => Some(why),
             (_, Some(ReadOnly::Requested)) => Some(ReadOnly::Requested),
@@ -743,6 +764,7 @@ fn detect(path: Option<&Path>, text: &Text) -> Option<Language> {
     Language::detect(path, &first_line)
 }
 
+mod encoding;
 mod probe;
 mod reformat;
 mod save;

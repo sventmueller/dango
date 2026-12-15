@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod carets;
+mod charset;
 mod disk;
 mod document;
 mod edit;
@@ -23,6 +24,7 @@ pub mod syntax;
 mod text;
 pub mod typing;
 
+pub use charset::{Charset, Unmappable};
 pub use disk::{FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 pub use document::{
     ChangedOnDisk, DiskCheck, DiskProbe, Document, LineEnding, LineEndings, Outcome, Reformat, ReformatError, Revision,

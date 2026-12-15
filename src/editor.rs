@@ -1,10 +1,11 @@
 //! The editor in the app: `ide-ui-editor` is the editor tab, its host answers from the app context and adds the
 //! debugger, the tests, the navigation history and the previews (E204).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_core::settings::{Settings as Stored, keys};
+use ide_core::settings::{Settings as Stored, State as Remembered, StateKey, keys};
 use ide_document::Change;
 use ide_document::recovery::Recovery;
 use ide_ui_common::text_view::EditorSerial;
@@ -42,6 +43,9 @@ pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
         crate::preview::font_size_changed(cx, Stored::load_user().get(&keys::FONT_SIZE));
     }
 }
+
+/// The encoding the user chose for each file by its path (E346); a file without an entry opens as UTF-8 or UTF-16.
+const FILE_ENCODINGS: StateKey<BTreeMap<String, String>> = StateKey::new("fileEncodings", BTreeMap::new);
 
 /// The editors' host, which holds the way back to the app context, so the editors look nothing up (E143).
 pub(crate) struct EditorHost(Back);
@@ -123,6 +127,7 @@ impl Host for EditorHost {
     fn opened(&self, _workspace: WorkspaceId, editor: EditorSerial, _path: &Path) {
         if let Some(view) = self.editor(editor) {
             crate::markdown::opened(&view);
+            self.0.with(|cx| crate::terminal::editor_opened(cx, &view));
         }
     }
 

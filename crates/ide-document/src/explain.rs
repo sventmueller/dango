@@ -31,6 +31,10 @@ impl Explain for SaveError {
             SaveError::NoPath => t("Das Dokument hat noch keine Datei.").to_string(),
             SaveError::ReadOnly(why) => why.explain(),
             SaveError::ChangedOnDisk => t("Die Datei wurde inzwischen außerhalb geändert.").to_string(),
+            SaveError::Unmappable(found) => tf(
+                "„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um.",
+                &[&found.character.to_string(), found.charset.label()],
+            ),
             SaveError::Io(error) => error.explain(),
         }
     }

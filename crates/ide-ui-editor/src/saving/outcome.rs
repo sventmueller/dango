@@ -53,6 +53,7 @@ impl Failure {
             SaveError::ReadOnly(ReadOnly::Copy) => Failure::Unavailable,
             SaveError::ReadOnly(_) => Failure::Refused,
             SaveError::ChangedOnDisk => Failure::Stale,
+            SaveError::Unmappable(_) => Failure::Damaged,
             SaveError::Io(error) => match error.kind() {
                 io::ErrorKind::Interrupted
                 | io::ErrorKind::NotConnected

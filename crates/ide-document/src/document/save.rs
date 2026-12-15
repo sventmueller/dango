@@ -8,6 +8,7 @@ use std::sync::Arc;
 use splat_file_state::{FileFormat, Fingerprint, Stamp};
 
 use super::{Document, OnDisk, Revision, agreeing, fresh_generation};
+use crate::charset::{Charset, Unmappable};
 use crate::disk::{self, ReadOnly};
 use crate::store::{self, Checksum, Store, StoreError};
 use crate::text::Text;
@@ -30,6 +31,8 @@ pub enum SaveError {
     ReadOnly(ReadOnly),
     /// Another program changed the file since the document last read or wrote it, here or on the server.
     ChangedOnDisk,
+    /// The encoding the user chose for the file cannot write a character of the text (E346).
+    Unmappable(Unmappable),
     /// The volume or the server refused.
     Io(io::Error),
 }
@@ -40,6 +43,12 @@ impl std::fmt::Display for SaveError {
             SaveError::NoPath => formatter.write_str("the document has no file"),
             SaveError::ReadOnly(why) => write!(formatter, "the document is read-only: {why:?}"),
             SaveError::ChangedOnDisk => formatter.write_str("the file changed on disk"),
+            SaveError::Unmappable(found) => write!(
+                formatter,
+                "{} cannot write {:?}",
+                found.charset.label(),
+                found.character
+            ),
             SaveError::Io(error) => write!(formatter, "{error}"),
         }
     }
@@ -49,7 +58,7 @@ impl std::error::Error for SaveError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             SaveError::Io(error) => Some(error),
-            SaveError::NoPath | SaveError::ReadOnly(_) | SaveError::ChangedOnDisk => None,
+            SaveError::NoPath | SaveError::ReadOnly(_) | SaveError::ChangedOnDisk | SaveError::Unmappable(_) => None,
         }
     }
 }
@@ -77,6 +86,7 @@ pub struct SaveJob {
     path: PathBuf,
     text: Text,
     format: FileFormat,
+    charset: Option<Charset>,
     revision: Revision,
     /// What the file held when the document last looked, unless the save may overwrite whatever is there.
     known: Option<Known>,
@@ -104,7 +114,8 @@ impl SaveJob {
     /// Writes the file: in place of the old one, through symbolic links, with the old one's permissions, here or on
     /// the server. Refuses with `ChangedOnDisk` if another program changed the file since the document last looked.
     pub fn run(self) -> Result<Saved, SaveError> {
-        let bytes = disk::encode(self.format, &self.text.to_string());
+        let bytes =
+            disk::encode_as(self.format, self.charset, &self.text.to_string()).map_err(SaveError::Unmappable)?;
         let stamp = match &self.store {
             Some(store) => {
                 store.write(&self.path, &bytes, self.known.map(|known| known.checksum))?;
@@ -127,6 +138,8 @@ impl SaveJob {
             copy: self.store.is_some(),
             path: self.path,
             text: self.text,
+            format: self.format,
+            charset: self.charset,
             revision: self.revision,
             stamp,
             fingerprint: Fingerprint::of(&bytes),
@@ -148,6 +161,8 @@ impl SaveJob {
 pub struct Saved {
     path: PathBuf,
     text: Text,
+    format: FileFormat,
+    charset: Option<Charset>,
     revision: Revision,
     stamp: Stamp,
     fingerprint: Fingerprint,
@@ -192,6 +207,7 @@ impl Document {
             path,
             text: self.text.clone(),
             format: self.format,
+            charset: self.charset,
             revision: self.revision,
             known,
             store,
@@ -199,11 +215,15 @@ impl Document {
     }
 
     /// Takes note of a save that wrote its file; edits made while it wrote stay unsaved. A save of an older revision
-    /// than the one known to be in the file, which finished after a newer save took note, changes nothing.
-    pub fn end_save(&mut self, saved: Saved) {
+    /// than the one known to be in the file, which finished after a newer save took note, changes nothing; whether
+    /// the save was taken.
+    pub fn end_save(&mut self, saved: Saved) -> bool {
         let newer = self.disk.as_ref().and_then(|disk| disk.revision);
         if self.path.as_ref() == Some(&saved.path) && newer.is_some_and(|newer| newer > saved.revision) {
-            return;
+            return false;
+        }
+        if saved.charset == self.charset && saved.format == self.format {
+            self.reencoded = false;
         }
         if self.path.as_ref() != Some(&saved.path) {
             self.path = Some(saved.path);
@@ -224,6 +244,7 @@ impl Document {
             agrees: agreeing(&self.text, saved.revision == self.revision),
         });
         self.refresh_dirty();
+        true
     }
 
     /// Saves to the document's file and waits for it, through `store` for a file of a remote workspace's copy; see
