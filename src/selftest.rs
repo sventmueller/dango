@@ -39,6 +39,7 @@ mod app_menus;
 pub(crate) mod application;
 mod backend_dialogs;
 mod blame;
+mod bracket_colors;
 mod browser;
 mod browser_dev;
 mod browser_view;

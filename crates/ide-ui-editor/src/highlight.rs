@@ -4,6 +4,7 @@
 //! jump lands on. The language server's colours paint over them. Markdown's font traits change the layout and so go
 //! into the storage, but only for the lines on screen (`traits`).
 
+mod brackets;
 mod lines;
 mod traits;
 mod unpainted;
@@ -228,6 +229,11 @@ fn layout_of(view: &EditorTextView) -> Option<(Retained<NSTextLayoutManager>, Re
 fn paint_shown(view: &EditorTextView, lines: Range<usize>) -> Option<Range<usize>> {
     let (layout, content) = layout_of(view)?;
     let document = view.document();
+    let depths = if crate::host::bracket_colors() {
+        document.bracket_depths(lines.clone())
+    } else {
+        Vec::new()
+    };
     let text = document.text();
     let length = text.len_utf16();
     if view.storage()?.length() != length {
@@ -236,6 +242,7 @@ fn paint_shown(view: &EditorTextView, lines: Range<usize>) -> Option<Range<usize
     let key = constant!(NSForegroundColorAttributeName);
     let plain: Retained<AnyObject> = NSColor::textColor().into();
     let mut painted: Option<Range<usize>> = None;
+    let first = lines.start;
     for line in lines {
         let Some(whole) = line_range(text, line, length) else {
             break;
@@ -257,6 +264,13 @@ fn paint_shown(view: &EditorTextView, lines: Range<usize>) -> Option<Range<usize
         for styled in document.styles(line) {
             if let (Some(token), Some(part)) = (styled.style.token, part(whole, styled.start, styled.end)) {
                 let color: Retained<AnyObject> = palette_color(token).into();
+                set(&(part.location..part.location + part.length), &color);
+            }
+        }
+        for bracket in depths.get(line - first).into_iter().flatten() {
+            let column = bracket.column;
+            if let (Some(color), Some(part)) = (brackets::color(bracket), part(whole, column, column + 1)) {
+                let color: Retained<AnyObject> = color.into();
                 set(&(part.location..part.location + part.length), &color);
             }
         }

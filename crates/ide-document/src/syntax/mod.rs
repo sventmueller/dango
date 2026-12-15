@@ -11,6 +11,7 @@
 //! Markdown is not lexed by lines: its colours come from splat's parse of the whole text (`markdown`), and the lexing by
 //! lines only finds its brackets.
 
+mod depth;
 mod folding;
 mod language;
 mod markdown;
@@ -19,6 +20,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
+pub use depth::{BracketDepth, Partner};
 pub use folding::Fold;
 pub use language::Language;
 pub use markdown::{Style, Styled, Token};
@@ -88,6 +90,8 @@ struct Line {
     end: State,
     spans: Box<[Span]>,
     brackets: Box<[Bracket]>,
+    /// What the line's brackets do to those open in front of it; `None` for a line too long to lex.
+    balance: Option<depth::Balance>,
 }
 
 /// The lexed lines of a document; lines `..frontier` are lexed from their true state.
@@ -103,6 +107,15 @@ pub(crate) struct Syntax {
     input: String,
     markdown: Option<markdown::Markdown>,
     indents: folding::Indents,
+    depths: depth::Depths,
+    /// A line's brackets changed what is open in other lines since the depths were last reported.
+    depths_moved: bool,
+    /// The lines the last edit put in, and what the lines it took out did to the brackets of the others.
+    replaced: Option<(Range<usize>, Option<depth::Balance>)>,
+    /// Lines with brackets reported while the lexing was not through, whose brackets may have been undecided.
+    undecided: Changed,
+    /// The lines last asked to be highlighted, whose depths are kept worked out.
+    asked: Range<usize>,
     /// The line count of a document that is never lexed (`Syntax::off`), which keeps no line of its own.
     off: Option<usize>,
 }
@@ -146,14 +159,21 @@ pub(crate) fn splice_lines<T>(lines: &mut Vec<Option<T>>, edits: &[LineEdit]) {
 }
 
 /// The lines whose colours or brackets changed.
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 struct Changed(Option<Range<usize>>);
 
 impl Changed {
     fn add(&mut self, line: usize) {
+        self.add_range(line..line + 1);
+    }
+
+    fn add_range(&mut self, lines: Range<usize>) {
+        if lines.is_empty() {
+            return;
+        }
         self.0 = Some(match self.0.take() {
-            None => line..line + 1,
-            Some(range) => range.start.min(line)..range.end.max(line + 1),
+            None => lines,
+            Some(range) => range.start.min(lines.start)..range.end.max(lines.end),
         });
     }
 }
@@ -173,6 +193,11 @@ impl Syntax {
                 .filter(|l| l.is_markdown())
                 .map(|_| markdown::Markdown::new(line_count)),
             indents: folding::Indents::default(),
+            depths: depth::Depths::new(line_count),
+            depths_moved: false,
+            replaced: None,
+            undecided: Changed::default(),
+            asked: 0..0,
             off: None,
         }
     }
@@ -201,6 +226,7 @@ impl Syntax {
             return;
         };
         let old_frontier = self.frontier;
+        self.depths_edited(edits);
         splice_lines(&mut self.lines, edits);
         self.resume = match edits {
             [edit] if old_frontier >= edit.first + edit.removed => {
@@ -279,6 +305,8 @@ impl Syntax {
         if let Some(markdown) = &mut self.markdown {
             markdown.highlight(text, start..end, &mut changed);
         }
+        self.asked = start..end;
+        self.depths_settled(&mut changed);
         changed.0
     }
 
@@ -289,6 +317,7 @@ impl Syntax {
         if let Some(markdown) = &mut self.markdown {
             markdown.highlight_until(text, deadline, &mut changed);
         }
+        self.depths_settled(&mut changed);
         changed.0
     }
 
@@ -318,6 +347,86 @@ impl Syntax {
         }
     }
 
+    /// Before the lines of `edits` are replaced: keeps what the lines of a single edit did to the brackets of the
+    /// others, to tell after they are lexed again whether the depths elsewhere moved.
+    fn depths_edited(&mut self, edits: &[LineEdit]) {
+        if self.replaced.is_some() {
+            self.depths_moved = true;
+        }
+        self.replaced = match edits {
+            [edit] => Some((
+                edit.first..edit.first + edit.added,
+                depth::Balance::of_lines(&self.lines, edit.first..edit.first + edit.removed),
+            )),
+            _ => {
+                self.depths_moved = true;
+                None
+            }
+        };
+        if let Some(mut undecided) = self.undecided.0.take() {
+            for edit in edits {
+                let moved = |line: usize| {
+                    if line < edit.first + edit.removed {
+                        line.min(edit.first)
+                    } else {
+                        line - edit.removed + edit.added
+                    }
+                };
+                undecided = moved(undecided.start)..moved(undecided.end - 1).max(edit.first + edit.added) + 1;
+            }
+            self.undecided.add_range(undecided);
+        }
+        self.depths.edited(edits);
+    }
+
+    /// Reports the lines whose bracket colours may have changed elsewhere than in the lines lexed again: all of them
+    /// when a line's brackets changed what is open in others, and once the lexing is through, the lines reported
+    /// while it was not, whose brackets it may have left undecided.
+    fn depths_settled(&mut self, changed: &mut Changed) {
+        if self.markdown.is_some() {
+            return;
+        }
+        if let Some((lines, old)) = &self.replaced
+            && lines.clone().all(|n| self.lines.get(n).is_some_and(Option::is_some))
+        {
+            if depth::Balance::of_lines(&self.lines, lines.clone()) != *old || old.is_none() {
+                self.depths_moved = true;
+            }
+            self.replaced = None;
+        }
+        let len = self.lines.len();
+        if std::mem::take(&mut self.depths_moved) {
+            changed.add_range(0..len);
+        }
+        if self.frontier < len {
+            if let Some(lines) = changed.0.clone() {
+                let has_brackets = |n: &usize| {
+                    self.lines
+                        .get(*n)
+                        .and_then(Option::as_ref)
+                        .is_some_and(|line| !line.brackets.is_empty())
+                };
+                let first = lines.clone().find(has_brackets);
+                let last = lines.rev().find(has_brackets);
+                if let (Some(first), Some(last)) = (first, last) {
+                    self.undecided.add_range(first..last + 1);
+                }
+            }
+        } else if let Some(lines) = self.undecided.0.take() {
+            changed.add_range(lines.start.min(len)..lines.end.min(len));
+        }
+        self.depths.prepare(&self.lines, self.asked.clone());
+    }
+
+    /// The brackets of `lines` outside strings and comments, each line's with its depth, as far as the lines last
+    /// asked to be highlighted reach; none in Markdown and in lines not lexed.
+    pub(crate) fn bracket_depths(&self, lines: Range<usize>) -> Vec<Vec<BracketDepth>> {
+        if self.markdown.is_some() {
+            return Vec::new();
+        }
+        self.depths.depths(&self.lines, lines, self.frontier)
+    }
+
     /// Whether line `n` is lexed from `state`.
     fn lexed_from(&self, n: usize, state: &State) -> bool {
         self.lines[n].as_ref().is_some_and(|line| line.start == *state)
@@ -336,17 +445,22 @@ impl Syntax {
                 end: state,
                 spans: Box::default(),
                 brackets: Box::default(),
+                balance: None,
             }
         } else {
             let content = text.line(n).unwrap_or_default();
             lex(self.language, self.markup, &mut self.input, &content, state)
         };
         let end = line.end.clone();
-        let same = self.lines[n]
-            .as_ref()
-            .is_some_and(|old| old.spans == line.spans && old.brackets == line.brackets);
+        let old = self.lines[n].as_ref();
+        let same = old.is_some_and(|old| old.spans == line.spans && old.brackets == line.brackets);
         if !same {
             changed.add(n);
+        }
+        if old.is_none_or(|old| old.balance != line.balance) {
+            self.depths.changed(n);
+            let edited = self.replaced.as_ref().is_some_and(|(lines, _)| lines.contains(&n));
+            self.depths_moved |= old.is_some() && !edited;
         }
         self.lines[n] = Some(line);
         end
@@ -556,6 +670,7 @@ fn lex(language: Option<Language>, markup: bool, input: &mut String, content: &s
         start,
         end: State { in_tag, open },
         spans: spans.into_boxed_slice(),
+        balance: Some(depth::Balance::of(&brackets)),
         brackets: brackets.into_boxed_slice(),
     }
 }

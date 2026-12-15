@@ -38,3 +38,70 @@ pub(crate) fn shown_color(view: &EditorTextView, at: usize) -> Option<Retained<A
         unsafe { storage.attribute_atIndex_effectiveRange(key, at, std::ptr::null_mut()) }
     })
 }
+
+/// One bracket of a line as the editor shows it, for the self-test (E351).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BracketSeen {
+    /// The UTF-16 column in its line.
+    pub column: u32,
+    pub depth: u32,
+    /// It certainly has no partner.
+    pub missing: bool,
+    /// The colour on screen is the one of its depth, or red for one without a partner.
+    pub coloured: bool,
+}
+
+/// The brackets of `line` of `view`, from 0, as the screen shows them, for the self-test.
+pub fn brackets_shown(view: &EditorTextView, line: usize) -> Vec<BracketSeen> {
+    let (depths, whole) = {
+        let document = view.document();
+        let text = document.text();
+        let depths = document.bracket_depths(line..line + 1);
+        (depths, line_range(text, line, text.len_utf16()))
+    };
+    let Some(whole) = whole else {
+        return Vec::new();
+    };
+    depths
+        .into_iter()
+        .flatten()
+        .map(|bracket| {
+            let shown = shown_color(
+                view,
+                whole.location + usize::try_from(bracket.column).unwrap_or(usize::MAX),
+            );
+            let coloured = match (
+                shown.as_deref().and_then(|c| c.downcast_ref::<NSColor>()),
+                brackets::color(&bracket),
+            ) {
+                (Some(shown), Some(wanted)) => same_colour(shown, &wanted),
+                _ => false,
+            };
+            BracketSeen {
+                column: bracket.column,
+                depth: bracket.depth,
+                missing: bracket.partner == ide_document::syntax::Partner::Missing,
+                coloured,
+            }
+        })
+        .collect()
+}
+
+/// Whether `a` and `b` give the same sRGB colour in the current appearance.
+fn same_colour(a: &NSColor, b: &NSColor) -> bool {
+    let space = objc2_app_kit::NSColorSpace::sRGBColorSpace();
+    let parts = |colour: &NSColor| {
+        colour.colorUsingColorSpace(&space).map(|c| {
+            [
+                c.redComponent(),
+                c.greenComponent(),
+                c.blueComponent(),
+                c.alphaComponent(),
+            ]
+        })
+    };
+    match (parts(a), parts(b)) {
+        (Some(a), Some(b)) => a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01),
+        _ => false,
+    }
+}

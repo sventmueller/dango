@@ -89,6 +89,10 @@ pub trait Host {
     fn set_vim_mode(&self, on: bool);
     /// Keeps the user's choice of showing whitespace.
     fn set_show_whitespace(&self, on: bool);
+    /// Whether brackets take colours by their depth, and red without a partner (E351).
+    fn bracket_colors(&self) -> bool {
+        true
+    }
     /// Where the copies of unsaved text against a crash go and how they are sealed, without waiting for a key; asked
     /// once for the session, unless the answer is [`NoCopies::Waiting`].
     fn copies(&self) -> Result<Recovery, NoCopies>;
@@ -299,6 +303,11 @@ pub(crate) fn local_history() -> Option<ide_document::history::History> {
 /// The editors' settings, or the defaults while no app installed a host, as in the crate's tests.
 pub(crate) fn settings() -> Settings {
     HOST.get().map(|host| host.settings()).unwrap_or_default()
+}
+
+/// Whether brackets take colours by their depth; so while no app installed a host.
+pub(crate) fn bracket_colors() -> bool {
+    HOST.get().is_none_or(|host| host.bracket_colors())
 }
 
 pub(crate) fn edited(view: &EditorTextView) {

@@ -7,7 +7,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
 use super::opening::set_font_size;
-use super::{EditorTextView, State, blame, line_diagnostics, minimap, sticky, vim, whitespace};
+use super::{EditorTextView, State, blame, highlight, line_diagnostics, minimap, sticky, vim, whitespace};
 
 /// The smallest size the settings offer for the code.
 pub const FONT_MIN: f64 = 8.0;
@@ -22,16 +22,18 @@ enum Change {
     Whitespace,
     Blame,
     Vim,
+    BracketColors,
 }
 
 impl Change {
-    const ALL: [Change; 6] = [
+    const ALL: [Change; 7] = [
         Self::Minimap,
         Self::StickyLines,
         Self::LineDiagnostics,
         Self::Whitespace,
         Self::Blame,
         Self::Vim,
+        Self::BracketColors,
     ];
 
     fn named(name: &str) -> Option<Self> {
@@ -42,6 +44,7 @@ impl Change {
             (keys::SHOW_WHITESPACE.declared().name, Self::Whitespace),
             (keys::BLAME_AT_LINE_END.declared().name, Self::Blame),
             (keys::VIM_MODE.declared().name, Self::Vim),
+            (keys::BRACKET_COLORS.declared().name, Self::BracketColors),
         ]
         .into_iter()
         .find_map(|(key, change)| (key == name).then_some(change))
@@ -87,6 +90,11 @@ fn follow(cx: &State, change: Change) {
             cx.editor().vim.forget();
             for view in cx.editors().live() {
                 vim::attach(&view);
+            }
+        }
+        Change::BracketColors => {
+            for view in cx.editors().live() {
+                highlight::recolor_all(&view);
             }
         }
     }
@@ -143,6 +151,7 @@ mod tests {
             ("showWhitespace", Change::Whitespace),
             ("blameAtLineEnd", Change::Blame),
             ("vimMode", Change::Vim),
+            ("bracketColors", Change::BracketColors),
         ] {
             assert_eq!(Change::named(name), Some(expected));
         }

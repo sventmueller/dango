@@ -16,7 +16,7 @@ use crate::store::Checksum;
 
 #[cfg(test)]
 use crate::syntax::BracketPair;
-use crate::syntax::{Fold, Language, LineEdit, Span, Styled, Syntax};
+use crate::syntax::{BracketDepth, Fold, Language, LineEdit, Span, Styled, Syntax};
 use crate::text::{PositionError, Text};
 
 /// A kind of line break.
@@ -710,6 +710,12 @@ impl Document {
     /// The styled stretches of line `line` of a Markdown document, as far as they are known; none in other languages.
     pub fn styles(&self, line: usize) -> &[Styled] {
         self.syntax.styles(line)
+    }
+
+    /// The brackets of `lines` outside strings and comments, each line's with its depth and whether it has a partner
+    /// (E351), as far as the lines last highlighted reach; none in Markdown and in a document that is never lexed.
+    pub fn bracket_depths(&self, lines: Range<usize>) -> Vec<Vec<BracketDepth>> {
+        self.syntax.bracket_depths(lines)
     }
 
     /// The bracket at UTF-16 offset `offset` or right before it, outside strings and comments, with its partner.
