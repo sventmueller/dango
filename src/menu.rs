@@ -174,6 +174,7 @@ fn file_menu(delegate: &AppDelegate, mtm: MainThreadMarker, keys: &Keys) -> Reta
             separator(mtm),
             entry(t("Sichern"), sel!(ideSave:), "file.save"),
             entry(t("Sichern unter …"), sel!(ideSaveAs:), "file.saveAs"),
+            item(mtm, t("Lokaler Verlauf …"), Some(sel!(ideLocalHistory:)), ""),
             separator(mtm),
         ])
         .chain(crate::markdown::file_items(mtm))

@@ -330,6 +330,7 @@ define_class!(
                     .or_else(|| crate::line_diagnostics::validate(cx, item))
                     .or_else(|| crate::vim::validate(cx, item))
                     .or_else(|| crate::saving::validate(item))
+                    .or_else(|| crate::local_history::validate(self, item))
                     .or_else(|| crate::host::tools().validate(self, item))
                     .or_else(|| crate::predict::validate(cx, self, item))
                     .or_else(|| crate::lsp::inlay::validate(self, item))
@@ -808,6 +809,30 @@ define_class!(
         #[unsafe(method(ideConflictRecount))]
         fn conflict_recount(&self) {
             self.guarded((), || crate::conflict::recount(self));
+        }
+
+        #[unsafe(method(ideChooseEncoding:))]
+        fn choose_encoding(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::encoding::choose(self));
+        }
+
+        #[unsafe(method(ideOpenWithEncoding:))]
+        fn open_with_encoding(&self, sender: Option<&AnyObject>) {
+            self.guarded((), || {
+                if let Some(charset) = crate::encoding::chosen(sender) {
+                    crate::encoding::open_with(self, charset);
+                }
+            });
+        }
+
+        #[unsafe(method(ideConvertToUtf8:))]
+        fn convert_to_utf8(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::encoding::convert_to_utf8(self));
+        }
+
+        #[unsafe(method(ideLocalHistory:))]
+        fn local_history(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::local_history::show(self));
         }
 
         #[unsafe(method(ideGitMarks))]

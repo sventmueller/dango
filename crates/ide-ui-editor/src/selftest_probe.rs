@@ -2,7 +2,11 @@
 
 use super::*;
 
-pub use crate::highlight::colours_painted;
+pub use crate::encoding::{encoding_label, open_with_encoding};
+pub use crate::highlight::{BracketSeen, brackets_shown, colours_painted};
+pub use crate::local_history::{
+    HistorySeen, history_sheet, history_versions, pick_history_version, restore_history_version,
+};
 pub use crate::output::output_field;
 pub use crate::overlay::LAID_OUT;
 

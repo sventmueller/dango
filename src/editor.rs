@@ -109,6 +109,31 @@ impl Host for EditorHost {
         Ok(Recovery::in_data_dir())
     }
 
+    fn charset(&self, path: &Path) -> Option<ide_document::Charset> {
+        let chosen = Remembered::load_user().get(&FILE_ENCODINGS);
+        chosen
+            .get(path.to_string_lossy().as_ref())
+            .and_then(|name| ide_document::Charset::named(name))
+    }
+
+    fn set_charset(&self, path: &Path, charset: Option<ide_document::Charset>) {
+        let mut state = Remembered::load_user();
+        let mut chosen = state.get(&FILE_ENCODINGS);
+        let key = path.to_string_lossy().into_owned();
+        match charset {
+            Some(charset) => chosen.insert(key, charset.name().to_string()),
+            None => chosen.remove(&key),
+        };
+        if let Err(error) = state.set(&FILE_ENCODINGS, &chosen) {
+            crate::diag::report("keeping the encoding of a file", error);
+        }
+    }
+
+    fn history(&self) -> Option<ide_document::history::History> {
+        self.0
+            .with(|cx| cx.editor().local_history(ide_document::history::History::in_data_dir))
+    }
+
     fn set_tab_dirty(&self, workspace: WorkspaceId, tab: TabId, dirty: bool) {
         if let Some(controller) = self.window(workspace) {
             controller.set_tab_dirty(tab, dirty);

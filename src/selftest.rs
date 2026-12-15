@@ -114,6 +114,7 @@ mod insets;
 mod interface_size;
 mod isolation;
 mod line_diagnostics;
+mod local_history;
 mod lsp;
 mod lsp_actions;
 mod lsp_commands;

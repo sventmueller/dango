@@ -144,6 +144,20 @@ pub trait Host {
     fn store(&self, _path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
         None
     }
+    /// The encoding the user chose for `path`, which it opens in from then on (E346).
+    fn charset(&self, _path: &Path) -> Option<ide_document::Charset> {
+        None
+    }
+    /// Keeps `charset` as the user's choice for `path`, or forgets it for `None`.
+    fn set_charset(&self, _path: &Path, _charset: Option<ide_document::Charset>) {}
+    /// The user settled the git conflicts of `path` in `workspace` (E345): the Git panel stages it as its own
+    /// "resolved" does; nothing in an app without one.
+    fn stage_resolved(&self, _workspace: WorkspaceId, _path: &Path) {}
+    /// Where the local history of files goes (E347), the same for the whole session so that every save shares its
+    /// order of writes (see [`State::local_history`]); `None` for an app without one.
+    fn history(&self) -> Option<ide_document::history::History> {
+        None
+    }
 }
 
 /// How the debugger marks the lines of one editor, gathered once per drawing; lines count from 0.
@@ -262,6 +276,12 @@ pub(crate) fn toggle_preview(view: &EditorTextView) {
 /// The editors' state in the running app.
 pub(crate) fn state() -> Rc<State> {
     host().state()
+}
+
+/// The local history of the app's session; `None` without one or while no app installed a host, as in the crate's
+/// tests.
+pub(crate) fn local_history() -> Option<ide_document::history::History> {
+    HOST.get()?.history()
 }
 
 /// The editors' settings, or the defaults while no app installed a host, as in the crate's tests.
