@@ -176,8 +176,8 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
   rules                            fail for unlisted stateful statics, mem::forget, unguarded blocks, literal sizes,
                                    unseen thread failures, errors as String, and lookups of global state, calls into
                                    std::fs and .recv() calls past their ratchets in the app's AppKit code, for a
-                                   discarded spawn anywhere, and for a self-test scenario that ends early without
-                                   give_up or skip
+                                   discarded spawn anywhere, for a self-test scenario that ends early without give_up
+                                   or skip, and for a citation in the docs whose file or symbol is gone (E342)
   compare [--apps dango,zed|--app <app>] [--only <phase>,…] [--runs N] [--cold N] [--out <dir>] [--debug-frames]
           [--check]
                                    how fast the installed apps answer input, measured from outside: key to screen,

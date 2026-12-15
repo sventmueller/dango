@@ -4,12 +4,13 @@
 //! failure to start goes unnoticed (E142), errors the user reads in their own words (E141), self-test scenarios
 //! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), no more
 //! fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207), self-test hooks
-//! only in `selftest_probe` modules and a doc comment on every crate and public module. They read the syntax
-//! trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of tests and the self-test count as
-//! the compiler sees them.
+//! only in `selftest_probe` modules, a doc comment on every crate and public module, and citations in the docs that
+//! hold (E342). They read the syntax trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of
+//! tests and the self-test count as the compiler sees them.
 
 mod blocking;
 mod callbacks;
+mod citations;
 mod copy_writes;
 mod docs;
 mod endings;
