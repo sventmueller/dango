@@ -315,6 +315,9 @@ pub struct AgentChoice {
     /// What runs without asking.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
+    /// Whether sessions connect to Remote Control; `None` follows the agent's own setting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<bool>,
 }
 
 type Listener = std::sync::Arc<dyn Fn(&Path, &[String]) + Send + Sync>;
@@ -659,6 +662,7 @@ mod tests {
                 model: Some("opus".into()),
                 effort: None,
                 mode: Some("bypassPermissions".into()),
+                remote: Some(false),
             },
         );
         state.set(&remembered::AGENT_CHOICES, &choices).unwrap();

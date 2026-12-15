@@ -392,16 +392,10 @@ impl<S: Store> Bridge<S> {
                 }
             }
             let json = fit(&mut shown, THREAD_BYTES);
-            let record = thread_record(&session);
-            current.insert(record.clone());
-            if self.threads.get(&record) != Some(&json) {
-                saves.push((
-                    THREAD_TYPE.to_owned(),
-                    record.clone(),
-                    vec![(THREAD_FIELD.to_owned(), sealed(json.clone()))],
-                ));
-                self.threads.insert(record, json);
-            }
+            self.stage_thread(&session, json, &mut current, &mut saves);
+        }
+        for (session, json) in hub.companion().saved().threads(hub, &self.ids, agents) {
+            self.stage_thread(&session, json, &mut current, &mut saves);
         }
         if !saves.is_empty() {
             self.cloud.save_all(Priority::State, &saves)?;
@@ -417,6 +411,20 @@ impl<S: Store> Bridge<S> {
             self.threads.retain(|record, _| current.contains(record));
         }
         Ok(())
+    }
+
+    /// Counts session `session`'s thread record as current and has it saved when its JSON changed.
+    fn stage_thread(&mut self, session: &str, json: String, current: &mut HashSet<String>, saves: &mut Vec<Save>) {
+        let record = thread_record(session);
+        current.insert(record.clone());
+        if self.threads.get(&record) != Some(&json) {
+            saves.push((
+                THREAD_TYPE.to_owned(),
+                record.clone(),
+                vec![(THREAD_FIELD.to_owned(), sealed(json.clone()))],
+            ));
+            self.threads.insert(record, json);
+        }
     }
 
     /// Writes the last lines of each terminal the iPhone watches, when they changed.

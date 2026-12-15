@@ -1,7 +1,5 @@
-## Redigerare
-- En tangenttryckning tar ungefär halva tiden mot tidigare: den avstängda stavnings- och grammatikkontrollen, radnumrens bredd och fönstrets helskärmsstorlekar beräknas inte längre vid varje tangenttryckning.
-- Inkommande diagnostik målar inte längre om färgerna på hela skärmen, så skrivande och sparande förblir smidigt medan en språkserver arbetar.
-- Lampan för snabbkorrigering visas också när ny diagnostik ger korrigeringar för raden under markören.
+## iPhone
+- Medan den är öppen håller iPhone-appen en anslutning till varje server den når över nätverket i stället för att ansluta på nytt för varje avläsning, så serverns inställningar och menyrad visar den som ansluten hela tiden. En server avslutar anslutningen till en iPhone som är tyst i en minut, eftersom iOS pausar appen utan att stänga den.
 
-## Software Factory
-- En arbetsorder startar först när dragna eller inklistrade filer har lästs, så de alltid ingår i den och i dess kontroll av hemligheter.
+## Agenter
+- Remote Control för Claude Code och Codex kommer ihåg ditt senaste val: när du stänger av det i en flik startar nya flikar utan det, precis som de startar med den modell du valde senast.

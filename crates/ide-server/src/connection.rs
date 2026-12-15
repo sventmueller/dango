@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
 use ide_rpc::{Receiver, RequestId, Transport};
-use ide_wire::{Ask, Call, ClientInfo, Event, Message, Reply, Status};
+use ide_wire::{Ask, Call, ClientInfo, ClientKind, Event, Message, Reply, Status};
 
 use crate::hub::{Ending, Hub};
 
@@ -20,6 +20,10 @@ impl ide_rpc::Call for Asked {
         (self.0)(None);
     }
 }
+
+/// How long an iPhone may stay silent before the server ends its connection; the app calls every 20 seconds while it is
+/// in front (`ide-companion-ios`, `direct/pool.rs`).
+const PHONE_SILENCE: Duration = Duration::from_secs(60);
 
 /// The name `serve.rs` knows the connection's calls by.
 pub(crate) type NoCall = Asked;
@@ -60,15 +64,25 @@ impl Connection {
         }
     }
 
+    /// Ends the connection once the client sent nothing for [`PHONE_SILENCE`]: an iPhone app that left the front is
+    /// suspended without closing its connection.
+    fn end_when_silent(&self) {
+        if let Some(stream) = self.stream.get()
+            && let Err(error) = stream.set_read_timeout(Some(PHONE_SILENCE))
+        {
+            ide_core::diag::report("server", format!("cannot limit the iPhone's silence: {error}"));
+        }
+    }
+
     /// Who the client is, once its handshake succeeded.
     pub(crate) fn info(&self) -> Option<ClientInfo> {
         self.info.lock_ignoring_poison().clone()
     }
 
     /// Sends `event` with the next number, once the handshake succeeded; a client that stopped reading loses the
-    /// connection rather than holding up the server.
+    /// connection rather than holding up the server. The iPhone only calls and reads no events between its calls.
     pub(crate) fn send_event(&self, event: Event) {
-        if self.info().is_none() {
+        if self.info().is_none_or(|info| info.kind == ClientKind::Phone) {
             return;
         }
         let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
@@ -111,36 +125,43 @@ impl Connection {
         }
     }
 
+    fn hello(&self, hub: &Hub, id: i64, hello: ide_wire::Hello) {
+        match ide_wire::negotiate(&hello) {
+            Ok(protocol) => {
+                if hello.client == ClientKind::Phone {
+                    self.end_when_silent();
+                }
+                *self.info.lock_ignoring_poison() = Some(ClientInfo {
+                    kind: hello.client,
+                    version: hello.version,
+                });
+                self.reply(
+                    id,
+                    Reply::Welcome(ide_wire::Welcome {
+                        instance: hub.instance().to_string(),
+                        version: hub.version().to_string(),
+                        protocol,
+                    }),
+                );
+                hub.greeted(self);
+            }
+            Err(reason) => self.reply(
+                id,
+                Reply::Refused {
+                    reason: reason.to_string(),
+                },
+            ),
+        }
+    }
+
     fn answer(&self, hub: &Hub, id: i64, call: Call) -> Option<Ending> {
         let greeted = self.info().is_some();
         match call {
             Call::Hello(hello) => {
                 if greeted {
                     self.reply(id, refused("the handshake happened already"));
-                    return None;
-                }
-                match ide_wire::negotiate(&hello) {
-                    Ok(protocol) => {
-                        *self.info.lock_ignoring_poison() = Some(ClientInfo {
-                            kind: hello.client,
-                            version: hello.version,
-                        });
-                        self.reply(
-                            id,
-                            Reply::Welcome(ide_wire::Welcome {
-                                instance: hub.instance().to_string(),
-                                version: hub.version().to_string(),
-                                protocol,
-                            }),
-                        );
-                        hub.greeted(self);
-                    }
-                    Err(reason) => self.reply(
-                        id,
-                        Reply::Refused {
-                            reason: reason.to_string(),
-                        },
-                    ),
+                } else {
+                    self.hello(hub, id, hello);
                 }
                 None
             }

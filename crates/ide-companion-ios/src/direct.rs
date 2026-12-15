@@ -9,6 +9,7 @@
 
 #[cfg(target_os = "ios")]
 mod keychain;
+pub(crate) mod pool;
 #[cfg(target_os = "ios")]
 pub(crate) mod screen;
 
@@ -265,20 +266,15 @@ pub(crate) fn read_all(servers: &[Server], version: &str, now: f64) -> Vec<Publi
     let mut found = Vec::new();
     let mut answered = Vec::new();
     for server in servers {
-        let Ok(mut connection) = Connection::open(server, version) else {
-            continue;
-        };
-        let snapshot = match connection.companion_snapshot() {
-            Ok(snapshot) => snapshot,
+        let read = pool::with(server, version, |connection| match connection.companion_snapshot() {
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
                 // An older server, which knows only its terminals.
-                let Ok((status, terminals)) = connection.status().and_then(|s| Ok((s, connection.terminals()?))) else {
-                    continue;
-                };
-                snapshot(&server.name, &status, &terminals)
+                let status = connection.status()?;
+                Ok(snapshot(&server.name, &status, &connection.terminals()?))
             }
-            Err(_) => continue,
-        };
+            read => read,
+        });
+        let Ok(snapshot) = read else { continue };
         let (prefix, publication) = publication(&server.name, snapshot, now);
         if let Some(prefix) = prefix {
             answered.push((prefix, server.clone()));
@@ -291,12 +287,12 @@ pub(crate) fn read_all(servers: &[Server], version: &str, now: f64) -> Vec<Publi
 
 /// Has `server` carry out `command`.
 pub(crate) fn command(server: &Server, version: &str, command: &Command) -> io::Result<Answered> {
-    Connection::open(server, version)?.companion_command(command)
+    pool::with(server, version, |connection| connection.companion_command(command))
 }
 
 /// The thread record of session `session` on `server`.
 pub(crate) fn thread(server: &Server, version: &str, session: &str) -> io::Result<String> {
-    Connection::open(server, version)?.companion_thread(session)
+    pool::with(server, version, |connection| connection.companion_thread(session))
 }
 
 /// The last lines of terminal `session` on `server`, as its live record would hold them.

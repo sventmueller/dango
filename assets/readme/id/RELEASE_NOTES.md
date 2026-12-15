@@ -1,7 +1,5 @@
-## Editor
-- Satu ketukan tombol kini butuh sekitar separuh waktu dibanding sebelumnya: pemeriksaan ejaan dan tata bahasa yang dimatikan, lebar nomor baris, dan ukuran layar penuh jendela tidak lagi dihitung pada setiap ketukan.
-- Diagnostik yang tiba tidak lagi mewarnai ulang seluruh layar, sehingga mengetik dan menyimpan tetap lancar saat server bahasa bekerja.
-- Bola lampu perbaikan cepat juga muncul ketika diagnostik baru membawa perbaikan untuk baris di bawah kursor.
+## iPhone
+- Selama terbuka, app iPhone mempertahankan satu koneksi ke setiap server yang dijangkaunya melalui jaringan alih-alih menyambung ulang untuk setiap pembacaan, sehingga pengaturan dan bar menu server menampilkannya sebagai tersambung sepanjang waktu. Server mengakhiri koneksi iPhone yang diam selama satu menit, karena iOS menangguhkan app tanpa menutupnya.
 
-## Software Factory
-- Order kerja baru dimulai setelah file yang diseret atau ditempel selesai dibaca, sehingga file itu selalu menjadi bagian darinya dan dari pemeriksaan rahasianya.
+## Agen
+- Remote Control untuk Claude Code dan Codex mengingat pilihan terakhir Anda: setelah Anda mematikannya di sebuah tab, tab baru dimulai tanpanya, sama seperti tab baru dimulai dengan model yang terakhir Anda pilih.

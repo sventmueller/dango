@@ -1,7 +1,5 @@
-## Editor
-- Een toetsaanslag kost ongeveer de helft van de tijd van eerst: de uitgeschakelde spelling- en grammaticacontrole, de breedte van de regelnummers en de schermvullende formaten van het venster worden niet meer bij elke toets berekend.
-- Binnenkomende diagnostiek tekent de kleuren van het hele scherm niet meer opnieuw, zodat typen en bewaren soepel blijven terwijl een taalserver werkt.
-- Het lampje voor een snelle oplossing verschijnt ook wanneer nieuwe diagnostiek oplossingen brengt voor de regel onder de cursor.
+## iPhone
+- Zolang ze open is, houdt de iPhone-app één verbinding met elke server die ze via het netwerk bereikt, in plaats van voor elke uitlezing opnieuw te verbinden, zodat de instellingen en de menubalk van de server haar de hele tijd als verbonden tonen. Een server verbreekt de verbinding van een iPhone die een minuut stil blijft, omdat iOS apps op pauze zet zonder ze te sluiten.
 
-## Software Factory
-- Een werkorder start pas als gesleepte of geplakte bestanden zijn gelezen, zodat ze er altijd bij horen, ook bij de controle op geheimen.
+## Agents
+- Remote Control voor Claude Code en Codex onthoudt je laatste keuze: zodra je het in een tabblad uitzet, starten nieuwe tabbladen zonder, net zoals ze starten met het model dat je het laatst hebt gekozen.

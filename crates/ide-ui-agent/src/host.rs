@@ -36,6 +36,9 @@ pub struct AgentChoice {
     /// What runs without asking.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
+    /// Whether sessions connect to Remote Control; `None` follows the agent's own setting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<bool>,
 }
 
 /// A microphone the app puts into a composer: its view beside the text, the button in it, which stands over the send
@@ -422,9 +425,10 @@ pub(crate) mod tests {
             model: Some("opus".into()),
             effort: None,
             mode: Some("plan".into()),
+            remote: Some(false),
         };
         let text = serde_json::to_string(&picked).unwrap();
-        assert_eq!(text, r#"{"model":"opus","mode":"plan"}"#);
+        assert_eq!(text, r#"{"model":"opus","mode":"plan","remote":false}"#);
         assert_eq!(serde_json::from_str::<AgentChoice>(&text).unwrap(), picked);
         assert_eq!(
             serde_json::from_str::<AgentChoice>("{}").unwrap(),

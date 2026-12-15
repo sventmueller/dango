@@ -12,6 +12,7 @@ mod git;
 pub(crate) mod images;
 mod open;
 pub(crate) mod orders;
+pub(crate) mod saved;
 pub(crate) mod settings;
 pub(crate) mod snapshot;
 pub(crate) mod state;

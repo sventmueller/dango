@@ -239,6 +239,8 @@ fn read_all<C: Call>(input: impl Read, transport: &Arc<Transport<C>>, receiver: 
         match framing::read(&mut input) {
             Ok(Some(body)) => contained(|| receiver.receive(transport, &body)),
             Ok(None) => break,
+            // A read timeout is set only to end a peer that went silent, which is no fault.
+            Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => break,
             Err(error) => {
                 ide_core::diag::report(&format!("{name}: frame"), error);
                 break;
@@ -399,6 +401,18 @@ mod tests {
         assert_eq!(peer.next(), format!("cancel {}", id.get()).as_bytes());
         peer.send(&[u8::try_from(id.get()).unwrap(), b'x']);
         assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+    }
+
+    #[test]
+    fn a_peer_silent_past_the_read_timeout_ends_the_transport() {
+        let (ours, _theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        ours.set_read_timeout(Some(Duration::from_millis(30))).unwrap();
+        let (ended, ends) = channel();
+        let output = ours.try_clone().unwrap();
+        let transport: Arc<Transport<Probe>> =
+            Transport::start(ours, output, Arc::new(ByFirstByte(ended)), "rpc", "test").unwrap();
+        ends.recv_timeout(WAIT).unwrap();
+        assert!(!transport.is_open());
     }
 
     #[test]

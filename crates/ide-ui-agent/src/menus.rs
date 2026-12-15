@@ -416,6 +416,7 @@ impl Menus {
     /// Connects or disconnects, and keeps the choice for when the thread's session starts again.
     pub(crate) fn set_remote_control(&self, tab: &AgentTab, session: &Handle, on: bool) {
         tab.state.borrow_mut().set_remote(on);
+        crate::choices::remember(tab.agent.id(), |choice| choice.remote = Some(on));
         session.set_remote_control(on);
     }
 

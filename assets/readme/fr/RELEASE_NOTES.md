@@ -1,7 +1,5 @@
-## Éditeur
-- Une frappe prend environ moitié moins de temps qu'avant : la vérification orthographique et grammaticale désactivée, la largeur des numéros de ligne et les tailles plein écran de la fenêtre ne sont plus calculées à chaque frappe.
-- Les diagnostics qui arrivent ne repeignent plus les couleurs de tout l'écran, la saisie et l'enregistrement restent donc fluides pendant qu'un serveur de langage travaille.
-- L'ampoule de correction rapide apparaît aussi quand de nouveaux diagnostics apportent des corrections pour la ligne sous le curseur.
+## iPhone
+- Tant qu’elle est ouverte, l’app iPhone garde une seule connexion avec chaque serveur qu’elle atteint par le réseau au lieu de se reconnecter à chaque lecture ; les réglages et la barre des menus du serveur l’affichent donc comme connectée en permanence. Un serveur met fin à la connexion d’un iPhone resté silencieux pendant une minute, car iOS suspend l’app sans la fermer.
 
-## Software Factory
-- Un ordre de travail ne démarre qu'une fois les fichiers glissés ou collés lus ; ils en font donc toujours partie, ainsi que de sa vérification des secrets.
+## Agents
+- Remote Control pour Claude Code et Codex retient votre dernier choix : une fois que vous le désactivez dans un onglet, les nouveaux onglets démarrent sans lui, tout comme ils démarrent avec le dernier modèle que vous avez choisi.

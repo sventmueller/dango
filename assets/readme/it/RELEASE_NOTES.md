@@ -1,7 +1,5 @@
-## Editor
-- Un tasto richiede circa la metà del tempo di prima: il controllo ortografico e grammaticale disattivato, la larghezza dei numeri di riga e le dimensioni a schermo intero della finestra non vengono più calcolati a ogni tasto.
-- Le diagnostiche in arrivo non ridipingono più i colori dell'intero schermo, così digitare e salvare restano fluidi mentre un server di linguaggio lavora.
-- La lampadina della correzione rapida appare anche quando nuove diagnostiche portano correzioni per la riga sotto il cursore.
+## iPhone
+- Finché è aperta, l’app per iPhone mantiene una sola connessione con ogni server che raggiunge in rete invece di ricollegarsi per ogni lettura, così le impostazioni e la barra dei menu del server la mostrano come connessa per tutto il tempo. Un server chiude la connessione di un iPhone che resta in silenzio per un minuto, perché iOS sospende l’app senza chiuderla.
 
-## Software Factory
-- Un ordine di lavoro parte solo dopo che i file trascinati o incollati sono stati letti, così ne fanno sempre parte, anche del controllo dei segreti.
+## Agenti
+- Remote Control per Claude Code e Codex ricorda la tua ultima scelta: quando lo disattivi in un pannello, i nuovi pannelli partono senza, così come partono con l’ultimo modello che hai scelto.

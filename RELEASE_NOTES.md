@@ -1,7 +1,5 @@
-## Editor
-- A key takes about half as much time as before: the switched-off spelling and grammar checks, the width of the line numbers and the window's full-screen sizes are no longer worked out on every keystroke.
-- Arriving diagnostics no longer repaint the colours of the whole screen, so typing and saving stay smooth while a language server is busy.
-- The quick fix bulb also appears when new diagnostics bring fixes for the line under the cursor.
+## iPhone
+- While it is open, the iPhone app keeps one connection to each server it reaches over the network instead of dialling for every reading, so the server's settings and menu bar show it as connected the whole time. A server ends the connection of an iPhone that stays silent for a minute, as iOS suspends the app without closing it.
 
-## Software Factory
-- A work order starts only once dropped or pasted files have been read, so they are always part of it and of its check for secrets.
+## Agents
+- Remote Control for Claude Code and Codex remembers your last choice: once you turn it off in a tab, new tabs start without it, just as they start with the model you picked last.

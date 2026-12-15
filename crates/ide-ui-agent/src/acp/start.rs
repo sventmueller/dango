@@ -12,6 +12,7 @@ impl Launcher {
         let cwd = tab.cwd.clone();
         let agent = tab.agent.clone();
         let trusted = crate::tab_trust::trusted(tab);
+        let remote = crate::choices::of(agent.id()).remote;
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
         let chosen = (matches!(agent, Agent::Codex) && !crate::remote_transcript::is_remote(&cwd))
             .then(|| crate::host::host().agent_account(ide_session::accounts::Harness::Codex))
@@ -24,7 +25,7 @@ impl Launcher {
                 eprintln!("codex account {}: {why}", chosen.account.id);
             }
             let prepared =
-                ide_session::prepare::prepare(&agent, &env, &cwd, trusted, &*crate::host::host().mcp_store());
+                ide_session::prepare::prepare(&agent, &env, &cwd, trusted, remote, &*crate::host::host().mcp_store());
             let git = crate::checkpoint::Git::find();
             main_soon(move || {
                 if let Some(tab) = crate::get(key) {

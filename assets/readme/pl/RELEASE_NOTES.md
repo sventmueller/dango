@@ -1,7 +1,5 @@
-## Edytor
-- Naciśnięcie klawisza zajmuje mniej więcej połowę dotychczasowego czasu: wyłączone sprawdzanie pisowni i gramatyki, szerokość numerów wierszy i rozmiary okna na pełnym ekranie nie są już obliczane przy każdym naciśnięciu.
-- Napływające diagnostyki nie malują już od nowa kolorów całego ekranu, więc pisanie i zapisywanie pozostają płynne, gdy serwer języka pracuje.
-- Żarówka szybkiej poprawki pojawia się także wtedy, gdy nowe diagnostyki przynoszą poprawki dla wiersza pod kursorem.
+## iPhone
+- Dopóki jest otwarta, aplikacja na iPhone’a utrzymuje jedno połączenie z każdym serwerem, do którego dociera przez sieć, zamiast łączyć się od nowa przy każdym odczycie, więc ustawienia i pasek menu serwera przez cały czas pokazują ją jako połączoną. Serwer kończy połączenie z iPhone’em, który milczy przez minutę, ponieważ iOS wstrzymuje aplikację, nie zamykając jej.
 
-## Software Factory
-- Zlecenie rusza dopiero po wczytaniu przeciągniętych lub wklejonych plików, więc zawsze są jego częścią, także sprawdzania pod kątem sekretów.
+## Agenty
+- Remote Control dla Claude Code i Codex pamięta Twój ostatni wybór: gdy wyłączysz go w karcie, nowe karty startują bez niego, tak jak startują z modelem wybranym przez Ciebie ostatnio.

@@ -93,6 +93,7 @@ impl CodexRemote {
     }
 
     fn on(&self, tab: &AgentTab, session: &Handle) {
+        crate::choices::remember(tab.agent.id(), |choice| choice.remote = Some(true));
         *self.turning.borrow_mut() = Some(Turning::On);
         tab.refresh_remote();
         let session = session.clone();
@@ -140,6 +141,7 @@ impl CodexRemote {
     }
 
     fn off(&self, tab: &AgentTab, session: &Handle) {
+        crate::choices::remember(tab.agent.id(), |choice| choice.remote = Some(false));
         let key = tab.key;
         session.disable_remote(move |why| {
             main_soon(move || {

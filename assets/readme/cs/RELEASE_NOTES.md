@@ -1,7 +1,5 @@
-## Editor
-- Stisk klávesy trvá zhruba polovinu dřívější doby: vypnutá kontrola pravopisu a gramatiky, šířka čísel řádků a velikosti okna na celou obrazovku se už nepočítají při každém stisku.
-- Přicházející diagnostiky už nepřebarvují celou obrazovku, takže psaní a ukládání zůstávají plynulé, i když jazykový server pracuje.
-- Žárovka rychlé opravy se objeví i tehdy, když nové diagnostiky přinesou opravy pro řádek pod kurzorem.
+## iPhone
+- Dokud je otevřená, udržuje aplikace pro iPhone s každým serverem, na který dosáhne přes síť, jedno spojení, místo aby se kvůli každému čtení připojovala znovu, takže ji nastavení a řádek nabídek serveru po celou dobu ukazují jako připojenou. Server ukončí spojení iPhonu, který minutu mlčí, protože iOS aplikaci pozastaví, aniž by ji zavřel.
 
-## Software Factory
-- Zakázka se spustí až po načtení přetažených nebo vložených souborů, takže jsou vždy její součástí i součástí kontroly tajných údajů.
+## Agenti
+- Remote Control pro Claude Code a Codex si pamatuje tvou poslední volbu: jakmile ho v panelu vypneš, nové panely začínají bez něj, stejně jako začínají s modelem, který jsi naposledy vybral.
