@@ -17,6 +17,16 @@ pub fn marks_of(view: &dyn Editor) -> Vec<(std::ops::Range<usize>, String)> {
         .collect()
 }
 
+/// The diagnostics `view` shows, each as its range, the source it names and its message, for the self-test.
+pub fn sourced_marks_of(view: &dyn Editor) -> Vec<(std::ops::Range<usize>, Option<String>, String)> {
+    view.lsp()
+        .borrow()
+        .marks
+        .iter()
+        .map(|m| (m.range(), m.item.diagnostic.source.clone(), m.item.message.clone()))
+        .collect()
+}
+
 /// The name of the language whose server takes `path`, for the self-test.
 pub fn language_name(path: &Path) -> Option<String> {
     language_of(path).map(|(language, _)| language.name().to_string())

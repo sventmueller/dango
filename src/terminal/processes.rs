@@ -5,10 +5,11 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ide_process::complete::{Limits, Run};
 use ide_process::{Kind, Supervisor};
+use ide_ui_terminal::PortHolder;
 
 /// The most a program may print for the suggestions; a longer list is no list of them.
 const OUTPUT: usize = 1024 * 1024;
@@ -24,6 +25,61 @@ impl ide_suggest::Programs for Programs {
     fn output(&self, program: &Path, args: &[&str], folder: &Path, deadline: Instant) -> Option<String> {
         output_in(crate::environment::get()?, program, args, folder, deadline)
     }
+}
+
+/// How long `lsof` may take to name the program that holds a port.
+const LSOF_TIME: Duration = Duration::from_secs(3);
+
+/// Finds the program that listens on TCP `port` of this Mac with `lsof` on the work lane and hands it to `answer` on
+/// the main thread, for the terminal's suggestion after a command found the port taken (E348).
+pub(crate) fn port_holder(port: u16, answer: Box<dyn FnOnce(Option<PortHolder>)>) {
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return answer(None);
+    };
+    let answer = dispatch2::MainThreadBound::new(answer, mtm);
+    let look = move || holder_in(crate::environment::get()?, port);
+    let queued = ide_core::lane::WORK.ask(look, move |holder: Option<Option<PortHolder>>| {
+        crate::util::main_soon(move || {
+            if let Some(mtm) = objc2::MainThreadMarker::new() {
+                (answer.into_inner(mtm))(holder.flatten());
+            }
+        });
+    });
+    if queued.is_err() {
+        crate::diag::report(
+            "looking for the program that holds a port",
+            "the work lane took no more work",
+        );
+    }
+}
+
+fn holder_in(env: &[(String, String)], port: u16) -> Option<PortHolder> {
+    let filter = format!("-iTCP:{port}");
+    let args = ["-nP", filter.as_str(), "-sTCP:LISTEN", "-Fpc"];
+    let deadline = Instant::now() + LSOF_TIME;
+    holder_of(&output_in(
+        env,
+        Path::new("/usr/sbin/lsof"),
+        &args,
+        Path::new("/"),
+        deadline,
+    )?)
+}
+
+/// The first process in what `lsof -Fpc` printed: its id after `p`, its name after `c`.
+fn holder_of(printed: &str) -> Option<PortHolder> {
+    let mut pid = None;
+    for line in printed.lines() {
+        if let Some(number) = line.strip_prefix('p') {
+            pid = number.parse().ok();
+        } else if let (Some(name), Some(pid)) = (line.strip_prefix('c'), pid) {
+            return Some(PortHolder {
+                pid,
+                name: name.to_string(),
+            });
+        }
+    }
+    None
 }
 
 fn path_in(env: &[(String, String)]) -> Option<OsString> {
@@ -63,9 +119,20 @@ fn output_in(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
+
+    #[test]
+    fn the_holder_of_a_port_is_the_first_process_lsof_names() {
+        let printed = "p812\ncnode\nf23\np900\ncother\n";
+        assert_eq!(
+            holder_of(printed),
+            Some(PortHolder {
+                pid: 812,
+                name: "node".into()
+            })
+        );
+        assert_eq!(holder_of(""), None);
+    }
 
     fn env() -> Vec<(String, String)> {
         vec![

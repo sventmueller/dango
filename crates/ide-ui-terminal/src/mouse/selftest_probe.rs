@@ -30,3 +30,10 @@ impl TerminalView {
         self.ivars().process.selected_text()
     }
 }
+
+/// The file a ⌘-click at screen cell `point` of `view` looks for, resolved as the click resolves it, for the self-test.
+pub fn link_target(view: &TerminalView, point: Point) -> Option<PathBuf> {
+    let screen = view.ivars().screen.snapshot()?;
+    let file = links::path_at(&screen.rows, point)?;
+    Some(named_at(view, &file.path, point))
+}

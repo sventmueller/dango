@@ -49,6 +49,8 @@ pub use prettier::FormatThere;
 #[cfg(feature = "selftest")]
 pub use status::note_of as status_note;
 mod project_symbols;
+mod reported;
+pub use reported::{Reported, show_reported};
 mod rename;
 mod signature;
 pub mod status;

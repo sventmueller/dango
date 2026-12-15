@@ -33,7 +33,7 @@ mod marks;
 mod restored;
 #[cfg(test)]
 mod waits;
-pub use blocks::{Block, BlockPart, BlockState, BlocksView, ShownBlock, TypedLine};
+pub use blocks::{Block, BlockPart, BlockState, BlocksView, FinishedBlock, ShownBlock, TypedLine};
 pub use copy::{RowsText, RowsView};
 pub use format::{Look, StyledRun, StyledText};
 pub use marks::{ScrollMark, ScrollMarks};

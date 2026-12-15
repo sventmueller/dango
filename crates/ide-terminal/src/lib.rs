@@ -10,6 +10,7 @@
 mod assets;
 pub mod event;
 mod fair;
+pub mod fixes;
 pub mod foreground;
 pub mod frames;
 pub use ide_vt::glyph;
@@ -28,6 +29,7 @@ mod io;
 mod loads;
 mod own;
 pub mod paste;
+pub mod problems;
 #[expect(unsafe_code, reason = "opening the PTY and starting the program in it")]
 mod pty;
 pub mod session;

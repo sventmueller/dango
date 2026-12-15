@@ -155,11 +155,39 @@ pub(crate) fn path_at(rows: &[Vec<Cell>], point: Point) -> Option<FileAt> {
         numbers.insert(0, number);
         path = before;
     }
+    if numbers.is_empty() {
+        numbers = place_after(&line.chars[end..]);
+    }
     (!path.is_empty()).then(|| FileAt {
         path: path.to_string(),
         line: numbers.first().copied(),
         column: numbers.get(1).copied(),
     })
+}
+
+/// The line and column `rest`, the text after a path, starts with: `(12,5)` or `(12)` as MSBuild and tsc write them,
+/// or `line 12` after a quote or comma, as in Python's `File "x.py", line 12` and Perl's `at x.pl line 12`.
+fn place_after(rest: &[char]) -> Vec<usize> {
+    let rest: String = rest.iter().take(64).collect();
+    if let Some((inside, _)) = rest.strip_prefix('(').and_then(|rest| rest.split_once(')')) {
+        let parts: Vec<&str> = inside.split(',').collect();
+        let numbers: Vec<usize> = parts.iter().filter_map(|n| n.trim().parse().ok()).collect();
+        return if numbers.len() == parts.len() && parts.len() <= 2 {
+            numbers
+        } else {
+            vec![]
+        };
+    }
+    let rest = rest.trim_start_matches(['"', '\'', ',', ' ']);
+    let Some(after) = rest.get(..5).filter(|word| word.eq_ignore_ascii_case("line ")) else {
+        return vec![];
+    };
+    let digits: String = rest[after.len()..]
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().map(|line| vec![line]).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -259,5 +287,40 @@ mod tests {
         assert_eq!(path_at(&screen, at(1, 8)), file("crates/x/lib.rs", Some(3), None));
         assert_eq!(path_at(&screen, at(2, 6)), file("README.md", None, None));
         assert_eq!(path_at(&screen, at(0, 6)), None, "a blank");
+    }
+
+    #[test]
+    fn links_read_a_place_in_brackets_or_after_the_word_line() {
+        let screen = rows(
+            &[
+                "src/app.ts(12,5): error TS2322",
+                "  File \"/srv/app/main.py\", line 42, in <module>",
+                "died at tool.pl line 7.",
+                "see notes.txt (draft) and lib.rs(3)",
+                "a.txt lines 3",
+            ],
+            &[],
+        );
+        let file = |path: &str, line, column| {
+            Some(FileAt {
+                path: path.into(),
+                line,
+                column,
+            })
+        };
+        assert_eq!(path_at(&screen, at(0, 3)), file("src/app.ts", Some(12), Some(5)));
+        assert_eq!(path_at(&screen, at(1, 12)), file("/srv/app/main.py", Some(42), None));
+        assert_eq!(path_at(&screen, at(2, 9)), file("tool.pl", Some(7), None));
+        assert_eq!(
+            path_at(&screen, at(3, 6)),
+            file("notes.txt", None, None),
+            "a word in brackets is no place"
+        );
+        assert_eq!(path_at(&screen, at(3, 28)), file("lib.rs", Some(3), None));
+        assert_eq!(
+            path_at(&screen, at(4, 1)),
+            file("a.txt", None, None),
+            "only the word line"
+        );
     }
 }

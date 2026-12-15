@@ -17,6 +17,21 @@ pub fn procargs(bytes: &[u8]) {
     }
 }
 
+/// Reads `bytes` as a failed command's output, its first line the command, for problems and a suggestion, and checks
+/// that each problem has a place and that a suggestion is one typeable line.
+pub fn problems(bytes: &[u8]) {
+    let text = String::from_utf8_lossy(bytes);
+    let found = crate::problems::scan(&text);
+    assert!(found.len() <= crate::problems::MOST_PROBLEMS);
+    for problem in &found {
+        assert!(problem.line > 0 && problem.column != Some(0) && !problem.path.is_empty());
+    }
+    let (command, output) = text.split_once('\n').unwrap_or((&text, ""));
+    if let Some(crate::fixes::Fix::Command(suggested)) = crate::fixes::fix(command, output) {
+        assert!(crate::fixes::typeable(&suggested));
+    }
+}
+
 /// A `KERN_PROCARGS2` buffer as the kernel writes it for `args`, with the environment after them.
 fn buffer(args: &[String]) -> Vec<u8> {
     let count = i32::try_from(args.len()).unwrap_or(i32::MAX);

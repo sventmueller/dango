@@ -68,6 +68,9 @@ pub(crate) struct Ivars {
     chips: RefCell<Vec<Retained<NSTextField>>>,
     /// The block under the pointer, whose bar shows.
     hover: Cell<Option<u64>>,
+    /// The button that types the command offered at a failed block (E348), and that offer as last shown.
+    offer: Retained<NSButton>,
+    offered: RefCell<Option<super::finished::Offer>>,
 }
 
 define_class!(
@@ -129,6 +132,11 @@ define_class!(
             guarded((), || {
                 self.with_hovered(|view, id| view.toggle_block(Some(id)));
             });
+        }
+
+        #[unsafe(method(termBlockOffer:))]
+        fn offer_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.accept_offer());
         }
     }
 );
@@ -239,6 +247,8 @@ impl BlockOverlay {
             folded: Cell::new(None),
             chips: RefCell::new(Vec::new()),
             hover: Cell::new(None),
+            offer: offer::button(mtm),
+            offered: RefCell::new(None),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -254,6 +264,13 @@ impl BlockOverlay {
         this.addSubview(&ivars.rule);
         this.addSubview(&ivars.header);
         this.addSubview(&ivars.bar);
+        set_action(&ivars.offer, &this, sel!(termBlockOffer:));
+        this.addSubview(&ivars.offer);
+        this.track_pointer();
+        this
+    }
+
+    fn track_pointer(&self) {
         let options = NSTrackingAreaOptions::MouseMoved
             | NSTrackingAreaOptions::MouseEnteredAndExited
             | NSTrackingAreaOptions::ActiveInKeyWindow
@@ -264,12 +281,11 @@ impl BlockOverlay {
                 NSTrackingArea::alloc(),
                 NSRect::ZERO,
                 options,
-                Some(&this),
+                Some(self),
                 None,
             )
         };
-        this.addTrackingArea(&area);
-        this
+        self.addTrackingArea(&area);
     }
 
     /// Shows `view` in cells of size `cell`, the header set as `look` says; changes only what differs from what
@@ -489,6 +505,9 @@ impl BlockOverlay {
         if inside(&ivars.bar) {
             return ivars.bar.hitTest(local);
         }
+        if inside(&ivars.offer) {
+            return ivars.offer.hitTest(local);
+        }
         if inside(&ivars.header)
             || (local.x < INSET_X && self.gutter_block(local.y).is_some())
             || self.chip_block(local).is_some()
@@ -655,6 +674,7 @@ fn status_fit(room: f64, bar: f64, status: f64) -> StatusFit {
     }
 }
 
+mod offer;
 #[cfg(test)]
 mod tests;
 

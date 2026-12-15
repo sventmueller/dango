@@ -124,6 +124,46 @@ pub trait Host {
         let _ = key;
         job();
     }
+    /// A command in view `view` finished, with the problems it printed if it failed, for marks in the editor (E349);
+    /// an app without an editor ignores it.
+    fn command_finished(&self, view: u64, finished: Finished) {
+        let _ = (view, finished);
+    }
+    /// Finds the program that listens on `port` of this Mac and hands it to `answer` on the main thread, for the
+    /// suggestion after a command found the port taken (E348); `None` where the app does not look.
+    fn port_holder(&self, port: u16, answer: Box<dyn FnOnce(Option<PortHolder>)>) {
+        let _ = port;
+        answer(None);
+    }
+}
+
+/// A command that finished, as `Host::command_finished` hears of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finished {
+    /// The id of its block, which grows with each command of a terminal.
+    pub block: u64,
+    pub command: String,
+    /// The folder it ran in, on this Mac.
+    pub folder: PathBuf,
+    /// It ended with an exit code other than 0.
+    pub failed: bool,
+    /// The problems of a failed command, in files that exist.
+    pub problems: Vec<FileProblem>,
+}
+
+/// A problem a command printed, in a file found on this Mac.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileProblem {
+    /// The file as editor tabs know it: absolute, with links resolved.
+    pub path: PathBuf,
+    pub problem: ide_terminal::problems::Problem,
+}
+
+/// The program that listens on a port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortHolder {
+    pub pid: u32,
+    pub name: String,
 }
 
 /// A terminal whose program runs in the app's server.

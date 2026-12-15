@@ -447,7 +447,7 @@ impl MouseState {
             return true;
         }
         let Some(file) = word else { return false };
-        let named = view.ivars().process.named(&file.path);
+        let named = named_at(view, &file.path, point);
         if let Some(found) = self.files.borrow().get(&named) {
             return matches!(found, FileLookup::Found(_));
         }
@@ -501,7 +501,7 @@ impl MouseState {
         }
         let Some(file) = word else { return false };
         let (line, column) = (file.line.unwrap_or(1), file.column.unwrap_or(1));
-        let named = view.ivars().process.named(&file.path);
+        let named = named_at(view, &file.path, point);
         let window = view.window_id();
         let cached = {
             let files = self.files.borrow();
@@ -533,6 +533,25 @@ impl MouseState {
     }
 }
 
+/// The path `word` at `point` names: relative to the folder of the command whose output holds it, as a program prints
+/// paths in its own folder even after the shell moved on, else to the shell's working directory.
+fn named_at(view: &TerminalView, word: &str, point: Point) -> PathBuf {
+    let folder = view
+        .with_session(|session| folder_at(&session.blocks_view(), point.line))
+        .flatten();
+    view.ivars().process.named_in(word, folder)
+}
+
+/// The folder on this Mac the command of the block over view line `line` ran in.
+fn folder_at(shown: &ide_terminal::session::BlocksView, line: usize) -> Option<PathBuf> {
+    let block = shown
+        .blocks
+        .iter()
+        .find(|block| (block.lines.0..=block.lines.1).contains(&line))?;
+    let directory = block.block.directory.as_ref()?;
+    directory.is_local().then(|| directory.path.clone())
+}
+
 /// The file at `path` as editor tabs know it by, if there is one.
 fn existing_file(path: &Path) -> Option<PathBuf> {
     path.canonicalize().ok().filter(|path| path.is_file())
@@ -549,7 +568,46 @@ mod tests {
         assert_eq!(whole_lines(0.4), 0);
         assert_eq!(whole_lines(1e9), 10_000);
     }
+
+    #[test]
+    fn links_resolve_in_the_folder_of_the_block_that_printed_them() {
+        use ide_terminal::WorkingDirectory;
+        use ide_terminal::session::{Block, BlockState, BlocksView, ShownBlock};
+        let shown = |lines: (usize, usize), host: &str, path: &str| ShownBlock {
+            block: Block {
+                id: u64::try_from(lines.0).unwrap_or_default(),
+                prompt: 0,
+                input: None,
+                output: None,
+                finish: None,
+                end: None,
+                command: None,
+                exit_code: None,
+                state: BlockState::Finished,
+                started: None,
+                finished: None,
+                directory: Some(std::sync::Arc::new(WorkingDirectory {
+                    host: host.into(),
+                    path: path.into(),
+                })),
+            },
+            lines,
+            prompt_line: None,
+            folded: false,
+            output_lines: 0,
+            heading: String::new(),
+        };
+        let view = BlocksView {
+            blocks: vec![shown((0, 4), "", "/work/a"), shown((5, 9), "far.example.org", "/srv/b")],
+            ..BlocksView::default()
+        };
+        assert_eq!(folder_at(&view, 3), Some(PathBuf::from("/work/a")));
+        assert_eq!(folder_at(&view, 6), None, "a folder at the other end of ssh");
+        assert_eq!(folder_at(&view, 12), None, "below every block");
+    }
 }
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;

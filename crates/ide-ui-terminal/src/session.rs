@@ -102,11 +102,11 @@ impl Process {
         self.cwd.borrow().clone()
     }
 
-    /// The path `word` names, relative to the shell's working directory.
-    pub(crate) fn named(&self, word: &str) -> PathBuf {
+    /// The path `word` names, relative to `folder`, else to the shell's working directory.
+    pub(crate) fn named_in(&self, word: &str, folder: Option<PathBuf>) -> PathBuf {
         match word.strip_prefix("~/") {
             Some(rest) => ide_core::home().join(rest),
-            None => self.cwd.borrow().join(word),
+            None => folder.unwrap_or_else(|| self.cwd()).join(word),
         }
     }
 
@@ -232,7 +232,7 @@ impl Process {
     /// the field, the scrollbar's marks and the suggestion follow once for all of them.
     fn marks(&self, view: &TerminalView, marks: Vec<Mark>) {
         let ivars = view.ivars();
-        let (mut field, mut scroll_marks, mut suggest) = (false, false, false);
+        let (mut field, mut scroll_marks, mut suggest, mut finished) = (false, false, false, false);
         for mark in marks {
             let change = match mark {
                 Mark::Prompt => {
@@ -253,7 +253,7 @@ impl Process {
                     Change::CommandStarted(command)
                 }
                 Mark::CommandFinished { exit_code } => {
-                    scroll_marks = true;
+                    (scroll_marks, finished) = (true, true);
                     Change::CommandFinished(exit_code)
                 }
                 Mark::WorkingDirectory(directory) => self.working_directory(view, directory),
@@ -276,6 +276,9 @@ impl Process {
         }
         if suggest {
             ivars.raw.suggest(view);
+        }
+        if finished {
+            ivars.blocks.commands_finished(view);
         }
     }
 
