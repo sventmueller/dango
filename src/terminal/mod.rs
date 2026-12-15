@@ -12,6 +12,7 @@ mod config;
 mod dev_server;
 mod dock;
 pub(crate) mod keys;
+mod problems;
 mod processes;
 mod progress;
 mod signals;
@@ -39,6 +40,8 @@ pub(crate) use config::{settings_changed, switch_off};
 #[cfg(feature = "selftest")]
 pub(crate) use ide_ui_terminal::inspect;
 pub(crate) use ide_ui_terminal::{TerminalView, set_option_as_meta};
+pub(crate) use problems::{finished as command_finished, opened as editor_opened};
+pub(crate) use processes::port_holder;
 pub(crate) use progress::{Ring, Tone};
 pub(crate) use signals::{came_to_front, follow_clicks};
 pub(crate) use state::Terminals;
@@ -139,6 +142,7 @@ pub(crate) fn of_document(controller: &WindowController, tab: TabId) -> Option<R
 pub(crate) fn closing(controller: &WindowController, tab: TabId) {
     for view in controller.context().terminals().shown_in(controller.id().get(), tab) {
         view.with_session(Session::close);
+        problems::forget(controller.context(), view.id());
         // Quitting closes the windows too, while the terminals the server holds go on for the next launch (E287).
         if crate::session::is_quitting(controller.context()) {
             continue;

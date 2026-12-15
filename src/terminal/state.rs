@@ -22,6 +22,7 @@ use super::allowance::Allowances;
 use super::asked::Asks;
 use super::dev_server::DevServerBanner;
 use super::dock::DockProgress;
+use super::problems::Problems;
 use super::progress::Ring;
 use crate::leitstand::Back;
 use crate::window::TabId;
@@ -43,6 +44,8 @@ pub(crate) struct Terminals {
     clicks: OnceCell<Option<Retained<Clicks>>>,
     asks: Asks,
     allowances: Allowances,
+    /// What failed commands mark in the editor (E349).
+    problems: Problems,
     #[cfg(feature = "selftest")]
     heard: RefCell<Vec<Heard>>,
 }
@@ -220,6 +223,11 @@ impl Terminals {
     /// How many notifications each terminal may still send to macOS.
     pub(super) fn allowances(&self) -> &Allowances {
         &self.allowances
+    }
+
+    /// What failed commands of the terminals mark in the editor.
+    pub(super) fn problems(&self) -> &Problems {
+        &self.problems
     }
 
     pub(super) fn banner_of(&self, view: u64) -> Option<Retained<DevServerBanner>> {

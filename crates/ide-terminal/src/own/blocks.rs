@@ -11,7 +11,7 @@ use ide_vt::term::{Block, BlockState, Modes};
 use super::Own;
 use super::fold::Hidden;
 use super::prompt::LivePrompt;
-use crate::session::{BlockPart, BlocksView, Scroll, ShownBlock};
+use crate::session::{BlockPart, BlocksView, FinishedBlock, Scroll, ShownBlock};
 use crate::snapshot::{Highlight, Point};
 
 /// The blocks of an own core and what the user did to them.
@@ -287,6 +287,34 @@ impl Own {
         }
     }
 
+    /// The newest `count` commands that finished in blocks after block `after`, oldest first, each with the last
+    /// `lines` lines of its output.
+    pub(crate) fn finished_after(&self, after: Option<u64>, count: usize, lines: u64) -> Vec<FinishedBlock> {
+        let blocks = self.block_list();
+        let newest = self.terminal.shell().main_cursor_line();
+        let start = after.map_or(0, |after| blocks.partition_point(|block| block.id <= after));
+        let finished: Vec<&Block> = blocks[start..]
+            .iter()
+            .filter(|block| block.state == BlockState::Finished)
+            .collect();
+        finished[finished.len().saturating_sub(count)..]
+            .iter()
+            .map(|block| {
+                let output = block
+                    .output_lines(newest)
+                    .and_then(|(first, last)| {
+                        let first = first.max(last.saturating_sub(lines.saturating_sub(1)));
+                        self.terminal.shell().lines_text(first, last)
+                    })
+                    .unwrap_or_default();
+                FinishedBlock {
+                    block: (*block).clone(),
+                    output,
+                }
+            })
+            .collect()
+    }
+
     pub(crate) fn select_block(&mut self, id: u64) -> bool {
         let Some(block) = self.block(id) else {
             return false;
@@ -462,6 +490,25 @@ mod tests {
         assert_eq!(
             own.block_text(sticky.block.id, BlockPart::Command).as_deref(),
             Some("cmd1")
+        );
+    }
+
+    #[test]
+    fn finished_commands_come_by_block_with_the_end_of_their_output() {
+        let own = own();
+        let blocks = own.block_list();
+        let all = own.finished_after(None, 8, 2);
+        assert_eq!(all.len(), 3, "the prompt waiting for a command has not finished");
+        assert_eq!(all[1].block.exit_code, Some(2));
+        assert_eq!(all[1].output, "out1.1\nout1.2");
+        let later = own.finished_after(Some(blocks[1].id), 8, 5_000);
+        assert_eq!(later.len(), 1);
+        assert_eq!(later[0].block.command.as_deref(), Some("cmd2"));
+        assert_eq!(later[0].output, "out2.0\nout2.1\nout2.2");
+        assert_eq!(
+            own.finished_after(None, 1, 1)[0].block.id,
+            blocks[2].id,
+            "only the newest"
         );
     }
 

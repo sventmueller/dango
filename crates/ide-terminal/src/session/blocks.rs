@@ -36,6 +36,14 @@ pub struct BlocksView {
     pub current: Option<u64>,
 }
 
+/// A command that finished, with the end of its output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinishedBlock {
+    pub block: Block,
+    /// The last lines of its output, joined by line breaks.
+    pub output: String,
+}
+
 /// Which text of a block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlockPart {
@@ -59,6 +67,12 @@ impl Session {
 
     pub fn block_text(&self, id: u64, part: BlockPart) -> Option<String> {
         self.with_own(|own| own.block_text(id, part))
+    }
+
+    /// The newest `count` commands that finished in blocks after block `after`, oldest first, each with the last
+    /// `lines` lines of its output; what a finished command printed is read by its block, whatever the view shows.
+    pub fn finished_after(&self, after: Option<u64>, count: usize, lines: u64) -> Vec<FinishedBlock> {
+        self.with_own(|own| own.finished_after(after, count, lines))
     }
 
     /// The block the block actions act on: the one the user chose, else the one at the top of a view scrolled back,

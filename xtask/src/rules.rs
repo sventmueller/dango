@@ -95,9 +95,16 @@ pub(crate) fn check() -> Result<(), String> {
     let root = root();
     let text = std::fs::read_to_string(root.join(INVENTORY)).map_err(|e| format!("{INVENTORY}: {e}"))?;
     let ws = Workspace::load(&root, &WORKSPACE)?;
-    let summary = review(&ws, &inventory(&text))?;
-    println!("{summary}");
-    Ok(())
+    let summary = review(&ws, &inventory(&text));
+    let citations = citations::check(&root).map_err(|problems| problems.join("\n"));
+    match (summary, citations) {
+        (Ok(summary), Ok(citations)) => {
+            println!("{summary}; {citations}");
+            Ok(())
+        }
+        (Err(a), Err(b)) => Err(format!("{a}\n{b}")),
+        (Err(problems), _) | (_, Err(problems)) => Err(problems),
+    }
 }
 
 /// What `ws` breaks of the rules, or the summary of what it keeps to.

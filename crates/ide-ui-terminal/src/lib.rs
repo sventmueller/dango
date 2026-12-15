@@ -41,8 +41,13 @@ mod view3d;
 pub use field::toggle::Look as FieldLook;
 #[cfg(feature = "selftest")]
 use host::latest_id;
-pub use host::{Change, ContextItem, Host, Opened, Relay, State, all_views, find, install, set_option_as_meta};
+pub use host::{
+    Change, ContextItem, FileProblem, Finished, Host, Opened, PortHolder, Relay, State, all_views, find, install,
+    set_option_as_meta,
+};
 use host::{forget, host, listener, next_id, option_as_meta, register};
 pub use input::chord_of;
+#[cfg(feature = "selftest")]
+pub use mouse::link_target;
 pub use session::release_session;
 pub use view::{Joined, TerminalView};

@@ -2,6 +2,7 @@
 //! block actions, the bookmarks and a click into the line typed at a prompt do. They need the own core's shell marks;
 //! without them the view shows no blocks and the actions find none.
 
+mod finished;
 mod gutter;
 pub(crate) mod model;
 mod overlay;
@@ -32,6 +33,10 @@ pub(crate) struct Blocks {
     last: Cell<Option<Instant>>,
     /// A later look at the screen is due.
     pending: Cell<bool>,
+    /// The newest block whose finished command was read.
+    seen: Cell<Option<u64>>,
+    /// The command offered at a failed block.
+    offer: RefCell<Option<finished::Offer>>,
 }
 
 fn colour(c: Rgb) -> objc2::rc::Retained<NSColor> {
@@ -118,6 +123,7 @@ impl Blocks {
             background,
         };
         overlay.show(shown, NSSize::new(metrics.cell_width, metrics.cell_height), &look);
+        overlay.show_offer(self.offer.borrow().as_ref());
     }
 
     /// Block `id`, else the one the block actions act on.

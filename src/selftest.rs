@@ -63,6 +63,7 @@ mod remote_offline;
 mod remote_server;
 mod tabs;
 mod terminal;
+mod terminal_links;
 mod terminal_tapa;
 mod terminal_view;
 mod tests_panel;

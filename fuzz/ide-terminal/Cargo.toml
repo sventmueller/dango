@@ -33,6 +33,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "problems"
+path = "fuzz_targets/problems.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "graphics"
 path = "fuzz_targets/graphics.rs"
 test = false

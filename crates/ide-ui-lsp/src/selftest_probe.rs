@@ -16,7 +16,7 @@ mod probe;
 
 pub use probe::{
     companion_running, install_companions, install_main, language_name, marks_of, quiet_for, server_program,
-    server_running, server_settings, token_count,
+    server_running, server_settings, sourced_marks_of, token_count,
 };
 
 pub use super::rename::rename_to;
