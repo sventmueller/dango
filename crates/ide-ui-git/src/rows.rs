@@ -657,20 +657,25 @@ pub(super) fn pill_with(
 ) -> Retained<NSView> {
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(scaled(ide_ui_common::style::space::XXS));
-    let side = scaled(if symbol_name.is_some() { 4.0 } else { 6.0 });
+    let with_symbol = symbol_name.is_some();
+    // A label's cell already pads its text by about 2 points on either side.
+    row.setSpacing(if with_symbol {
+        0.0
+    } else {
+        scaled(ide_ui_common::style::space::XXS)
+    });
     row.setEdgeInsets(objc2_foundation::NSEdgeInsets {
         top: scaled(1.0),
-        left: side,
+        left: scaled(if with_symbol { 3.0 } else { 6.0 }),
         bottom: scaled(1.0),
-        right: side,
+        right: scaled(if with_symbol { 2.0 } else { 6.0 }),
     });
     if let Some(image) = symbol_name.and_then(|name| ide_ui_common::util::symbol(name, "")) {
         let icon = objc2_app_kit::NSImageView::imageViewWithImage(&image, mtm);
         icon.setSymbolConfiguration(Some(
             &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(
-                scaled(8.0),
-                ide_ui_common::constant!(objc2_app_kit::NSFontWeightSemibold),
+                scaled(10.0),
+                ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
             ),
         ));
         icon.setContentTintColor(Some(color));
@@ -679,10 +684,15 @@ pub(super) fn pill_with(
     }
     if !text.is_empty() {
         let words = label(mtm, text);
-        words.setFont(Some(&NSFont::monospacedDigitSystemFontOfSize_weight(
-            scaled(NSFont::smallSystemFontSize()),
-            ide_ui_common::constant!(objc2_app_kit::NSFontWeightMedium),
-        )));
+        let font = if with_symbol {
+            NSFont::systemFontOfSize(scaled(NSFont::systemFontSize() - 1.0))
+        } else {
+            NSFont::monospacedDigitSystemFontOfSize_weight(
+                scaled(NSFont::smallSystemFontSize()),
+                ide_ui_common::constant!(objc2_app_kit::NSFontWeightMedium),
+            )
+        };
+        words.setFont(Some(&font));
         words.setTextColor(Some(color));
         words.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         row.addArrangedSubview(&words);
@@ -691,7 +701,7 @@ pub(super) fn pill_with(
     pill.setBoxType(objc2_app_kit::NSBoxType::Custom);
     pill.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
     pill.setBorderWidth(0.0);
-    pill.setCornerRadius(scaled(7.0));
+    pill.setCornerRadius(scaled(if with_symbol { 8.0 } else { 7.0 }));
     pill.setFillColor(fill);
     pill.setContentViewMargins(NSSize::new(0.0, 0.0));
     if let Some(content) = pill.contentView() {
