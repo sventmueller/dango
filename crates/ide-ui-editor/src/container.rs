@@ -38,6 +38,8 @@ pub(crate) struct Around {
     /// The split between the text and what the app shows beside it, such as a Markdown preview, where every editor has
     /// room for it.
     pub(super) split: RefCell<Option<Weak<NSSplitView>>>,
+    /// The sheet of its local history while it shows.
+    pub(crate) history: RefCell<Option<Retained<crate::local_history::HistorySheet>>>,
 }
 
 /// The scroll view with the columns beside it, the bars above and the status bar below.

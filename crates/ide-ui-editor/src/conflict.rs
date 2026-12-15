@@ -176,6 +176,11 @@ fn take(view: &EditorTextView, check: DiskCheck) {
     );
     let clean = (held.is_some() && !lossy && !view.document().is_dirty()).then(|| view.document().snapshot());
     let outcome = view.document_mut().take_disk(check);
+    if let (Some(clean), Ok(Outcome::Reloaded(_))) = (clean, &outcome)
+        && let Some(version) = clean.replaced_version()
+    {
+        crate::local_history::record(version);
+    }
     match outcome {
         Ok(Outcome::Reloaded(changes) | Outcome::Merged(changes)) => {
             view.apply_model_changes(&changes);

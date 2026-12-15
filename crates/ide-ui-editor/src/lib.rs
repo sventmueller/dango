@@ -42,6 +42,7 @@ mod line_diagnostics;
 #[cfg(not(feature = "lsp"))]
 #[path = "off/line_diagnostics.rs"]
 mod line_diagnostics;
+mod local_history;
 mod long_lines;
 #[cfg(feature = "lsp")]
 mod lsp;
@@ -161,6 +162,14 @@ impl State {
         &self.editors
     }
 
+    /// The local history of the session (E347), which `make` gives the first time, for the app's [`Host::history`].
+    pub fn local_history(
+        &self,
+        make: impl FnOnce() -> ide_document::history::History,
+    ) -> ide_document::history::History {
+        self.editor.local_history.get(make)
+    }
+
     /// What the editors share beside the list of them.
     pub(crate) fn editor(&self) -> &EditorState {
         &self.editor
@@ -186,6 +195,7 @@ pub(crate) struct EditorState {
     whitespace: whitespace::Shown,
     comparisons: compare::Comparisons,
     recovery_copies: recovery::RecoveryCopies,
+    local_history: local_history::Shared,
     reads: reading::Reads,
     disk_found: on_disk::Found,
     #[cfg(all(feature = "selftest", feature = "lsp"))]

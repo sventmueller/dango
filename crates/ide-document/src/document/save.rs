@@ -170,6 +170,21 @@ pub struct Saved {
     copy: bool,
 }
 
+impl Saved {
+    /// What the file now holds, for its local history (E347).
+    pub fn version(&self) -> crate::history::Version {
+        crate::history::Version {
+            path: self.path.clone(),
+            text: self.text.clone(),
+            format: self.format,
+            charset: self.charset,
+            revision: self.revision,
+            copy: self.copy,
+            reason: crate::history::Reason::Saved,
+        }
+    }
+}
+
 impl Document {
     /// Starts a save to the document's file, doing as `changed` says if another program changed the file since the
     /// document last read or wrote it; `store` writes it on the server, which a file of a remote workspace's copy needs.

@@ -23,6 +23,8 @@ pub(crate) fn extend(view: &EditorTextView, menu: &NSMenu) {
         .into_iter()
         .chain(action_items(view))
         .chain(super::blame::context_items(view))
+        .chain(crate::local_history::context_items(view))
+        .chain(crate::encoding::context_items(view))
         .collect();
     if items.is_empty() {
         return;

@@ -254,7 +254,11 @@ fn finish(
 ) -> Option<Outcome> {
     match written {
         Some(Ok(done)) => {
-            view.document_mut().end_save(done);
+            let version = done.version();
+            let taken = view.document_mut().end_save(done);
+            if taken {
+                crate::local_history::record(version);
+            }
             saved(cx, view, target.as_deref());
             Some(Outcome::Written)
         }

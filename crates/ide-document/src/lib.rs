@@ -16,6 +16,8 @@ mod disk;
 mod document;
 mod edit;
 mod explain;
+pub mod git_conflict;
+pub mod history;
 pub mod merge;
 pub mod recovery;
 pub mod spacing;
