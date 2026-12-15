@@ -425,6 +425,12 @@ pub fn with_opened(workspace: &(impl AsWorkspace + ?Sized), path: &Path, then: i
     reading::with_opened(&workspace.as_workspace(), path, then);
 }
 
+/// Shows the bar that resolves the git conflicts of the editor `view` place by place (E345), once the versions git
+/// keeps are read; nothing outside a trusted workspace, in a remote one, or for a file without conflicts.
+pub fn resolve_git_conflicts(view: &EditorTextView) {
+    conflict::start_git(view);
+}
+
 /// Opens the text a crash left unsaved in a new editor tab of `workspace`, marked unsaved; its copy stays until the
 /// text is saved or given up. A look at its file follows with [`check_recovered`].
 pub fn open_recovered(

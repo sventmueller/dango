@@ -14,6 +14,7 @@ mod graph;
 mod history;
 mod host;
 mod hover;
+mod inline;
 mod kept;
 mod list;
 #[cfg(feature = "messages")]
@@ -164,6 +165,14 @@ pub fn summary(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option
 /// Where git runs for the repository at `root`: on this Mac, or on the server of a remote workspace (E212); on the main thread.
 pub fn place(root: &Path) -> ide_git::Where {
     host::installed().map_or(ide_git::Where::Here, |host| host.place(root))
+}
+
+/// Stages `path`, a file of the workspace's repository whose conflicts the user resolved in the editor or whose
+/// deletion settled them (E345), through the workspace's Git panel.
+pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), path: &Path) {
+    if let Some(panel) = state.panels.of(workspace.as_workspace()) {
+        ops::resolve_paths(&panel, vec![path.to_path_buf()]);
+    }
 }
 
 /// Reads git again for the workspace's Git panel, as after a change it made.

@@ -60,9 +60,7 @@ impl GitPanel {
             .iter()
             .map(|r| r.path().to_path_buf())
             .collect();
-        if !paths.is_empty() {
-            self.run_local(move |repo| repo.stage(&paths));
-        }
+        resolve_paths(self, paths);
     }
 
     pub(crate) fn stage_all(&self) {
@@ -487,6 +485,13 @@ fn discard_texts(first: &FileRow, rows: &[FileRow]) -> (String, &'static str, &'
             t("Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb."),
             t("Verwerfen"),
         ),
+    }
+}
+
+/// Stages `paths`, files whose conflicts the user resolved or deleted, as [`GitPanel::resolve`] does.
+pub(crate) fn resolve_paths(panel: &GitPanel, paths: Vec<PathBuf>) {
+    if !paths.is_empty() {
+        panel.run_local(move |repo| repo.stage(&paths));
     }
 }
 

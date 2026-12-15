@@ -105,6 +105,7 @@ mod external_checkout;
 mod file_icons;
 mod files_header;
 mod git;
+mod git_conflict;
 mod helpers;
 mod inlay;
 mod inlay_repo;

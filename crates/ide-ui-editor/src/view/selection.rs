@@ -15,6 +15,7 @@ impl EditorTextView {
         step(name!("selection: found match"), || self.clear_found());
         step(name!("selection: carets"), || multi::selection_changed(self));
         step(name!("selection: prediction"), || predict::moved(self));
+        step(name!("selection: git conflict"), || crate::conflict::caret_moved(self));
         // Setting a file's text puts the cursor at its end for a moment, which is no place the user went to.
         if !self.ivars().applying.get() {
             step(name!("selection: navigation"), || {

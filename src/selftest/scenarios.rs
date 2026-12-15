@@ -212,6 +212,8 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     limited("git", git::run, GIT),
     limited("git-stash", git::stash::run, GIT),
     limited("git-message", git::message::run, GIT),
+    limited("diff-inline", diff_inline::run, GIT),
+    limited("git-conflict", git_conflict::run, GIT),
     limited("ci", ci::run, GIT),
     outside("ci-live", ci::live),
     plain("ci-login", ci::login),

@@ -88,6 +88,13 @@ pub trait Host {
     fn head_moved(&self, root: &Path) {
         let _ = root;
     }
+    /// Opens `path`, a file with conflicts, in the editor with the bar that resolves them (E345); an app without one
+    /// opens the file.
+    fn resolve_conflicts(&self, workspace: WorkspaceId, path: &Path) {
+        if let Some(workspace) = Workspace::open(workspace) {
+            ide_ui_common::workspace_host::Files::open_file(&workspace, path);
+        }
+    }
     /// Brings the workspace's Git panel, with [`crate::panel_view`] for its content, into view.
     fn show_panel(&self, workspace: WorkspaceId);
     /// How many files of the workspace's repository have changes, for the symbol that opens the panel.
