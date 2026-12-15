@@ -135,6 +135,14 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideToggleBracketColors:))]
+        fn toggle_bracket_colors(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let on = form::is_on(sender);
+                self.store(|settings| settings.set(&keys::BRACKET_COLORS, &on));
+            });
+        }
+
         #[unsafe(method(ideToggleEmmet:))]
         fn toggle_emmet(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -293,32 +301,7 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
             t("Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet."),
         ),
     ];
-    let mut editor = vec![
-        toggle(
-            t("Beim Sichern formatieren"),
-            sel!(ideToggleFormatOnSave:),
-            |settings| settings.get(&keys::FORMAT_ON_SAVE),
-        )
-        .detail(
-            mtm,
-            t("Lässt den Sprachserver eine Datei formatieren, bevor ⌘S sie sichert."),
-        ),
-        toggle(
-            t("ESLint-Probleme beim Sichern beheben"),
-            sel!(ideToggleEslintFixOnSave:),
-            |settings| settings.get(&keys::ESLINT_FIX_ON_SAVE),
-        ),
-        toggle(
-            t("Emmet-Kürzel in der Vervollständigung"),
-            sel!(ideToggleEmmet:),
-            |settings| settings.get(&keys::EMMET),
-        ),
-        toggle(
-            t("Markdown-Vorschau automatisch daneben öffnen"),
-            sel!(ideToggleMarkdownPreview:),
-            |settings| settings.get(&keys::MARKDOWN_PREVIEW),
-        ),
-    ];
+    let mut editor = editor_switches(mtm, &mut toggle);
     editor.extend(editor::rows(state, mtm));
     let iphone = iphone_row(controller, &settings, &mut switches);
     let engine = search_engine_popup(mtm, controller, settings.get(&keys::SEARCH_ENGINE));
@@ -473,3 +456,43 @@ mod tests {
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+/// The editor's own switches, made by `toggle`.
+fn editor_switches(
+    mtm: MainThreadMarker,
+    toggle: &mut impl FnMut(&'static str, objc2::runtime::Sel, Read<bool>) -> Row,
+) -> Vec<Row> {
+    vec![
+        toggle(
+            t("Beim Sichern formatieren"),
+            sel!(ideToggleFormatOnSave:),
+            |settings| settings.get(&keys::FORMAT_ON_SAVE),
+        )
+        .detail(
+            mtm,
+            t("Lässt den Sprachserver eine Datei formatieren, bevor ⌘S sie sichert."),
+        ),
+        toggle(
+            t("ESLint-Probleme beim Sichern beheben"),
+            sel!(ideToggleEslintFixOnSave:),
+            |settings| settings.get(&keys::ESLINT_FIX_ON_SAVE),
+        ),
+        toggle(
+            t("Emmet-Kürzel in der Vervollständigung"),
+            sel!(ideToggleEmmet:),
+            |settings| settings.get(&keys::EMMET),
+        ),
+        toggle(t("Klammerpaare einfärben"), sel!(ideToggleBracketColors:), |settings| {
+            settings.get(&keys::BRACKET_COLORS)
+        })
+        .detail(
+            mtm,
+            t("Färbt Klammern je Verschachtelungstiefe und eine Klammer ohne Partner rot."),
+        ),
+        toggle(
+            t("Markdown-Vorschau automatisch daneben öffnen"),
+            sel!(ideToggleMarkdownPreview:),
+            |settings| settings.get(&keys::MARKDOWN_PREVIEW),
+        ),
+    ]
+}

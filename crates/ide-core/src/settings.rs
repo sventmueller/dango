@@ -110,6 +110,7 @@ pub mod keys {
         FORMAT_ON_SAVE.declared(),
         SHOW_WHITESPACE.declared(),
         MINIMAP.declared(),
+        BRACKET_COLORS.declared(),
         FORMATTER.declared(),
         GO_BUILD_TAGS.declared(),
         EMMET.declared(),
@@ -154,6 +155,8 @@ pub mod keys {
     pub const SHOW_WHITESPACE: Key<bool> = Key::user("showWhitespace", Sharing::Shared, || false);
     /// Whether editors show the minimap beside the text (E107).
     pub const MINIMAP: Key<bool> = Key::user("minimap", Sharing::Shared, || false);
+    /// Whether editors colour brackets by their depth, and red where one certainly has no partner (E351).
+    pub const BRACKET_COLORS: Key<bool> = Key::user("bracketColors", Sharing::Shared, || true);
     /// Who formats each language, by the language's name; a language not listed follows the project's Prettier
     /// configuration (E133).
     pub const FORMATTER: Key<std::collections::BTreeMap<String, FormatterChoice>> =

@@ -51,6 +51,7 @@ mod tests {
         "agentModel",
         "agentPrices",
         "blameAtLineEnd",
+        "bracketColors",
         "chatFontSize",
         "ciHosts",
         "ciOAuthClients",

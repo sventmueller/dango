@@ -105,6 +105,10 @@ impl Host for EditorHost {
         }
     }
 
+    fn bracket_colors(&self) -> bool {
+        Stored::load_user().get(&keys::BRACKET_COLORS)
+    }
+
     fn copies(&self) -> Result<Recovery, NoCopies> {
         Ok(Recovery::in_data_dir())
     }
