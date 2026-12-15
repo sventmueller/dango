@@ -33,6 +33,10 @@ fn diff(lines: &[(LineKind, &str)]) -> FileDiff {
     }
 }
 
+fn show(state: &mut State, diff: Option<FileDiff>) -> bool {
+    state.show(diff, Inline::default())
+}
+
 fn hash() -> CommitId {
     CommitId::parse(&"abcdef0123".repeat(4)).unwrap()
 }
@@ -70,25 +74,25 @@ fn a_read_that_could_not_be_queued_lets_the_next_start() {
 fn the_same_diff_twice_leaves_the_table_alone() {
     let mut state = State::default();
     let shown = diff(&[(LineKind::Added, "x")]);
-    assert!(state.show(Some(shown.clone())));
+    assert!(show(&mut state, Some(shown.clone())));
     assert_eq!(state.rows.len(), 2);
-    assert!(!state.show(Some(shown)));
-    assert!(state.show(None));
+    assert!(!show(&mut state, Some(shown)));
+    assert!(show(&mut state, None));
     assert!(state.rows.is_empty());
 }
 
 #[test]
 fn the_first_answer_shows_even_when_there_is_no_diff() {
     let mut state = State::default();
-    assert!(state.show(None));
-    assert!(!state.show(None));
+    assert!(show(&mut state, None));
+    assert!(!show(&mut state, None));
 }
 
 #[test]
 fn only_one_hunk_action_runs_at_a_time_and_none_without_a_diff() {
     let mut state = State::default();
     assert!(state.begin_hunk().is_none());
-    state.show(Some(diff(&[(LineKind::Added, "x")])));
+    show(&mut state, Some(diff(&[(LineKind::Added, "x")])));
     assert!(state.begin_hunk().is_some());
     assert!(state.begin_hunk().is_none());
     state.end_hunk();
@@ -98,7 +102,10 @@ fn only_one_hunk_action_runs_at_a_time_and_none_without_a_diff() {
 #[test]
 fn rows_outside_the_table_and_hunk_headers_have_no_line_kind() {
     let mut state = State::default();
-    state.show(Some(diff(&[(LineKind::Context, "a"), (LineKind::Removed, "b")])));
+    show(
+        &mut state,
+        Some(diff(&[(LineKind::Context, "a"), (LineKind::Removed, "b")])),
+    );
     assert_eq!(state.line_kind(0), None);
     assert_eq!(state.line_kind(1), Some(LineKind::Context));
     assert_eq!(state.line_kind(2), Some(LineKind::Removed));
@@ -110,11 +117,14 @@ fn rows_outside_the_table_and_hunk_headers_have_no_line_kind() {
 #[test]
 fn copying_keeps_markers_and_hunk_headers_of_the_selected_rows_only() {
     let mut state = State::default();
-    state.show(Some(diff(&[
-        (LineKind::Context, "a"),
-        (LineKind::Added, "b"),
-        (LineKind::Removed, "c"),
-    ])));
+    show(
+        &mut state,
+        Some(diff(&[
+            (LineKind::Context, "a"),
+            (LineKind::Added, "b"),
+            (LineKind::Removed, "c"),
+        ])),
+    );
     assert_eq!(
         state.selection_text(|row| row != 1),
         "@@ -3,2 +3,2 @@ fn main()\n+b\n−c\n"

@@ -6,15 +6,18 @@ use objc2::sel;
 use objc2_app_kit::{
     NSColor, NSLayoutAttribute, NSMutableParagraphStyle, NSTextBlock, NSTextBlockValueType, NSView, NSWritingDirection,
 };
-use objc2_foundation::{NSArray, NSAttributedString, NSMutableAttributedString};
+use objc2_foundation::{NSArray, NSAttributedString, NSMutableAttributedString, NSRange};
 use splat_i18n::{t, tf};
 
-use super::super::attrs::{Attribute, attributed};
+use super::super::attrs::{Attribute, add_attribute, attributed};
 use super::super::format;
 use super::super::style;
 use super::super::text::CardText;
 use super::super::ui;
 use super::{Ctx, Part, disclosure, head, mono_text, output_text, pack};
+use marks::LineMarks;
+
+mod marks;
 
 /// How many lines of output a closed card shows.
 const PREVIEW_LINES: usize = 4;
@@ -447,9 +450,14 @@ fn read_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, path: &str) -> Retaine
 /// A changed file: the change as red and green lines, and a way into the editor.
 fn diff_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, path: &str, proposed: &[String]) -> Retained<NSView> {
     let mtm = ctx.mtm;
-    let (lines, left_out, (added_out, removed_out)) = match &call.output {
-        Some(ToolOutput::Diff { hunks, .. }) => (hunk_lines(hunks), call.lines_left_out(), call.changes_left_out()),
-        _ => (proposed.to_vec(), 0, (0, 0)),
+    let (lines, numbers, left_out, (added_out, removed_out)) = match &call.output {
+        Some(ToolOutput::Diff { hunks, .. }) => (
+            hunk_lines(hunks),
+            marks::numbers(hunks),
+            call.lines_left_out(),
+            call.changes_left_out(),
+        ),
+        _ => (proposed.to_vec(), Vec::new(), 0, (0, 0)),
     };
     let added = lines.iter().filter(|l| l.starts_with('+')).count() + added_out;
     let removed = lines.iter().filter(|l| l.starts_with('-')).count() + removed_out;
@@ -486,7 +494,8 @@ fn diff_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, path: &str, proposed: 
         lines.iter().take(DIFF_LINES).cloned().collect()
     };
     let width = ctx.width - 2.0;
-    let text = CardText::new(mtm, &diff_text(&shown), width, true);
+    let line_marks = marks::marks(&shown, &numbers);
+    let text = CardText::new(mtm, &diff_text(&shown, &line_marks), width, true);
     text.left_to_right();
     let frame = ui::framed(
         mtm,
@@ -547,13 +556,17 @@ fn write_lines(content: &str) -> Vec<String> {
     content.lines().map(|l| format!("+{l}")).collect()
 }
 
-/// Diff lines in code type, each on a full-width red or green ground.
-fn diff_text(lines: &[String]) -> Retained<NSAttributedString> {
+/// Diff lines in code type, each on a full-width red or green ground, a moved one on a blue ground that names its
+/// other place, with the changed words on a stronger ground.
+fn diff_text(lines: &[String], line_marks: &[LineMarks]) -> Retained<NSAttributedString> {
     let out = NSMutableAttributedString::new();
     let font = style::mono(style::chat(style::CODE));
     let count = lines.len();
     for (n, line) in lines.iter().enumerate() {
+        let mark = line_marks.get(n);
+        let moved = mark.and_then(|mark| mark.moved.as_deref());
         let (background, color) = match line.chars().next() {
+            Some('+' | '-') if moved.is_some() => (Some(marks::moved_background()), NSColor::labelColor()),
             Some('+') => (Some(style::added_background()), NSColor::labelColor()),
             Some('-') => (Some(style::removed_background()), NSColor::labelColor()),
             Some('⋯') => (None, NSColor::tertiaryLabelColor()),
@@ -577,14 +590,22 @@ fn diff_text(lines: &[String]) -> Retained<NSAttributedString> {
         } else {
             line.clone()
         };
-        out.appendAttributedString(&attributed(
-            &text,
-            &[
-                Attribute::font(&font),
-                Attribute::foreground(&color),
-                Attribute::paragraph(&paragraph),
-            ],
-        ));
+        let mut attributes = vec![
+            Attribute::font(&font),
+            Attribute::foreground(&color),
+            Attribute::paragraph(&paragraph),
+        ];
+        if let Some(moved) = moved {
+            attributes.push(Attribute::tool_tip(moved));
+        }
+        let start = out.length();
+        out.appendAttributedString(&attributed(&text, &attributes));
+        if let Some(mark) = mark {
+            let ground = Attribute::background(&marks::word_background(line.starts_with('+')));
+            for range in &mark.changed {
+                add_attribute(&out, &ground, NSRange::new(start + range.start, range.len()));
+            }
+        }
     }
     Retained::into_super(out)
 }

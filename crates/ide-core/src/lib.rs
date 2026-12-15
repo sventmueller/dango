@@ -18,6 +18,7 @@ pub mod diag;
 pub mod explain;
 pub mod git_files;
 pub mod identity;
+pub mod inline_diff;
 pub mod lane;
 pub mod log_file;
 pub mod main_guard;

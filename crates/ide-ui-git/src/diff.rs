@@ -5,6 +5,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Instant;
 
 use ide_git::{Change, CommitId, DiffSource, FileDiff, LineKind};
 use objc2::rc::{Retained, Weak};
@@ -18,6 +19,7 @@ use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
 use super::diff_view::{self, Row, Ui};
+use super::inline::{self, Inline};
 use super::sheets;
 use super::text::{Problem, problem};
 use super::work::{self, At};
@@ -101,9 +103,10 @@ define_class!(
                         self.ivars().staged,
                         self.ivars().commit.is_some(),
                     )),
-                    (Row::Line(hunk, line), Some(column)) => {
-                        let line = diff.hunks.get(hunk)?.lines.get(line)?;
-                        Some(ui.line_cell(table, &column.identifier().to_string(), line))
+                    (Row::Line(h, l), Some(column)) => {
+                        let line = diff.hunks.get(h)?.lines.get(l)?;
+                        let mark = state.inline.get(h, l);
+                        Some(ui.line_cell(table, &column.identifier().to_string(), line, mark))
                     }
                     (Row::Line(..), None) => None,
                 }
@@ -129,8 +132,9 @@ define_class!(
         #[unsafe(method(tableView:didAddRowView:forRow:))]
         fn did_add_row_view(&self, _table: &NSTableView, view: &NSTableRowView, row: isize) {
             guarded((), || {
+                let moved = self.ivars().state.borrow().mark(row).is_some_and(|mark| mark.moved.is_some());
                 let kind = self.line_kind(row);
-                if let Some(color) = kind.and_then(diff_view::background) {
+                if let Some(color) = kind.and_then(|kind| diff_view::background(kind, moved)) {
                     view.setBackgroundColor(&color);
                 }
             });
@@ -161,6 +165,16 @@ define_class!(
                     && full.is_file()
                 {
                     controller.open_file(&full);
+                }
+            });
+        }
+
+        #[unsafe(method(ideDiffResolveConflicts:))]
+        fn resolve_conflicts_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                let full = self.ivars().repo_root.join(&self.ivars().path);
+                if full.is_file() {
+                    crate::host::host().resolve_conflicts(self.ivars().controller.id(), &full);
                 }
             });
         }
@@ -452,12 +466,17 @@ impl DiffTab {
         let commit = ivars.commit.clone();
         let at = self.at();
         let queued = work::local(
-            move || match commit {
-                Some(Fixed::Commit(hash)) => load_commit(&root, &at, &path, &hash),
-                Some(Fixed::Stash(hash, _)) => load_stash(&root, &at, &path, &hash),
-                #[cfg(feature = "worktrees")]
-                Some(Fixed::Since(base, _)) => load_since(&root, &at, &path, &base.into_inner()),
-                None => load(&root, &at, &path, staged),
+            move || {
+                let diff = match commit {
+                    Some(Fixed::Commit(hash)) => load_commit(&root, &at, &path, &hash),
+                    Some(Fixed::Stash(hash, _)) => load_stash(&root, &at, &path, &hash),
+                    #[cfg(feature = "worktrees")]
+                    Some(Fixed::Since(base, _)) => load_since(&root, &at, &path, &base.into_inner()),
+                    None => load(&root, &at, &path, staged),
+                }?;
+                let deadline = Instant::now() + inline::BUDGET;
+                let marks = diff.as_ref().map(|diff| Inline::of(diff, deadline)).unwrap_or_default();
+                Ok((diff, marks))
             },
             move |result| with_tab(id, |tab| tab.loaded(result)),
         );
@@ -466,10 +485,10 @@ impl DiffTab {
         }
     }
 
-    fn loaded(&self, result: Option<Result<Option<FileDiff>, Problem>>) {
+    fn loaded(&self, result: Option<Result<(Option<FileDiff>, Inline), Problem>>) {
         let again = self.ivars().state.borrow_mut().end_load();
         match result {
-            Some(Ok(diff)) => self.show_diff(diff),
+            Some(Ok((diff, marks))) => self.show_diff(diff, marks),
             Some(Err(problem)) => self.ui().show_message(Some(&problem.message)),
             None => self.ui().show_message(Some(t("Git ist unerwartet abgebrochen."))),
         }
@@ -478,16 +497,32 @@ impl DiffTab {
         }
     }
 
-    fn show_diff(&self, diff: Option<FileDiff>) {
-        if !self.ivars().state.borrow_mut().show(diff) {
+    fn show_diff(&self, diff: Option<FileDiff>, marks: Inline) {
+        if !self.ivars().state.borrow_mut().show(diff, marks) {
             return;
         }
         let state = self.ivars().state.borrow();
         let ui = self.ui();
-        ui.show_notice(diff_view::notice(state.diff.as_ref(), self.ivars().staged));
+        let resolvable = self.resolvable(state.diff.as_ref());
+        ui.show_notice(if resolvable {
+            Some(t("Die Datei hat Konflikte."))
+        } else {
+            diff_view::notice(state.diff.as_ref(), self.ivars().staged)
+        });
+        ui.show_resolve(resolvable);
         ui.fit_text_column(state.diff.as_ref());
         drop(state);
         ui.table.reloadData();
+    }
+
+    /// Whether the conflicts of `diff` can be resolved in the editor: a file of the working tree with conflicts, in a
+    /// trusted workspace on this Mac (E345); a remote workspace keeps the hint to open the file.
+    fn resolvable(&self, diff: Option<&FileDiff>) -> bool {
+        let at = self.at();
+        diff.is_some_and(|diff| diff.change == Change::Unmerged)
+            && self.ivars().commit.is_none()
+            && at.policy == ide_git::Policy::Trusted
+            && !at.place.is_remote()
     }
 
     fn hunk_action(&self, action: HunkAction, index: Option<usize>) {
