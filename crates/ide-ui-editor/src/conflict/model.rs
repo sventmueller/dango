@@ -16,6 +16,8 @@ pub(super) enum Notice {
     Changed,
     /// This many conflicts a merge marked, with the ways to step through them.
     Marked(usize),
+    /// git left the file with conflicts, with the choices for the place at the caret.
+    Git,
     /// The file is gone, with saving and closing.
     Removed,
 }
@@ -28,6 +30,7 @@ pub(super) fn notice(state: Option<&State>, large: bool, read_only: Option<ReadO
         None => None,
         Some(State::Changed(_)) => Some(Notice::Changed),
         Some(State::Marked(count)) => Some(Notice::Marked(*count)),
+        Some(State::Git(_)) => Some(Notice::Git),
         Some(State::Removed) => Some(Notice::Removed),
     }
 }

@@ -208,6 +208,27 @@ pub fn show_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: 
     }
 }
 
+/// Opens the diff of `path`, a file with conflicts, as a double click on its row in the conflicts section does.
+pub fn show_conflict_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
+    let controller = &controller.as_workspace();
+    if let Some(panel) = panel::of(controller) {
+        panel.show_diff(&RowKey::File(Section::Conflicts, path.to_path_buf()), false);
+    }
+}
+
+/// Whether the diff tab of `path` offers "Konflikte lösen" (E345).
+pub fn offers_resolve(controller: &(impl AsWorkspace + ?Sized), path: &Path) -> bool {
+    crate::diff::find(controller, &crate::diff::key(path, false)).is_some_and(|tab| tab.offers_resolve())
+}
+
+/// Clicks "Konflikte lösen" in the diff tab of `path`.
+pub fn press_resolve(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
+    let tab = crate::diff::find(controller, &crate::diff::key(path, false));
+    if let (Some(tab), Some(mtm)) = (tab, objc2::MainThreadMarker::new()) {
+        send(mtm, &tab, sel!(ideDiffResolveConflicts:));
+    }
+}
+
 /// Opens the diff of `path` as a single click on its row does.
 pub fn preview_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) {
     let controller = &controller.as_workspace();
@@ -392,4 +413,22 @@ pub fn stage_hunk(controller: &(impl AsWorkspace + ?Sized), path: &Path, index: 
 pub fn views_built() -> (usize, usize) {
     let panels = crate::host::state().panels.all();
     (panels.len(), panels.iter().filter(|panel| panel.ui().is_some()).count())
+}
+
+/// A line of a diff tab as its cells show it (E344).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffLine {
+    /// `+`, `−`, a space, or the sign of a moved line.
+    pub marker: String,
+    pub text: String,
+    /// The changed words, each as it shows on its stronger ground.
+    pub marked: Vec<String>,
+    /// What the marker's tooltip says, such as where a moved line went.
+    pub tooltip: Option<String>,
+}
+
+/// The lines of the diff tab of `path` as their cells show them, once it has read its diff.
+pub fn diff_lines(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) -> Option<Vec<DiffLine>> {
+    let controller = &controller.as_workspace();
+    crate::diff::find(controller, &crate::diff::key(path, staged)).map(|tab| tab.shown_lines())
 }

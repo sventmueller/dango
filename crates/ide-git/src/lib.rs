@@ -37,6 +37,7 @@ mod changed;
 #[cfg(feature = "checkpoints")]
 mod checkpoint;
 mod commit;
+mod conflict;
 mod destructive;
 mod diff;
 mod error;
@@ -81,6 +82,7 @@ pub use checkpoint::{
     Checkpoint, CheckpointKind, CheckpointThread, Checkpoints, Created, Prune, Restore, RestoreOptions, Restored,
 };
 pub use commit::CommitOptions;
+pub use conflict::{ConflictStages, conflict_stages};
 pub use destructive::Destructive;
 pub use diff::{Change, DiffSource, FileDiff, Hunk, Line, LineKind};
 pub use error::{Error, Result};

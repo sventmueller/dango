@@ -25,11 +25,14 @@ use super::{display_name, update_dirty};
 use crate::util::{label, ns, set_action, symbol};
 use model::Notice;
 
+mod git;
 mod model;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+
+pub(crate) use git::{caret_moved, choose as choose_git, delete_file, mark_resolved, show_base, start as start_git};
 
 /// What the bar is about.
 pub(crate) enum State {
@@ -37,6 +40,8 @@ pub(crate) enum State {
     Changed(FileContent),
     /// A merge marked this many places where both sides changed the same lines.
     Marked(usize),
+    /// git left the file with conflicts, which the user resolves place by place (E345).
+    Git(Box<git::Resolving>),
     Removed,
 }
 
@@ -270,6 +275,13 @@ pub(crate) fn refresh(view: &EditorTextView) {
                 (t("Nächster Konflikt"), sel!(ideConflictNext:)),
             ],
         ),
+        Notice::Git => {
+            let caret = view.selectedRange().location;
+            match &*view.ivars().file.conflict.borrow() {
+                Some(State::Git(resolving)) => git::bar(resolving, &name, caret),
+                _ => (String::new(), Vec::new()),
+            }
+        }
         Notice::Removed => (
             tf("„{}“ wurde auf der Platte gelöscht.", &[&name]),
             vec![
@@ -430,15 +442,19 @@ pub(crate) fn saved(view: &EditorTextView) {
     }
 }
 
-/// The text changed: while conflict markers are in it, they are counted again once typing rests.
+/// The text changed: while conflict markers are in it, they are counted or found again once typing rests.
 pub(crate) fn text_changed(view: &EditorTextView) {
-    if matches!(*view.ivars().file.conflict.borrow(), Some(State::Marked(_))) {
+    if matches!(
+        *view.ivars().file.conflict.borrow(),
+        Some(State::Marked(_) | State::Git(_))
+    ) {
         view.later(sel!(ideConflictRecount), 0.3);
     }
 }
 
 /// Counts the conflict markers left; the bar goes with the last.
 pub(crate) fn recount(view: &EditorTextView) {
+    git::follow(view);
     if !matches!(*view.ivars().file.conflict.borrow(), Some(State::Marked(_))) {
         return;
     }

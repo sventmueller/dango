@@ -775,6 +775,36 @@ define_class!(
             self.guarded((), || crate::conflict::go_to_conflict(self, false));
         }
 
+        #[unsafe(method(ideGitConflictOurs:))]
+        fn git_conflict_ours(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::conflict::choose_git(self, ide_document::git_conflict::Choice::Ours));
+        }
+
+        #[unsafe(method(ideGitConflictTheirs:))]
+        fn git_conflict_theirs(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::conflict::choose_git(self, ide_document::git_conflict::Choice::Theirs));
+        }
+
+        #[unsafe(method(ideGitConflictBoth:))]
+        fn git_conflict_both(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::conflict::choose_git(self, ide_document::git_conflict::Choice::Both));
+        }
+
+        #[unsafe(method(ideGitConflictBase:))]
+        fn git_conflict_base(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::conflict::show_base(self));
+        }
+
+        #[unsafe(method(ideGitConflictResolved:))]
+        fn git_conflict_resolved(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::conflict::mark_resolved(self));
+        }
+
+        #[unsafe(method(ideGitConflictDelete:))]
+        fn git_conflict_delete(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::conflict::delete_file(self));
+        }
+
         #[unsafe(method(ideConflictRecount))]
         fn conflict_recount(&self) {
             self.guarded((), || crate::conflict::recount(self));

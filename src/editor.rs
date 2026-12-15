@@ -190,6 +190,19 @@ impl Host for EditorHost {
     fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
         ide_ui_remote::store_of(path)
     }
+
+    fn stage_resolved(&self, workspace: WorkspaceId, path: &Path) {
+        if let Some(controller) = self.window(workspace) {
+            self.0
+                .with(|cx| ide_ui_git::stage_resolved(cx.git(), &*controller, path));
+        }
+    }
+}
+
+/// Opens `path`, a file with git conflicts, in `controller`'s window with the bar that resolves them (E345).
+pub(crate) fn resolve_conflicts(controller: &WindowController, path: &Path) {
+    controller.open_file(path);
+    with_opened(controller, path, ide_ui_editor::resolve_git_conflicts);
 }
 
 /// The breakpoints and the paused line of one editor.

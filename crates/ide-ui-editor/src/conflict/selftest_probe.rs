@@ -2,6 +2,8 @@
 
 use super::*;
 
+pub(crate) use super::git::git_places;
+
 /// The message and informative text of the question before the text of `view` goes, and its buttons, each with the
 /// key that presses it.
 pub(crate) fn inspect_question(view: &EditorTextView) -> (String, String, Vec<(String, String)>) {

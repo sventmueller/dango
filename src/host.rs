@@ -142,6 +142,14 @@ impl ide_ui_terminal::Host for TerminalHost {
     fn context_items(&self, _view: u64) -> Vec<ide_ui_terminal::ContextItem> {
         crate::terminal::context_items()
     }
+
+    fn command_finished(&self, view: u64, finished: ide_ui_terminal::Finished) {
+        self.0.with(|cx| crate::terminal::command_finished(cx, view, finished));
+    }
+
+    fn port_holder(&self, port: u16, answer: Box<dyn FnOnce(Option<ide_ui_terminal::PortHolder>)>) {
+        crate::terminal::port_holder(port, answer);
+    }
 }
 
 #[cfg(feature = "dictation")]
@@ -587,6 +595,12 @@ impl ide_ui_git::Host for AppHost {
 
     fn head_moved(&self, root: &Path) {
         crate::editor::git_changed(root);
+    }
+
+    fn resolve_conflicts(&self, window: WorkspaceId, path: &Path) {
+        if let Some(c) = self.window(window) {
+            crate::editor::resolve_conflicts(&c, path);
+        }
     }
 
     fn show_panel(&self, window: WorkspaceId) {

@@ -119,6 +119,11 @@ pub fn discard_question(view: &EditorTextView) -> (String, String, Vec<(String, 
     conflict::inspect_question(view)
 }
 
+/// Whether each git conflict place of `view` is open, with the UTF-16 offset it starts at, for the self-test (E345).
+pub fn git_conflict_places(view: &EditorTextView) -> Option<Vec<(bool, usize)>> {
+    conflict::git_places(view)
+}
+
 /// Clicks the button titled `title` of the bar above `view`, for the self-test; whether there was one.
 pub fn press_conflict_button(view: &EditorTextView, title: &str) -> bool {
     conflict::press(view, title)
