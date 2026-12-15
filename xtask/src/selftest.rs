@@ -174,23 +174,21 @@ pub(crate) fn is_scenario(name: &str) -> bool {
 const SCREEN_LOCKED: &str = "the screen is locked: windows cannot enter full screen and pictures lose their glass \
                              then, so such checks may fail; unlock the Mac and run again";
 
-/// Builds the release with the selftest and runs `scenarios` on virtual displays; the error names those that failed.
-pub(crate) fn selftest(scenarios: &[String]) -> Result<(), String> {
-    selftest_with(scenarios, &[])
+/// Builds the app with the selftest, the release when `release` says so, and runs `scenarios` on virtual displays; the
+/// error names those that failed.
+pub(crate) fn selftest(scenarios: &[String], release: bool) -> Result<(), String> {
+    selftest_with(scenarios, &[], release)
 }
 
 /// `selftest`, with the variables `env` set for the app on top of this process's.
-pub(crate) fn selftest_with(scenarios: &[String], env: &[(String, String)]) -> Result<(), String> {
+pub(crate) fn selftest_with(scenarios: &[String], env: &[(String, String)], release: bool) -> Result<(), String> {
     // The offline scenarios include dictation, so building without it first would only serve the listing.
     let dictation = scenarios.iter().any(|name| name == OFFLINE);
-    let mut app = bundle(Build::Selftest {
-        release: true,
-        dictation,
-    })?;
+    let mut app = bundle(Build::Selftest { release, dictation })?;
     let chosen = resolve(scenarios, &list(&executable(&app))?)?;
     if !dictation && chosen.iter().any(|s| s.dictation) {
         app = bundle(Build::Selftest {
-            release: true,
+            release,
             dictation: true,
         })?;
     }

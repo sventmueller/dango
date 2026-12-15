@@ -128,7 +128,7 @@ fn commands_run_in_order(lines: &[&str]) {
         lines[5].ends_with("coverage/llvm-cov-unit.json"),
         "cargo test alone, before the self-test"
     );
-    assert_eq!(lines[6], "cargo xtask selftest --offline --except inlay-repo");
+    assert_eq!(lines[6], "cargo xtask selftest --release --offline --except inlay-repo");
     assert!(
         lines[7].ends_with("coverage/llvm-cov-selftest.json"),
         "the self-test alone"

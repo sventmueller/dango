@@ -52,7 +52,7 @@ perf: ## Timing and memory budgets (E25) in a release build and the agent-perf, 
 	cargo test --release -p ide-thread --lib -- --ignored --nocapture tests::budget
 	cargo test --release -p ide-ui-terminal --lib -- --ignored --nocapture shell::tests::budget
 	cargo test --release -p ide-mirror --lib -- --ignored --nocapture round::tests::budget
-	cargo xtask selftest agent-perf memory memory-large-file snappy-typing snappy-load
+	cargo xtask selftest --release agent-perf memory memory-large-file snappy-typing snappy-load
 	cargo xtask perf-compare
 
 fuzz: ## The crates' fuzz targets with the pinned nightly, FUZZ_SECONDS each (60 by default), and the property tests with a fresh seed; ARGS=<target>|properties picks some

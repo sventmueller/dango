@@ -116,7 +116,7 @@ impl std::fmt::Display for Action {
                     }
                 },
             ),
-            Action::Selftest { scenario, env } => (env, format!("cargo xtask selftest {scenario}")),
+            Action::Selftest { scenario, env } => (env, format!("cargo xtask selftest --release {scenario}")),
         };
         for (key, value) in env {
             write!(f, "{key}={value} ")?;
@@ -408,7 +408,7 @@ fn perform(action: &Action) -> Outcome {
             Ok((success, lines)) => judge_test(success, &lines),
             Err(e) => Outcome::Failed(e),
         },
-        Action::Selftest { scenario, env } => match selftest_with(&[(*scenario).to_string()], env) {
+        Action::Selftest { scenario, env } => match selftest_with(&[(*scenario).to_string()], env, true) {
             Err(e) => Outcome::Failed(e),
             Ok(()) => {
                 let file = target_dir().join("selftest").join(format!("{scenario}.json"));
