@@ -31,6 +31,7 @@ impl TestsPanel {
                         let tools = tools.unwrap_or_default();
                         panel.ivars().found_none.set(tools.is_empty());
                         *panel.ivars().tools.borrow_mut() = tools;
+                        panel.coverage_tools_found();
                         if let Some(then) = later.lock_ignoring_poison().take() {
                             then(panel);
                         }
@@ -42,14 +43,16 @@ impl TestsPanel {
             let tools = ide_test::tools(self.root(), path.as_deref());
             self.ivars().found_none.set(tools.is_empty());
             *self.ivars().tools.borrow_mut() = tools;
+            self.coverage_tools_found();
             if let Some(then) = then.lock_ignoring_poison().take() {
                 then(self);
             }
         }
     }
 
-    /// Starts `command` of `tool` on the disk lane, a listing without `scope`, and reads it until it ends.
-    pub(super) fn launch(&self, tool: Tool, command: ide_test::Command, scope: Option<Scope>) {
+    /// Starts `command` of `tool` on the disk lane, a listing without `scope`, and reads it until it ends; the run's
+    /// key.
+    pub(super) fn launch(&self, tool: Tool, command: ide_test::Command, scope: Option<Scope>) -> u64 {
         let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
         let listing = scope.is_none();
         let label = run_label(tool, listing);
@@ -84,6 +87,7 @@ impl TestsPanel {
         {
             self.started(tool, listing, Some(start()));
         }
+        key
     }
 
     /// A run of `tool` started, or did not.
@@ -148,7 +152,7 @@ impl TestsPanel {
     /// Takes what the worker read of the runs.
     fn polled(&self, listing: bool, answers: Vec<run::Polled>) {
         self.ivars().polling.set(false);
-        let (still, refused) = {
+        let (still, refused, finished) = {
             let mut runs = self.ivars().runs.borrow_mut();
             let mut board = self.ivars().board.borrow_mut();
             let mut ended = Vec::new();
@@ -182,6 +186,7 @@ impl TestsPanel {
                 running.reports.clear();
                 running.applied = None;
             }
+            let finished: Vec<u64> = ended.iter().map(|(key, _)| *key).collect();
             for (key, complete) in ended {
                 if let Some(index) = runs.iter().position(|(_, r)| r.key == key) {
                     let (tool, running) = runs.remove(index);
@@ -190,9 +195,10 @@ impl TestsPanel {
                     }
                 }
             }
-            (!runs.is_empty() || self.ivars().starting.get() > 0, refused)
+            (!runs.is_empty() || self.ivars().starting.get() > 0, refused, finished)
         };
         self.show();
+        self.coverage_runs_ended(&finished);
         let revision = self.ivars().board.borrow().revision();
         if self.ivars().marked.replace(Some(revision)) != Some(revision) {
             crate::gutter::marks_changed(self);

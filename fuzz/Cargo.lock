@@ -1752,6 +1752,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-test"
+version = "1.0.43"
+dependencies = [
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-test-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-test",
+ "libfuzzer-sys",
+]
+
+[[package]]
 name = "ide-thread"
 version = "1.0.0"
 dependencies = [

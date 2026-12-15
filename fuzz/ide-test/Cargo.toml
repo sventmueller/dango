@@ -1,0 +1,19 @@
+[package]
+name = "ide-test-fuzz"
+description = "Fuzz targets of ide-test; `make fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-test = { path = "../../crates/ide-test", features = ["fuzzing"] }
+
+[[bin]]
+name = "coverage_reports"
+path = "fuzz_targets/coverage_reports.rs"
+test = false
+doc = false
+bench = false

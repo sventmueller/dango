@@ -21,6 +21,9 @@
 pub mod board;
 mod bun;
 mod cargo;
+pub mod coverage;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod go;
 mod js;
 mod nextest;
@@ -249,7 +252,7 @@ fn subfolders(folder: &Path) -> Vec<PathBuf> {
 
 /// The tools whose files are in `folder` itself.
 fn tools_in(root: &Path, path: Option<&str>) -> Vec<Tool> {
-    let on_path = |name: &str| path.is_some_and(|p| p.split(':').any(|d| Path::new(d).join(name).is_file()));
+    let on_path = |name: &str| on_path(path, name);
     let mut out = Vec::new();
     if root.join("Cargo.toml").is_file() {
         out.push(if on_path("cargo-nextest") {
@@ -278,6 +281,11 @@ fn tools_in(root: &Path, path: Option<&str>) -> Vec<Tool> {
         out.push(Tool::Bun);
     }
     out
+}
+
+/// Whether the program `name` is in a folder of `path`, a PATH.
+fn on_path(path: Option<&str>, name: &str) -> bool {
+    path.is_some_and(|p| p.split(':').any(|d| Path::new(d).join(name).is_file()))
 }
 
 impl Tool {

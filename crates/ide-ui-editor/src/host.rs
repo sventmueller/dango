@@ -170,6 +170,14 @@ pub trait LineMarks {
     fn draw_paused_arrow(&self, rect: NSRect);
 }
 
+/// What the last test run with coverage says of the lines of one editor, gathered once per drawing; lines count from 0.
+pub trait LineCoverage {
+    /// Whether a test ran `line`; `None` for a line the report does not count.
+    fn at(&self, line: usize) -> Option<bool>;
+    /// Whether the file changed since the run, which shows its marks grey.
+    fn stale(&self) -> bool;
+}
+
 /// The symbol of a test beside its line.
 pub struct TestMark {
     /// The SF Symbol.
@@ -202,6 +210,10 @@ pub trait Tools {
     }
     /// The mark of the test at `line`.
     fn test_mark(&self, _view: &EditorTextView, _line: usize) -> Option<TestMark> {
+        None
+    }
+    /// The lines of `view` the last test run with coverage ran, unless the user hid them (E350).
+    fn coverage(&self, _view: &EditorTextView) -> Option<Box<dyn LineCoverage>> {
         None
     }
     /// Whether the gutter of `view` shows a test's symbol at any line, which then needs the room for it.

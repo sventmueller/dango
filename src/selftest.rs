@@ -45,6 +45,7 @@ mod browser_view;
 mod codex;
 mod command_palette;
 mod containers;
+mod coverage;
 mod dialog_shapes;
 mod diff_inline;
 mod leitstand;

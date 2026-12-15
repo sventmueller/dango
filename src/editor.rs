@@ -293,6 +293,10 @@ impl Tools for EditorHost {
         })
     }
 
+    fn coverage(&self, view: &EditorTextView) -> Option<Box<dyn ide_ui_editor::LineCoverage>> {
+        crate::tests_panel::coverage(view)
+    }
+
     fn has_tests(&self, view: &EditorTextView) -> bool {
         crate::tests_panel::has_marks(view)
     }

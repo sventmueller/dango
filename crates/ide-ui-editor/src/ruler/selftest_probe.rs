@@ -21,3 +21,16 @@ impl LineNumbers {
         Some(self.convertPoint_toView(top, None).y - editor.convertPoint_toView(top, None).y)
     }
 }
+
+impl LineNumbers {
+    /// The tooltips the column offers for what it drew last, each with the top of its place in the column, for the
+    /// self-test.
+    pub(crate) fn offered_tips(&self) -> Vec<(f64, String)> {
+        self.ivars()
+            .offered
+            .borrow()
+            .iter()
+            .map(|(area, text)| (area.origin.y, text.clone()))
+            .collect()
+    }
+}

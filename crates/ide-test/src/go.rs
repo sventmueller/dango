@@ -93,7 +93,7 @@ pub(crate) fn tests(_root: &Path, output: &str) -> Vec<Test> {
 }
 
 /// The module path `go.mod` of `root` declares.
-fn module(root: &Path) -> Option<String> {
+pub(crate) fn module(root: &Path) -> Option<String> {
     let text = std::fs::read_to_string(root.join("go.mod")).ok()?;
     text.lines()
         .find_map(|line| line.trim().strip_prefix("module "))
@@ -101,7 +101,7 @@ fn module(root: &Path) -> Option<String> {
 }
 
 /// The file of the project a `-fullpath` output names by module path, such as `example.com/m/a_test.go:12`.
-fn file_of(root: &Path, module: Option<&str>, named: &str) -> PathBuf {
+pub(crate) fn file_of(root: &Path, module: Option<&str>, named: &str) -> PathBuf {
     match module.and_then(|m| named.strip_prefix(m)) {
         Some(rest) => root.join(rest.trim_start_matches('/')),
         None if Path::new(named).is_absolute() => PathBuf::from(named),

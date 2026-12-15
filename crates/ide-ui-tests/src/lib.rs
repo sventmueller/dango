@@ -3,6 +3,7 @@
 //! the Debug menu's Tests section. The crate knows a window only as a workspace by its id and reaches the app through
 //! its `Host` (E99).
 
+mod coverage;
 mod gutter;
 mod host;
 mod model;
@@ -21,6 +22,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::{t, tf};
 
+pub use coverage::coverage_marks;
 pub use gutter::{gutter_click, gutter_items, gutter_mark, has_marks};
 pub use host::{Host, State, TrustHost, install};
 pub use panel::{TestsPanel, state_symbol};

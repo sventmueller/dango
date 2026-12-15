@@ -68,6 +68,12 @@ pub(crate) fn gutter_mark(editor: &EditorTextView, line: usize) -> Option<State>
     ide_ui_tests::gutter_mark(controller.context().tests(), editor, line)
 }
 
+/// The lines of `editor` the last test run with coverage ran (E350).
+pub(crate) fn coverage(editor: &EditorTextView) -> Option<Box<dyn ide_ui_editor::LineCoverage>> {
+    let controller = editor.controller()?;
+    ide_ui_tests::coverage_marks(controller.context().tests(), editor)
+}
+
 /// Whether the gutter of `editor` shows a test's symbol at any line.
 pub(crate) fn has_marks(editor: &EditorTextView) -> bool {
     editor

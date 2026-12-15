@@ -31,6 +31,7 @@ use ide_ui_common::util::{
     FlagGuard, context_menu, guarded, main_after, main_soon, ns, set_double_action, set_outline_source,
 };
 
+mod coverage;
 mod poll;
 mod there;
 
@@ -85,6 +86,8 @@ pub struct PanelIvars {
     listed: Cell<bool>,
     /// The output of the last run of each test, by entry index, for "show output".
     pub(crate) output: RefCell<String>,
+    /// The last run with coverage and what shows it (E350).
+    pub(crate) coverage: crate::coverage::PanelCoverage,
 }
 
 define_class!(
@@ -206,6 +209,16 @@ define_class!(
         fn show_output(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.output_sheet());
         }
+
+        #[unsafe(method(ideTestsRunCoverage:))]
+        fn run_coverage(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.run_with_coverage());
+        }
+
+        #[unsafe(method(ideTestsShowCoverage:))]
+        fn show_coverage(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.coverage_shown(sender));
+        }
     }
 );
 
@@ -248,6 +261,7 @@ impl TestsPanel {
             polling: Cell::new(false),
             listed: Cell::new(false),
             output: RefCell::new(String::new()),
+            coverage: crate::coverage::PanelCoverage::new(mtm, id),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
@@ -291,7 +305,8 @@ impl TestsPanel {
         failed.setButtonType(objc2_app_kit::NSButtonType::PushOnPushOff);
         let stop = button("stop.fill", t("Testlauf stoppen"), sel!(ideTestsStop:));
         let header = ide_ui_common::panel::header_row(mtm);
-        for button in [&run, &find, &failed, &stop] {
+        let [coverage, shown] = self.coverage_buttons();
+        for button in [&run, &coverage, &find, &failed, &shown, &stop] {
             header.addArrangedSubview(button);
         }
         let table: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::Indented).into_super();
@@ -338,12 +353,15 @@ impl TestsPanel {
         none_found.setHidden(true);
         page.addView_inGravity(&status_row, NSStackViewGravity::Top);
         page.addView_inGravity(&scroll, NSStackViewGravity::Top);
+        let covered = self.ivars().coverage.list.build();
+        page.addView_inGravity(&covered, NSStackViewGravity::Top);
         page.addView_inGravity(&empty, NSStackViewGravity::Center);
         page.addView_inGravity(&none_found, NSStackViewGravity::Center);
-        status_row
-            .widthAnchor()
-            .constraintEqualToAnchor(&page.widthAnchor())
-            .setActive(true);
+        for row in [&status_row, &covered] {
+            row.widthAnchor()
+                .constraintEqualToAnchor(&page.widthAnchor())
+                .setActive(true);
+        }
         *self.ivars().table.borrow_mut() = Some(table);
         *self.ivars().scroll.borrow_mut() = Some(scroll.into_super());
         *self.ivars().empty.borrow_mut() = Some(empty.into_super());
