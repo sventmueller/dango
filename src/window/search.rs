@@ -57,10 +57,15 @@ impl Default for SearchPanels {
     }
 }
 
-/// Files below `root` changed on disk: the searches of its folder that show matches run again.
-pub(crate) fn files_changed(root: &Path) {
+/// Files below `root` changed on disk, with `only_ignored` all of them where git ignores them: the searches of its
+/// folder that show matches and could find them run again.
+pub(crate) fn files_changed(root: &Path, only_ignored: bool) {
     for panel in open(crate::context::app().search_panels()) {
-        if panel.read().root() == root {
+        let wanted = {
+            let read = panel.read();
+            read.root() == root && (!only_ignored || read.searches_ignored())
+        };
+        if wanted {
             panel.refresh_soon();
         }
     }

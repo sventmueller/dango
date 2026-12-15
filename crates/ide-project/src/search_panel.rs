@@ -337,6 +337,11 @@ impl Model {
         self.started.is_some()
     }
 
+    /// Whether the search on show looks into ignored files too.
+    pub fn searches_ignored(&self) -> bool {
+        self.started.as_ref().is_some_and(|started| started.include_ignored)
+    }
+
     /// Whether the matches on show are those of `options`, or the tree for an empty pattern.
     pub fn shows(&self, options: &SearchOptions) -> bool {
         self.started
