@@ -62,6 +62,8 @@ pub(super) fn embed(
             "-O",
         ])
         .args(["-module-name", EXECUTABLE, "-target", &triple, "-sdk", sdk_path.trim()])
+        // Without Xcode's extension entry point ExtensionFoundation traps at launch before the widget's `@main` runs.
+        .args(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])
         .arg(root().join(SOURCE))
         .arg("-o")
         .arg(appex.join(EXECUTABLE));
