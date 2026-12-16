@@ -4,6 +4,7 @@
 - At tilføje en server og at oprette et arbejdsområde er nu separate trin, så en server kan starte tom. På iPhonen vælger et nyt arbejdsområde en mappe i serverens hjemmemappe, kan oprette en ny og beder om Face ID eller din kode, før det stoler på den.
 - På Linux gør `ide-server workspace list|add|remove|rename|trust` det samme fra kommandolinjen.
 - Eksisterende arbejdsområder, betroede mapper og vindueslayout følger med ved første start.
+- I indholdsoversigten viser et fjernarbejdsområde sin adresse som `ssh://account:folder` i stedet for forbindelseskontakten, orange mens det er afbrudt og rød, når forbindelsen mislykkedes; Opret forbindelse igen, Afbryd og Rediger forbindelse findes i dets genvejsmenu.
 
 ## iPhone
 - PDF'er, billeder, Office-dokumenter og andre arkiver, som iPhonen viser eksempler på, åbner igen for arbejdsområder på en server, som iPhonen når direkte; før kom de kun via iCloud, som en Linux-server ikke bruger.

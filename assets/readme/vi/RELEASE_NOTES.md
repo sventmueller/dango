@@ -4,6 +4,7 @@
 - Việc thêm máy chủ và tạo không gian làm việc giờ là các bước riêng biệt, nên một máy chủ có thể bắt đầu trống. Trên iPhone, một không gian làm việc mới chọn một thư mục trong thư mục nhà của máy chủ, có thể tạo thư mục mới và yêu cầu Face ID hoặc mật mã của bạn trước khi tin cậy nó.
 - Trên Linux, `ide-server workspace list|add|remove|rename|trust` làm điều tương tự từ dòng lệnh.
 - Các không gian làm việc hiện có, thư mục được tin cậy và bố cục cửa sổ được chuyển sang ở lần khởi động đầu tiên.
+- Trong thanh bên, một không gian làm việc từ xa hiển thị địa chỉ dưới dạng `ssh://account:folder` thay cho công tắc kết nối, màu cam khi đã ngắt kết nối và màu đỏ khi kết nối thất bại; Kết nối lại, Ngắt kết nối và Sửa kết nối nằm trong menu ngữ cảnh của nó.
 
 ## iPhone
 - PDF, hình ảnh, tài liệu Office và các tệp khác mà iPhone xem trước lại mở được cho các không gian làm việc trên máy chủ mà iPhone tiếp cận trực tiếp; trước đây chúng chỉ đến qua iCloud, thứ mà máy chủ Linux không dùng.

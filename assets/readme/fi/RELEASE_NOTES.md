@@ -4,6 +4,7 @@
 - Palvelimen lisääminen ja työtilan luominen ovat nyt erilliset vaiheet, joten palvelin voi aloittaa tyhjänä. iPhonessa uusi työtila valitsee kansion palvelimen kotikansiosta, voi luoda uuden ja pyytää Face ID:tä tai koodiasi ennen kuin luottaa siihen.
 - Linuxissa `ide-server workspace list|add|remove|rename|trust` tekee saman komentoriviltä.
 - Olemassa olevat työtilat, luotetut kansiot ja ikkunoiden asettelut siirtyvät mukaan ensimmäisellä käynnistyskerralla.
+- Sivupalkissa etätyötila näyttää osoitteensa muodossa `ssh://account:folder` yhteyskytkimen sijaan, oranssina yhteyden ollessa katki ja punaisena yhteyden epäonnistuttua; Yhdistä uudelleen, Katkaise yhteys ja Muokkaa yhteyttä ovat sen pikavalikossa.
 
 ## iPhone
 - PDF:t, kuvat, Office-dokumentit ja muut tiedostot, joita iPhone esikatselee, avautuvat taas työtiloissa, jotka ovat palvelimella, jonka iPhone tavoittaa suoraan; aiemmin ne tulivat vain iCloudin kautta, jota Linux-palvelin ei käytä.

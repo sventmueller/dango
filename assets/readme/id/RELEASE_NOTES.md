@@ -4,6 +4,7 @@
 - Menambahkan server dan membuat ruang kerja kini merupakan langkah terpisah, sehingga server bisa dimulai dalam keadaan kosong. Di iPhone, ruang kerja baru memilih folder di folder rumah server, dapat membuat folder baru, dan meminta Face ID atau kode Anda sebelum memercayainya.
 - Di Linux, `ide-server workspace list|add|remove|rename|trust` melakukan hal yang sama dari baris perintah.
 - Ruang kerja, folder tepercaya, dan tata letak jendela yang sudah ada ikut terbawa pada mulai pertama.
+- Di bar samping, ruang kerja jarak jauh menampilkan alamatnya sebagai `ssh://account:folder` sebagai ganti sakelar koneksi, berwarna oranye saat terputus dan merah saat koneksi gagal; Sambungkan Ulang, Putuskan, dan Edit Koneksi ada di menu konteksnya.
 
 ## iPhone
 - PDF, gambar, dokumen Office, dan file lain yang dipratinjau iPhone kembali terbuka untuk ruang kerja di server yang dijangkau iPhone secara langsung; sebelumnya file tersebut hanya datang melalui iCloud, yang tidak digunakan oleh server Linux.

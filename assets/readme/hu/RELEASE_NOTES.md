@@ -4,6 +4,7 @@
 - A szerver hozzáadása és a munkaterület létrehozása mostantól külön lépés, így egy szerver üresen is indulhat. Az iPhone-on egy új munkaterület a szerver felhasználói mappájában választ mappát, újat is létrehozhat, és Face ID-t vagy a kódodat kéri, mielőtt megbízik benne.
 - Linuxon az `ide-server workspace list|add|remove|rename|trust` ugyanezt teszi a parancssorból.
 - A meglévő munkaterületek, megbízható mappák és ablakelrendezések az első indításkor átkerülnek.
+- Az oldalsávban egy távoli munkaterület a kapcsolódási kapcsoló helyett `ssh://account:folder` formában mutatja a címét, narancssárgán, amíg nincs kapcsolat, és pirosan, ha a kapcsolódás sikertelen volt; az Újrakapcsolódás, a Leválasztás és a Kapcsolat szerkesztése a helyi menüjében található.
 
 ## iPhone
 - A PDF-ek, képek, Office-dokumentumok és más fájlok, amelyeket az iPhone előnézetben mutat, ismét megnyílnak azoknak a szervereknek a munkaterületein, amelyeket az iPhone közvetlenül elér; korábban csak az iCloudon keresztül érkeztek, amelyet egy Linux-szerver nem használ.

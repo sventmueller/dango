@@ -129,8 +129,7 @@ struct Parts {
     switches: Option<Switches>,
 }
 
-/// The switches at the end of a row's second line: the Git panel's and the file list's, and the connection's for a
-/// remote workspace.
+/// The switches at the end of a row's second line: the Git panel's and the file list's.
 struct Switches {
     row: Retained<NSStackView>,
     git: Retained<NSButton>,
@@ -138,14 +137,14 @@ struct Switches {
     git_plain: Retained<NSLayoutConstraint>,
     git_counting: Retained<NSLayoutConstraint>,
     files: Retained<NSButton>,
-    connection: Retained<NSButton>,
 }
 
-/// What a cell keeps: its views, the buttons that show with the colour each shows while its row is not emphasized, and
-/// the interface size it was made at.
+/// What a cell keeps: its views, the buttons that show with the colour each shows while its row is not emphasized, the
+/// colour of the second line where a remote workspace's connection gives it one, and the interface size it was made at.
 pub(crate) struct Ivars {
     parts: OnceCell<Parts>,
     toggles: RefCell<Vec<(Retained<NSButton>, Retained<NSColor>)>>,
+    detail_tint: RefCell<Option<Retained<NSColor>>>,
     interface: std::cell::Cell<u64>,
 }
 
@@ -178,6 +177,7 @@ impl Cell {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             parts: OnceCell::new(),
             toggles: RefCell::new(Vec::new()),
+            detail_tint: RefCell::new(None),
             interface: std::cell::Cell::new(size.interface),
         });
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -198,7 +198,6 @@ impl Cell {
         let heading = text(mtm, "", &size.heading);
         heading.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         let detail = text(mtm, "", &size.detail);
-        detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
         let first = line(mtm, &heading);
         let pencil = toggles.map(|target| {
             let pencil = pencil(mtm, size, target);
@@ -273,6 +272,16 @@ impl Cell {
         set_text(&parts.detail, &detail);
         // A row without a second line shows its name alone at the row's middle.
         set_hidden(&parts.second, detail.is_empty());
+        let connection = workspace.remote.as_ref().map(|remote| {
+            let label = tf("Verbindung zu {}", &[&remote.account]);
+            (
+                tf("{}: {}", &[&label, remote.connection.spoken()]),
+                connection_tint(remote.connection),
+            )
+        });
+        let (tip, tint) = connection.map_or((None, None), |(tip, tint)| (Some(tip), tint));
+        parts.detail.setToolTip(tip.map(|tip| ns(&tip)).as_deref());
+        *self.ivars().detail_tint.borrow_mut() = tint;
         let mut toggles = Vec::new();
         if let Some(button) = &parts.pencil {
             let shown = pencil && !workspace.fixed;
@@ -309,12 +318,21 @@ impl Cell {
             .is_some_and(|pencil| !pencil.isHidden())
     }
 
-    /// The buttons take the colour of the selection's text on the emphasized selection, else their own.
+    /// The buttons and a tinted second line take the colour of the selection's text on the emphasized selection, else
+    /// their own.
     fn tint(&self, style: NSBackgroundStyle) {
         let emphasized = style == NSBackgroundStyle::Emphasized;
         let white = NSColor::alternateSelectedControlTextColor();
         for (button, tint) in self.ivars().toggles.borrow().iter() {
             button.setContentTintColor(Some(if emphasized { &white } else { tint }));
+        }
+        if let Some(parts) = self.ivars().parts.get() {
+            let detail = match self.ivars().detail_tint.borrow().as_ref() {
+                Some(_) if emphasized => white,
+                Some(tint) => tint.clone(),
+                None => NSColor::secondaryLabelColor(),
+            };
+            parts.detail.setTextColor(Some(&detail));
         }
     }
 }
@@ -335,7 +353,7 @@ fn pencil(mtm: MainThreadMarker, size: &Size, target: &AnyObject) -> Retained<NS
     pencil
 }
 
-/// The switches of a row: the connection's, the Git panel's and the file list's, all hidden until a row shows.
+/// The switches of a row: the Git panel's and the file list's, both hidden until a row shows.
 fn switches(mtm: MainThreadMarker, size: &Size, target: &AnyObject) -> Switches {
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -348,7 +366,6 @@ fn switches(mtm: MainThreadMarker, size: &Size, target: &AnyObject) -> Switches 
         row.addArrangedSubview(&button);
         button
     };
-    let connection = button("network", "", sel!(termSidebarRemote:));
     let git = button("arrow.triangle.branch", t("Git"), sel!(termSidebarToggleGit:));
     let files = button("folder", t("Dateien"), sel!(termSidebarToggleFiles:));
     let git_plain = git.widthAnchor().constraintEqualToConstant(side);
@@ -356,8 +373,6 @@ fn switches(mtm: MainThreadMarker, size: &Size, target: &AnyObject) -> Switches 
         .widthAnchor()
         .constraintGreaterThanOrEqualToConstant(size.counting_switch());
     ide_ui_common::util::activate([
-        connection.widthAnchor().constraintEqualToConstant(side),
-        connection.heightAnchor().constraintEqualToConstant(side),
         git.heightAnchor().constraintEqualToConstant(side),
         files.widthAnchor().constraintEqualToConstant(side),
         files.heightAnchor().constraintEqualToConstant(side),
@@ -369,14 +384,12 @@ fn switches(mtm: MainThreadMarker, size: &Size, target: &AnyObject) -> Switches 
         git_plain,
         git_counting,
         files,
-        connection,
     }
 }
 
-/// Shows the switches of `workspace`'s row, adding each that shows to `toggles` with its colour: the connection's, the
-/// Git switch and the file list's for a remote workspace, else the Git switch, only for a folder in a repository, and
-/// the file list's; the Git switch with the number of changed files before its symbol, each in the accent colour while
-/// its panel is open.
+/// Shows the switches of `workspace`'s row, adding each that shows to `toggles` with its colour: the Git switch, always
+/// for a remote workspace and else only for a folder in a repository, and the file list's; the Git switch with the
+/// number of changed files before its symbol, each in the accent colour while its panel is open.
 fn show_switches(
     switches: &Switches,
     workspace: &Workspace,
@@ -389,31 +402,9 @@ fn show_switches(
     } else {
         ide_ui_common::style::space::NONE
     });
-    if let Some(remote) = &workspace.remote {
-        // The file list reads the workspace's copy (E217); Git runs on the server, whose repository no look at this
-        // Mac finds, so its switch always shows and the panel says what is there (E212).
-        set_hidden(&switches.git, false);
-        set_hidden(&switches.files, false);
-        set_hidden(&switches.connection, false);
-        show_count(switches, workspace.changes, size);
-        show_panel_switch(&switches.git, Panel::Git, workspace, tag, toggles);
-        show_panel_switch(&switches.files, Panel::Files, workspace, tag, toggles);
-        let button = &switches.connection;
-        let label = tf("Verbindung zu {}", &[&remote.account]);
-        button.setTag(tag);
-        let tint = match remote.connection {
-            Connection::Connected => NSColor::secondaryLabelColor(),
-            Connection::Connecting => NSColor::tertiaryLabelColor(),
-            Connection::Disconnected => NSColor::systemOrangeColor(),
-            Connection::Failed => NSColor::systemRedColor(),
-        };
-        button.setToolTip(Some(&ns(&tf("{}: {}", &[&label, remote.connection.spoken()]))));
-        button.setAccessibilityLabel(Some(&ns(&tf("{}, {}", &[&label, remote.connection.spoken()]))));
-        toggles.push((button.clone(), tint));
-        return;
-    }
-    set_hidden(&switches.connection, true);
-    set_hidden(&switches.git, workspace.branch.is_none());
+    // The file list reads a remote workspace's copy (E217); Git runs on the server, whose repository no look at this
+    // Mac finds, so its switch always shows and the panel says what is there (E212).
+    set_hidden(&switches.git, workspace.remote.is_none() && workspace.branch.is_none());
     set_hidden(&switches.files, false);
     show_count(switches, workspace.changes, size);
     for (panel, button) in [(Panel::Git, &switches.git), (Panel::Files, &switches.files)] {
@@ -473,6 +464,16 @@ fn show_count(switches: &Switches, changes: usize, size: &Size) {
         switches.git_plain.setActive(true);
         set_title(git, "");
         git.setImagePosition(NSCellImagePosition::ImageOnly);
+    }
+}
+
+/// The colour of a remote workspace's second line, none while the connection is open.
+fn connection_tint(connection: Connection) -> Option<Retained<NSColor>> {
+    match connection {
+        Connection::Connected => None,
+        Connection::Connecting => Some(NSColor::tertiaryLabelColor()),
+        Connection::Disconnected => Some(NSColor::systemOrangeColor()),
+        Connection::Failed => Some(NSColor::systemRedColor()),
     }
 }
 

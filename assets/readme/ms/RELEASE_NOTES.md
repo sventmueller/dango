@@ -4,6 +4,7 @@
 - Menambah pelayan dan mencipta ruang kerja kini merupakan langkah berasingan, jadi pelayan boleh bermula kosong. Pada iPhone, ruang kerja baharu memilih folder dalam folder rumah pelayan, boleh mencipta folder baharu, dan meminta Face ID atau kod anda sebelum mempercayainya.
 - Pada Linux, `ide-server workspace list|add|remove|rename|trust` melakukan perkara yang sama dari baris perintah.
 - Ruang kerja, folder dipercayai dan susun atur tetingkap sedia ada dibawa bersama pada permulaan pertama.
+- Dalam bar sisi, ruang kerja jauh menunjukkan alamatnya sebagai `ssh://account:folder` menggantikan suis sambungan, berwarna jingga semasa terputus dan merah apabila sambungan gagal; Sambung Semula, Putuskan dan Edit Sambungan berada dalam menu konteksnya.
 
 ## iPhone
 - PDF, gambar, dokumen Office dan fail lain yang dipratonton oleh iPhone dibuka semula untuk ruang kerja pada pelayan yang dicapai terus oleh iPhone; sebelum ini fail itu hanya datang melalui iCloud, yang tidak digunakan oleh pelayan Linux.

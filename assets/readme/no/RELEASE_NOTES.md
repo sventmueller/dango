@@ -4,6 +4,7 @@
 - Å legge til en tjener og å opprette et arbeidsområde er nå separate trinn, så en tjener kan starte tom. På iPhone velger et nytt arbeidsområde en mappe i tjenerens hjemmemappe, kan opprette en ny, og ber om Face ID eller koden din før det stoler på den.
 - På Linux gjør `ide-server workspace list|add|remove|rename|trust` det samme fra kommandolinjen.
 - Eksisterende arbeidsområder, klarerte mapper og vindusoppsett blir med over ved første oppstart.
+- I sidepanelet viser et eksternt arbeidsområde adressen sin som `ssh://account:folder` i stedet for tilkoblingsbryteren, oransje mens det er frakoblet og rødt når tilkoblingen mislyktes; Koble til på nytt, Koble fra og Rediger tilkobling ligger i snarveimenyen.
 
 ## iPhone
 - PDF-er, bilder, Office-dokumenter og andre filer som iPhone forhåndsviser, åpnes igjen for arbeidsområder på en tjener som iPhone når direkte; før kom de bare via iCloud, som en Linux-tjener ikke bruker.

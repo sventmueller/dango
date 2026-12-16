@@ -4,6 +4,7 @@
 - Een server toevoegen en een werkruimte aanmaken zijn nu aparte stappen, zodat een server leeg kan beginnen. Op de iPhone kiest een nieuwe werkruimte een map in de thuismap van de server, kan ze een nieuwe aanmaken en vraagt ze om Face ID of je code voordat ze die map vertrouwt.
 - Op Linux doet `ide-server workspace list|add|remove|rename|trust` hetzelfde vanaf de opdrachtregel.
 - Bestaande werkruimtes, vertrouwde mappen en vensterindelingen worden bij de eerste start overgenomen.
+- In de navigatiekolom toont een externe werkruimte zijn adres als `ssh://account:folder` in plaats van de verbindingsschakelaar, oranje zolang de verbinding verbroken is en rood als de verbinding mislukte; Opnieuw verbinden, Verbinding verbreken en Verbinding wijzigen staan in het contextmenu.
 
 ## iPhone
 - PDF's, afbeeldingen, Office-documenten en andere bestanden waarvan de iPhone een voorvertoning toont, openen weer voor werkruimtes op een server die de iPhone rechtstreeks bereikt; voorheen kwamen ze alleen via iCloud, dat een Linux-server niet gebruikt.

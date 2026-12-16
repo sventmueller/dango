@@ -1757,6 +1757,7 @@ dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
  "ide-core",
+ "ide-git",
  "ide-net",
  "ide-process",
  "ide-product",

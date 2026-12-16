@@ -242,8 +242,7 @@ pub struct Workspace {
     pub panels: Vec<Panel>,
     /// How many files of its repository have changes, as its Git panel counted them last.
     pub changes: usize,
-    /// The machine and folder of a remote workspace, which shows one switch for its connection in place of the
-    /// panels'.
+    /// The machine and folder of a remote workspace, whose second line takes the colour of its connection.
     pub remote: Option<Remote>,
 }
 
@@ -257,7 +256,7 @@ pub struct Remote {
     pub connection: Connection,
 }
 
-/// How a remote workspace's connection is, as its switch's colour shows.
+/// How a remote workspace's connection is, as the colour of its row's second line shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Connection {
     /// Opening, perhaps waiting for an answer.
@@ -290,10 +289,11 @@ impl Remote {
 }
 
 impl Workspace {
-    /// The second line: the base folder from `~` and its branch, or a notification of a tab not seen yet.
+    /// The second line: the base folder from `~`, or `ssh://` and the place of a remote workspace, and its branch, or
+    /// a notification of a tab not seen yet.
     pub fn detail(&self, home: &Path) -> String {
         let folder = match &self.remote {
-            Some(remote) => remote.place(),
+            Some(remote) => format!("ssh://{}", remote.place()),
             None => tilde(&self.base.to_string_lossy(), home),
         };
         // The home folder's title already reads `~`.
@@ -336,6 +336,11 @@ impl Workspace {
     /// What VoiceOver reads for the row.
     pub fn spoken(&self, home: &Path) -> String {
         let mut parts = vec![self.name.clone(), self.detail(home)];
+        parts.extend(
+            self.remote
+                .as_ref()
+                .map(|remote| remote.connection.spoken().to_string()),
+        );
         parts.extend(self.mark().map(|mark| mark.spoken().to_string()));
         parts
             .into_iter()

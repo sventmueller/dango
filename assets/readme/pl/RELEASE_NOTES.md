@@ -4,6 +4,7 @@
 - Dodanie serwera i utworzenie obszaru roboczego to teraz osobne kroki, więc serwer może zacząć pusty. Na iPhonie nowy obszar roboczy wybiera folder w folderze domowym serwera, może utworzyć nowy i prosi o Face ID lub kod, zanim uzna go za zaufany.
 - Na Linuksie `ide-server workspace list|add|remove|rename|trust` robi to samo z wiersza poleceń.
 - Istniejące obszary robocze, zaufane foldery i układy okien są przenoszone przy pierwszym uruchomieniu.
+- Na pasku bocznym zdalny obszar roboczy zamiast przełącznika połączenia pokazuje swój adres jako `ssh://account:folder`, na pomarańczowo, gdy jest rozłączony, i na czerwono, gdy połączenie się nie powiodło; Połącz ponownie, Rozłącz i Edytuj połączenie są w jego menu kontekstowym.
 
 ## iPhone
 - Pliki PDF, zdjęcia, dokumenty Office i inne pliki, których podgląd pokazuje iPhone, znów się otwierają w obszarach roboczych na serwerze, do którego iPhone dociera bezpośrednio; wcześniej docierały tylko przez iCloud, którego serwer z Linuksem nie używa.

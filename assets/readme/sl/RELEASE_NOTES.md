@@ -4,6 +4,7 @@
 - Dodajanje strežnika in ustvarjanje delovnega prostora sta zdaj ločena koraka, zato je strežnik lahko na začetku prazen. Na iPhonu novi delovni prostor izbere mapo v domači mapi strežnika, lahko ustvari novo in zahteva Face ID ali vašo kodo, preden ji zaupa.
 - V Linuxu `ide-server workspace list|add|remove|rename|trust` naredi isto iz ukazne vrstice.
 - Obstoječi delovni prostori, zaupanja vredne mape in postavitve oken se ob prvem zagonu prenesejo.
+- V stranski vrstici oddaljeni delovni prostor namesto stikala za povezavo prikaže svoj naslov kot `ssh://account:folder`, oranžno, ko ni povezan, in rdeče, ko povezava ni uspela; Znova poveži, Prekini povezavo in Uredi povezavo so v njegovem kontekstnem meniju.
 
 ## iPhone
 - PDF-ji, slike, dokumenti Office in druge datoteke, ki jih iPhone prikaže v predogledu, se znova odpirajo za delovne prostore na strežniku, ki ga iPhone doseže neposredno; prej so prihajali le prek iClouda, ki ga strežnik z Linuxom ne uporablja.

@@ -4,6 +4,7 @@
 - Sunucu eklemek ve çalışma alanı oluşturmak artık ayrı adımlardır, böylece bir sunucu boş başlayabilir. iPhone’da yeni bir çalışma alanı sunucunun ana klasöründe bir klasör seçer, yeni bir klasör oluşturabilir ve ona güvenmeden önce Face ID veya kodunuzu ister.
 - Linux’ta `ide-server workspace list|add|remove|rename|trust` aynı işi komut satırından yapar.
 - Mevcut çalışma alanları, güvenilen klasörler ve pencere yerleşimleri ilk başlatmada aktarılır.
+- Kenar çubuğunda uzak bir çalışma alanı, bağlantı anahtarı yerine adresini `ssh://account:folder` olarak gösterir; bağlantı kesikken turuncu, bağlantı başarısız olduğunda kırmızıdır. Yeniden Bağlan, Bağlantıyı Kes ve Bağlantıyı Düzenle bağlam menüsündedir.
 
 ## iPhone
 - iPhone’un önizlediği PDF’ler, resimler, Office belgeleri ve diğer dosyalar, iPhone’un doğrudan ulaştığı bir sunucudaki çalışma alanları için yeniden açılır; bunlar daha önce yalnızca bir Linux sunucusunun kullanmadığı iCloud üzerinden geliyordu.

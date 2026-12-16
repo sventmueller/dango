@@ -1,12 +1,14 @@
 //! The rows: what each shows, which one is selected and who picked it, the switches of their panels with the number
-//! of changed files and the connection of a remote workspace, the dot of their agents, and the settings at the foot.
+//! of changed files, the connection of a remote workspace in its second line, the dot of their agents, and the settings
+//! at the foot.
 #![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use ide_ui_workspaces::{Connection, Panel, Remote, Status, Workspace};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBackgroundStyle, NSButton, NSColor, NSImageView, NSScrollView, NSTableCellView,
+    NSAccessibility, NSBackgroundStyle, NSButton, NSColor, NSImageView, NSScrollView, NSTableCellView, NSTextField,
+    NSView,
 };
 use objc2_foundation::NSIndexSet;
 use splat_i18n::t;
@@ -154,7 +156,6 @@ fn switches(fixture: &Fixture, rows: &[Workspace]) {
     fixture.lay_out();
     let git = |at: usize| button(&fixture.cell(at), sel!(termSidebarToggleGit:));
     let files = |at: usize| button(&fixture.cell(at), sel!(termSidebarToggleFiles:));
-    let connection = |at: usize| button(&fixture.cell(at), sel!(termSidebarRemote:));
     assert!(
         shows(&git(1)) && shows(&files(1)),
         "a repository's row has both switches"
@@ -163,7 +164,6 @@ fn switches(fixture: &Fixture, rows: &[Workspace]) {
         !shows(&git(2)) && shows(&files(2)),
         "a folder outside a repository has no Git switch"
     );
-    assert!(!shows(&connection(1)), "a local workspace has no connection");
     click(&files(1));
     click(&git(1));
     assert_eq!(
@@ -237,7 +237,9 @@ fn switches(fixture: &Fixture, rows: &[Workspace]) {
     assert!(shows(&pencil(1)), "a workspace has the pencil that renames it");
 }
 
-/// A remote workspace's row has the connection's switch, coloured by how the connection is, beside both panels'.
+/// A remote workspace's second line reads `ssh://` before the place on the server, coloured by how the connection is
+/// and white on the emphasized selection, with the account and the state in its tooltip and for VoiceOver; the row has
+/// no switch of its own for the connection, whose items its context menu holds.
 fn remote(fixture: &Fixture, rows: &[Workspace]) {
     let tints = [
         (Connection::Connected, NSColor::secondaryLabelColor()),
@@ -245,29 +247,51 @@ fn remote(fixture: &Fixture, rows: &[Workspace]) {
         (Connection::Disconnected, NSColor::systemOrangeColor()),
         (Connection::Failed, NSColor::systemRedColor()),
     ];
+    let second = |cell: &NSView| {
+        crate::fixture::all::<NSTextField>(cell)
+            .into_iter()
+            .filter(|field| shows(field))
+            .nth(1)
+            .expect("the row has a second line")
+    };
+    let remote_row = |connection| Workspace {
+        remote: Some(Remote {
+            account: "me@box".into(),
+            folder: String::new(),
+            connection,
+        }),
+        panels: vec![Panel::Files],
+        ..workspace(4, "box", "box", None)
+    };
     for (connection, tint) in tints {
         let mut remote = rows.to_vec();
-        remote.push(Workspace {
-            remote: Some(Remote {
-                account: "me@box".into(),
-                folder: String::new(),
-                connection,
-            }),
-            panels: vec![Panel::Files],
-            ..workspace(4, "box", "box", None)
-        });
+        remote.push(remote_row(connection));
         fixture.show(&remote, Some(2));
         let cell = fixture.cell(3);
-        let switch = button(&cell, sel!(termSidebarRemote:));
-        assert!(shows(&switch), "a remote workspace shows its connection");
-        assert!(
-            same_color(switch.contentTintColor(), &tint),
-            "{connection:?} has its colour"
+        let switches: Vec<_> = crate::fixture::all::<NSButton>(&cell)
+            .into_iter()
+            .filter(|button| shows(button) && button.action() != Some(sel!(termSidebarEditName:)))
+            .collect();
+        assert_eq!(switches.len(), 2, "a remote workspace has only the panels' switches");
+        assert_eq!(
+            texts(&cell),
+            ["box", "ssh://me@box:~"],
+            "the second line is the place on the server"
         );
-        let tip = switch.toolTip().map(|tip| tip.to_string()).unwrap_or_default();
+        let detail = second(&cell);
+        assert!(same_color(detail.textColor(), &tint), "{connection:?} has its colour");
+        let tip = detail.toolTip().map(|tip| tip.to_string()).unwrap_or_default();
         assert!(
             tip.contains("me@box") && tip.contains(connection.spoken()),
             "the tooltip names the account and the state: {tip}"
+        );
+        let spoken = cell
+            .accessibilityLabel()
+            .map(|label| label.to_string())
+            .unwrap_or_default();
+        assert!(
+            spoken.contains(connection.spoken()),
+            "VoiceOver hears the state: {spoken}"
         );
         assert!(
             shows(&button(&cell, sel!(termSidebarToggleGit:))),
@@ -275,17 +299,32 @@ fn remote(fixture: &Fixture, rows: &[Workspace]) {
         );
         let files = button(&cell, sel!(termSidebarToggleFiles:));
         assert!(same_color(files.contentTintColor(), &NSColor::controlAccentColor()));
-        assert_eq!(
-            texts(&cell),
-            ["box", "me@box:~"],
-            "the second line is the place on the server"
-        );
-        click(&switch);
-        assert!(
-            fixture.take().is_empty(),
-            "the connection has no menu before the app acts on rows"
-        );
     }
+
+    let mut failed = rows.to_vec();
+    failed.push(remote_row(Connection::Failed));
+    fixture.show(&failed, Some(2));
+    let cell: Retained<NSTableCellView> = fixture.cell(3).downcast().expect("a row is a table cell");
+    cell.setBackgroundStyle(NSBackgroundStyle::Emphasized);
+    assert!(
+        same_color(second(&cell).textColor(), &NSColor::alternateSelectedControlTextColor()),
+        "the emphasized selection turns the second line white"
+    );
+    cell.setBackgroundStyle(NSBackgroundStyle::Normal);
+    assert!(same_color(second(&cell).textColor(), &NSColor::systemRedColor()));
+
+    let mut local = rows.to_vec();
+    local.push(workspace(4, "box", "box", Some("main")));
+    fixture.show(&local, Some(2));
+    let detail = second(&fixture.cell(3));
+    assert!(
+        same_color(detail.textColor(), &NSColor::secondaryLabelColor()),
+        "a local workspace's second line has the plain colour again"
+    );
+    assert!(
+        detail.toolTip().is_none(),
+        "a local workspace has no connection to name"
+    );
 }
 
 /// Rows in another order are made anew, and a larger interface size makes taller rows.

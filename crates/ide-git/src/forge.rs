@@ -179,7 +179,7 @@ fn loopback(host: &str) -> bool {
 }
 
 /// Whether a token or refresh token may go to `url`: an https address, or a plain one on this Mac.
-pub(crate) fn may_carry_secrets(url: &str) -> bool {
+pub fn may_carry_secrets(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
     };
