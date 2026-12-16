@@ -50,7 +50,7 @@ rustix = { version = "1", features = ["event", "fs", "termios", "time"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_core = { version = "1", features = ["alloc", "rc"] }
-serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 serde_spanned = { version = "1" }
 simd-adler32 = { version = "0.3" }
 similar = { version = "3" }
@@ -103,7 +103,7 @@ rustix = { version = "1", features = ["event", "fs", "termios", "time"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_core = { version = "1", features = ["alloc", "rc"] }
-serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 serde_spanned = { version = "1" }
 simd-adler32 = { version = "0.3" }
 similar = { version = "3" }
