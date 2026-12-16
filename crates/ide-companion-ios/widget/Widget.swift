@@ -178,10 +178,14 @@ struct Small: View {
 }
 
 struct Title: View {
-    let size: CGFloat
+    // The list's status dots sit in a column as wide as the emblem, so that row titles line up with the widget's title.
+    static let mark: CGFloat = 18
+    static let gap: CGFloat = 6
+
+    var size: CGFloat = mark
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Title.gap) {
             if let emblem = UIImage(named: "Emblem") {
                 Image(uiImage: emblem).resizable().scaledToFit().frame(width: size, height: size)
             }
@@ -203,8 +207,8 @@ struct RowView: View {
     let row: Row
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle().fill(colour(row.status)).frame(width: 8, height: 8)
+        HStack(alignment: .firstTextBaseline, spacing: Title.gap) {
+            Circle().fill(colour(row.status)).frame(width: 8, height: 8).frame(width: Title.mark)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.subheadline).bold().lineLimit(1)
                 Text("\(row.about) · \(row.place)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -221,7 +225,7 @@ struct List: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Title(size: 18).font(.subheadline).bold()
+                Title().font(.subheadline).bold()
                 Spacer()
                 if !content.rows.isEmpty {
                     Counts(content: content).font(.caption)
@@ -301,7 +305,7 @@ struct Shown: View {
             default: List(content: content, rows: 3)
             }
         } else {
-            Title(size: 18).font(.headline).foregroundStyle(.secondary)
+            Title().font(.headline).foregroundStyle(.secondary)
         }
     }
 }
