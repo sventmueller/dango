@@ -2,6 +2,7 @@
 // both share (crates/ide-companion-ios/src/widget.rs); every text arrives in the user's language.
 import Security
 import SwiftUI
+import UIKit
 import WidgetKit
 
 struct Row: Decodable, Hashable {
@@ -28,6 +29,8 @@ enum Shared {
     }
 
     static var name: String { info("CFBundleDisplayName") }
+
+    static var title: String { "\(name) Agents" }
 
     static func load() -> Content? {
         let app = info("DangoApp")
@@ -141,7 +144,7 @@ struct Small: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Shared.name).font(.caption).bold().foregroundStyle(.secondary)
+            Title(size: 15).font(.caption).bold().foregroundStyle(.secondary)
             Spacer(minLength: 0)
             if content.waiting > 0 {
                 Text(starting(content.waiting_text)).font(.title2).bold().foregroundStyle(.orange)
@@ -171,6 +174,19 @@ struct Small: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .widgetURL(content.rows.first.flatMap { Shared.url($0.open) })
+    }
+}
+
+struct Title: View {
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let emblem = UIImage(named: "Emblem") {
+                Image(uiImage: emblem).resizable().scaledToFit().frame(width: size, height: size)
+            }
+            Text(Shared.title).lineLimit(1)
+        }
     }
 }
 
@@ -205,9 +221,11 @@ struct List: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(Shared.name).font(.subheadline).bold()
+                Title(size: 18).font(.subheadline).bold()
                 Spacer()
-                Counts(content: content).font(.caption)
+                if !content.rows.isEmpty {
+                    Counts(content: content).font(.caption)
+                }
             }
             if content.rows.isEmpty {
                 Spacer(minLength: 0)
@@ -233,7 +251,7 @@ struct Rectangular: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(Shared.name).font(.headline).widgetAccentable()
+            Text(Shared.title).font(.headline).widgetAccentable()
             Counts(content: content).font(.subheadline)
             if let first = content.rows.first {
                 Text(first.title).font(.caption).lineLimit(1)
@@ -283,7 +301,7 @@ struct Shown: View {
             default: List(content: content, rows: 3)
             }
         } else {
-            Text(Shared.name).font(.headline).foregroundStyle(.secondary)
+            Title(size: 18).font(.headline).foregroundStyle(.secondary)
         }
     }
 }
@@ -293,7 +311,7 @@ struct AgentsWidget: Widget {
         StaticConfiguration(kind: "agents", provider: Provider()) { entry in
             Shown(entry: entry).containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName(Shared.name)
+        .configurationDisplayName(Shared.title)
         .description(Text("Was auf dich wartet und was gerade arbeitet."))
         .supportedFamilies([
             .systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline,

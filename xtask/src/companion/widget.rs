@@ -11,6 +11,8 @@ use crate::*;
 
 const SOURCE: &str = "crates/ide-companion-ios/widget/Widget.swift";
 const EXECUTABLE: &str = "DangoWidget";
+/// The app icon's D in front of the widget's title, rendered from `assets/AppIcon.icon/Assets/dango.svg`.
+const EMBLEMS: [&str; 2] = ["Emblem@2x.png", "Emblem@3x.png"];
 
 /// The extension's bundle id.
 pub(super) fn bundle_id() -> String {
@@ -81,6 +83,9 @@ pub(super) fn embed(
         swiftc.arg(&entitlements);
     }
     sh.run(&mut swiftc)?;
+    for emblem in EMBLEMS {
+        files::copy(root().join(SOURCE).with_file_name(emblem), appex.join(emblem))?;
+    }
     let resources = root().join("resources");
     for language in languages(&resources)? {
         let folder = appex.join(format!("{language}.lproj"));
