@@ -144,7 +144,7 @@ struct Small: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Title(size: 15).font(.caption).bold().foregroundStyle(.secondary)
+            Title(size: 15).font(.caption).bold()
             Spacer(minLength: 0)
             if content.waiting > 0 {
                 Text(starting(content.waiting_text)).font(.title2).bold().foregroundStyle(.orange)
@@ -189,7 +189,7 @@ struct Title: View {
             if let emblem = UIImage(named: "Emblem") {
                 Image(uiImage: emblem).resizable().scaledToFit().frame(width: size, height: size)
             }
-            Text(Shared.title).lineLimit(1)
+            Text(Shared.title).lineLimit(1).foregroundStyle(Color.primary.opacity(0.7))
         }
     }
 }
@@ -208,7 +208,7 @@ struct RowView: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Title.gap) {
-            Circle().fill(colour(row.status)).frame(width: 8, height: 8).frame(width: Title.mark)
+            Circle().fill(colour(row.status)).frame(width: 8, height: 8).frame(width: Title.mark, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.subheadline).bold().lineLimit(1)
                 Text("\(row.about) · \(row.place)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -305,7 +305,7 @@ struct Shown: View {
             default: List(content: content, rows: 3)
             }
         } else {
-            Title().font(.headline).foregroundStyle(.secondary)
+            Title().font(.headline)
         }
     }
 }
