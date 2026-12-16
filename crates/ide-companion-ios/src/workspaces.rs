@@ -164,11 +164,6 @@ define_class!(
             })
         }
 
-        #[unsafe(method_id(tableView:viewForHeaderInSection:))]
-        fn header_view(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<objc2_ui_kit::UIView>> {
-            guarded(None, || self.server_header(section))
-        }
-
         #[unsafe(method_id(tableView:titleForHeaderInSection:))]
         fn header(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
             guarded(None, || {
@@ -192,6 +187,11 @@ define_class!(
     }
 
     unsafe impl UITableViewDelegate for WorkspacesController {
+        #[unsafe(method_id(tableView:viewForHeaderInSection:))]
+        fn header_view(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<objc2_ui_kit::UIView>> {
+            guarded(None, || self.server_header(section))
+        }
+
         #[unsafe(method(tableView:didSelectRowAtIndexPath:))]
         fn select(&self, table: &UITableView, path: &NSIndexPath) {
             guarded((), || {
