@@ -32,7 +32,7 @@ use objc2_ui_kit::{
     UIViewController,
 };
 pub(crate) use push::dictation_button;
-pub(crate) use settings::settings_controller;
+pub(crate) use settings::{key_form, key_stored};
 use splat_i18n::t;
 use talk::Talk;
 

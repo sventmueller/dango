@@ -184,6 +184,47 @@ fn four_coloured(name: &str, colours: [Retained<UIColor>; 4]) -> Option<Retained
     Some(whole.imageWithRenderingMode(UIImageRenderingMode::AlwaysOriginal))
 }
 
+/// Symbol `name` in white on a rounded square of `colour`, as the iPhone's own settings mark their rows.
+pub(crate) fn tile(name: &str, colour: Retained<UIColor>) -> Option<Retained<UIImage>> {
+    const SIDE: f64 = 29.0;
+    const SYMBOL: f64 = 19.0;
+    let config = UIImageSymbolConfiguration::configurationWithPointSize_weight(
+        15.0,
+        objc2_ui_kit::UIImageSymbolWeight::Semibold,
+    );
+    let symbol = UIImage::systemImageNamed_withConfiguration(&ns(name), Some(&config))?
+        .imageWithTintColor_renderingMode(&UIColor::whiteColor(), UIImageRenderingMode::AlwaysOriginal);
+    // SAFETY: a symbol image has a size.
+    let size = unsafe { symbol.size() };
+    let fit = (SYMBOL / size.width.max(size.height)).min(1.0);
+    let (w, h) = (size.width * fit, size.height * fit);
+    let whole = draw(
+        CGSize {
+            width: SIDE,
+            height: SIDE,
+        },
+        move || {
+            let square = CGRect {
+                origin: CGPoint::ZERO,
+                size: CGSize {
+                    width: SIDE,
+                    height: SIDE,
+                },
+            };
+            colour.setFill();
+            UIBezierPath::bezierPathWithRoundedRect_cornerRadius(square, 7.0).fill();
+            symbol.drawInRect(CGRect {
+                origin: CGPoint {
+                    x: (SIDE - w) / 2.0,
+                    y: (SIDE - h) / 2.0,
+                },
+                size: CGSize { width: w, height: h },
+            });
+        },
+    );
+    Some(whole.imageWithRenderingMode(UIImageRenderingMode::AlwaysOriginal))
+}
+
 /// An image of `size` that `paint` draws, at the screen's scale.
 fn draw(size: CGSize, paint: impl Fn() + 'static) -> Retained<UIImage> {
     let renderer = UIGraphicsImageRenderer::initWithSize(UIGraphicsImageRenderer::alloc(), size);

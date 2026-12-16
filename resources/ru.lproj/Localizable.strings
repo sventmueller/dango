@@ -3205,7 +3205,6 @@
 "Server direkt" = "Серверы напрямую";
 "Server koppeln" = "Создать пару с сервером";
 "Server koppeln …" = "Создать пару с сервером…";
-"Server verwalten …" = "Управление серверами…";
 "Server neu starten, während Agenten noch arbeiten?" = "Перезапустить сервер, пока агенты еще работают?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Подключено через {}, версия {}: сеансов: {}, рабочих областей: {}.";
 "Zugang über das Netzwerk" = "Доступ по сети";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "В Dango на Mac включи «Использовать несколько учетных записей» в разделе Настройки > Агенты.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Переключение действует для новых сеансов; запущенные сохраняют свою учетную запись. Добавлять и удалять учетные записи можно в Dango на Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Выбери, с какой учетной записью Claude или Codex запускаются новые сеансы на твоих Mac, и посмотри, сколько израсходовала каждая подписка.";
-"Konten wechseln …" = "Сменить учетную запись…";
 "{} Server neu starten?" = "Перезапустить сервер {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Обновление установлено, но сервер всё ещё работает на старой версии.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Перезапуск завершит то, что сейчас в нём выполняется: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} позволяет подтвердить с помощью Face ID, что сервер может выполнять код проекта.";
 "Übergeordneter Ordner" = "Родительская папка";
 "„{}“ vertrauen?" = "Доверять «{}»?";
+"Gespeichert" = "Сохранён";
+"Nicht gespeichert" = "Не сохранён";
+"Nichts wartet, nichts arbeitet" = "Ничто не ждёт, ничто не работает";
+"Was auf dich wartet und was gerade arbeitet." = "Что ждёт тебя и что работает прямо сейчас.";

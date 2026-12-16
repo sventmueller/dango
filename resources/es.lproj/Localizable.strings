@@ -3205,7 +3205,6 @@
 "Server direkt" = "Servidores directos";
 "Server koppeln" = "Vincular servidor";
 "Server koppeln …" = "Vincular servidor…";
-"Server verwalten …" = "Gestionar servidores…";
 "Server neu starten, während Agenten noch arbeiten?" = "¿Reiniciar el servidor mientras aún hay agentes trabajando?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Conectado mediante {}, versión {}: {} sesiones en {} espacios de trabajo.";
 "Zugang über das Netzwerk" = "Acceso por red";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "En Dango en el Mac, activa «Usar varias cuentas» en Ajustes > Agentes.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Un cambio se aplica a las sesiones nuevas; las que están en curso conservan su cuenta. Añade y elimina cuentas en Dango en el Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Elige con qué cuenta de Claude o Codex se ejecutan las sesiones nuevas en tus Mac y consulta cuánto ha consumido cada suscripción.";
-"Konten wechseln …" = "Cambiar de cuenta…";
 "{} Server neu starten?" = "¿Reiniciar el servidor de {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "La actualización está instalada, pero el servidor sigue ejecutando la versión anterior.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Un reinicio termina lo que se ejecuta en él ahora mismo: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} te permite confirmar con Face ID que un servidor puede ejecutar el código de un proyecto.";
 "Übergeordneter Ordner" = "Carpeta contenedora";
 "„{}“ vertrauen?" = "¿Confiar en «{}»?";
+"Gespeichert" = "Guardada";
+"Nicht gespeichert" = "No guardada";
+"Nichts wartet, nichts arbeitet" = "Nada en espera, nada trabajando";
+"Was auf dich wartet und was gerade arbeitet." = "Lo que te espera y lo que está trabajando ahora.";

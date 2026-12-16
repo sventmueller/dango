@@ -3205,7 +3205,6 @@
 "Server direkt" = "Közvetlen szerverek";
 "Server koppeln" = "Szerver párosítása";
 "Server koppeln …" = "Szerver párosítása…";
-"Server verwalten …" = "Szerverek kezelése…";
 "Server neu starten, während Agenten noch arbeiten?" = "Újraindítja a szervert, miközben ügynökök még dolgoznak?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Kapcsolódva ezen keresztül: {}, verzió: {}; {} munkamenet, munkaterületek: {}.";
 "Zugang über das Netzwerk" = "Hálózati hozzáférés";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "A Macen futó Dangóban kapcsold be a(z) „Több fiók használata” lehetőséget itt: Beállítások > Ügynökök.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "A váltás az új munkamenetekre vonatkozik; a futók megtartják a fiókjukat. Fiókot a Macen futó Dangóban adhatsz hozzá és távolíthatsz el.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Válaszd ki, melyik Claude- vagy Codex-fiókkal fussanak az új munkamenetek a Maceiden, és nézd meg, mennyit használt el az egyes előfizetésekből.";
-"Konten wechseln …" = "Fiókváltás…";
 "{} Server neu starten?" = "Újraindítja a(z) {} szervert?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "A frissítés telepítve van, de a szerver még a régi verziót futtatja.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Az újraindítás leállítja, ami most fut benne: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "A(z) {} lehetővé teszi, hogy Face ID-val megerősítse, hogy egy szerver futtathatja egy projekt kódját.";
 "Übergeordneter Ordner" = "Szülőmappa";
 "„{}“ vertrauen?" = "Megbízik ebben: „{}”?";
+"Gespeichert" = "Mentve";
+"Nicht gespeichert" = "Nincs mentve";
+"Nichts wartet, nichts arbeitet" = "Semmi sem vár, semmi sem dolgozik";
+"Was auf dich wartet und was gerade arbeitet." = "Ami rád vár, és ami éppen dolgozik.";

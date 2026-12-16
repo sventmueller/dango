@@ -361,6 +361,9 @@ pub const TEXT_CHOICE: &str = "text";
 pub const ANSWERS_CHOICE: &str = "answers";
 /// The choice of an [`Action::Answer`] that cancels a question as Esc does on the Mac: declined, and the turn stops.
 pub const CANCEL_CHOICE: &str = "cancel";
+/// The answer an order's agent reads when the user declines its question, as an agent hears a declined question on
+/// the Mac.
+pub const DECLINED_ANSWER: &str = "The user declined to answer this question.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RequestKind {

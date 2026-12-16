@@ -3205,7 +3205,6 @@
 "Server direkt" = "직접 연결 서버";
 "Server koppeln" = "서버 페어링";
 "Server koppeln …" = "서버 페어링…";
-"Server verwalten …" = "서버 관리…";
 "Server neu starten, während Agenten noch arbeiten?" = "에이전트가 아직 작업 중인데 서버를 재시작하겠습니까?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "{}을(를) 통해 연결됨, 버전 {}: 세션 {}개, 작업 공간 {}개.";
 "Zugang über das Netzwerk" = "네트워크 접근";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Mac의 Dango에서 설정 > 에이전트의 „여러 계정 사용“을(를) 켜세요.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "전환은 새 세션에 적용되며, 실행 중인 세션은 기존 계정을 유지합니다. 계정 추가와 제거는 Mac의 Dango에서 합니다.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Mac에서 새 세션이 사용할 Claude 또는 Codex 계정을 선택하고, 각 구독의 사용량을 확인하세요.";
-"Konten wechseln …" = "계정 전환…";
 "{} Server neu starten?" = "{} 서버를 재시작하겠습니까?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "업데이트가 설치되었지만 서버는 아직 이전 버전으로 실행 중입니다.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "재시작하면 지금 서버에서 실행 중인 항목이 종료됩니다: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{}에서 서버가 프로젝트의 코드를 실행해도 되는지 Face ID로 확인할 수 있습니다.";
 "Übergeordneter Ordner" = "상위 폴더";
 "„{}“ vertrauen?" = "‘{}’을(를) 신뢰하겠습니까?";
+"Gespeichert" = "저장됨";
+"Nicht gespeichert" = "저장 안 됨";
+"Nichts wartet, nichts arbeitet" = "기다리는 것도, 작업 중인 것도 없음";
+"Was auf dich wartet und was gerade arbeitet." = "당신을 기다리는 것과 지금 작업 중인 것.";

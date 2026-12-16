@@ -3205,7 +3205,6 @@
 "Server direkt" = "เซิร์ฟเวอร์โดยตรง";
 "Server koppeln" = "จับคู่เซิร์ฟเวอร์";
 "Server koppeln …" = "จับคู่เซิร์ฟเวอร์…";
-"Server verwalten …" = "จัดการเซิร์ฟเวอร์…";
 "Server neu starten, während Agenten noch arbeiten?" = "เริ่มเซิร์ฟเวอร์ใหม่ขณะที่เอเจนต์ยังทำงานอยู่หรือไม่";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "เชื่อมต่อผ่าน {} เวอร์ชัน {}: {} เซสชันใน {} พื้นที่ทำงาน";
 "Zugang über das Netzwerk" = "การเข้าถึงผ่านเครือข่าย";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "ใน Dango บน Mac ให้เปิด „ใช้หลายบัญชี“ ที่ การตั้งค่า > เอเจนต์";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "การสลับมีผลกับเซสชันใหม่ เซสชันที่กำลังทำงานจะใช้บัญชีเดิมต่อ เพิ่มและลบบัญชีได้ใน Dango บน Mac";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "เลือกว่าเซสชันใหม่บน Mac ของคุณจะใช้บัญชี Claude หรือ Codex ใด และดูว่าการสมัครใช้งานแต่ละรายการใช้ไปเท่าใด";
-"Konten wechseln …" = "สลับบัญชี…";
 "{} Server neu starten?" = "เริ่มเซิร์ฟเวอร์ {} ใหม่หรือไม่";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "ติดตั้งอัปเดตแล้ว แต่เซิร์ฟเวอร์ยังทำงานด้วยเวอร์ชันเก่าอยู่";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "การเริ่มใหม่จะหยุดสิ่งที่กำลังทำงานอยู่ในเซิร์ฟเวอร์ตอนนี้: {}";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} ให้คุณยืนยันด้วย Face ID ว่าเซิร์ฟเวอร์สามารถเรียกใช้โค้ดของโปรเจ็กต์ได้";
 "Übergeordneter Ordner" = "โฟลเดอร์แม่";
 "„{}“ vertrauen?" = "เชื่อถือ “{}” หรือไม่";
+"Gespeichert" = "บันทึกแล้ว";
+"Nicht gespeichert" = "ยังไม่ได้บันทึก";
+"Nichts wartet, nichts arbeitet" = "ไม่มีอะไรรอ ไม่มีอะไรกำลังทำงาน";
+"Was auf dich wartet und was gerade arbeitet." = "สิ่งที่รอคุณและสิ่งที่กำลังทำงานอยู่";

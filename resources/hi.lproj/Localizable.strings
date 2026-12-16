@@ -3205,7 +3205,6 @@
 "Server direkt" = "सीधे सर्वर";
 "Server koppeln" = "सर्वर पेयर करें";
 "Server koppeln …" = "सर्वर पेयर करें…";
-"Server verwalten …" = "सर्वर प्रबंधित करें…";
 "Server neu starten, während Agenten noch arbeiten?" = "एजेंट अभी काम कर रहे हैं, फिर भी सर्वर रीस्टार्ट करें?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "{} के ज़रिए कनेक्टेड, संस्करण {} : {} सेशन, {} वर्कस्पेस में।";
 "Zugang über das Netzwerk" = "नेटवर्क एक्सेस";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Mac पर Dango में सेटिंग्ज़ > एजेंट में „कई खाते इस्तेमाल करें“ चालू करें।";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "बदलाव नए सत्रों पर लागू होता है; चल रहे सत्र अपना खाता रखते हैं। खाते Mac पर Dango में जोड़ें और हटाएँ।";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "चुनें कि आपके Mac पर नए सत्र किस Claude या Codex खाते से चलें, और देखें कि हर सदस्यता कितनी इस्तेमाल हुई है।";
-"Konten wechseln …" = "खाता बदलें…";
 "{} Server neu starten?" = "{} सर्वर रीस्टार्ट करें?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "अपडेट इंस्टॉल हो गया है, लेकिन सर्वर अभी भी पुराने संस्करण पर चल रहा है।";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "रीस्टार्ट करने से वह सब बंद हो जाएगा जो अभी उसमें चल रहा है: {}।";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} के साथ आप Face ID से पुष्टि कर सकते हैं कि कोई सर्वर किसी प्रोजेक्ट का कोड चला सकता है।";
 "Übergeordneter Ordner" = "ऊपरी फ़ोल्डर";
 "„{}“ vertrauen?" = "“{}” पर भरोसा करें?";
+"Gespeichert" = "सहेजी गई";
+"Nicht gespeichert" = "सहेजी नहीं गई";
+"Nichts wartet, nichts arbeitet" = "कुछ भी इंतज़ार में नहीं, कुछ भी काम पर नहीं";
+"Was auf dich wartet und was gerade arbeitet." = "क्या आपका इंतज़ार कर रहा है और अभी क्या काम कर रहा है।";

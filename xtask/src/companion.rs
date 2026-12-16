@@ -12,6 +12,7 @@ use crate::*;
 
 mod device;
 mod testflight;
+mod widget;
 
 const PACKAGE: &str = "ide-companion-ios";
 const TARGET: &str = "aarch64-apple-ios-sim";
@@ -64,6 +65,7 @@ fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<
     }
     let program = build(sh, target)?;
     let app = assemble(target, &program)?;
+    widget::embed(sh, target, &app, &widget::Platform::Simulator, &|plist| plist)?;
     // The simulator runs as a Mac process, whose signature may not carry iCloud entitlements without a profile.
     sh.run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
     let device = device(sh)?;
@@ -235,6 +237,8 @@ fn device(sh: &mut dyn Shell) -> Result<String, String> {
 /// as the distributed app does.
 fn entitlements_plist(production: bool, push: &str) -> String {
     let environment = if production { "Production" } else { "Development" };
+    // The app's own group comes first, so the keychain items it made before the shared group keep their place.
+    let group = widget::access_group();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -256,6 +260,11 @@ fn entitlements_plist(production: bool, push: &str) -> String {
 	<string>{environment}</string>
 	<key>aps-environment</key>
 	<string>{push}</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>{TEAM_ID}.{COMPANION_BUNDLE_ID}</string>
+		<string>{group}</string>
+	</array>
 </dict>
 </plist>
 "#
@@ -285,7 +294,26 @@ fn translated(strings: &str, key: &str) -> Option<String> {
         .find_map(|line| line.strip_prefix(&prefix)?.strip_suffix("\";").map(str::to_owned))
 }
 
+/// The app opens what its widget's rows link to, `<bundle id>://open/<workspace>[/<session>]`.
+fn url_types() -> String {
+    format!(
+        r#"	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>{COMPANION_BUNDLE_ID}</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>{COMPANION_BUNDLE_ID}</string>
+			</array>
+		</dict>
+	</array>
+"#
+    )
+}
+
 fn info_plist(languages: &[String]) -> String {
+    let url_types = url_types();
     let microphone = MICROPHONE.replace("{}", NAME);
     let camera = CAMERA.replace("{}", NAME);
     let face_id = FACE_ID.replace("{}", NAME);
@@ -333,7 +361,7 @@ fn info_plist(languages: &[String]) -> String {
 	<array>
 		<string>iPhoneSimulator</string>
 	</array>
-	<key>CFBundleVersion</key>
+{url_types}	<key>CFBundleVersion</key>
 	<string>{VERSION}</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>

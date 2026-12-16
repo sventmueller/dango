@@ -11,6 +11,7 @@ use crate::*;
 
 const TARGET: &str = "aarch64-apple-ios";
 const PROFILE: &str = "assets/provisioning/companion-development.mobileprovision";
+const WIDGET_PROFILE: &str = "assets/provisioning/widget-development.mobileprovision";
 
 /// Builds, signs, installs and starts the app on the first paired iPhone; `demo` starts it on the sample data.
 pub(super) fn install(sh: &mut dyn Shell, target: &Path, demo: bool) -> Result<(), String> {
@@ -22,6 +23,14 @@ pub(super) fn install(sh: &mut dyn Shell, target: &Path, demo: bool) -> Result<(
     let entitlements = dir(target).join("device.entitlements");
     files::write(&entitlements, with_debugging(&entitlements_plist(true, "development")))?;
     let identity = crate::icloud::development_identity(sh)?;
+    let widget = super::widget::Platform::Phone {
+        profile: &root().join(WIDGET_PROFILE),
+        identity: &identity,
+        store: false,
+    };
+    super::widget::embed(sh, target, &app, &widget, &|plist| {
+        plist.replace("iPhoneSimulator", "iPhoneOS")
+    })?;
     sh.run(
         Command::new("codesign")
             .args(["--force", "--sign", &identity, "--entitlements"])

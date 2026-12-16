@@ -65,12 +65,21 @@ fn the_simulator_run_boots_the_first_iphone_and_starts_the_bundled_app_on_it() {
         .commands
         .iter()
         .map(String::as_str)
-        .filter(|l| !l.starts_with("rustup"))
+        .filter(|l| !l.starts_with("rustup") && !l.starts_with("xcrun --sdk"))
         .collect();
+    let appex = app.join("PlugIns/DangoWidget.appex");
+    assert!(
+        sh.commands
+            .iter()
+            .any(|l| l.starts_with("xcrun --sdk iphonesimulator swiftc") && l.contains("-simulator")),
+        "the widget is compiled for the simulator"
+    );
+    assert!(appex.join("Info.plist").exists() && appex.join("en.lproj/Localizable.strings").exists());
     assert_eq!(
         commands,
         [
             format!("/tc/bin/cargo build --package {PACKAGE} --target {TARGET}"),
+            format!("codesign --force --sign - {}", appex.display()),
             format!("codesign --force --sign - {}", app.display()),
             "xcrun simctl list devices available --json".into(),
             "xcrun simctl boot P1".into(),
@@ -242,7 +251,14 @@ fn the_phone_run_signs_for_development_and_starts_the_app_on_the_paired_iphone()
         entitlements.display(),
         app.display()
     )));
-    let devicectl = sh.of("xcrun");
+    assert!(sh.commands.contains(&format!(
+        "codesign --force --sign HASH --entitlements {} {}",
+        target.join("companion/widget-iphoneos.entitlements").display(),
+        app.join("PlugIns/DangoWidget.appex").display()
+    )));
+    let devicectl: Vec<&str> = (sh.of("xcrun").into_iter())
+        .filter(|l| l.starts_with("xcrun devicectl"))
+        .collect();
     assert_eq!(
         devicectl[1],
         format!("xcrun devicectl device install app --device PHONE {}", app.display())

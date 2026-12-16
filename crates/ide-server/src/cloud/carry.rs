@@ -270,7 +270,7 @@ fn answer(hub: &Hub, ids: &Ids, session: &str, entry: u64, token: &str, given: &
     let Some(waiting) = waiting.filter(|_| !token.is_empty()) else {
         return refused(t("Die Anfrage wartet nicht mehr."));
     };
-    let Some(command) = view::answer(waiting, given) else {
+    let Some(command) = view::answer(waiting, thread.agent(), given) else {
         return refused(t("Die Antwort passt nicht zur Anfrage."));
     };
     match state::command(hub, id, &command) {

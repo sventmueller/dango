@@ -3205,7 +3205,6 @@
 "Server direkt" = "Servere directe";
 "Server koppeln" = "Asociați serverul";
 "Server koppeln …" = "Asociați serverul…";
-"Server verwalten …" = "Gestionați serverele…";
 "Server neu starten, während Agenten noch arbeiten?" = "Reporniți serverul cât timp agenții încă lucrează?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Conectat prin {}, versiunea {}: sesiuni: {}, spații de lucru: {}.";
 "Zugang über das Netzwerk" = "Acces prin rețea";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "În Dango pe Mac, activați „Folosiți mai multe conturi” în Configurări > Agenți.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Schimbarea se aplică sesiunilor noi; cele în curs își păstrează contul. Adăugați și eliminați conturi în Dango pe Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Alegeți cu ce cont Claude sau Codex rulează sesiunile noi pe Mac-urile dvs. și vedeți cât a consumat fiecare abonament.";
-"Konten wechseln …" = "Schimbați contul…";
 "{} Server neu starten?" = "Reporniți serverul {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Actualizarea este instalată, dar serverul rulează încă versiunea veche.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "O repornire oprește ce rulează acum în el: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} vă permite să confirmați cu Face ID că un server poate rula codul unui proiect.";
 "Übergeordneter Ordner" = "Dosar părinte";
 "„{}“ vertrauen?" = "Acordați încredere pentru „{}”?";
+"Gespeichert" = "Salvată";
+"Nicht gespeichert" = "Nesalvată";
+"Nichts wartet, nichts arbeitet" = "Nimic nu așteaptă, nimic nu lucrează";
+"Was auf dich wartet und was gerade arbeitet." = "Ce te așteaptă și ce lucrează chiar acum.";

@@ -2,13 +2,13 @@
 
 use std::cell::RefCell;
 
-use ide_companion::{Change, FileChange, OrderAction, OrderCheck, OrderRequest, OrderView, Status};
+use ide_companion::{Change, DECLINED_ANSWER, FileChange, OrderAction, OrderCheck, OrderRequest, OrderView, Status};
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{
-    NSLineBreakMode, UIBackgroundConfiguration, UIButton, UIButtonConfiguration, UIButtonConfigurationCornerStyle,
-    UIButtonConfigurationSize, UIColor, UIContentSizeCategoryAdjusting, UIControlEvents,
-    UIFontDescriptorSymbolicTraits, UILayoutConstraintAxis, UIListContentConfiguration, UIStackView,
+    NSLineBreakMode, NSObjectUIAccessibility, UIBackgroundConfiguration, UIButton, UIButtonConfiguration,
+    UIButtonConfigurationCornerStyle, UIButtonConfigurationSize, UIButtonType, UIColor, UIContentSizeCategoryAdjusting,
+    UIControlEvents, UIFontDescriptorSymbolicTraits, UILayoutConstraintAxis, UIListContentConfiguration, UIStackView,
     UIStackViewAlignment, UIStackViewDistribution, UITableView, UITableViewCell, UITableViewCellSelectionStyle,
     UITableViewCellStyle, UITextBorderStyle, UITextField, UIView,
 };
@@ -199,16 +199,21 @@ pub(super) fn request(
     } else {
         ("questionmark.bubble.fill", t("Frage"))
     };
+    let kind_label = label(mtm, kind, &Text::Footnote.font(), &UIColor::secondaryLabelColor(), 1);
+    kind_label.setContentHuggingPriority_forAxis(1.0, UILayoutConstraintAxis::Horizontal);
     let head = stack(
         mtm,
         &[
             &image_view(mtm, name, &UIColor::systemOrangeColor(), Text::Footnote),
-            &label(mtm, kind, &Text::Footnote.font(), &UIColor::secondaryLabelColor(), 1),
+            &kind_label,
         ],
         UILayoutConstraintAxis::Horizontal,
         6.0,
         UIStackViewAlignment::Center,
     );
+    if !request.permission {
+        head.addArrangedSubview(&decline(owner, &request.id, busy));
+    }
     let text = label(
         mtm,
         &request.text,
@@ -230,6 +235,19 @@ pub(super) fn request(
     );
     column.setCustomSpacing_afterView(12.0, &text);
     holding(&column, mtm)
+}
+
+/// The close button that declines question `id`, which the agent hears as declined and goes on.
+fn decline(owner: &OrderController, id: &str, busy: bool) -> Retained<UIButton> {
+    let mtm = owner.mtm();
+    let id = id.to_owned();
+    let close = UIButton::buttonWithType(UIButtonType::Close, mtm);
+    let tap = action(owner, move |owner: &OrderController| owner.answer(&id, DECLINED_ANSWER));
+    close.addAction_forControlEvents(&tap, UIControlEvents::PrimaryActionTriggered);
+    close.setAccessibilityLabel(Some(&ns(t("Abbrechen"))), mtm);
+    close.setEnabled(!busy);
+    crate::kit::hug(&close);
+    close
 }
 
 fn permission(owner: &OrderController, id: &str, busy: bool) -> Retained<UIStackView> {

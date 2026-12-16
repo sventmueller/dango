@@ -3205,7 +3205,6 @@
 "Server direkt" = "直连服务器";
 "Server koppeln" = "配对服务器";
 "Server koppeln …" = "配对服务器…";
-"Server verwalten …" = "管理服务器…";
 "Server neu starten, während Agenten noch arbeiten?" = "要在智能体仍在工作时重新启动服务器吗？";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "已通过 {} 连接，版本 {}：{} 个会话，位于 {} 个工作区中。";
 "Zugang über das Netzwerk" = "网络访问";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "请在 Mac 上的 Dango 中，于“设置 > 智能体”中打开“使用多个账户”。";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "切换适用于新会话；正在运行的会话保留其账户。请在 Mac 上的 Dango 中添加和移除账户。";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "选择你的 Mac 上新会话使用哪个 Claude 或 Codex 账户，并查看每个订阅的用量。";
-"Konten wechseln …" = "切换账户…";
 "{} Server neu starten?" = "要重新启动 {} 服务器吗？";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "更新已安装，但服务器仍在运行旧版本。";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "重新启动会结束其中正在运行的内容：{}。";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} 让你通过 Face ID 确认服务器可以运行项目的代码。";
 "Übergeordneter Ordner" = "上层文件夹";
 "„{}“ vertrauen?" = "信任“{}”？";
+"Gespeichert" = "已存储";
+"Nicht gespeichert" = "未存储";
+"Nichts wartet, nichts arbeitet" = "没有等待，也没有工作中";
+"Was auf dich wartet und was gerade arbeitet." = "等待你处理的和正在工作的。";

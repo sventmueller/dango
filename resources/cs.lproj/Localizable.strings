@@ -3205,7 +3205,6 @@
 "Server direkt" = "Přímé servery";
 "Server koppeln" = "Spárovat server";
 "Server koppeln …" = "Spárovat server…";
-"Server verwalten …" = "Spravovat servery…";
 "Server neu starten, während Agenten noch arbeiten?" = "Restartovat server, i když agenti ještě pracují?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Připojeno přes {}, verze {}: relace: {}, pracovní prostory: {}.";
 "Zugang über das Netzwerk" = "Přístup přes síť";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "V Dangu na Macu zapni „Používat více účtů“ v Nastavení > Agenti.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Přepnutí platí pro nové relace; běžící si ponechají svůj účet. Účty přidávej a odebírej v Dangu na Macu.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vyber, se kterým účtem Claude nebo Codex poběží nové relace na tvých Macích, a podívej se, kolik každé předplatné spotřebovalo.";
-"Konten wechseln …" = "Přepnout účet…";
 "{} Server neu starten?" = "Restartovat server {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizace je nainstalovaná, ale server stále běží ve staré verzi.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Restart ukončí, co v něm právě běží: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} vám umožní potvrdit pomocí Face ID, že server smí spouštět kód projektu.";
 "Übergeordneter Ordner" = "Nadřazená složka";
 "„{}“ vertrauen?" = "Důvěřovat „{}“?";
+"Gespeichert" = "Uloženo";
+"Nicht gespeichert" = "Neuloženo";
+"Nichts wartet, nichts arbeitet" = "Nic nečeká, nic nepracuje";
+"Was auf dich wartet und was gerade arbeitet." = "Co na tebe čeká a co právě pracuje.";

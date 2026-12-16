@@ -3205,7 +3205,6 @@
 "Server direkt" = "Direkte servere";
 "Server koppeln" = "Par server";
 "Server koppeln …" = "Par server…";
-"Server verwalten …" = "Administrer servere…";
 "Server neu starten, während Agenten noch arbeiten?" = "Genstart serveren, mens agenter stadig arbejder?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Forbundet via {}, version {}: {} sessioner i {} arbejdsområder.";
 "Zugang über das Netzwerk" = "Adgang via netværket";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Slå „Brug flere konti“ til i Dango på Mac’en under Indstillinger > Agenter.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Et skift gælder for nye sessioner; kørende sessioner beholder deres konto. Tilføj og fjern konti i Dango på Mac’en.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vælg, hvilken Claude- eller Codex-konto nye sessioner på dine Mac’er kører med, og se, hvor meget hvert abonnement har brugt.";
-"Konten wechseln …" = "Skift konto…";
 "{} Server neu starten?" = "Genstart {}-serveren?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Opdateringen er installeret, men serveren kører stadig den gamle version.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "En genstart afslutter det, der kører i den lige nu: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} lader dig bekræfte med Face ID, at en server må køre et projekts kode.";
 "Übergeordneter Ordner" = "Overordnet mappe";
 "„{}“ vertrauen?" = "Stol på “{}”?";
+"Gespeichert" = "Gemt";
+"Nicht gespeichert" = "Ikke gemt";
+"Nichts wartet, nichts arbeitet" = "Intet venter, intet arbejder";
+"Was auf dich wartet und was gerade arbeitet." = "Det, der venter på dig, og det, der arbejder lige nu.";

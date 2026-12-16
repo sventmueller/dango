@@ -3205,7 +3205,6 @@
 "Server direkt" = "الخوادم المباشرة";
 "Server koppeln" = "إقران خادم";
 "Server koppeln …" = "إقران خادم…";
-"Server verwalten …" = "إدارة الخوادم…";
 "Server neu starten, während Agenten noch arbeiten?" = "هل تريد إعادة تشغيل الخادم بينما لا يزال الوكلاء يعملون؟";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "متصل عبر {}، الإصدار {}: الجلسات: {} في مساحات العمل: {}.";
 "Zugang über das Netzwerk" = "الوصول عبر الشبكة";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "في Dango على Mac، شغّل „استخدام عدة حسابات“ في الإعدادات > الوكلاء.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "ينطبق التبديل على الجلسات الجديدة؛ وتحتفظ الجلسات الجارية بحسابها. أضف الحسابات وأزلها في Dango على Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "اختر حساب Claude أو Codex الذي تعمل به الجلسات الجديدة على أجهزة Mac لديك، واطّلع على مقدار استهلاك كل اشتراك.";
-"Konten wechseln …" = "تبديل الحسابات…";
 "{} Server neu starten?" = "هل تريد إعادة تشغيل خادم {}؟";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "تم تثبيت التحديث، لكن الخادم لا يزال يعمل بالإصدار القديم.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "تؤدي إعادة التشغيل إلى إنهاء ما يعمل فيه الآن: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "يتيح لك {} التأكيد باستخدام Face ID أن خادمًا ما يمكنه تشغيل شيفرة مشروع.";
 "Übergeordneter Ordner" = "المجلد الحاوي";
 "„{}“ vertrauen?" = "هل تريد الوثوق بـ “{}”؟";
+"Gespeichert" = "محفوظ";
+"Nicht gespeichert" = "غير محفوظ";
+"Nichts wartet, nichts arbeitet" = "لا شيء ينتظر، لا شيء يعمل";
+"Was auf dich wartet und was gerade arbeitet." = "ما ينتظرك وما يعمل الآن.";

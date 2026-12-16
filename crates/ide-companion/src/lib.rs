@@ -16,16 +16,18 @@ mod report;
 mod servers;
 mod snapshot;
 mod tail;
+mod widget;
 
 pub use accounts::{ACCOUNTS_TARGET, AccountShown, Accounts, AgentAccounts, UsageShown};
 pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ANSWERS_CHOICE, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY,
     ASK_TOKEN, ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS,
-    COMMAND_TYPE, Choice, Command, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, IMAGES_MARK,
-    Image, Line, MAX_IMAGES, Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting, Step, TEXT_CHOICE,
-    THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT,
-    WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS, WATCH_MOST, command_record, fit, from_json, hint_json,
-    hinted, image_field, mac_prefix, request_token, thread_record, to_json, wait_record, with_images, without_images,
+    COMMAND_TYPE, Choice, Command, DECLINED_ANSWER, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES, HINT_KEEP, HINT_KEEP_MS,
+    IMAGES_MARK, Image, Line, MAX_IMAGES, Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting, Step,
+    TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION,
+    WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS, WATCH_MOST, command_record, fit, from_json,
+    hint_json, hinted, image_field, mac_prefix, request_token, thread_record, to_json, wait_record, with_images,
+    without_images,
 };
 pub use demo::Demo;
 pub use fetch::{
@@ -36,7 +38,7 @@ pub use fetch::{
     detail_record, is_secret_file, live_record, receipt_record, relative_path,
 };
 pub use grant::{GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, grant_record, granted_fingerprint};
-pub use overview::{Activity, Attention, activity, attention};
+pub use overview::{Activity, Attention, activity, attention, working};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 pub use report::{Adopt, Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};
 use serde::{Deserialize, Serialize};
@@ -45,6 +47,7 @@ pub use servers::{
 };
 pub use snapshot::{Abilities, Device, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
 pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
+pub use widget::{WIDGET_ROWS, WidgetRow, WidgetState};
 
 /// A workspace open on one of the user's Macs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

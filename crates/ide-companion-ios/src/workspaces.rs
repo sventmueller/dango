@@ -1,4 +1,4 @@
-//! The first screen: what needs the user across every Mac (E256), then the workspaces open on the user's Macs, one
+//! The first screen: what needs the user across every Mac (E256) and what works, then the workspaces open on the user's Macs, one
 //! section per Mac.
 
 mod manage;
@@ -10,7 +10,9 @@ use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 
-use ide_companion::{Attention, Demo, Device, Notice, Publication, Snapshots, Source, Status, Workspace, attention};
+use ide_companion::{
+    Attention, Demo, Device, Notice, Publication, Snapshots, Source, Status, Workspace, attention, working,
+};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -47,8 +49,10 @@ pub(crate) struct Ivars {
     active: RefCell<Option<Rc<Snapshots>>>,
     loading: Cell<bool>,
     reload: Cell<bool>,
-    /// What needs the user, the first section while there is any.
-    attention: RefCell<Vec<Attention>>,
+    /// The sections before the Macs' with their titles: what needs the user, then what works, each while there is any.
+    leads: RefCell<Vec<(&'static str, Vec<Attention>)>>,
+    /// What the widget shows, so the same content does not redraw it.
+    widget: RefCell<Option<ide_companion::WidgetState>>,
     /// The snapshots have been read once, so a missing workspace or session is really missing.
     loaded: Cell<bool>,
     /// What to show once the snapshots holding it have arrived.
@@ -140,7 +144,7 @@ define_class!(
         fn open_settings(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(navigation) = self.navigationController() {
-                    navigation.pushViewController_animated(&crate::voice::settings_controller(self.mtm()), true);
+                    navigation.pushViewController_animated(&crate::settings::controller(self.mtm()), true);
                 }
             });
         }
@@ -157,8 +161,8 @@ define_class!(
         #[unsafe(method(tableView:numberOfRowsInSection:))]
         fn row_count(&self, _table: &UITableView, section: NSInteger) -> NSInteger {
             guarded(0, || {
-                if self.is_attention(section) {
-                    return count(self.ivars().attention.borrow().len());
+                if let Some((_, items)) = self.ivars().leads.borrow().get(lead_index(section)) {
+                    return count(items.len());
                 }
                 count(self.group(section).map_or(0, |(_, w)| w.len()) + self.extra_rows(section))
             })
@@ -167,8 +171,8 @@ define_class!(
         #[unsafe(method_id(tableView:titleForHeaderInSection:))]
         fn header(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
             guarded(None, || {
-                if self.is_attention(section) {
-                    return Some(ns(t("Braucht dich")));
+                if let Some((title, _)) = self.ivars().leads.borrow().get(lead_index(section)) {
+                    return Some(ns(title));
                 }
                 self.group(section).map(|(mac, _)| ns(&mac))
             })
@@ -218,6 +222,19 @@ define_class!(
     }
 );
 
+/// The sections before the Macs', each with its title, left out while empty.
+fn leads(source: &dyn Source) -> Vec<(&'static str, Vec<Attention>)> {
+    [(t("Braucht dich"), attention(source)), (t("Arbeitet"), working(source))]
+        .into_iter()
+        .filter(|(_, items)| !items.is_empty())
+        .collect()
+}
+
+/// The index of `section` among the sections before the Macs', past them when it is none of them.
+fn lead_index(section: NSInteger) -> usize {
+    usize::try_from(section).unwrap_or(usize::MAX)
+}
+
 fn count(n: usize) -> NSInteger {
     NSInteger::try_from(n).unwrap_or(NSInteger::MAX)
 }
@@ -234,7 +251,8 @@ impl WorkspacesController {
         let source: Rc<dyn Source> = Rc::new(shown);
         let this = Self::alloc(mtm).set_ivars(Ivars {
             demo,
-            attention: RefCell::new(attention(&*source)),
+            leads: RefCell::new(leads(&*source)),
+            widget: RefCell::default(),
             source: RefCell::new(source),
             groups: RefCell::new(groups),
             devices: RefCell::new(devices),
@@ -483,7 +501,8 @@ impl WorkspacesController {
         *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
         let source: Rc<dyn Source> = active.clone();
         self.ivars().loaded.set(true);
-        *self.ivars().attention.borrow_mut() = attention(&*source);
+        *self.ivars().leads.borrow_mut() = leads(&*source);
+        crate::widget::publish(&crate::widget::state(&*source), &mut self.ivars().widget.borrow_mut());
         *self.ivars().source.borrow_mut() = Rc::clone(&source);
         self.show_empty();
         if let Some(table) = self.tableView() {
@@ -534,7 +553,7 @@ impl WorkspacesController {
         let Some(navigation) = self.navigationController() else {
             return;
         };
-        navigation.pushViewController_animated(&crate::voice::settings_controller(self.mtm()), false);
+        navigation.pushViewController_animated(&crate::settings::controller(self.mtm()), false);
         if then == Some("accounts") {
             let accounts = crate::accounts::controller(self.mtm(), &self.offered_accounts(), self.ivars().demo);
             navigation.pushViewController_animated(&accounts, false);
@@ -641,24 +660,19 @@ impl WorkspacesController {
         }
     }
 
-    /// How many sections come before the Macs: the one of what needs the user, while there is any.
+    /// How many sections come before the Macs: what needs the user and what works, each while there is any.
     fn offset(&self) -> usize {
-        usize::from(!self.ivars().attention.borrow().is_empty())
+        self.ivars().leads.borrow().len()
     }
 
-    fn is_attention(&self, section: NSInteger) -> bool {
-        section == 0 && self.offset() == 1
+    fn is_lead(&self, section: NSInteger) -> bool {
+        lead_index(section) < self.offset()
     }
 
     fn item(&self, path: &NSIndexPath) -> Option<Attention> {
-        if !self.is_attention(path.section()) {
-            return None;
-        }
-        self.ivars()
-            .attention
-            .borrow()
-            .get(usize::try_from(path.row()).ok()?)
-            .cloned()
+        let leads = self.ivars().leads.borrow();
+        let (_, items) = leads.get(lead_index(path.section()))?;
+        items.get(usize::try_from(path.row()).ok()?).cloned()
     }
 
     fn group(&self, section: NSInteger) -> Option<(String, Vec<Workspace>)> {
