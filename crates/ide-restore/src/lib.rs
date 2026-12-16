@@ -415,6 +415,14 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_reads_back_the_same_once_stored_again() {
+        let wide = "92222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222200.0";
+        let text = format!(r#"{{"version":2,"windows":[{{"frame":[{wide},20.0,800.0,600.0],"workspaces":[]}}]}}"#);
+        let saved = read(text.as_bytes()).unwrap();
+        assert_eq!(read(&serde_json::to_vec(&saved).unwrap()).unwrap(), saved);
+    }
+
+    #[test]
     fn a_window_stored_before_native_tabs_still_opens() {
         let old = serde_json::json!({
             "version": 2,
