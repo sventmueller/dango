@@ -4,6 +4,7 @@
 - Adăugarea unui server și crearea unui spațiu de lucru sunt acum pași separați, astfel încât un server poate începe gol. Pe iPhone, un spațiu de lucru nou alege un dosar din dosarul de pornire al serverului, poate crea unul nou și cere Face ID sau codul dumneavoastră înainte de a avea încredere în el.
 - Pe Linux, `ide-server workspace list|add|remove|rename|trust` face același lucru din linia de comandă.
 - Spațiile de lucru existente, dosarele de încredere și aranjamentele ferestrelor sunt preluate la prima pornire.
+- În bara laterală, un spațiu de lucru la distanță își afișează adresa ca `ssh://account:folder` în locul comutatorului de conexiune, cu portocaliu cât timp este deconectat și cu roșu când conexiunea a eșuat; Reconectare, Deconectare și Editare conexiune se află în meniul său contextual.
 
 ## iPhone
 - PDF-urile, imaginile, documentele Office și celelalte fișiere pe care iPhone-ul le previzualizează se deschid din nou pentru spațiile de lucru de pe un server la care iPhone-ul ajunge direct; înainte veneau doar prin iCloud, pe care un server Linux nu îl folosește.

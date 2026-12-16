@@ -14,6 +14,7 @@ workspace = true
 ide-secrets = { path = "../ide-secrets" }
 ide-net = { path = "../ide-net" }
 ide-core = { path = "../ide-core" }
+ide-git.workspace = true
 ide-process = { path = "../ide-process" }
 ide-product = { path = "../ide-product" }
 base64 = "0.23.1"

@@ -111,13 +111,20 @@ fn changed(
         return;
     }
     let git = git_may_have_changed(event);
+    let only_files = match event {
+        WatchEvent::Changed(changes) => changes.only_files(),
+        WatchEvent::Rescan(_) => None,
+    };
     let root = root.to_path_buf();
     main_soon(move || {
         let host = crate::host::host();
         if git {
             host.git_changed(&root);
         }
-        host.changed(&root);
+        match &only_files {
+            Some(paths) => host.paths_changed(&root, paths),
+            None => host.changed(&root),
+        }
     });
 }
 

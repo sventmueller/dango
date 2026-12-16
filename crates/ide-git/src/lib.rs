@@ -2,6 +2,9 @@
 //! remotes, branches, the history as a graph with what each commit changed, the stash, worktrees and bringing a
 //! branch's work over by merge or cherry-pick.
 //!
+//! [`forge`] reads which CI service and host a remote URL names, and [`permalink`] links lines of a file or a commit
+//! on the remote's web pages (E364), both without running git.
+//!
 //! [`panel`] is what the app's Git panel decides without AppKit: its rows, the commit graph and its words for git's
 //! errors; [`ThreadTree`] and [`TreeState`] describe the worktree of an AI thread or a work order.
 //!
@@ -42,6 +45,7 @@ mod destructive;
 mod diff;
 mod error;
 mod files;
+pub mod forge;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
@@ -57,6 +61,7 @@ pub mod neutral;
 mod operation;
 pub mod panel;
 mod path;
+pub mod permalink;
 mod published;
 #[cfg(feature = "orders")]
 mod refs;

@@ -4,6 +4,7 @@
 - Pridanie servera a vytvorenie pracovného priestoru sú teraz samostatné kroky, takže server môže začať prázdny. Na iPhone si nový pracovný priestor vyberie priečinok v domovskom priečinku servera, môže vytvoriť nový a pred tým, ako mu začne dôverovať, si vyžiada Face ID alebo váš kód.
 - V Linuxe robí to isté z príkazového riadka `ide-server workspace list|add|remove|rename|trust`.
 - Existujúce pracovné priestory, dôveryhodné priečinky a rozloženia okien sa pri prvom spustení prenesú.
+- Vzdialený pracovný priestor v bočnom paneli namiesto prepínača pripojenia zobrazuje svoju adresu ako `ssh://account:folder`, oranžovo pri odpojení a červeno pri zlyhaní pripojenia; Znova pripojiť, Odpojiť a Upraviť pripojenie sú v jeho kontextovej ponuke.
 
 ## iPhone
 - PDF súbory, obrázky, dokumenty Office a ďalšie súbory, ktoré iPhone zobrazuje v náhľade, sa opäť otvárajú pre pracovné priestory na serveri, na ktorý iPhone dosiahne priamo; predtým prichádzali iba cez iCloud, ktorý server s Linuxom nepoužíva.

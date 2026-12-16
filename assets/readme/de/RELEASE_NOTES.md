@@ -4,6 +4,7 @@
 - Einen Server hinzufügen und einen Arbeitsbereich anlegen sind jetzt getrennte Schritte, sodass ein Server auch leer beginnen kann. Auf dem iPhone wählt ein neuer Arbeitsbereich einen Ordner im Benutzerordner des Servers, kann einen neuen anlegen und fragt nach Face ID oder deinem Code, bevor er ihm vertraut.
 - Unter Linux erledigt `ide-server workspace list|add|remove|rename|trust` dasselbe von der Kommandozeile.
 - Bestehende Arbeitsbereiche, vertraute Ordner und Fensteranordnungen werden beim ersten Start übernommen.
+- In der Seitenleiste zeigt ein entfernter Arbeitsbereich statt des Verbindungsschalters seine Adresse als `ssh://account:folder`, orange, solange er getrennt ist, und rot, wenn die Verbindung fehlschlug; Neu verbinden, Trennen und Verbindung bearbeiten stehen in seinem Kontextmenü.
 
 ## iPhone
 - PDFs, Bilder, Office-Dokumente und andere Dateien, die das iPhone in der Vorschau zeigt, öffnen sich wieder für Arbeitsbereiche auf einem Server, den das iPhone direkt erreicht; bisher kamen sie nur über iCloud, das ein Linux-Server nicht nutzt.

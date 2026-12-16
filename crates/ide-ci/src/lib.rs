@@ -31,7 +31,6 @@ mod auth;
 mod client;
 mod error;
 mod folder;
-mod forge;
 mod github;
 mod gitlab;
 mod http;
@@ -39,7 +38,6 @@ pub mod log;
 mod model;
 pub mod oauth;
 pub mod panel;
-pub mod permalink;
 mod write;
 
 pub use auth::{
@@ -51,4 +49,5 @@ pub use error::{Error, Result};
 pub use folder::{FolderCi, LogTail, Unavailable};
 pub use forge::{Forge, HostRule, Kind, RemoteUrl, candidates};
 pub use http::{Method, Network, Recorded, Request, Response, Transport, now};
+pub use ide_git::{forge, permalink};
 pub use model::{Issue, Item, Job, Run, Stage, State, Step, Workflow, manual_workflows, seconds, stages};

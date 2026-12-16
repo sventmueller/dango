@@ -142,6 +142,11 @@ impl Host for App {
         record(&CALLS, format!("changed {}", root.display()));
     }
 
+    fn paths_changed(&self, root: &Path, paths: &[PathBuf]) {
+        let names: Vec<String> = paths.iter().map(PathBuf::as_path).map(name).collect();
+        record(&CALLS, format!("paths changed {} {}", root.display(), names.join(" ")));
+    }
+
     fn store(&self, root: &Path) -> Option<Arc<dyn Store>> {
         (root == roots().0).then(|| Arc::new(Server) as Arc<dyn Store>)
     }
@@ -447,6 +452,7 @@ fn defaults(mtm: MainThreadMarker) {
     plain.files_changed(&[PathBuf::from("/p")]);
     plain.git_changed(Path::new("/p"));
     plain.changed(Path::new("/p"));
+    plain.paths_changed(Path::new("/p"), &[PathBuf::from("/p/a.rs")]);
     assert_eq!(lines(&plain.0).len(), 3, "the notes of changes do nothing by default");
 }
 
@@ -526,6 +532,10 @@ fn local(mtm: MainThreadMarker, state: &State) {
             && calls.contains(&format!("git changed {root}"))
     });
     spin_until("the list shows the new file", || outline.numberOfRows() >= 2);
+    std::fs::write(&made, "written").expect("a write into the folder");
+    spin_until("the app heard which file alone changed", || {
+        lines(&CALLS).contains(&format!("paths changed {root} made.txt"))
+    });
     ide_ui_files::show_ignored_changed(state);
     ide_ui_files::detach(state, &workspace);
     assert!(ide_ui_files::of(state, &workspace).is_none(), "a detached list is gone");

@@ -4,6 +4,7 @@
 - Dodavanje poslužitelja i stvaranje radnog prostora sada su odvojeni koraci, pa poslužitelj može započeti prazan. Na iPhoneu novi radni prostor bira mapu u početnoj mapi poslužitelja, može stvoriti novu i traži Face ID ili tvoj kôd prije nego što joj počne vjerovati.
 - Na Linuxu `ide-server workspace list|add|remove|rename|trust` radi isto iz naredbenog retka.
 - Postojeći radni prostori, pouzdane mape i rasporedi prozora prenose se pri prvom pokretanju.
+- U bočnoj traci udaljeni radni prostor umjesto prekidača veze prikazuje svoju adresu kao `ssh://account:folder`, narančasto dok je odspojen i crveno kad veza nije uspjela; Ponovno poveži, Odspoji i Uredi vezu nalaze se u njegovom kontekstualnom izborniku.
 
 ## iPhone
 - PDF-ovi, slike, Office dokumenti i druge datoteke koje iPhone pregledava ponovno se otvaraju za radne prostore na poslužitelju do kojeg iPhone dopire izravno; prije su stizale samo preko iClouda, koji Linux poslužitelj ne koristi.

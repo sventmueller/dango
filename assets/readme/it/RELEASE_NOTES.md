@@ -4,6 +4,7 @@
 - Aggiungere un server e creare uno spazio di lavoro ora sono passaggi separati, così un server può partire vuoto. Su iPhone, un nuovo spazio di lavoro sceglie una cartella nella cartella Inizio del server, può crearne una nuova e chiede Face ID o il codice prima di considerarla attendibile.
 - Su Linux, `ide-server workspace list|add|remove|rename|trust` fa lo stesso dalla riga di comando.
 - Gli spazi di lavoro esistenti, le cartelle attendibili e le disposizioni delle finestre vengono mantenuti al primo avvio.
+- Nella barra laterale, uno spazio di lavoro remoto mostra il suo indirizzo come `ssh://account:folder` al posto dell’interruttore di connessione, in arancione quando è disconnesso e in rosso quando la connessione non è riuscita; Riconnetti, Disconnetti e Modifica connessione si trovano nel suo menu contestuale.
 
 ## iPhone
 - PDF, immagini, documenti Office e altri file di cui l’iPhone mostra l’anteprima si aprono di nuovo per gli spazi di lavoro su un server che l’iPhone raggiunge direttamente; prima arrivavano solo tramite iCloud, che un server Linux non usa.

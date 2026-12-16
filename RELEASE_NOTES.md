@@ -4,6 +4,7 @@
 - Adding a server and creating a workspace are separate steps now, so a server can start out empty. On the iPhone, a new workspace picks a folder in the server's home folder, can create a new one, and asks for Face ID or your code before it trusts it.
 - On Linux, `ide-server workspace list|add|remove|rename|trust` does the same from the command line.
 - Existing workspaces, trusted folders and window layouts carry over on the first start.
+- In the sidebar, a remote workspace shows its address as `ssh://account:folder` in place of the connection switch, orange while disconnected and red when the connection failed; Reconnect, Disconnect and Edit Connection are in its context menu.
 
 ## iPhone
 - PDFs, pictures, Office documents and other files the iPhone previews open again for workspaces on a server the iPhone reaches directly; they came only through iCloud before, which a Linux server does not use.

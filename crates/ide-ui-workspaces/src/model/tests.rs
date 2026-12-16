@@ -256,12 +256,19 @@ fn a_remote_workspace_names_its_machine_and_folder_with_tilde_for_home() {
         folder: String::new(),
         connection: Connection::Connected,
     });
-    assert_eq!(row.detail(home), "sven@evo-1:2222:~ · main");
+    assert_eq!(row.detail(home), "ssh://sven@evo-1:2222:~ · main");
+    assert_eq!(
+        row.spoken(home),
+        format!(
+            "tapa, ssh://sven@evo-1:2222:~ · main, {}",
+            Connection::Connected.spoken()
+        )
+    );
     let mut other = row.clone();
     if let Some(remote) = other.remote.as_mut() {
         remote.connection = Connection::Failed;
     }
-    assert!(!other.looks_like(&row), "the switch shows the connection");
+    assert!(!other.looks_like(&row), "the second line shows the connection");
 }
 
 #[test]

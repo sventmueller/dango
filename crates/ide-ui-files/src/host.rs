@@ -78,6 +78,13 @@ pub trait Host {
     fn changed(&self, root: &Path) {
         let _ = root;
     }
+    /// Only the files `paths` below `root` changed, no folder and nothing in `.git`, so that a status of those files
+    /// alone tells what git sees (E363); a host hands them to `ide_ui_git::files_changed`. Told by
+    /// [`crate::watch_narrowly`] in place of [`Host::changed`].
+    fn paths_changed(&self, root: &Path, paths: &[PathBuf]) {
+        let _ = paths;
+        self.changed(root);
+    }
     /// Whether the list shows files that git ignores and hidden ones, dimmed.
     fn show_ignored(&self) -> bool {
         false

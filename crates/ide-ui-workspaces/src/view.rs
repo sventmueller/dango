@@ -270,11 +270,6 @@ define_class!(
             guarded((), || self.act(item, RowAction::EditConnection));
         }
 
-        #[unsafe(method(termSidebarRemote:))]
-        fn remote(&self, sender: &NSButton) {
-            guarded((), || self.pop_up_connection_menu(sender));
-        }
-
         #[unsafe(method(termSidebarShowInFinder:))]
         fn show_in_finder(&self, item: &NSMenuItem) {
             guarded((), || {
@@ -549,18 +544,6 @@ impl Sidebar {
             ide_ui_common::util::set_target(&item, self as &AnyObject);
             menu.addItem(&item);
         }
-    }
-
-    /// The menu of a remote workspace's connection below its switch `button`.
-    fn pop_up_connection_menu(&self, button: &NSButton) {
-        let Ok(id) = u64::try_from(button.tag()) else { return };
-        if self.ivars().acted.borrow().is_none() {
-            return;
-        }
-        let menu = NSMenu::new(self.mtm());
-        self.add_connection_items(&menu, id);
-        let below = objc2_foundation::NSPoint::new(0.0, button.bounds().size.height + 4.0);
-        menu.popUpMenuPositioningItem_atLocation_inView(None, below, Some(button));
     }
 
     fn entry_of(&self, item: &NSMenuItem) -> Option<Workspace> {

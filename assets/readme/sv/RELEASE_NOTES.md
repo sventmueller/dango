@@ -4,6 +4,7 @@
 - Att lägga till en server och att skapa en arbetsyta är nu separata steg, så en server kan börja tom. På iPhone väljer en ny arbetsyta en mapp i serverns hemmapp, kan skapa en ny och ber om Face ID eller din kod innan den litar på den.
 - På Linux gör `ide-server workspace list|add|remove|rename|trust` samma sak från kommandoraden.
 - Befintliga arbetsytor, betrodda mappar och fönsterlayouter förs över vid första starten.
+- I sidofältet visar en fjärrarbetsyta sin adress som `ssh://account:folder` i stället för anslutningsreglaget, orange medan den är frånkopplad och röd när anslutningen misslyckades; Anslut igen, Koppla från och Redigera anslutning finns i dess kontextmeny.
 
 ## iPhone
 - PDF:er, bilder, Office-dokument och andra filer som iPhone förhandsvisar öppnas igen för arbetsytor på en server som iPhone når direkt; tidigare kom de bara via iCloud, som en Linuxserver inte använder.
