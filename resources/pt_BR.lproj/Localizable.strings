@@ -3205,7 +3205,6 @@
 "Server direkt" = "Servidores Diretos";
 "Server koppeln" = "Emparelhar Servidor";
 "Server koppeln …" = "Emparelhar Servidor…";
-"Server verwalten …" = "Gerenciar Servidores…";
 "Server neu starten, während Agenten noch arbeiten?" = "Reiniciar o servidor enquanto agentes ainda estão trabalhando?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Conectado via {}, versão {}: {} sessões em {} espaços de trabalho.";
 "Zugang über das Netzwerk" = "Acesso pela Rede";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "No Dango do Mac, ative “Usar Várias Contas” em Ajustes > Agentes.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "A troca vale para novas sessões; as que estão em andamento mantêm a conta. Adicione e remova contas no Dango do Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Escolha com qual conta do Claude ou do Codex as novas sessões rodam nos seus Macs e veja quanto cada assinatura já consumiu.";
-"Konten wechseln …" = "Trocar de Conta…";
 "{} Server neu starten?" = "Reiniciar Servidor do {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "A atualização está instalada, mas o servidor ainda executa a versão antiga.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Reiniciar encerra o que está sendo executado nele agora: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} permite que você confirme com o Face ID que um servidor pode executar o código de um projeto.";
 "Übergeordneter Ordner" = "Pasta Superior";
 "„{}“ vertrauen?" = "Confiar em “{}”?";
+"Gespeichert" = "Salva";
+"Nicht gespeichert" = "Não salva";
+"Nichts wartet, nichts arbeitet" = "Nada esperando, nada trabalhando";
+"Was auf dich wartet und was gerade arbeitet." = "O que espera por você e o que está trabalhando agora.";

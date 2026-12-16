@@ -48,6 +48,23 @@ pub fn attention(source: &dyn Source) -> Vec<Attention> {
     waiting
 }
 
+/// The agent threads and orders at work in `source`, in the order of the workspaces; terminals do not count, as in
+/// [`activity`].
+pub fn working(source: &dyn Source) -> Vec<Attention> {
+    let mut working = Vec::new();
+    for workspace in &source.workspaces() {
+        for session in source.sessions(&workspace.id) {
+            if session.status == Status::Running && session.kind != Kind::Terminal {
+                working.push(Attention {
+                    workspace: workspace.clone(),
+                    session: Some(session.clone()),
+                });
+            }
+        }
+    }
+    working
+}
+
 /// How many agent threads and orders of a workspace are at work and how many wait for the user.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Activity {
@@ -92,6 +109,18 @@ mod tests {
         assert!(
             items.iter().any(|a| a.session.is_none()),
             "the demo has a failed pipeline"
+        );
+    }
+
+    #[test]
+    fn what_works_is_every_running_agent_and_order_but_no_terminal() {
+        let items = working(&Demo);
+        assert_eq!(items.len(), 1, "the demo's site has one agent at work");
+        assert!(items.iter().all(|a| a.status() == Status::Running));
+        assert!(
+            items
+                .iter()
+                .all(|a| a.session.as_ref().is_some_and(|s| s.kind != Kind::Terminal))
         );
     }
 

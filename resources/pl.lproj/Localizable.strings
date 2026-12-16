@@ -3205,7 +3205,6 @@
 "Server direkt" = "Serwery bezpośrednio";
 "Server koppeln" = "Paruj serwer";
 "Server koppeln …" = "Paruj serwer…";
-"Server verwalten …" = "Zarządzaj serwerami…";
 "Server neu starten, während Agenten noch arbeiten?" = "Uruchomić ponownie serwer, gdy agenci nadal pracują?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Połączono przez {}, wersja {}: sesje: {}, obszary robocze: {}.";
 "Zugang über das Netzwerk" = "Dostęp przez sieć";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "W Dango na Macu włącz „Używaj wielu kont” w Ustawienia > Agenty.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Zmiana dotyczy nowych sesji; trwające zachowują swoje konto. Konta dodawaj i usuwaj w Dango na Macu.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Wybierz, z którym kontem Claude lub Codex działają nowe sesje na Twoich Macach, i zobacz, ile zużyła każda subskrypcja.";
-"Konten wechseln …" = "Zmień konto…";
 "{} Server neu starten?" = "Uruchomić ponownie serwer {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizacja jest zainstalowana, ale serwer nadal działa w starej wersji.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Ponowne uruchomienie zakończy to, co teraz w nim działa: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} pozwala potwierdzić za pomocą Face ID, że serwer może uruchamiać kod projektu.";
 "Übergeordneter Ordner" = "Folder nadrzędny";
 "„{}“ vertrauen?" = "Zaufać „{}”?";
+"Gespeichert" = "Zapisany";
+"Nicht gespeichert" = "Niezapisany";
+"Nichts wartet, nichts arbeitet" = "Nic nie czeka, nic nie pracuje";
+"Was auf dich wartet und was gerade arbeitet." = "Co na ciebie czeka i co właśnie pracuje.";

@@ -3205,7 +3205,6 @@
 "Server direkt" = "Servers direct";
 "Server koppeln" = "Koppel server";
 "Server koppeln …" = "Koppel server…";
-"Server verwalten …" = "Beheer servers…";
 "Server neu starten, während Agenten noch arbeiten?" = "Server herstarten terwijl agents nog werken?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Verbonden via {}, versie {}: {} sessies in {} werkruimten.";
 "Zugang über das Netzwerk" = "Toegang via het netwerk";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Zet in Dango op de Mac onder Instellingen > Agents ‘Meerdere accounts gebruiken’ aan.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Een wissel geldt voor nieuwe sessies; lopende sessies houden hun account. Voeg accounts toe en verwijder ze in Dango op de Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Kies met welk Claude- of Codex-account nieuwe sessies op je Macs draaien, en zie hoeveel elk abonnement heeft verbruikt.";
-"Konten wechseln …" = "Wissel van account…";
 "{} Server neu starten?" = "{}-server herstarten?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "De update is geïnstalleerd, maar de server draait nog de oude versie.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Een herstart beëindigt wat er nu in draait: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "Met {} kun je met Face ID bevestigen dat een server de code van een project mag uitvoeren.";
 "Übergeordneter Ordner" = "Bovenliggende map";
 "„{}“ vertrauen?" = "'{}' vertrouwen?";
+"Gespeichert" = "Bewaard";
+"Nicht gespeichert" = "Niet bewaard";
+"Nichts wartet, nichts arbeitet" = "Niets wacht, niets is bezig";
+"Was auf dich wartet und was gerade arbeitet." = "Wat op je wacht en wat nu bezig is.";

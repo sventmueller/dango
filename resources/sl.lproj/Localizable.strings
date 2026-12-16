@@ -3205,7 +3205,6 @@
 "Server direkt" = "Neposredni strežniki";
 "Server koppeln" = "Seznani strežnik";
 "Server koppeln …" = "Seznani strežnik …";
-"Server verwalten …" = "Upravljaj strežnike …";
 "Server neu starten, während Agenten noch arbeiten?" = "Želite znova zagnati strežnik, medtem ko agenti še delajo?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Povezano prek {}, različica {}: seje: {}, delovni prostori: {}.";
 "Zugang über das Netzwerk" = "Dostop prek omrežja";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "V Dangu na Macu vklopi »Uporabi več računov« v Nastavitve > Agenti.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Zamenjava velja za nove seje; tiste, ki tečejo, obdržijo svoj račun. Račune dodajaj in odstranjuj v Dangu na Macu.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Izberi, s katerim računom za Claude ali Codex tečejo nove seje na tvojih Macih, in poglej, koliko je porabila vsaka naročnina.";
-"Konten wechseln …" = "Zamenjaj račun…";
 "{} Server neu starten?" = "Želite znova zagnati strežnik {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Posodobitev je nameščena, vendar strežnik še vedno izvaja staro različico.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Ponovni zagon konča, kar se v njem trenutno izvaja: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} vam omogoča, da s Face ID potrdite, da sme strežnik izvajati kodo projekta.";
 "Übergeordneter Ordner" = "Nadrejena mapa";
 "„{}“ vertrauen?" = "Želite zaupati »{}«?";
+"Gespeichert" = "Shranjeno";
+"Nicht gespeichert" = "Ni shranjeno";
+"Nichts wartet, nichts arbeitet" = "Nič ne čaka, nič ne dela";
+"Was auf dich wartet und was gerade arbeitet." = "Kaj te čaka in kaj ravno dela.";

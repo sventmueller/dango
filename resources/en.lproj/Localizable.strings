@@ -3238,7 +3238,6 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Over Tailscale or a tunnel, the iPhone reaches a server without going through iCloud.";
 "„{}“ vergessen" = "Forget “{}”";
 "Server koppeln …" = "Pair Server…";
-"Server verwalten …" = "Manage Servers…";
 "Server koppeln" = "Pair Server";
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "The server’s address on the tailnet or that of a tunnel, with the port if it is not 7341.";
 "Der Code, den der Server zeigt: auf dem Mac in den Einstellungen unter Server, unter Linux mit „ide-server pair“." = "The code the server shows: on the Mac in Settings under Server, on Linux with “ide-server pair”.";
@@ -3297,7 +3296,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "In Dango on the Mac, turn on “Use Several Accounts” in Settings > Agents.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "A switch applies to new sessions; running ones keep their account. Add and remove accounts in Dango on the Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Choose which Claude or Codex account new sessions on your Macs run with, and see how much of each subscription is used.";
-"Konten wechseln …" = "Switch Accounts…";
 "{} Server neu starten?" = "Restart {} Server?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "The update is installed, but the server still runs the old version.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "A restart ends what runs in it right now: {}.";
@@ -3496,3 +3494,7 @@
 "Vom iPhone vertraut" = "Trusted from iPhone";
 "Vertrauen vom iPhone entziehen" = "Revoke Trust Given from iPhone";
 "Das Vertrauen ließ sich nicht entziehen" = "The trust could not be revoked";
+"Gespeichert" = "Stored";
+"Nicht gespeichert" = "Not Stored";
+"Nichts wartet, nichts arbeitet" = "Nothing waiting, nothing working";
+"Was auf dich wartet und was gerade arbeitet." = "What waits for you and what is working right now.";

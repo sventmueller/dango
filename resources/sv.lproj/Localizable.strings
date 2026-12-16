@@ -3205,7 +3205,6 @@
 "Server direkt" = "Direkta servrar";
 "Server koppeln" = "Parkoppla server";
 "Server koppeln …" = "Parkoppla server…";
-"Server verwalten …" = "Hantera servrar…";
 "Server neu starten, während Agenten noch arbeiten?" = "Vill du starta om servern medan agenter fortfarande arbetar?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Ansluten via {}, version {}: {} sessioner i {} arbetsytor.";
 "Zugang über das Netzwerk" = "Nätverksåtkomst";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Slå på ”Använd flera konton” i Dango på Macen under Inställningar > Agenter.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Ett byte gäller nya sessioner; pågående behåller sitt konto. Lägg till och ta bort konton i Dango på Macen.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Välj vilket Claude- eller Codex-konto nya sessioner på dina Macar körs med, och se hur mycket varje abonnemang har använt.";
-"Konten wechseln …" = "Byt konto…";
 "{} Server neu starten?" = "Vill du starta om {}-servern?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Uppdateringen är installerad, men servern kör fortfarande den gamla versionen.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "En omstart avslutar det som körs i den just nu: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "Med {} kan du bekräfta med Face ID att en server får köra ett projekts kod.";
 "Übergeordneter Ordner" = "Överordnad mapp";
 "„{}“ vertrauen?" = "Vill du lita på ”{}”?";
+"Gespeichert" = "Sparad";
+"Nicht gespeichert" = "Inte sparad";
+"Nichts wartet, nichts arbeitet" = "Inget väntar, inget arbetar";
+"Was auf dich wartet und was gerade arbeitet." = "Det som väntar på dig och det som arbetar just nu.";

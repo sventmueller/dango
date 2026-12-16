@@ -3205,7 +3205,6 @@
 "Server direkt" = "שרתים ישירים";
 "Server koppeln" = "צימוד שרת";
 "Server koppeln …" = "צימוד שרת…";
-"Server verwalten …" = "ניהול שרתים…";
 "Server neu starten, während Agenten noch arbeiten?" = "להפעיל מחדש את השרת בזמן שסוכנים עדיין עובדים?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "מחובר דרך {}, גירסה {}: {} סשנים ב-{} סביבות עבודה.";
 "Zugang über das Netzwerk" = "גישה דרך הרשת";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "ב-Dango ב-Mac, הפעל את „שימוש בכמה חשבונות“ בהגדרות > סוכנים.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "החלפה חלה על סשנים חדשים; סשנים פעילים שומרים על החשבון שלהם. הוסף והסר חשבונות ב-Dango ב-Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "בחר עם איזה חשבון Claude או Codex ירוצו סשנים חדשים במחשבי ה-Mac שלך, וראה כמה כל מינוי צרך.";
-"Konten wechseln …" = "החלפת חשבון…";
 "{} Server neu starten?" = "להפעיל מחדש את שרת {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "העדכון הותקן, אבל השרת עדיין פועל בגרסה הישנה.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "הפעלה מחדש מסיימת את מה שרץ בו כרגע: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "‏{} מאפשר לאשר באמצעות Face ID ששרת רשאי להריץ את הקוד של פרויקט.";
 "Übergeordneter Ordner" = "תיקיית האב";
 "„{}“ vertrauen?" = "לתת אמון ב-״{}״?";
+"Gespeichert" = "נשמר";
+"Nicht gespeichert" = "לא נשמר";
+"Nichts wartet, nichts arbeitet" = "שום דבר לא ממתין, שום דבר לא עובד";
+"Was auf dich wartet und was gerade arbeitet." = "מה ממתין לך ומה עובד כרגע.";

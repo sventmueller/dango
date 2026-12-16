@@ -9,8 +9,8 @@ use ide_companion::{
 };
 use ide_session::{Command, PlanAnswer};
 use ide_thread::{
-    Activity, Answer, Attachment, BackgroundItem, BackgroundKind, Entry, EntryKind, Lane, PermissionOption, TaskStatus,
-    Thread, TodoStatus, ToolStatus, UserMessage,
+    Activity, Answer, Attachment, BackgroundItem, BackgroundKind, DECLINED_ANSWER, Entry, EntryKind, Lane,
+    PermissionOption, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
 };
 use splat_i18n::{t, tf};
 
@@ -45,6 +45,7 @@ pub(crate) fn view(session: &str, workspace: &str, thread: &Thread) -> ThreadVie
             .filter_map(|entry| {
                 let mut asked = request(entry)?;
                 asked.token = token(&id, entry)?;
+                asked.declinable = declinable(&entry.kind, thread.agent());
                 Some(asked)
             })
             .collect(),
@@ -256,6 +257,17 @@ fn choice(id: &str, label: &str, allows: bool) -> Choice {
     }
 }
 
+/// Whether the iPhone's close button can decline a request of `kind` from agent `agent` with the turn going on, as
+/// on the Mac (E284): a question always, a permission that offers a refusal, Claude's plan, which goes back to planning.
+fn declinable(kind: &EntryKind, agent: &str) -> bool {
+    match kind {
+        EntryKind::Question(_) => true,
+        EntryKind::PermissionRequest(asked) => asked.options.contains(&PermissionOption::Deny),
+        EntryKind::PlanApproval(_) => agent == "claude",
+        _ => false,
+    }
+}
+
 /// An answer of the iPhone as its command names it.
 pub(crate) struct Given<'a> {
     pub(crate) choice: &'a str,
@@ -263,9 +275,13 @@ pub(crate) struct Given<'a> {
     pub(crate) answers: &'a [String],
 }
 
-/// The session command that gives `given` to request `entry`, `None` when the answer does not fit the request.
-pub(crate) fn answer(entry: &Entry, given: &Given<'_>) -> Option<Command> {
+/// The session command that gives `given` to request `entry` of agent `agent`, `None` when the answer does not fit the
+/// request.
+pub(crate) fn answer(entry: &Entry, agent: &str, given: &Given<'_>) -> Option<Command> {
     let request = request_id(&entry.kind)?.to_owned();
+    if given.choice == CANCEL_CHOICE && declinable(&entry.kind, agent) {
+        return Some(decline(&entry.kind, request));
+    }
     match (&entry.kind, given.choice) {
         (EntryKind::PermissionRequest(_), CANCEL_CHOICE) => Some(Command::AnswerOption { request, option: None }),
         (EntryKind::PermissionRequest(_), TEXT_CHOICE) => Some(Command::AnswerPermission {
@@ -312,6 +328,30 @@ pub(crate) fn answer(entry: &Entry, given: &Given<'_>) -> Option<Command> {
             reply: PlanAnswer::Revise(given.text.map(str::to_owned)),
         }),
         _ => None,
+    }
+}
+
+/// The command that declines request `request` of `kind` so that the agent's turn goes on.
+fn decline(kind: &EntryKind, request: String) -> Command {
+    match kind {
+        EntryKind::Question(asked) => Command::AnswerQuestions {
+            request,
+            answers: (asked.items.iter())
+                .map(|item| Answer {
+                    question: item.question.clone(),
+                    answer: DECLINED_ANSWER.to_owned(),
+                })
+                .collect(),
+        },
+        EntryKind::PlanApproval(_) => Command::AnswerPlan {
+            request,
+            reply: PlanAnswer::Revise(None),
+        },
+        _ => Command::AnswerPermission {
+            request,
+            allow: false,
+            reason: None,
+        },
     }
 }
 

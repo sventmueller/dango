@@ -10,12 +10,12 @@ use ide_companion::Notice;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_foundation::{NSData, NSDictionary, NSError, NSObjectProtocol, NSString};
+use objc2_foundation::{NSData, NSDictionary, NSError, NSObjectProtocol, NSSet, NSString, NSURL};
 use objc2_ui_kit::{
     UIApplication, UIApplicationDelegate, UIApplicationLaunchOptionsKey, UIApplicationState, UIBackgroundFetchResult,
-    UIBlurEffect, UIBlurEffectStyle, UIDevice, UINavigationController, UIResponder, UIScene, UISceneConnectionOptions,
-    UISceneDelegate, UISceneSession, UIView, UIViewAutoresizing, UIVisualEffect, UIVisualEffectView, UIWindow,
-    UIWindowScene, UIWindowSceneDelegate,
+    UIBlurEffect, UIBlurEffectStyle, UIDevice, UINavigationController, UIOpenURLContext, UIResponder, UIScene,
+    UISceneConnectionOptions, UISceneDelegate, UISceneSession, UIView, UIViewAutoresizing, UIVisualEffect,
+    UIVisualEffectView, UIWindow, UIWindowScene, UIWindowSceneDelegate,
 };
 use objc2_user_notifications::{
     UNNotification, UNNotificationPresentationOptions, UNNotificationResponse, UNUserNotificationCenter,
@@ -197,8 +197,16 @@ define_class!(
 
     unsafe impl UISceneDelegate for SceneDelegate {
         #[unsafe(method(scene:willConnectToSession:options:))]
-        fn will_connect(&self, scene: &UIScene, _session: &UISceneSession, _options: &UISceneConnectionOptions) {
-            guarded((), || self.open(scene));
+        fn will_connect(&self, scene: &UIScene, _session: &UISceneSession, options: &UISceneConnectionOptions) {
+            guarded((), || {
+                self.open(scene);
+                self.follow(&options.URLContexts());
+            });
+        }
+
+        #[unsafe(method(scene:openURLContexts:))]
+        fn open_urls(&self, _scene: &UIScene, contexts: &NSSet<UIOpenURLContext>) {
+            guarded((), || self.follow(contexts));
         }
 
         #[unsafe(method(sceneDidBecomeActive:))]
@@ -293,6 +301,38 @@ impl SceneDelegate {
             notify::open(mtm, notice);
         }
     }
+}
+
+impl SceneDelegate {
+    /// Shows what a link of the widget names, `<bundle id>://open/<workspace>[/<session>]`, over the first screen.
+    fn follow(&self, contexts: &NSSet<UIOpenURLContext>) {
+        let Some(path) = contexts.iter().find_map(|context| widget_path(&context.URL())) else {
+            return;
+        };
+        let Some(navigation) = (self.ivars().window.get())
+            .and_then(|window| window.rootViewController())
+            .and_then(|root| root.downcast::<UINavigationController>().ok())
+        else {
+            return;
+        };
+        navigation.popToRootViewControllerAnimated(false);
+        let root = navigation.viewControllers().firstObject();
+        if let Some(list) = root
+            .as_deref()
+            .and_then(|root| root.downcast_ref::<WorkspacesController>())
+        {
+            list.open(&path);
+        }
+    }
+}
+
+/// The `<workspace>[/<session>]` a widget's link opens.
+fn widget_path(url: &NSURL) -> Option<String> {
+    if url.scheme()?.to_string() != ide_product::COMPANION_BUNDLE_ID || url.host()?.to_string() != "open" {
+        return None;
+    }
+    let path = url.path()?.to_string();
+    Some(path.trim_start_matches('/').to_owned()).filter(|path| !path.is_empty())
 }
 
 /// The app was launched with argument `flag`.

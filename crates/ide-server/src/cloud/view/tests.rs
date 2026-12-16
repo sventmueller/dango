@@ -41,16 +41,35 @@ fn a_permission_request_offers_its_options_and_takes_them_back() {
         answers: &[],
     };
     assert!(matches!(
-        answer(&entry, &given("p1")),
+        answer(&entry, "codex", &given("p1")),
         Some(Command::AnswerOption { option: Some(1), .. })
     ));
-    assert!(answer(&entry, &given("p9")).is_none());
+    assert!(answer(&entry, "codex", &given("p9")).is_none());
     assert!(matches!(
-        answer(&entry, &given(TEXT_CHOICE)),
+        answer(&entry, "codex", &given(TEXT_CHOICE)),
         Some(Command::AnswerPermission { allow: false, .. })
     ));
     assert!(matches!(
-        answer(&entry, &given(CANCEL_CHOICE)),
+        answer(&entry, "codex", &given(CANCEL_CHOICE)),
+        Some(Command::AnswerPermission {
+            allow: false,
+            reason: None,
+            ..
+        })
+    ));
+    let only_allows = Entry {
+        kind: EntryKind::PermissionRequest(PermissionRequest {
+            options: vec![PermissionOption::AllowOnce],
+            ..match entry.kind {
+                EntryKind::PermissionRequest(asked) => asked,
+                _ => unreachable!(),
+            }
+        }),
+        ..entry
+    };
+    assert!(!declinable(&only_allows.kind, "claude"));
+    assert!(matches!(
+        answer(&only_allows, "claude", &given(CANCEL_CHOICE)),
         Some(Command::AnswerOption { option: None, .. })
     ));
 }
@@ -228,6 +247,11 @@ fn the_requests_that_wait_carry_their_choices_questions_and_tokens() {
         [RequestKind::Permission, RequestKind::Question, RequestKind::Plan]
     );
     assert!(shown.requests.iter().all(|r| !r.token.is_empty() && r.takes_text));
+    assert_eq!(
+        shown.requests.iter().map(|r| r.declinable).collect::<Vec<_>>(),
+        [true, true, thread.agent() == "claude"],
+        "the close button declines what the agent hears as declined with its turn going on"
+    );
     let asked = &shown.requests[1];
     assert_eq!(asked.questions.len(), 2);
     assert_eq!(asked.questions[0].header.as_deref(), Some("Lang"));
@@ -403,7 +427,8 @@ fn given<'a>(choice: &'a str, text: Option<&'a str>, answers: &'a [String]) -> G
 fn questions_take_the_answers_or_one_text() {
     let asked = entry(3, question(Some("q-1")));
     let answers = ["Rust".to_owned(), "speed".to_owned()];
-    let Some(Command::AnswerQuestions { request, answers }) = answer(&asked, &given(ANSWERS_CHOICE, None, &answers))
+    let Some(Command::AnswerQuestions { request, answers }) =
+        answer(&asked, "codex", &given(ANSWERS_CHOICE, None, &answers))
     else {
         panic!("no answers");
     };
@@ -415,20 +440,21 @@ fn questions_take_the_answers_or_one_text() {
             .collect::<Vec<_>>(),
         [("Which language?", "Rust"), ("Why?", "speed")]
     );
-    let Some(Command::AnswerQuestions { answers, .. }) = answer(&asked, &given(TEXT_CHOICE, Some("Go"), &[])) else {
+    let Some(Command::AnswerQuestions { answers, .. }) = answer(&asked, "codex", &given(TEXT_CHOICE, Some("Go"), &[]))
+    else {
         panic!("no text answer");
     };
     assert_eq!(answers.len(), 1);
     assert_eq!(answers[0].answer, "Go");
-    assert!(answer(&asked, &given(TEXT_CHOICE, None, &[])).is_none());
-    assert!(answer(&asked, &given("p0", None, &[])).is_none());
-    assert!(answer(&entry(3, question(None)), &given(ANSWERS_CHOICE, None, &[])).is_none());
+    assert!(answer(&asked, "codex", &given(TEXT_CHOICE, None, &[])).is_none());
+    assert!(answer(&asked, "codex", &given("p0", None, &[])).is_none());
+    assert!(answer(&entry(3, question(None)), "codex", &given(ANSWERS_CHOICE, None, &[])).is_none());
 }
 
 #[test]
 fn a_plan_is_approved_rejected_or_revised() {
     let asked = entry(4, plan(Some("p-1")));
-    let reply = |choice, text| match answer(&asked, &given(choice, text, &[])) {
+    let reply = |choice, text| match answer(&asked, "codex", &given(choice, text, &[])) {
         Some(Command::AnswerPlan { request, reply }) => {
             assert_eq!(request, "p-1");
             Some(reply)
@@ -443,4 +469,22 @@ fn a_plan_is_approved_rejected_or_revised() {
         Some(PlanAnswer::Revise(Some(text))) if text == "smaller"
     ));
     assert!(reply("p0", None).is_none());
+    assert!(matches!(
+        answer(&asked, "claude", &given(CANCEL_CHOICE, None, &[])),
+        Some(Command::AnswerPlan {
+            reply: PlanAnswer::Revise(None),
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_declined_question_tells_the_agent_for_each_of_its_questions() {
+    let asked = entry(3, question(Some("q-1")));
+    let Some(Command::AnswerQuestions { answers, .. }) = answer(&asked, "codex", &given(CANCEL_CHOICE, None, &[]))
+    else {
+        panic!("not declined");
+    };
+    assert_eq!(answers.len(), 2);
+    assert!(answers.iter().all(|a| a.answer == DECLINED_ANSWER));
 }

@@ -113,6 +113,8 @@ mod screen;
 #[cfg(target_os = "ios")]
 mod sessions;
 #[cfg(target_os = "ios")]
+mod settings;
+#[cfg(target_os = "ios")]
 mod tap;
 #[cfg(target_os = "ios")]
 mod terminal;
@@ -125,6 +127,8 @@ mod voice;
     expect(dead_code, reason = "the app that uses it builds for iOS only")
 )]
 mod watching;
+#[cfg(target_os = "ios")]
+mod widget;
 #[cfg(target_os = "ios")]
 mod workspaces;
 #[cfg(target_os = "ios")]

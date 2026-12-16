@@ -3205,7 +3205,6 @@
 "Server direkt" = "Máy chủ trực tiếp";
 "Server koppeln" = "Ghép đôi máy chủ";
 "Server koppeln …" = "Ghép đôi máy chủ…";
-"Server verwalten …" = "Quản lý máy chủ…";
 "Server neu starten, während Agenten noch arbeiten?" = "Khởi động lại máy chủ khi các tác nhân vẫn đang làm việc?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Đã kết nối qua {}, phiên bản {}: {} phiên trong {} không gian làm việc.";
 "Zugang über das Netzwerk" = "Truy cập qua mạng";
@@ -3243,7 +3242,6 @@
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Trong Dango trên máy Mac, bật “Dùng nhiều tài khoản” tại Cài đặt > Tác nhân.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Việc chuyển áp dụng cho phiên mới; các phiên đang chạy giữ tài khoản của chúng. Thêm và xóa tài khoản trong Dango trên máy Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Chọn tài khoản Claude hoặc Codex mà các phiên mới trên máy Mac của bạn sử dụng, và xem mỗi gói đăng ký đã dùng bao nhiêu.";
-"Konten wechseln …" = "Chuyển tài khoản…";
 "{} Server neu starten?" = "Khởi động lại máy chủ {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Bản cập nhật đã được cài đặt, nhưng máy chủ vẫn chạy phiên bản cũ.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Khởi động lại sẽ kết thúc những gì đang chạy trong đó: {}.";
@@ -3458,3 +3456,7 @@
 "{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf." = "{} cho phép bạn xác nhận bằng Face ID rằng một máy chủ được phép chạy mã của dự án.";
 "Übergeordneter Ordner" = "Thư mục mẹ";
 "„{}“ vertrauen?" = "Tin cậy “{}”?";
+"Gespeichert" = "Đã lưu";
+"Nicht gespeichert" = "Chưa lưu";
+"Nichts wartet, nichts arbeitet" = "Không có gì đang chờ, không có gì đang làm việc";
+"Was auf dich wartet und was gerade arbeitet." = "Những gì đang chờ bạn và những gì đang làm việc.";

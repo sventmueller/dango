@@ -12,6 +12,7 @@ use crate::*;
 
 const TARGET: &str = "aarch64-apple-ios";
 const PROFILE: &str = "assets/provisioning/companion-appstore.mobileprovision";
+const WIDGET_PROFILE: &str = "assets/provisioning/widget-appstore.mobileprovision";
 
 /// The App Store Connect API key altool signs in with; it finds the key file `AuthKey_<id>.p8` itself in
 /// `~/.appstoreconnect/private_keys`. Without the variables the key is the only file there and the issuer the content
@@ -101,6 +102,12 @@ fn package(sh: &mut dyn Shell, target: &Path, profile: &Path, identity: &str, bu
     let plist = app.join("Info.plist");
     let toolchain = Toolchain::of_this_mac(sh)?;
     files::write(&plist, for_store(&files::read_to_string(&plist)?, &toolchain, build))?;
+    let widget = super::widget::Platform::Phone {
+        profile: &root().join(WIDGET_PROFILE),
+        identity,
+        store: true,
+    };
+    super::widget::embed(sh, target, &app, &widget, &|plist| for_store(&plist, &toolchain, build))?;
     let entitlements = dir(target).join("appstore.entitlements");
     files::write(&entitlements, entitlements_plist(true, "production"))?;
     sh.run(
@@ -319,6 +326,11 @@ mod tests {
         assert_eq!(
             tail,
             [
+                format!(
+                    "codesign --force --sign DIST --entitlements {} {}",
+                    dir.join("widget-iphoneos.entitlements").display(),
+                    app.join("PlugIns/DangoWidget.appex").display()
+                ),
                 format!(
                     "codesign --force --sign DIST --entitlements {} {}",
                     dir.join("appstore.entitlements").display(),

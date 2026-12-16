@@ -28,7 +28,7 @@ impl WorkspacesController {
     /// The header of a server's section with a "+" that makes a workspace there, `None` for one that cannot, whose
     /// title the table shows itself.
     pub(super) fn server_header(&self, section: NSInteger) -> Option<Retained<UIView>> {
-        if self.is_attention(section) || !self.host(section).can(CAN_CREATE) {
+        if self.is_lead(section) || !self.host(section).can(CAN_CREATE) {
             return None;
         }
         let (name, _) = self.group(section)?;
