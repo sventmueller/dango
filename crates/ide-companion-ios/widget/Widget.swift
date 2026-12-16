@@ -150,6 +150,9 @@ struct Small: View {
                     Text(first.title).font(.footnote).lineLimit(2)
                 }
             }
+            if content.waiting == 0 && content.working > 0, let first = content.rows.first {
+                Text(first.title).font(.subheadline).bold().lineLimit(3)
+            }
             if !content.working_text.isEmpty {
                 Label(starting(content.working_text), systemImage: "circle.fill")
                     .labelStyle(Dot())
