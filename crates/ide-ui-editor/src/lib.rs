@@ -25,6 +25,7 @@ mod container;
 mod context_menu;
 mod editing;
 mod encoding;
+mod excerpt;
 mod file;
 mod fold;
 mod highlight;
@@ -37,6 +38,11 @@ pub mod insets;
 #[cfg(not(feature = "lsp"))]
 #[path = "off/insets.rs"]
 mod insets;
+#[cfg(feature = "lsp")]
+mod lenses;
+#[cfg(not(feature = "lsp"))]
+#[path = "off/lenses.rs"]
+mod lenses;
 #[cfg(feature = "lsp")]
 mod line_diagnostics;
 #[cfg(not(feature = "lsp"))]
@@ -63,6 +69,7 @@ mod on_disk;
 mod opening;
 mod output;
 mod overlay;
+mod permalink;
 mod place;
 #[cfg(feature = "prediction")]
 pub mod predict;
@@ -116,6 +123,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 pub use blame::{at_line_end as blame_at_line_end, set_line_end as set_blame_at_line_end, with_view_items};
 pub use closing::{Again, Answer, confirm_quit, save_below, save_every, unsaved_below};
 pub use container::redraw_gutter;
+pub use excerpt::{Excerpt, excerpt, excerpt_closed, excerpt_closing, on_excerpt_saved};
 pub use fold::hidden_by_fold;
 pub use host::{Host, LineCoverage, LineMarks, NoCopies, Settings, Style, TestMark, Then, Tools, install};
 #[cfg(feature = "lsp")]
@@ -223,7 +231,7 @@ pub fn find_editor_in(cx: &State, serial: EditorSerial) -> Option<Retained<Edito
 pub fn editor_for(workspace: &(impl AsWorkspace + ?Sized), path: &Path) -> Option<Retained<EditorTextView>> {
     workspace_editors(&workspace.as_workspace())
         .into_iter()
-        .find(|v| v.document().path() == Some(path))
+        .find(|v| v.document().path() == Some(path) && !excerpt::is_excerpt(v))
 }
 
 /// The UTF-16 range of the lines on screen, with a margin.
@@ -340,7 +348,7 @@ pub fn take_back_buffers(workspace: &(impl AsWorkspace + ?Sized), buffers: Vec<(
             .editors()
             .live()
             .into_iter()
-            .find(|v| v.document().path().is_some_and(same))
+            .find(|v| v.document().path().is_some_and(same) && !excerpt::is_excerpt(v))
         {
             apply(&view);
         } else {
@@ -553,6 +561,42 @@ pub fn has_unsaved() -> bool {
 /// At a quit the user agreed to: drops the copies of every open editor; what to wait for before the app ends.
 pub fn quit() -> QuitCopies {
     recovery::quit(&state())
+}
+
+/// Where the caret of an editor is and what is around it, as a task's variables need it (E374).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Caret {
+    /// The file shown, if it has one.
+    pub path: Option<PathBuf>,
+    /// The caret's line, from 1.
+    pub line: u32,
+    /// The caret's column in characters, from 1.
+    pub column: u32,
+    /// The text selected, if any is.
+    pub selection: Option<String>,
+    /// The innermost symbol the caret is in, by the parse of the file.
+    pub symbol: Option<String>,
+}
+
+/// Where the caret of `view` is, at the start of its selection.
+pub fn caret(view: &EditorTextView) -> Caret {
+    let range = view.selectedRange();
+    let document = view.document();
+    let text = document.text();
+    let start = text.utf16_to_byte(range.location.min(text.len_utf16())).unwrap_or(0);
+    let end = text
+        .utf16_to_byte((range.location + range.length).min(text.len_utf16()))
+        .unwrap_or(start);
+    let point = text.point(start).unwrap_or_default();
+    let number = |n: usize| u32::try_from(n + 1).unwrap_or(u32::MAX);
+    let selection = (end > start).then(|| text.rope().byte_slice(start..end).to_string());
+    Caret {
+        path: document.path().map(Path::to_path_buf),
+        line: number(point.line),
+        column: number(point.utf32),
+        selection,
+        symbol: structure::symbol_at(view, start),
+    }
 }
 
 /// The editor of `workspace` that has the keyboard focus, else the one in view.

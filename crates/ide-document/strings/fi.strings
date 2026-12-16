@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Tiedosto on kopio palvelimelta, eikä yhteyttä siihen ole auki.";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tässä tiedostossa on hyvin pitkiä rivejä, joten se on avattu vain luettavaksi ilman syntaksikorostusta, kutistamista ja kielipalvelinta.";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tämä tiedosto on hyvin suuri, joten se on avattu vain luettavaksi ilman syntaksikorostusta, kutistamista ja kielipalvelinta.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "”{}” ei tallennu merkistöön {}. Poista merkki tai muunna tiedosto UTF-8:ksi.";

@@ -206,7 +206,8 @@ fn plus(root: PathBuf) {
         );
         let press = crate::window::press_behind_front(&controller);
         check(
-            "a press addressed to a window tab that went behind reaches the tab in front, one on the tab in front stays",
+            "a press addressed to a window tab that went behind reaches the tab in front with its release, one on the tab in \
+             front stays",
             press.is_some_and(|(behind, front, moved, stays)| behind != front && moved == Some(front) && stays),
             format!("{press:?}"),
         );

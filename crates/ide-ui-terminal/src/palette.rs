@@ -383,7 +383,8 @@ pub fn open_over(view: &NSView, entries: Vec<Entry>, chosen: fn(usize)) {
     open_over_with(view, t("Aktion suchen"), entries, chosen);
 }
 
-fn open_over_with(view: &NSView, placeholder: &str, entries: Vec<Entry>, chosen: fn(usize)) {
+/// Opens the palette as `open_over` does, with `placeholder` in its empty field.
+pub fn open_over_with(view: &NSView, placeholder: &str, entries: Vec<Entry>, chosen: fn(usize)) {
     let state = crate::host::state();
     open_inner(&state, view, placeholder, entries, Rc::new(chosen), None);
 }

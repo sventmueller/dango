@@ -31,6 +31,7 @@ ide-layout.workspace = true
 ide-document = { path = "../ide-document" }
 ide-net = { path = "../ide-net" }
 ide-process = { path = "../ide-process" }
+ide-project = { path = "../ide-project" }
 ide-rpc = { path = "../ide-rpc" }
 ide-product = { path = "../ide-product" }
 libc.workspace = true

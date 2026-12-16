@@ -87,6 +87,12 @@ pub trait Host {
     fn store(&self, _root: &Path) -> Option<Arc<dyn ide_document::Store>> {
         None
     }
+    /// Renames `from` to `to` below `root`, a folder of this Mac, and tells `done` on the main thread; Dango lets the
+    /// language servers change what names the file first (E371).
+    fn rename(&self, root: &Path, from: &Path, to: &Path, done: Box<dyn FnOnce(std::io::Result<()>)>) {
+        let _ = root;
+        done(std::fs::rename(from, to));
+    }
 }
 
 ide_ui_common::host_slot! {

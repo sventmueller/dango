@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Perubahan untuk Disemak";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} baris ditambah, {} dibuang";
 "{} durchgesehen" = "{} dilihat";
+"Passphrase für {}" = "Frasa Laluan untuk {}";
+"Benutzername für {}" = "Nama Pengguna untuk {}";
+"Die Datei liegt nicht im Repository." = "Fail tiada dalam repositori.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Baris-baris ini baharu atau berubah sejak commit terakhir; pautan akan menunjukkan teks yang berbeza.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Branch tidak mempunyai upstream, dan tiada remote “origin”.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "Branch tidak mempunyai upstream; pautan ke baris hanya menunjukkannya pada upstreamnya.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit belum diterbitkan pada {}. Selepas push, pautan boleh disalin.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Struktur halaman web {} tidak diketahui. Untuk pelayan GitHub atau GitLab anda sendiri, peraturan hos dalam seting CI boleh membantu.";
+"Kein Link kopiert" = "Tiada Pautan Disalin";
+"Die Datei hat Konflikte." = "Fail mempunyai konflik.";
+"Konflikte lösen" = "Selesaikan Konflik";
+"Ausschnitt schließen" = "Tutup Petikan";
+"{} annehmen" = "Terima {}";

@@ -2,7 +2,10 @@
 //! and the toolbar skip a place whose file is gone and say which way there is to go; Open Recent lists the recent
 //! folders, opens one and clears them; folders handed to the app open, a file does not; a click on the Dock icon
 //! without a window opens one; installing the terminal command writes it, never over a file of the user's, and says
-//! how it went; the Help menu leads to the project's forms and repository on GitHub.
+//! how it went; the Help menu leads to the project's forms and repository on GitHub, and the report offered after a run
+//! that ended without quitting goes to the pasteboard or into the problem form.
+
+mod report;
 
 use std::path::{Path, PathBuf};
 
@@ -147,6 +150,7 @@ fn recent(mtm: MainThreadMarker) {
             && listed.last() == Some(&(clear.to_string(), true)),
         format!("{listed:?}"),
     );
+    crate::server_workspaces::list_at_once(&crate::context::app(), &b);
     menu.performActionForItemAtIndex(0);
     check(
         "a recent folder opens in place of the one in front",
@@ -246,7 +250,10 @@ fn install() {
         "",
     );
     help(mtm, &delegate);
-    finish(NAME);
+    match delegate.downcast_ref::<crate::app::AppDelegate>() {
+        Some(app) => report::offered(app.context(), || finish(NAME)),
+        None => give_up(NAME, "the delegate is the app's"),
+    }
 }
 
 /// The Help menu's commands, which the self-test records instead of opening the browser.

@@ -150,6 +150,16 @@ fn fresh(view: &EditorTextView) -> Option<Rc<Seen>> {
     (seen.key.is_some() && seen.key == key(view) && covers(&seen.covered, visible) && laid_out()).then_some(seen)
 }
 
+/// Moves `y` and cuts `height`, a paragraph's place, past the room above its first line, such as a code lens's row
+/// (E372), which is no part of the line.
+pub(crate) fn skip_lead(fragment: &NSTextLayoutFragment, y: &mut f64, height: &mut f64) {
+    let lead = crate::insets::line_fragments(fragment)
+        .and_then(|lines| lines.firstObject())
+        .map_or(0.0, |first| first.typographicBounds().origin.y.clamp(0.0, *height));
+    *y += lead;
+    *height -= lead;
+}
+
 /// The fragments on screen in `view`, read again only when the layout changed since.
 pub(crate) fn seen(view: &EditorTextView) -> Rc<Seen> {
     if let Some(seen) = fresh(view) {

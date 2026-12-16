@@ -27,8 +27,6 @@ pub(crate) enum CliError {
     Grant(GrantError),
     /// Standard input or what is printed is not the JSON the command needs.
     Json(serde_json::Error),
-    /// Standard input does not list the workspaces to hold.
-    NotWorkspaces(serde_json::Error),
     /// The file at the path could not be written or removed.
     File(PathBuf, io::Error),
     /// `systemctl --user` did not enable the server's unit.
@@ -49,7 +47,6 @@ impl fmt::Display for CliError {
             CliError::NotEnded => f.write_str("the server did not end"),
             CliError::Grant(error) => error.fmt(f),
             CliError::Json(error) => error.fmt(f),
-            CliError::NotWorkspaces(error) => write!(f, "not a list of workspaces: {error}"),
             CliError::File(path, error) => write!(f, "{}: {error}", path.display()),
             CliError::NotEnabled => f.write_str("systemctl --user could not enable the server"),
             CliError::Io(error) => error.fmt(f),
@@ -64,7 +61,7 @@ impl std::error::Error for CliError {
             CliError::NoSocket(error) | CliError::File(_, error) | CliError::Io(error) => Some(error),
             CliError::Call(error) => Some(error),
             CliError::Grant(error) => Some(error),
-            CliError::Json(error) | CliError::NotWorkspaces(error) => Some(error),
+            CliError::Json(error) => Some(error),
             CliError::Usage(_)
             | CliError::Refused(_)
             | CliError::Unexpected
@@ -125,10 +122,6 @@ mod tests {
                 "systemctl --user could not enable the server".to_string(),
             ),
             (
-                CliError::NotWorkspaces(json_error()),
-                format!("not a list of workspaces: {}", json_error()),
-            ),
-            (
                 CliError::File(PathBuf::from("/tmp/unit"), io::Error::other("denied")),
                 "/tmp/unit: denied".to_string(),
             ),
@@ -145,7 +138,6 @@ mod tests {
     fn a_wrapped_error_keeps_its_cause_and_a_plain_one_has_none() {
         assert!(CliError::from(io::Error::other("closed")).source().is_some());
         assert!(CliError::from(json_error()).source().is_some());
-        assert!(CliError::NotWorkspaces(json_error()).source().is_some());
         assert!(
             CliError::File(PathBuf::from("/x"), io::Error::other("gone"))
                 .source()

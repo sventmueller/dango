@@ -4,6 +4,7 @@
 use ide_core::LockIgnoringPoison;
 use std::ops::Range;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use dispatch2::MainThreadBound;
@@ -58,6 +59,17 @@ pub(crate) fn apply_edit(
     needs_trust: bool,
     done: impl FnOnce(Result<(), Failure>) + Send + 'static,
 ) {
+    apply_kept(state, folder, edit, needs_trust, move |result, _| done(result));
+}
+
+/// Applies `edit` as `apply_edit` does and hands `done` the record its undo goes back by, for taking it back.
+pub(crate) fn apply_kept(
+    state: &LspState,
+    folder: &Path,
+    edit: &WorkspaceEdit,
+    needs_trust: bool,
+    done: impl FnOnce(Result<(), Failure>, Option<Rc<Joint>>) + Send + 'static,
+) {
     let not_run = || Failure {
         message: t("Die Änderung des Arbeitsbereichs ließ sich nicht ausführen.").to_string(),
         index: None,
@@ -86,14 +98,17 @@ pub(crate) fn apply_edit(
         move |result| {
             let result = result.unwrap_or_else(|| Err(not_run()));
             ide_ui_common::util::main_soon(move || {
-                if let (Some(mtm), Some(joint)) = (MainThreadMarker::new(), &settled) {
-                    joint.get(mtm).settle(result.is_ok());
+                let joint = MainThreadMarker::new()
+                    .zip(settled.as_ref())
+                    .map(|(mtm, joint)| joint.get(mtm).clone());
+                if let Some(joint) = &joint {
+                    joint.settle(result.is_ok());
                 }
                 if let (Some(mtm), Some(servers)) = (MainThreadMarker::new(), &servers) {
                     super::kept::keep(servers.get(mtm), &wrote.lock_ignoring_poison());
                 }
                 if let Some(done) = answer.lock_ignoring_poison().take() {
-                    done(result);
+                    done(result, joint);
                 }
             });
         },
@@ -101,7 +116,7 @@ pub(crate) fn apply_edit(
     if queued.is_err()
         && let Some(done) = done.lock_ignoring_poison().take()
     {
-        done(Err(not_run()));
+        done(Err(not_run()), None);
     }
 }
 

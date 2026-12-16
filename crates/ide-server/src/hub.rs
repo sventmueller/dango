@@ -46,7 +46,7 @@ impl Hub {
         let started = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        Arc::new_cyclic(|me| Hub {
+        let hub = Arc::new_cyclic(|me| Hub {
             instance: format!("{}-{started}", std::process::id()),
             version: version.to_string(),
             started,
@@ -64,7 +64,15 @@ impl Hub {
             factory: crate::factory::Slot::default(),
             tabs: crate::tabs::Tabs::default(),
             companion: crate::bridge::Companion::default(),
-        })
+        });
+        let listening = Arc::downgrade(&hub);
+        hub.tabs.on_list_changed(move |revision| {
+            if let Some(hub) = listening.upgrade() {
+                hub.broadcast(&Event::WorkspacesChanged { revision });
+                hub.companion.changed();
+            }
+        });
+        hub
     }
 
     /// Changes with every start of the server.

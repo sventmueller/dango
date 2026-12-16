@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "{}-palvelin…";
+"Übergeordneter Ordner" = "Yläkansio";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Kansio luodaan näytettyyn kansioon palvelimella.";
+"Server hinzufügen …" = "Lisää palvelin…";
+"Server entfernen" = "Poista palvelin";
+"Vertrauen vom iPhone entziehen" = "Peru iPhonesta annettu luottamus";
+"Dieser Mac" = "Tämä Mac";
+"Vom iPhone vertraut" = "Luotettu iPhonesta";

@@ -318,8 +318,8 @@ fn nested(command: &str, depth: usize) -> Option<Destructive> {
     })
 }
 
-/// The script a shell runs with `-c` or from a here-string, or the line `eval` runs.
-fn inner_script(words: &[String]) -> Option<String> {
+/// The script a shell runs with `-c` or from a here-string, or the line `eval` runs, of the words of one command.
+pub fn inner_script(words: &[String]) -> Option<String> {
     if let Some(at) = words.iter().position(|w| w == "eval") {
         return Some(words[at + 1..].join(" "));
     }

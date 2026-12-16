@@ -25,6 +25,36 @@ pub trait Host {
     /// Asks for the machine of a new remote workspace and opens it as a workspace of the window.
     fn open_remote(&self);
     fn connection(&self, workspace: WorkspaceId, action: RemoteAction);
+    /// The workspaces of the servers on other machines the app was added to, each under its heading after this Mac's
+    /// own; none while there are none (docs/phase-25.md, E385).
+    fn sections(&self) -> Vec<Section> {
+        Vec::new()
+    }
+    /// Asks for a machine and adds its server, without a workspace.
+    fn add_server(&self) {}
+    /// Lets the user pick a folder on server `server` and makes a workspace there.
+    fn create_on(&self, server: &str) {
+        let _ = server;
+    }
+    /// Takes back the trust the iPhone gave `workspace`'s folder.
+    fn revoke_trust(&self, workspace: WorkspaceId) {
+        let _ = workspace;
+    }
+    /// Forgets server `server`, whose workspaces stay on it.
+    fn remove_server(&self, server: &str) {
+        let _ = server;
+    }
+}
+
+/// An added server's heading and its workspaces in the panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Section {
+    /// The key the host knows the server by.
+    pub server: String,
+    pub title: String,
+    /// How its connection stands while it is not connected.
+    pub detail: Option<String>,
+    pub rows: Vec<Row>,
 }
 
 /// What the context menu of a remote workspace's row does to its connection.

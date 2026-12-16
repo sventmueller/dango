@@ -1,20 +1,34 @@
-//! The workspaces and their tabs without a window (docs/phase-22.md, stage 5): Mac clients report what their windows
-//! hold, the server keeps it in its own `server-state.json` (E294) when the app is gone, and what the server starts
-//! for the iPhone while no client is connected waits here as a pending tab until a client opens it.
+//! The workspaces and their tabs without a window: the server owns the list of its workspaces (docs/phase-25.md,
+//! E378), keeps it in its own `server-state.json` (E294), and Mac clients report what their windows show of it
+//! (docs/phase-22.md, stage 5). What the server starts for the iPhone while no client is connected waits here as a
+//! pending tab until a client opens it.
+//!
+//! A workspace without an id is no workspace of the list but a passing entry: a remote workspace a Mac shows from
+//! another server, or the folder of something the iPhone started outside the list. It goes once nothing keeps it.
 //!
 //! What only a connected client knows, such as its ids, its Git summary or its unsaved files, lives beside the kept
 //! state and goes with the client: without one there is no information about unsaved files.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ide_companion::{Adopt, AgentOffer, Backing, CiSummary, GitSummary, Kind, Report, ReportedTab, Status};
-use ide_core::LockIgnoringPoison;
+use ide_core::LockRepairing;
 use serde::{Deserialize, Serialize};
 
-/// The workspaces the server keeps, in the order the last report listed them.
+/// What a lock of the kept workspaces names after a panic; each change leaves whole entries behind, so the data
+/// stays sound as it is.
+pub(crate) const KEPT_LOCK: &str = "the server's workspaces";
+
+/// The workspaces the server keeps, those of the list in the user's order.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Kept {
+    /// [`owned::VERSION`] for a file that knows ids; older files have none.
+    #[serde(default)]
+    pub version: u32,
+    /// Rises with every change of the list.
+    #[serde(default)]
+    pub revision: u64,
     pub workspaces: Vec<Workspace>,
     /// Whether the user lets the iPhone see this machine, as a Mac client said last; `None` before any did.
     #[serde(default)]
@@ -26,6 +40,9 @@ pub struct Kept {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Workspace {
+    /// The id the server gave it, empty for a passing entry that is not on the list.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub folder: PathBuf,
     pub name: String,
     /// Its folder as the sidebar shows it.
@@ -33,13 +50,13 @@ pub struct Workspace {
     /// The server it runs on, for a workspace on another machine.
     pub remote: Option<String>,
     pub trusted: bool,
+    /// The trust was given on the iPhone; it counts only while the folder is trusted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trusted_on_phone: bool,
     pub runs_untrusted: bool,
     /// The app that reported it runs the Software Factory, so its trusted folder has orders the server runs.
     #[serde(default)]
     pub orders: bool,
-    /// The Macs that have it open as a remote workspace on this machine, which keep it here without a client.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub held: Vec<String>,
     pub tabs: Vec<Tab>,
     /// What the client that has it open says of it, `None` while no client does.
     #[serde(skip)]
@@ -53,9 +70,15 @@ impl Workspace {
         self.orders && self.trusted && self.remote.is_none()
     }
 
-    /// Whether the server keeps it: a client shows it, it has tabs, or its orders run without the app.
+    /// Whether it is on the list, which only a client's call changes.
+    pub fn owned(&self) -> bool {
+        !self.id.is_empty()
+    }
+
+    /// Whether the server keeps it: it is on the list, a client shows it, it has tabs, or its orders run without the
+    /// app.
     fn stays(&self) -> bool {
-        self.live.is_some() || !self.tabs.is_empty() || self.runs_orders() || !self.held.is_empty()
+        self.owned() || self.live.is_some() || !self.tabs.is_empty() || self.runs_orders()
     }
 }
 
@@ -173,41 +196,78 @@ impl Tab {
     }
 }
 
+/// Called with the new revision once the list changed.
+type Listener = Arc<dyn Fn(u64) + Send + Sync>;
+
 /// The kept workspaces and the file they are kept in.
-#[derive(Default)]
 pub(crate) struct Tabs {
     kept: Mutex<Kept>,
     file: Mutex<Option<PathBuf>>,
+    trust: Mutex<Arc<dyn owned::Trust>>,
+    listener: Mutex<Option<Listener>>,
+}
+
+impl Default for Tabs {
+    fn default() -> Tabs {
+        Tabs {
+            kept: Mutex::default(),
+            file: Mutex::default(),
+            trust: Mutex::new(Arc::new(owned::OnDisk)),
+            listener: Mutex::default(),
+        }
+    }
 }
 
 impl Tabs {
-    /// Keeps the workspaces in `file` from now on, starting with what it holds.
-    pub(crate) fn keep_in(&self, file: PathBuf) {
-        let read: Kept = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        *self.kept.lock_ignoring_poison() = read;
-        *self.file.lock_ignoring_poison() = Some(file);
-    }
-
-    /// The workspaces as they stand.
+    /// The workspaces as they stand, those of the list with the trust their folders have now.
     pub(crate) fn kept(&self) -> Kept {
-        self.kept.lock_ignoring_poison().clone()
+        let mut kept = self.kept.lock_repairing(KEPT_LOCK, |_| {}).clone();
+        let trust = self.trust();
+        for workspace in kept.workspaces.iter_mut().filter(|w| w.owned()) {
+            workspace.trusted = trust.is_trusted(&workspace.folder);
+        }
+        kept
     }
 
+    /// Hears the new revision whenever the list changes.
+    pub(crate) fn on_list_changed(&self, listener: impl Fn(u64) + Send + Sync + 'static) {
+        *self.listener.lock_repairing(KEPT_LOCK, |_| {}) = Some(Arc::new(listener));
+    }
+
+    fn trust(&self) -> Arc<dyn owned::Trust> {
+        Arc::clone(&self.trust.lock_repairing(KEPT_LOCK, |_| {}))
+    }
+
+    /// Changes the kept workspaces, saves them when they changed, and tells the listener when the list did.
     fn change<T>(&self, change: impl FnOnce(&mut Kept) -> T) -> T {
-        let mut kept = self.kept.lock_ignoring_poison();
-        let before = kept.clone();
-        let result = change(&mut kept);
-        if *kept != before {
-            self.save(&kept);
+        let (result, revision) = {
+            let mut kept = self.kept.lock_repairing(KEPT_LOCK, |_| {});
+            let before = kept.clone();
+            let result = change(&mut kept);
+            let trust = self.trust();
+            for workspace in kept.workspaces.iter_mut().filter(|w| w.owned()) {
+                workspace.trusted = trust.is_trusted(&workspace.folder);
+            }
+            let listed = owned::listed(&kept) != owned::listed(&before);
+            if listed {
+                kept.revision += 1;
+            }
+            if *kept != before {
+                self.save(&kept);
+            }
+            (result, listed.then_some(kept.revision))
+        };
+        if let Some(revision) = revision {
+            let listener = self.listener.lock_repairing(KEPT_LOCK, |_| {}).clone();
+            if let Some(listener) = listener {
+                listener(revision);
+            }
         }
         result
     }
 
     fn save(&self, kept: &Kept) {
-        let Some(file) = self.file.lock_ignoring_poison().clone() else {
+        let Some(file) = self.file.lock_repairing(KEPT_LOCK, |_| {}).clone() else {
             return;
         };
         if let Err(error) = ide_core::atomic_write::write_json(&file, kept) {
@@ -243,10 +303,12 @@ impl Tabs {
         });
     }
 
-    /// Adds `tab`, which the server opened in `folder` for the iPhone, to the workspace of that folder.
+    /// Adds `tab`, which the server opened in `folder` for the iPhone, to the workspace of that folder, one of the list
+    /// before a passing one.
     pub(crate) fn opened(&self, folder: &Path, tab: Tab) {
         self.change(|kept| {
-            let at = match kept.workspaces.iter().position(|w| w.folder == folder) {
+            let on_list = kept.workspaces.iter().position(|w| w.owned() && w.folder == folder);
+            let at = match on_list.or_else(|| kept.workspaces.iter().position(|w| w.folder == folder)) {
                 Some(at) => at,
                 None => {
                     kept.workspaces.push(Workspace {
@@ -261,47 +323,6 @@ impl Tabs {
             if let Some(workspace) = kept.workspaces.get_mut(at) {
                 workspace.tabs.push(tab);
             }
-        });
-    }
-
-    /// Keeps the remote workspaces Mac `by` has open on this machine, with the trust it gave them, in place of what it
-    /// held before; relative folders are below `home`. On a machine whose workspaces only Macs hold (`only_held`, a
-    /// Linux server without an app of its own), one no Mac holds any more goes once no client shows it and it has no
-    /// tabs, though its orders would keep it.
-    pub(crate) fn hold(&self, by: &str, held: Vec<ide_wire::HeldWorkspace>, home: &Path, only_held: bool) {
-        self.change(|kept| {
-            for workspace in &mut kept.workspaces {
-                workspace.held.retain(|mac| mac != by);
-            }
-            for one in held {
-                let folder = home.join(&one.folder);
-                let at = match kept.workspaces.iter().position(|w| w.folder == folder) {
-                    Some(at) => at,
-                    None => {
-                        kept.workspaces.push(Workspace {
-                            path: crate::cloud::state::shown(&folder),
-                            folder,
-                            ..Workspace::default()
-                        });
-                        kept.workspaces.len() - 1
-                    }
-                };
-                let Some(workspace) = kept.workspaces.get_mut(at) else {
-                    continue;
-                };
-                if workspace.live.is_none() {
-                    workspace.name = one.name;
-                    workspace.trusted = one.trusted;
-                    // Without a client, this server's own factory runs the orders of a remote workspace (E301).
-                    workspace.orders = true;
-                }
-                workspace.held.push(by.to_owned());
-            }
-            if only_held {
-                kept.workspaces
-                    .retain(|w| w.live.is_some() || !w.tabs.is_empty() || !w.held.is_empty());
-            }
-            kept.workspaces.retain(Workspace::stays);
         });
     }
 
@@ -338,12 +359,17 @@ impl Tabs {
     /// The unsaved files of the workspace of `folder` as its client reported them; `None` without a client, which
     /// means there is no information, not that there are none.
     pub(crate) fn unsaved(&self, folder: &Path) -> Option<Vec<PathBuf>> {
-        let kept = self.kept.lock_ignoring_poison();
-        let workspace = kept.workspaces.iter().find(|w| w.folder == folder)?;
+        let kept = self.kept.lock_repairing(KEPT_LOCK, |_| {});
+        let workspace = (kept.workspaces.iter())
+            .filter(|w| w.folder == folder)
+            .find(|w| w.live.is_some())?;
         workspace.live.as_ref().map(|live| live.unsaved.clone())
     }
 }
 
+/// Takes in a Mac client's report: what it shows of the workspaces of the list updates them, a remote workspace it
+/// shows from another server becomes a passing entry, and one it names by an id the list no longer has is dropped,
+/// never added (E389).
 fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
     kept.companion = Some(report.companion);
     match report.accounts {
@@ -351,68 +377,91 @@ fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
         None if kept.accounts.as_ref().is_some_and(|(by, _)| *by == connection) => kept.accounts = None,
         None => {}
     }
-    let mut old = std::mem::take(&mut kept.workspaces);
-    let mut merged = Vec::new();
+    let mut seen = Vec::new();
     for reported in report.workspaces {
-        let before = old
-            .iter()
-            .position(|w| w.folder == reported.folder)
-            .map(|at| old.remove(at));
-        let mut tabs: Vec<Tab> = reported.tabs.into_iter().map(Tab::of_report).collect();
-        if let Some(before) = &before {
-            for tab in &mut tabs {
-                if let Some(known) = before.tabs.iter().find(|known| known.same(tab)) {
-                    tab.session = known.session;
-                }
+        let at = match reported.workspace.as_deref() {
+            Some(id) => kept.workspaces.iter().position(|w| w.id == id),
+            None if reported.remote.is_none() => (kept
+                .workspaces
+                .iter()
+                .position(|w| w.owned() && w.folder == reported.folder))
+            .or_else(|| passing(kept, &reported.folder)),
+            None => passing(kept, &reported.folder),
+        };
+        let at = match (at, reported.workspace.is_some()) {
+            (Some(at), _) => at,
+            (None, true) => continue,
+            (None, false) => {
+                kept.workspaces.push(Workspace {
+                    folder: reported.folder.clone(),
+                    ..Workspace::default()
+                });
+                kept.workspaces.len() - 1
             }
-            let waiting: Vec<Tab> = (before.tabs.iter())
-                .filter(|tab| tab.pending && !tabs.iter().any(|shown| shown.same(tab)))
-                .cloned()
-                .collect();
-            tabs.extend(waiting);
-        }
-        merged.push(Workspace {
-            folder: reported.folder,
-            name: reported.name,
-            path: reported.path,
-            remote: reported.remote,
-            trusted: reported.trusted,
-            runs_untrusted: reported.runs_untrusted,
-            orders: reported.orders,
-            held: before.as_ref().map(|before| before.held.clone()).unwrap_or_default(),
-            tabs,
-            live: Some(Live {
-                connection,
-                client: reported.client,
-                agents: reported.agents,
-                git: reported.git,
-                ci: reported.ci,
-                orders: reported.orders,
-                unsaved: reported.unsaved,
-                served: reported.served,
-            }),
-        });
+        };
+        let Some(workspace) = kept.workspaces.get_mut(at) else {
+            continue;
+        };
+        take_report(workspace, connection, reported);
+        seen.push(at);
     }
-    for mut workspace in old {
-        let other = workspace
-            .live
-            .as_ref()
-            .is_some_and(|live| live.connection != connection);
-        if !other {
+    for (at, workspace) in kept.workspaces.iter_mut().enumerate() {
+        let left = !seen.contains(&at)
+            && workspace
+                .live
+                .as_ref()
+                .is_some_and(|live| live.connection == connection);
+        if left {
             workspace.live = None;
             workspace.tabs.retain(|tab| tab.pending);
         }
-        if workspace.stays() {
-            merged.push(workspace);
-        }
     }
-    kept.workspaces = merged;
+    kept.workspaces.retain(Workspace::stays);
     let adopt = kept.workspaces.iter().flat_map(|workspace| {
         (workspace.tabs.iter())
             .filter(|tab| tab.pending)
             .filter_map(|tab| tab.adopt(&workspace.folder))
     });
     adopt.collect()
+}
+
+/// The passing entry of `folder`, not one of the list.
+fn passing(kept: &Kept, folder: &Path) -> Option<usize> {
+    kept.workspaces.iter().position(|w| !w.owned() && w.folder == folder)
+}
+
+/// Puts what the client of `connection` says of `workspace` into it; the list's own name and trust stay the server's.
+fn take_report(workspace: &mut Workspace, connection: u64, reported: ide_companion::ReportedWorkspace) {
+    let mut tabs: Vec<Tab> = reported.tabs.into_iter().map(Tab::of_report).collect();
+    for tab in &mut tabs {
+        if let Some(known) = workspace.tabs.iter().find(|known| known.same(tab)) {
+            tab.session = known.session;
+        }
+    }
+    let waiting: Vec<Tab> = (workspace.tabs.iter())
+        .filter(|tab| tab.pending && !tabs.iter().any(|shown| shown.same(tab)))
+        .cloned()
+        .collect();
+    tabs.extend(waiting);
+    workspace.tabs = tabs;
+    if !workspace.owned() {
+        workspace.name = reported.name;
+        workspace.path = reported.path;
+        workspace.remote = reported.remote;
+        workspace.trusted = reported.trusted;
+    }
+    workspace.runs_untrusted = reported.runs_untrusted;
+    workspace.orders = reported.orders;
+    workspace.live = Some(Live {
+        connection,
+        client: reported.client,
+        agents: reported.agents,
+        git: reported.git,
+        ci: reported.ci,
+        orders: reported.orders,
+        unsaved: reported.unsaved,
+        served: reported.served,
+    });
 }
 
 /// The last part of `folder`, as a workspace's name.
@@ -422,6 +471,8 @@ pub(crate) fn folder_name(folder: &Path) -> String {
         |name| name.to_string_lossy().into_owned(),
     )
 }
+
+pub(crate) mod owned;
 
 #[cfg(test)]
 mod tests;

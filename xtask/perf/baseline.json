@@ -15,55 +15,55 @@
     },
     {
       "name": "agent-perf: finishing an answer of 106 KB",
-      "value": 3.5885,
+      "value": 2.793667,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 1001 rows, 10 KB answer",
-      "value": 2.7453329999999996,
+      "value": 3.7764795,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 1001 rows, 10 KB answer, p95",
-      "value": 3.926292,
+      "value": 4.56675,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 1001 rows, 100 KB answer",
-      "value": 4.102207999999999,
+      "value": 5.144042,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 1001 rows, 100 KB answer, p95",
-      "value": 5.055834,
+      "value": 5.945709000000001,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 10 KB answer",
-      "value": 3.5368329999999997,
+      "value": 4.381146000000001,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 10 KB answer, p95",
-      "value": 4.5255410000000005,
+      "value": 5.248333,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 100 KB answer",
-      "value": 4.4627289999999995,
+      "value": 5.7106045,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 100 KB answer, p95",
-      "value": 5.562792000000001,
+      "value": 6.633792000000001,
       "unit": "ms",
       "lower_is_better": true
     },
@@ -87,133 +87,475 @@
     },
     {
       "name": "ide-claude: memory kept by a long session",
-      "value": 7.365121,
+      "value": 3.054719,
       "unit": "MB",
       "lower_is_better": true
     },
     {
       "name": "ide-claude: peak memory reading a long session",
-      "value": 7.993301,
+      "value": 3.740563,
       "unit": "MB",
       "lower_is_better": true
     },
     {
+      "name": "ide-core: 1000 signpost intervals",
+      "value": 1.160209,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
       "name": "ide-document: 2000 keystrokes in 10 000 lines of Markdown, median",
-      "value": 0.172958,
+      "value": 0.124209,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: 2000 keystrokes in 10 000 lines of Rust, median",
-      "value": 0.0315,
+      "value": 0.003583,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: a keystroke in 10 000 lines of Markdown, median",
-      "value": 0.155625,
+      "value": 0.118917,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: a keystroke in 10 000 lines of Markdown, slowest",
-      "value": 0.6435,
+      "value": 0.219083,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: a keystroke in 10 000 lines of Rust, median",
-      "value": 0.027583999999999997,
+      "value": 0.004459,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: a keystroke in 10 000 lines of Rust, slowest",
-      "value": 0.114042,
+      "value": 0.105917,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: a keystroke in 10 MB, median",
-      "value": 0.863792,
+      "value": 0.004041,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: lexing the first screen of 40 000 lines",
-      "value": 0.06387499999999999,
+      "value": 0.147875,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: reading and building 10 MB",
-      "value": 15.876708,
+      "value": 25.2995,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: the first screen of 10 000 lines of Markdown",
-      "value": 18.749833,
+      "value": 9.629375,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-document: typing in a very long line",
-      "value": 0.100417,
+      "value": 0.044833000000000005,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "ide-mirror: a round without changes in 10 001 files",
+      "value": 125.063209,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-project: indexing 20000 files",
-      "value": 12.44975,
+      "value": 11.543125,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-project: indexing 200000 files",
-      "value": 93.481084,
+      "value": 131.346791,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-project: listing a folder of 5 000 entries",
-      "value": 10.434083,
+      "value": 10.419208,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-project: querying 20000 files, best of 5",
-      "value": 6.147375,
+      "value": 6.165208,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-project: querying 200000 files, best of 5",
-      "value": 18.354,
+      "value": 20.023334,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "ide-suggest: 150 000 commands into a full history",
+      "value": 76.307792,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "ide-suggest: a key of the instant stage, p99",
+      "value": 0.0135,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "ide-terminal: an echo at a prompt",
+      "value": 0.054875,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "ide-thread: a thousand entries added",
+      "value": 0.6679579999999999,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "ide-ui-terminal: 3000 parts of the shell's names",
+      "value": 7.217041,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-vim: building the copy of 10 MB",
-      "value": 10.478291,
+      "value": 4.757584,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "ide-vim: the slowest key in 10 MB",
-      "value": 0.420042,
+      "value": 0.235,
       "unit": "ms",
       "lower_is_better": true
     },
     {
+      "name": "load: alone, memory of the app",
+      "value": 637.9235687255859,
+      "unit": "MB",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: alone, memory of the server",
+      "value": 16.59459686279297,
+      "unit": "MB",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: background alone, AI answer streamed",
+      "value": 5.849511718498358,
+      "unit": "KB/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: background alone, diagnostics applied",
+      "value": 9.662203804234467,
+      "unit": "sets/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: background alone, terminal output",
+      "value": 5197.599287795093,
+      "unit": "lines/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: saving alone, main thread",
+      "value": 0.1048545,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: saving alone, until written",
+      "value": 7.5961875,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: saving under load, AI answer streamed",
+      "value": 5.564789947563975,
+      "unit": "KB/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: saving under load, diagnostics applied",
+      "value": 9.535648985590033,
+      "unit": "sets/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: saving under load, main thread",
+      "value": 0.124687,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: saving under load, terminal output",
+      "value": 5403.534425167685,
+      "unit": "lines/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: saving under load, until written",
+      "value": 18.012729,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab alone, main thread",
+      "value": 3.7992915,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab alone, main thread p95",
+      "value": 7.719125,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab alone, to picture",
+      "value": 4.1960835,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab alone, to picture p95",
+      "value": 8.104375000000001,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab under load, AI answer streamed",
+      "value": 5.767867404144054,
+      "unit": "KB/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: switching to a loaded tab under load, diagnostics applied",
+      "value": 9.746363402382032,
+      "unit": "sets/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: switching to a loaded tab under load, main thread",
+      "value": 3.9439164999999994,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab under load, main thread p95",
+      "value": 5.691666,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab under load, terminal output",
+      "value": 5281.900166452198,
+      "unit": "lines/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: switching to a loaded tab under load, to picture",
+      "value": 4.514896500000001,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: switching to a loaded tab under load, to picture p95",
+      "value": 12.728958,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing alone, key to picture",
+      "value": 4.068208500000001,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing alone, key to picture p95",
+      "value": 4.760999999999999,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing alone, key to picture p99",
+      "value": 7.401875,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing alone, main thread",
+      "value": 3.2588540000000004,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing alone, main thread p95",
+      "value": 3.616916,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing under load, AI answer streamed",
+      "value": 5.757256596973784,
+      "unit": "KB/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: typing under load, diagnostics applied",
+      "value": 9.692133464271516,
+      "unit": "sets/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: typing under load, key to picture",
+      "value": 3.962417,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing under load, key to picture p95",
+      "value": 6.484792,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing under load, key to picture p99",
+      "value": 6.8195,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing under load, main thread",
+      "value": 3.4618124999999997,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing under load, main thread p95",
+      "value": 3.969084000000001,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: typing under load, terminal output",
+      "value": 5496.746478753987,
+      "unit": "lines/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: under load, AI answer streamed",
+      "value": 5.728104637025703,
+      "unit": "KB/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: under load, diagnostics applied",
+      "value": 9.669286715836874,
+      "unit": "sets/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "load: under load, longest wait of an update for input",
+      "value": 11.780292,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: under load, memory of the app",
+      "value": 709.2048416137695,
+      "unit": "MB",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: under load, memory of the server",
+      "value": 22.50084686279297,
+      "unit": "MB",
+      "lower_is_better": true
+    },
+    {
+      "name": "load: under load, terminal output",
+      "value": 5408.571879241883,
+      "unit": "lines/s",
+      "lower_is_better": false
+    },
+    {
+      "name": "memory: a 100 MB text file, first screen",
+      "value": 307.42210388183594,
+      "unit": "MB",
+      "lower_is_better": true
+    },
+    {
+      "name": "memory: a 100 MB text file, scrolled to the end",
+      "value": 371.6877975463867,
+      "unit": "MB",
+      "lower_is_better": true
+    },
+    {
       "name": "memory: six workspaces with an AI tab each",
-      "value": 224.78244018554688,
+      "value": 238.42308807373047,
       "unit": "MB",
       "lower_is_better": true
     },
     {
       "name": "opening a code fence at the top of 10 000 lines of Markdown restyles them in slices as short as a keystroke's",
       "value": 5.986,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "snappy-load: saving alone never holds up input beyond 20 ms",
+      "value": 11.205,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "snappy-load: saving under load never holds up input beyond 20 ms",
+      "value": 16.107,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "snappy-load: switching to a loaded tab alone never holds up input beyond AppKit's bound",
+      "value": 12.822,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "snappy-load: switching to a loaded tab under load never holds up input beyond AppKit's bound",
+      "value": 8.719,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "snappy-load: typing alone never holds up input",
+      "value": 9.363,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "snappy-load: typing under load never holds up input",
+      "value": 7.351,
       "unit": "ms",
       "lower_is_better": true
     },
@@ -232,6 +574,42 @@
     {
       "name": "switching through four workspaces with their tabs and terminals never holds up input",
       "value": 6.867,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "typing in 10 000 lines of Rust never holds up input",
+      "value": 10.498,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "typing in 10 MB of Rust never holds up input",
+      "value": 9.359,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "typing: a key until its frame in 10 000 lines of Rust, median",
+      "value": 4.194417,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "typing: a key until its frame in 10 000 lines of Rust, p99",
+      "value": 8.347708,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "typing: a key until its frame in 10 MB of Rust, median",
+      "value": 5.562875,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "typing: a key until its frame in 10 MB of Rust, p99",
+      "value": 9.937166,
       "unit": "ms",
       "lower_is_better": true
     }

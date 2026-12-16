@@ -51,7 +51,9 @@ impl WindowController {
                 NSControlStateValueOff
             });
             let panels_hidden = hidden.iter().filter(|p| **p != Panel::Workspaces).count();
-            return !shown || item.tag() == Panel::Workspaces.tag() || panels_hidden + 1 < Panel::ALL.len() - 1;
+            return !shown
+                || item.tag() == Panel::Workspaces.tag()
+                || panels_hidden + 1 < activity_bar::choosable().count() - 1;
         }
         if action == Some(sel!(ideNewWorkspace:)) {
             return super::workspaces::enabled();

@@ -13,8 +13,10 @@ use ide_process::{Ending, Kind, ProcessId, Supervisor};
 use ide_thread::ToolOutput;
 use serde_json::Value;
 
-use super::{Context, Outcome, number, required};
+use super::{Context, Outcome, number, required, text};
 use crate::notes::ToolNote;
+use crate::policy::{Grant, Widen};
+use crate::workspace::Workspace;
 
 /// How long a command may run when the call names no limit.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -38,7 +40,7 @@ fn command(context: &Context<'_>, line: &str) -> Command {
         .find(|(name, _)| name == "SHELL")
         .map_or_else(ide_process::shell_env::user_shell, |(_, value)| PathBuf::from(value));
     let mut command = if context.sandbox {
-        context.workspace.sandbox_profile().command(&shell)
+        context.workspace.sandbox_profile(context.grant).command(&shell)
     } else {
         Command::new(&shell)
     };
@@ -52,6 +54,29 @@ fn command(context: &Context<'_>, line: &str) -> Command {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     command
+}
+
+/// What a call asks for beyond the sandbox (E359): the network, and the folders it names outside the project and the
+/// allowed folders; `None` when it asks for nothing more. The policy has judged it before the command runs.
+pub(crate) fn widening(input: &Value, workspace: &Workspace) -> Option<Widen> {
+    let network = input.get("network").and_then(Value::as_bool).unwrap_or(false);
+    let mut paths: Vec<PathBuf> = input
+        .get("write_paths")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|path| !path.trim().is_empty())
+        .map(|path| workspace.resolve(path))
+        .filter(|path| !path.as_os_str().is_empty() && !workspace.reaches(path))
+        .collect();
+    paths.sort();
+    paths.dedup();
+    let grant = Grant { network, paths };
+    (!grant.is_empty()).then(|| Widen {
+        grant,
+        reason: text(input, "reason").map(str::to_string),
+    })
 }
 
 pub(super) fn run(input: &Value, context: &Context<'_>) -> Result<Outcome, ToolNote> {
@@ -187,6 +212,8 @@ mod tests {
             sandbox: false,
             cancel,
             checked: None,
+            grant: None,
+            reads: &super::super::Reads::default(),
         };
         run(input, &context).unwrap()
     }

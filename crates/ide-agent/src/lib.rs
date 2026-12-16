@@ -51,12 +51,12 @@ pub use http::Http;
 pub use keys::{ApiKey, Keychain, Memory, NotReady, Remembered, SecretError, SecretStore};
 pub use models::{ModelChoice, ModelInfo};
 pub use notes::{Note, Plain, Problem, ToolNote, Wording};
-pub use policy::{Approval, Destructive, Policy, Profile, Reason, Refusal, Rule};
+pub use policy::{Approval, Destructive, Forbidden, Grant, Policy, Profile, Reason, Refusal, Rule, Widen};
 pub use prices::{Price, PriceTable};
 pub use provider::{Endpoint, ProviderKind, Wire};
 pub use session::{Choice, Config, Event, Session, SessionError};
 pub use store::LoadError;
-pub use workspace::{Diagnostic, Diagnostics, Severity, Workspace};
+pub use workspace::{Buffers, Diagnostic, Diagnostics, LanguageTools, Severity, Workspace};
 
 /// An endpoint with its key, ready for requests.
 #[derive(Clone)]

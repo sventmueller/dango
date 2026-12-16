@@ -6,6 +6,9 @@
 //!
 //! `search_panel` and [`files_panel`] are what the app's search and files panels decide without AppKit. The feature
 //! `search` brings the project search, its panel and replace, `prettier` Prettier as a formatter.
+//!
+//! [`tasks`] reads the tasks a project or the user names (E374); [`variables`] fills in `${file}` and its kind for them
+//! and for launch configurations, both written as JSON with comments ([`jsonc`]).
 
 #![forbid(unsafe_code)]
 
@@ -17,6 +20,7 @@ pub mod files_panel;
 pub mod fuzzing;
 pub mod fuzzy;
 pub mod index;
+pub mod jsonc;
 pub mod open_files;
 pub mod order;
 #[cfg(feature = "prettier")]
@@ -28,8 +32,10 @@ pub mod search;
 #[cfg(feature = "search")]
 pub mod search_panel;
 pub mod site;
+pub mod tasks;
 pub mod tree;
 pub mod trust;
+pub mod variables;
 pub mod watch;
 
 mod rules;

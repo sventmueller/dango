@@ -152,6 +152,14 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideToggleVerboseLog:))]
+        fn toggle_verbose_log(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let on = form::is_on(sender);
+                self.store(|settings| settings.set(&keys::VERBOSE_LOG, &on));
+            });
+        }
+
         #[unsafe(method(ideToggleIphone:))]
         fn toggle_iphone(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -301,6 +309,15 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
             t("Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet."),
         ),
     ];
+    let troubleshooting = [toggle(
+        t("Ausführliches Protokoll"),
+        sel!(ideToggleVerboseLog:),
+        |settings| settings.get(&keys::VERBOSE_LOG),
+    )
+    .detail(
+        mtm,
+        t("Schreibt Start und Ende von Sprachservern, Agenten und anderen Prozessen in app.log im Protokollordner. Es bleibt auf diesem Mac."),
+    )];
     let mut editor = editor_switches(mtm, &mut toggle);
     editor.extend(editor::rows(state, mtm));
     let iphone = iphone_row(controller, &settings, &mut switches);
@@ -323,6 +340,8 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         form::grid(mtm, &[Row::new(mtm, t("Suchmaschine:"), &engine)]),
         form::heading(mtm, t("Abgleich:")),
         form::grid(mtm, &sync::rows(mtm, &state.sync_target)),
+        form::heading(mtm, t("Fehlersuche")),
+        form::grid(mtm, &troubleshooting),
     ]);
     if let Some(row) = iphone {
         views.extend([form::heading(mtm, t("iPhone")), form::grid(mtm, &[row])]);
@@ -438,25 +457,6 @@ fn engine_index(engine: SearchEngine) -> isize {
     isize::try_from(index).unwrap_or(0)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_pull_down_picks_the_engine_its_index_names() {
-        for engine in SearchEngine::ALL {
-            let index = usize::try_from(engine_index(engine)).unwrap();
-            assert_eq!(SearchEngine::ALL[index], engine);
-        }
-        assert_eq!(engine_index(SearchEngine::default()), 0);
-    }
-}
-
-#[cfg(feature = "selftest")]
-mod selftest_probe;
-#[cfg(feature = "selftest")]
-pub use selftest_probe::*;
-
 /// The editor's own switches, made by `toggle`.
 fn editor_switches(
     mtm: MainThreadMarker,
@@ -496,3 +496,22 @@ fn editor_switches(
         ),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pull_down_picks_the_engine_its_index_names() {
+        for engine in SearchEngine::ALL {
+            let index = usize::try_from(engine_index(engine)).unwrap();
+            assert_eq!(SearchEngine::ALL[index], engine);
+        }
+        assert_eq!(engine_index(SearchEngine::default()), 0);
+    }
+}
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;

@@ -149,8 +149,48 @@ pub(crate) fn changed_outside(paths: &[&Path]) {
 pub struct Store {
     path: PathBuf,
     values: Arc<Values>,
-    /// The lane that writes a change after it returned, for a store written behind.
-    behind: Option<&'static Lane>,
+    /// Where a change is written after it returned, for a store written behind.
+    behind: Option<Behind>,
+}
+
+/// What writes the changes of a store written behind.
+#[derive(Debug, Clone)]
+enum Behind {
+    Lane(&'static Lane),
+    /// A test's run queue and timers, whose lane refuses as often as the counter says.
+    #[cfg(test)]
+    Test {
+        cx: crate::testing::Deterministic,
+        refusals: Arc<std::sync::atomic::AtomicU32>,
+    },
+}
+
+impl Behind {
+    /// Hands `job` over; whether it was taken.
+    fn try_run(&self, job: impl FnOnce() + Send + 'static) -> bool {
+        match self {
+            Behind::Lane(lane) => lane.try_run(job).is_ok(),
+            #[cfg(test)]
+            Behind::Test { cx, refusals } => {
+                use std::sync::atomic::Ordering;
+                let refused = refusals
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok();
+                if !refused {
+                    cx.spawn(job);
+                }
+                !refused
+            }
+        }
+    }
+
+    fn after(&self, delay: Duration, job: impl FnOnce() + Send + 'static) {
+        match self {
+            Behind::Lane(_) => crate::timer::after(delay, job),
+            #[cfg(test)]
+            Behind::Test { cx, .. } => cx.after(delay, job),
+        }
+    }
 }
 
 /// Why a settings or state file is not written.
@@ -183,12 +223,12 @@ impl Store {
     /// `load`, whose changes are written on the upkeep lane: they show in every store of the file at once, a locked
     /// file still refuses them at once, and a failed write is reported.
     pub fn load_behind(path: PathBuf, migrations: &[Migration]) -> Store {
-        Store::load_behind_on(path, migrations, &crate::lane::UPKEEP)
+        Store::load_behind_on(path, migrations, Behind::Lane(&crate::lane::UPKEEP))
     }
 
-    fn load_behind_on(path: PathBuf, migrations: &[Migration], lane: &'static Lane) -> Store {
+    fn load_behind_on(path: PathBuf, migrations: &[Migration], behind: Behind) -> Store {
         Store {
-            behind: Some(lane),
+            behind: Some(behind),
             ..Store::load(path, migrations)
         }
     }
@@ -264,9 +304,9 @@ impl Store {
         change: impl Fn(&mut Map<String, Value>),
         write: impl FnOnce(&Path, &Map<String, Value>) -> io::Result<()>,
     ) -> io::Result<()> {
-        if let Some(lane) = self.behind {
+        if let Some(behind) = &self.behind {
             self.values = self.change_behind(migrations, &change)?;
-            schedule(&self.path, lane);
+            schedule(&self.path, behind);
             return Ok(());
         }
         let _writing = WRITING.lock_ignoring_poison();
@@ -451,9 +491,9 @@ const RETRY: Duration = Duration::from_millis(50);
 /// How often a write behind asks a lane that keeps refusing, about 30 s, before the timer thread writes it itself.
 const TRIES: u32 = 600;
 
-/// Has `lane` write `path`'s snapshot, unless a write of it waits already; never here, as the caller may be a UI
+/// Has `behind` write `path`'s snapshot, unless a write of it waits already; never here, as the caller may be a UI
 /// callback and the disk may be slow.
-fn schedule(path: &Path, lane: &'static Lane) {
+fn schedule(path: &Path, behind: &Behind) {
     let first = with_files(|files| {
         files
             .get_mut(path)
@@ -462,21 +502,22 @@ fn schedule(path: &Path, lane: &'static Lane) {
     if !first {
         return;
     }
-    offer(path.to_path_buf(), lane, 0);
+    offer(path.to_path_buf(), behind.clone(), 0);
 }
 
-/// Hands the write of `path` to `lane`, or asks again later from the timer thread; the snapshot written then holds
+/// Hands the write of `path` to `behind`, or asks again later from the timer thread; the snapshot written then holds
 /// every change made meanwhile.
-fn offer(path: PathBuf, lane: &'static Lane, tries: u32) {
+fn offer(path: PathBuf, behind: Behind, tries: u32) {
     let queued = path.clone();
-    if lane.try_run(move || write_behind(&queued)).is_ok() {
+    if behind.try_run(move || write_behind(&queued)) {
         return;
     }
     if tries >= TRIES {
         write_behind(&path);
         return;
     }
-    crate::timer::after(RETRY, move || offer(path, lane, tries + 1));
+    let again = behind.clone();
+    behind.after(RETRY, move || offer(path, again, tries + 1));
 }
 
 fn write_behind(path: &Path) {

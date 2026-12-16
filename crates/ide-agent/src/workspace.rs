@@ -1,13 +1,17 @@
 //! The folder the agent works in and what its tools reach: the project, the folders the user allows besides it, the
-//! login shell's environment, the supervisor its commands run under and the language servers' diagnostics.
+//! login shell's environment, the supervisor its commands run under and the language servers' diagnostics and
+//! answers.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+pub use ide_agent_core::buffers::Buffers;
 pub use ide_agent_core::diagnostics::{Diagnostic, Diagnostics, Severity};
+pub use ide_agent_core::language::LanguageTools;
 use ide_process::Supervisor;
 
 use crate::http::Http;
+use crate::tools::Language;
 
 #[derive(Clone)]
 pub struct Workspace {
@@ -17,6 +21,8 @@ pub struct Workspace {
     supervisor: Supervisor,
     http: Http,
     diagnostics: Option<Arc<dyn Diagnostics>>,
+    buffers: Option<Arc<dyn Buffers>>,
+    language: Option<Language>,
     rules_from: Option<PathBuf>,
     checkpointed: bool,
 }
@@ -36,6 +42,8 @@ impl Workspace {
             supervisor,
             http,
             diagnostics: None,
+            buffers: None,
+            language: None,
             rules_from: None,
             checkpointed: false,
         })
@@ -50,6 +58,18 @@ impl Workspace {
     /// The same, with the language servers' diagnostics.
     pub fn with_diagnostics(mut self, diagnostics: Arc<dyn Diagnostics>) -> Workspace {
         self.diagnostics = Some(diagnostics);
+        self
+    }
+
+    /// The same, with the editor's open documents, whose unsaved changes no write of the agent overwrites.
+    pub fn with_buffers(mut self, buffers: Arc<dyn Buffers>) -> Workspace {
+        self.buffers = Some(buffers);
+        self
+    }
+
+    /// The same, with the language servers the language tools ask.
+    pub fn with_language(mut self, tools: Arc<dyn LanguageTools>) -> Workspace {
+        self.language = Some(Language::new(tools));
         self
     }
 
@@ -107,6 +127,55 @@ impl Workspace {
         self.diagnostics.as_ref()
     }
 
+    /// Whether an editor shows the file at `path` with changes not saved yet; `None` when the editor did not say in
+    /// time.
+    pub(crate) fn unsaved(&self, path: &Path) -> Option<bool> {
+        self.buffers
+            .as_ref()
+            .map_or(Some(false), |buffers| buffers.unsaved(path))
+    }
+
+    /// The user's home folder, as the environment names it.
+    pub(crate) fn home(&self) -> PathBuf {
+        self.variable("HOME").map_or_else(ide_core::paths::home, PathBuf::from)
+    }
+
+    /// The project and home folder, which no command may delete (E358).
+    pub(crate) fn places(&self) -> crate::policy::Places {
+        crate::policy::Places::new(&self.root, &self.home())
+    }
+
+    /// Why the agent's tools may not touch `path`, a resolved path, in the way `write` says (E357): a git folder of
+    /// the project or an allowed folder is never written, credentials and keys in the home folder are never read.
+    pub(crate) fn guarded(&self, path: &Path, write: bool) -> Option<crate::policy::Refusal> {
+        use crate::policy::Refusal;
+        if write {
+            let in_git = path
+                .components()
+                .any(|part| part.as_os_str().eq_ignore_ascii_case(".git"));
+            let folders: Vec<PathBuf> = std::iter::once(&self.root).chain(&self.allowed).cloned().collect();
+            let git = ide_process::sandbox::git_folders(&folders);
+            if in_git || git.iter().any(|folder| path.starts_with(folder)) {
+                return Some(Refusal::GitFolder(self.display(path)));
+            }
+            return None;
+        }
+        secret(path, &self.secrets()).then(|| Refusal::Secret(self.display(path)))
+    }
+
+    /// The credential files and key folders in the home folder, which the agent's tools never read (E357).
+    pub(crate) fn secrets(&self) -> Vec<PathBuf> {
+        let mut secrets = ide_process::sandbox::secret_paths(&self.home());
+        secrets.extend(secrets.clone().iter().map(|path| real(path)));
+        secrets.sort();
+        secrets.dedup();
+        secrets
+    }
+
+    pub(crate) fn language(&self) -> Option<&Language> {
+        self.language.as_ref()
+    }
+
     fn variable(&self, name: &str) -> Option<&str> {
         self.environment
             .iter()
@@ -119,10 +188,7 @@ impl Workspace {
     pub fn resolve(&self, path: &str) -> PathBuf {
         let path = path.trim();
         let joined = match path.strip_prefix('~') {
-            Some(rest) if rest.is_empty() || rest.starts_with('/') => {
-                let home = self.variable("HOME").map_or_else(ide_core::paths::home, PathBuf::from);
-                home.join(rest.trim_start_matches('/'))
-            }
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => self.home().join(rest.trim_start_matches('/')),
             _ if Path::new(path).is_absolute() => PathBuf::from(path),
             _ => self.root.join(path),
         };
@@ -144,11 +210,15 @@ impl Workspace {
     }
 
     /// The sandbox of a command: writes only in the project, the allowed folders and the terminal devices, no
-    /// network beyond local sockets; reading stays open. Under Linux it runs in the `bwrap` the environment's `PATH`
-    /// finds.
-    pub(crate) fn sandbox_profile(&self) -> ide_process::sandbox::Profile {
-        let folders: Vec<PathBuf> = std::iter::once(&self.root).chain(&self.allowed).cloned().collect();
-        let profile = ide_process::sandbox::Profile::writes_only(&folders);
+    /// network beyond local sockets; reading stays open, but for credentials. Under Linux it runs in the `bwrap` the
+    /// environment's `PATH` finds. A `grant` widens it by its folders and the network (E359).
+    pub(crate) fn sandbox_profile(&self, grant: Option<&crate::policy::Grant>) -> ide_process::sandbox::Profile {
+        let mut folders: Vec<PathBuf> = std::iter::once(&self.root).chain(&self.allowed).cloned().collect();
+        folders.extend(grant.iter().flat_map(|grant| grant.paths.iter().cloned()));
+        let mut profile = ide_process::sandbox::Profile::writes_only(&folders);
+        if grant.is_some_and(|grant| grant.network) {
+            profile = profile.network(ide_process::sandbox::Network::On);
+        }
         let path = ide_process::tool::var(self.environment(), "PATH").map(std::ffi::OsStr::new);
         match ide_process::sandbox::launcher(path) {
             Some(launcher) if cfg!(target_os = "linux") => profile.launcher(&launcher),
@@ -157,12 +227,17 @@ impl Workspace {
     }
 }
 
+/// Whether `path` is or lies in one of `secrets`.
+pub(crate) fn secret(path: &Path, secrets: &[PathBuf]) -> bool {
+    secrets.iter().any(|secret| path.starts_with(secret))
+}
+
 /// How many links one path may lead through before it names nothing; macOS itself follows 32.
 const MAX_LINKS: usize = 40;
 
 /// `path` with `.` and `..` resolved by name and symbolic links resolved through its longest existing part, also a
 /// link to something that does not exist yet, which a write through it would create; empty when its links do not end.
-fn real(path: &Path) -> PathBuf {
+pub(crate) fn real(path: &Path) -> PathBuf {
     let mut plain = lexical(path);
     for _ in 0..=MAX_LINKS {
         let mut existing = plain.clone();
@@ -273,7 +348,7 @@ mod tests {
     #[test]
     fn the_sandbox_profile_names_the_project_and_quotes_its_path() {
         let (dir, ws) = workspace("profile");
-        let profile = ws.sandbox_profile().render();
+        let profile = ws.sandbox_profile(None).render();
         assert!(profile.contains(&format!("(subpath \"{}\")", ws.root().display())));
         assert!(profile.contains("(deny network*)"));
         let _ = std::fs::remove_dir_all(dir);

@@ -19,6 +19,7 @@ use crate::hierarchy::Hierarchy;
 pub struct State {
     pub(crate) lsp_workspaces: crate::Workspaces,
     pub(crate) lsp_diagnostics: Arc<crate::AgentDiagnostics>,
+    pub(crate) agent_actions: crate::agent_tools::Listed,
     pub(crate) server_leases: crate::Leases,
     pub(crate) inlay_requests: crate::inlay::InlayRequests,
     pub(crate) formatting: crate::Formatting,
@@ -27,6 +28,8 @@ pub struct State {
     pub(crate) code_actions: crate::CodeActions,
     pub(crate) location_sheet: crate::LocationSheets,
     pub(crate) joints: crate::joint::Joints,
+    /// Whether editors show code lenses, read from the settings once and again after a change (E372).
+    pub(crate) code_lens_on: std::cell::Cell<Option<bool>>,
 }
 
 /// The open editors, as the language servers find them.

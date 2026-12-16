@@ -262,6 +262,14 @@ impl Document {
         true
     }
 
+    /// The bytes the file held when the document last read or wrote it, for staging exactly what was checked; `None`
+    /// when the document's encoding no longer gives exactly those bytes, as its checksum tells.
+    pub fn written_bytes(&self) -> Option<Vec<u8>> {
+        let disk = self.disk.as_ref().filter(|disk| !disk.removed)?;
+        let bytes = disk::encode_as(self.format, self.charset, &disk.base.to_string()).ok()?;
+        (Checksum::of(&bytes) == disk.checksum).then_some(bytes)
+    }
+
     /// Saves to the document's file and waits for it, through `store` for a file of a remote workspace's copy; see
     /// `begin_save`. For a worker thread when there is a store.
     pub fn save_through(&mut self, store: Option<Arc<dyn Store>>) -> Result<(), SaveError> {

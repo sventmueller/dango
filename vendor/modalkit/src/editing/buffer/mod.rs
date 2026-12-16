@@ -54,6 +54,7 @@ use crate::editing::{
     },
     history::HistoryList,
     lineinfo::LineInfoStore,
+    objects::{HostObjects, host_object},
     rope::{CharOff, CursorContext, EditRope, LineIterator, PrivateCursorOps},
     store::{AdjustStore, DigraphStore, GlobalAdjustable, SharedBuffer, Store},
 };
@@ -116,6 +117,9 @@ pub struct EditBuffer<I: ApplicationInfo> {
 
     ignorecase: bool,
 
+    /// Dango: finds the application's text objects (E373).
+    host_objects: Option<std::sync::Arc<dyn HostObjects>>,
+
     _p: PhantomData<I>,
 }
 
@@ -166,6 +170,7 @@ where
             lines: LineCompleter::default(),
             push_next_change: true,
             ignorecase: false,
+            host_objects: None,
             _p: PhantomData,
         }
     }
@@ -183,6 +188,29 @@ where
     /// Get this buffer's content identifier.
     pub fn id(&self) -> I::ContentId {
         self.id.clone()
+    }
+
+    /// Dango: sets what finds the application's text objects, see [crate::editing::objects].
+    pub fn set_host_objects(&mut self, objects: Option<std::sync::Arc<dyn HostObjects>>) {
+        self.host_objects = objects;
+    }
+
+    /// Dango: the range `range` names around `cursor`, asking the application for its own objects.
+    fn range_at(
+        &self,
+        cursor: &Cursor,
+        range: &RangeType,
+        inclusive: bool,
+        count: &Count,
+        ctx: &CursorMovementsContext<'_, Cursor>,
+    ) -> Option<CursorRange> {
+        match host_object(range) {
+            Some(name) => {
+                let count = ctx.context.resolve(count);
+                self.host_objects.as_ref()?.range(&self.text, cursor, name, inclusive, count)
+            },
+            None => self.text.range(cursor, range, inclusive, count, ctx),
+        }
     }
 
     /// Set whether regular expression searches ignore case.
@@ -487,7 +515,7 @@ where
                 return Ok(self.text.range_of_movement(&cursor, motion, count, ctx));
             },
             EditTarget::Range(range, inclusive, count) => {
-                return Ok(self.text.range(&cursor, range, *inclusive, count, ctx));
+                return Ok(self.range_at(&cursor, range, *inclusive, count, ctx));
             },
 
             t => return Err(EditError::Unimplemented(format!("unknown edit target: {t:?}"))),
@@ -674,7 +702,7 @@ where
                     }
                 },
                 EditTarget::Range(range, inclusive, count) => {
-                    if let Some(r) = self.text.range(cursor, range, *inclusive, count, &ctx) {
+                    if let Some(r) = self.range_at(cursor, range, *inclusive, count, &ctx) {
                         state.set_cursor(r.end);
                     }
                 },

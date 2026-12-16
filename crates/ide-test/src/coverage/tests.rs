@@ -233,3 +233,22 @@ fn cargo_runs_through_cargo_llvm_cov_and_is_unavailable_without_it() {
     assert_eq!(Tool::Bun.coverage_ready(Some(&path)), Err(Unavailable::Unsupported));
     assert_eq!(Tool::Go.coverage_ready(None), Ok(()));
 }
+
+#[test]
+fn a_run_on_a_server_is_planned_without_this_macs_path_but_not_for_a_tool_never_measured() {
+    for tool in [Tool::Cargo, Tool::Nextest, Tool::Go, Tool::Pytest] {
+        assert_eq!(
+            tool.coverage_ready(Some("/nonexistent")).is_ok(),
+            tool == Tool::Go || tool == Tool::Pytest
+        );
+        let plan = tool
+            .coverage_there(&root(), &Scope::All, &scratch())
+            .unwrap_or_else(|why| panic!("{tool:?}: {why:?}"));
+        assert!(plan.report.starts_with(scratch().join("coverage")), "{tool:?}");
+    }
+    assert_eq!(
+        Tool::Bun.coverage_there(&root(), &Scope::All, &scratch()),
+        Err(Unavailable::Unsupported)
+    );
+    assert_eq!(Tool::Bun.coverage_measured(), Err(Unavailable::Unsupported));
+}

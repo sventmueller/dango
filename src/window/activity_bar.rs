@@ -1,5 +1,6 @@
 //! The column of symbols at the left edge that picks the panel beside it; its context menu shows and hides each
-//! symbol, for every window and the next start.
+//! symbol, for every window and the next start. The Problems symbol sits apart above the settings and shows only while
+//! there are errors or warnings, or its panel shows.
 
 use ide_core::settings::{Settings, keys};
 use objc2::rc::Retained;
@@ -10,6 +11,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
+use std::cell::Cell;
 
 use super::{Panel, WindowController};
 use crate::util::{activate, auto_layout, fixed_size, ns, set_target, tagged};
@@ -41,6 +43,16 @@ pub(crate) struct ActivityBar {
     rule: Retained<NSBox>,
     /// The number of changes beside the Git symbol (E205).
     count: Retained<NSTextField>,
+    /// The errors and warnings of the window's folder, which the Problems symbol shows.
+    problems: Cell<Levels>,
+    selected: Cell<Option<Panel>>,
+}
+
+/// How many errors and warnings there are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Levels {
+    pub(crate) errors: usize,
+    pub(crate) warnings: usize,
 }
 
 impl ActivityBar {
@@ -59,6 +71,7 @@ impl ActivityBar {
             },
         );
         let mut buttons = vec![];
+        let mut problems = None;
         for panel in Panel::ALL {
             let button = ui_size::symbol_button(
                 mtm,
@@ -70,7 +83,11 @@ impl ActivityBar {
             );
             button.setTag(panel.tag());
             sized(&button);
-            stack.addArrangedSubview(&button);
+            if panel == Panel::Problems {
+                problems = Some(button.clone());
+            } else {
+                stack.addArrangedSubview(&button);
+            }
             buttons.push((panel, button));
         }
         let rule = rule(mtm);
@@ -99,6 +116,9 @@ impl ActivityBar {
         unsafe { view.setMenu(Some(&menu)) };
         view.addSubview(&stack);
         view.addSubview(&settings);
+        if let Some(problems) = &problems {
+            place_above(&view, problems, &settings);
+        }
         let git = buttons
             .iter()
             .find(|(panel, _)| *panel == Panel::Git)
@@ -122,6 +142,8 @@ impl ActivityBar {
             buttons,
             rule,
             count,
+            problems: Cell::default(),
+            selected: Cell::new(None),
         };
         bar.leave_out(&hidden());
         bar
@@ -134,6 +156,37 @@ impl ActivityBar {
         }
         self.rule.setHidden(hidden.contains(&Panel::Workspaces));
         self.show_count();
+        self.show_problems();
+    }
+
+    /// Shows `levels` on the Problems symbol, which leaves the bar without any unless its panel shows.
+    pub(crate) fn set_problems(&self, levels: Levels) {
+        if self.problems.replace(levels) == levels {
+            return;
+        }
+        let mut words = Vec::new();
+        match levels.errors {
+            0 => {}
+            1 => words.push(t("1 Fehler").to_string()),
+            n => words.push(tf("{} Fehler", &[&n.to_string()])),
+        }
+        match levels.warnings {
+            0 => {}
+            1 => words.push(t("1 Warnung").to_string()),
+            n => words.push(tf("{} Warnungen", &[&n.to_string()])),
+        }
+        let words = (!words.is_empty()).then(|| words.join(", "));
+        self.set_status(Panel::Problems, words.as_deref());
+        self.select(self.selected.get());
+    }
+
+    fn show_problems(&self) {
+        let Some((_, button)) = self.buttons.iter().find(|(panel, _)| *panel == Panel::Problems) else {
+            return;
+        };
+        let levels = self.problems.get();
+        let any = levels.errors + levels.warnings > 0;
+        button.setHidden(!any && self.selected.get() != Some(Panel::Problems));
     }
 
     fn show_count(&self) {
@@ -152,10 +205,16 @@ impl ActivityBar {
 
     /// Marks `panel` as the one showing; `None` when the panel is closed.
     pub(crate) fn select(&self, panel: Option<Panel>) {
+        self.selected.set(panel);
+        let levels = self.problems.get();
         for (candidate, button) in &self.buttons {
             let selected = Some(*candidate) == panel;
             let color = if selected {
                 NSColor::controlAccentColor()
+            } else if *candidate == Panel::Problems && levels.errors > 0 {
+                NSColor::systemRedColor()
+            } else if *candidate == Panel::Problems && levels.warnings > 0 {
+                NSColor::systemOrangeColor()
             } else {
                 NSColor::secondaryLabelColor()
             };
@@ -165,6 +224,7 @@ impl ActivityBar {
             button.setContentTintColor(Some(&color));
             button.setAccessibilitySelected(selected);
         }
+        self.show_problems();
     }
 
     /// Names `words`, such as a failed CI run, with the label and tooltip of `panel`'s symbol; `None` names only the
@@ -216,11 +276,16 @@ impl ActivityBar {
     }
 }
 
+/// The panels whose symbol the user can hide and show, in the order of the bar; the Problems symbol comes and goes
+/// by itself.
+pub(crate) fn choosable() -> impl Iterator<Item = Panel> {
+    Panel::ALL.into_iter().filter(|panel| *panel != Panel::Problems)
+}
+
 /// The panels whose symbol the user hid, in the order of the bar.
 pub(crate) fn hidden() -> Vec<Panel> {
     let ids = Settings::load_user().get(&keys::HIDDEN_PANELS);
-    Panel::ALL
-        .into_iter()
+    choosable()
         .filter(|panel| ids.iter().any(|id| id == panel.id()))
         .collect()
 }
@@ -236,7 +301,7 @@ pub(crate) fn store_hidden(hidden: &[Panel]) {
 /// One item per panel, ticked while its symbol shows; the window controller validates and answers them.
 fn symbols_menu(mtm: MainThreadMarker, target: &WindowController) -> Retained<NSMenu> {
     let menu = NSMenu::new(mtm);
-    for panel in Panel::ALL {
+    for panel in choosable() {
         let item = tagged(mtm, panel.title(), sel!(ideToggleActivitySymbol:), "", panel.tag());
         set_target(&item, target);
         menu.addItem(&item);
@@ -294,6 +359,20 @@ fn count_label(
         ui_size::follow_length(constraint, base);
     }
     label
+}
+
+/// Puts `button` in `view` just above `settings`, apart from the column of the other symbols.
+fn place_above(view: &NSView, button: &NSButton, settings: &NSButton) {
+    view.addSubview(button);
+    let space = ide_ui_common::style::space::XS;
+    let above = settings
+        .topAnchor()
+        .constraintEqualToAnchor_constant(&button.bottomAnchor(), space);
+    activate([
+        button.centerXAnchor().constraintEqualToAnchor(&view.centerXAnchor()),
+        above.clone(),
+    ]);
+    ui_size::follow_length(&above, space);
 }
 
 fn sized(button: &NSButton) {

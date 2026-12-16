@@ -44,6 +44,7 @@ impl Factory {
             InputKind::ChangeOption(id, change) => self.change_option(cx, &id, change),
             InputKind::ByHand(id) => self.by_hand(cx, &id),
             InputKind::BackToLeitstand(id) => self.back_to_leitstand(cx, &id),
+            InputKind::Edited(id) => edited(&mut self.ledger, cx, &id),
             InputKind::Abort(id) => self.abort(cx, &id),
             InputKind::Delete(id) => self.ledger.delete(cx, &id),
             InputKind::Resume(id) => self.resume_command(cx, id),
@@ -651,4 +652,16 @@ impl Ledger {
         self.scratch.remove(id);
         cx.effect(Effect::DeleteOrder { order: id.clone() });
     }
+}
+
+/// The user's edit in the review is an intervention whose state the factory commits and reviews again; the review's
+/// invalidation follows the commit.
+fn edited(ledger: &mut Ledger, cx: &mut Cx, id: &OrderId) {
+    if !ledger.fitting(cx, id, |o| *o.condition() == Condition::Waiting(WaitReason::Acceptance)) {
+        return;
+    }
+    ledger.emit(cx, id, Event::Intervened { role: Role::Builder });
+    ledger.run(cx, id);
+    ledger.enter(cx, id, Station::Build);
+    ledger.after_turn(cx, id);
 }

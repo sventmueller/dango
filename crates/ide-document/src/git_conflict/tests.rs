@@ -131,3 +131,20 @@ fn only_markers_of_seven_signs_count() {
     assert!(marker("<<<<<<< HEAD\n", '<') && marker(">>>>>>>\r\n", '>') && marker("|||||||", '|'));
     assert!(!marker("<<<<<<<< long\n", '<') && !marker("<<<<<<<x\n", '<'));
 }
+
+#[test]
+fn deciding_one_of_two_alike_places_keeps_its_choice_and_the_other_open() {
+    let place = "<<<<<<< HEAD\nsame\n=======\nother\n>>>>>>> topic\n";
+    let text = format!("a\n{place}b\n{place}c\n");
+    let mut document = Document::untitled(&text);
+    let mut conflict = GitConflict::new(Stages::default(), &document);
+    assert_eq!(conflict.open().count(), 2);
+    let change = conflict.choose(&mut document, 0, Choice::Ours).unwrap();
+    conflict.follow(&document);
+    let states: Vec<PlaceState> = conflict.places().iter().map(|place| place.state).collect();
+    assert_eq!(states, [PlaceState::Decided(Some(Choice::Ours)), PlaceState::Open]);
+    undo(&mut document, &change, &text);
+    conflict.follow(&document);
+    assert_eq!(conflict.open().count(), 2, "the undo opens the decided place again");
+    assert_eq!(conflict.places().len(), 2);
+}

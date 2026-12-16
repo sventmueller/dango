@@ -73,3 +73,7 @@
 "Kopieren" = "Kopiera";
 "Lädt …" = "Läser in…";
 "Schließen" = "Stäng";
+"Stattdessen eintippen: {}" = "Skriv i stället: {}";
+"Port {} belegt von {} (PID {})" = "Port {} upptagen av {} (PID {})";
+"Port {} ist schon belegt" = "Port {} används redan";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Lägger in det i inmatningen utan att köra det";

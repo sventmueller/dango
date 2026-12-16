@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "The file is a copy from the server, and no connection to it is open.";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "This file has very long lines, so it is open read-only, without syntax highlighting, folding or language server.";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "This file is very large, so it is open read-only, without syntax highlighting, folding or language server.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "“{}” cannot be saved in {}. Remove the character or convert the file to UTF-8.";

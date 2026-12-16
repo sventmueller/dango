@@ -258,6 +258,7 @@ fn sandbox_folders(tab: &ide_ui_settings::selftest::AgentSettings, root: &std::p
         &choice,
         true,
         ide_ui_lsp::agent_diagnostics(root),
+        None,
     )
     .map(|config| {
         let workspace = &config.workspace;
@@ -461,38 +462,40 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     soon(
         "the turn's checkpoint is finished",
         move || tab_of(key).is_some_and(|t| t.probe().finished_checkpoints() == 1),
+        move || super::own_agent_review::run(root.clone(), key, move || rewind_code(root, key, prompt, lib)),
+    );
+}
+
+fn rewind_code(root: PathBuf, key: AgentKey, prompt: u64, lib: PathBuf) {
+    ide_ui_agent::answer_alerts(&[NSAlertFirstButtonReturn]);
+    set_notes(&root, "typed after the prompt\n");
+    if let Some(tab) = tab_of(key) {
+        tab.probe().rewind(prompt, 2);
+    }
+    soon(
+        "the code is back as before the prompt",
         move || {
-            ide_ui_agent::answer_alerts(&[NSAlertFirstButtonReturn]);
-            set_notes(&root, "typed after the prompt\n");
-            if let Some(tab) = tab_of(key) {
-                tab.probe().rewind(prompt, 2);
-            }
-            soon(
-                "the code is back as before the prompt",
-                move || {
-                    std::fs::read_to_string(&lib).is_ok_and(|text| text.contains("41"))
-                        && !ide_ui_agent::alerts_seen().is_empty()
-                },
-                move || {
-                    let seen = ide_ui_agent::alerts_seen();
-                    check(
-                        "rewinding the own agent's turn restores the file",
-                        seen.first().is_some_and(|q| q == "Code zurückgespult"),
-                        seen.join(" | "),
-                    );
-                    let notes = notes_editor(&root).map(|v| (v.document().text().to_string(), v.document().is_dirty()));
-                    let disk = std::fs::read_to_string(root.join(NOTES)).unwrap_or_default();
-                    check(
-                        "rewinding brings back the text that was unsaved before the prompt (I6)",
-                        notes == Some((UNSAVED.to_string(), true)) && disk == "saved\n",
-                        format!("{notes:?} / {disk:?}"),
-                    );
-                    if let Some(view) = notes_editor(&root) {
-                        crate::editor::save(&view, false);
-                    }
-                    close_and_reopen(root, key);
-                },
+            std::fs::read_to_string(&lib).is_ok_and(|text| text.contains("41"))
+                && !ide_ui_agent::alerts_seen().is_empty()
+        },
+        move || {
+            let seen = ide_ui_agent::alerts_seen();
+            check(
+                "rewinding the own agent's turn restores the file",
+                seen.first().is_some_and(|q| q == "Code zurückgespult"),
+                seen.join(" | "),
             );
+            let notes = notes_editor(&root).map(|v| (v.document().text().to_string(), v.document().is_dirty()));
+            let disk = std::fs::read_to_string(root.join(NOTES)).unwrap_or_default();
+            check(
+                "rewinding brings back the text that was unsaved before the prompt (I6)",
+                notes == Some((UNSAVED.to_string(), true)) && disk == "saved\n",
+                format!("{notes:?} / {disk:?}"),
+            );
+            if let Some(view) = notes_editor(&root) {
+                crate::editor::save(&view, false);
+            }
+            close_and_reopen(root, key);
         },
     );
 }

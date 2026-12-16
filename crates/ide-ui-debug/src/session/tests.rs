@@ -15,6 +15,8 @@ fn the_model_keeps_what_the_panel_needs_of_the_capabilities() {
         conditional_breakpoints: true,
         log_points: true,
         evaluate_for_hovers: true,
+        set_variable: true,
+        completions: true,
         exception_filters: vec![ide_dap::ExceptionFilter {
             filter: "panic".into(),
             label: "Panics".into(),
@@ -29,18 +31,18 @@ fn the_model_keeps_what_the_panel_needs_of_the_capabilities() {
         apple: false,
         c_family: false,
     };
-    assert_eq!(
-        caps_of(&caps, None, unknown),
-        Caps {
-            restart: true,
-            terminate: false,
-            conditions: true,
-            hit_conditions: false,
-            log_points: true,
-            hover_values: true,
-            exception_filters: vec![("panic".into(), "Panics".into(), true)],
-        }
-    );
+    assert_eq!(caps_of(&caps, None, unknown), {
+        let mut caps = Caps::default()
+            .with_set_variable(true)
+            .with_set_expression(false)
+            .with_completions(true);
+        caps.restart = true;
+        caps.conditions = true;
+        caps.log_points = true;
+        caps.hover_values = true;
+        caps.exception_filters = vec![("panic".into(), "Panics".into(), true)];
+        caps
+    });
     let reasons = [
         StopReason::Step,
         StopReason::Breakpoint,

@@ -21,6 +21,19 @@ pub(crate) struct There {
     pub(crate) root: PathBuf,
 }
 
+/// The most of a coverage report that comes back from the server, in bytes.
+const REPORT_LIMIT: usize = 32 << 20;
+
+/// A coverage report a run writes there, which comes back at the end of the run's output (E350); nothing of it is
+/// written on this Mac, least of all into the copy.
+pub(crate) struct Fetch {
+    /// The report there, in the run's own folder there, which goes with the run.
+    pub(crate) report: String,
+    /// Hears the run's key and the report with the copy's paths once the run's output ended; it is empty where the run
+    /// wrote none.
+    pub(crate) arrived: Box<dyn FnOnce(u64, String) + Send>,
+}
+
 /// The session's input of a run there, whose end ends the run there, and the results file here it fills.
 pub(crate) struct Kept {
     _input: std::process::ChildStdin,
@@ -35,14 +48,15 @@ impl Drop for Kept {
     }
 }
 
-/// Starts `command`, made for the copy, on the server; nothing of this Mac's environment goes along. It starts a
-/// process, so it runs off the main thread.
+/// Starts `command`, made for the copy, on the server, its coverage report coming back where it `fetch`es one;
+/// nothing of this Mac's environment goes along. It starts a process, so it runs off the main thread.
 pub(crate) fn start_there(
     key: u64,
     command: &ide_test::Command,
     there: &There,
     label: &str,
     listing: bool,
+    fetch: Option<Fetch>,
 ) -> std::io::Result<Running> {
     let folder = there
         .mirror
@@ -58,6 +72,13 @@ pub(crate) fn start_there(
         to_there(&command.program),
         command.args.iter().map(|arg| to_there(arg)).collect(),
     );
+    let marker = fetch
+        .as_ref()
+        .map(|_| format!("dango-coverage-{}", ide_remote::askpass::token()));
+    let (program, args) = match (&fetch, &marker) {
+        (Some(fetch), Some(marker)) => with_report(program, args, marker, &fetch.report),
+        _ => (program, args),
+    };
     let start = Start {
         dir: command.cwd.clone(),
         program,
@@ -85,9 +106,15 @@ pub(crate) fn start_there(
     let paths = there.paths.clone();
     let shown = output.clone();
     ide_ui_common::util::spawn("test-output", move || {
+        let mut report = Report::new(marker);
         each_line(started.stdout, &paths, |line| {
-            shown.lock_ignoring_poison().push_str(line)
+            if let Some(output) = report.take(line) {
+                shown.lock_ignoring_poison().push_str(output);
+            }
         });
+        if let Some(fetch) = fetch {
+            (fetch.arrived)(key, report.text);
+        }
     })
     .map_err(|why| std::io::Error::other(why.0))?;
     let (paths, file) = (there.paths.clone(), here.clone());
@@ -132,12 +159,69 @@ fn with_venv(program: String, args: Vec<String>) -> (String, Vec<String>) {
     ("/bin/sh".to_string(), all)
 }
 
+/// The program and arguments that run `program` and then print `marker` and at most [`REPORT_LIMIT`] bytes of the
+/// file `report` there, ending as `program` did, while its folder there is still there.
+fn with_report(program: String, args: Vec<String>, marker: &str, report: &str) -> (String, Vec<String>) {
+    let script =
+        format!("r=$1;shift;\"$@\";c=$?;printf '%s\\n' \"$0\";head -c {REPORT_LIMIT} \"$r\" 2>/dev/null;exit $c");
+    let mut all = vec![
+        "-c".to_string(),
+        script,
+        marker.to_string(),
+        report.to_string(),
+        program,
+    ];
+    all.extend(args);
+    ("/bin/sh".to_string(), all)
+}
+
+/// A run's output split at the marker [`with_report`] prints: before it the run's output, after it the report.
+struct Report {
+    marker: Option<String>,
+    found: bool,
+    text: String,
+}
+
+impl Report {
+    fn new(marker: Option<String>) -> Report {
+        Report {
+            marker,
+            found: false,
+            text: String::new(),
+        }
+    }
+
+    /// The part of `line` that is the run's output; the rest belongs to the report, kept up to [`REPORT_LIMIT`].
+    fn take<'a>(&mut self, line: &'a str) -> Option<&'a str> {
+        if self.found {
+            if self.text.len() + line.len() <= REPORT_LIMIT {
+                self.text.push_str(line);
+            }
+            return None;
+        }
+        let Some(marker) = self.marker.as_deref() else {
+            return Some(line);
+        };
+        let Some(output) = line.strip_suffix('\n').unwrap_or(line).strip_suffix(marker) else {
+            return Some(line);
+        };
+        self.found = true;
+        Some(output).filter(|output| !output.is_empty())
+    }
+}
+
 /// `text` with the copy's folder `root` named as the folder there, for the arguments a tool got for the copy.
 fn to_there(text: &str, root: &Path, folder: &Path) -> String {
     let root = root.to_string_lossy();
     match text.strip_prefix(root.as_ref()) {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{}{rest}", folder.display()),
-        _ => text.replace(&format!("{root}/"), &format!("{}/", folder.display())),
+        _ => {
+            let text = text.replace(&format!("{root}/"), &format!("{}/", folder.display()));
+            match text.strip_suffix(root.as_ref()) {
+                Some(option) if option.ends_with('=') => format!("{option}{}", folder.display()),
+                _ => text,
+            }
+        }
     }
 }
 
@@ -168,6 +252,8 @@ mod tests {
             to_there("--root=/Caches/k/app/src", root, folder),
             "--root=/srv/app/src"
         );
+        assert_eq!(to_there("--cov=/Caches/k/app", root, folder), "--cov=/srv/app");
+        assert_eq!(to_there("--cov=/Caches/k/ap", root, folder), "--cov=/Caches/k/ap");
         assert_eq!(to_there("/Caches/k/application", root, folder), "/Caches/k/application");
         assert_eq!(to_there("./...", root, folder), "./...");
     }
@@ -230,7 +316,7 @@ mod tests {
             results: Some(results.clone()),
             files: vec![(results, String::new())],
         };
-        let running = start_there(7, &command, &there, "go test", false).unwrap();
+        let running = start_there(7, &command, &there, "go test", false, None).unwrap();
         assert_eq!(running.key, 7);
         assert!(running.progress.is_some());
         let ending = ide_process::Supervisor::global().wait(running.id, std::time::Duration::from_secs(20));
@@ -254,6 +340,68 @@ mod tests {
     }
 
     #[test]
+    fn a_coverage_report_comes_back_after_the_output_with_the_copys_paths() {
+        let bench = crate::testing::Bench::new("tests-there-coverage");
+        bench.allowed();
+        let scratch = bench.mirror.scratch_there();
+        let report = format!("{scratch}/coverage/cargo.info");
+        let server = bench.server.to_string_lossy().into_owned();
+        let command = ide_test::Command {
+            program: "/bin/sh".into(),
+            args: vec![
+                "-c".into(),
+                "echo ran; printf 'SF:%s/src/lib.rs\\nDA:1,1\\nend_of_record\\n' \"$1\" >\"$2\"; exit 3".into(),
+                "sh".into(),
+                server,
+                report.clone(),
+            ],
+            cwd: bench.root.clone(),
+            env: Vec::new(),
+            results: None,
+            files: vec![(PathBuf::from(&report), String::new())],
+        };
+        let (sent, arrived) = std::sync::mpsc::channel();
+        let fetch = Fetch {
+            report,
+            arrived: Box::new(move |key, text| {
+                let _ = sent.send((key, text));
+            }),
+        };
+        let running = start_there(9, &command, &there(&bench), "cargo test", false, Some(fetch)).unwrap();
+        let ending = ide_process::Supervisor::global().wait(running.id, std::time::Duration::from_secs(20));
+        assert_eq!(
+            ending,
+            Some(ide_process::Ending::Code(3)),
+            "the run ends as the tool did"
+        );
+        let (key, text) = arrived.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
+        assert_eq!(key, 9);
+        assert_eq!(
+            text,
+            format!("SF:{}/src/lib.rs\nDA:1,1\nend_of_record\n", bench.root.display())
+        );
+        assert_eq!(
+            *running.output.lock_ignoring_poison(),
+            "ran\n",
+            "the report is no output"
+        );
+    }
+
+    #[test]
+    fn the_report_starts_at_the_marker_even_after_output_without_a_line_end() {
+        let mut report = Report::new(Some("M".into()));
+        assert_eq!(report.take("ok\n"), Some("ok\n"));
+        assert_eq!(report.take("lastM\n"), Some("last"));
+        assert_eq!(report.take("SF:a\n"), None);
+        assert_eq!(report.text, "SF:a\n");
+        let mut bare = Report::new(Some("M".into()));
+        assert_eq!(bare.take("M\n"), None, "the marker is no output");
+        let mut none = Report::new(None);
+        assert_eq!(none.take("M\n"), Some("M\n"), "a run without a report has no marker");
+        assert!(none.text.is_empty());
+    }
+
+    #[test]
     fn nothing_runs_there_before_the_copy_knows_the_folder_there_and_the_user_said_yes() {
         let bench = crate::testing::Bench::new("tests-there-refused");
         let command = ide_test::Command {
@@ -264,10 +412,14 @@ mod tests {
             results: None,
             files: Vec::new(),
         };
-        let unknown = start_there(1, &command, &there(&bench), "go test", true).err().unwrap();
+        let unknown = start_there(1, &command, &there(&bench), "go test", true, None)
+            .err()
+            .unwrap();
         assert_eq!(unknown.to_string(), "the folder there is not known yet");
         bench.synced();
-        let refused = start_there(1, &command, &there(&bench), "go test", true).err().unwrap();
+        let refused = start_there(1, &command, &there(&bench), "go test", true, None)
+            .err()
+            .unwrap();
         assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
     }
 

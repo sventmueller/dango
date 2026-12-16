@@ -73,8 +73,7 @@ pub(super) fn first_shown(panel: Panel, hidden: &[Panel]) -> Panel {
         return panel;
     }
     // A folder's panels come before the workspaces', which a hidden panel does not give way to (E202).
-    let mut candidates = Panel::ALL
-        .into_iter()
+    let mut candidates = super::activity_bar::choosable()
         .filter(|p| *p != Panel::Workspaces)
         .chain([Panel::Workspaces]);
     candidates.find(|p| !hidden.contains(p)).unwrap_or(panel)
@@ -367,6 +366,7 @@ impl Sidebar<'_> {
             Some(Panel::Containers) => crate::containers_panel::shown(self.controller),
             Some(Panel::Debug) => crate::debug::shown(self.controller),
             Some(Panel::Ci) => crate::ci_panel::shown(self.controller),
+            Some(Panel::Problems) => crate::problems::shown(self.controller),
             Some(Panel::Workspaces) => self.controller.workspace().refresh_panel(),
             _ => {}
         }
@@ -466,6 +466,13 @@ impl Sidebar<'_> {
         }
         if panel == Panel::Git {
             super::welcome::status_changed(self.controller);
+        }
+    }
+
+    /// Shows `errors` and `warnings` on the Problems symbol, which shows only while there are any.
+    pub(crate) fn set_problem_counts(&self, errors: usize, warnings: usize) {
+        if let Some(activity) = self.state.activity.borrow().as_ref() {
+            activity.set_problems(super::activity_bar::Levels { errors, warnings });
         }
     }
 

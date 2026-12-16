@@ -1,8 +1,8 @@
-//! JSON with comments and trailing commas, as `.vscode/launch.json` is written.
+//! JSON with comments and trailing commas, as `launch.json` and `tasks.json` are written.
 
 /// `text` as plain JSON: comments become spaces and trailing commas go, outside strings only, so positions in error
 /// messages still match the file.
-pub(crate) fn strip(text: &str) -> String {
+pub fn strip(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;

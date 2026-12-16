@@ -127,6 +127,7 @@ impl Process {
     fn spawn(&self, view: &TerminalView, env: &[(String, String)], restored: Vec<String>) {
         let config = crate::host().config();
         let ivars = view.ivars();
+        ivars.blocks.new_session();
         let mut options = Options::new(self.cwd());
         options.restored = restored;
         options.palette = ivars.appearance.theme().palette.clone();

@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Изменения для проверки";
 "{} Zeilen hinzugefügt, {} entfernt" = "Строк добавлено: {}, удалено: {}";
 "{} durchgesehen" = "Просмотрено: {}";
+"Passphrase für {}" = "Парольная фраза для {}";
+"Benutzername für {}" = "Имя пользователя для {}";
+"Die Datei liegt nicht im Repository." = "Файл не находится в репозитории.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Строки новые или изменены после последнего коммита; ссылка показала бы другой текст.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "У ветки нет upstream, и нет удаленного репозитория «origin».";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "Для ветки не задан upstream; ссылка на строки показывает их только в её upstream.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Коммит еще не опубликован на {}. После push ссылку можно будет скопировать.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Неизвестно, как устроены веб-страницы {}. Для собственного сервера GitHub или GitLab поможет правило хоста в настройках CI.";
+"Kein Link kopiert" = "Ссылка не скопирована";
+"Die Datei hat Konflikte." = "В файле есть конфликты.";
+"Konflikte lösen" = "Разрешить конфликты";
+"Ausschnitt schließen" = "Закрыть отрывок";
+"{} annehmen" = "Принять {}";

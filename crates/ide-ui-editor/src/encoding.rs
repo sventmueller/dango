@@ -10,7 +10,7 @@ use ide_document::{Charset, FileContent, ReadOnly};
 use ide_ui_common::alert::warn;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
 use splat_i18n::{t, tf};
 
@@ -68,13 +68,20 @@ pub(crate) fn open_with(view: &EditorTextView, charset: Charset) {
     let Some(path) = view.document().path().map(PathBuf::from) else {
         return;
     };
+    let asked = Asked {
+        number: view.ivars().file.encoding_asked.get() + 1,
+        revision: view.document().revision(),
+    };
+    view.ivars().file.encoding_asked.set(asked.number);
     let target = MainThreadBound::new(Weak::from(view), view.mtm());
     let read = path.clone();
     let queued = READS.ask(
         move || FileContent::read_as(&read, Some(charset)),
         move |content| {
             main_soon(move || {
-                if let Some(view) = MainThreadMarker::new().and_then(|mtm| target.get(mtm).load()) {
+                if let Some(view) = MainThreadMarker::new().and_then(|mtm| target.get(mtm).load())
+                    && asked.is_latest(&view)
+                {
                     reread(&view, path, charset, content);
                 }
             });
@@ -86,6 +93,20 @@ pub(crate) fn open_with(view: &EditorTextView, charset: Charset) {
             t("Die Datei lässt sich gerade nicht lesen."),
             t("Zu viele Dateizugriffe warten gerade. Versuche es gleich noch einmal."),
         );
+    }
+}
+
+/// Which reading in a chosen encoding an answer belongs to, and the text it was asked for.
+#[derive(Clone, Copy)]
+struct Asked {
+    number: u64,
+    revision: ide_document::Revision,
+}
+
+impl Asked {
+    /// Whether no reading was asked for since and the text did not change, so that the answer replaces nothing typed.
+    fn is_latest(self, view: &EditorTextView) -> bool {
+        self.number == view.ivars().file.encoding_asked.get() && self.revision == view.document().revision()
     }
 }
 
@@ -130,16 +151,27 @@ fn reread(view: &EditorTextView, path: PathBuf, charset: Charset, content: Optio
     }
 }
 
-/// Writes the file of `view` in UTF-8 from the next save on, which the editor waits for as unsaved.
+/// Writes the file of `view` in UTF-8 from the next save on, which the editor waits for as unsaved; the encoding stays
+/// kept for the file until that save.
 pub(crate) fn convert_to_utf8(view: &EditorTextView) {
     let converted = view.document_mut().convert_to_utf8();
     if !converted {
         return;
     }
+    view.ivars().file.converted.set(true);
+    update_dirty(view);
+}
+
+/// A save of `view` was written: the encoding kept for its file is forgotten once the file holds the text converted to
+/// UTF-8.
+pub(crate) fn saved(view: &EditorTextView) {
+    if !view.ivars().file.converted.get() || view.document().charset().is_some() {
+        return;
+    }
+    view.ivars().file.converted.set(false);
     if let Some(path) = view.document().path() {
         crate::host::host().set_charset(path, None);
     }
-    update_dirty(view);
 }
 
 /// "In UTF-8 umwandeln" for the context menu of `view`, whose file has an encoding the user chose.

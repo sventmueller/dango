@@ -1,19 +1,13 @@
 use std::path::Path;
 
 use ide_companion::Device;
-use ide_wire::HeldWorkspace;
 
 use super::*;
 use crate::cloud::snapshot::tests::identity;
 
 fn held(folder: &Path, trusted: bool) -> std::sync::Arc<Hub> {
     let hub = Hub::new("9.9.9", |_| {});
-    let workspace = HeldWorkspace {
-        folder: folder.to_path_buf(),
-        name: "work".into(),
-        trusted,
-    };
-    hub.tabs().hold("Mac", vec![workspace], Path::new("/"), false);
+    hub.tabs().list_for_test(folder, trusted);
     hub
 }
 

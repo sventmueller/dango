@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Servidor de {}…";
+"Übergeordneter Ordner" = "Carpeta contenedora";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "La carpeta se crea dentro de la carpeta mostrada, en el servidor.";
+"Server hinzufügen …" = "Añadir servidor…";
+"Server entfernen" = "Eliminar servidor";
+"Vertrauen vom iPhone entziehen" = "Retirar la confianza dada desde el iPhone";
+"Dieser Mac" = "Este Mac";
+"Vom iPhone vertraut" = "De confianza desde el iPhone";

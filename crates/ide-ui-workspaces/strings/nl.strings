@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "{}-server…";
+"Übergeordneter Ordner" = "Bovenliggende map";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "De map wordt aangemaakt in de getoonde map op de server.";
+"Server hinzufügen …" = "Voeg server toe…";
+"Server entfernen" = "Verwijder server";
+"Vertrauen vom iPhone entziehen" = "Trek vertrouwen vanaf iPhone in";
+"Dieser Mac" = "Deze Mac";
+"Vom iPhone vertraut" = "Vertrouwd vanaf iPhone";

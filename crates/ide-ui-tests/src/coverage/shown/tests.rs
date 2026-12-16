@@ -88,6 +88,7 @@ fn only_a_run_with_coverage_has_a_report_to_read_and_only_once() {
         folder: "/p".into(),
         report: "/tmp/scratch/coverage/go.out".into(),
         format: Format::Go { module: None },
+        there: false,
     });
     shown.note("cargo test needs cargo-llvm-cov".into());
     assert!(shown.ended(2).is_none());
@@ -98,4 +99,41 @@ fn only_a_run_with_coverage_has_a_report_to_read_and_only_once() {
     shown.read();
     assert_eq!(shown.notes_if_done(), ["cargo test needs cargo-llvm-cov"]);
     assert!(shown.notes_if_done().is_empty(), "said once");
+}
+
+#[test]
+fn a_run_that_never_started_is_not_waited_for_and_a_new_start_counts_on() {
+    let (mut shown, now) = started();
+    let first = shown.generation();
+    shown.wait_for(Pending {
+        key: 7,
+        tool: Tool::Cargo,
+        folder: PathBuf::from("/p"),
+        report: PathBuf::from("/tmp/lcov.info"),
+        format: Format::Lcov,
+        there: false,
+    });
+    shown.note("cargo needs more".into());
+    assert!(shown.notes_if_done().is_empty(), "the run is still awaited");
+    shown.not_started(7);
+    assert_eq!(shown.notes_if_done(), ["cargo needs more"]);
+    shown.start(now);
+    assert_ne!(shown.generation(), first, "a report of the runs before is left out");
+}
+
+#[test]
+fn a_report_from_a_server_is_awaited_until_it_comes_back_not_when_the_run_ends() {
+    let mut shown = Shown::default();
+    shown.wait_for(Pending {
+        key: 4,
+        tool: Tool::Cargo,
+        folder: "/p".into(),
+        report: "/tmp/ide-run-x/coverage/cargo.info".into(),
+        format: Format::Lcov,
+        there: true,
+    });
+    assert!(shown.comes_back(4));
+    assert!(!shown.comes_back(5));
+    assert_eq!(shown.ended(4).map(|p| p.there), Some(true));
+    assert!(!shown.comes_back(4), "handed over once");
 }

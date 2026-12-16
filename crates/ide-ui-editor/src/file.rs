@@ -23,6 +23,10 @@ pub(crate) struct File {
     pub(super) recovery: RecoveryId,
     /// What the bar above the editor is about: a change of the file on disk, conflict markers or a gone file.
     pub(super) conflict: RefCell<Option<conflict::State>>,
+    /// Counts the readings in an encoding the user chose, so that only the answer to the latest is taken.
+    pub(super) encoding_asked: Cell<u64>,
+    /// The text was converted to UTF-8, which forgets the encoding kept for the file once a save wrote it.
+    pub(super) converted: Cell<bool>,
 }
 
 impl File {
@@ -35,6 +39,8 @@ impl File {
             disk_asked: Cell::new(0),
             recovery,
             conflict: RefCell::new(None),
+            encoding_asked: Cell::new(0),
+            converted: Cell::new(false),
         }
     }
 }

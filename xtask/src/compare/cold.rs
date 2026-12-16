@@ -9,10 +9,10 @@ use crate::compare::clock;
 use crate::compare::detect;
 use crate::compare::fingerprint::EDITOR;
 use crate::compare::input::{self, Input};
-use crate::compare::interrupt;
 use crate::compare::keys::Layout;
 use crate::compare::options::App;
 use crate::compare::stats::ms;
+use crate::interrupt;
 
 /// The times of one cold start in milliseconds from `open`; none for a step that did not happen in time.
 #[derive(Debug, Clone, Default)]

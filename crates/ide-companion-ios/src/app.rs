@@ -296,7 +296,7 @@ impl SceneDelegate {
 }
 
 /// The app was launched with argument `flag`.
-fn launched_with(flag: &str) -> bool {
+pub(crate) fn launched_with(flag: &str) -> bool {
     std::env::args().any(|a| a == flag)
 }
 

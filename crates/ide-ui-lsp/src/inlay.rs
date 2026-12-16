@@ -4,7 +4,7 @@
 //! off for all editors or for one language.
 
 use crate::EditorSerial;
-use ide_document::Revision;
+use ide_document::{Anchor, Bias, DocumentId, Revision};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -162,12 +162,19 @@ pub(crate) fn request_in(state: &LspState, view: &dyn Editor) {
         }
     };
     let serial = view.lsp().borrow().serial;
-    let revision = view.document().revision();
+    let asked_in = {
+        let document = view.document();
+        AskedIn {
+            document: document.id(),
+            revision: document.revision(),
+            text: document.text().clone(),
+        }
+    };
     let asked = state.inlay_requests.next.get() + 1;
     state.inlay_requests.next.set(asked);
     state.inlay_requests.asked.borrow_mut().insert(serial, asked);
     let sent = server.inlay_hints(&uri, range, move |answer| {
-        main_soon(move || arrived(serial, revision, asked, visible, answer));
+        main_soon(move || arrived(serial, asked_in, asked, visible, answer));
     });
     if let Err(ide_lsp::Error::Unsupported(_)) = sent {
         view.clear_inlay_hints();
@@ -187,13 +194,21 @@ pub(crate) fn forget(requests: &InlayRequests, view: &dyn Editor) {
     requests.shown.borrow_mut().remove(&serial);
 }
 
+/// The text a question for hints was asked about, which places the hints of an answer that comes after an edit.
+struct AskedIn {
+    document: DocumentId,
+    revision: Revision,
+    text: ide_document::Text,
+}
+
 fn arrived(
     serial: EditorSerial,
-    revision: Revision,
+    asked_in: AskedIn,
     asked: u64,
     lines: std::ops::Range<usize>,
     answer: Result<Vec<InlayHint>, ide_lsp::Error>,
 ) {
+    let revision = asked_in.revision;
     let state = crate::host::state();
     if state.inlay_requests.asked.borrow().get(&serial).copied() != Some(asked) {
         return;
@@ -217,6 +232,15 @@ fn arrived(
             view.set_inlay_hints(hints, same.then_some(lines));
             super::signature::relaid(&state.signature_help, &*view);
         }
+        Ok(hints) if shows(&*view) && !hints.is_empty() => {
+            let hints = carried(&view.document(), &asked_in, hints);
+            if !hints.is_empty() {
+                state.inlay_requests.shown.borrow_mut().insert(serial, revision);
+                view.set_inlay_hints(hints, None);
+                super::signature::relaid(&state.signature_help, &*view);
+            }
+            view.later(sel!(ideInlayHints), SCROLL_DELAY);
+        }
         Ok(_) => view.later(sel!(ideInlayHints), SCROLL_DELAY),
         Err(ide_lsp::Error::Server { code, .. }) if code == CONTENT_MODIFIED => {
             view.later(sel!(ideInlayHints), SCROLL_DELAY);
@@ -224,6 +248,25 @@ fn arrived(
         Err(ide_lsp::Error::Unsupported(_)) => view.clear_inlay_hints(),
         Err(_) => ask_again(&state.inlay_requests, &*view, serial, revision),
     }
+}
+
+/// The hints of an answer about the text of `asked_in`, which edits changed since, where those edits moved them (E366);
+/// a hint whose place an edit touched is left out until the question asked again answers.
+fn carried(document: &ide_document::Document, asked_in: &AskedIn, hints: Vec<InlayHint>) -> Vec<Hint> {
+    hints
+        .into_iter()
+        .filter_map(|hint| {
+            let mut hint = hint_of(&asked_in.text, hint);
+            let anchor = Anchor {
+                document: asked_in.document,
+                revision: asked_in.revision,
+                offset: hint.at,
+                bias: Bias::Left,
+            };
+            hint.at = document.resolve(&anchor).untouched()?;
+            Some(hint)
+        })
+        .collect()
 }
 
 /// Asks `view` again later for `revision`, as long as it has not been asked `ASK_AGAIN` times.
@@ -314,6 +357,28 @@ mod tests {
         assert_eq!(shown.tooltip.as_deref(), Some("the type"));
         assert!(shown.pad_left && !shown.pad_right);
         assert!(shown.target.is_none(), "nothing to jump to");
+    }
+
+    #[test]
+    fn an_answer_about_an_older_text_keeps_the_hints_the_edits_since_moved() {
+        let mut document = ide_document::Document::untitled("fn main() {\n    let total = 1;\n}\n");
+        let asked_in = AskedIn {
+            document: document.id(),
+            revision: document.revision(),
+            text: document.text().clone(),
+        };
+        let edit = |range, text: &str| ide_document::Edit {
+            range_utf16: range,
+            text: text.into(),
+        };
+        document.apply(edit(0..0, "// head\n")).unwrap();
+        let moved = carried(&document, &asked_in, vec![hint(InlayHintLabel::String(": i32".into()))]);
+        assert_eq!(moved.iter().map(|h| h.at).collect::<Vec<_>>(), [29]);
+        document.apply(edit(28..33, "sum")).unwrap();
+        let touched = carried(&document, &asked_in, vec![hint(InlayHintLabel::String(": i32".into()))]);
+        assert!(touched.is_empty(), "the edit replaced the name the hint sat behind");
+        let other = ide_document::Document::untitled("fn main() {\n    let total = 1;\n}\n");
+        assert!(carried(&other, &asked_in, vec![hint(InlayHintLabel::String(": i32".into()))]).is_empty());
     }
 
     #[test]

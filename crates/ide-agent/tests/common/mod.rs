@@ -95,6 +95,8 @@ pub(crate) fn config(
             approval,
             sandbox,
             rules: vec![],
+            order: false,
+            grants: Vec::new(),
         },
         prices: PriceTable::default(),
         listed_price: Some(ide_agent::Price::new(4.0, 20.0)),

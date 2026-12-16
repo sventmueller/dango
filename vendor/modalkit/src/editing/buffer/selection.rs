@@ -473,7 +473,7 @@ where
                     mv.shape()
                 },
                 EditTarget::Range(range, inclusive, count) => {
-                    if let Some(r) = self.text.range(&cursor, range, *inclusive, count, ctx) {
+                    if let Some(r) = self.range_at(&cursor, range, *inclusive, count, ctx) {
                         if obj {
                             state.set_anchor(r.start);
                             state.set_cursor(r.end);

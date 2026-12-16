@@ -38,3 +38,6 @@ changes below again and diff the result against this list.
 - `src/editing/store/register.rs`: without the `clipboard` feature, `"+` and `"*` live in a register the host keeps in
   step with the system clipboard (`set_system_text`, `take_system_written`), and `unnamed_text`/`set_unnamed_text`
   read and write the unnamed register (E105, E106).
+- `src/editing/objects.rs` (new): text objects the application finds (E373). `RangeType` lives in `editor-types` and cannot grow a variant here, so such an object travels as `RangeType::Bracketed(HOST, name)` with `HOST` from Unicode's private use area; `HostObjects` resolves it.
+- `src/editing/buffer/mod.rs` and `src/editing/buffer/selection.rs`: `EditBuffer::set_host_objects`, and `EditTarget::Range` resolves through `range_at`, which hands such ranges to the `HostObjects` and the others to `EditRope::range` as before; counts, operators, Visual mode and `.` treat them alike.
+- `src/env/vim/keybindings.rs`: `af`/`if`, `ac`/`ic`, `a/`/`i/` and `ai`/`ii` in Visual and Operator-Pending mode name the application's objects `f`, `c`, `/` and `i`; `inclusive` means "around".

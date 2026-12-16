@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "الملف نسخة من الخادم، ولا يوجد اتصال مفتوح به.";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "يحتوي هذا الملف على أسطر طويلة جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "هذا الملف كبير جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "لا يمكن حفظ “{}” بترميز {}. أزل الحرف أو حوّل الملف إلى UTF-8.";

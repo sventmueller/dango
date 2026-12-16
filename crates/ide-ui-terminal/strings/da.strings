@@ -73,3 +73,7 @@
 "Kopieren" = "Kopier";
 "Lädt …" = "Indlæser…";
 "Schließen" = "Luk";
+"Stattdessen eintippen: {}" = "Skriv i stedet: {}";
+"Port {} belegt von {} (PID {})" = "Port {} optaget af {} (PID {})";
+"Port {} ist schon belegt" = "Port {} er allerede i brug";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Sætter det i inputfeltet uden at køre det";

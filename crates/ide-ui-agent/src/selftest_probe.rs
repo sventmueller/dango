@@ -9,6 +9,11 @@ pub use ide_session::stand_in::{
 pub use super::rewind_actions::{alerts_seen, answer_alerts};
 
 #[cfg(feature = "checkpoints")]
+pub use super::checkpoint::review::{
+    close_turn_review, open_turn_review, reject_turn_parts, toggle_turn_part, turn_bar_text, turn_rejection_undoable,
+    turn_review_parts, turn_review_window, undo_turn_rejection,
+};
+#[cfg(feature = "checkpoints")]
 pub use super::checkpoint::{checkpoint_folder, finish_folder_checkpoint, forget_folder_checkpoints, rewind_folder};
 
 pub use super::context_view::{

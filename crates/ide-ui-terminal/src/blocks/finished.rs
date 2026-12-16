@@ -60,7 +60,7 @@ impl Blocks {
         let remote = view.ivars().process.is_remote() || view.ivars().process.runs_ssh();
         for block in finished {
             if block.block.failed() && block.block.id == newest {
-                offer(view, &block);
+                offer(view, &block, remote);
             }
             let folder = match block.block.directory.as_deref() {
                 Some(directory) if directory.is_local() => Some(directory.path.clone()),
@@ -117,8 +117,9 @@ fn type_command(view: &TerminalView, command: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Offers what the output of the failed command in `finished` suggests.
-fn offer(view: &TerminalView, finished: &FinishedBlock) {
+/// Offers what the output of the failed command in `finished` suggests; a port taken on another machine is not looked
+/// up among the programs of this Mac.
+fn offer(view: &TerminalView, finished: &FinishedBlock, remote: bool) {
     let command = finished.block.command.as_deref().unwrap_or_default();
     let block = finished.block.id;
     match fixes::fix(command, &finished.output) {
@@ -130,12 +131,14 @@ fn offer(view: &TerminalView, finished: &FinishedBlock) {
                 reason: None,
             },
         ),
+        Some(Fix::Port(port)) if remote => view.ivars().blocks.set_offer(view, port_offer(block, port, None)),
         Some(Fix::Port(port)) => {
             let id = view.id();
+            let session = view.ivars().blocks.session.get();
             let answer = move |holder: Option<PortHolder>| {
                 let Some(view) = crate::find(id) else { return };
                 let blocks = &view.ivars().blocks;
-                if blocks.seen.get() == Some(block) {
+                if blocks.session.get() == session && blocks.seen.get() == Some(block) {
                     blocks.set_offer(&view, port_offer(block, port, holder));
                 }
             };
@@ -173,6 +176,7 @@ fn report(view: &TerminalView, finished: FinishedBlock, folder: PathBuf) {
         return;
     };
     let mut report = Finished {
+        session: view.ivars().blocks.session.get(),
         block: block.id,
         command: command.to_string(),
         folder,

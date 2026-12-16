@@ -52,7 +52,7 @@ pub fn server_running(view: &dyn Editor) -> Result<bool, String> {
         State::Running(server) => Ok(server.status() == Status::Running),
         State::Missing(_) => Err("missing".into()),
         State::Failed(message) => Err(message.clone()),
-        State::Finding | State::Installing(..) => Ok(false),
+        State::Finding(_) | State::Installing(..) => Ok(false),
     }
 }
 
@@ -123,7 +123,7 @@ pub fn companion_running(view: &dyn Editor, name: &str) -> Result<bool, String> 
         State::Running(server) => Ok(server.status() == Status::Running),
         State::Missing(_) => Err("missing".into()),
         State::Failed(message) => Err(message.clone()),
-        State::Finding | State::Installing(..) => Ok(false),
+        State::Finding(_) | State::Installing(..) => Ok(false),
     }
 }
 

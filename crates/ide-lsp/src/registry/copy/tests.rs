@@ -183,7 +183,7 @@ fn programs(scratch: &Path, copy: &Path, tools: &Path, logs: &Path, run: &str, s
                     toolchain.join("bin/rustc").display()
                 ),
             ),
-            ("node", run),
+            ("node", &format!("{inside}\necho v22.0.0")),
             ("go", run),
         ],
     );
@@ -354,7 +354,7 @@ fn on_a_copy_gopls_vtsls_and_the_npm_servers_start_from_the_tools_folder_without
         "{command}"
     );
 
-    nothing_ran(&bench, &["gopls", "vtsls", "vscode-json-language-server"], &[]);
+    nothing_ran(&bench, &["gopls", "vtsls", "vscode-json-language-server"], &["node"]);
 }
 
 #[test]

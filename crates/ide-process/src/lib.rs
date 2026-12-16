@@ -3,7 +3,8 @@
 //! [`tool`] finds and runs the short-lived helper programs the installers and the discovery of servers need. The
 //! supervisor is also the `ide_core::Spawner` the terminal sessions hand their shells to, so a process has one
 //! register and one reaper. Signposts, thread priorities, the login shell's environment and the system's process table
-//! are in `ide_core`; [`shell_env`] reads that environment through the supervisor.
+//! are in `ide_core`; [`shell_env`] reads that environment through the supervisor, and [`project_env`] what direnv and
+//! mise add to it for a project.
 //!
 //! [`complete`] runs a short-lived program such as Prettier or `docker` to its end within one deadline and limits on
 //! its output (E319, E326).
@@ -25,6 +26,7 @@ pub mod order_env;
 pub mod pipes;
 mod priority;
 pub mod private_dir;
+pub mod project_env;
 pub mod reaper;
 pub mod sandbox;
 pub mod shell_env;

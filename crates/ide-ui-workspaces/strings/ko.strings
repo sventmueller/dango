@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "{} 서버…";
+"Übergeordneter Ordner" = "상위 폴더";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "폴더는 서버에서 표시된 폴더 안에 생성됩니다.";
+"Server hinzufügen …" = "서버 추가…";
+"Server entfernen" = "서버 제거";
+"Vertrauen vom iPhone entziehen" = "iPhone에서 부여한 신뢰 해제";
+"Dieser Mac" = "이 Mac";
+"Vom iPhone vertraut" = "iPhone에서 신뢰함";

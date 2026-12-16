@@ -73,3 +73,7 @@
 "Kopieren" = "Kopiraj";
 "Lädt …" = "Učitavanje…";
 "Schließen" = "Zatvori";
+"Stattdessen eintippen: {}" = "Umjesto toga upišite: {}";
+"Port {} belegt von {} (PID {})" = "Port {} zauzima {} (PID {})";
+"Port {} ist schon belegt" = "Port {} je već zauzet";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Stavlja naredbu u unos bez pokretanja";

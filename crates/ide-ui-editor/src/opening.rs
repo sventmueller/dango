@@ -23,6 +23,9 @@ use super::{
 use crate::util::{FlagGuard, constant, ns};
 use ide_ui_common::workspace_host::{Files, TabId, Tabs, Workspace, WorkspaceId};
 
+/// The room between an editor's text and its edges.
+pub(super) const INSET: NSSize = NSSize::new(6.0, 8.0);
+
 /// Opens `path` in an editor tab of `workspace`, or brings its open tab to the front; with `preview` in the
 /// workspace's preview tab. Shows an alert when it cannot be read.
 pub(crate) fn open_tab(cx: &State, workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
@@ -210,8 +213,7 @@ pub(super) fn build_editor(
     recovery: RecoveryId,
 ) -> (Retained<EditorTextView>, Retained<NSView>) {
     let mtm = workspace.mtm();
-    let view = EditorTextView::create(mtm, crate::state(), document, workspace.id(), recovery);
-    configure(&view, font_size);
+    let view = new_view(workspace, document, font_size, recovery);
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), ide_ui_common::style::START_FRAME);
     scroll.setHasVerticalScroller(true);
     scroll.setHasHorizontalScroller(true);
@@ -235,8 +237,25 @@ pub(super) fn build_editor(
     (view, container)
 }
 
+/// An editor of `document` in `workspace` at `font_size` points, not yet in a scroll view.
+pub(super) fn new_view(
+    workspace: &Workspace,
+    document: Document,
+    font_size: f64,
+    recovery: RecoveryId,
+) -> Retained<EditorTextView> {
+    let view = EditorTextView::create(workspace.mtm(), crate::state(), document, workspace.id(), recovery);
+    configure(&view, font_size);
+    view
+}
+
 pub(super) fn finish_editor(view: &EditorTextView, id: TabId) {
     view.ivars().tab.set(Some(id));
+    register(view);
+}
+
+/// Adds `view` to the open editors and has it coloured, parsed, compared with its commit and told to its server.
+pub(super) fn register(view: &EditorTextView) {
     let serial = view.serial();
     let state = view.cx();
     let id = state.editors().next_id();
@@ -294,7 +313,7 @@ pub(super) fn configure(view: &EditorTextView, font_size: f64) {
     view.setVerticallyResizable(true);
     view.setHorizontallyResizable(true);
     view.setMaxSize(NSSize::new(f64::MAX, f64::MAX));
-    view.setTextContainerInset(NSSize::new(6.0, 8.0));
+    view.setTextContainerInset(INSET);
     view.setBackgroundColor(&NSColor::textBackgroundColor());
     show_font(view, font_size);
     let (text, read_only, name) = {
@@ -430,7 +449,7 @@ pub(super) fn follow_width(scroll: &NSScrollView, view: &EditorTextView) {
 /// Lets a wrapping view take its scroll view's width in its next layout pass, before TextKit lays out the lines on
 /// screen there, so that it wraps once per frame however often a drag changed the size before (SN-S3).
 fn fit_width_soon(view: &EditorTextView) {
-    if !wraps(view) || view.ivars().width_due.replace(true) {
+    if !wraps(view) || view.ivars().due.width.replace(true) {
         return;
     }
     view.setNeedsLayout(true);
@@ -440,7 +459,7 @@ fn fit_width_soon(view: &EditorTextView) {
 
 /// `fit_width` if `fit_width_soon` asked for it since.
 pub(super) fn fit_width_due(view: &EditorTextView) {
-    if view.ivars().width_due.replace(false) {
+    if view.ivars().due.width.replace(false) {
         fit_width(view);
     }
 }
@@ -448,7 +467,7 @@ pub(super) fn fit_width_due(view: &EditorTextView) {
 /// The window's live resize ended: the view takes its final width at once, and what was left for the end of the drag,
 /// such as laying out the whole text for a jump (`place::lay_out_whole`), follows when asked for.
 pub(super) fn resize_ended(view: &EditorTextView) {
-    view.ivars().width_due.set(false);
+    view.ivars().due.width.set(false);
     fit_width(view);
 }
 

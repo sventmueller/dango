@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::chat::ProviderError;
-use crate::policy::{Reason, Refusal, Rule};
+use crate::policy::{Grant, Reason, Refusal, Rule, Widen};
 use crate::workspace::Severity;
 
 /// A notice the agent puts into the thread.
@@ -78,6 +78,17 @@ pub enum ToolNote {
         /// How often it occurs.
         count: usize,
     },
+    /// The replacement overlaps the one at this place in the list, counted from 1.
+    Overlap(usize),
+    /// What went wrong with the replacement at this place in the edit's list, counted from 1.
+    InEdit {
+        edit: usize,
+        note: Box<ToolNote>,
+    },
+    /// An editor holds unsaved changes to the file, which a write would lose.
+    Unsaved(String),
+    /// The file changed since the thread last read it.
+    ChangedSinceRead(String),
     /// The address is not an http or https address.
     NotWeb(String),
     NoHost(String),
@@ -105,6 +116,23 @@ pub enum ToolNote {
         path: String,
         lines: usize,
     },
+    /// The symbol does not occur on the line the call named.
+    NoSymbol {
+        /// The path as the user reads it.
+        path: String,
+        line: u32,
+        symbol: String,
+    },
+    /// The file changed after the language server answered, so its change was not applied.
+    Stale(String),
+    /// No code action of the last listing has this id.
+    UnknownAction(u64),
+    /// The language server's change reaches a file outside the project; nothing was applied.
+    OutsideProject(String),
+    /// The language server did not answer in time.
+    NoAnswer,
+    /// The language server or its change failed; their words.
+    LanguageFailed(String),
 }
 
 /// A problem a language server reports, as the diagnostics card lists it.
@@ -147,6 +175,15 @@ impl ToolNote {
             ToolNote::Ambiguous { path, count } => {
                 format!("old_string occurs {count} times in {path}; include more surrounding text or set replace_all")
             }
+            ToolNote::Overlap(other) => format!("it overlaps edit {other}; merge the two into one edit"),
+            ToolNote::InEdit { edit, note } => format!("edit {edit}: {}; nothing was written", note.for_model()),
+            ToolNote::Unsaved(path) => format!(
+                "the user has unsaved changes to {path} open in the editor; nothing was written, ask the user to \
+                 save or discard them first"
+            ),
+            ToolNote::ChangedSinceRead(path) => {
+                format!("{path} changed on disk since you read it; nothing was written, read it again first")
+            }
             ToolNote::NotWeb(url) => format!("{url} is not an http or https address"),
             ToolNote::NoHost(url) => format!("{url} names no host"),
             ToolNote::NotText { url, kind } => format!("{url} is {kind}, not text"),
@@ -171,6 +208,18 @@ impl ToolNote {
             ToolNote::NoLanguageServer => "No language server reports on this project.".into(),
             ToolNote::EmptyFile(path) => format!("{path} is empty."),
             ToolNote::PastEnd { path, lines } => format!("{path} has only {lines} lines."),
+            ToolNote::NoSymbol { path, line, symbol } => format!(
+                "{symbol} does not occur on line {line} of {path}; read the line and give the symbol as written there"
+            ),
+            ToolNote::Stale(path) => format!("{path} changed meanwhile; nothing was applied. Ask again."),
+            ToolNote::UnknownAction(id) => {
+                format!("no code action has the id {id}; list them again with code_actions")
+            }
+            ToolNote::OutsideProject(path) => {
+                format!("the change reaches {path} outside the project; nothing was applied")
+            }
+            ToolNote::NoAnswer => "The language server did not answer in time.".into(),
+            ToolNote::LanguageFailed(detail) => format!("the language server failed: {detail}"),
         }
     }
 }
@@ -185,6 +234,14 @@ pub trait Wording: Send + Sync {
     fn reason(&self, reason: &Reason) -> String;
     /// What a rule allows.
     fn rule(&self, rule: &Rule) -> String;
+    /// The rights beyond the sandbox a grant gives.
+    fn grant(&self, grant: &Grant) -> String {
+        format!("{grant:?}")
+    }
+    /// Why a command asks for rights beyond the sandbox, with the agent's reason.
+    fn widening(&self, widen: &Widen) -> String {
+        format!("{widen:?}")
+    }
     /// A failed request in a few words, for the notice that it is tried again.
     fn retry(&self, error: &ProviderError) -> String;
 }

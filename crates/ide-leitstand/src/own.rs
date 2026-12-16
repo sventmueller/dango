@@ -119,6 +119,8 @@ mod tests {
                     approval: ide_agent::Approval::Manual,
                     sandbox: true,
                     rules: Vec::new(),
+                    order: false,
+                    grants: Vec::new(),
                 },
                 prices: ide_agent::PriceTable::default(),
                 listed_price: None,

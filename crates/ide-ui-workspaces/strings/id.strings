@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Server {}…";
+"Übergeordneter Ordner" = "Folder Induk";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Folder dibuat di dalam folder yang ditampilkan, di server.";
+"Server hinzufügen …" = "Tambahkan Server…";
+"Server entfernen" = "Hapus Server";
+"Vertrauen vom iPhone entziehen" = "Cabut Kepercayaan dari iPhone";
+"Dieser Mac" = "Mac Ini";
+"Vom iPhone vertraut" = "Tepercaya dari iPhone";

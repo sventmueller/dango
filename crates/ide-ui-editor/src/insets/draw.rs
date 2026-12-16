@@ -29,7 +29,7 @@ pub fn draw(view: &EditorTextView, dirty: NSRect) {
     ) else {
         return;
     };
-    if let Ok(mut state) = view.ivars().insets.try_borrow_mut() {
+    if let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() {
         state.shown = shown;
     }
 }
@@ -79,7 +79,7 @@ pub(crate) fn draw_fragment(
     point: NSPoint,
     context: &objc2_core_graphics::CGContext,
 ) {
-    let Ok(state) = view.ivars().insets.try_borrow() else {
+    let Ok(state) = view.ivars().added.insets.try_borrow() else {
         return;
     };
     let shown = fragment_insets(view, &state, fragment);
@@ -115,7 +115,7 @@ pub(crate) fn draw_fragment(
 /// How much wider than its text the paragraph `fragment` lays out draws, for the insets at the end of its lines. TextKit
 /// asks for every fragment on screen at every keystroke, so this adds up widths instead of laying the insets out.
 pub(crate) fn width_after_text(view: &EditorTextView, fragment: &objc2_app_kit::NSTextLayoutFragment) -> f64 {
-    let (Some(range), Ok(state)) = (fragment_range(view, fragment), view.ivars().insets.try_borrow()) else {
+    let (Some(range), Ok(state)) = (fragment_range(view, fragment), view.ivars().added.insets.try_borrow()) else {
         return 0.0;
     };
     let ends: f64 = state
@@ -140,7 +140,7 @@ pub(crate) fn width_after_text(view: &EditorTextView, fragment: &objc2_app_kit::
 fn shown_in(view: &EditorTextView, rect: NSRect) -> Option<Vec<Shown>> {
     let storage = view.storage()?;
     let lines = crate::utf16_in(view, rect);
-    let state = view.ivars().insets.try_borrow().ok()?;
+    let state = view.ivars().added.insets.try_borrow().ok()?;
     if state.layers.is_empty() {
         return Some(Vec::new());
     }
@@ -356,6 +356,7 @@ fn fit(text: &str, attributes: &NSDictionary<NSString, AnyObject>, room: f64) ->
 /// Where the insets of `view` were drawn last.
 pub fn shown(view: &EditorTextView) -> Vec<Shown> {
     view.ivars()
+        .added
         .insets
         .try_borrow()
         .map(|state| state.shown.clone())
@@ -364,7 +365,7 @@ pub fn shown(view: &EditorTextView) -> Vec<Shown> {
 
 /// Where each inset was drawn last, with whether it has a tooltip and whether a click on it does something.
 pub(crate) fn offers(view: &EditorTextView) -> Vec<(NSRect, bool, bool)> {
-    let Ok(state) = view.ivars().insets.try_borrow() else {
+    let Ok(state) = view.ivars().added.insets.try_borrow() else {
         return Vec::new();
     };
     state
@@ -374,6 +375,7 @@ pub(crate) fn offers(view: &EditorTextView) -> Vec<(NSRect, bool, bool)> {
             let inset = layer_insets(&state, shown.layer)?.get(shown.index)?;
             Some((shown.rect, inset.tooltip.is_some(), inset.action.is_some()))
         })
+        .chain(crate::lenses::offers(view).into_iter().map(|rect| (rect, false, true)))
         .collect()
 }
 
@@ -386,7 +388,7 @@ fn contains(rect: NSRect, point: NSPoint) -> bool {
 
 /// The inset under `point` of the editor, with whether a click on it does something.
 fn under(view: &EditorTextView, point: NSPoint) -> Option<(Shown, Inset)> {
-    let state = view.ivars().insets.try_borrow().ok()?;
+    let state = view.ivars().added.insets.try_borrow().ok()?;
     let shown = state.shown.iter().find(|s| contains(s.rect, point))?.clone();
     let inset = layer_insets(&state, shown.layer)?.get(shown.index)?.clone();
     Some((shown, inset))
@@ -394,13 +396,13 @@ fn under(view: &EditorTextView, point: NSPoint) -> Option<(Shown, Inset)> {
 
 /// Whether a click at `point` of the editor lands on an inset that does something; everything else goes to the text.
 pub fn hits(view: &EditorTextView, point: NSPoint) -> bool {
-    under(view, point).is_some_and(|(_, inset)| inset.action.is_some())
+    under(view, point).is_some_and(|(_, inset)| inset.action.is_some()) || crate::lenses::hits(view, point)
 }
 
 /// Runs what the inset under `point` does; whether there was one.
 pub(crate) fn click(view: &EditorTextView, point: NSPoint) -> bool {
     let Some(action) = under(view, point).and_then(|(_, inset)| inset.action) else {
-        return false;
+        return crate::lenses::click(view, point);
     };
     action(view);
     true
@@ -415,7 +417,7 @@ pub fn tooltip(view: &EditorTextView, point: NSPoint) -> Option<String> {
 /// of the character after it, whose caret position TextKit counts from the middle of the gap.
 fn gap_under(view: &EditorTextView, point: NSPoint) -> Option<(usize, f64)> {
     let storage = view.storage()?;
-    let state = view.ivars().insets.try_borrow().ok()?;
+    let state = view.ivars().added.insets.try_borrow().ok()?;
     let mut gaps: Vec<(usize, NSRect)> = Vec::new();
     for shown in state.shown.iter().filter(|s| s.in_gap) {
         let end = shown.gap_end?;

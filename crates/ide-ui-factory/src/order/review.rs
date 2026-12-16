@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use ide_factory::{HunkId, InputKind};
-use ide_ui_git::review::{ReviewDiff, ReviewFile, ReviewHunk, ReviewOwner};
+use ide_ui_git::review::{ReviewDiff, ReviewExcerpt, ReviewFile, ReviewHunk, ReviewOwner};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker};
 
@@ -32,6 +32,34 @@ impl ReviewOwner for Reviewer {
         if let Some(tab) = self.tab.load() {
             tab.file_viewed(path, viewed);
         }
+    }
+
+    /// An excerpt of the order's worktree, while the order waits for acceptance; each save is a new state.
+    fn excerpt(&self, diff: &ide_git::FileDiff, h: usize) -> Option<ReviewExcerpt> {
+        let tab = self.tab.load()?;
+        if !tab.detail().is_some_and(|d| d.can(Command::Accept)) {
+            return None;
+        }
+        let file = diff.new_path.as_deref()?;
+        let hunk = diff.hunks.get(h)?;
+        let start = usize::try_from(hunk.new_start).ok()?;
+        let lines = start..start + usize::try_from(hunk.new_count).ok()?;
+        let edited = objc2::rc::Weak::from(&*tab);
+        let saved = Box::new(move || {
+            if let Some(tab) = edited.load() {
+                tab.edited();
+            }
+        });
+        let (view, height) = host().excerpt(tab.window().id(), (tab.root(), tab.order()), file, lines, saved)?;
+        Some(ReviewExcerpt { view, height })
+    }
+
+    fn excerpt_closing(&self, view: &objc2_app_kit::NSView, then: Box<dyn FnOnce(bool)>) {
+        host().excerpt_closing(view, then);
+    }
+
+    fn excerpt_closed(&self, view: &objc2_app_kit::NSView) {
+        host().excerpt_closed(view);
     }
 }
 
@@ -95,6 +123,15 @@ impl OrderTab {
         let review = self.review();
         review.update(files);
         review.set_enabled(detail.can(Command::Accept));
+    }
+
+    /// The user saved an edit in the review: what they looked through is to be looked through again, and the factory
+    /// commits the new state and reviews it again (E368).
+    fn edited(&self) {
+        self.ivars().viewed.borrow_mut().clear();
+        let refused = host().send(self.root(), InputKind::Edited(self.order().clone()));
+        crate::actions::refusals(&self.ivars().target, &refused);
+        self.reload();
     }
 
     fn hunk_toggled(&self, id: &str, accepted: bool) {

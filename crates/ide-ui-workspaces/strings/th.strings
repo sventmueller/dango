@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "เซิร์ฟเวอร์ {}…";
+"Übergeordneter Ordner" = "โฟลเดอร์แม่";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "โฟลเดอร์จะถูกสร้างในโฟลเดอร์ที่แสดงอยู่บนเซิร์ฟเวอร์";
+"Server hinzufügen …" = "เพิ่มเซิร์ฟเวอร์…";
+"Server entfernen" = "เอาเซิร์ฟเวอร์ออก";
+"Vertrauen vom iPhone entziehen" = "เพิกถอนความไว้วางใจที่ให้จาก iPhone";
+"Dieser Mac" = "Mac เครื่องนี้";
+"Vom iPhone vertraut" = "เชื่อถือจาก iPhone";

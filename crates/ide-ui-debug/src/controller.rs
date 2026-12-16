@@ -125,6 +125,13 @@ impl DebugPanel {
                     session.set_exception_filters(filters.clone(), Box::new(|_| {}));
                 }
             }
+            Effect::SetValue {
+                session,
+                frame,
+                target,
+                value,
+                generation,
+            } => super::values::ask_set_value(self, session, frame, target, &value, generation),
             Effect::Run(id, command, thread) => self.run_on(id, command, thread),
             Effect::Save => self.save(),
         }
@@ -321,7 +328,7 @@ impl DebugPanel {
                 let nodes: Vec<Node> = variables
                     .into_iter()
                     .map(|v| {
-                        let mut node = Node::new(v.name, v.value, v.children.0);
+                        let mut node = Node::new(v.name, v.value, v.children.0).with_evaluate_name(v.evaluate_name);
                         node.kind = v.type_name;
                         node
                     })

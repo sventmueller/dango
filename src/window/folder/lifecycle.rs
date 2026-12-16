@@ -89,6 +89,12 @@ const PARTS: &[Part] = &[
         remote: true,
     },
     Part {
+        attached: crate::problems::attach,
+        closed: crate::problems::window_closed,
+        remote: true,
+        ..Part::NONE
+    },
+    Part {
         attached: crate::containers_panel::attach,
         closed: crate::containers_panel::window_closed,
         remote: true,

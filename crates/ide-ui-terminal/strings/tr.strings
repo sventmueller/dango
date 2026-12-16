@@ -73,3 +73,7 @@
 "Kopieren" = "Kopyala";
 "Lädt …" = "Yükleniyor…";
 "Schließen" = "Kapat";
+"Stattdessen eintippen: {}" = "Bunun yerine yazın: {}";
+"Port {} belegt von {} (PID {})" = "{} numaralı bağlantı noktasını kullanan: {} (PID {})";
+"Port {} ist schon belegt" = "{} numaralı bağlantı noktası zaten kullanımda";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Çalıştırmadan girişe ekler";

@@ -72,7 +72,7 @@ impl TrustNote {
         let (running, again) = {
             let state = tab.state.borrow();
             let again =
-                state.source().is_live() || matches!(state.source(), Source::Starting) || state.problem().is_some();
+                state.source().is_live() || matches!(state.source(), Source::Starting(_)) || state.problem().is_some();
             (state.running(), again)
         };
         if running {

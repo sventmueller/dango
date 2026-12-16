@@ -15,6 +15,7 @@ pub mod cursor;
 pub mod history;
 pub mod key;
 pub mod lineinfo;
+pub mod objects;
 pub mod rope;
 pub mod store;
 

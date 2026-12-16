@@ -53,8 +53,14 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
             thread: None,
         }),
     );
+    let listed = if remote.is_none() {
+        host().listed(workspace)
+    } else {
+        None
+    };
     ReportedWorkspace {
         client: id,
+        workspace: listed,
         folder,
         name: shown.name,
         path: shown.path,

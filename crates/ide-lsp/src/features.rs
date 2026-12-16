@@ -52,6 +52,10 @@ pub(crate) const METHODS: &[&str] = &[
     "textDocument/prepareTypeHierarchy",
     "typeHierarchy/supertypes",
     "typeHierarchy/subtypes",
+    "textDocument/documentHighlight",
+    "textDocument/codeLens",
+    "codeLens/resolve",
+    "workspace/willRenameFiles",
 ];
 
 /// Hover text as Markdown, with the range it is about.

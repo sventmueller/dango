@@ -16,12 +16,14 @@
 
 #![forbid(unsafe_code)]
 
+mod annotations;
 mod capabilities;
 mod convert;
 mod documents;
 mod encoding;
 mod error;
 mod features;
+mod file_ops;
 pub mod file_watch;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
@@ -42,10 +44,13 @@ mod text;
 pub mod uri;
 pub mod workspace_edit;
 
+pub use annotations::{Lens, Occurrence};
+pub use capabilities::SHOW_REFERENCES;
 pub use documents::Documents;
 pub use encoding::Encoding;
 pub use error::Error;
 pub use features::{Completions, Hover, Insertion, insert_range, insertion};
+pub use file_ops::{FileOperation, Renamed, covered as file_operation_covered, edited_documents};
 pub use ide_net::{Cancel, Download, Http, Net};
 pub use install::{InstallError, Installer, Progress, Step};
 pub use language::{BUILT_IN, CustomServer, Language, companions, root};

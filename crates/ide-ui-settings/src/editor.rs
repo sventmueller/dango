@@ -1,5 +1,5 @@
-//! The editor's switches in the General tab: inlay hints with the languages that leave them out (E83), and blame at
-//! the end of the cursor's line (E86). The View menu flips the same settings.
+//! The editor's switches in the General tab: inlay hints with the languages that leave them out (E83), code lenses
+//! (E372) and blame at the end of the cursor's line (E86). The View menu flips the settings of hints and blame.
 
 use std::cell::RefCell;
 
@@ -21,6 +21,7 @@ pub(crate) struct EditorIvars {
 struct Views {
     hints: Retained<NSSwitch>,
     languages: Retained<NSPopUpButton>,
+    lenses: Retained<NSSwitch>,
     blame: Retained<NSSwitch>,
 }
 
@@ -53,6 +54,11 @@ define_class!(
                 }
                 self.reload();
             });
+        }
+
+        #[unsafe(method(ideToggleCodeLens:))]
+        fn toggle_lenses(&self, sender: Option<&AnyObject>) {
+            guarded((), || ide_ui_lsp::lens::set_enabled(form::is_on(sender)));
         }
 
         #[unsafe(method(ideToggleBlameAtLineEnd:))]
@@ -101,6 +107,7 @@ impl EditorSettings {
                 item.setState(state(ide_ui_lsp::inlay::enabled_for(language.name())));
             }
         }
+        form::set_on(&views.lenses, ide_ui_lsp::lens::enabled());
         form::set_on(&views.blame, ide_ui_editor::blame_at_line_end());
     }
 }
@@ -122,9 +129,14 @@ pub(crate) fn rows(state: &State, mtm: MainThreadMarker) -> Vec<Row> {
         }
     }
     let hint_row = form::line(mtm, &[&languages, &hints]);
+    let lenses = form::switch(mtm, &target, sel!(ideToggleCodeLens:), false);
     let blame = form::switch(mtm, &target, sel!(ideToggleBlameAtLineEnd:), false);
     let rows = vec![
         Row::group(mtm, t("Inlay-Hinweise:"), &hint_row, &hints),
+        Row::new(mtm, t("Code Lens:"), &lenses).detail(
+            mtm,
+            t("Zeigt über Definitionen, was der Sprachserver dazu anbietet, etwa Verweise oder Tests."),
+        ),
         Row::new(mtm, t("Blame:"), &blame).detail(
             mtm,
             t("Zeigt nach kurzer Ruhe, wer die Zeile zuletzt geändert hat, nur in vertrauten Ordnern."),
@@ -133,6 +145,7 @@ pub(crate) fn rows(state: &State, mtm: MainThreadMarker) -> Vec<Row> {
     *target.ivars().views.borrow_mut() = Some(Views {
         hints,
         languages,
+        lenses: lenses.clone(),
         blame: blame.clone(),
     });
     target.reload();

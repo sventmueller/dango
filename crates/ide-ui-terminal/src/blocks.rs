@@ -37,6 +37,8 @@ pub(crate) struct Blocks {
     seen: Cell<Option<u64>>,
     /// The command offered at a failed block.
     offer: RefCell<Option<finished::Offer>>,
+    /// How many programs the view started before the one that runs, whose blocks count anew from the first.
+    session: Cell<u64>,
 }
 
 fn colour(c: Rgb) -> objc2::rc::Retained<NSColor> {
@@ -63,6 +65,13 @@ pub(crate) fn clock(at: SystemTime) -> String {
 }
 
 impl Blocks {
+    /// A new program starts in the view: what was read and offered of the blocks of the one before goes.
+    pub(crate) fn new_session(&self) {
+        self.session.set(self.session.get() + 1);
+        self.seen.set(None);
+        self.offer.borrow_mut().take();
+    }
+
     /// Has the block overlay follow the screen after a frame, at once or, while frames come quickly, a little later.
     pub(crate) fn follow(&self, view: &TerminalView) {
         if self.pending.get() {

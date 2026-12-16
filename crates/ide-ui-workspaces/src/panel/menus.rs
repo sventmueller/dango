@@ -45,6 +45,9 @@ pub(super) fn new_workspace_menu(panel: &WorkspacesPanel) -> Retained<NSMenu> {
     let remote = item(mtm, t("Entfernter Rechner …"), Some(sel!(ideWorkspaceRemote:)), "");
     set_target(&remote, panel);
     menu.addItem(&remote);
+    let server = item(mtm, t("Server hinzufügen …"), Some(sel!(ideWorkspaceAddServer:)), "");
+    set_target(&server, panel);
+    menu.addItem(&server);
     menu
 }
 
@@ -52,6 +55,17 @@ impl WorkspacesPanel {
     /// Fills a row's context menu for the row `row`, the one clicked; on no row it stays empty.
     pub(super) fn fill_context_menu(&self, menu: &NSMenu, row: isize) {
         menu.removeAllItems();
+        if let Some(Some(_)) = self.heading_at(row) {
+            for (title, action) in [
+                (t("Neuer Arbeitsbereich …"), sel!(ideWorkspaceCreateOn:)),
+                (t("Server entfernen"), sel!(ideWorkspaceRemoveServer:)),
+            ] {
+                let entry = tagged(self.mtm(), title, action, "", row);
+                set_target(&entry, self);
+                menu.addItem(&entry);
+            }
+            return;
+        }
         let Some(target) = self.member_at(row) else { return };
         let mtm = self.mtm();
         let has_folder = target.folder.is_some();
@@ -82,6 +96,17 @@ impl WorkspacesPanel {
                 set_target(&entry, self);
                 menu.addItem(&entry);
             }
+        }
+        if target.trusted_on_phone {
+            let revoke = tagged(
+                mtm,
+                t("Vertrauen vom iPhone entziehen"),
+                sel!(ideWorkspaceRevokeTrust:),
+                "",
+                row,
+            );
+            set_target(&revoke, self);
+            menu.addItem(&revoke);
         }
         menu.addItem(&separator(mtm));
         let remove = tagged(mtm, t("Arbeitsbereich entfernen"), sel!(ideWorkspaceRemove:), "", row);

@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "שרת {}…";
+"Übergeordneter Ordner" = "תיקיית האב";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "התיקיה תיווצר בתוך התיקיה המוצגת, בשרת.";
+"Server hinzufügen …" = "הוספת שרת…";
+"Server entfernen" = "הסרת השרת";
+"Vertrauen vom iPhone entziehen" = "ביטול האמון שניתן מה-iPhone";
+"Dieser Mac" = "ה-Mac הזה";
+"Vom iPhone vertraut" = "מהימן מה-iPhone";

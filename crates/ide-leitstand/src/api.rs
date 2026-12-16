@@ -73,6 +73,8 @@ pub enum Command {
     ByHand(OrderId),
     /// Hand an order taken over by hand back to the Leitstand.
     BackToLeitstand(OrderId),
+    /// The user edited the order's worktree in its review (E368), a new state to commit and review again.
+    Edited(OrderId),
     Abort(OrderId),
     /// Delete the finished order with its log and kept reports.
     Delete(OrderId),
@@ -264,6 +266,7 @@ impl Leitstand {
             Command::ChangeOption(order, change) => InputKind::ChangeOption(order, change),
             Command::ByHand(order) => InputKind::ByHand(order),
             Command::BackToLeitstand(order) => InputKind::BackToLeitstand(order),
+            Command::Edited(order) => InputKind::Edited(order),
             Command::Abort(order) => InputKind::Abort(order),
             Command::Delete(order) => InputKind::Delete(order),
             Command::Resume(order) => InputKind::Resume(order),

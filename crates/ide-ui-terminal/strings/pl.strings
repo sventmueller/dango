@@ -73,3 +73,7 @@
 "Kopieren" = "Kopiuj";
 "Lädt …" = "Wczytywanie…";
 "Schließen" = "Zamknij";
+"Stattdessen eintippen: {}" = "Wpisz zamiast tego: {}";
+"Port {} belegt von {} (PID {})" = "Port {} zajęty przez {} (PID {})";
+"Port {} ist schon belegt" = "Port {} jest już zajęty";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Wstawia polecenie do wejścia bez uruchamiania";

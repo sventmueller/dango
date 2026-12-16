@@ -54,6 +54,9 @@ pub(crate) fn carry_out(
         return accounts(hub, action);
     }
     let ids = identity.ids();
+    if let Some(handled) = super::list::carry_out(hub, &ids, action) {
+        return handled;
+    }
     if let Some(handled) = on_server(hub, identity, agents, action, images) {
         return handled;
     }

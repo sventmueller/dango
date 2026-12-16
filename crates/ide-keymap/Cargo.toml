@@ -16,3 +16,6 @@ workspace = true
 ide-core = { path = "../ide-core" }
 serde_json.workspace = true
 ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { path = "../ide-core", features = ["testing"] }

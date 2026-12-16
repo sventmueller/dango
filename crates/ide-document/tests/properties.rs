@@ -4,7 +4,7 @@
 //! `properties.proptest-regressions` beside this file.
 
 use ide_document::merge::{self, Reconciliation};
-use ide_document::{Document, Edit, Reformat, ReformatError, Text, Unit};
+use ide_document::{Bias, Document, Edit, Reformat, ReformatError, Resolved, Text, Unit};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
@@ -252,6 +252,58 @@ proptest! {
                     prop_assert!(ours.contains(&hunk.buffer) && theirs.contains(&hunk.disk));
                 }
             }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    /// An anchor resolves where `Change::carry` moves an empty range at it, one edit after the other, and a pair of anchors where it moves their
+    /// range, touched alike (E366); `Right` differs only where text is inserted exactly at it.
+    #[test]
+    fn anchors_resolve_where_carry_moves_their_ranges(
+        start in text(),
+        edits in proptest::collection::vec((any::<usize>(), any::<usize>(), text()), 1..12),
+        points in proptest::collection::vec((any::<usize>(), any::<usize>()), 1..6),
+    ) {
+        let mut document = Document::untitled(&start);
+        let length = document.text().len_utf16();
+        let mut followed = Vec::new();
+        for (a, b) in points {
+            let (a, b) = (a % (length + 1), b % (length + 1));
+            let (from, to) = (a.min(b), a.max(b));
+            let anchors = (
+                document.anchor(from, Bias::Left),
+                document.anchor(from, Bias::Right),
+                document.anchor(to, Bias::Left),
+            );
+            followed.push((anchors, from..from, from..from, from..to, [false; 3]));
+        }
+        for (a, b, new) in edits {
+            let current = document.text().to_string();
+            let (edit, _) = edit_of(&current, a, b, &new);
+            let Ok(change) = document.apply(edit) else { continue };
+            for (_, left, right, range, touched) in &mut followed {
+                touched[0] |= !change.carry(left);
+                *left = left.start..left.start;
+                let inserted_here = change.utf16.is_empty() && right.start == change.utf16.start;
+                if inserted_here {
+                    *right = right.start + change.text_utf16..right.end + change.text_utf16;
+                } else {
+                    touched[1] |= !change.carry(right);
+                }
+                *right = right.end..right.end;
+                touched[2] |= !change.carry(range);
+            }
+        }
+        for ((left_anchor, right_anchor, end_anchor), left, right, range, touched) in followed {
+            prop_assert_eq!(document.resolve(&left_anchor), Resolved::At { to: left.start, touched: touched[0] });
+            prop_assert_eq!(document.resolve(&right_anchor), Resolved::At { to: right.end, touched: touched[1] });
+            prop_assert_eq!(
+                document.resolve_range(&left_anchor, &end_anchor),
+                Resolved::At { to: range, touched: touched[2] }
+            );
         }
     }
 }

@@ -74,3 +74,8 @@ pub(crate) fn title_bars(controller: &WindowController) -> Vec<(String, String)>
         .map(|tab| (tab.window().title().to_string(), tab.window().subtitle().to_string()))
         .collect()
 }
+
+/// What `controller`'s workspaces panel asks of the app, as the panel's own menus reach it.
+pub(crate) fn panel_host(controller: &WindowController) -> impl ide_ui_workspaces::panel::Host {
+    panel::Owner(objc2::rc::Weak::from(controller))
+}

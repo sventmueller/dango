@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "검토할 변경 사항";
 "{} Zeilen hinzugefügt, {} entfernt" = "{}줄 추가됨, {}줄 제거됨";
 "{} durchgesehen" = "{} 확인함";
+"Passphrase für {}" = "{}의 암호문";
+"Benutzername für {}" = "{}의 사용자 이름";
+"Die Datei liegt nicht im Repository." = "파일이 저장소에 없습니다.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "이 행들은 마지막 커밋 이후 새로 추가되었거나 변경되었습니다. 링크는 다른 텍스트를 표시합니다.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "브랜치에 업스트림이 없고 원격 ‘origin’도 없습니다.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "브랜치에 업스트림이 없습니다. 줄 링크는 업스트림에서만 줄을 보여 줍니다.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "커밋이 아직 {}에 게시되지 않았습니다. 푸시한 후에 링크를 복사할 수 있습니다.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}의 웹 페이지 구조를 알 수 없습니다. 자체 GitHub 또는 GitLab 서버라면 CI 설정의 호스트 규칙이 도움이 됩니다.";
+"Kein Link kopiert" = "복사된 링크 없음";
+"Die Datei hat Konflikte." = "파일에 충돌이 있습니다.";
+"Konflikte lösen" = "충돌 해결";
+"Ausschnitt schließen" = "발췌 닫기";
+"{} annehmen" = "{} 수락";

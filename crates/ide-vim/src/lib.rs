@@ -21,10 +21,12 @@
 
 mod diff;
 mod note;
+mod objects;
 mod restore;
 mod search;
 
 use std::str::FromStr;
+use std::sync::Arc;
 
 use modalkit::actions::{Action, CommandBarAction, EditAction, Editable, EditorAction, HistoryAction, Jumpable};
 use modalkit::editing::application::EmptyInfo;
@@ -42,6 +44,7 @@ use modalkit::prelude::{
 };
 
 pub use note::Note;
+pub use objects::{Object, ObjectKind, Place};
 use search::{Found, Search, Step};
 
 /// The mode the keys are in, as the status bar shows it.
@@ -134,6 +137,8 @@ pub struct Vim {
     last_selection: Option<(CursorState, Mode)>,
     /// The line the latest changes went to and its text before the first of them, for `U`.
     line_undo: Option<(usize, String)>,
+    /// The objects of the syntax for `af`, `ac` and `a/` (E373).
+    finder: objects::Finder,
 }
 
 impl Vim {
@@ -142,6 +147,7 @@ impl Vim {
         let (copy, added_break) = shadow(text);
         let mut buffer = EditBuffer::from_str(String::from("editor"), &copy);
         let group = buffer.create_group();
+        buffer.set_host_objects(Some(Arc::new(objects::Finder::default())));
         Vim {
             keys: KeyManager::new(default_vim_keys::<EmptyInfo>()),
             buffer,
@@ -154,7 +160,21 @@ impl Vim {
             pending: Vec::new(),
             last_selection: None,
             line_undo: None,
+            finder: objects::Finder::default(),
         }
+    }
+
+    /// Takes the objects of the syntax that the editor found in its text as it is now, for `af`, `ac`, `a/` and their
+    /// inner forms (E373); they move along with the text's changes until the next ones come.
+    pub fn set_objects(&mut self, objects: Vec<Object>) {
+        self.finder = objects::Finder::new(objects);
+        self.buffer.set_host_objects(Some(Arc::new(self.finder.clone())));
+    }
+
+    /// The text changed by `edit`, which the objects of the syntax follow.
+    fn move_objects(&mut self, edit: &Replacement) {
+        self.finder.edited(edit);
+        self.buffer.set_host_objects(Some(Arc::new(self.finder.clone())));
     }
 
     /// Makes the unnamed register the system clipboard too, or Vim's own again (E106).
@@ -193,6 +213,7 @@ impl Vim {
         self.set_cursor(cursor.0, cursor.1);
         let after = visible(self.buffer.get().as_rope(), self.added_break);
         let change = diff::difference(&before, &after)?;
+        self.move_objects(&change);
         self.note_line_change(&before, &change);
         Some(change.start)
     }
@@ -299,6 +320,9 @@ impl Vim {
         } else {
             None
         };
+        if let Some(replacement) = &replacement {
+            self.move_objects(replacement);
+        }
         if normal && self.mode() == Mode::Normal {
             self.settle_cursor(&name, replacement.as_ref());
         }

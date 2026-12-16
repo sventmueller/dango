@@ -359,7 +359,7 @@ pub(crate) fn needs_session(tab: &AgentTab, open: &Open, backend: &dyn manage::M
     let starting = {
         use crate::source::Source;
         match tab.state.borrow().source() {
-            Source::Starting => true,
+            Source::Starting(_) => true,
             Source::Session(driven) => driven.runs_other_path(),
             _ => false,
         }

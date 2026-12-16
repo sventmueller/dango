@@ -4,14 +4,206 @@ use std::process::Stdio;
 use super::*;
 
 #[test]
-fn the_own_agents_profile_is_what_it_always_was() {
-    let profile = Profile::writes_only(&[PathBuf::from("/w/my \"shop\""), PathBuf::from("/tmp/x")]).render();
+fn the_own_agents_profile_writes_only_in_its_folders_except_git_and_reads_no_credentials() {
+    let profile = Profile::own(
+        &[PathBuf::from("/w/my \"shop\""), PathBuf::from("/nonexistent-w/x")],
+        Path::new("/nonexistent-home"),
+    )
+    .render();
     let server = server_rules(&resolved(&ide_core::paths::data_dir()));
+    let secrets: Vec<String> = CREDENTIAL_FILES
+        .iter()
+        .chain(KEY_FOLDERS)
+        .map(|file| format!("(subpath \"/nonexistent-home/{file}\")"))
+        .collect();
     assert_eq!(
         profile.strip_suffix(server.as_str()).unwrap_or(&profile),
-        "(version 1)\n(allow default)\n(deny network*)\n(allow network* (remote unix-socket))\n\
-         (deny file-write*)\n(allow file-write* (subpath \"/w/my \\\"shop\\\"\") (subpath \"/tmp/x\") \
-         (literal \"/dev/null\") (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\"))\n"
+        format!(
+            "(version 1)\n(allow default)\n(deny network*)\n(allow network* (remote unix-socket))\n\
+             (deny file-read* {})\n\
+             (deny file-write*)\n(allow file-write* (subpath \"/w/my \\\"shop\\\"\") (subpath \"/nonexistent-w/x\") \
+             (literal \"/dev/null\") (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\"))\n\
+             (deny file-write* (subpath \"/nonexistent-w/x/.git\") (subpath \"/w/my \\\"shop\\\"/.git\") {})\n",
+            secrets.join(" "),
+            secrets.join(" ")
+        )
+    );
+}
+
+#[test]
+fn a_git_file_leads_to_its_git_folder_and_that_one_to_the_shared_one() {
+    let scratch = ide_core::testing::scratch("sandbox-git-folders");
+    let (work, store) = (scratch.join("work"), scratch.join("store"));
+    std::fs::create_dir_all(store.join("gitdirs/work")).unwrap();
+    std::fs::create_dir_all(store.join("common")).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join(".git"), "gitdir: ../store/gitdirs/work\n").unwrap();
+    std::fs::write(store.join("gitdirs/work/commondir"), "../../common\n").unwrap();
+    let (work, store) = (resolved(&work), resolved(&store));
+    let mut expected = vec![work.join(".git"), store.join("gitdirs/work"), store.join("common")];
+    expected.sort();
+    assert_eq!(git_folders(std::slice::from_ref(&work)), expected);
+    assert_eq!(git_folders(std::slice::from_ref(&store)), [store.join(".git")]);
+}
+
+/// The scratch folder of a test that runs the own agent's profile: a project with a git folder, a linked worktree
+/// whose git folder lies in another writable folder, and a home folder with credentials.
+struct OwnScratch {
+    scratch: ide_core::testing::Scratch,
+    project: PathBuf,
+    worktree: PathBuf,
+    store: PathBuf,
+    home: PathBuf,
+}
+
+fn own_scratch() -> OwnScratch {
+    let scratch = ide_core::testing::scratch("sandbox-own");
+    let (project, worktree) = (scratch.join("project"), scratch.join("worktree"));
+    let (store, home) = (scratch.join("store"), scratch.join("home"));
+    for folder in [
+        project.join(".git/hooks"),
+        worktree.clone(),
+        store.join("gitdirs/worktree"),
+        store.join("common"),
+        home.join(".ssh"),
+        home.join(".cargo"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(worktree.join(".git"), "gitdir: ../store/gitdirs/worktree\n").unwrap();
+    std::fs::write(store.join("gitdirs/worktree/commondir"), "../../common\n").unwrap();
+    std::fs::write(home.join(".ssh/id_ed25519"), "secret").unwrap();
+    std::fs::write(home.join(".netrc"), "machine x password y").unwrap();
+    std::fs::write(home.join(".cargo/credentials.toml"), "token = \"x\"").unwrap();
+    std::fs::write(home.join(".cargo/config.toml"), "").unwrap();
+    OwnScratch {
+        scratch,
+        project,
+        worktree,
+        store,
+        home,
+    }
+}
+
+#[test]
+fn the_own_agent_writes_no_git_folder_and_reads_no_credential_under_sandbox_exec() {
+    let own = own_scratch();
+    let profile = Profile::own(
+        &[own.project.clone(), own.worktree.clone(), own.store.clone()],
+        &own.home,
+    );
+    let path = |p: &Path| p.display().to_string();
+    let write = |p: &Path| format!("echo x > '{}'", path(p));
+    let read = |p: &Path| format!("cat '{}'", path(p));
+    assert!(sandboxed(&profile, &write(&own.project.join("made"))));
+    assert!(sandboxed(&profile, &write(&own.store.join("other"))));
+    assert!(sandboxed(&profile, &read(&own.home.join(".cargo/config.toml"))));
+    for refused in [
+        write(&own.project.join(".git/hooks/x")),
+        write(&own.project.join(".git/config")),
+        format!("rm -rf '{}'", path(&own.project.join(".git"))),
+        write(&own.worktree.join(".git")),
+        write(&own.store.join("gitdirs/worktree/HEAD")),
+        write(&own.store.join("common/config")),
+        read(&own.home.join(".ssh/id_ed25519")),
+        read(&own.home.join(".netrc")),
+        read(&own.home.join(".cargo/credentials.toml")),
+    ] {
+        assert!(!sandboxed(&profile, &refused), "{refused}");
+    }
+    assert!(own.project.join(".git/hooks").is_dir());
+    assert!(!own.project.join(".git/hooks/x").exists());
+    assert!(!own.store.join("common/config").exists());
+    drop(own.scratch);
+}
+
+#[test]
+fn nested_repositories_linked_secrets_and_secrets_in_a_writable_home_stay_shut_under_sandbox_exec() {
+    let own = own_scratch();
+    let nested = own.project.join("vendor/lib");
+    let dotfiles = own.scratch.join("dotfiles");
+    for folder in [nested.join(".git/hooks"), dotfiles.clone()] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(dotfiles.join("npmrc"), "//registry/:_authToken=x").unwrap();
+    std::os::unix::fs::symlink(dotfiles.join("npmrc"), own.home.join(".npmrc")).unwrap();
+    let profile = Profile::own(&[own.project.clone(), dotfiles.clone()], &own.home);
+    let path = |p: &Path| p.display().to_string();
+    assert!(sandboxed(
+        &profile,
+        &format!("echo x > '{}'", path(&nested.join("made")))
+    ));
+    for refused in [
+        format!("echo x > '{}'", path(&nested.join(".git/hooks/pre-commit"))),
+        format!("cat '{}'", path(&dotfiles.join("npmrc"))),
+        format!("echo x > '{}'", path(&dotfiles.join("npmrc"))),
+    ] {
+        assert!(!sandboxed(&profile, &refused), "{refused}");
+    }
+    let home = Profile::own(std::slice::from_ref(&own.home), &own.home);
+    assert!(sandboxed(
+        &home,
+        &format!("echo x > '{}'", path(&own.home.join("notes")))
+    ));
+    for refused in [
+        format!("echo x >> '{}'", path(&own.home.join(".netrc"))),
+        format!("echo x > '{}'", path(&own.home.join(".ssh/authorized_keys"))),
+    ] {
+        assert!(!sandboxed(&home, &refused), "{refused}");
+    }
+    assert!(!own.home.join(".ssh/authorized_keys").exists());
+    drop(own.scratch);
+}
+
+#[test]
+fn nested_repositories_are_found_but_not_in_build_output_or_through_links() {
+    let scratch = ide_core::testing::scratch("sandbox-nested-git");
+    let project = scratch.join("project");
+    for folder in [
+        project.join(".git"),
+        project.join("vendor/clone/.git"),
+        project.join("modules/sub"),
+        project.join("target/debug/repo/.git"),
+        project.join("node_modules/pkg/.git"),
+        scratch.join("store/modules/sub"),
+        scratch.join("outside/.git"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(
+        project.join("target/CACHEDIR.TAG"),
+        "Signature: 8a477f597d28d172789f06886806bc55",
+    )
+    .unwrap();
+    std::fs::write(project.join("modules/sub/.git"), "gitdir: ../../../store/modules/sub\n").unwrap();
+    std::os::unix::fs::symlink(scratch.join("outside"), project.join("linked")).unwrap();
+    let (project, store) = (resolved(&project), resolved(&scratch.join("store")));
+    let mut expected = vec![
+        project.join(".git"),
+        project.join("modules/sub/.git"),
+        project.join("vendor/clone/.git"),
+        store.join("modules/sub"),
+    ];
+    expected.sort();
+    assert_eq!(all_git_folders(std::slice::from_ref(&project)), expected);
+    assert_eq!(git_folders(std::slice::from_ref(&project)), [project.join(".git")]);
+}
+
+#[test]
+fn a_linked_secret_is_kept_where_the_link_leads_too() {
+    let scratch = ide_core::testing::scratch("sandbox-linked-secret");
+    let (home, dotfiles) = (scratch.join("home"), scratch.join("dotfiles"));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(dotfiles.join("gnupg")).unwrap();
+    std::os::unix::fs::symlink(dotfiles.join("gnupg"), home.join(".gnupg")).unwrap();
+    let secrets = secret_paths(&home);
+    let (home, dotfiles) = (resolved(&home), resolved(&dotfiles));
+    assert!(secrets.contains(&home.join(".gnupg")), "{secrets:?}");
+    assert!(secrets.contains(&dotfiles.join("gnupg")), "{secrets:?}");
+    assert_eq!(
+        secrets.len(),
+        CREDENTIAL_FILES.len() + KEY_FOLDERS.len() + 1,
+        "{secrets:?}"
     );
 }
 
@@ -62,7 +254,9 @@ fn a_gate_hides_the_home_folder_but_its_tools_and_its_own_folders() {
     );
     assert!(profile.contains("(subpath \"/nonexistent-temp/run-1\")"), "{profile}");
     assert!(
-        profile.contains("(deny file-write* (subpath \"/Users/a/Repos/shop-order/.git\"))"),
+        profile.contains(
+            "(deny file-write* (subpath \"/Users/a/Repos/shop-order/.git\") (subpath \"/Users/a/.cargo/credentials\")"
+        ),
         "{profile}"
     );
 }

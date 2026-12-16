@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Cambios por revisar";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} líneas añadidas, {} eliminadas";
 "{} durchgesehen" = "{} vistos";
+"Passphrase für {}" = "Frase de contraseña de {}";
+"Benutzername für {}" = "Nombre de usuario de {}";
+"Die Datei liegt nicht im Repository." = "El archivo no está en el repositorio.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Las líneas son nuevas o han cambiado desde el último commit; un enlace mostraría otro texto.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "La rama no tiene upstream y no hay ningún remoto «origin».";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "La rama no tiene upstream; un enlace a líneas solo las muestra en su upstream.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "El commit aún no está publicado en {}. Tras un push, se podrá copiar el enlace.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "No se sabe cómo están estructuradas las páginas web de {}. Para un servidor de GitHub o GitLab propio, ayuda una regla de host en los ajustes de CI.";
+"Kein Link kopiert" = "No se ha copiado ningún enlace";
+"Die Datei hat Konflikte." = "El archivo tiene conflictos.";
+"Konflikte lösen" = "Resolver conflictos";
+"Ausschnitt schließen" = "Cerrar extracto";
+"{} annehmen" = "Aceptar {}";

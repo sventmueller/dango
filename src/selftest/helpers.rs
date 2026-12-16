@@ -259,7 +259,9 @@ impl Deadline {
 pub(crate) fn open_trusted(folder: &Path) -> PathBuf {
     crate::project::trust(folder);
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
+        let cx = crate::context::app();
+        crate::server_workspaces::list_at_once(&cx, folder);
+        crate::app::open_project(&cx, mtm, folder.to_path_buf());
     }
     folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf())
 }
@@ -351,7 +353,9 @@ pub(crate) fn window_of(folder: &Path) -> Option<Retained<WindowController>> {
 /// side by side; opening it as the user does would replace the folder of the window in front (E56).
 pub(crate) fn open_beside(mtm: MainThreadMarker, folder: &Path) {
     let root = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
-    WindowController::open_new(&crate::context::app(), mtm, Some(root)).restore_layout();
+    let cx = crate::context::app();
+    crate::server_workspaces::list_at_once(&cx, &root);
+    WindowController::open_new(&cx, mtm, Some(root)).restore_layout();
 }
 
 /// The editor of the tab titled `title`.
@@ -679,4 +683,44 @@ pub(crate) fn tabs_said() -> String {
         .map(|t| format!("{} {:?}", t.probe().agent_name(), t.probe().problem_texts()))
         .collect();
     said.join(" | ")
+}
+
+/// The picture `name` of `window` with the sheet on it, taken from the screen: a capture of a sheet's own window comes
+/// out empty.
+pub(crate) fn sheet_picture(window: &NSWindow, name: &str) {
+    let (Some(path), Some(mtm)) = (super::picture_path(name), MainThreadMarker::new()) else {
+        return;
+    };
+    let Some(screen_height) = objc2_app_kit::NSScreen::screens(mtm)
+        .firstObject()
+        .map(|s| s.frame().size.height)
+    else {
+        return;
+    };
+    let frame = window.frame();
+    let region = format!(
+        "-R{},{},{},{}",
+        frame.origin.x,
+        screen_height - frame.origin.y - frame.size.height,
+        frame.size.width,
+        frame.size.height
+    );
+    super::capture(&[&region], &path);
+}
+
+/// Runs `then` once the sheet on `window` has slid in, its frame the same in two looks in a row, and drawn itself;
+/// with whether it showed.
+pub(crate) fn when_sheet_settled(window: Retained<NSWindow>, then: impl FnOnce(bool) + 'static) {
+    let looked = window.clone();
+    let last = Cell::new(None);
+    let still = move || {
+        let frame = (looked.attachedSheet())
+            .filter(|sheet| sheet.isVisible())
+            .map(|sheet| sheet.frame());
+        frame.is_some() && last.replace(frame) == frame
+    };
+    wait_until(still, move |ok| match window.attachedSheet() {
+        Some(sheet) => wait_drawn(&sheet, move || then(ok)),
+        None => then(false),
+    });
 }

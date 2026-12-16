@@ -5,7 +5,8 @@ use serde_json::{Map, Value, json};
 
 use crate::protocol::{self, Message};
 use crate::types::Capabilities;
-use crate::{convert, jsonc, launch};
+use crate::{convert, launch};
+use ide_project::jsonc;
 
 /// Reads `bytes` as what an adapter writes: framed messages, each parsed and its body turned into the crate's types
 /// as a session does with responses and events. Every message the crate writes again reads back as itself.
@@ -54,6 +55,7 @@ pub fn launch_json(bytes: &[u8]) {
         line: Some(1),
         selected_text: Some("x".into()),
         env: vec![("HOME".into(), "/home".into())],
+        ..launch::Variables::default()
     };
     let Ok(entries) = launch::parse_launch_json(&text, &variables) else {
         return;

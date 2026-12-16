@@ -622,6 +622,8 @@ fn shown(detail: Detail) -> Result<Shown, String> {
         | Detail::Git(_)
         | Detail::Ci(_)
         | Detail::Folder(_)
+        | Detail::Folders(_)
+        | Detail::Busy(_)
         | Detail::Order(_)
         | Detail::Preview(_) => Err(t("Nichts zu zeigen.").to_owned()),
     }

@@ -1,9 +1,10 @@
 //! The `git` scenario: in a new repository with a committed and a changed file, the Git panel lists the changes,
 //! stages a file and a single hunk, discards a change, commits, pushes and fetches through the code its controls
 //! run, shows diffs and counts the files on the badge; `flows` goes on with branches, diverged and conflicting
-//! pulls and cancelling, `sheets` with a refusing hook and a staged secret. Pictures are taken in light and dark
-//! appearance.
+//! pulls and cancelling, `askpass` with git's password sheet and the web links, `sheets` with a refusing hook and a
+//! staged secret. Pictures are taken in light and dark appearance.
 
+mod askpass;
 mod flows;
 mod history;
 pub(super) mod message;

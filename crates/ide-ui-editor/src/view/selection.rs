@@ -22,7 +22,7 @@ impl EditorTextView {
                 crate::host::tools().moved(self, false)
             });
         }
-        if !self.ivars().selection_due.replace(true) {
+        if !self.ivars().due.selection.replace(true) {
             self.soon(objc2::sel!(ideSelectionSettled));
         }
     }
@@ -31,7 +31,7 @@ impl EditorTextView {
     /// code actions and signature, each of which waits for a pause anyway; a command that asks the server about the
     /// cursor calls it first, so the late move does not cancel its question.
     pub(super) fn selection_settled(&self) {
-        if !self.ivars().selection_due.replace(false) {
+        if !self.ivars().due.selection.replace(false) {
             return;
         }
         step(name!("selection: blame"), || blame::cursor_moved(self));

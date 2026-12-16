@@ -197,8 +197,18 @@ pub trait DictationHost {
 pub trait OwnAgentHost {
     /// The diagnostics the language servers published below `root`, for the own agent.
     fn agent_diagnostics(&self, root: &Path) -> Arc<dyn ide_agent::Diagnostics>;
+    /// The language servers of the project at `root`, which the own agent's language tools ask; `None` where the
+    /// app runs none, and the tools then say so.
+    fn agent_language(&self, root: &Path, mtm: MainThreadMarker) -> Option<Arc<dyn ide_agent::LanguageTools>> {
+        let _ = (root, mtm);
+        None
+    }
     /// Shows the settings' pane of the own agent.
     fn show_agent_settings(&self, mtm: MainThreadMarker);
+    /// The files the editors show with unsaved changes, which the own agent never writes over; main thread only.
+    fn unsaved_documents(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// What the own agent needs of an app built without it: nothing.
@@ -223,6 +233,27 @@ pub trait CheckpointsHost {
     fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)>;
     /// Gives the editors of `workspace` back the unsaved texts a restored checkpoint held, opening the files not open.
     fn take_back_buffers(&self, workspace: WorkspaceId, buffers: Vec<(PathBuf, Vec<u8>)>);
+    /// Lines `lines` of `path`, counted from 1, as an editable excerpt of the file for the review of a turn (E368),
+    /// with how tall it stands; `None` where the app makes none, as for a file open with unsaved changes.
+    fn excerpt(
+        &self,
+        workspace: WorkspaceId,
+        path: &Path,
+        lines: std::ops::Range<usize>,
+    ) -> Option<(Retained<NSView>, f64)> {
+        let _ = (workspace, path, lines);
+        None
+    }
+    /// Whether the excerpt `view` may close, told to `then` once the user was asked about its unsaved changes and a
+    /// save the user chose ended.
+    fn excerpt_closing(&self, view: &NSView, then: Box<dyn FnOnce(bool)>) {
+        let _ = view;
+        then(true);
+    }
+    /// The review let go of the excerpt `view`; unsaved changes the user did not give up are kept in the file's tab.
+    fn excerpt_closed(&self, view: &NSView) {
+        let _ = view;
+    }
 }
 
 /// What the checkpoints need of an app built without them: nothing.

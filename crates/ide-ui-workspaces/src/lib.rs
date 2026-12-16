@@ -10,6 +10,7 @@ mod cell;
 pub use cell::mark_color;
 mod footer;
 pub use ide_ui_terminal::git;
+pub mod browse;
 pub mod model;
 pub mod panel;
 mod panel_view;

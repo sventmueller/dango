@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Zmiany do przejrzenia";
 "{} Zeilen hinzugefügt, {} entfernt" = "Dodane wiersze: {}, usunięte: {}";
 "{} durchgesehen" = "Przejrzane: {}";
+"Passphrase für {}" = "Hasło klucza do {}";
+"Benutzername für {}" = "Nazwa użytkownika do {}";
+"Die Datei liegt nicht im Repository." = "Plik nie znajduje się w repozytorium.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Wiersze są nowe lub zmienione od ostatniego commitu; łącze pokazałoby inny tekst.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Gałąź nie ma gałęzi nadrzędnej (upstream) i nie ma repozytorium zdalnego „origin”.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "Gałąź nie ma gałęzi nadrzędnej (upstream); link do wierszy pokazuje je tylko na jej gałęzi nadrzędnej.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit nie jest jeszcze opublikowany w {}. Po wykonaniu push łącze będzie można skopiować.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nie wiadomo, jak zbudowane są strony internetowe {}. Dla własnego serwera GitHub lub GitLab pomoże reguła hosta w ustawieniach CI.";
+"Kein Link kopiert" = "Nie skopiowano łącza";
+"Die Datei hat Konflikte." = "Plik ma konflikty.";
+"Konflikte lösen" = "Rozwiąż konflikty";
+"Ausschnitt schließen" = "Zamknij wycinek";
+"{} annehmen" = "Akceptuj {}";

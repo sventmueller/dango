@@ -108,6 +108,8 @@ impl AgentTab {
         match sent {
             Ok(id) => {
                 self.state.borrow_mut().sent(id, checkpoint);
+                #[cfg(feature = "checkpoints")]
+                crate::checkpoint::review::turn_started(self);
             }
             Err(error) => {
                 ide_core::diag::report("sending to the agent", &error);

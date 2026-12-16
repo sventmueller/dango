@@ -20,7 +20,7 @@ use crate::host::Then;
 
 /// How long the main thread waits for a read, a frame at 120 Hz: an answer within it opens the tab at once, as
 /// callers that use the editor right after opening expect.
-const BUDGET: Duration = Duration::from_millis(8);
+pub(crate) const BUDGET: Duration = Duration::from_millis(8);
 
 /// How long a read the full lane refused waits before it asks again, and how often it asks before it gives up.
 const RETRY: Duration = Duration::from_millis(50);
@@ -105,7 +105,7 @@ pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f6
 }
 
 /// Reads `path` in the encoding the user chose for it, if any (E346).
-fn read_file(path: &Path, charset: Option<Charset>) -> std::io::Result<Document> {
+pub(crate) fn read_file(path: &Path, charset: Option<Charset>) -> std::io::Result<Document> {
     let _interval = signpost::begin(signpost::name!("open read"));
     Document::open_as(path, charset)
 }
@@ -169,7 +169,7 @@ pub(crate) fn with_opened(workspace: &Workspace, path: &Path, then: impl FnOnce(
 fn editor_in(cx: &State, workspace: &Workspace, path: &Path) -> Option<Retained<EditorTextView>> {
     super::editors_in(cx, workspace)
         .into_iter()
-        .find(|v| v.document().path() == Some(path))
+        .find(|v| v.document().path() == Some(path) && !crate::excerpt::is_excerpt(v))
 }
 
 /// Takes what changed in the file of `view`, then runs `then` with it: now if the look at the file is quick, else

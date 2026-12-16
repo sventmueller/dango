@@ -1,6 +1,7 @@
 //! The `leitstand-review` scenario (E224, C55): the builder changes two files; at acceptance the order's tab shows
-//! both in its review, the user drops the hunk of one and presses "Abnehmen". The dropped change goes, the new state is
-//! checked again, and the acceptance closes for it: the base branch gets the kept file only.
+//! both in its review, the user drops the hunk of one, opens the other as an excerpt (E368), looks through both files
+//! and presses "Abnehmen". The dropped change goes, the new state is checked again, and the acceptance closes for it:
+//! the base branch gets the kept file only.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -136,6 +137,7 @@ fn drop_one(root: PathBuf, id: OrderId, both: bool) {
                 .any(|h| h.id() == hunk && !h.accepted()),
         format!("{after:?}"),
     );
+    looked_through(&root, &id, &hunk);
     if let Some(window) = controller.window() {
         window.displayIfNeeded();
         snapshot(&window, "leitstand-review");
@@ -159,6 +161,46 @@ fn drop_one(root: PathBuf, id: OrderId, both: bool) {
                 move |taken| checked_again(&root, taken),
             );
         },
+    );
+}
+
+/// The kept file's hunk opens as an editable excerpt and closes again unchanged, the dropped hunk is kept and dropped
+/// again, and both files are marked as looked through.
+fn looked_through(root: &Path, id: &OrderId, dropped: &str) {
+    let Some(controller) = window_of(root) else {
+        return;
+    };
+    let (window, state) = (controller.handle(), controller.context().factory_ui());
+    let files = review(root, id);
+    let kept = files
+        .iter()
+        .find(|f| f.path.ends_with(KEPT))
+        .and_then(|f| f.hunks.first())
+        .map(|h| h.id().to_string())
+        .unwrap_or_default();
+    let opened = ide_ui_factory::selftest::open_excerpt(window, state, id, &kept);
+    let closed = ide_ui_factory::selftest::close_excerpt(window, state, id, &kept);
+    check(
+        "a hunk of the review opens as an editable excerpt of the order's worktree and closes again unchanged",
+        opened && closed,
+        format!("opened {opened}, closed {closed}"),
+    );
+    let toggled = ide_ui_factory::selftest::toggle_hunk(window, state, id, dropped)
+        && ide_ui_factory::selftest::toggle_hunk(window, state, id, dropped);
+    let viewed = files
+        .iter()
+        .all(|f| ide_ui_factory::selftest::view_file(window, state, id, &f.path));
+    let after = review(root, id);
+    check(
+        "a dropped hunk is kept and dropped again by its checkbox, and each file is marked as looked through",
+        toggled
+            && viewed
+            && after.iter().all(|f| f.viewed)
+            && after
+                .iter()
+                .flat_map(|f| &f.hunks)
+                .any(|h| h.id() == dropped && !h.accepted()),
+        format!("{after:?}"),
     );
 }
 

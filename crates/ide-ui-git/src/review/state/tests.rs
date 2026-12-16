@@ -141,3 +141,32 @@ fn rows_tell_their_hunk_number_line_kind_and_note() {
     assert_eq!(state.note(0, 1, 0), Some("note of 1"));
     assert_eq!(state.note(0, 1, 1), None);
 }
+
+#[test]
+fn a_locked_hunk_keeps_its_state() {
+    let mut state = State::default();
+    let mut files = vec![file("a", &[1, 1])];
+    files[0].hunks[1] = ReviewHunk::new("a#1".into(), false, vec![]).with_locked(true);
+    state.update(files);
+    assert_eq!(state.toggle_hunk(1, true), None);
+    assert!(!state.files[0].hunks[1].accepted());
+    assert_eq!(state.toggle_hunk(0, false).as_deref(), Some("a#0"));
+}
+
+#[test]
+fn an_excerpt_opens_in_place_of_the_lines_and_shuts_again() {
+    let mut state = State::default();
+    state.update(vec![file("a", &[2]), file("b", &[1])]);
+    let line = state.rows.iter().position(|r| *r == Row::Line(0, 0, 1)).unwrap();
+    assert_eq!(state.hunk_at(isize::try_from(line).unwrap()), Some((0, 0)));
+    assert_eq!(state.hunk_at(0), None, "a file's header belongs to no hunk");
+    assert_eq!(state.set_excerpt(0, 0, true).as_deref(), Some(Path::new("a")));
+    assert!(state.has_excerpt(0, 0) && !state.has_excerpt(1, 0));
+    state.relayout();
+    assert!(state.rows.contains(&Row::Excerpt(0, 0)));
+    assert!(!state.rows.iter().any(|r| matches!(r, Row::Line(0, 0, _))));
+    assert_eq!(state.set_excerpt(0, 3, true), None);
+    state.set_excerpt(0, 0, false);
+    state.relayout();
+    assert!(!state.rows.contains(&Row::Excerpt(0, 0)));
+}

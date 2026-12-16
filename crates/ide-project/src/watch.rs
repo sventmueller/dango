@@ -52,6 +52,21 @@ pub struct Changes {
     pub files: BTreeMap<PathBuf, FileChange>,
 }
 
+impl Changes {
+    /// The files that are all that changed, for a git status of only them (E363); `None` when a folder came or
+    /// changed on its own, ignore rules changed, something under `.git` changed or more files changed than are listed.
+    pub fn only_files(&self) -> Option<Vec<PathBuf>> {
+        if self.git_changed || self.rules_changed || !self.subtrees.is_empty() || self.files.len() >= MAX_FILES {
+            return None;
+        }
+        let unnamed = self
+            .dirs
+            .iter()
+            .any(|dir| !self.files.keys().any(|file| file.parent() == Some(dir.as_path())));
+        (!unnamed).then(|| self.files.keys().cloned().collect())
+    }
+}
+
 /// Why the watcher can no longer say what changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RescanReason {
@@ -312,6 +327,42 @@ mod tests {
 
     fn written() -> EventKind {
         EventKind::Modify(ModifyKind::Data(DataChange::Any))
+    }
+
+    #[test]
+    fn only_changes_of_named_files_can_be_read_file_by_file() {
+        let file = PathBuf::from("/r/src/a.rs");
+        let files = Changes {
+            dirs: [PathBuf::from("/r/src")].into(),
+            files: [(file.clone(), FileChange::Changed)].into(),
+            ..Changes::default()
+        };
+        assert_eq!(files.only_files(), Some(vec![file]));
+        let whole = |change: fn(&mut Changes)| {
+            let mut changes = files.clone();
+            change(&mut changes);
+            changes.only_files()
+        };
+        assert_eq!(whole(|c| c.git_changed = true), None);
+        assert_eq!(whole(|c| c.rules_changed = true), None);
+        assert_eq!(
+            whole(|c| {
+                c.subtrees.insert("/r/new".into());
+            }),
+            None
+        );
+        assert_eq!(
+            whole(|c| {
+                c.dirs.insert("/r/other".into());
+            }),
+            None,
+            "a folder changed alone"
+        );
+        let mut many = Changes::default();
+        for n in 0..MAX_FILES {
+            many.files.insert(PathBuf::from(format!("/r/{n}")), FileChange::Created);
+        }
+        assert_eq!(many.only_files(), None, "the listing overflowed");
     }
 
     #[test]

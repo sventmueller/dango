@@ -63,6 +63,15 @@ impl Groups {
         self.wanted.take()
     }
 
+    /// The folders of every workspace still to come back.
+    pub(crate) fn coming_folders(&self) -> Vec<PathBuf> {
+        self.coming
+            .borrow()
+            .iter()
+            .filter_map(|workspace| workspace.folder.clone())
+            .collect()
+    }
+
     /// The workspaces of `group` still to come back, by their places.
     fn coming_in(&self, group: &Window) -> Vec<Coming> {
         let mut coming: Vec<Coming> = self
@@ -87,6 +96,7 @@ pub(super) fn insert_rows(groups: &Groups, group: &Window, rows: &mut Vec<Row>) 
             remote: None,
             status: Status::Quiet,
             shown: false,
+            trusted_on_phone: false,
         };
         rows.insert(workspace.slot.min(rows.len()), row);
     }

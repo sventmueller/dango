@@ -157,6 +157,8 @@ mod tests {
                 approval: Approval::Edits,
                 sandbox: true,
                 rules: vec![Rule::Edits],
+                order: false,
+                grants: Vec::new(),
             },
             prices: PriceTable::default(),
             listed_price: None,

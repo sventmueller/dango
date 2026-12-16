@@ -88,9 +88,8 @@ impl Host for RemoteHost {
             }
         });
         ide_ui_agent::resume_in(&remote.base);
-        if let Some(held) = self.back.with(|cx| held(cx, remote)) {
-            crate::companion::held::connected(remote.connection(), held);
-        }
+        self.back
+            .with(|cx| crate::companion::served::connected(cx, remote, false));
         self.back.with(|cx| orders_changed(cx, &remote.base));
     }
 
@@ -115,11 +114,8 @@ impl Host for RemoteHost {
             crate::debug::trust_changed(cx, &remote.base);
         });
         ide_ui_agent::resume_in(&remote.base);
-        if remote.runs_there()
-            && let Some(held) = self.back.with(|cx| held(cx, remote))
-        {
-            crate::companion::held::trusted(remote.connection(), held);
-        }
+        self.back
+            .with(|cx| crate::companion::served::connected(cx, remote, true));
         self.back.with(|cx| orders_changed(cx, &remote.base));
     }
 
@@ -187,43 +183,6 @@ impl Passwords for Kept {
     }
 }
 
-/// The remote workspaces open in `cx` on the machine of `remote`, `remote` among them, as their server keeps them for
-/// the iPhone: the list replaces what this Mac held there before, so one it closed is let go.
-fn held(cx: &AppContext, remote: &Rc<Remote>) -> crate::companion::held::Held {
-    let account = remote.target().account();
-    let mut open = vec![remote.clone()];
-    for window in cx.windows().all().iter().filter(|w| !w.is_closed()) {
-        if let Some(other) = crate::window::remote_of(window)
-            && other.target().account() == account
-            && !open.iter().any(|known| known.base == other.base)
-        {
-            open.push(other);
-        }
-    }
-    crate::companion::held::Held {
-        by: objc2::rc::autoreleasepool(|_| ide_ui_companion::computer_name()).unwrap_or_else(|| "Mac".to_owned()),
-        workspaces: open
-            .iter()
-            .map(|remote| (remote.base.clone(), held_workspace(remote)))
-            .collect(),
-    }
-}
-
-/// `remote` as its server keeps it, trusted there once the user let it run programs there (E209): the copy on this
-/// Mac is never trusted, so its trust file has no say.
-fn held_workspace(remote: &Remote) -> ide_wire::HeldWorkspace {
-    let target = remote.target();
-    let folder = std::path::PathBuf::from(&target.folder);
-    let name = folder
-        .file_name()
-        .map_or_else(|| target.host.clone(), |name| name.to_string_lossy().into_owned());
-    ide_wire::HeldWorkspace {
-        folder,
-        name,
-        trusted: remote.runs_there(),
-    }
-}
-
 /// Whether the orders of the remote workspace with copy `base` may run on its machine may have changed: its windows
 /// attach the folder there and their Software Factory looks again (E305).
 fn orders_changed(cx: &Rc<AppContext>, base: &Path) {
@@ -254,14 +213,16 @@ pub(crate) fn unavailable() -> &'static str {
     t("In einem entfernten Arbeitsbereich nicht verfügbar: Worktrees gibt es nur für Ordner auf diesem Mac.")
 }
 
-/// Whether a remote workspace offers `panel`: its workspaces, its files, the search in them, Git on the server (E212),
-/// its agents, the tests, debugger, containers and CI of the server (E216) and the Software Factory there (E305).
+/// Whether a remote workspace offers `panel`: its workspaces, its files, the search in them, the problems the servers
+/// of its copy report (E369), Git on the server (E212), its agents, the tests, debugger, containers and CI of the server
+/// (E216) and the Software Factory there (E305).
 pub(crate) fn offers(panel: Panel) -> bool {
     matches!(
         panel,
         Panel::Workspaces
             | Panel::Files
             | Panel::Search
+            | Panel::Problems
             | Panel::Git
             | Panel::Agents
             | Panel::Tests
@@ -356,6 +317,7 @@ mod tests {
                 Panel::Workspaces,
                 Panel::Files,
                 Panel::Search,
+                Panel::Problems,
                 Panel::Agents,
                 Panel::Leitstand,
                 Panel::Git,

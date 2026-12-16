@@ -4,238 +4,19 @@
 //! runs a test on, so this test has a `main` of its own.
 #![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
+mod support;
+
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::Mutex;
 
 use ide_core::LockIgnoringPoison;
-use ide_document::recovery::Recovery;
 use ide_ui_common::text_view::EditorSerial;
-use ide_ui_common::workspace_host::{
-    AgentStatus, AppEnvHost, FilesHost, IdentityHost, NoticesHost, TabDecorHost, TabId, TabKind, TabsHost, TrustHost,
-    Workspace, WorkspaceId,
-};
-use ide_ui_editor::{EditorTextView, Host, NoCopies, Settings, State, Style};
+use ide_ui_common::workspace_host::{TabsHost, Workspace};
+use ide_ui_editor::{EditorTextView, Host, Settings};
 use objc2::MainThreadMarker;
-use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSColor, NSMenuItem, NSView, NSWindow};
-
-const WORKSPACE: WorkspaceId = WorkspaceId::new(1);
-
-/// The tabs of the one workspace: each tab's id with its key, and the tabs closed.
-#[derive(Default)]
-struct Tabs {
-    open: Vec<(TabId, Option<String>)>,
-    closed: Vec<TabId>,
-    next: u64,
-}
-
-/// The app as far as an editor needs one: a workspace that keeps its tabs in a list, and the editor's defaults.
-struct Stub {
-    tabs: Mutex<Tabs>,
-}
-
-thread_local! {
-    static STATE: Rc<State> = Rc::new(State::default());
-    #[cfg(feature = "lsp")]
-    static LSP: Rc<ide_ui_lsp::LspState> = Rc::new(ide_ui_lsp::LspState::default());
-}
-
-impl IdentityHost for Stub {
-    fn is_open(&self, workspace: WorkspaceId) -> bool {
-        workspace == WORKSPACE
-    }
-
-    fn frontmost(&self) -> Option<WorkspaceId> {
-        Some(WORKSPACE)
-    }
-
-    fn ns_window(&self, _workspace: WorkspaceId) -> Option<Retained<NSWindow>> {
-        None
-    }
-
-    fn project_root(&self, _workspace: WorkspaceId) -> Option<PathBuf> {
-        None
-    }
-}
-
-impl TrustHost for Stub {
-    fn is_trusted(&self, _workspace: WorkspaceId) -> bool {
-        false
-    }
-
-    fn ask_trust_again(&self, _workspace: WorkspaceId) {}
-}
-
-impl TabsHost for Stub {
-    fn add_tab(
-        &self,
-        _workspace: WorkspaceId,
-        _kind: TabKind,
-        key: Option<String>,
-        _title: &str,
-        _view: Retained<NSView>,
-    ) -> Option<TabId> {
-        let mut tabs = self.tabs.lock_ignoring_poison();
-        tabs.next += 1;
-        let id = TabId::new(tabs.next);
-        tabs.open.push((id, key));
-        Some(id)
-    }
-
-    fn select_tab_with_key(&self, workspace: WorkspaceId, key: &str) -> bool {
-        self.tab_with_key(workspace, key).is_some()
-    }
-
-    fn set_tab_title(&self, _workspace: WorkspaceId, _tab: TabId, _title: &str) {}
-
-    fn select_tab(&self, _workspace: WorkspaceId, _tab: TabId) {}
-
-    fn close_tab(&self, _workspace: WorkspaceId, tab: TabId) {
-        let mut tabs = self.tabs.lock_ignoring_poison();
-        tabs.open.retain(|(id, _)| *id != tab);
-        tabs.closed.push(tab);
-    }
-
-    fn selected_tab(&self, _workspace: WorkspaceId) -> Option<TabId> {
-        self.tabs.lock_ignoring_poison().open.last().map(|(id, _)| *id)
-    }
-
-    fn tab_with_key(&self, _workspace: WorkspaceId, key: &str) -> Option<TabId> {
-        let tabs = self.tabs.lock_ignoring_poison();
-        tabs.open
-            .iter()
-            .find(|(_, k)| k.as_deref() == Some(key))
-            .map(|(id, _)| *id)
-    }
-
-    fn rekey_tab(&self, _workspace: WorkspaceId, tab: TabId, key: Option<String>) {
-        let mut tabs = self.tabs.lock_ignoring_poison();
-        if let Some(entry) = tabs.open.iter_mut().find(|(id, _)| *id == tab) {
-            entry.1 = key;
-        }
-    }
-
-    fn holds_tab(&self, _workspace: WorkspaceId, tab: TabId) -> bool {
-        self.tabs.lock_ignoring_poison().open.iter().any(|(id, _)| *id == tab)
-    }
-}
-
-impl TabDecorHost for Stub {
-    fn set_tab_status(&self, _workspace: WorkspaceId, _tab: TabId, _status: AgentStatus) {}
-
-    fn set_tab_tint(&self, _workspace: WorkspaceId, _tab: TabId, _color: &NSColor) {}
-
-    fn set_tab_four_colours(&self, _workspace: WorkspaceId, _tab: TabId, _colors: [Retained<NSColor>; 4]) {}
-}
-
-impl NoticesHost for Stub {
-    fn show_notice(&self, _workspace: WorkspaceId, _text: &str) {}
-
-    fn refresh_activity(&self, _workspace: WorkspaceId) {}
-}
-
-impl FilesHost for Stub {
-    fn open_file(&self, _workspace: WorkspaceId, _path: &Path) {}
-}
-
-impl AppEnvHost for Stub {
-    fn environment(&self, _wait: std::time::Duration) -> Option<Vec<(String, String)>> {
-        None
-    }
-}
-
-impl Host for Stub {
-    fn state(&self) -> Rc<State> {
-        STATE.with(Rc::clone)
-    }
-
-    fn style(&self) -> Style {
-        Style {
-            tab: TabKind::Editor,
-            comparison: TabKind::Diff,
-            canonical_paths: false,
-            own_format_bar: false,
-            fixed_insets: false,
-            splat_in_context_menu: false,
-            redraw_painted_lines: false,
-        }
-    }
-
-    fn settings(&self) -> Settings {
-        Settings::default()
-    }
-
-    fn set_vim_mode(&self, _on: bool) {}
-
-    fn set_show_whitespace(&self, _on: bool) {}
-
-    fn copies(&self) -> Result<Recovery, NoCopies> {
-        Err(NoCopies::Never("no copies in this test".into()))
-    }
-
-    fn set_tab_dirty(&self, _workspace: WorkspaceId, _tab: TabId, _dirty: bool) {}
-
-    fn saved(&self, _workspace: WorkspaceId, _path: &Path, _renamed: bool) {}
-}
-
-#[cfg(feature = "lsp")]
-impl ide_ui_lsp::EditorsHost for Stub {
-    fn find_editor(&self, serial: EditorSerial) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
-        ide_ui_editor::find_editor(serial).map(ide_ui_editor::lsp_editor)
-    }
-
-    fn all_editors(&self) -> Vec<Box<dyn ide_ui_lsp::editor::Editor>> {
-        ide_ui_editor::all_editors()
-            .into_iter()
-            .map(ide_ui_editor::lsp_editor)
-            .collect()
-    }
-
-    fn editor_in(&self, _window: WorkspaceId, _path: &Path) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
-        None
-    }
-
-    fn when_editor_ready(&self, _window: WorkspaceId, _path: &Path, _ready: ide_ui_lsp::editor::Ready) -> bool {
-        false
-    }
-}
-
-#[cfg(feature = "lsp")]
-impl ide_ui_lsp::AppearanceHost for Stub {
-    fn code_font(&self, size: f64) -> Retained<objc2_app_kit::NSFont> {
-        ide_ui_editor::code_font(size)
-    }
-
-    fn palette_color(&self, token: splat_markdown::highlight::Token) -> Retained<NSColor> {
-        ide_ui_editor::palette_color(token)
-    }
-}
-
-#[cfg(feature = "lsp")]
-impl ide_ui_lsp::CopyHost for Stub {}
-
-#[cfg(feature = "lsp")]
-impl ide_ui_lsp::Host for Stub {
-    fn state(&self) -> Rc<ide_ui_lsp::LspState> {
-        LSP.with(Rc::clone)
-    }
-
-    fn show_hierarchy(&self, _window: WorkspaceId, _hierarchy: ide_ui_lsp::Hierarchy) {}
-
-    fn is_trusted(&self, _folder: &Path) -> bool {
-        false
-    }
-}
-
-static STUB: Stub = Stub {
-    tabs: Mutex::new(Tabs {
-        open: Vec::new(),
-        closed: Vec::new(),
-        next: 0,
-    }),
-};
+use objc2_app_kit::{NSApplication, NSMenuItem, NSView};
+use support::{STUB, WORKSPACE};
 
 fn host_defaults(view: &EditorTextView) {
     let serial: EditorSerial = view.serial();
@@ -330,10 +111,7 @@ fn preview_tabs(mtm: MainThreadMarker) {
 fn main() {
     let mtm = MainThreadMarker::new().expect("a test without the harness runs on the main thread");
     let _ = NSApplication::sharedApplication(mtm);
-    ide_ui_common::workspace_host::install(&STUB);
-    ide_ui_editor::install(&STUB);
-    #[cfg(feature = "lsp")]
-    ide_ui_lsp::install(&STUB);
+    support::install();
 
     assert_eq!(
         Settings::default(),

@@ -131,7 +131,10 @@ impl EditorTextView {
             step(name!("edit: structure"), || structure::edited(self, change));
             step(name!("edit: carets"), || multi::shift(self, change));
             step(name!("edit: insets"), || insets::shift(self, change));
+            step(name!("edit: stale change marks"), || changes::edited(self, change));
+            step(name!("edit: lenses"), || crate::lenses::shift(self, change));
             step(name!("edit: notify"), || notify_change(cx, self, change));
+            crate::excerpt::shift(self, change);
             lines |= change.start.line != change.new_end.line || change.start.line != change.old_end.line;
         }
         step(name!("edit: schedule highlight"), || highlight::schedule(self));

@@ -73,3 +73,7 @@
 "Kopieren" = "Copia";
 "Lädt …" = "Caricamento…";
 "Schließen" = "Chiudi";
+"Stattdessen eintippen: {}" = "Digita invece: {}";
+"Port {} belegt von {} (PID {})" = "Porta {} occupata da {} (PID {})";
+"Port {} ist schon belegt" = "La porta {} è già in uso";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Lo inserisce nell’input senza eseguirlo";

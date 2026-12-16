@@ -95,33 +95,33 @@ fn adopt_one(cx: &Rc<AppContext>, adopt: &Adopt) {
             session,
             title,
         } => {
-            let Some(controller) = window_for(cx, folder) else {
-                return;
-            };
-            let shown = ide_ui_agent::of_workspace(&*controller);
-            if shown.iter().any(|tab| tab.session_id().as_deref() == Some(session)) {
-                return;
-            }
-            let resume = ide_ui_agent::Resume {
-                session: session.clone(),
-                thread: None,
-                title: Some(title.clone()).filter(|t| !t.is_empty()),
-                transcript: None,
-                agent: Some(agent.clone()),
-            };
-            let _ = ide_ui_agent::open_agent(&*controller, ide_ui_agent::Agent::of_thread(agent), Some(resume));
+            let (agent, session, title) = (agent.clone(), session.clone(), title.clone());
+            with_window(cx, folder, move |controller| {
+                let shown = ide_ui_agent::of_workspace(controller);
+                if shown.iter().any(|tab| tab.session_id().as_deref() == Some(&*session)) {
+                    return;
+                }
+                let resume = ide_ui_agent::Resume {
+                    session,
+                    thread: None,
+                    title: Some(title).filter(|t| !t.is_empty()),
+                    transcript: None,
+                    agent: Some(agent.clone()),
+                };
+                let _ = ide_ui_agent::open_agent(controller, ide_ui_agent::Agent::of_thread(&agent), Some(resume));
+            });
         }
         Adopt::Terminal { folder, id } => {
-            let Some(controller) = window_for(cx, folder) else {
-                return;
-            };
-            if ide_ui_terminal::all_views()
-                .iter()
-                .any(|view| view.joined().server == Some(*id))
-            {
-                return;
-            }
-            crate::terminal::reopen_tab(&controller, Some(folder), Some(*id));
+            let (shown_in, id) = (folder.clone(), *id);
+            with_window(cx, folder, move |controller| {
+                if ide_ui_terminal::all_views()
+                    .iter()
+                    .any(|view| view.joined().server == Some(id))
+                {
+                    return;
+                }
+                crate::terminal::reopen_tab(controller, Some(&shown_in), Some(id));
+            });
         }
     }
 }
@@ -149,21 +149,27 @@ fn home<W>(shown: Option<W>, trusted: impl FnOnce() -> bool) -> Home<W> {
     }
 }
 
-/// The window of `folder`, opened behind the others if none shows it, as a session the iPhone opened appears as a tab
-/// once the app runs.
-fn window_for(cx: &Rc<AppContext>, folder: &Path) -> Option<Retained<WindowController>> {
+/// Runs `then` with the window of `folder`, opened behind the others if none shows it, as a session the iPhone opened
+/// appears as a tab once the app runs; a folder the server does not list becomes its workspace first (E378).
+fn with_window(cx: &Rc<AppContext>, folder: &Path, then: impl FnOnce(&WindowController) + 'static) {
     match home(window_of(cx, folder), || crate::project::is_trusted(folder)) {
-        Home::Shown(controller) => Some(controller),
+        Home::Shown(controller) => then(&controller),
         Home::OpenBehind => {
-            let mtm = MainThreadMarker::new()?;
-            let controller = WindowController::open_hidden(cx, mtm, Some(folder.to_path_buf()));
-            controller.restore_layout();
-            if let Some(window) = controller.window() {
-                window.orderBack(None);
-            }
-            Some(controller)
+            let Some(mtm) = MainThreadMarker::new() else { return };
+            let opened = folder.to_path_buf();
+            crate::server_workspaces::ensure(cx, folder, move |cx| {
+                let controller = window_of(cx, &opened).unwrap_or_else(|| {
+                    let controller = WindowController::open_hidden(cx, mtm, Some(opened.clone()));
+                    controller.restore_layout();
+                    if let Some(window) = controller.window() {
+                        window.orderBack(None);
+                    }
+                    controller
+                });
+                then(&controller);
+            });
         }
-        Home::Wait => None,
+        Home::Wait => {}
     }
 }
 
@@ -228,7 +234,7 @@ mod tests {
                 id: 7,
             },
         );
-        assert!(window_for(&cx, &folder).is_none());
+        with_window(&cx, &folder, |_| panic!("an untrusted folder has no window"));
         assert!(cx.windows().all().is_empty(), "no window opened");
     }
 }

@@ -160,6 +160,9 @@ pub enum InputKind {
     ByHand(OrderId),
     /// Hand the station back to the Leitstand (E184).
     BackToLeitstand(OrderId),
+    /// The user edited the order's worktree in its review while it waited for G2 (E368): a new state, committed and
+    /// reviewed again.
+    Edited(OrderId),
     Abort(OrderId),
     /// Delete the finished order: it leaves the factory, and its log, specification and kept reports go.
     Delete(OrderId),

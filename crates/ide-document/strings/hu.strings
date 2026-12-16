@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "A fájl a szerverről származó másolat, és nincs nyitott kapcsolat a szerverrel.";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ebben a fájlban nagyon hosszú sorok vannak, ezért csak olvashatóként nyílt meg, szintaxiskiemelés, összecsukás és nyelvi szerver nélkül.";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ez a fájl nagyon nagy, ezért csak olvashatóként nyílt meg, szintaxiskiemelés, összecsukás és nyelvi szerver nélkül.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "A(z) „{}” nem menthető {} kódolásban. Távolítsa el a karaktert, vagy alakítsa át a fájlt UTF-8 kódolásúra.";

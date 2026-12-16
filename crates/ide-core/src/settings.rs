@@ -105,6 +105,7 @@ pub mod keys {
     /// The settings this crate declares, for the app's registry of every setting.
     pub const SETTINGS: &[Declared] = &[
         REOPEN_PROJECTS.declared(),
+        VERBOSE_LOG.declared(),
         FONT_SIZE.declared(),
         INTERFACE_FONT_SIZE.declared(),
         FORMAT_ON_SAVE.declared(),
@@ -121,6 +122,7 @@ pub mod keys {
         STICKY_SCROLL_LINES.declared(),
         INLAY_HINTS.declared(),
         INLAY_HINTS_OFF.declared(),
+        CODE_LENS.declared(),
         BLAME_AT_LINE_END.declared(),
         PREVIEW_TABS.declared(),
         MARKDOWN_PREVIEW.declared(),
@@ -141,6 +143,9 @@ pub mod keys {
 
     /// Opens the folders that were open when the app quit.
     pub const REOPEN_PROJECTS: Key<bool> = Key::user("reopenProjects", Sharing::Shared, || true);
+
+    /// Whether `app.log` also records when language servers, agents and other child processes start and end (E355).
+    pub const VERBOSE_LOG: Key<bool> = Key::user("verboseLog", Sharing::PerMac, || false);
 
     /// The size of text in editors and terminals, in points.
     pub const FONT_SIZE: Key<f64> = Key::project("fontSize", Sharing::Shared, || 13.0);
@@ -182,6 +187,9 @@ pub mod keys {
 
     /// The languages, by name, whose editors leave inlay hints out although they are on.
     pub const INLAY_HINTS_OFF: Key<Vec<String>> = Key::user("inlayHintsOffFor", Sharing::Shared, Vec::new);
+
+    /// Shows the language server's code lenses, such as a definition's references, above their lines (E372).
+    pub const CODE_LENS: Key<bool> = Key::user("codeLens", Sharing::Shared, || true);
 
     /// Shows who changed the cursor's line last at its end, after the cursor rests there (E86).
     pub const BLAME_AT_LINE_END: Key<bool> = Key::user("blameAtLineEnd", Sharing::Shared, || false);

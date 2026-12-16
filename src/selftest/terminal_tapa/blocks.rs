@@ -1,6 +1,6 @@
 //! Command blocks and the find bar: blocks switched on in the settings, two commands of which one fails, the prompt
 //! jumps, selecting the last block, copying its output, folding it and unfolding it by a click on its hidden lines,
-//! handing it to an agent, and searching the terminal.
+//! handing it to an agent, searching the terminal, and the command offered at a failed block (E348).
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -25,6 +25,11 @@ const LONG: &str = "seq 1 150";
 const FAILING: &str = "sh -c 'echo tapa-failing; exit 3'";
 /// What the failing command prints, which the find bar then looks for.
 const FAILED_OUTPUT: &str = "tapa-failing";
+/// A command that fails with git's advice for a branch without an upstream.
+const NO_UPSTREAM: &str = "sh -c 'echo \"fatal: The current branch tapa-topic has no upstream branch.\"; echo \"    git \
+                           push --set-upstream origin tapa-topic\"; exit 1'";
+/// What the block of `NO_UPSTREAM` offers to type instead.
+const OFFERED: &str = "git push --set-upstream origin tapa-topic";
 
 /// Switches the blocks on in the settings and runs the two commands.
 pub(super) fn switch_on(run: Run) {
@@ -370,7 +375,51 @@ fn find(run: Run, other: TabId) {
                 opened.as_ref().is_some_and(|(focused, _)| *focused) && found && closed && back,
                 format!("opened {opened:?}, then {labels:?}, closed {closed}, terminal has the keyboard {back}"),
             );
-            super::signals::behind(run, other);
+            offered(run, other);
         },
     );
+}
+
+/// What is typed at the shell's prompt of `view`.
+fn typed(view: &TerminalView) -> Option<String> {
+    view.with_session(|session| session.typed_line().map(|(line, _)| line.text))
+        .flatten()
+}
+
+/// A failed command whose output advises another gets that one offered at its block; a click on the offer types it
+/// at the prompt without running it, and the offer goes.
+fn offered(run: Run, other: TabId) {
+    let Some(view) = inspect::view(run.id) else {
+        return stop(&run, "the terminal is open");
+    };
+    let before = view.prompts();
+    view.type_text(&format!("{NO_UPSTREAM}\r"));
+    let shown = move |view: &TerminalView| view.prompts() > before && view.offer_shown().is_some();
+    wait(&run.clone(), 10, shown, move |_| {
+        let Some(view) = inspect::view(run.id) else {
+            return stop(&run, "the terminal is open");
+        };
+        let title = view.offer_shown().unwrap_or_default();
+        let clicked = view.click_offer();
+        wait(
+            &run.clone(),
+            5,
+            |view| typed(view).is_some_and(|line| line.trim() == OFFERED),
+            move |typed_in| {
+                let Some(view) = inspect::view(run.id) else {
+                    return stop(&run, "the terminal is open");
+                };
+                let line = typed(&view);
+                let gone = view.offer_shown().is_none();
+                check(
+                    "a failed command whose output advises another offers that one at its block, and a click on the \
+                     offer types it at the prompt without running it",
+                    title.contains(OFFERED) && clicked && typed_in && gone,
+                    format!("offer {title:?}, clicked {clicked}, typed {line:?}, gone {gone}"),
+                );
+                super::empty_line(&view);
+                super::signals::behind(run, other);
+            },
+        );
+    });
 }

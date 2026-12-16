@@ -58,7 +58,7 @@ pub struct RotorItem {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn rotor_items(view: &EditorTextView) -> Vec<RotorItem> {
-    let Ok(state) = view.ivars().insets.try_borrow() else {
+    let Ok(state) = view.ivars().added.insets.try_borrow() else {
         return Vec::new();
     };
     let spoken: Vec<(usize, String)> = state
@@ -158,9 +158,9 @@ pub(crate) fn attach(view: &EditorTextView) {
     let mut rotors: Vec<Retained<NSAccessibilityCustomRotor>> = own.map(|r| r.to_vec()).unwrap_or_default();
     rotors.push(rotor);
     view.setAccessibilityCustomRotors(&NSArray::from_retained_slice(&rotors));
-    view.ivars().insets.borrow_mut().rotor = Some(delegate);
+    view.ivars().added.insets.borrow_mut().rotor = Some(delegate);
     let layout = crate::inset_fragment::attach(view);
-    view.ivars().insets.borrow_mut().layout = layout;
+    view.ivars().added.insets.borrow_mut().layout = layout;
     if let Some(manager) = view.textLayoutManager() {
         // Fragments laid out before the delegate came are plain ones.
         manager.invalidateLayoutForRange(&objc2_app_kit::NSTextSelectionDataSource::documentRange(&*manager));

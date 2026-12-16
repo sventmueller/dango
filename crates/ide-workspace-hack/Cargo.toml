@@ -25,6 +25,7 @@ crossbeam-utils = { version = "0.8", default-features = false, features = ["std"
 derive_more = { version = "2", features = ["add", "display", "from", "into"] }
 dispatch2 = { version = "0.3" }
 fastrand = { version = "2" }
+getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }
 indexmap = { version = "2", features = ["serde"] }
 libc = { version = "0.2" }
@@ -75,6 +76,7 @@ derive_more = { version = "2", features = ["add", "display", "from", "into"] }
 derive_more-impl = { version = "2", features = ["add", "display", "from", "into"] }
 dispatch2 = { version = "0.3" }
 fastrand = { version = "2" }
+getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }
 indexmap = { version = "2", features = ["serde"] }
 libc = { version = "0.2" }
@@ -118,7 +120,6 @@ yoke = { version = "0.8", features = ["derive"] }
 
 [target.aarch64-apple-darwin.dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
-getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
@@ -132,7 +133,6 @@ smallvec = { version = "1", default-features = false, features = ["write"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
-getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
@@ -146,7 +146,6 @@ smallvec = { version = "1", default-features = false, features = ["write"] }
 
 [target.x86_64-apple-darwin.dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
-getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
@@ -160,7 +159,6 @@ smallvec = { version = "1", default-features = false, features = ["write"] }
 
 [target.x86_64-apple-darwin.build-dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
-getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }

@@ -79,8 +79,12 @@ pub struct Capabilities {
     pub terminate_debuggee: bool,
     /// Stepping backwards.
     pub step_back: bool,
-    /// Changing a variable's value.
+    /// Changing a variable's value by its name below its parent (`setVariable`).
     pub set_variable: bool,
+    /// Changing what an assignable expression names (`setExpression`).
+    pub set_expression: bool,
+    /// Completing what is typed into the debug console (`completions`).
+    pub completions: bool,
     /// Copying a value with the `clipboard` context.
     pub clipboard_context: bool,
     /// Stepping one thread while the others stay stopped.
@@ -99,7 +103,7 @@ impl Capabilities {
 
     /// Takes what `body` says over and leaves the rest, as a `capabilities` event asks.
     pub(crate) fn update(&mut self, body: &Value) {
-        let flags: [(&str, &mut bool); 13] = [
+        let flags: [(&str, &mut bool); 15] = [
             ("supportsConfigurationDoneRequest", &mut self.configuration_done),
             ("supportsConditionalBreakpoints", &mut self.conditional_breakpoints),
             (
@@ -114,6 +118,8 @@ impl Capabilities {
             ("supportTerminateDebuggee", &mut self.terminate_debuggee),
             ("supportsStepBack", &mut self.step_back),
             ("supportsSetVariable", &mut self.set_variable),
+            ("supportsSetExpression", &mut self.set_expression),
+            ("supportsCompletionsRequest", &mut self.completions),
             ("supportsClipboardContext", &mut self.clipboard_context),
             (
                 "supportsSingleThreadExecutionRequests",
@@ -251,8 +257,8 @@ pub struct Variable {
     pub type_name: Option<String>,
     /// Its children, fetched only when the user opens it.
     pub children: VariablesRef,
-    /// An expression for it that `evaluate` understands, such as for a watch.
-    pub(crate) evaluate_name: Option<String>,
+    /// An expression for it that `evaluate` and `setExpression` understand, such as for a watch.
+    pub evaluate_name: Option<String>,
 }
 
 /// The value of an expression.
@@ -264,6 +270,28 @@ pub struct Evaluation {
     pub type_name: Option<String>,
     /// Its children, fetched only when the user opens it.
     pub children: VariablesRef,
+}
+
+/// A completion of what is typed into the debug console.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Completion {
+    /// What the list shows, and what is inserted unless `text` says otherwise.
+    pub label: String,
+    pub text: Option<String>,
+    /// Where in the typed text the completion replaces, in UTF-16 code units from 1; `None` for the word before the
+    /// caret.
+    pub start: Option<u32>,
+    /// How many UTF-16 code units from `start` it replaces.
+    pub length: Option<u32>,
+    /// Such as `variable`, `function` or `property`, if the adapter says.
+    pub kind: Option<String>,
+}
+
+impl Completion {
+    /// What is inserted.
+    pub fn insert(&self) -> &str {
+        self.text.as_deref().unwrap_or(&self.label)
+    }
 }
 
 /// Where an expression is evaluated, which decides what the adapter allows and how it formats the result.

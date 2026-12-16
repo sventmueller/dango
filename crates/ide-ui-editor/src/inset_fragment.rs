@@ -38,6 +38,7 @@ define_class!(
                     && let Some(editor) = self.ivars().editor.load()
                 {
                     super::insets::draw_fragment(&editor, self, point, context);
+                    super::lenses::draw_fragment(&editor, self, point, context);
                 }
             });
         }
@@ -50,19 +51,33 @@ define_class!(
                 if MainThreadMarker::new().is_none() {
                     return bounds;
                 }
-                let extra = self
-                    .ivars()
-                    .editor
-                    .load()
-                    .map_or(0.0, |editor| super::insets::width_after_text(&editor, self));
-                NSRect::new(
+                let editor = self.ivars().editor.load();
+                let extra = editor
+                    .as_ref()
+                    .map_or(0.0, |editor| super::insets::width_after_text(editor, self));
+                let wide = NSRect::new(
                     bounds.origin,
                     objc2_foundation::NSSize::new(bounds.size.width + extra, bounds.size.height),
-                )
+                );
+                match editor.and_then(|editor| super::lenses::reach(&editor, self)) {
+                    Some((top, right)) => with_lenses(wide, top, right),
+                    None => wide,
+                }
             })
         }
     }
 );
+
+/// `bounds` grown to hold a row of lenses from height `top` down to the text, reaching `right`.
+fn with_lenses(bounds: NSRect, top: f64, right: f64) -> NSRect {
+    let y = bounds.origin.y.min(top);
+    let bottom = bounds.origin.y + bounds.size.height;
+    let width = bounds.size.width.max(right - bounds.origin.x);
+    NSRect::new(
+        objc2_foundation::NSPoint::new(bounds.origin.x, y),
+        objc2_foundation::NSSize::new(width, bottom - y),
+    )
+}
 
 pub(crate) struct LayoutIvars {
     editor: Weak<EditorTextView>,

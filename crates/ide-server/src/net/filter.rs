@@ -96,10 +96,7 @@ mod tests {
             Call::Devices,
             Call::RevokeDevice { id: "d".into() },
             Call::Network,
-            Call::HoldWorkspaces {
-                by: "mac".into(),
-                workspaces: Vec::new(),
-            },
+            Call::PairingCode,
         ];
         for call in calls {
             let body = Message::Call {

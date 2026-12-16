@@ -15,6 +15,8 @@ pub struct Node {
     pub kind: Option<String>,
     /// The adapter's handle for its children; 0 for none.
     pub(crate) reference: i64,
+    /// An expression for it that the adapter evaluates and assigns to, if it says.
+    pub(crate) evaluate_name: Option<String>,
     /// Its children, `None` until they were asked for and came.
     pub(crate) children: Option<Vec<Node>>,
     /// The place of the child with each key.
@@ -31,9 +33,16 @@ impl Node {
             value: value.into(),
             kind: None,
             reference,
+            evaluate_name: None,
             children: None,
             named: HashMap::new(),
         }
+    }
+
+    /// The node with `evaluate_name` as the expression the adapter evaluates and assigns to for it.
+    pub fn with_evaluate_name(mut self, evaluate_name: Option<String>) -> Node {
+        self.evaluate_name = evaluate_name;
+        self
     }
 
     /// Its child with the key `key`.
@@ -46,9 +55,29 @@ impl Node {
         self.children.as_mut()?.get_mut(at)
     }
 
+    /// Takes `children` in place of those it had; a child under the same key and handle keeps the children it had
+    /// loaded, so a reload leaves the open rows open.
     fn set_children(&mut self, mut children: Vec<Node>) {
-        self.named = keyed(&mut children);
+        let named = keyed(&mut children);
+        if let Some(old) = self.children.take() {
+            let mut old: Vec<Option<Node>> = old.into_iter().map(Some).collect();
+            for child in &mut children {
+                let before = self.named.get(&child.key).and_then(|&at| old.get_mut(at)?.take());
+                if let Some(before) = before {
+                    child.keep_loaded(before);
+                }
+            }
+        }
+        self.named = named;
         self.children = Some(children);
+    }
+
+    /// Keeps the children `before`, its earlier self, had loaded while it has none and the same handle.
+    fn keep_loaded(&mut self, before: Node) {
+        if self.children.is_none() && self.reference == before.reference && self.has_children() {
+            self.children = before.children;
+            self.named = before.named;
+        }
     }
 
     /// Whether the adapter can send children for it.
@@ -75,6 +104,17 @@ pub enum Path {
 }
 
 impl Path {
+    /// The row this one lies below; `None` for a scope or a watch expression itself.
+    pub(crate) fn parent(&self) -> Option<Path> {
+        match self {
+            Path::Scope(names) if names.len() > 1 => Some(Path::Scope(names[..names.len() - 1].to_vec())),
+            Path::Watch(index, names) if !names.is_empty() => {
+                Some(Path::Watch(*index, names[..names.len() - 1].to_vec()))
+            }
+            Path::Scope(_) | Path::Watch(..) => None,
+        }
+    }
+
     /// The path of the child with the key `key` of this row.
     pub(crate) fn child(&self, key: &str) -> Path {
         let below = |keys: &[String]| {
@@ -242,11 +282,31 @@ impl Variables {
         }
         match self.watches.iter_mut().find(|w| w.expression == expression) {
             Some(watch) => {
+                let mut value = value;
+                if let (Ok(node), Some(Ok(before))) = (&mut value, watch.value.take()) {
+                    node.keep_loaded(before);
+                }
                 watch.value = Some(value);
                 true
             }
             None => false,
         }
+    }
+
+    /// Starts a new generation for the same frame that keeps what is shown, so answers about the old values are
+    /// dropped; the new generation and every row whose children are loaded, with the handle to ask again.
+    pub(crate) fn reload(&mut self) -> (u64, Vec<(Path, i64)>) {
+        self.generation += 1;
+        let mut loaded = Vec::new();
+        for scope in self.scopes.iter().flatten() {
+            collect_loaded(scope, Path::Scope(vec![scope.key.clone()]), &mut loaded);
+        }
+        for (index, watch) in self.watches.iter().enumerate() {
+            if let Some(Ok(node)) = &watch.value {
+                collect_loaded(node, Path::Watch(index, Vec::new()), &mut loaded);
+            }
+        }
+        (self.generation, loaded)
     }
 
     /// The variables of the innermost scope with their values, for the values at the line ends in the editor.
@@ -305,6 +365,15 @@ impl Variables {
             Row::Empty(_) => false,
         }
     }
+}
+
+/// Adds `node` at `path` and the rows below it whose children are loaded.
+fn collect_loaded(node: &Node, path: Path, loaded: &mut Vec<(Path, i64)>) {
+    let Some(children) = &node.children else { return };
+    for child in children {
+        collect_loaded(child, path.child(&child.key), loaded);
+    }
+    loaded.push((path, node.reference));
 }
 
 fn descend<'a>(node: &'a Node, keys: &[String]) -> Option<&'a Node> {

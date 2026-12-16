@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use common::{Scratch, read, write};
 use ide_git::{
-    Cancel, CommitOptions, Error, FetchOptions, Operation, Progress, PullMode, PullOptions, PushFlag, PushOptions,
-    Repository,
+    Cancel, CommitOptions, Error, FetchOptions, Operation, Progress, Published, PullMode, PullOptions, PushFlag,
+    PushOptions, Repository,
 };
 
 /// A repository with a pushed `main`, and a second clone of the same remote.
@@ -37,6 +37,39 @@ fn pair(scratch: &Scratch) -> (Repository, Repository) {
         .discover(&scratch.path("theirs"), ide_git::Policy::Trusted)
         .unwrap();
     (mine, theirs)
+}
+
+#[test]
+fn a_commit_is_published_once_a_branch_of_the_upstream_s_remote_holds_it() {
+    let scratch = Scratch::new("published");
+    let (mine, _) = pair(&scratch);
+    let head = mine.head().unwrap().unwrap();
+    let url = scratch
+        .raw(mine.root(), &["remote", "get-url", "origin"])
+        .trim()
+        .to_string();
+    assert_eq!(
+        ide_git::published(&mine, &head).unwrap(),
+        Published::Yes {
+            remote: "origin".into(),
+            url
+        }
+    );
+    commit(&mine, "b.txt", "b\n", "local");
+    let local = mine.head().unwrap().unwrap();
+    assert_eq!(
+        ide_git::published(&mine, &local).unwrap(),
+        Published::NotPushed {
+            remote: "origin".into()
+        }
+    );
+    assert!(
+        matches!(ide_git::published(&mine, &head).unwrap(), Published::Yes { .. }),
+        "an older commit stays published"
+    );
+    let alone = scratch.repository("alone", &[("a.txt", "a\n")]);
+    let first = alone.head().unwrap().unwrap();
+    assert_eq!(ide_git::published(&alone, &first).unwrap(), Published::NoRemote);
 }
 
 #[test]
@@ -241,6 +274,63 @@ fn an_unreachable_remote_is_a_network_error() {
     assert!(matches!(result, Err(Error::Network { .. })), "{result:?}");
 }
 
+/// A server that wants a password for everything, as a private repository over http does.
+fn refusing_server() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut reader = std::io::BufReader::new(&stream);
+            let mut line = String::new();
+            while std::io::BufRead::read_line(&mut reader, &mut line).is_ok_and(|n| n > 2) {
+                line.clear();
+            }
+            let reply = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"r\"\r\n\
+                         Content-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = std::io::Write::write_all(&mut &stream, reply.as_bytes());
+        }
+    });
+    port
+}
+
+#[test]
+fn a_fetch_asks_through_the_askpass_it_is_given_and_otherwise_never() {
+    let scratch = Scratch::new("askpass");
+    let repository = scratch.repository("r", &[("a.txt", "a\n")]);
+    let port = refusing_server();
+    let url = format!("http://127.0.0.1:{port}/private.git");
+    scratch.raw(repository.root(), &["remote", "add", "origin", &url]);
+    let asked = scratch.path("asked.txt");
+    let helper = scratch.path("askpass.sh");
+    std::fs::write(
+        &helper,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$1\" >> '{}'\necho guess\n",
+            asked.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let silent = repository.fetch(&FetchOptions::default(), &mut quiet(), &Cancel::new());
+    assert!(matches!(silent, Err(Error::AuthFailed { .. })), "{silent:?}");
+    assert!(!asked.exists(), "nothing asks without an askpass");
+
+    let environment = vec![("GIT_ASKPASS".to_string(), helper.to_string_lossy().into_owned())];
+    let asking = ide_git::asking(&repository, environment);
+    let result = asking.fetch(&FetchOptions::default(), &mut quiet(), &Cancel::new());
+    assert!(matches!(result, Err(Error::AuthFailed { .. })), "{result:?}");
+    let questions = read(&scratch.dir, "asked.txt");
+    assert!(
+        questions.contains(&format!("Username for 'http://127.0.0.1:{port}'")),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("Password for 'http://guess@127.0.0.1"),
+        "{questions}"
+    );
+}
+
 #[test]
 fn a_hanging_fetch_stops_when_cancelled() {
     let scratch = Scratch::new("cancel");
@@ -383,4 +473,25 @@ fn a_branch_without_upstream_says_so_for_push_and_pull() {
         mine.pull(&PullOptions::default(), &mut quiet(), &Cancel::new()),
         Err(Error::NoUpstream { .. })
     ));
+}
+
+#[test]
+fn lines_are_published_only_on_the_upstream_branch_itself() {
+    let scratch = Scratch::new("on-upstream");
+    let (mine, _) = pair(&scratch);
+    let head = mine.head().unwrap().unwrap();
+    assert!(matches!(
+        ide_git::on_upstream(&mine, &head).unwrap(),
+        Published::Yes { .. }
+    ));
+    scratch.raw(mine.root(), &["checkout", "-q", "-b", "topic"]);
+    assert_eq!(
+        ide_git::on_upstream(&mine, &head).unwrap(),
+        Published::NoUpstream,
+        "no fallback to origin for a branch without upstream"
+    );
+    assert!(
+        matches!(ide_git::published(&mine, &head).unwrap(), Published::Yes { .. }),
+        "a link to the commit still finds it on origin"
+    );
 }

@@ -1,4 +1,5 @@
-//! Searching contents with the project search and finding files by glob, both honouring the ignore files.
+//! Searching contents with the project search and finding files by glob, both honouring the ignore files and
+//! leaving out credentials and keys (E357).
 
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -38,7 +39,11 @@ pub(super) fn grep(input: &Value, workspace: &Workspace) -> Result<Outcome, Tool
         .chain(text(input, "glob").map(str::to_string))
         .collect();
     let mut lines = Vec::new();
+    let secrets = workspace.secrets();
     let summary = search(&root, &options, &ide_project::Cancel::new(), |found| {
+        if crate::workspace::secret(&found.path, &secrets) {
+            return;
+        }
         let shown = workspace.display(&found.path);
         for line in found.lines {
             lines.push((shown.clone(), line.line, line.preview.text));
@@ -80,10 +85,12 @@ pub(super) fn glob(input: &Value, workspace: &Workspace) -> Result<Outcome, Tool
         .build()
         .map_err(|e| ToolNote::Pattern(e.to_string()))?
         .compile_matcher();
+    let secrets = workspace.secrets();
     let mut found: Vec<(SystemTime, PathBuf)> = ignore::WalkBuilder::new(&base)
         .build()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))
+        .filter(|entry| !crate::workspace::secret(entry.path(), &secrets))
         .filter(|entry| {
             entry
                 .path()

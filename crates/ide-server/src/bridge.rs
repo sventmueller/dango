@@ -13,6 +13,7 @@ use ide_companion::{
     to_json,
 };
 use ide_core::LockIgnoringPoison;
+use ide_core::explain::Explained;
 use ide_session::{Command as SessionCommand, Reply as SessionReply};
 use ide_wire::{Call, ClientKind, Reply};
 use splat_i18n::t;
@@ -160,15 +161,13 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
             Reply::Companion(to_json(&adopt))
         }
         Call::ReportWorkspaces(_) => refused("only a Mac client reports its windows"),
-        Call::HoldWorkspaces { by, workspaces } if kind != Some(ClientKind::Phone) => {
-            let home = ide_core::home();
-            hub.trust_held(&workspaces, &home);
-            hub.tabs().hold(&by, workspaces, &home, cfg!(target_os = "linux"));
-            hub.companion().changed();
-            Reply::Done
-        }
-        Call::HoldWorkspaces { .. } => refused("only a Mac holds its remote workspaces"),
-        Call::Workspaces => Reply::Companion(to_json(&hub.tabs().kept())),
+        Call::Workspaces
+        | Call::CreateWorkspace(_)
+        | Call::RemoveWorkspace { .. }
+        | Call::RenameWorkspace { .. }
+        | Call::MoveWorkspace { .. }
+        | Call::TrustWorkspace { .. }
+        | Call::BrowseFolders { .. } => crate::workspaces::answer(hub, call),
         Call::CompanionBridge => {
             let companion = hub.companion();
             let prefix = companion.bridging().then(|| companion.identity().prefix);
@@ -196,7 +195,12 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
 pub(crate) fn is_slow(call: &Call) -> bool {
     matches!(
         call,
-        Call::CompanionSnapshot | Call::CompanionThread { .. } | Call::CompanionCommand(_)
+        Call::CompanionSnapshot
+            | Call::CompanionThread { .. }
+            | Call::CompanionCommand(_)
+            | Call::CreateWorkspace(_)
+            | Call::RemoveWorkspace { .. }
+            | Call::TrustWorkspace { .. }
     )
 }
 
@@ -256,24 +260,32 @@ fn carry_out_now(hub: &Hub, command: &Command) -> Answered {
 }
 
 fn answered(handled: Handled) -> Answered {
-    match handled {
-        Handled::Done | Handled::Silent => Answered {
-            outcome: Outcome::Done,
-            detail: None,
+    let (outcome, detail, asset) = match handled {
+        Handled::Done | Handled::Silent => (Outcome::Done, None, None),
+        Handled::Detail(detail) => (Outcome::Done, Some(detail), None),
+        Handled::DetailAsset(detail, file) => match inline_asset(&file) {
+            Ok(asset) => (Outcome::Done, Some(detail), Some(asset)),
+            Err(why) => (Outcome::Refused(why.0), None, None),
         },
-        Handled::Detail(detail) | Handled::DetailAsset(detail, _) => Answered {
-            outcome: Outcome::Done,
-            detail: Some(detail),
-        },
-        Handled::Refused(why) => Answered {
-            outcome: Outcome::Refused(why),
-            detail: None,
-        },
-        Handled::Forward { .. } => Answered {
-            outcome: Outcome::Refused(t("Der Mac hat nicht geantwortet.").to_owned()),
-            detail: None,
-        },
+        Handled::Refused(why) => (Outcome::Refused(why), None, None),
+        Handled::Forward { .. } => (
+            Outcome::Refused(t("Der Mac hat nicht geantwortet.").to_owned()),
+            None,
+            None,
+        ),
+    };
+    Answered { outcome, detail, asset }
+}
+
+/// File `file` in base64 for the direct way, which has no assets.
+fn inline_asset(file: &std::path::Path) -> Result<String, Explained> {
+    use base64::Engine;
+    let unread = |_| Explained(t("Eine Datei ließ sich nicht lesen oder schreiben.").to_owned());
+    if std::fs::metadata(file).map_err(unread)?.len() > ide_companion::MAX_PREVIEW_BYTES {
+        return Err(Explained(t("Die Datei ist zu groß für das iPhone.").to_owned()));
     }
+    let bytes = std::fs::read(file).map_err(unread)?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 /// Hands `action`, addressed with the client's ids, to the Mac client of hub connection `connection` and waits for its

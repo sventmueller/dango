@@ -68,7 +68,7 @@ fn shown_slot(state: &LspState, view: &dyn Editor, root: &Path) -> Option<std::r
                 State::Missing(_) => !declined.iter().any(|name| name == companion.language.name()),
                 State::Installing(..) | State::Failed(_) => true,
                 State::Running(_) => notice,
-                State::Finding => false,
+                State::Finding(_) => false,
             }
         });
     wanting.or(main)
@@ -76,7 +76,7 @@ fn shown_slot(state: &LspState, view: &dyn Editor, root: &Path) -> Option<std::r
 
 fn slot_status(slot: &Slot) -> (String, status::Action) {
     match &*slot.state.borrow() {
-        State::Finding => (
+        State::Finding(_) => (
             tf("Suche Sprachserver für {} …", &[slot.language.name()]),
             status::Action::None,
         ),
@@ -122,6 +122,13 @@ pub(super) fn missing_text(missing: &NotFound) -> (String, status::Action) {
         );
     }
     match (missing.missing, missing.install, missing.hint) {
+        (Some("node"), Some(_), _) => (
+            tf(
+                "{} fehlt – mit Node.js in den App-Ordner installieren?",
+                &[&missing.program],
+            ),
+            status::Action::Install,
+        ),
         (Some(tool), ..) => (not_on_path(tool), status::Action::None),
         (None, Some(_), _) => (
             tf("{} fehlt – in den App-Ordner installieren?", &[&missing.program]),
@@ -157,7 +164,6 @@ pub fn status_action(view: &dyn Editor) {
             }
         }
         status::Action::Retry => {
-            *slot.state.borrow_mut() = State::Finding;
             find(&root, &slot);
         }
         status::Action::Restart => {
@@ -214,7 +220,8 @@ fn install(state: &LspState, folder: &Path, slot: &Slot) {
             environment,
             registry.tools().to_path_buf(),
             Arc::new(ide_net::Http::new("language server installer")),
-        );
+        )
+        .loading_node();
         let report = {
             let folder = folder.clone();
             move |progress: ide_lsp::Progress| {
@@ -274,7 +281,6 @@ fn installed(state: &LspState, folder: &Path, id: u64, result: Result<(), Explai
     let Some(slot) = slot(state, folder, id) else { return };
     match result {
         Ok(()) => {
-            *slot.state.borrow_mut() = State::Finding;
             find(folder, &slot);
         }
         Err(Explained(error)) => {
@@ -339,7 +345,7 @@ mod tests {
 
     #[test]
     fn the_status_bar_offers_what_fits_where_the_server_stands() {
-        let finding = slot_status(&slot(State::Finding));
+        let finding = slot_status(&slot(State::Finding(Cancel::new())));
         assert_eq!(
             finding,
             (tf("Suche Sprachserver für {} …", &["Go"]), status::Action::None)

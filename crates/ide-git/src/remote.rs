@@ -205,7 +205,12 @@ impl Repository {
                 }
             }
         };
-        let call = self.call(args).unlimited().cancel(cancel).progress(&mut on_segment);
+        let call = self
+            .call(args)
+            .envs(self.git().askpass())
+            .unlimited()
+            .cancel(cancel)
+            .progress(&mut on_segment);
         crate::hooks::run(self.git(), call)
     }
 }

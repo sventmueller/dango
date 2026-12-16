@@ -387,3 +387,11 @@ impl Repository {
         ]
     }
 }
+
+/// `repo` with [`Git::asking`]: its fetch, pull and push ask the user through the askpass helper `environment` names.
+pub fn asking(repo: &Repository, environment: Vec<(String, String)>) -> Repository {
+    Repository {
+        git: repo.git.asking(environment),
+        ..repo.clone()
+    }
+}

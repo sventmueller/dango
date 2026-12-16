@@ -197,7 +197,7 @@ fn export(view: &EditorTextView, root: PathBuf) {
     let file = root.join("doc/note.html");
     let probe = file.clone();
     helpers::wait_until(
-        move || probe.is_file(),
+        move || std::fs::read_to_string(&probe).is_ok_and(|html| html.contains("Pasted")),
         move |written| {
             let folder = root.join("doc").canonicalize().ok();
             let in_folder = offered

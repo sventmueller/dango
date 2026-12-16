@@ -73,3 +73,7 @@
 "Kopieren" = "Αντιγραφή";
 "Lädt …" = "Φόρτωση…";
 "Schließen" = "Κλείσιμο";
+"Stattdessen eintippen: {}" = "Πληκτρολογήστε αντί γι’ αυτό: {}";
+"Port {} belegt von {} (PID {})" = "Η θύρα {} χρησιμοποιείται από το {} (PID {})";
+"Port {} ist schon belegt" = "Η θύρα {} χρησιμοποιείται ήδη";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Το τοποθετεί στην εισαγωγή χωρίς να το εκτελέσει";

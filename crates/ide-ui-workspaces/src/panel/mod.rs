@@ -25,7 +25,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSIndexSet, NSObjectProtocol, NSString};
 use splat_i18n::t;
 
-pub use host::{Host, RemoteAction};
+pub use host::{Host, RemoteAction, Section};
 pub use menus::choose_folder;
 pub use rows::{Row, Status};
 
@@ -36,7 +36,7 @@ pub struct Ivars {
     /// The window whose sidebar holds the panel.
     host: Rc<dyn Host>,
     ui: OnceCell<Ui>,
-    rows: RefCell<Vec<Row>>,
+    items: RefCell<Vec<rows::Item>>,
 }
 
 struct Ui {
@@ -61,7 +61,7 @@ define_class!(
     unsafe impl NSTableViewDataSource for WorkspacesPanel {
         #[unsafe(method(numberOfRowsInTableView:))]
         fn row_count(&self, _table: &NSTableView) -> isize {
-            guarded(0, || isize::try_from(self.ivars().rows.borrow().len()).unwrap_or(0))
+            guarded(0, || isize::try_from(self.ivars().items.borrow().len()).unwrap_or(0))
         }
 
         #[unsafe(method_id(tableView:pasteboardWriterForRow:))]
@@ -119,9 +119,46 @@ define_class!(
             row: isize,
         ) -> Option<Retained<NSView>> {
             guarded(None, || {
-                let rows = self.ivars().rows.borrow();
-                let row = rows.get(usize::try_from(row).ok()?)?;
-                Some(rows::cell(self.mtm(), row))
+                let items = self.ivars().items.borrow();
+                match items.get(usize::try_from(row).ok()?)? {
+                    rows::Item::Row(row) => Some(rows::cell(self.mtm(), row)),
+                    rows::Item::Heading { title, detail, server } => {
+                        let me: &AnyObject = self.as_ref();
+                        let plus = server.as_ref().map(|_| {
+                            let plus = ide_ui_common::panel::header_button(
+                                self.mtm(),
+                                "plus",
+                                t("Neuer Arbeitsbereich"),
+                                Some(me),
+                                sel!(ideWorkspaceCreateOn:),
+                            );
+                            plus.setTag(row);
+                            plus
+                        });
+                        Some(rows::heading_cell(self.mtm(), title, detail.as_deref(), plus))
+                    }
+                }
+            })
+        }
+
+        #[unsafe(method(tableView:isGroupRow:))]
+        fn is_group_row(&self, _table: &NSTableView, row: isize) -> bool {
+            guarded(false, || self.heading_at(row).is_some())
+        }
+
+        #[unsafe(method(tableView:shouldSelectRow:))]
+        fn should_select(&self, _table: &NSTableView, row: isize) -> bool {
+            guarded(true, || self.heading_at(row).is_none())
+        }
+
+        #[unsafe(method(tableView:heightOfRow:))]
+        fn height_of_row(&self, table: &NSTableView, row: isize) -> f64 {
+            guarded(table.rowHeight(), || {
+                if self.heading_at(row).is_some() {
+                    rows::heading_height()
+                } else {
+                    table.rowHeight()
+                }
             })
         }
 
@@ -171,6 +208,15 @@ define_class!(
             guarded((), || {
                 if let Some(folder) = self.member_at(self.row_of(sender)).and_then(|target| target.folder) {
                     menus::copy_text(&folder.to_string_lossy());
+                }
+            });
+        }
+
+        #[unsafe(method(ideWorkspaceRevokeTrust:))]
+        fn revoke_trust_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(target) = self.member_at(self.row_of(sender)) {
+                    self.host().revoke_trust(target.id);
                 }
             });
         }
@@ -233,6 +279,29 @@ define_class!(
             guarded((), || self.act_on_connection(sender, RemoteAction::Server));
         }
 
+        #[unsafe(method(ideWorkspaceCreateOn:))]
+        fn create_on_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(Some(server)) = self.heading_at(self.tag_of(sender)) {
+                    self.host().create_on(&server);
+                }
+            });
+        }
+
+        #[unsafe(method(ideWorkspaceRemoveServer:))]
+        fn remove_server_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(Some(server)) = self.heading_at(self.tag_of(sender)) {
+                    self.host().remove_server(&server);
+                }
+            });
+        }
+
+        #[unsafe(method(ideWorkspaceAddServer:))]
+        fn add_server_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.host().add_server());
+        }
+
         #[unsafe(method(ideWorkspaceChooseFolder:))]
         fn choose_folder_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
@@ -250,7 +319,7 @@ impl WorkspacesPanel {
         let ivars = Ivars {
             host,
             ui: OnceCell::new(),
-            rows: RefCell::default(),
+            items: RefCell::default(),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let panel: Retained<WorkspacesPanel> =
@@ -308,9 +377,9 @@ impl WorkspacesPanel {
 
     /// Lists the workspaces of the window anew, the one that shows selected.
     pub fn refresh(&self) {
-        let rows = self.host().rows();
-        let shown = rows.iter().position(|row| row.shown);
-        *self.ivars().rows.borrow_mut() = rows;
+        let items = rows::items(self.host().rows(), self.host().sections());
+        let shown = (items.iter()).position(|item| matches!(item, rows::Item::Row(row) if row.shown));
+        *self.ivars().items.borrow_mut() = items;
         let table = &self.ui().table;
         table.reloadData();
         if let Some(shown) = shown {
@@ -319,7 +388,29 @@ impl WorkspacesPanel {
     }
 
     fn member_at(&self, row: isize) -> Option<Row> {
-        self.ivars().rows.borrow().get(usize::try_from(row).ok()?).cloned()
+        match self.ivars().items.borrow().get(usize::try_from(row).ok()?)? {
+            rows::Item::Row(row) => Some(row.clone()),
+            rows::Item::Heading { .. } => None,
+        }
+    }
+
+    /// The server of the heading at `row`, `Some(None)` for this Mac's own.
+    fn heading_at(&self, row: isize) -> Option<Option<String>> {
+        match self.ivars().items.borrow().get(usize::try_from(row).ok()?)? {
+            rows::Item::Heading { server, .. } => Some(server.clone()),
+            rows::Item::Row(_) => None,
+        }
+    }
+
+    /// The place of the workspace at line `row` among the workspaces before it of its own server.
+    fn place_of(&self, row: usize) -> usize {
+        let items = self.ivars().items.borrow();
+        let before = &items[..row.min(items.len())];
+        let start = before
+            .iter()
+            .rposition(|item| matches!(item, rows::Item::Heading { .. }))
+            .map_or(0, |at| at + 1);
+        before[start..].len()
     }
 
     /// The row a menu item acts on, its tag, else the row clicked last.
@@ -329,11 +420,20 @@ impl WorkspacesPanel {
             .map_or_else(|| self.ui().table.clickedRow(), objc2_app_kit::NSMenuItem::tag)
     }
 
+    /// The line a button or menu item acts on, its tag, else the line clicked last.
+    fn tag_of(&self, sender: Option<&AnyObject>) -> isize {
+        if let Some(button) = sender.and_then(|sender| sender.downcast_ref::<objc2_app_kit::NSButton>()) {
+            return button.tag();
+        }
+        self.row_of(sender)
+    }
+
     /// Moves the workspace of row `from` before row `to`; whether it moved.
     fn move_row(&self, from: usize, to: usize) -> bool {
         let Some(target) = self.member_at(isize::try_from(from).unwrap_or(-1)) else {
             return false;
         };
+        let (from, to) = (self.place_of(from), self.place_of(to));
         let index = if from < to { to - 1 } else { to };
         self.host().move_to(target.id, index);
         true

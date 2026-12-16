@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{} : {}";
 "{} Server …" = "Serveur {}…";
+"Übergeordneter Ordner" = "Dossier parent";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Le dossier est créé dans le dossier affiché, sur le serveur.";
+"Server hinzufügen …" = "Ajouter un serveur…";
+"Server entfernen" = "Supprimer le serveur";
+"Vertrauen vom iPhone entziehen" = "Retirer la confiance accordée depuis l’iPhone";
+"Dieser Mac" = "Ce Mac";
+"Vom iPhone vertraut" = "Approuvé depuis l’iPhone";

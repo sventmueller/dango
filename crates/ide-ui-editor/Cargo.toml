@@ -78,3 +78,8 @@ harness = false
 [[test]]
 name = "host_defaults"
 harness = false
+
+# A hunk of a review as an editable excerpt (E368), an editor made on the main thread alone.
+[[test]]
+name = "excerpt"
+harness = false

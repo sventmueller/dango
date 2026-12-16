@@ -43,6 +43,21 @@ impl BlockOverlay {
             true
         })
     }
+
+    fn offer_shown(&self) -> Option<String> {
+        let button = &self.ivars().offer;
+        (!button.isHidden()).then(|| button.title().to_string())
+    }
+
+    fn click_offer(&self) -> bool {
+        let button = &self.ivars().offer;
+        if button.isHidden() {
+            return false;
+        }
+        // SAFETY: A click on the button sends its own action to its own target, on the main thread it lives on.
+        unsafe { button.performClick(None) };
+        true
+    }
 }
 
 impl crate::TerminalView {
@@ -52,5 +67,18 @@ impl crate::TerminalView {
             .blocks
             .overlay()
             .is_some_and(|overlay| overlay.click_folded_hint())
+    }
+
+    /// What the offer at a failed block says while it shows, for the self-test.
+    pub fn offer_shown(&self) -> Option<String> {
+        self.ivars().blocks.overlay().and_then(|overlay| overlay.offer_shown())
+    }
+
+    /// Clicks the offer at a failed block, for the self-test; whether it showed.
+    pub fn click_offer(&self) -> bool {
+        self.ivars()
+            .blocks
+            .overlay()
+            .is_some_and(|overlay| overlay.click_offer())
     }
 }

@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Сервер {}…";
+"Übergeordneter Ordner" = "Родительская папка";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Папка создается в показанной папке на сервере.";
+"Server hinzufügen …" = "Добавить сервер…";
+"Server entfernen" = "Удалить сервер";
+"Vertrauen vom iPhone entziehen" = "Отозвать доверие, данное с iPhone";
+"Dieser Mac" = "Этот Mac";
+"Vom iPhone vertraut" = "Доверенный с iPhone";

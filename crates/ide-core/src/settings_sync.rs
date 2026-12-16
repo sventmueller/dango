@@ -523,4 +523,96 @@ mod tests {
         let a = round(None, &inputs);
         assert_eq!(a.apply, vec![("fontSize".to_string(), Some(json!(14)))]);
     }
+
+    mod scheduled {
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
+
+        use super::*;
+        use crate::testing::{ManualClock, deterministic};
+
+        /// What one Mac keeps between its rounds.
+        struct Mac {
+            name: &'static str,
+            own: Option<DeviceFile>,
+            local: Map<String, Value>,
+        }
+
+        /// The files every Mac wrote last, as iCloud holds them.
+        type Cloud = Arc<Mutex<BTreeMap<String, DeviceFile>>>;
+
+        /// One round on `mac` with what `cloud` holds now, a millisecond after the last.
+        fn sync(mac: &Mutex<Mac>, cloud: &Cloud, clock: &ManualClock, start: Instant) {
+            clock.advance(Duration::from_millis(1));
+            let now = u64::try_from((clock.now() - start).as_millis()).unwrap();
+            let mut mac = mac.lock().unwrap();
+            let others: Vec<DeviceFile> = cloud
+                .lock()
+                .unwrap()
+                .values()
+                .filter(|file| file.device != mac.name)
+                .cloned()
+                .collect();
+            let own = mac.own.take();
+            let done = on(mac.name, own, &others, &mac.local, now);
+            mac.local = applied(mac.local.clone(), &done);
+            cloud.lock().unwrap().insert(mac.name.to_string(), done.own.clone());
+            mac.own = Some(done.own);
+        }
+
+        #[test]
+        fn rounds_in_any_order_end_with_the_same_settings_on_every_mac() {
+            deterministic(64, |cx| {
+                let start = cx.clock().now();
+                let cloud = Cloud::default();
+                let base = values(&[("fontSize", json!(12)), ("minimap", json!(false))]);
+                let macs: Vec<Arc<Mutex<Mac>>> = ["a", "b", "c"]
+                    .into_iter()
+                    .map(|name| {
+                        Arc::new(Mutex::new(Mac {
+                            name,
+                            own: None,
+                            local: base.clone(),
+                        }))
+                    })
+                    .collect();
+                for mac in &macs {
+                    sync(mac, &cloud, cx.clock(), start);
+                }
+                let edits = [
+                    (0, "fontSize", Some(json!(14))),
+                    (1, "fontSize", Some(json!(16))),
+                    (2, "minimap", None),
+                    (1, "minimap", Some(json!(true))),
+                ];
+                for (at, name, value) in edits {
+                    let (mac, cloud, clock) = (macs[at].clone(), cloud.clone(), cx.clock().clone());
+                    cx.spawn(move || {
+                        match value {
+                            Some(value) => mac.lock().unwrap().local.insert(name.to_string(), value),
+                            None => mac.lock().unwrap().local.remove(name),
+                        };
+                        sync(&mac, &cloud, &clock, start);
+                    });
+                }
+                for mac in macs.iter().chain(&macs) {
+                    let (mac, cloud, clock) = (mac.clone(), cloud.clone(), cx.clock().clone());
+                    cx.spawn(move || sync(&mac, &cloud, &clock, start));
+                }
+                cx.settle();
+                for mac in macs.iter().chain(&macs) {
+                    sync(mac, &cloud, cx.clock(), start);
+                }
+                let first = macs[0].lock().unwrap().local.clone();
+                for mac in &macs[1..] {
+                    assert_eq!(mac.lock().unwrap().local, first, "seed {}", cx.seed());
+                }
+                let font = first.get("fontSize").cloned();
+                assert!(
+                    [Some(json!(14)), Some(json!(16))].contains(&font),
+                    "a change wins, not the start: {font:?}"
+                );
+            });
+        }
+    }
 }

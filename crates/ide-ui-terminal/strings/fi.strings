@@ -73,3 +73,7 @@
 "Kopieren" = "Kopioi";
 "Lädt …" = "Ladataan…";
 "Schließen" = "Sulje";
+"Stattdessen eintippen: {}" = "Kirjoita sen sijaan: {}";
+"Port {} belegt von {} (PID {})" = "Portti {} varattu: {} (PID {})";
+"Port {} ist schon belegt" = "Portti {} on jo käytössä";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Lisää sen syötteeseen suorittamatta sitä";

@@ -159,6 +159,9 @@ fn look(back: Back, start: bool, replace: bool) {
             client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION);
         }
     }
+    if client.is_err() && start && server_app().is_none() && serve_here() {
+        client = Client::connect(&endpoint, ClientKind::Mac, ide_product::VERSION);
+    }
     let client = match client {
         Ok(client) => client,
         Err(error) => return not_connected(back, &error),
@@ -176,6 +179,23 @@ fn look(back: Back, start: bool, replace: bool) {
     ide_core::main_thread::main_soon(move || {
         back.with(|cx| connected(cx, client, status));
     });
+}
+
+/// Serves in this process when the build has no server app to start, as `cargo run`, so the workspaces still have
+/// their server (E384); the endpoint's lock keeps it the only one of this data folder, the state file the same.
+fn serve_here() -> bool {
+    let Ok(listening) = ide_server::endpoint().listen() else {
+        return false;
+    };
+    let hub = ide_server::Hub::new(ide_product::VERSION, |_| {});
+    hub.keep_tabs(ide_server::state_file());
+    match ide_server::serve(listening, hub) {
+        Ok(()) => true,
+        Err(error) => {
+            ide_core::diag::report("server", format!("cannot serve in the app: {error}"));
+            false
+        }
+    }
 }
 
 /// Notes why the look found no server to talk to, for the log and, unless none was running, the settings.
@@ -275,11 +295,14 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
                     changed();
                     crate::leitstand::remote::lost(cx);
                     crate::companion::server::disconnected(cx);
+                    crate::server_workspaces::disconnected(cx);
                     ide_core::main_thread::main_after(Duration::from_secs(1), {
                         let back = cx.back();
                         move || connect(back, true)
                     });
-                } else if !crate::companion::server::heard(cx, event.as_ref()) {
+                } else if !crate::companion::server::heard(cx, event.as_ref())
+                    && !crate::server_workspaces::heard(cx, event.as_ref())
+                {
                     refresh(cx);
                 }
             });
@@ -297,6 +320,7 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
     settle(cx);
     crate::leitstand::remote::connected(cx);
     crate::companion::server::connected(cx);
+    crate::server_workspaces::connected(cx);
 }
 
 /// Reads the server's state anew, off the main thread.

@@ -700,7 +700,7 @@ fn a_projects_typescript_compiler_that_answers_initialize_serves_the_project() {
     let fake = env!("CARGO_BIN_EXE_ide-lsp-fake-server");
     for (path, body) in [
         (bin.join("tsc"), format!("#!/bin/sh\nexec '{fake}' \"$@\"\n")),
-        (dir.join("path/node"), "#!/bin/sh\n".to_string()),
+        (dir.join("path/node"), "#!/bin/sh\necho v22.0.0\n".to_string()),
     ] {
         std::fs::write(&path, body).unwrap();
         std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();

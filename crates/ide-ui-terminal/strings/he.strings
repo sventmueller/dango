@@ -73,3 +73,7 @@
 "Kopieren" = "העתקה";
 "Lädt …" = "טוען…";
 "Schließen" = "סגירה";
+"Stattdessen eintippen: {}" = "הקלדה במקום זאת: {}";
+"Port {} belegt von {} (PID {})" = "הפורט {} תפוס על ידי {} (PID {})";
+"Port {} ist schon belegt" = "הפורט {} כבר בשימוש";
+"In die Eingabe übernehmen, ohne es auszuführen" = "מכניס לקלט בלי להריץ";

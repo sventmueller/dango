@@ -13,6 +13,19 @@ use crate::window::tab_titles::{self, Named};
 use crate::window::tabs::{Document, TabWindow};
 use crate::window::{TabId, WindowController, layout};
 
+/// Opens the palette over the content of `controller`'s window tab in front with `entries` and `placeholder` in its
+/// field, as the command palette opens; `chosen` gets the tag of the entry chosen.
+pub(crate) fn open_palette(
+    controller: &WindowController,
+    placeholder: &str,
+    entries: Vec<ide_ui_terminal::palette::Entry>,
+    chosen: fn(usize),
+) {
+    if let Some(tab) = controller.current_tab() {
+        ide_ui_terminal::palette::open_over_with(tab.content(), placeholder, entries, chosen);
+    }
+}
+
 impl WindowController {
     /// The document commands act on: the focused one of the tab in front.
     pub(crate) fn selected_tab(&self) -> Option<TabId> {

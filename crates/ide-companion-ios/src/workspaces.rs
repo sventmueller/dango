@@ -1,6 +1,8 @@
 //! The first screen: what needs the user across every Mac (E256), then the workspaces open on the user's Macs, one
 //! section per Mac.
 
+mod manage;
+mod rows;
 mod servers;
 
 use std::cell::{Cell, RefCell};
@@ -8,29 +10,25 @@ use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 
-use ide_companion::{
-    Activity, Attention, Demo, Device, Notice, Publication, Snapshots, Source, Status, Workspace, attention,
-    mac_prefix, macs,
-};
+use ide_companion::{Attention, Demo, Device, Notice, Publication, Snapshots, Source, Status, Workspace, attention};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::{
-    NSArray, NSAttributedString, NSDictionary, NSIndexPath, NSInteger, NSMutableAttributedString, NSNotification,
-    NSNotificationCenter, NSObjectProtocol, NSString,
+    NSArray, NSIndexPath, NSInteger, NSNotification, NSNotificationCenter, NSObjectProtocol, NSString,
 };
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIApplication, UIApplicationState, UIBarButtonItem,
-    UIBarButtonItemStyle, UIColor, UIControlEvents, UIImage, UIListContentConfiguration, UIRefreshControl, UIResponder,
-    UIScrollViewDelegate, UITableView, UITableViewCell, UITableViewController, UITableViewDataSource,
-    UITableViewDelegate, UITableViewStyle, UIViewController,
+    UIBarButtonItemStyle, UIControlEvents, UIImage, UIRefreshControl, UIResponder, UIScrollViewDelegate, UITableView,
+    UITableViewCell, UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle,
+    UIViewController,
 };
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use crate::age::footer::{self, Aged, Footer};
 use crate::app::with_cloud;
 use crate::link::{self, CHANGED};
-use crate::look::{cell, guarded, ns, symbol};
+use crate::look::{guarded, ns};
 use crate::order::OrderController;
 use crate::screen;
 use crate::sessions::SessionsController;
@@ -43,6 +41,8 @@ pub(crate) struct Ivars {
     groups: RefCell<Vec<(String, Vec<Workspace>)>>,
     /// The kind of machine of each group.
     devices: RefCell<Vec<Device>>,
+    /// The prefix of each group's server and what it does with its list of workspaces.
+    hosts: RefCell<Vec<ide_companion::Host>>,
     publications: RefCell<Vec<Publication>>,
     active: RefCell<Option<Rc<Snapshots>>>,
     loading: Cell<bool>,
@@ -160,8 +160,13 @@ define_class!(
                 if self.is_attention(section) {
                     return count(self.ivars().attention.borrow().len());
                 }
-                count(self.group(section).map_or(0, |(_, w)| w.len()))
+                count(self.group(section).map_or(0, |(_, w)| w.len()) + self.extra_rows(section))
             })
+        }
+
+        #[unsafe(method_id(tableView:viewForHeaderInSection:))]
+        fn header_view(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<objc2_ui_kit::UIView>> {
+            guarded(None, || self.server_header(section))
         }
 
         #[unsafe(method_id(tableView:titleForHeaderInSection:))]
@@ -176,18 +181,7 @@ define_class!(
 
         #[unsafe(method_id(tableView:titleForFooterInSection:))]
         fn footer(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
-            guarded(None, || {
-                let device = self.device(section);
-                let (_, workspaces) = self.group(section)?;
-                let prefix = mac_prefix(&workspaces.first()?.id);
-                match device {
-                    // A Linux server writes nothing to iCloud; whether it answers is whether the last direct read reached it.
-                    Device::Linux => (self.ivars().direct_read.get() && crate::direct::route(prefix).is_none())
-                        .then(|| ns(t("Der Server antwortet nicht."))),
-                    Device::Mac => matches!(crate::reach::reachable(self.mtm(), prefix), Some((false, _)))
-                        .then(|| ns(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?"))),
-                }
-            })
+            guarded(None, || self.footer_text(section).map(ns))
         }
 
         #[unsafe(method_id(tableView:cellForRowAtIndexPath:))]
@@ -206,8 +200,20 @@ define_class!(
                     self.reveal(&item.workspace, item.session.as_ref().map(|s| s.id.as_str()));
                 } else if let Some(workspace) = self.workspace(path) {
                     self.push(&workspace, None, true);
+                } else if self.extra_rows(path.section()) > 0 {
+                    self.create_in(path.section());
                 }
             });
+        }
+
+        #[unsafe(method_id(tableView:contextMenuConfigurationForRowAtIndexPath:point:))]
+        fn menu(
+            &self,
+            _table: &UITableView,
+            path: &NSIndexPath,
+            _point: objc2_core_foundation::CGPoint,
+        ) -> Option<Retained<objc2_ui_kit::UIContextMenuConfiguration>> {
+            guarded(None, || self.menu_of(path))
         }
     }
 );
@@ -219,18 +225,20 @@ fn count(n: usize) -> NSInteger {
 impl WorkspacesController {
     /// The list of the Macs' workspaces, or of the demo's with `demo`.
     pub(crate) fn new(mtm: MainThreadMarker, demo: bool) -> Retained<Self> {
-        let source: Rc<dyn Source> = if demo {
-            Rc::new(Demo)
+        let shown = if demo && !crate::app::launched_with("-demo-empty") {
+            Demo.snapshots()
         } else {
-            Rc::new(Snapshots::default())
+            Snapshots::default()
         };
-        let groups = macs(&source.workspaces());
+        let (groups, devices, hosts) = (shown.groups(), shown.devices(), shown.hosts());
+        let source: Rc<dyn Source> = Rc::new(shown);
         let this = Self::alloc(mtm).set_ivars(Ivars {
             demo,
             attention: RefCell::new(attention(&*source)),
             source: RefCell::new(source),
             groups: RefCell::new(groups),
-            devices: RefCell::default(),
+            devices: RefCell::new(devices),
+            hosts: RefCell::new(hosts),
             publications: RefCell::default(),
             active: RefCell::default(),
             loading: Cell::new(false),
@@ -295,6 +303,9 @@ impl WorkspacesController {
                 );
             }
             this.show_kept();
+        }
+        if demo {
+            this.show_empty();
         }
         this
     }
@@ -459,6 +470,7 @@ impl WorkspacesController {
         }
         *self.ivars().groups.borrow_mut() = found.groups();
         *self.ivars().devices.borrow_mut() = found.devices();
+        *self.ivars().hosts.borrow_mut() = found.hosts();
         crate::app::set_abilities(self.mtm(), ide_companion::Abilities::of(&found));
         crate::notify::withdraw(
             (found.workspaces().iter())
@@ -473,18 +485,7 @@ impl WorkspacesController {
         self.ivars().loaded.set(true);
         *self.ivars().attention.borrow_mut() = attention(&*source);
         *self.ivars().source.borrow_mut() = Rc::clone(&source);
-        if self.ivars().groups.borrow().is_empty() {
-            screen::empty(
-                self.as_super().as_super(),
-                "macbook",
-                t("Kein Mac verbunden"),
-                Some(t(
-                    "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein.",
-                )),
-            );
-        } else {
-            screen::clear(self.as_super().as_super());
-        }
+        self.show_empty();
         if let Some(table) = self.tableView() {
             table.reloadData();
         }
@@ -679,29 +680,6 @@ impl WorkspacesController {
             .get(usize::try_from(path.row()).ok()?)
             .cloned()
     }
-
-    fn row(&self, table: &UITableView, path: &NSIndexPath, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
-        if let Some(item) = self.item(path) {
-            return crate::overview::row(table, &item, mtm);
-        }
-        let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
-        if let Some(workspace) = self.workspace(path) {
-            content.setText(Some(&ns(&workspace.name)));
-            let place = match &workspace.remote {
-                Some(server) => format!("{server}: {}", workspace.path),
-                None => workspace.path.clone(),
-            };
-            let activity = ide_companion::activity(&**self.ivars().source.borrow(), &workspace.id);
-            content.setSecondaryAttributedText(Some(&with_activity(&place, activity)));
-            let icon = if workspace.remote.is_some() {
-                "server.rack"
-            } else {
-                "folder"
-            };
-            symbol(&content, icon, &UIColor::tintColor());
-        }
-        cell(table, &content, true, mtm)
-    }
 }
 
 impl Aged for WorkspacesController {
@@ -720,39 +698,4 @@ impl Aged for WorkspacesController {
         let active = UIApplication::sharedApplication(self.mtm()).applicationState() == UIApplicationState::Active;
         active && self.viewIfLoaded().is_some_and(|view| view.window().is_some())
     }
-}
-
-/// A workspace's place, followed by how many of its agents are at work, in green, and wait for the user, in red.
-fn with_activity(place: &str, activity: Activity) -> Retained<NSAttributedString> {
-    let line = NSMutableAttributedString::new();
-    line.appendAttributedString(&coloured(place, &UIColor::secondaryLabelColor()));
-    let working = match activity.working {
-        0 => None,
-        1 => Some(crate::look::lowercase_first(t("Arbeitet"))),
-        n => Some(tf("{} arbeiten", &[&n.to_string()])),
-    };
-    let waiting = match activity.waiting {
-        0 => None,
-        1 => Some(crate::look::lowercase_first(t("Wartet"))),
-        n => Some(tf("{} warten", &[&n.to_string()])),
-    };
-    let parts = [
-        (working, UIColor::systemGreenColor()),
-        (waiting, UIColor::systemRedColor()),
-    ];
-    for (text, colour) in parts {
-        if let Some(text) = text {
-            line.appendAttributedString(&coloured(" · ", &UIColor::secondaryLabelColor()));
-            line.appendAttributedString(&coloured(&text, &colour));
-        }
-    }
-    Retained::into_super(line)
-}
-
-fn coloured(text: &str, colour: &UIColor) -> Retained<NSAttributedString> {
-    // SAFETY: the attribute name is an immutable string UIKit exports.
-    let key = unsafe { objc2_ui_kit::NSForegroundColorAttributeName };
-    let attributes = NSDictionary::from_slices(&[key], &[colour.as_ref() as &AnyObject]);
-    // SAFETY: the foreground colour attribute holds a colour, as UIKit expects.
-    unsafe { NSAttributedString::initWithString_attributes(NSAttributedString::alloc(), &ns(text), Some(&attributes)) }
 }

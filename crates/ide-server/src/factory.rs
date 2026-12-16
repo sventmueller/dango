@@ -75,6 +75,11 @@ pub trait Factory: Send + Sync {
     fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
         answer(Vec::new());
     }
+    /// Calls `answer` once with the names of the running orders of the folder `root`.
+    fn running_in(&self, root: PathBuf, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
+        let _ = root;
+        answer(Vec::new());
+    }
 }
 
 /// The factory the server installed, if any, and why it has none where it cannot run one.
@@ -132,6 +137,21 @@ impl Hub {
         None
     }
 
+    /// The running orders of `root`, by name; none without a factory or when it did not answer in time.
+    pub(crate) fn orders_running_in(&self, root: &Path) -> Vec<String> {
+        let Some(factory) = self.factory_slot().get() else {
+            return Vec::new();
+        };
+        let (tell, heard) = mpsc::channel();
+        factory.running_in(
+            root.to_path_buf(),
+            Box::new(move |orders| {
+                let _ = tell.send(orders);
+            }),
+        );
+        heard.recv_timeout(WAIT).unwrap_or_default()
+    }
+
     /// Hands the factory call `call` of client `client` to the factory; without one `answer` hears `None` at once.
     pub(crate) fn factory_call(&self, client: u64, call: String, answer: Box<dyn FnOnce(Option<String>) + Send>) {
         match self.factory_slot().get() {
@@ -158,24 +178,6 @@ impl Hub {
             }),
         );
         heard.recv_timeout(ORDERS_WAIT).ok().flatten()
-    }
-
-    /// Trusts on this machine the remote workspaces of `held` a Mac let run programs here (E209), relative folders
-    /// below `home`, and starts their orders; only off the Mac, where no app writes the trust file (E294).
-    pub(crate) fn trust_held(&self, held: &[ide_wire::HeldWorkspace], home: &Path) {
-        if cfg!(target_vendor = "apple") {
-            return;
-        }
-        let trust = ide_project::TrustStore::open();
-        for folder in held.iter().filter(|one| one.trusted).map(|one| home.join(&one.folder)) {
-            if let Err(why) = trust.trust(&folder) {
-                ide_core::diag::report("trusting a remote workspace", why);
-                continue;
-            }
-            if let Ok(call) = serde_json::to_string(&ide_leitstand::wire::Call::Attach(folder)) {
-                self.factory_call(0, call, Box::new(|_| {}));
-            }
-        }
     }
 
     /// What a restart would end: the busy agents, the agents in front in terminals and the running orders. Blocks for

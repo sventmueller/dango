@@ -4,6 +4,8 @@ use super::*;
 
 pub use crate::encoding::{encoding_label, open_with_encoding};
 pub use crate::highlight::{BracketSeen, brackets_shown, colours_painted};
+#[cfg(feature = "lsp")]
+pub use crate::lenses::lens_rows;
 pub use crate::local_history::{
     HistorySeen, history_sheet, history_versions, pick_history_version, restore_history_version,
 };

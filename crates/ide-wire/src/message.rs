@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol this build speaks best.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The oldest protocol this build still speaks, so that a client and a server of neighbouring versions agree after an
 /// update until the server restarts (R120).
@@ -114,18 +114,43 @@ pub enum Call {
     NotOverNetwork {
         call: String,
     },
-    /// A Mac client's windows as an `ide_companion::Report` in JSON text, which the server keeps (stage 5); answered
-    /// with [`Reply::Companion`] carrying the `ide_companion::Adopt` list of what the client opens as tabs.
+    /// What a Mac client's windows show of the server's workspaces, as an `ide_companion::Report` in JSON text, which
+    /// never changes the list (E389); answered with [`Reply::Companion`] carrying the `ide_companion::Adopt` list of
+    /// what the client opens as tabs.
     ReportWorkspaces(String),
-    /// The remote workspaces a Mac has open on this machine, which the server keeps for the iPhone while no client is
-    /// connected, with the trust the user gave each on that Mac (docs/phase-22.md, stage 6d); `by` names the Mac, and
-    /// the list replaces what it held before. Answered with [`Reply::Done`].
-    HoldWorkspaces {
-        by: String,
-        workspaces: Vec<HeldWorkspace>,
-    },
-    /// The workspaces and tabs the server keeps; answered with [`Reply::Companion`].
+    /// The workspaces the server owns; answered with [`Reply::Workspaces`].
     Workspaces,
+    /// Makes a workspace, or finds the one of the same folder; answered with [`Reply::Workspace`].
+    CreateWorkspace(crate::NewWorkspace),
+    /// Takes the workspace off the list, never its folder (E381). While work runs in it and `stop` is false, answered
+    /// with [`Reply::Busy`]; with `stop` the work ends first.
+    RemoveWorkspace {
+        id: String,
+        #[serde(default)]
+        stop: bool,
+    },
+    /// Answered with [`Reply::Stale`] when the list moved past `revision`, the one the client saw.
+    RenameWorkspace {
+        id: String,
+        name: String,
+        revision: u64,
+    },
+    /// Puts the workspace at place `to` of the list; answered with [`Reply::Stale`] like [`Call::RenameWorkspace`].
+    MoveWorkspace {
+        id: String,
+        to: usize,
+        revision: u64,
+    },
+    /// Trusts the workspace's folder or takes the trust back (E22, E382), as the client asked the user.
+    TrustWorkspace {
+        id: String,
+        trusted: bool,
+    },
+    /// The folders inside `folder`, the home folder when `None`, never outside it; answered with [`Reply::Folders`].
+    BrowseFolders {
+        #[serde(default)]
+        folder: Option<std::path::PathBuf>,
+    },
     /// The snapshot of this server the iPhone shows; answered with [`Reply::Companion`] carrying an
     /// `ide_companion::Snapshot`.
     CompanionSnapshot,
@@ -178,6 +203,12 @@ impl Call {
             | Call::NotOverNetwork { .. }
             | Call::ReportWorkspaces(_)
             | Call::Workspaces
+            | Call::CreateWorkspace(_)
+            | Call::RemoveWorkspace { .. }
+            | Call::RenameWorkspace { .. }
+            | Call::MoveWorkspace { .. }
+            | Call::TrustWorkspace { .. }
+            | Call::BrowseFolders { .. }
             | Call::CompanionSnapshot
             | Call::CompanionThread { .. }
             | Call::CompanionCommand(_)
@@ -187,18 +218,8 @@ impl Call {
             Call::Devices => Reach::Local("the list of devices"),
             Call::RevokeDevice { .. } => Reach::Local("revoking a device"),
             Call::Network | Call::SetNetwork(_) => Reach::Local("the network settings"),
-            Call::HoldWorkspaces { .. } => Reach::Local("holding workspaces"),
         }
     }
-}
-
-/// A remote workspace a Mac has open on the server's machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HeldWorkspace {
-    /// The folder on the server's machine; empty for the home folder, relative ones below it.
-    pub folder: std::path::PathBuf,
-    pub name: String,
-    pub trusted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -237,6 +258,16 @@ pub enum Reply {
     Paired(crate::DeviceCredentials),
     /// The JSON text that answers a call about the iPhone or the workspaces.
     Companion(String),
+    /// The answer to [`Call::Workspaces`].
+    Workspaces(crate::WorkspaceList),
+    /// The workspace [`Call::CreateWorkspace`] made or found.
+    Workspace(crate::WorkspaceEntry),
+    /// What runs in a workspace [`Call::RemoveWorkspace`] would end, by name.
+    Busy(Vec<String>),
+    /// The list is at this revision, past the one a change named.
+    Stale(u64),
+    /// The answer to [`Call::BrowseFolders`].
+    Folders(crate::FolderList),
 }
 
 /// What the server reports on its own.
@@ -275,9 +306,22 @@ pub enum Event {
     CompanionBridge(bool),
     /// An `ide_leitstand::wire::Event` of the Software Factory in the server, in JSON text.
     Factory(String),
+    /// The list of workspaces changed and is now at this revision; only to clients of
+    /// [`crate::WORKSPACES_PROTOCOL`] or later.
+    WorkspacesChanged { revision: u64 },
     /// A question of the Software Factory to a Mac client, an `ide_leitstand::wire::Ask` in JSON text, for what the
     /// server never reads itself (R126); the client answers with [`Call::Answer`] of the same id.
     FactoryAsk { id: i64, ask: String },
+}
+
+impl Event {
+    /// The oldest protocol whose clients know the event; an older client closes its connection on one it does not.
+    pub fn protocol(&self) -> u32 {
+        match self {
+            Event::WorkspacesChanged { .. } => crate::WORKSPACES_PROTOCOL,
+            _ => OLDEST_PROTOCOL,
+        }
+    }
 }
 
 /// What the server asks a Mac client, for what only the editor knows.
@@ -469,242 +513,4 @@ pub fn negotiate(hello: &Hello) -> Result<u32, NoCommonProtocol> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_message_survives_the_round_trip() {
-        let messages = [
-            Message::Call {
-                id: 7,
-                call: Call::Hello(Hello::new(ClientKind::Mac, "1.2.3")),
-            },
-            Message::Call {
-                id: 8,
-                call: Call::Status,
-            },
-            Message::Reply {
-                id: 8,
-                reply: Reply::Status(Status {
-                    instance: "a".into(),
-                    version: "1".into(),
-                    pid: 4,
-                    started: 5,
-                    clients: vec![ClientInfo {
-                        kind: ClientKind::Bridge,
-                        version: "1".into(),
-                    }],
-                    build: "7-8".into(),
-                    icloud: None,
-                    factory_off: None,
-                    running: Some(vec!["claude".into()]),
-                }),
-            },
-            Message::Reply {
-                id: 9,
-                reply: Reply::Refused { reason: "no".into() },
-            },
-            Message::Event {
-                seq: 1,
-                event: Event::Ending,
-            },
-            Message::Event {
-                seq: 2,
-                event: Event::Ask {
-                    id: 3,
-                    ask: Ask::Diagnostics {
-                        root: "/w".into(),
-                        path: Some("/w/src/main.rs".into()),
-                    },
-                },
-            },
-            Message::Call {
-                id: 10,
-                call: Call::Answer {
-                    id: 3,
-                    answer: Some("[]".into()),
-                },
-            },
-        ];
-        for message in messages {
-            assert_eq!(Message::from_body(&message.to_body()).unwrap(), message);
-        }
-    }
-
-    #[test]
-    fn a_status_from_an_older_server_does_not_say_what_runs() {
-        let old = r#"{"instance":"i","version":"1.0.34","pid":1,"started":0,"clients":[]}"#;
-        let status: Status = serde_json::from_str(old).unwrap();
-        assert_eq!(status.running, None);
-    }
-
-    #[test]
-    fn the_handshake_takes_the_newest_protocol_both_speak() {
-        assert_eq!(negotiate(&Hello::new(ClientKind::Cli, "x")), Ok(PROTOCOL));
-        let newer = Hello {
-            protocols: (OLDEST_PROTOCOL, PROTOCOL + 5),
-            ..Hello::new(ClientKind::Mac, "x")
-        };
-        assert_eq!(negotiate(&newer), Ok(PROTOCOL));
-    }
-
-    #[test]
-    fn the_handshake_refuses_a_client_too_new_or_too_old() {
-        let too_new = Hello {
-            protocols: (PROTOCOL + 1, PROTOCOL + 2),
-            ..Hello::new(ClientKind::Mac, "x")
-        };
-        assert_eq!(
-            negotiate(&too_new).map_err(|error| error.to_string()),
-            Err(format!(
-                "client speaks protocols {}–{}, server {OLDEST_PROTOCOL}–{PROTOCOL}",
-                PROTOCOL + 1,
-                PROTOCOL + 2
-            ))
-        );
-        let backwards = Hello {
-            protocols: (2, 1),
-            ..Hello::new(ClientKind::Mac, "x")
-        };
-        assert!(negotiate(&backwards).is_err());
-    }
-
-    /// The variants of [`Call`], which [`variant`] numbers.
-    const VARIANTS: usize = 30;
-
-    /// The variant's place in [`network_rights`]; without a wildcard, a new variant fails to compile here too.
-    fn variant(call: &Call) -> usize {
-        match call {
-            Call::Hello(_) => 0,
-            Call::Status => 1,
-            Call::Shutdown => 2,
-            Call::Restart => 3,
-            Call::OpenTerminal(_) => 4,
-            Call::Attach { .. } => 5,
-            Call::Resize { .. } => 6,
-            Call::Terminals => 7,
-            Call::CloseTerminal { .. } => 8,
-            Call::StartSession(_) => 9,
-            Call::Session { .. } => 10,
-            Call::SessionHandle { .. } => 11,
-            Call::EndSession { .. } => 12,
-            Call::Sessions => 13,
-            Call::Answer { .. } => 14,
-            Call::PairingCode => 15,
-            Call::Devices => 16,
-            Call::RevokeDevice { .. } => 17,
-            Call::Network => 18,
-            Call::SetNetwork(_) => 19,
-            Call::PairDevice { .. } => 20,
-            Call::NotOverNetwork { .. } => 21,
-            Call::ReportWorkspaces(_) => 22,
-            Call::HoldWorkspaces { .. } => 23,
-            Call::Workspaces => 24,
-            Call::CompanionSnapshot => 25,
-            Call::CompanionThread { .. } => 26,
-            Call::CompanionCommand(_) => 27,
-            Call::CompanionBridge => 28,
-            Call::Factory(_) => 29,
-        }
-    }
-
-    /// Every variant once, with the rights it had when the mapping was made explicit (E321).
-    fn network_rights() -> Vec<(Call, Reach)> {
-        let spec = TerminalSpec {
-            program: TerminalProgram::LoginShell("/bin/zsh".into()),
-            cwd: "/".into(),
-            columns: 80,
-            rows: 24,
-            env: Vec::new(),
-            shell_integration: false,
-            ssh_integration: false,
-            scrollback: 0,
-            name: None,
-        };
-        let settings = crate::NetworkSettings {
-            listen: crate::Listen::Automatic,
-            port: 7341,
-        };
-        let any = Reach::Anywhere;
-        vec![
-            (Call::Hello(Hello::new(ClientKind::Phone, "1")), any),
-            (Call::Status, any),
-            (Call::Shutdown, any),
-            (Call::Restart, any),
-            (Call::OpenTerminal(spec), any),
-            (
-                Call::Attach {
-                    id: 1,
-                    columns: 80,
-                    rows: 24,
-                },
-                any,
-            ),
-            (
-                Call::Resize {
-                    id: 1,
-                    columns: 80,
-                    rows: 24,
-                },
-                any,
-            ),
-            (Call::Terminals, any),
-            (Call::CloseTerminal { id: 1 }, any),
-            (Call::StartSession("{}".into()), any),
-            (
-                Call::Session {
-                    id: 1,
-                    command: "{}".into(),
-                },
-                any,
-            ),
-            (
-                Call::SessionHandle {
-                    id: 1,
-                    call: "{}".into(),
-                },
-                any,
-            ),
-            (Call::EndSession { id: 1 }, any),
-            (Call::Sessions, any),
-            (Call::Answer { id: 1, answer: None }, any),
-            (Call::PairingCode, Reach::Local("pairing")),
-            (Call::Devices, Reach::Local("the list of devices")),
-            (Call::RevokeDevice { id: "d".into() }, Reach::Local("revoking a device")),
-            (Call::Network, Reach::Local("the network settings")),
-            (Call::SetNetwork(settings), Reach::Local("the network settings")),
-            (Call::PairDevice { name: "x".into() }, Reach::Local("pairing")),
-            (Call::NotOverNetwork { call: "pairing".into() }, any),
-            (Call::ReportWorkspaces("{}".into()), any),
-            (
-                Call::HoldWorkspaces {
-                    by: "mac".into(),
-                    workspaces: Vec::new(),
-                },
-                Reach::Local("holding workspaces"),
-            ),
-            (Call::Workspaces, any),
-            (Call::CompanionSnapshot, any),
-            (Call::CompanionThread { session: "1".into() }, any),
-            (Call::CompanionCommand("{}".into()), any),
-            (Call::CompanionBridge, any),
-            (Call::Factory("{}".into()), any),
-        ]
-    }
-
-    #[test]
-    fn every_call_keeps_the_network_rights_it_had() {
-        let rights = network_rights();
-        let places: Vec<usize> = rights.iter().map(|(call, _)| variant(call)).collect();
-        assert_eq!(places, (0..VARIANTS).collect::<Vec<_>>(), "each variant once, in order");
-        for (call, reach) in rights {
-            assert_eq!(call.reach(), reach, "{call:?}");
-        }
-    }
-
-    #[test]
-    fn a_broken_body_is_an_error_not_a_panic() {
-        assert!(Message::from_body(b"{\"type\":\"call\"").is_err());
-        assert!(Message::from_body(b"{\"type\":\"nonsense\"}").is_err());
-    }
-}
+mod tests;

@@ -17,6 +17,11 @@ impl Owner {
     fn member(&self, workspace: WorkspaceId) -> Option<Retained<WindowController>> {
         self.0.load()?.context().windows().get(workspace.get())
     }
+
+    /// The listed workspace without a window of row `workspace`.
+    fn unopened(&self, workspace: WorkspaceId) -> Option<ide_wire::WorkspaceEntry> {
+        self.0.load()?.context().server_workspaces().of_row(workspace.get())
+    }
 }
 
 impl Host for Owner {
@@ -27,18 +32,25 @@ impl Host for Owner {
     fn show(&self, workspace: WorkspaceId) {
         if let Some(target) = self.member(workspace) {
             super::show(&target);
-        } else if let Some(owner) = self.0.load() {
+        } else if let Some(owner) = self.0.load()
+            && !super::listed::show(&owner, workspace)
+        {
             super::coming::ask(owner.context().workspaces(), workspace);
         }
     }
 
     fn name(&self, workspace: WorkspaceId) -> Option<String> {
+        if let Some(entry) = self.unopened(workspace) {
+            return Some(entry.name);
+        }
         self.member(workspace).and_then(|target| super::name_of(&target))
     }
 
     fn rename(&self, workspace: WorkspaceId, name: &str) {
         if let Some(target) = self.member(workspace) {
             super::rename(&target, name);
+        } else if let (Some(owner), Some(entry)) = (self.0.load(), self.unopened(workspace)) {
+            crate::server_workspaces::rename(owner.context(), &entry.id, name);
         }
     }
 
@@ -49,8 +61,50 @@ impl Host for Owner {
     }
 
     fn remove(&self, workspace: WorkspaceId) {
+        let Some(owner) = self.0.load() else { return };
         if let Some(target) = self.member(workspace) {
             target.workspace().remove();
+        } else if let Some(entry) = self.unopened(workspace) {
+            crate::server_workspaces::remove_listed(owner.context(), entry.id);
+        } else if let Some((server, entry)) = super::listed::server_row(&owner, workspace) {
+            crate::server_workspaces::remove_on(owner.context(), Some(server), entry.id);
+        }
+    }
+
+    fn revoke_trust(&self, workspace: WorkspaceId) {
+        let Some(owner) = self.0.load() else { return };
+        let listed = owner.context().server_workspaces();
+        let entry = match self.member(workspace) {
+            Some(target) => target.folder().project().and_then(|folder| listed.entry_of(&folder)),
+            None => self.unopened(workspace),
+        };
+        if let Some(entry) = entry {
+            crate::server_workspaces::revoke(owner.context(), entry.id);
+        }
+    }
+
+    fn sections(&self) -> Vec<ide_ui_workspaces::panel::Section> {
+        match self.0.load() {
+            Some(owner) if super::is_main_group(&owner) => super::listed::sections(&owner),
+            _ => Vec::new(),
+        }
+    }
+
+    fn add_server(&self) {
+        if let Some(owner) = self.0.load() {
+            crate::servers::ask_to_add(&owner);
+        }
+    }
+
+    fn create_on(&self, server: &str) {
+        if let Some(owner) = self.0.load() {
+            crate::servers::create_in(&owner, server);
+        }
+    }
+
+    fn remove_server(&self, server: &str) {
+        if let Some(owner) = self.0.load() {
+            crate::servers::remove(owner.context(), server);
         }
     }
 
@@ -76,3 +130,6 @@ impl Host for Owner {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

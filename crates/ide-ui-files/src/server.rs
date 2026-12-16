@@ -42,8 +42,15 @@ impl FileTreeSource {
 
     pub(crate) fn rename_entry(&self, from: PathBuf, to: PathBuf) {
         let Some(store) = self.store() else {
-            let result = std::fs::rename(&from, &to);
-            self.follow(Model::renamed(&from, result));
+            let list = objc2::rc::Weak::from(self);
+            let root = self.ivars().folder.root().to_path_buf();
+            let moved = from.clone();
+            let done = Box::new(move |result| {
+                if let Some(list) = list.load() {
+                    list.follow(Model::renamed(&moved, result));
+                }
+            });
+            crate::host::host().rename(&root, &from, &to, done);
             return;
         };
         let source = from.clone();

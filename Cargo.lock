@@ -1838,6 +1838,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation",
+ "objc2-local-authentication",
  "objc2-photos-ui",
  "objc2-security",
  "objc2-ui-kit",
@@ -1876,6 +1877,7 @@ dependencies = [
  "ide-net",
  "ide-process",
  "ide-product",
+ "ide-project",
  "ide-rpc",
  "ide-workspace-hack",
  "libc",
@@ -2033,6 +2035,7 @@ dependencies = [
 name = "ide-net"
 version = "1.0.0"
 dependencies = [
+ "flate2",
  "ide-core",
  "ide-process",
  "ide-workspace-hack",
@@ -2081,6 +2084,7 @@ dependencies = [
  "ide-core",
  "ide-workspace-hack",
  "libc",
+ "serde_json",
 ]
 
 [[package]]
@@ -2157,6 +2161,7 @@ name = "ide-server"
 version = "1.0.43"
 dependencies = [
  "base64 0.23.1",
+ "getrandom 0.4.4",
  "ide-acp",
  "ide-agent",
  "ide-agent-core",
@@ -2319,6 +2324,7 @@ dependencies = [
  "ide-thread",
  "ide-ui-activity",
  "ide-ui-common",
+ "ide-ui-git",
  "ide-workspace-hack",
  "objc2",
  "objc2-app-kit",
@@ -4052,6 +4058,17 @@ checksum = "2a1e6550c4caed348956ce3370c9ffeca70bb1dbed4fa96112e7c6170e074586"
 dependencies = [
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-local-authentication"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48e0b8b339e0d9d2ed4416b7f93f9d4daadff7d4dd797f89867cde11aeac607"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]

@@ -163,6 +163,9 @@ pub struct AgentTab {
     pub(super) status: StatusLine,
     pub(super) problem_holder: Retained<NSView>,
     pub(super) trust_note: super::tab_trust::TrustNote,
+    /// The bar that offers the review of the last turn's changes (E356).
+    #[cfg(feature = "checkpoints")]
+    pub(crate) turn_bar: crate::checkpoint::review::TurnBar,
     pub(super) queue_view: Retained<NSStackView>,
     pub(super) state: RefCell<State>,
     /// What the window last read of the session.
@@ -320,6 +323,8 @@ impl AgentTab {
             status,
             problem_holder,
             trust_note,
+            #[cfg(feature = "checkpoints")]
+            turn_bar: crate::checkpoint::review::TurnBar::new(mtm),
             queue_view,
             agent,
             state,
@@ -347,6 +352,8 @@ impl AgentTab {
         let hooks: std::rc::Weak<AgentTab> = Rc::downgrade(&tab);
         tab.composer.field.set_hooks(hooks);
         tab.timeline.table.set_tab(Rc::downgrade(&tab));
+        #[cfg(feature = "checkpoints")]
+        tab.turn_bar.attach(Rc::downgrade(&tab));
         *tab.text_size.borrow_mut() = Some(crate::text_size::follow(&tab));
         crate::timeline::Timeline::watch(&tab);
         tab
@@ -362,6 +369,8 @@ impl AgentTab {
             mtm,
             6.0,
             &[
+                #[cfg(feature = "checkpoints")]
+                self.turn_bar.view(),
                 &self.queue_view,
                 &self.composer.field.suggestions.view,
                 self.trust_note.view(),

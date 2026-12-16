@@ -47,6 +47,10 @@ pub(crate) const TOKEN_MODIFIERS: &[&str] = &[
     "defaultLibrary",
 ];
 
+/// The command of rust-analyzer's lenses that lists places, which the client carries out: its arguments are the
+/// document, the position and the places.
+pub const SHOW_REFERENCES: &str = "rust-analyzer.showReferences";
+
 /// The client capabilities sent with `initialize`.
 pub(crate) fn client(encodings: &[Encoding], client_watches_files: bool) -> Value {
     let encodings: Vec<String> = encodings.iter().map(|e| e.kind().as_str().to_string()).collect();
@@ -62,6 +66,8 @@ pub(crate) fn client(encodings: &[Encoding], client_watches_files: bool) -> Valu
         },
         "workspace": workspace(client_watches_files),
         "textDocument": text_document(),
+        // rust-analyzer sends no code lenses at all unless the client names a command of theirs it carries out.
+        "experimental": {"commands": {"commands": [SHOW_REFERENCES]}},
     })
 }
 
@@ -84,6 +90,7 @@ fn workspace(client_watches_files: bool) -> Value {
         "diagnostics": {"refreshSupport": true},
         "codeLens": {"refreshSupport": true},
         "foldingRange": {"refreshSupport": true},
+        "fileOperations": {"dynamicRegistration": true, "willRename": true, "didRename": true},
         "symbol": {
             "symbolKind": {"valueSet": (1..=26).collect::<Vec<u32>>()},
             "tagSupport": {"valueSet": [1]},
@@ -151,6 +158,8 @@ fn text_document() -> Value {
             "augmentsSyntaxTokens": true,
         },
         "inlayHint": {"dynamicRegistration": false},
+        "documentHighlight": {"dynamicRegistration": false},
+        "codeLens": {"dynamicRegistration": true},
     })
 }
 
@@ -259,6 +268,28 @@ mod tests {
         assert_eq!(workspace.apply_edit, Some(true));
         let resolve = workspace.symbol.unwrap().resolve_support.unwrap();
         assert_eq!(resolve.properties, ["location.range"]);
+        let operations = workspace.file_operations.unwrap();
+        assert_eq!(
+            (operations.will_rename, operations.did_rename),
+            (Some(true), Some(true))
+        );
+        assert_eq!(operations.will_create, None, "only renames are announced");
+        assert_eq!(workspace.code_lens.unwrap().refresh_support, Some(true));
+    }
+
+    #[test]
+    fn highlights_and_lenses_are_announced() {
+        let value = client(&[Encoding::Utf16], false);
+        let parsed: ClientCapabilities = serde_json::from_value(value).unwrap();
+        let text = parsed.text_document.unwrap();
+        assert!(text.document_highlight.is_some());
+        assert!(text.code_lens.is_some());
+        let commands = &parsed.experimental.unwrap()["commands"]["commands"];
+        assert_eq!(
+            commands,
+            &json!([SHOW_REFERENCES]),
+            "only what the client carries out itself"
+        );
     }
 
     #[test]

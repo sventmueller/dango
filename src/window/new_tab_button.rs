@@ -10,7 +10,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSEvent, NSEventMask, NSMenu, NSView, NSWindow};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventType, NSMenu, NSView, NSWindow};
 use objc2_foundation::{NSObjectProtocol, NSPoint};
 
 use super::{WindowController, tabs};
@@ -41,15 +41,31 @@ pub(crate) fn install() {
             // SAFETY: AppKit passes a live event for the call.
             let given = unsafe { event.as_ref() };
             let moved = super::stale_press::retargeted(given);
+            if given.r#type() == NSEventType::LeftMouseUp {
+                return if moved.is_some() {
+                    std::ptr::null_mut()
+                } else {
+                    event.as_ptr()
+                };
+            }
             if pressed(moved.as_deref().unwrap_or(given)) {
                 return std::ptr::null_mut();
+            }
+            let release = moved.as_deref().and_then(super::stale_press::release_of);
+            if let (Some(release), Some(mtm)) = (release, MainThreadMarker::new()) {
+                NSApplication::sharedApplication(mtm).postEvent_atStart(&release, false);
             }
             moved.map_or(event.as_ptr(), Retained::autorelease_return)
         })
     });
-    // SAFETY: The block returns the event it was given, the same press for another window, or none for a press it handled
-    // itself.
-    let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseDown, &block) };
+    // SAFETY: The block returns the event it was given, the same event for another window, or none for a press it handled
+    // itself or a late release it dropped.
+    let monitor = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+            NSEventMask::LeftMouseDown | NSEventMask::LeftMouseUp,
+            &block,
+        )
+    };
     MONITOR.with(|slot| *slot.borrow_mut() = monitor);
 }
 

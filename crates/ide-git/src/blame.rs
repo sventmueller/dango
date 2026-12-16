@@ -94,6 +94,61 @@ impl Git {
     }
 }
 
+/// A file as HEAD and the index hold it, which the change marks of a trusted folder compare with (E365).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeadAndIndex {
+    pub commit: CommitId,
+    /// The file in HEAD.
+    pub head: Vec<u8>,
+    /// The file as staged; `None` when the index does not hold it as one version, as while it has conflicts.
+    pub index: Option<Vec<u8>>,
+}
+
+impl Git {
+    /// The commit HEAD points at and what the file `path` holds there and in the index, with one git command in its
+    /// folder; `None` before the first commit or for a file the commit does not hold.
+    pub fn head_and_index_file(&self, path: &Path, policy: Policy) -> Result<Option<HeadAndIndex>> {
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return Ok(None);
+        };
+        let mut input = b"HEAD^{commit}\n".to_vec();
+        for prefix in [&b"HEAD:./"[..], b":./"] {
+            input.extend_from_slice(prefix);
+            input.extend_from_slice(name.as_encoded_bytes());
+            input.push(b'\n');
+        }
+        let output = self.ok(Call::new(dir, ["cat-file", "--batch"], policy).input(input))?;
+        Ok(parse_head_and_index(&output.stdout))
+    }
+}
+
+/// The commit, the blob in it and the blob in the index of what `git cat-file --batch` printed for the three.
+fn parse_head_and_index(out: &[u8]) -> Option<HeadAndIndex> {
+    let (commit, rest) = batch_entry(out)?;
+    let commit = commit.filter(|commit| commit.kind == "commit")?;
+    let (head, rest) = batch_entry(rest)?;
+    let head = head.filter(|head| head.kind == "blob")?;
+    let index = batch_entry(rest)
+        .and_then(|(index, _)| index)
+        .filter(|index| index.kind == "blob");
+    Some(HeadAndIndex {
+        commit: CommitId::from_git(commit.name),
+        head: head.body.to_vec(),
+        index: index.map(|index| index.body.to_vec()),
+    })
+}
+
+/// The next entry of `git cat-file --batch`: an object, or `None` for a name it reported missing, and what follows.
+fn batch_entry(out: &[u8]) -> Option<(Option<BatchObject<'_>>, &[u8])> {
+    let (line, rest) = out.split_at_checked(out.iter().position(|&byte| byte == b'\n')?)?;
+    if line.ends_with(b" missing") || line.ends_with(b" ambiguous") {
+        return Some((None, rest.get(1..)?));
+    }
+    let object = batch_object(out)?;
+    let rest = object.rest;
+    Some((Some(object), rest))
+}
+
 /// The commit and the blob of what `git cat-file --batch` printed for the commit and the file in it.
 fn parse_batch(out: &[u8]) -> Option<(CommitId, Vec<u8>)> {
     let commit = batch_object(out)?;
@@ -206,6 +261,27 @@ mod tests {
         assert_eq!((commit.as_str(), content.as_slice()), ("0a85", &b"ab\n"[..]));
         assert_eq!(parse_batch(b"0a85 commit 6\ntree \n\nHEAD:x missing\n"), None);
         assert_eq!(parse_batch(b"HEAD^{commit} missing\nHEAD:x missing\n"), None);
+    }
+
+    #[test]
+    fn head_and_index_come_from_one_batch_and_a_missing_index_entry_is_none() {
+        let both = b"0a85 commit 6\ntree \n\nb1 blob 3\none\nb2 blob 3\ntwo\n";
+        let found = parse_head_and_index(both).unwrap();
+        assert_eq!(found.commit.as_str(), "0a85");
+        assert_eq!(
+            (found.head.as_slice(), found.index.as_deref()),
+            (&b"one"[..], Some(&b"two"[..]))
+        );
+        let unstaged = b"0a85 commit 6\ntree \n\nb1 blob 3\none\n:./x missing\n";
+        assert_eq!(parse_head_and_index(unstaged).unwrap().index, None);
+        assert_eq!(
+            parse_head_and_index(b"0a85 commit 6\ntree \n\nHEAD:./x missing\n:./x missing\n"),
+            None
+        );
+        assert_eq!(
+            parse_head_and_index(b"HEAD^{commit} missing\nHEAD:./x missing\n:./x missing\n"),
+            None
+        );
     }
 
     use super::*;

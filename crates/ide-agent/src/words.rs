@@ -2,7 +2,8 @@
 //! word them; only what a provider or the system said is shown word for word.
 
 use crate::{
-    Destructive, ErrorKind, LoadError, Note, Problem, ProviderError, Reason, Refusal, Rule, Severity, ToolNote, Wording,
+    Destructive, ErrorKind, Forbidden, Grant, LoadError, Note, Problem, ProviderError, Reason, Refusal, Rule, Severity,
+    ToolNote, Widen, Wording,
 };
 use splat_i18n::{t, tf};
 
@@ -41,6 +42,21 @@ impl Wording for Words {
         rule_text(rule)
     }
 
+    fn grant(&self, grant: &Grant) -> String {
+        grant_text(grant)
+    }
+
+    fn widening(&self, widen: &Widen) -> String {
+        let rights = tf(
+            "Der Befehl braucht mehr, als die Sandbox gibt: {}",
+            &[&grant_text(&widen.grant)],
+        );
+        match widen.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            Some(reason) => tf("{}. Begründung des Agenten: {}", &[&rights, reason]),
+            None => rights,
+        }
+    }
+
     fn retry(&self, error: &ProviderError) -> String {
         failure(error.kind).to_string()
     }
@@ -56,6 +72,18 @@ pub fn destructive_text(why: Destructive) -> String {
         Destructive::StashClear => t("git stash clear löscht alle Stashes endgültig"),
     }
     .to_string()
+}
+
+/// The rights beyond the sandbox a grant gives (E359).
+pub fn grant_text(grant: &Grant) -> String {
+    let mut parts = Vec::new();
+    if grant.network {
+        parts.push(t("Netzwerk").to_string());
+    }
+    for path in &grant.paths {
+        parts.push(tf("schreiben in {}", &[&path.display().to_string()]));
+    }
+    parts.join(" · ")
 }
 
 pub fn rule_text(rule: &Rule) -> String {
@@ -124,6 +152,38 @@ fn refusal(refusal: &Refusal) -> String {
             "Abgewiesen: {} liegt außerhalb des Projekts und der Ordner, die die Sandbox erlaubt.",
             &[path],
         ),
+        Refusal::Forbidden(why) => forbidden(why),
+        Refusal::NoWidening => t("Abgewiesen: Die Sandbox eines Auftrags lässt sich nicht lockern.").to_string(),
+        Refusal::GitFolder(path) => tf(
+            "Abgewiesen: {} liegt in einem Git-Ordner, den der Agent nicht beschreibt.",
+            &[path],
+        ),
+        Refusal::Secret(path) => tf(
+            "Abgewiesen: {} enthält Zugangsdaten oder Schlüssel, die der Agent nicht liest.",
+            &[path],
+        ),
+    }
+}
+
+/// Why a command is refused whatever the approvals say (E358).
+fn forbidden(why: &Forbidden) -> String {
+    match why {
+        Forbidden::Delete(path) => tf(
+            "Immer abgewiesen: Der Befehl löscht {} samt Inhalt und damit das Wurzelverzeichnis, den Benutzerordner oder das Projekt.",
+            &[path],
+        ),
+        Forbidden::Format => {
+            t("Immer abgewiesen: Der Befehl legt ein Dateisystem an oder löscht ein Laufwerk.").to_string()
+        }
+        Forbidden::Device(device) => tf("Immer abgewiesen: dd schreibt auf das Gerät {}.", &[device]),
+        Forbidden::Permissions(path) => tf(
+            "Immer abgewiesen: Der Befehl ändert Rechte oder Besitzer von allem unter {}.",
+            &[path],
+        ),
+        Forbidden::Unresolved(program) => tf(
+            "Immer abgewiesen: {} wirkt hier auf einen Pfad, den erst die Shell beim Ausführen festlegt.",
+            &[program],
+        ),
     }
 }
 
@@ -148,6 +208,19 @@ fn tool_note(note: &ToolNote) -> String {
             "Der zu ersetzende Text steht {}-mal in {}.",
             &[&count.to_string(), path],
         ),
+        ToolNote::Overlap(other) => tf(
+            "Die Ersetzung überschneidet sich mit Ersetzung {}.",
+            &[&other.to_string()],
+        ),
+        ToolNote::InEdit { edit, note } => tf("Ersetzung {}: {}", &[&edit.to_string(), &tool_note(note)]),
+        ToolNote::Unsaved(path) => tf(
+            "{} ist im Editor mit ungesicherten Änderungen offen; nichts wurde geschrieben.",
+            &[path],
+        ),
+        ToolNote::ChangedSinceRead(path) => tf(
+            "{} hat sich seit dem Lesen geändert; nichts wurde geschrieben.",
+            &[path],
+        ),
         ToolNote::NotWeb(url) => tf("„{}“ ist keine http- oder https-Adresse.", &[url]),
         ToolNote::NoHost(url) => tf("„{}“ nennt keinen Host.", &[url]),
         ToolNote::NotText { url, kind } => tf("{} ist {}, kein Text.", &[url, kind]),
@@ -163,6 +236,18 @@ fn tool_note(note: &ToolNote) -> String {
         ToolNote::NoLanguageServer => t("Kein Sprachserver meldet etwas zu diesem Projekt.").to_string(),
         ToolNote::EmptyFile(path) => tf("{} ist leer.", &[path]),
         ToolNote::PastEnd { path, lines } => tf("{} hat nur {} Zeilen.", &[path, &lines.to_string()]),
+        ToolNote::NoSymbol { path, line, symbol } => tf(
+            "„{}“ steht nicht in Zeile {} von {}.",
+            &[symbol, &line.to_string(), path],
+        ),
+        ToolNote::Stale(path) => tf("{} hat sich inzwischen geändert; nichts wurde angewandt.", &[path]),
+        ToolNote::UnknownAction(id) => tf("Keine Code-Aktion hat die Nummer {}.", &[&id.to_string()]),
+        ToolNote::OutsideProject(path) => tf(
+            "Die Änderung reicht bis {} außerhalb des Projekts; nichts wurde angewandt.",
+            &[path],
+        ),
+        ToolNote::NoAnswer => t("Der Sprachserver hat nicht rechtzeitig geantwortet.").to_string(),
+        ToolNote::LanguageFailed(detail) => tf("Der Sprachserver meldet einen Fehler: {}", &[detail]),
     }
 }
 

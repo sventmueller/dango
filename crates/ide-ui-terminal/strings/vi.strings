@@ -73,3 +73,7 @@
 "Kopieren" = "Sao chép";
 "Lädt …" = "Đang tải…";
 "Schließen" = "Đóng";
+"Stattdessen eintippen: {}" = "Thay vào đó, nhập: {}";
+"Port {} belegt von {} (PID {})" = "Cổng {} đang bị {} (PID {}) sử dụng";
+"Port {} ist schon belegt" = "Cổng {} đã được sử dụng";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Đưa vào ô nhập mà không chạy";

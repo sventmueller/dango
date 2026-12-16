@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Serwer {}…";
+"Übergeordneter Ordner" = "Folder nadrzędny";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Folder zostanie utworzony w pokazanym folderze na serwerze.";
+"Server hinzufügen …" = "Dodaj serwer…";
+"Server entfernen" = "Usuń serwer";
+"Vertrauen vom iPhone entziehen" = "Cofnij zaufanie nadane z iPhone’a";
+"Dieser Mac" = "Ten Mac";
+"Vom iPhone vertraut" = "Zaufane z iPhone’a";

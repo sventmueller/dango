@@ -62,4 +62,36 @@ impl ReviewDiff {
         };
         found.is_some_and(|(f, viewed)| self.mark_viewed(f, viewed))
     }
+
+    /// The file and the number of the hunk `id`.
+    fn probe_hunk(&self, id: &str) -> Option<(usize, usize)> {
+        let state = self.ivars().state.borrow();
+        state
+            .files
+            .iter()
+            .enumerate()
+            .find_map(|(f, file)| Some((f, file.hunks.iter().position(|hunk| hunk.id == id)?)))
+    }
+
+    /// Opens the hunk `id` as an excerpt, as its button does; whether its owner made one.
+    pub fn probe_open_excerpt(&self, id: &str) -> bool {
+        let Some(hunk) = self.probe_hunk(id) else {
+            return false;
+        };
+        let rows = isize::try_from(self.probe_rows()).unwrap_or(0);
+        let row = (0..rows).find(|row| self.ivars().state.borrow().hunk_at(*row) == Some(hunk));
+        let Some(row) = row else { return false };
+        self.open_excerpt(row);
+        self.ivars().state.borrow().has_excerpt(hunk.0, hunk.1)
+    }
+
+    /// Closes the excerpt of the hunk `id`, as its button does; whether it closed at once.
+    pub fn probe_close_excerpt(&self, id: &str) -> bool {
+        let Some((f, h)) = self.probe_hunk(id) else {
+            return false;
+        };
+        let ordinal = model::ordinal(&self.ivars().state.borrow().files, f, h);
+        self.close_excerpt(ordinal);
+        !self.ivars().state.borrow().has_excerpt(f, h)
+    }
 }

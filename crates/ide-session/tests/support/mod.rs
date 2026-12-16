@@ -274,6 +274,8 @@ pub(crate) fn own_config(project: &Path, url: &str, store: Option<PathBuf>) -> i
             approval: ide_agent::Approval::Manual,
             sandbox: false,
             rules: Vec::new(),
+            order: false,
+            grants: Vec::new(),
         },
         prices: ide_agent::PriceTable::default(),
         listed_price: None,

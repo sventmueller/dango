@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+mod anchor;
 pub mod carets;
 mod charset;
 mod disk;
@@ -18,6 +19,7 @@ mod edit;
 mod explain;
 pub mod git_conflict;
 pub mod history;
+pub mod line_diff;
 pub mod merge;
 pub mod recovery;
 pub mod spacing;
@@ -26,6 +28,7 @@ pub mod syntax;
 mod text;
 pub mod typing;
 
+pub use anchor::{Anchor, Bias, DocumentId, Resolved};
 pub use charset::{Charset, Unmappable};
 pub use disk::{FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 pub use document::{

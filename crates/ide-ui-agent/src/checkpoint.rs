@@ -16,6 +16,8 @@ impl ide_agent_host::checkpoints::GitSource for HostGit {
     }
 }
 
+#[cfg(feature = "checkpoints")]
+pub(crate) mod review;
 #[cfg(all(feature = "checkpoints", feature = "selftest"))]
 mod selftest_probe;
 #[cfg(all(feature = "checkpoints", feature = "selftest"))]
@@ -75,6 +77,7 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
                 ide_ui_common::util::main_soon(move || {
                     if let Some(tab) = crate::get(key) {
                         tab.state.borrow_mut().checkpoint_finished(&started, &finished);
+                        review::turn_finished(&tab, &finished);
                     }
                 });
             });

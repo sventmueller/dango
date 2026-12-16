@@ -7,8 +7,8 @@ use super::*;
 use crate::window::WindowController;
 
 /// Where a press goes that the window server addressed to a window tab of `controller` behind the one in front, as
-/// window numbers: the tab it was addressed to, the tab in front and where it went; and whether a press on the tab in
-/// front stays there.
+/// window numbers: the tab it was addressed to, the tab in front and where it went, if its release goes there too; and
+/// whether a press on the tab in front stays there.
 pub(crate) fn press_behind_front(controller: &WindowController) -> Option<(isize, isize, Option<isize>, bool)> {
     let front = controller.current_tab()?.window().clone();
     let behind = controller
@@ -30,7 +30,16 @@ pub(crate) fn press_behind_front(controller: &WindowController) -> Option<(isize
         )
     };
     let (addressed, on_front) = (press(behind.windowNumber())?, press(front.windowNumber())?);
-    let moved = retargeted(&addressed).map(|event| event.windowNumber());
+    let moved = retargeted(&addressed).filter(|moved| {
+        release_of(moved).is_some_and(|release| {
+            release.r#type() == NSEventType::LeftMouseUp && release.windowNumber() == moved.windowNumber()
+        })
+    });
     let stays = retargeted(&on_front).is_none();
-    Some((behind.windowNumber(), front.windowNumber(), moved, stays))
+    Some((
+        behind.windowNumber(),
+        front.windowNumber(),
+        moved.map(|event| event.windowNumber()),
+        stays,
+    ))
 }

@@ -5,6 +5,7 @@
 //! not trust the workspace it runs neutralised or not at all, as the app's [`Style`] says. Destructive operations, such
 //! as discarding or deleting a stash entry, ask first.
 
+mod askpass;
 mod commands;
 mod commit_field;
 mod composer;
@@ -16,6 +17,7 @@ mod host;
 mod hover;
 mod inline;
 mod kept;
+mod link;
 mod list;
 #[cfg(feature = "messages")]
 pub mod message;
@@ -56,6 +58,7 @@ use objc2_app_kit::NSView;
 
 pub use commands::menu;
 pub use host::{Host, State, Style, install};
+pub use link::{Lines, copy_commit_link, copy_line_link};
 #[cfg(feature = "selftest")]
 pub use reveal::selected_commit;
 pub use reveal::{reveal_commit, show_commit_diff};
@@ -90,6 +93,14 @@ pub fn detach(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
 pub fn changed(root: &Path) {
     for panel in panel::for_root(root) {
         panel.watch().changed(&panel);
+    }
+}
+
+/// Only `files` below `root` changed on disk, no folder and nothing in `.git`: the panels of `state` read the status of
+/// those files alone, as long as fewer than `ide_git::MOST_SCOPED_PATHS` gathered since their last read (E363).
+pub fn files_changed(state: &State, root: &Path, files: &[std::path::PathBuf]) {
+    for panel in state.panels.for_root(root) {
+        panel.watch().files_changed(&panel, files);
     }
 }
 
@@ -168,10 +179,18 @@ pub fn place(root: &Path) -> ide_git::Where {
 }
 
 /// Stages `path`, a file of the workspace's repository whose conflicts the user resolved in the editor or whose
-/// deletion settled them (E345), through the workspace's Git panel.
-pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), path: &Path) {
-    if let Some(panel) = state.panels.of(workspace.as_workspace()) {
-        ops::resolve_paths(&panel, vec![path.to_path_buf()]);
+/// deletion settled them (E345), through the workspace's Git panel: `content`, the bytes the editor checked, as they
+/// are, whatever the file holds by now, else the file as it is.
+pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), path: &Path, content: Option<Vec<u8>>) {
+    let Some(panel) = state.panels.of(workspace.as_workspace()) else {
+        return;
+    };
+    match content {
+        Some(content) => {
+            let path = path.to_path_buf();
+            panel.run_local(move |repo| ide_git::stage_content(repo, &path, content));
+        }
+        None => ops::resolve_paths(&panel, vec![path.to_path_buf()]),
     }
 }
 

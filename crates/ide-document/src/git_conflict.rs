@@ -169,12 +169,23 @@ impl GitConflict {
         let found = blocks(&text.to_string());
         let mut known = std::mem::take(&mut self.places).into_iter().collect::<Vec<_>>();
         let mut places = Vec::new();
-        for block in found {
+        for at in 0..found.len() {
+            let block = found[at].clone();
             let utf16 =
                 text.byte_to_utf16(block.bytes.start).unwrap_or(0)..text.byte_to_utf16(block.bytes.end).unwrap_or(0);
+            let alike = |place: &Place| place.ours == block.ours && place.theirs == block.theirs;
+            // A decided place comes back only when more such places are in the text than open ones were known.
+            let in_text = found[at..]
+                .iter()
+                .filter(|other| other.ours == block.ours && other.theirs == block.theirs)
+                .count();
+            let open = known
+                .iter()
+                .filter(|place| place.state == PlaceState::Open && alike(place))
+                .count();
             let same = known
                 .iter()
-                .position(|place| place.ours == block.ours && place.theirs == block.theirs);
+                .position(|place| alike(place) && (place.state == PlaceState::Open || in_text > open));
             let base = match same {
                 Some(at) => {
                     places.extend(known.drain(..at).map(decided));

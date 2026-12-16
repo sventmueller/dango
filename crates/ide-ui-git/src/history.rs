@@ -41,6 +41,7 @@ pub(crate) fn menu(keys: &[RowKey]) -> Vec<(&'static str, Option<Sel>)> {
         [RowKey::Commit(_)] => vec![
             (t("Commit-ID kopieren"), Some(sel!(ideGitCopyHash:))),
             (t("Commit-Nachricht kopieren"), Some(sel!(ideGitCopyMessage:))),
+            (t("Link zum Commit kopieren"), Some(sel!(ideGitCopyLink:))),
             ("", None),
             (t("Branch hier anlegen …"), Some(sel!(ideGitBranchHere:))),
         ],
@@ -428,6 +429,10 @@ impl History {
             if let Some(message) = message {
                 copy(&message);
             }
+        } else if action == sel!(ideGitCopyLink:) {
+            if let (Some(workspace), Some(repo)) = (panel.controller(), panel.repo()) {
+                crate::link::copy_commit_link(workspace, repo.root(), hash);
+            }
         } else if action == sel!(ideGitBranchHere:) {
             branch_at(panel, hash);
         }
@@ -467,7 +472,7 @@ fn branch_made(panel: &GitPanel, result: Option<ide_git::Result<()>>) {
 }
 
 /// Puts `text` on the clipboard.
-fn copy(text: &str) {
+pub(crate) fn copy(text: &str) {
     let pasteboard = NSPasteboard::generalPasteboard();
     pasteboard.clearContents();
     pasteboard.setString_forType(&ns(text), constant!(NSPasteboardTypeString));
@@ -550,11 +555,12 @@ mod tests {
             [
                 Some(sel!(ideGitCopyHash:)),
                 Some(sel!(ideGitCopyMessage:)),
+                Some(sel!(ideGitCopyLink:)),
                 None,
                 Some(sel!(ideGitBranchHere:)),
             ]
         );
-        assert_eq!(commit[2].0, "");
+        assert_eq!(commit[3].0, "");
         let file = menu(&[RowKey::CommitFile(hash.clone(), "a.rs".into())]);
         let actions: Vec<Option<Sel>> = file.iter().map(|(_, action)| *action).collect();
         assert_eq!(actions, [Some(sel!(ideGitDiff:)), Some(sel!(ideGitOpen:))]);

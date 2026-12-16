@@ -8,10 +8,10 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Project, config, entries, event, idle, notices, says, send, sent_results, start, tool};
+use common::{Project, config, entries, event, idle, notices, says, send, sent_results, start, tool, wait_for};
 use ide_agent::stub::{Answer, Stub};
 use ide_agent::{Approval, Choice, Event, Profile, SessionError};
-use ide_thread::{EntryKind, Notice, ToolStatus, UserMessage};
+use ide_thread::{EntryKind, Notice, PermissionOption, ToolStatus, UserMessage};
 use serde_json::{Value, json};
 
 /// An Anthropic stream of `blocks`, each a content block and its deltas, that stops for `stop` with `category`.
@@ -325,4 +325,48 @@ fn a_conversation_that_cannot_be_stored_is_reported() {
         })
         .collect();
     assert!(!failed.is_empty() && failed[0].contains("blocker"), "{failed:?}");
+}
+
+#[test]
+fn a_destructive_command_that_widens_the_sandbox_names_both_and_is_allowed_once_at_most() {
+    let project = Project::new("widen-destructive");
+    let stub = Stub::script(vec![
+        stream(
+            &[tool_block(
+                "c1",
+                "run_command",
+                &json!({"command": "git stash clear", "network": true, "reason": "it talks to the server"}).to_string(),
+            )],
+            "tool_use",
+            None,
+        ),
+        says("ok"),
+    ])
+    .unwrap();
+    let run = start(config(&stub, &project, Approval::All, true, None));
+    send(&run, "Clear");
+    let thread = wait_for(&run, "a permission request", |t| !t.pending_requests().is_empty());
+    let EntryKind::PermissionRequest(asked) = &thread.pending_requests()[0].kind else {
+        panic!()
+    };
+    let (request, options, risky) = (asked.request_id.clone(), asked.options.clone(), asked.default_to_no);
+    assert!(risky);
+    assert!(
+        !options
+            .iter()
+            .any(|o| matches!(o, PermissionOption::AllowAlways { .. })),
+        "{options:?}"
+    );
+    let reason = asked.reason.clone().unwrap_or_default();
+    assert!(
+        reason.contains("StashClear") && reason.contains("network: true"),
+        "{reason}"
+    );
+    let deny = options
+        .iter()
+        .position(|o| matches!(o, PermissionOption::Deny))
+        .unwrap();
+    run.session.answer(&request, Choice::Option(deny)).unwrap();
+    idle(&run);
+    assert!(run.session.policy().grants.is_empty());
 }

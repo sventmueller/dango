@@ -13,7 +13,7 @@ pub(crate) mod file_outline;
 mod files;
 pub(crate) use files::FilesHost;
 mod folder;
-pub(crate) use folder::{remote_of, rescan_folder, trust_folder};
+pub(crate) use folder::{folder_name, remote_of, rescan_folder, trust_folder};
 mod frame;
 mod full_screen;
 mod inspector;
@@ -56,8 +56,10 @@ use splat_i18n::t;
 
 use crate::context::AppContext;
 use crate::util::{FlagGuard, guarded, main_soon};
+#[cfg(feature = "selftest")]
+pub(crate) use activity_bar::choosable as choosable_panels;
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
-pub(crate) use documents::{holds_tab, rekey_tab};
+pub(crate) use documents::{holds_tab, open_palette, rekey_tab};
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
@@ -204,8 +206,13 @@ define_class!(
                             window.close();
                         }
                     });
-                    (!self.is_last_tab() || crate::leitstand::may_close(self.context(), self, self.mtm()))
-                        && self.documents_may_close(&documents::ids_of(&tab.documents()), close)
+                    let may = (!self.is_last_tab() || crate::leitstand::may_close(self.context(), self, self.mtm()))
+                        && self.documents_may_close(&documents::ids_of(&tab.documents()), close);
+                    if !may {
+                        let titles: Vec<String> = tab.documents().iter().map(|document| document.title()).collect();
+                        crate::diag::report("closing a tab", format!("the close of {titles:?} waits or was refused"));
+                    }
+                    may
                 }
                 None => true,
             })

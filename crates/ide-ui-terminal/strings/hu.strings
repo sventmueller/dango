@@ -73,3 +73,7 @@
 "Kopieren" = "Másolás";
 "Lädt …" = "Betöltés…";
 "Schließen" = "Bezárás";
+"Stattdessen eintippen: {}" = "Írja be inkább: {}";
+"Port {} belegt von {} (PID {})" = "A(z) {} portot foglalja: {} (PID {})";
+"Port {} ist schon belegt" = "A(z) {} port már foglalt";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Beírja a bevitelbe, futtatás nélkül";

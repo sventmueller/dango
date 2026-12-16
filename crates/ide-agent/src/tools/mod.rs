@@ -3,18 +3,26 @@
 
 mod fetch;
 mod files;
+mod language;
+mod replace;
 mod search;
 mod shell;
 
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use ide_core::LockRepairing;
 
 use ide_thread::{Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
 use serde_json::{Value, json};
 
 use crate::chat::{Cancel, ToolSpec};
 use crate::notes::{Problem, ToolNote};
-use crate::policy::{Action, Profile};
+use crate::policy::{Action, Grant, Profile};
 use crate::workspace::Workspace;
+pub(crate) use language::Language;
 
 /// What the model reads when a search finds nothing.
 pub(crate) const NO_MATCHES: &str = "No matches.";
@@ -71,6 +79,35 @@ pub(crate) struct Context<'a> {
     pub(crate) cancel: &'a Cancel,
     /// The resolved path the policy judged a write at.
     pub(crate) checked: Option<&'a Path>,
+    /// The rights beyond the sandbox the user allowed for a command, which it runs with.
+    pub(crate) grant: Option<&'a Grant>,
+    pub(crate) reads: &'a Reads,
+}
+
+/// What each file held when the thread last read it, by resolved path, so a write notices a change made since.
+#[derive(Debug, Default)]
+pub(crate) struct Reads(Mutex<HashMap<PathBuf, u64>>);
+
+impl Reads {
+    /// Keeps that the file at `path` held `bytes`, as read or as the thread wrote it.
+    pub(crate) fn remember(&self, path: &Path, bytes: &[u8]) {
+        self.0
+            .lock_or_reset("files the agent read")
+            .insert(path.to_path_buf(), fingerprint(bytes));
+    }
+
+    /// Whether the file at `path`, which holds `now` (`None` when it is gone), changed since the thread read it; never
+    /// for a file it did not read.
+    pub(crate) fn changed(&self, path: &Path, now: Option<&[u8]>) -> bool {
+        let read = self.0.lock_or_reset("files the agent read").get(path).copied();
+        read.is_some_and(|read| now.map(fingerprint) != Some(read))
+    }
+}
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
 }
 
 fn spec(name: &str, description: &str, schema: Value) -> ToolSpec {
@@ -140,18 +177,28 @@ pub(crate) fn specs(profile: Profile) -> Vec<ToolSpec> {
             "additionalProperties": false}),
         ),
     ];
+    tools.extend(language::read_specs());
     if profile == Profile::Write {
         tools.extend([
             spec(
                 "edit_file",
-                "Replace an exact piece of a file's text. old_string must occur exactly once unless replace_all is \
-                 set; include enough surrounding lines to make it unique. Keep the file's indentation.",
+                "Replace pieces of a file's text: one with old_string and new_string, or several with edits, all \
+                 found in the file as it is before this call and written at once; they may not overlap. Each \
+                 old_string must occur exactly once unless replace_all is set; include enough surrounding lines to \
+                 make it unique. Copy the text exactly; where only whitespace or indentation differs and the text \
+                 occurs once, it is still found and new_string takes the file's indentation. Fails when the file \
+                 changed since you read it or the user has unsaved changes to it open.",
                 json!({"type": "object", "properties": {
                     "path": {"type": "string"},
                     "old_string": {"type": "string"},
                     "new_string": {"type": "string"},
-                    "replace_all": {"type": "boolean"}
-                }, "required": ["path", "old_string", "new_string"], "additionalProperties": false}),
+                    "replace_all": {"type": "boolean"},
+                    "edits": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
+                        "old_string": {"type": "string"},
+                        "new_string": {"type": "string"},
+                        "replace_all": {"type": "boolean"}
+                    }, "required": ["old_string", "new_string"], "additionalProperties": false}}
+                }, "required": ["path"], "additionalProperties": false}),
             ),
             spec(
                 "write_file",
@@ -165,14 +212,21 @@ pub(crate) fn specs(profile: Profile) -> Vec<ToolSpec> {
             spec(
                 "run_command",
                 "Run a command line in the user's shell in the project folder and return its output and exit code. \
-                 Commands run one at a time; nothing waits for input.",
+                 Commands run one at a time; nothing waits for input. Where the sandbox keeps the network off and \
+                 writes in the project, a command that needs more names it with network or write_paths and says \
+                 why in reason; the user is asked each time.",
                 json!({"type": "object", "properties": {
                     "command": {"type": "string"},
                     "description": {"type": "string", "description": "What it does, in a few words."},
-                    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 600}
+                    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 600},
+                    "network": {"type": "boolean", "description": "Whether the command needs the network."},
+                    "write_paths": {"type": "array", "items": {"type": "string"},
+                        "description": "Folders outside the project the command writes in."},
+                    "reason": {"type": "string", "description": "Why it needs the network or these folders."}
                 }, "required": ["command"], "additionalProperties": false}),
             ),
         ]);
+        tools.extend(language::write_specs());
     }
     tools
 }
@@ -209,11 +263,14 @@ pub(crate) fn card(name: &str, input: &Value, workspace: &Workspace) -> (ToolKin
             shown.clone(),
             ToolView::Edit {
                 path: shown.clone(),
-                edits: vec![ide_thread::TextEdit {
-                    old: text(input, "old_string").unwrap_or_default().to_string(),
-                    new: text(input, "new_string").unwrap_or_default().to_string(),
-                    replace_all: input.get("replace_all").and_then(Value::as_bool).unwrap_or(false),
-                }],
+                edits: replace::listed(input)
+                    .into_iter()
+                    .map(|edit| ide_thread::TextEdit {
+                        old: edit.old,
+                        new: edit.new,
+                        replace_all: edit.all,
+                    })
+                    .collect(),
             },
         ),
         "write_file" => (
@@ -262,6 +319,18 @@ pub(crate) fn card(name: &str, input: &Value, workspace: &Workspace) -> (ToolKin
             )
         }
         "diagnostics" => (ToolKind::Read, name.to_string(), ToolView::Other),
+        "definition" | "references" => {
+            let pattern = language::head(name, input, workspace);
+            let view = ToolView::Search {
+                pattern: pattern.clone(),
+                path: path("path"),
+                glob: None,
+                results: None,
+            };
+            (ToolKind::Search, pattern, view)
+        }
+        "code_actions" => (ToolKind::Read, language::head(name, input, workspace), ToolView::Other),
+        "rename" | "apply_code_action" => (ToolKind::Edit, language::head(name, input, workspace), ToolView::Other),
         "todo_write" => (ToolKind::Think, name.to_string(), ToolView::Other),
         other => (ToolKind::Other, other.to_string(), ToolView::Other),
     }
@@ -282,23 +351,37 @@ pub(crate) fn checked(name: &str, input: &Value, workspace: &Workspace) -> Resul
         };
         Ok((workspace.display(&path), workspace.reaches(&path), path))
     };
-    let read = |default_root| place(default_root).map(|(path, inside, _)| (Action::Read { path, inside }, None));
+    let guard = |real: &Path, write: bool| match workspace.guarded(real, write) {
+        Some(refusal) => Err(ToolNote::Refused(refusal)),
+        None => Ok(()),
+    };
+    let read = |default_root| {
+        let (path, inside, real) = place(default_root)?;
+        guard(&real, false)?;
+        Ok((Action::Read { path, inside }, None))
+    };
     match name {
         "read_file" => read(false),
         "grep" | "glob" | "diagnostics" => read(true),
         "edit_file" | "write_file" => {
-            place(false).map(|(path, inside, real)| (Action::Write { path, inside }, Some(real)))
+            let (path, inside, real) = place(false)?;
+            guard(&real, true)?;
+            Ok((Action::Write { path, inside }, Some(real)))
         }
-        "run_command" => required(input, "command").map(|c| {
-            let action = if workspace.is_checkpointed() && crate::policy::discards_only_own_work(c) {
-                Action::Discard(c.to_string())
+        "run_command" => {
+            let command = required(input, "command")?.to_string();
+            let action = if let Some(widen) = shell::widening(input, workspace) {
+                Action::Widened { command, widen }
+            } else if workspace.is_checkpointed() && crate::policy::discards_only_own_work(&command) {
+                Action::Discard(command)
             } else {
-                Action::Command(c.to_string())
+                Action::Command(command)
             };
-            (action, None)
-        }),
+            Ok((action, None))
+        }
         "web_fetch" => fetch::host(required(input, "url")?).map(|host| (Action::Fetch { host }, None)),
         "todo_write" => Ok((Action::Internal, None)),
+        tool if language::is_language_tool(tool) => language::checked(tool, input, workspace),
         other => Err(ToolNote::UnknownTool(other.to_string())),
     }
 }
@@ -314,15 +397,16 @@ fn target(input: &Value, context: &Context<'_>) -> Result<PathBuf, ToolNote> {
 /// Runs a call the policy allowed.
 pub(crate) fn run(name: &str, input: &Value, context: &Context<'_>) -> Outcome {
     let result = match name {
-        "read_file" => files::read(input, context.workspace),
-        "edit_file" => target(input, context).and_then(|path| files::edit(input, context.workspace, &path)),
-        "write_file" => target(input, context).and_then(|path| files::write(input, context.workspace, &path)),
+        "read_file" => files::read(input, context.workspace, context.reads),
+        "edit_file" => target(input, context).and_then(|path| files::edit(input, context, &path)),
+        "write_file" => target(input, context).and_then(|path| files::write(input, context, &path)),
         "grep" => search::grep(input, context.workspace),
         "glob" => search::glob(input, context.workspace),
         "run_command" => shell::run(input, context),
         "web_fetch" => fetch::fetch(input, context),
         "diagnostics" => Ok(diagnostics(input, context.workspace)),
         "todo_write" => todos(input),
+        tool if language::is_language_tool(tool) => language::run(tool, input, context),
         other => Err(ToolNote::UnknownTool(other.to_string())),
     };
     result.unwrap_or_else(Outcome::failed)

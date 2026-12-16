@@ -36,23 +36,28 @@ struct Access {
     secrets: Secrets,
     remotes: ide_ui_remote::Remotes,
     server: crate::server_link::Link,
+    server_workspaces: crate::server_workspaces::Lists,
+    servers: crate::servers::Servers,
 }
 
-/// What the app keeps beside its windows: the files asked to open before launch ended, the watch on its memory and the
-/// updates that wait for input to go first.
+/// What the app keeps beside its windows: the files asked to open before launch ended, the watch on its memory, the
+/// updates that wait for input to go first and the main thread's heartbeat with the verbose log (E355).
 #[derive(Default)]
 struct Housekeeping {
     early_opens: crate::app::EarlyOpens,
     memory: crate::memory::Memory,
     deferred: crate::defer::Deferred,
+    health: crate::health::Health,
 }
 
-/// The panels of a folder's tests, containers and CI runs, with the CI's log tabs.
+/// The panels of a folder's tests, problems, containers and CI runs, with the CI's log tabs, and the tasks it runs.
 #[derive(Default)]
 struct ToolPanels {
+    tasks: crate::tasks::Tasks,
     tests: Rc<ide_ui_tests::State>,
     containers: Rc<ide_ui_containers::State>,
     ci: Rc<ide_ui_ci::State>,
+    problems: crate::problems::ProblemsPanels,
 }
 
 /// What follows the app's data folder: the settings sync and the watcher that reports outside changes.
@@ -136,6 +141,10 @@ impl AppContext {
         &self.navigation
     }
 
+    pub(crate) fn tasks(&self) -> &crate::tasks::Tasks {
+        &self.tool_panels.tasks
+    }
+
     pub(crate) fn new_tab_menu(&self) -> &crate::window::NewTabMenu {
         &self.new_tab_menu
     }
@@ -186,6 +195,10 @@ impl AppContext {
 
     pub(crate) fn tests(&self) -> &Rc<ide_ui_tests::State> {
         &self.tool_panels.tests
+    }
+
+    pub(crate) fn problems(&self) -> &crate::problems::ProblemsPanels {
+        &self.tool_panels.problems
     }
 
     pub(crate) fn containers(&self) -> &Rc<ide_ui_containers::State> {
@@ -257,6 +270,16 @@ impl AppContext {
         &self.access.server
     }
 
+    /// The workspaces of this Mac's server, as the app read them last (E378).
+    pub(crate) fn server_workspaces(&self) -> &crate::server_workspaces::Lists {
+        &self.access.server_workspaces
+    }
+
+    /// The servers on other machines the user added (E385).
+    pub(crate) fn servers(&self) -> &crate::servers::Servers {
+        &self.access.servers
+    }
+
     /// The way back to this context for work that starts now (E143).
     pub(crate) fn back(&self) -> crate::leitstand::Back {
         self.leitstand.back()
@@ -277,6 +300,11 @@ impl AppContext {
     /// The updates that may wait while the user gives input (E331).
     pub(crate) fn deferred(&self) -> &crate::defer::Deferred {
         &self.housekeeping.deferred
+    }
+
+    /// The main thread's heartbeat and the verbose log (E355).
+    pub(crate) fn health(&self) -> &crate::health::Health {
+        &self.housekeeping.health
     }
 
     pub(crate) fn remotes(&self) -> &ide_ui_remote::Remotes {

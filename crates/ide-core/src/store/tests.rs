@@ -44,6 +44,7 @@ fn a_write_keeps_what_another_store_of_the_file_wrote_since_its_load() {
 }
 
 pub(crate) use crate::testing::scratch;
+use crate::testing::{Deterministic, deterministic};
 
 fn rename_size(values: &mut Map<String, Value>) {
     if let Some(size) = values.remove("size") {
@@ -140,68 +141,99 @@ fn a_missing_file_is_written() {
     assert!(path.exists());
 }
 
-fn written_soon(path: &Path) {
-    let unwritten = format!("{} was not written", path.display());
-    crate::testing::eventually(std::time::Duration::from_secs(10), &unwritten, || {
-        !with_files(|files| files.get(path).is_some_and(Entry::unwritten))
-    });
+/// A store of `path` written behind by `cx`'s run queue, on a lane that refuses `refusals` times first.
+fn behind_in(cx: &Deterministic, path: &Path, refusals: u32) -> Store {
+    let behind = Behind::Test {
+        cx: cx.clone(),
+        refusals: Arc::new(std::sync::atomic::AtomicU32::new(refusals)),
+    };
+    Store::load_behind_on(path.to_path_buf(), &[], behind)
+}
+
+fn unwritten(path: &Path) -> bool {
+    with_files(|files| files.get(path).is_some_and(Entry::unwritten))
 }
 
 #[test]
 fn a_change_written_behind_shows_at_once_reaches_the_disk_and_yields_to_a_later_outside_change() {
-    let dir = scratch("behind");
-    let path = dir.join("state.json");
-    let mut store = Store::load_behind(path.clone(), &[]);
-    for n in 0..20 {
-        store.set("n", Value::from(n), &[]).unwrap();
-    }
-    assert_eq!(store.get("n"), Some(&Value::from(19)));
-    assert_eq!(Store::load(path.clone(), &[]).get("n"), Some(&Value::from(19)));
-    written_soon(&path);
-    let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(on_disk["n"], Value::from(19));
-    std::fs::write(&path, r#"{"version": 1, "n": "from outside"}"#).unwrap();
-    assert_eq!(
-        Store::load(path.clone(), &[]).get("n"),
-        Some(&Value::from("from outside"))
-    );
-    let mut other = Store::load_behind(path.clone(), &[]);
-    other.set("m", Value::from(1), &[]).unwrap();
-    written_soon(&path);
-    let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(
-        (&on_disk["n"], &on_disk["m"]),
-        (&Value::from("from outside"), &Value::from(1))
-    );
+    deterministic(8, |cx| {
+        let dir = scratch("behind");
+        let path = dir.join("state.json");
+        let mut store = behind_in(cx, &path, 0);
+        for n in 0..20 {
+            store.set("n", Value::from(n), &[]).unwrap();
+        }
+        assert_eq!(store.get("n"), Some(&Value::from(19)));
+        assert_eq!(Store::load(path.clone(), &[]).get("n"), Some(&Value::from(19)));
+        assert_eq!(cx.queue().len(), 1, "one write for all twenty changes");
+        assert!(!path.exists(), "nothing was written on the calling thread");
+        cx.settle();
+        assert!(!unwritten(&path));
+        assert_eq!(on_disk(&path)["n"], Value::from(19));
+        std::fs::write(&path, r#"{"version": 1, "n": "from outside"}"#).unwrap();
+        assert_eq!(
+            Store::load(path.clone(), &[]).get("n"),
+            Some(&Value::from("from outside"))
+        );
+        let mut other = behind_in(cx, &path, 0);
+        other.set("m", Value::from(1), &[]).unwrap();
+        cx.settle();
+        let written = on_disk(&path);
+        assert_eq!(
+            (&written["n"], &written["m"]),
+            (&Value::from("from outside"), &Value::from(1))
+        );
+    });
+}
+
+#[test]
+fn changes_written_behind_from_several_stores_in_any_order_all_reach_the_disk() {
+    deterministic(32, |cx| {
+        let dir = scratch("behind-any-order");
+        let paths = [dir.join("settings.json"), dir.join("state.json")];
+        for (n, name) in ["a", "b", "c", "d", "e", "f"].into_iter().enumerate() {
+            let mut store = behind_in(cx, &paths[n % 2], 0);
+            cx.spawn(move || store.set(name, Value::from(n), &[]).unwrap());
+        }
+        cx.settle();
+        for (n, name) in ["a", "b", "c", "d", "e", "f"].into_iter().enumerate() {
+            let path = &paths[n % 2];
+            assert!(!unwritten(path), "seed {}", cx.seed());
+            assert_eq!(on_disk(path)[name], Value::from(n), "seed {}", cx.seed());
+            assert_eq!(Store::load(path.clone(), &[]).get(name), Some(&Value::from(n)));
+        }
+    });
 }
 
 #[test]
 fn a_full_lane_leaves_a_change_written_behind_to_later_instead_of_writing_it_on_the_caller() {
-    use std::sync::Barrier;
-    use std::sync::mpsc::channel;
-    static LANE: Lane = Lane::new("test-store-full", 1, 1);
-    let dir = scratch("behind-full");
+    deterministic(4, |cx| {
+        let dir = scratch("behind-full");
+        let path = dir.join("settings.json");
+        let mut store = behind_in(cx, &path, 3);
+        let start = cx.clock().now();
+        for n in 0..5 {
+            store.set("n", Value::from(n), &[]).unwrap();
+        }
+        assert_eq!(store.get("n"), Some(&Value::from(4)));
+        assert!(!path.exists(), "nothing was written on the calling thread");
+        cx.settle();
+        assert_eq!(on_disk(&path)["n"], Value::from(4));
+        assert_eq!(cx.clock().now() - start, RETRY * 3, "asked again after each refusal");
+    });
+}
+
+#[test]
+fn a_lane_that_keeps_refusing_leaves_the_write_to_the_timer_after_its_tries() {
+    let cx = Deterministic::new(0);
+    let dir = scratch("behind-refused");
     let path = dir.join("settings.json");
-    let gate = Arc::new(Barrier::new(2));
-    let (started, running) = channel();
-    let held = gate.clone();
-    LANE.try_run(move || {
-        started.send(()).unwrap();
-        held.wait();
-    })
-    .unwrap();
-    running.recv_timeout(Duration::from_secs(5)).unwrap();
-    LANE.try_run(|| ()).unwrap();
-    let mut store = Store::load_behind_on(path.clone(), &[], &LANE);
-    for n in 0..5 {
-        store.set("n", Value::from(n), &[]).unwrap();
-    }
-    assert_eq!(store.get("n"), Some(&Value::from(4)));
-    assert!(!path.exists(), "nothing was written on the calling thread");
-    gate.wait();
-    written_soon(&path);
-    let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(on_disk["n"], Value::from(4));
+    let mut store = behind_in(&cx, &path, u32::MAX);
+    let start = cx.clock().now();
+    store.set("n", Value::from(1), &[]).unwrap();
+    cx.settle();
+    assert_eq!(on_disk(&path)["n"], Value::from(1));
+    assert_eq!(cx.clock().now() - start, RETRY * TRIES);
 }
 
 #[test]
@@ -348,7 +380,8 @@ fn a_change_behind_during_a_paused_write_in_place_shows_at_once_and_outlives_its
         let path = dir.join("settings.json");
         Store::load(path.clone(), &[]).set("a", Value::from(1), &[]).unwrap();
         let paused = Paused::set(Store::load(path.clone(), &[]), "a", Value::from(2), fail);
-        let mut behind = Store::load_behind(path.clone(), &[]);
+        let cx = Deterministic::new(0);
+        let mut behind = behind_in(&cx, &path, 0);
         behind.set("b", Value::from(3), &[]).unwrap();
         assert_eq!(behind.get("b"), Some(&Value::from(3)));
         let seen = Store::load(path.clone(), &[]);
@@ -364,7 +397,7 @@ fn a_change_behind_during_a_paused_write_in_place_shows_at_once_and_outlives_its
             (seen.get("a"), seen.get("b")),
             (Some(&Value::from(a)), Some(&Value::from(3)))
         );
-        written_soon(&path);
+        cx.settle();
         let written = on_disk(&path);
         assert_eq!((&written["a"], &written["b"]), (&Value::from(a), &Value::from(3)));
     }

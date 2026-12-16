@@ -106,8 +106,14 @@ impl Charset {
         })
     }
 
-    /// The text `bytes` hold in this encoding; `None` where they are no valid text in it.
+    /// The text `bytes` hold in this encoding; `None` where they are no valid text in it or the text would not be
+    /// written back as the same bytes, as legacy encodings that map several byte sequences to one character do.
     pub(crate) fn decode(self, bytes: &[u8]) -> Option<String> {
+        let text = self.decode_raw(bytes)?;
+        (self.encode_raw(&text).ok()? == bytes).then_some(text)
+    }
+
+    fn decode_raw(self, bytes: &[u8]) -> Option<String> {
         match self.standard() {
             None => Some(bytes.iter().map(|&byte| char::from(byte)).collect()),
             Some(standard) => standard
@@ -116,8 +122,31 @@ impl Charset {
         }
     }
 
-    /// The bytes of `text` in this encoding, or the first character it cannot write.
+    /// The bytes of `text` in this encoding, or the first character it cannot write so that it reads back the same.
     pub(crate) fn encode(self, text: &str) -> Result<Vec<u8>, Unmappable> {
+        let bytes = self.encode_raw(text)?;
+        if self.decode_raw(&bytes).as_deref() == Some(text) {
+            return Ok(bytes);
+        }
+        let comes_back = |c: char| {
+            let mut buffer = [0; 4];
+            let one = c.encode_utf8(&mut buffer);
+            self.encode_raw(one)
+                .ok()
+                .and_then(|written| self.decode_raw(&written))
+                .as_deref()
+                == Some(one)
+        };
+        Err(Unmappable {
+            character: text
+                .chars()
+                .find(|c| !comes_back(*c))
+                .unwrap_or(char::REPLACEMENT_CHARACTER),
+            charset: self,
+        })
+    }
+
+    fn encode_raw(self, text: &str) -> Result<Vec<u8>, Unmappable> {
         let unmappable = |character| Unmappable {
             character,
             charset: self,
@@ -189,6 +218,21 @@ mod tests {
         );
         assert_eq!(Charset::Windows1252.encode("€").unwrap(), b"\x80");
         assert_eq!(Charset::ShiftJis.encode("ü").map_err(|e| e.character), Err('ü'));
+    }
+
+    #[test]
+    fn bytes_that_would_not_be_written_back_the_same_are_no_text_in_the_encoding() {
+        assert_eq!(
+            Charset::ShiftJis.decode(b"\x81\xe0").as_deref(),
+            Some("\u{2252}"),
+            "the row the encoder writes"
+        );
+        assert_eq!(
+            Charset::ShiftJis.decode(b"\x87\x90"),
+            None,
+            "a second byte sequence for the same character"
+        );
+        assert_eq!(Charset::Latin1.decode(b"\xff").as_deref(), Some("\u{ff}"));
     }
 
     #[test]

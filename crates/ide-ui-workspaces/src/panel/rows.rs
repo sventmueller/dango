@@ -17,6 +17,8 @@ use splat_i18n::t;
 
 /// The height of a row of two lines at the default interface size.
 const ROW_HEIGHT: f64 = 42.0;
+/// The height of a server's heading at the default interface size.
+const HEADING_HEIGHT: f64 = 28.0;
 /// How far a row keeps from the list's trailing edge.
 const ROW_INSET: f64 = 16.0;
 /// Where a row starts against its cell, so that its name lines up with the panel's title.
@@ -39,6 +41,93 @@ pub struct Row {
     pub status: Status,
     /// Whether it is the workspace that shows.
     pub shown: bool,
+    /// Its folder is trusted on the iPhone's word, which its tooltip and menu say (docs/phase-25.md, R141).
+    pub trusted_on_phone: bool,
+}
+
+/// A line of the list: the heading of a server's workspaces, or a workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Item {
+    /// A heading, with the key of its server, `None` for this Mac's own.
+    Heading {
+        server: Option<String>,
+        title: String,
+        detail: Option<String>,
+    },
+    Row(Row),
+}
+
+/// The lines of `rows`, this Mac's workspaces, and of `sections`, those of added servers: headings only while there
+/// are added servers.
+pub(super) fn items(rows: Vec<Row>, sections: Vec<super::host::Section>) -> Vec<Item> {
+    if sections.is_empty() {
+        return rows.into_iter().map(Item::Row).collect();
+    }
+    let mut items = vec![Item::Heading {
+        server: None,
+        title: t("Dieser Mac").to_owned(),
+        detail: None,
+    }];
+    items.extend(rows.into_iter().map(Item::Row));
+    for section in sections {
+        items.push(Item::Heading {
+            server: Some(section.server),
+            title: section.title,
+            detail: section.detail,
+        });
+        items.extend(section.rows.into_iter().map(Item::Row));
+    }
+    items
+}
+
+/// The cell of a heading: its title and, after it, how its connection stands, with `plus` at its end, which makes a
+/// workspace on its server.
+pub(super) fn heading_cell(
+    mtm: MainThreadMarker,
+    title: &str,
+    detail: Option<&str>,
+    plus: Option<Retained<objc2_app_kit::NSButton>>,
+) -> Retained<NSView> {
+    let text = match detail {
+        Some(detail) => format!("{title} · {detail}"),
+        None => title.to_owned(),
+    };
+    let heading = label(mtm, &text);
+    ui_size::set_system_font(&heading, ide_ui_common::style::SMALL);
+    heading.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    heading.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    let outer = NSView::new(mtm);
+    heading.setTranslatesAutoresizingMaskIntoConstraints(false);
+    outer.addSubview(&heading);
+    activate([
+        heading
+            .leadingAnchor()
+            .constraintEqualToAnchor_constant(&outer.leadingAnchor(), LEAD),
+        heading
+            .trailingAnchor()
+            .constraintLessThanOrEqualToAnchor_constant(&outer.trailingAnchor(), -ROW_INSET),
+        heading
+            .bottomAnchor()
+            .constraintEqualToAnchor_constant(&outer.bottomAnchor(), -4.0),
+    ]);
+    if let Some(plus) = plus {
+        plus.setTranslatesAutoresizingMaskIntoConstraints(false);
+        outer.addSubview(&plus);
+        activate([
+            plus.trailingAnchor()
+                .constraintEqualToAnchor_constant(&outer.trailingAnchor(), -ROW_INSET),
+            plus.centerYAnchor().constraintEqualToAnchor(&heading.centerYAnchor()),
+        ]);
+    }
+    outer.setAccessibilityElement(true);
+    outer.setAccessibilityRole(Some(ide_ui_common::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
+    outer.setAccessibilityLabel(Some(&ns(&text)));
+    outer
+}
+
+/// The height of a heading at the interface size the user chose.
+pub(super) fn heading_height() -> f64 {
+    ui_size::scaled(HEADING_HEIGHT)
 }
 
 /// What a workspace's documents report, as its row shows it.
@@ -105,8 +194,8 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
         cell.bottomAnchor().constraintEqualToAnchor(&outer.bottomAnchor()),
     ]);
     let cell = outer;
-    if let Some(place) = place(row) {
-        cell.setToolTip(Some(&ns(&place)));
+    if let Some(tip) = tip(row) {
+        cell.setToolTip(Some(&ns(&tip)));
     }
     cell.setAccessibilityElement(true);
     cell.setAccessibilityRole(Some(ide_ui_common::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
@@ -152,6 +241,13 @@ fn place(row: &Row) -> Option<String> {
     }
 }
 
+/// The tooltip of a row: where it works, and that the iPhone trusted it.
+fn tip(row: &Row) -> Option<String> {
+    let phone = row.trusted_on_phone.then(|| t("Vom iPhone vertraut").to_owned());
+    let lines: Vec<String> = place(row).into_iter().chain(phone).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
 /// The second line of a row: the folder the user chose, shortened at home, or the machine and folder of a remote
 /// workspace with its connection while that is not open, and what its documents report.
 fn detail(row: &Row) -> String {
@@ -187,7 +283,21 @@ mod tests {
             remote,
             status: Status::Quiet,
             shown: false,
+            trusted_on_phone: false,
         }
+    }
+
+    #[test]
+    fn a_row_the_iphone_trusted_says_so_in_its_tooltip() {
+        assert_eq!(tip(&row(None)).as_deref(), Some("/src/project"));
+        let trusted = Row {
+            trusted_on_phone: true,
+            ..row(None)
+        };
+        assert_eq!(
+            tip(&trusted),
+            Some(format!("/src/project\n{}", t("Vom iPhone vertraut")))
+        );
     }
 
     #[test]
@@ -215,5 +325,26 @@ mod tests {
             ..row(None)
         };
         assert_eq!(detail(&waiting), format!("/src/project · {}", t("Wartet auf dich")));
+    }
+
+    #[test]
+    fn headings_show_only_once_a_server_was_added_and_this_macs_come_first() {
+        let rows = vec![row(None)];
+        assert_eq!(items(rows.clone(), Vec::new()), vec![Item::Row(row(None))]);
+        let section = crate::panel::Section {
+            server: "me@box".into(),
+            title: "me@box".into(),
+            detail: Some("offline".into()),
+            rows: vec![Row {
+                id: WorkspaceId::new(7),
+                ..row(None)
+            }],
+        };
+        let shown = items(rows, vec![section]);
+        assert_eq!(shown.len(), 4);
+        assert!(matches!(&shown[0], Item::Heading { server: None, .. }));
+        assert_eq!(shown[1], Item::Row(row(None)));
+        assert!(matches!(&shown[2], Item::Heading { server: Some(key), detail: Some(_), .. } if key == "me@box"));
+        assert!(matches!(&shown[3], Item::Row(row) if row.id == WorkspaceId::new(7)));
     }
 }

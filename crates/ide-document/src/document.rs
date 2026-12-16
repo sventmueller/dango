@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use splat_file_state::{FileFormat, Fingerprint, Stamp};
 
+use crate::anchor::{EditLog, Identity};
 use crate::charset::Charset;
 use crate::disk::{self, FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 use crate::edit::{ByteEdit, Change, Edit, EditError, edits_between, fine_edits_between};
@@ -157,6 +158,9 @@ pub struct Document {
     charset: Option<Charset>,
     /// The user asked to write the file in UTF-8 from now on, and no save did yet.
     reencoded: bool,
+    identity: Identity,
+    /// The last edits, which carry anchors to the current revision (E366).
+    log: EditLog,
 }
 
 impl Default for Document {
@@ -309,6 +313,8 @@ impl Document {
             large,
             charset: None,
             reencoded: false,
+            identity: Identity::fresh(),
+            log: EditLog::default(),
         };
         document.refresh_dirty();
         document
@@ -545,6 +551,7 @@ impl Document {
             text_utf16,
             text,
         };
+        self.log.record(&change);
         Ok((change, LineEdit { first, removed, added }))
     }
 
@@ -770,6 +777,7 @@ fn detect(path: Option<&Path>, text: &Text) -> Option<Language> {
     Language::detect(path, &first_line)
 }
 
+mod anchors;
 mod encoding;
 mod probe;
 mod reformat;

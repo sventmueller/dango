@@ -2,12 +2,15 @@
 //! makes for attaching to a process.
 
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use ide_project::jsonc;
+use ide_project::variables::VariableError;
+pub use ide_project::variables::Variables;
+
 use crate::adapter::AdapterKind;
-use crate::jsonc;
 use crate::types::Request;
 
 /// How one program is debugged: which adapter, launch or attach, and the arguments the adapter gets.
@@ -72,21 +75,6 @@ impl LaunchConfig {
     }
 }
 
-/// What the variables of a launch configuration stand for.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Variables {
-    /// `${workspaceFolder}`: the project root.
-    pub workspace_folder: PathBuf,
-    /// `${file}`: the file in the editor, if one is open.
-    pub file: Option<PathBuf>,
-    /// `${lineNumber}`: the caret's line in it, from 1.
-    pub line: Option<u32>,
-    /// `${selectedText}`.
-    pub selected_text: Option<String>,
-    /// `${env:NAME}`: the login shell's environment.
-    pub env: Vec<(String, String)>,
-}
-
 /// One configuration of `launch.json`: ready, or why it cannot be used.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
@@ -127,6 +115,16 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+impl From<VariableError> for ConfigError {
+    fn from(error: VariableError) -> ConfigError {
+        match error {
+            VariableError::Unclosed(text) => ConfigError::UnclosedVariable(text),
+            VariableError::NeedsFile(name) => ConfigError::NeedsFile(name),
+            VariableError::Unsupported(name) => ConfigError::Unsupported(name),
+        }
+    }
+}
 
 /// Why `launch.json` could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -281,83 +279,13 @@ fn substitute(value: &mut Value, variables: &Variables, process_pick: &mut bool)
 
 /// `text` with its variables filled in.
 pub(crate) fn expand(text: &str, variables: &Variables) -> Result<String, ConfigError> {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find("${") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let end = after
-            .find('}')
-            .ok_or_else(|| ConfigError::UnclosedVariable(text.to_string()))?;
-        out.push_str(&value_of(&after[..end], variables)?);
-        rest = &after[end + 1..];
-    }
-    out.push_str(rest);
-    Ok(out)
-}
-
-fn value_of(name: &str, variables: &Variables) -> Result<String, ConfigError> {
-    let root = &variables.workspace_folder;
-    let file = || {
-        variables
-            .file
-            .as_deref()
-            .ok_or_else(|| ConfigError::NeedsFile(name.to_string()))
-    };
-    let text = |path: &Path| path.display().to_string();
-    let base = |path: &Path| {
-        path.file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    };
-    Ok(match name {
-        "workspaceFolder" | "workspaceRoot" => text(root),
-        "workspaceFolderBasename" => base(root),
-        "file" => text(file()?),
-        "fileBasename" => base(file()?),
-        "fileBasenameNoExtension" => file()?
-            .file_stem()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        "fileExtname" => file()?
-            .extension()
-            .map(|e| format!(".{}", e.to_string_lossy()))
-            .unwrap_or_default(),
-        "fileDirname" => file()?.parent().map(text).unwrap_or_default(),
-        "fileDirnameBasename" => file()?.parent().map(base).unwrap_or_default(),
-        "relativeFile" => text(file()?.strip_prefix(root).unwrap_or(file()?)),
-        "relativeFileDirname" => {
-            let dir = file()?.parent().unwrap_or(root);
-            text(dir.strip_prefix(root).unwrap_or(dir))
-        }
-        "lineNumber" => variables
-            .line
-            .map(|l| l.to_string())
-            .ok_or_else(|| ConfigError::NeedsFile(name.to_string()))?,
-        "selectedText" => variables.selected_text.clone().unwrap_or_default(),
-        "cwd" => text(root),
-        "pathSeparator" | "/" => "/".into(),
-        "userHome" => variables
-            .env
-            .iter()
-            .find(|(k, _)| k == "HOME")
-            .map_or_else(|| text(&ide_core::paths::home()), |(_, v)| v.clone()),
-        _ => {
-            if let Some(key) = name.strip_prefix("env:") {
-                return Ok(variables
-                    .env
-                    .iter()
-                    .find(|(k, _)| k == key)
-                    .map(|(_, v)| v.clone())
-                    .unwrap_or_default());
-            }
-            return Err(ConfigError::Unsupported(name.to_string()));
-        }
-    })
+    Ok(ide_project::variables::expand(text, variables)?)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     fn variables() -> Variables {
@@ -365,8 +293,8 @@ mod tests {
             workspace_folder: PathBuf::from("/work/app"),
             file: Some(PathBuf::from("/work/app/src/bin/tool.rs")),
             line: Some(12),
-            selected_text: None,
             env: vec![("HOME".into(), "/Users/me".into()), ("PORT".into(), "8080".into())],
+            ..Variables::default()
         }
     }
 

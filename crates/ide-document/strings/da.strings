@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Filen er en kopi fra serveren, og der er ingen åben forbindelse til den.";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dette arkiv har meget lange linjer og er derfor åbnet skrivebeskyttet uden syntaksfremhævning, indfoldning og sprogserver.";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dette arkiv er meget stort og er derfor åbnet skrivebeskyttet uden syntaksfremhævning, indfoldning og sprogserver.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "“{}” kan ikke gemmes i {}. Fjern tegnet, eller konverter arkivet til UTF-8.";

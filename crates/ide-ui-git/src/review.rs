@@ -7,7 +7,8 @@ mod model;
 mod state;
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
@@ -43,6 +44,30 @@ pub trait ReviewOwner {
     fn hunk_toggled(&self, id: &str, accepted: bool);
     /// The user marked the file at `path` as looked through, or took that back.
     fn file_viewed(&self, path: &Path, viewed: bool);
+    /// Hunk `h` of `diff` as an editable excerpt of its file, which a double click on the hunk asks for; `None` keeps
+    /// its lines, as where the owner makes no excerpts.
+    fn excerpt(&self, diff: &FileDiff, h: usize) -> Option<ReviewExcerpt> {
+        let _ = (diff, h);
+        None
+    }
+    /// Whether the excerpt `view` may close, told to `then` once known, as after the owner asked the user about its
+    /// unsaved changes and a save the user chose ended.
+    fn excerpt_closing(&self, view: &NSView, then: Box<dyn FnOnce(bool)>) {
+        let _ = view;
+        then(true);
+    }
+    /// The review let go of the excerpt `view`, which closed or whose hunk is gone; its unsaved changes must not be
+    /// lost.
+    fn excerpt_closed(&self, view: &NSView) {
+        let _ = view;
+    }
+}
+
+/// An excerpt of a hunk's file that its owner made for the review.
+pub struct ReviewExcerpt {
+    pub view: Retained<NSView>,
+    /// How tall it stands in the review.
+    pub height: f64,
 }
 
 pub struct ReviewIvars {
@@ -57,6 +82,8 @@ pub struct ReviewIvars {
     /// The width the findings wrap at.
     wrap: Cell<f64>,
     state: RefCell<State>,
+    /// The excerpts open in place of hunks' lines, by file and hunk.
+    excerpts: RefCell<HashMap<(PathBuf, usize), ReviewExcerpt>>,
 }
 
 define_class!(
@@ -150,6 +177,20 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideReviewOpenExcerpt:))]
+        fn open_excerpt_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.open_excerpt(self.table().clickedRow()));
+        }
+
+        #[unsafe(method(ideReviewCloseExcerpt:))]
+        fn close_excerpt_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some((tag, _)) = control(sender) {
+                    self.close_excerpt(tag);
+                }
+            });
+        }
+
         #[unsafe(method(setFrameSize:))]
         fn set_frame_size(&self, size: NSSize) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
@@ -180,6 +221,7 @@ impl ReviewDiff {
             measure: OnceCell::new(),
             wrap: Cell::new(0.0),
             state: RefCell::new(State::default()),
+            excerpts: RefCell::new(HashMap::new()),
         };
         let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -188,6 +230,7 @@ impl ReviewDiff {
         let (scroll, table, text_column) = diff_view::line_table(mtm, t("Zu prüfende Änderungen"));
         table.setFloatsGroupRows(false);
         ide_ui_common::util::set_table_source(&table, &*review);
+        ide_ui_common::util::set_double_action(&table, &review, objc2::sel!(ideReviewOpenExcerpt:));
         review.addSubview(&scroll);
         pin_edges(&scroll, &review);
         let _ = review.ivars().table.set(table);
@@ -200,8 +243,20 @@ impl ReviewDiff {
     pub fn update(&self, files: Vec<ReviewFile>) {
         let same = self.ivars().state.borrow_mut().update(files);
         if same {
-            self.reload_rows(|row| matches!(row, Row::File(_) | Row::Hunk(..)));
+            self.reload_rows(|row| matches!(row, Row::File(_) | Row::Hunk(..) | Row::Notice(_)));
             return;
+        }
+        let open = self.ivars().state.borrow().shown.excerpts.clone();
+        let gone: Vec<Retained<NSView>> = {
+            let mut excerpts = self.ivars().excerpts.borrow_mut();
+            let keys: Vec<(PathBuf, usize)> = excerpts.keys().filter(|key| !open.contains(*key)).cloned().collect();
+            keys.iter()
+                .filter_map(|key| excerpts.remove(key))
+                .map(|e| e.view)
+                .collect()
+        };
+        for view in gone {
+            self.ivars().owner.excerpt_closed(&view);
         }
         if let (Some(column), state) = (self.ivars().text_column.get(), self.ivars().state.borrow()) {
             let lines = state.files.iter().flat_map(|f| &f.diff.hunks).flat_map(|h| &h.lines);
@@ -262,7 +317,7 @@ impl ReviewDiff {
         if !self.ivars().state.borrow_mut().set_enabled(enabled) {
             return;
         }
-        self.reload_rows(|row| matches!(row, Row::File(_) | Row::Hunk(..)));
+        self.reload_rows(|row| matches!(row, Row::File(_) | Row::Hunk(..) | Row::Notice(_)));
     }
 
     /// Whether every file is marked as looked through, which a review of a high risk class asks before acceptance.
@@ -297,8 +352,23 @@ impl ReviewDiff {
                 let open = !state.shown.collapsed.contains(file.path());
                 cells::file_header(self, file, f, open, state.enabled)
             }
-            Row::Notice(f) => cells::notice(mtm, diff_view::notice(Some(&files.get(f)?.diff), false).unwrap_or("")),
-            Row::Hunk(f, h) => cells::hunk_header(self, files.get(f)?, h, model::ordinal(files, f, h), state.enabled),
+            Row::Notice(f) => {
+                let file = files.get(f)?;
+                let text = diff_view::notice(Some(&file.diff), false).unwrap_or("");
+                if model::slots(file) == 1 {
+                    cells::whole_file_notice(self, file, text, model::ordinal(files, f, 0), state.enabled)
+                } else {
+                    cells::notice(mtm, text)
+                }
+            }
+            Row::Hunk(f, h) => {
+                let flags = (state.enabled, state.has_excerpt(f, h));
+                cells::hunk_header(self, files.get(f)?, h, model::ordinal(files, f, h), flags)
+            }
+            Row::Excerpt(f, h) => {
+                let key = (files.get(f)?.path().to_path_buf(), h);
+                self.ivars().excerpts.borrow().get(&key)?.view.clone()
+            }
             Row::Note(f, h, n) => cells::note(mtm, files.get(f)?.hunks.get(h)?.notes.get(n)?, self.note_width()),
             Row::Line(f, h, l) => {
                 let line = files.get(f)?.diff.hunks.get(h)?.lines.get(l)?;
@@ -320,6 +390,13 @@ impl ReviewDiff {
             Some(Row::Notice(_)) => NOTICE_HEIGHT,
             Some(Row::Hunk(..)) => diff_view::HUNK_HEIGHT,
             Some(Row::More(..)) => MORE_HEIGHT,
+            Some(Row::Excerpt(f, h)) => {
+                let state = self.ivars().state.borrow();
+                let key = state.files.get(f).map(|file| (file.path().to_path_buf(), h));
+                let excerpts = self.ivars().excerpts.borrow();
+                key.and_then(|key| excerpts.get(&key).map(|e| e.height))
+                    .unwrap_or(MORE_HEIGHT)
+            }
             Some(Row::Note(f, h, n)) => {
                 let state = self.ivars().state.borrow();
                 state.note(f, h, n).map_or(NOTICE_HEIGHT, |text| self.note_height(text))
@@ -404,7 +481,7 @@ impl ReviewDiff {
         let Some(id) = self.ivars().state.borrow_mut().toggle_hunk(ordinal, accepted) else {
             return false;
         };
-        self.reload_rows(|row| matches!(row, Row::Hunk(..)) && self.is_ordinal(row, ordinal));
+        self.reload_rows(|row| matches!(row, Row::Hunk(..) | Row::Notice(_)) && self.is_ordinal(row, ordinal));
         self.ivars().owner.hunk_toggled(&id, accepted);
         true
     }
@@ -434,6 +511,107 @@ impl ReviewDiff {
         if self.ivars().state.borrow_mut().set_open(f, open) {
             self.relayout();
         }
+    }
+
+    /// Opens the hunk of table row `row` as an excerpt its owner makes, in place of its lines.
+    fn open_excerpt(&self, row: isize) {
+        let (f, h, diff) = {
+            let state = self.ivars().state.borrow();
+            let Some((f, h)) = state.hunk_at(row) else { return };
+            if state.has_excerpt(f, h) {
+                return;
+            }
+            let Some(file) = state.files.get(f) else { return };
+            (f, h, file.diff.clone())
+        };
+        let Some(excerpt) = self.ivars().owner.excerpt(&diff, h) else {
+            return;
+        };
+        let Some(path) = self.ivars().state.borrow_mut().set_excerpt(f, h, true) else {
+            return;
+        };
+        self.ivars().excerpts.borrow_mut().insert((path, h), excerpt);
+        self.relayout();
+        self.reload_rows(|row| row == Row::Hunk(f, h));
+    }
+
+    /// Shuts the excerpt of the hunk numbered `ordinal`, as its button does, once its owner lets it, which may be
+    /// after a save.
+    fn close_excerpt(&self, ordinal: usize) {
+        let Some((f, h)) = model::at_ordinal(&self.ivars().state.borrow().files, ordinal) else {
+            return;
+        };
+        let Some(path) = self
+            .ivars()
+            .state
+            .borrow()
+            .files
+            .get(f)
+            .map(|file| file.path().to_path_buf())
+        else {
+            return;
+        };
+        let key = (path, h);
+        let Some(view) = self.ivars().excerpts.borrow().get(&key).map(|e| e.view.clone()) else {
+            return;
+        };
+        let review = Weak::from(self);
+        let asked = view.clone();
+        let then = Box::new(move |may: bool| {
+            if may && let Some(review) = review.load() {
+                review.excerpt_gone(&key, &asked);
+            }
+        });
+        self.ivars().owner.excerpt_closing(&view, then);
+    }
+
+    /// The excerpt `view` at `key` closed: its hunk shows its lines again, if the excerpt is still there.
+    fn excerpt_gone(&self, key: &(PathBuf, usize), view: &NSView) {
+        let removed = {
+            let mut excerpts = self.ivars().excerpts.borrow_mut();
+            let same = excerpts.get(key).is_some_and(|e| std::ptr::eq(&*e.view, view));
+            same.then(|| excerpts.remove(key)).flatten()
+        };
+        let Some(removed) = removed else { return };
+        self.ivars().owner.excerpt_closed(&removed.view);
+        let at = {
+            let state = self.ivars().state.borrow();
+            let f = state.files.iter().position(|file| file.path() == key.0);
+            f.map(|f| (f, key.1))
+        };
+        if let Some((f, h)) = at {
+            self.ivars().state.borrow_mut().set_excerpt(f, h, false);
+            self.relayout();
+            self.reload_rows(|row| row == Row::Hunk(f, h));
+        }
+    }
+
+    /// Lets go of every excerpt, as when the review goes; unsaved changes are its owner's to keep.
+    pub fn release_excerpts(&self) {
+        let views: Vec<Retained<NSView>> = self
+            .ivars()
+            .excerpts
+            .borrow_mut()
+            .drain()
+            .map(|(_, e)| e.view)
+            .collect();
+        self.ivars().state.borrow_mut().shown.excerpts.clear();
+        for view in views {
+            self.ivars().owner.excerpt_closed(&view);
+        }
+        if self.ivars().table.get().is_some() {
+            self.relayout();
+        }
+    }
+
+    /// The excerpts open in the review.
+    pub fn excerpt_views(&self) -> Vec<Retained<NSView>> {
+        self.ivars()
+            .excerpts
+            .borrow()
+            .values()
+            .map(|e| e.view.clone())
+            .collect()
     }
 
     /// Shows all lines of the long hunk numbered `ordinal`.

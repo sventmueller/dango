@@ -73,3 +73,7 @@
 "Kopieren" = "拷貝";
 "Lädt …" = "正在載入…";
 "Schließen" = "關閉";
+"Stattdessen eintippen: {}" = "改為輸入：{}";
+"Port {} belegt von {} (PID {})" = "連接埠 {} 被 {}（PID {}）佔用";
+"Port {} ist schon belegt" = "連接埠 {} 已被佔用";
+"In die Eingabe übernehmen, ohne es auszuführen" = "放入輸入欄位但不執行";

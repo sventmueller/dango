@@ -1,18 +1,22 @@
 //! The `encoding` scenario (E346): a Latin-1 file opens read-only with a bar that offers to open it in an encoding;
 //! read again as ISO 8859-1 it shows its umlauts and takes typing, and a save writes it in Latin-1 again, byte for byte.
+//! Chosen as UTF-16, which its bytes cannot be, the editor warns and keeps the text; "In UTF-8 umwandeln" of the
+//! context menu then has the next save write it in UTF-8.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use ide_document::Charset;
-use objc2::MainThreadOnly;
 use objc2::rc::Retained;
-use objc2_app_kit::NSApplication;
-use objc2_foundation::NSRange;
-use splat_i18n::t;
+use objc2::{MainThreadOnly, sel};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSMenuItem};
+use objc2_foundation::{NSPoint, NSRange};
+use splat_i18n::{t, tf};
 
 use super::helpers::{self, text_of, type_at, wait_until};
 use super::{check, finish, give_up, snapshot};
 use crate::editor::{self, EditorTextView};
+use crate::util::ns;
 
 const SCENARIO: &str = "encoding";
 const PROJECT: &str = "encoding-project";
@@ -21,6 +25,8 @@ const FILE: &str = "gruesse.txt";
 const LATIN1: &[u8] = b"Gr\xFC\xDFe\n";
 /// "äGrüße" in ISO 8859-1, after typing "ä" at the start.
 const TYPED: &[u8] = b"\xE4Gr\xFC\xDFe\n";
+/// The typed text, which the save after converting writes in UTF-8.
+const CONVERTED: &str = "äGrüße\n";
 
 fn root() -> PathBuf {
     helpers::root(PROJECT)
@@ -106,6 +112,85 @@ fn saved(ok: bool) {
     check(
         "the save writes the typed text in ISO 8859-1, byte for byte",
         ok && bytes == TYPED,
+        format!("{bytes:02X?}"),
+    );
+    mismatch();
+}
+
+/// Chosen as UTF-16, which its seven bytes cannot be, the file is not read again: a warning says so, and the editor
+/// keeps its text in Latin-1.
+fn mismatch() {
+    let Some(view) = editor_view() else {
+        return give_up(SCENARIO, "the Latin-1 file opens in an editor");
+    };
+    let answered = helpers::answer_alert_when_shown(None, NSAlertFirstButtonReturn);
+    editor::open_with_encoding(&view, Charset::Utf16Le);
+    let seen = Rc::clone(&answered);
+    wait_until(
+        move || seen.get(),
+        move |warned| {
+            let Some(view) = editor_view() else {
+                return give_up(SCENARIO, "the Latin-1 file opens in an editor");
+            };
+            check(
+                "chosen in an encoding its bytes do not fit, the file warns and keeps its text and encoding",
+                warned && text_of(&view) == CONVERTED && editor::encoding_label(&view) == Some(Charset::Latin1.label()),
+                format!("{warned}, {:?}, {:?}", text_of(&view), editor::encoding_label(&view)),
+            );
+            convert(&view);
+        },
+    );
+}
+
+/// The item of the editor's context menu titled `title`.
+fn context_item(view: &EditorTextView, title: &str) -> Option<Retained<NSMenuItem>> {
+    let window = view.window()?;
+    let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        NSEventType::RightMouseDown,
+        view.convertPoint_toView(NSPoint::new(20.0, 20.0), None),
+        NSEventModifierFlags::empty(),
+        0.0,
+        window.windowNumber(),
+        None,
+        0,
+        1,
+        1.0,
+    )?;
+    view.menuForEvent(&event)?.itemWithTitle(&ns(title))
+}
+
+/// "In UTF-8 umwandeln" of the context menu drops the chosen encoding and leaves the text unsaved; the save writes it
+/// in UTF-8.
+fn convert(view: &EditorTextView) {
+    let item = context_item(view, &tf("In UTF-8 umwandeln (bisher {})", &[Charset::Latin1.label()]));
+    check(
+        "the context menu of a file read in a chosen encoding offers to convert it to UTF-8",
+        item.as_ref()
+            .is_some_and(|item| item.action() == Some(sel!(ideConvertToUtf8:))),
+        format!("{:?}", item.as_ref().map(|item| item.title().to_string())),
+    );
+    let app = NSApplication::sharedApplication(view.mtm());
+    // SAFETY: An action the editor answers, sent to it as the context menu's item sends it.
+    unsafe { app.sendAction_to_from(sel!(ideConvertToUtf8:), Some(view), None) };
+    check(
+        "converting to UTF-8 drops the chosen encoding and leaves the text unsaved",
+        view.document().is_dirty() && editor::encoding_label(view).is_none(),
+        format!("{:?}", editor::encoding_label(view)),
+    );
+    // SAFETY: An action the editor answers, sent to it with no sender, as ⌘S sends it.
+    unsafe { app.sendAction_to_from(sel!(ideSave:), Some(view), None) };
+    wait_until(
+        || disk() == CONVERTED.as_bytes() && editor_view().is_some_and(|v| !v.document().is_dirty()),
+        converted,
+    );
+}
+
+/// The save after converting writes the text in UTF-8.
+fn converted(ok: bool) {
+    let bytes = disk();
+    check(
+        "the save after converting writes the text in UTF-8",
+        ok && bytes == CONVERTED.as_bytes(),
         format!("{bytes:02X?}"),
     );
     finish(SCENARIO);

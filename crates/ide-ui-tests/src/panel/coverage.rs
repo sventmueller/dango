@@ -1,7 +1,7 @@
 //! Running the tests with coverage (E350): every tool that can runs all of its tests through the supervisor as a plain
-//! run does, in a trusted folder of this Mac only (E22), its report written into the panel's scratch folder; once a
-//! run ended its report is read on the disk lane. A remote workspace's tests run on its server, whose reports would
-//! need the server to hand them back, so coverage is for folders of this Mac only and its button says so.
+//! run does, in a trusted folder of this Mac (E22) or on a remote workspace's server once the user let it run programs
+//! there (E209), its report written into the run's scratch folder; once a run ended its report is read on the disk
+//! lane. A report there comes back at the end of the run's output, its paths the copy's, and is never written here.
 
 use std::collections::BTreeMap;
 use std::time::SystemTime;
@@ -67,10 +67,6 @@ impl TestsPanel {
 
     /// Runs every test of each tool that can with coverage, after finding the tools where they are not known yet.
     pub(crate) fn run_with_coverage(&self) {
-        if self.ivars().remote.is_some() {
-            self.say(t("Abdeckung gibt es nur für Ordner dieses Macs"));
-            return;
-        }
         if !self.may_run(true) {
             return;
         }
@@ -87,19 +83,28 @@ impl TestsPanel {
 
     fn start_coverage(&self) {
         let path = login_path();
+        let there = self.ivars().remote.is_some();
         let tools = self.ivars().tools.borrow().clone();
         self.ivars().coverage.shown.borrow_mut().start(SystemTime::now());
         for (tool, folder) in tools {
-            match tool.coverage(&folder, &Scope::All, &self.scratch(), path.as_deref()) {
+            let scratch = self.scratch();
+            let plan = if there {
+                tool.coverage_there(&folder, &Scope::All, &scratch)
+            } else {
+                tool.coverage(&folder, &Scope::All, &scratch, path.as_deref())
+            };
+            match plan {
                 Ok(plan) => {
                     self.ivars().board.borrow_mut().started(tool, &Scope::All);
-                    let key = self.launch(tool, plan.command, Some(Scope::All));
+                    let fetch = there.then(|| self.fetch(&plan.report));
+                    let key = self.launch(tool, plan.command, Some(Scope::All), fetch);
                     self.ivars().coverage.shown.borrow_mut().wait_for(Pending {
                         key,
                         tool,
                         folder,
                         report: plan.report,
                         format: plan.format,
+                        there,
                     });
                 }
                 Err(why) => self.ivars().coverage.shown.borrow_mut().note(unavailable(tool, why)),
@@ -110,17 +115,41 @@ impl TestsPanel {
         self.say_coverage_notes();
     }
 
-    /// Runs with the keys `ended` ended: the reports of those with coverage are read on the disk lane.
+    /// What brings the coverage report `report` of a run on the server back to the panel.
+    fn fetch(&self, report: &Path) -> run::Fetch {
+        let id = self.id();
+        run::Fetch {
+            report: report.to_string_lossy().into_owned(),
+            arrived: Box::new(move |key, text| {
+                main_soon(move || crate::with_panel(id, |panel| panel.coverage_arrived(key, text)));
+            }),
+        }
+    }
+
+    /// Runs with the keys `ended` ended: the reports of those with coverage are read on the disk lane, but for those
+    /// on a server, whose reports come back on their own.
     pub(super) fn coverage_runs_ended(&self, ended: &[u64]) {
         for key in ended {
+            if self.ivars().coverage.shown.borrow().comes_back(*key) {
+                continue;
+            }
             let pending = self.ivars().coverage.shown.borrow_mut().ended(*key);
             if let Some(pending) = pending {
-                self.read_coverage(pending);
+                self.read_coverage(pending, None);
             }
         }
     }
 
-    fn read_coverage(&self, pending: Pending) {
+    /// The report `text` of the run `key` on the server came back.
+    fn coverage_arrived(&self, key: u64, text: String) {
+        let pending = self.ivars().coverage.shown.borrow_mut().ended(key);
+        if let Some(pending) = pending {
+            self.read_coverage(pending, Some(text));
+        }
+    }
+
+    /// Reads the report of `pending`: `text` where it came back from the server, else its file.
+    fn read_coverage(&self, pending: Pending, text: Option<String>) {
         let Pending {
             tool,
             folder,
@@ -129,25 +158,38 @@ impl TestsPanel {
             ..
         } = pending;
         let id = self.id();
+        let generation = self.ivars().coverage.shown.borrow().generation();
         let queued = ide_core::lane::DISK.ask(
-            move || ide_test::coverage::read_file(&format, &report, &folder),
+            move || match text {
+                Some(text) => ide_test::coverage::read_report(&format, &text, &folder),
+                None => ide_test::coverage::read_file(&format, &report, &folder),
+            },
             move |read| {
                 main_soon(move || {
                     let (coverage, written) = read.unwrap_or_default();
-                    crate::with_panel(id, |panel| panel.coverage_read(tool, &coverage, written));
+                    crate::with_panel(id, |panel| panel.coverage_read(generation, tool, &coverage, written));
                 });
             },
         );
         if queued.is_err() {
-            self.coverage_read(tool, &Coverage::default(), BTreeMap::new());
+            self.coverage_read(generation, tool, &Coverage::default(), BTreeMap::new());
         }
     }
 
-    /// The report of `tool` was read, with when its files were last written; one without a file names what the tool
-    /// needs for it.
-    fn coverage_read(&self, tool: Tool, coverage: &Coverage, written: BTreeMap<PathBuf, SystemTime>) {
+    /// Run `key` did not start: the panel waits for no report of it.
+    pub(super) fn coverage_run_not_started(&self, key: u64) {
+        self.ivars().coverage.shown.borrow_mut().not_started(key);
+        self.say_coverage_notes();
+    }
+
+    /// The report of `tool` of the runs counted `generation` was read, with when its files were last written; one
+    /// without a file names what the tool needs for it.
+    fn coverage_read(&self, generation: u64, tool: Tool, coverage: &Coverage, written: BTreeMap<PathBuf, SystemTime>) {
         {
             let mut shown = self.ivars().coverage.shown.borrow_mut();
+            if shown.generation() != generation {
+                return;
+            }
             shown.read();
             shown.wrote(written);
             if coverage.is_empty() {
@@ -187,15 +229,17 @@ fn login_path() -> Option<String> {
     ide_process::tool::var(&env, "PATH").map(str::to_string)
 }
 
-/// Whether any of `tools` can run with coverage on `path`, or why none can; a remote workspace's cannot. Before the
-/// tools are found, a click finds them.
+/// Whether any of `tools` can run with coverage on `path`, or why none can; of a `remote` workspace's tools, whose
+/// PATH is the server's, only that Dango measures them is known. Before the tools are found, a click finds them.
 fn availability(remote: bool, tools: &[(Tool, PathBuf)], path: Option<&str>) -> Result<(), Explained> {
-    if remote {
-        return Err(Explained(t("Abdeckung gibt es nur für Ordner dieses Macs").to_string()));
-    }
     let mut why = Vec::new();
     for (tool, _) in tools {
-        match tool.coverage_ready(path) {
+        let ready = if remote {
+            tool.coverage_measured()
+        } else {
+            tool.coverage_ready(path)
+        };
+        match ready {
             Ok(()) => return Ok(()),
             Err(not) => why.push(unavailable(*tool, not)),
         }
@@ -234,9 +278,11 @@ mod tests {
         assert_eq!(bun.0, tf("{} misst keine Abdeckung.", &["bun test"]));
         assert_eq!(
             availability(true, &[cargo], None),
-            Err(Explained(t("Abdeckung gibt es nur für Ordner dieses Macs").to_string())),
-            "a remote workspace's reports stay on its server"
+            Ok(()),
+            "the PATH of a remote workspace's server is not this Mac's"
         );
+        let bun = availability(true, &[(Tool::Bun, PathBuf::from("/p"))], None).unwrap_err();
+        assert_eq!(bun.0, tf("{} misst keine Abdeckung.", &["bun test"]));
     }
 }
 

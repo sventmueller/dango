@@ -1,10 +1,17 @@
 //! Which calls run on their own, which ask the user first and which are refused (E27, E19): by the thread's profile
 //! and approval mode, the rules the user stored for the project, and the sandbox. Destructive git commands always
-//! ask, whatever the mode or the rules.
+//! ask, whatever the mode or the rules; a few commands are refused whatever anyone allowed (E358); a command that
+//! asks for more than the sandbox gives always asks (E359).
 
+mod hard;
+mod widen;
+
+pub use hard::Forbidden;
+pub(crate) use hard::{Places, forbidden};
 pub use ide_thread::shell::{Destructive, destructive_git};
 use ide_thread::shell::{segments, words};
 use serde::{Deserialize, Serialize};
+pub use widen::{Grant, Widen};
 
 /// Which tools the model is offered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,7 +31,7 @@ pub enum Approval {
     Manual,
     /// Edits in the project run on their own; commands and web requests ask.
     Edits,
-    /// Everything runs on their own, except destructive git commands.
+    /// Everything runs on their own, except destructive git commands and language server commands.
     All,
 }
 
@@ -63,11 +70,25 @@ pub(crate) enum Action {
         inside: bool,
     },
     Command(String),
+    /// Runs a command line with more rights than the sandbox gives.
+    Widened {
+        command: String,
+        widen: Widen,
+    },
     /// Runs a command line whose only destructive git discards the work of a checkpointed workspace, which the
     /// checkpoint brings back (E173, C47).
     Discard(String),
     Fetch {
         host: String,
+    },
+    /// Applies a language server's code action whose server command may change anything the server reaches: it asks
+    /// even where edits run on their own, and no stored rule covers it.
+    ServerCommand {
+        command: String,
+        /// The file the action is for, as the user reads it.
+        path: String,
+        /// Whether it lies in the project or an allowed folder.
+        inside: bool,
     },
     /// Changes nothing outside the thread, such as the to-do list.
     Internal,
@@ -87,6 +108,9 @@ pub(crate) enum Verdict {
         blocked_path: Option<String>,
         /// Whether no answer may be preselected as allowing.
         risky: bool,
+        /// The rights beyond the sandbox the call asks for, which the user may grant for the thread unless a `reason`
+        /// asks as well.
+        widen: Option<Widen>,
     },
     Deny(Refusal),
 }
@@ -100,6 +124,14 @@ pub enum Refusal {
     NoNetwork,
     /// The path lies outside the project and the folders the thread's sandbox allows.
     OutsideSandbox(String),
+    /// The command is refused whatever the approvals say (E358).
+    Forbidden(Forbidden),
+    /// A work order's sandbox gives no more than it has.
+    NoWidening,
+    /// The path lies in a git folder, which the agent's tools never write (E357).
+    GitFolder(String),
+    /// The path holds credentials or keys, which the agent's tools never read (E357).
+    Secret(String),
 }
 
 impl Refusal {
@@ -111,6 +143,16 @@ impl Refusal {
             Refusal::OutsideSandbox(path) => {
                 format!("{path} lies outside the project and the folders the thread's sandbox allows")
             }
+            Refusal::Forbidden(why) => why.for_model(),
+            Refusal::NoWidening => {
+                "a work order's sandbox gets no network and no further folders; run the command without network and \
+                 write_paths"
+                    .into()
+            }
+            Refusal::GitFolder(path) => {
+                format!("{path} lies in a git folder, which the agent's tools never write; the user commits")
+            }
+            Refusal::Secret(path) => format!("{path} holds credentials or keys, which the agent's tools never read"),
         }
     }
 }
@@ -132,6 +174,12 @@ pub struct Policy {
     pub sandbox: bool,
     /// The rules stored for the project.
     pub rules: Vec<Rule>,
+    /// Whether the thread works on a Software Factory order, whose sandbox is never widened.
+    #[serde(default)]
+    pub order: bool,
+    /// The rights beyond the sandbox the user granted for this thread; they end with it (E359).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grants: Vec<Grant>,
 }
 
 impl Policy {
@@ -144,10 +192,25 @@ impl Policy {
             approval: Approval::All,
             sandbox: true,
             rules: Vec::new(),
+            order: true,
+            grants: Vec::new(),
         }
     }
 
-    /// What happens to a call that does `action`.
+    /// What happens to a call that does `action` in the project and home folder of `places`: the commands refused
+    /// for good first, before any approval, stored rule or grant is looked at.
+    pub(crate) fn verdict(&self, action: &Action, places: &Places) -> Verdict {
+        let command = match action {
+            Action::Command(command) | Action::Discard(command) | Action::Widened { command, .. } => command,
+            _ => return self.decide(action),
+        };
+        match forbidden(command, places) {
+            Some(why) => Verdict::Deny(Refusal::Forbidden(why)),
+            None => self.decide(action),
+        }
+    }
+
+    /// What happens to a call that does `action`, by the approvals alone.
     pub(crate) fn decide(&self, action: &Action) -> Verdict {
         match action {
             Action::Internal => Verdict::Allow,
@@ -166,7 +229,18 @@ impl Policy {
                     ask(Some(Rule::Edits), None, None, false)
                 }
             }
+            Action::ServerCommand { path, inside, .. } => {
+                if self.profile == Profile::Ask {
+                    return Verdict::Deny(Refusal::ReadOnly);
+                }
+                if !inside {
+                    return self.outside(path, None);
+                }
+                // E361: the server command asks in every mode, as no approval of edits covers what it does.
+                ask(None, None, None, false)
+            }
             Action::Command(command) => self.command(command),
+            Action::Widened { command, widen } => self.widened(command, widen),
             Action::Discard(command) => self.discard(command),
             Action::Fetch { host } => {
                 if self.sandbox {
@@ -200,6 +274,28 @@ impl Policy {
             return ask(None, Some(Reason::Destructive(why)), None, true);
         }
         self.harmless(command)
+    }
+
+    /// A command that asks for more than the sandbox gives: refused in an order, judged as any command where the
+    /// sandbox is off or the thread's grants cover it, otherwise a question that no mode or stored rule answers.
+    fn widened(&self, command: &str, widen: &Widen) -> Verdict {
+        if self.profile == Profile::Ask {
+            return Verdict::Deny(Refusal::ReadOnly);
+        }
+        if self.order {
+            return Verdict::Deny(Refusal::NoWidening);
+        }
+        if !self.sandbox || widen.grant.within(&self.grants) {
+            return self.command(command);
+        }
+        let destructive = destructive_git(command);
+        Verdict::Ask {
+            rule: None,
+            reason: destructive.map(Reason::Destructive),
+            blocked_path: None,
+            risky: destructive.is_some(),
+            widen: Some(widen.clone()),
+        }
     }
 
     /// A command that discards only the checkpointed workspace's own work: it runs where everything runs on its own,
@@ -287,6 +383,7 @@ fn ask(rule: Option<Rule>, reason: Option<Reason>, blocked_path: Option<String>,
         reason,
         blocked_path,
         risky,
+        widen: None,
     }
 }
 
@@ -314,273 +411,4 @@ fn starts_with_words(words: &[String], prefix: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn policy(approval: Approval, rules: Vec<Rule>) -> Policy {
-        Policy {
-            profile: Profile::Write,
-            approval,
-            sandbox: false,
-            rules,
-        }
-    }
-
-    #[test]
-    fn destructive_git_asks_even_when_everything_is_allowed_and_offers_no_rule() {
-        let all = policy(
-            Approval::All,
-            vec![Rule::Command {
-                prefix: "git push".into(),
-            }],
-        );
-        let Verdict::Ask { rule, risky, .. } = all.decide(&Action::Command("git push -f".into())) else {
-            panic!()
-        };
-        assert_eq!((rule, risky), (None, true));
-        assert_eq!(all.decide(&Action::Command("git push".into())), Verdict::Allow);
-    }
-
-    #[test]
-    fn a_stored_rule_for_the_shell_does_not_let_a_destructive_command_in_it_through() {
-        let stored = vec![
-            Rule::Command { prefix: "sh".into() },
-            Rule::Command { prefix: "git".into() },
-        ];
-        for approval in [Approval::Manual, Approval::Edits, Approval::All] {
-            let policy = policy(approval, stored.clone());
-            for command in ["sh -c 'git push -f'", "git -C x reset --hard", "cd a && git clean -fdx"] {
-                assert!(
-                    matches!(
-                        policy.decide(&Action::Command(command.into())),
-                        Verdict::Ask {
-                            rule: None,
-                            reason: Some(Reason::Destructive(_)),
-                            risky: true,
-                            ..
-                        }
-                    ),
-                    "{command} under {approval:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn dropping_or_clearing_the_stash_asks_every_time_and_can_never_be_stored() {
-        let stored = vec![
-            Rule::Command {
-                prefix: "git stash".into(),
-            },
-            Rule::Command { prefix: "git".into() },
-        ];
-        for approval in [Approval::Manual, Approval::Edits, Approval::All] {
-            let policy = policy(approval, stored.clone());
-            for (command, why) in [
-                ("git stash drop stash@{0}", Destructive::StashDrop),
-                ("git stash clear", Destructive::StashClear),
-            ] {
-                assert_eq!(
-                    policy.decide(&Action::Command(command.into())),
-                    Verdict::Ask {
-                        rule: None,
-                        reason: Some(Reason::Destructive(why)),
-                        blocked_path: None,
-                        risky: true,
-                    },
-                    "{command} under {approval:?}"
-                );
-            }
-        }
-        let all = policy(Approval::All, vec![]);
-        assert_eq!(all.decide(&Action::Command("git stash push".into())), Verdict::Allow);
-    }
-
-    #[test]
-    fn a_stored_prefix_allows_only_commands_whose_every_part_it_covers() {
-        let manual = policy(
-            Approval::Manual,
-            vec![Rule::Command {
-                prefix: "cargo test".into(),
-            }],
-        );
-        assert_eq!(
-            manual.decide(&Action::Command("cargo test -p x".into())),
-            Verdict::Allow
-        );
-        assert_eq!(
-            manual.decide(&Action::Command("cargo test && cargo test --doc".into())),
-            Verdict::Allow
-        );
-        for command in [
-            "cargo test && rm -rf /",
-            "cargo test $(rm -rf /)",
-            "cargo testing",
-            "cargo",
-        ] {
-            assert!(
-                matches!(manual.decide(&Action::Command(command.into())), Verdict::Ask { .. }),
-                "{command}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_offered_rule_is_the_program_and_its_subcommand() {
-        let manual = policy(Approval::Manual, vec![]);
-        let offered = |command: &str| match manual.decide(&Action::Command(command.into())) {
-            Verdict::Ask { rule, .. } => rule,
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(
-            offered("cargo test -p ide-agent"),
-            Some(Rule::Command {
-                prefix: "cargo test".into()
-            })
-        );
-        assert_eq!(
-            offered("RUST_LOG=1 ls -la"),
-            Some(Rule::Command { prefix: "ls".into() })
-        );
-        assert_eq!(offered("ls && pwd"), None);
-    }
-
-    #[test]
-    fn modes_profiles_and_the_sandbox_decide_edits_reads_and_fetches() {
-        let write = |inside| Action::Write {
-            path: "a".into(),
-            inside,
-        };
-        let read_outside = Action::Read {
-            path: "/etc/hosts".into(),
-            inside: false,
-        };
-        let fetch = Action::Fetch { host: "docs.rs".into() };
-        assert!(matches!(
-            policy(Approval::Manual, vec![]).decide(&write(true)),
-            Verdict::Ask { .. }
-        ));
-        assert_eq!(
-            policy(Approval::Manual, vec![Rule::Edits]).decide(&write(true)),
-            Verdict::Allow
-        );
-        assert_eq!(policy(Approval::Edits, vec![]).decide(&write(true)), Verdict::Allow);
-        assert!(matches!(
-            policy(Approval::Edits, vec![]).decide(&write(false)),
-            Verdict::Ask { .. }
-        ));
-        assert!(matches!(
-            policy(Approval::Manual, vec![]).decide(&read_outside),
-            Verdict::Ask {
-                blocked_path: Some(_),
-                ..
-            }
-        ));
-        assert!(matches!(
-            policy(Approval::Edits, vec![]).decide(&fetch),
-            Verdict::Ask { .. }
-        ));
-        assert_eq!(
-            policy(Approval::Manual, vec![Rule::Fetch { host: "docs.rs".into() }]).decide(&fetch),
-            Verdict::Allow
-        );
-        let sandboxed = Policy {
-            sandbox: true,
-            ..policy(Approval::All, vec![])
-        };
-        assert!(matches!(sandboxed.decide(&read_outside), Verdict::Deny(_)));
-        assert!(matches!(sandboxed.decide(&fetch), Verdict::Deny(_)));
-        assert!(matches!(sandboxed.decide(&write(false)), Verdict::Deny(_)));
-        let reader = Policy {
-            profile: Profile::Ask,
-            ..policy(Approval::All, vec![])
-        };
-        assert!(matches!(reader.decide(&write(true)), Verdict::Deny(_)));
-        assert!(matches!(reader.decide(&Action::Command("ls".into())), Verdict::Deny(_)));
-    }
-
-    #[test]
-    fn an_order_builder_works_in_the_project_without_asking_and_is_refused_outside_it() {
-        let builder = Policy::order(true);
-        let inside = Action::Write {
-            path: "src/a.rs".into(),
-            inside: true,
-        };
-        let outside = Action::Read {
-            path: "~/.ssh/id_ed25519".into(),
-            inside: false,
-        };
-        assert_eq!(builder.decide(&inside), Verdict::Allow);
-        assert_eq!(builder.decide(&Action::Command("cargo build".into())), Verdict::Allow);
-        assert!(matches!(
-            builder.decide(&outside),
-            Verdict::Deny(Refusal::OutsideSandbox(_))
-        ));
-        let fetch = Action::Fetch { host: "docs.rs".into() };
-        assert_eq!(builder.decide(&fetch), Verdict::Deny(Refusal::NoNetwork));
-        let reader = Policy::order(false);
-        assert_eq!(reader.decide(&inside), Verdict::Deny(Refusal::ReadOnly));
-        assert_eq!(
-            reader.decide(&Action::Command("ls".into())),
-            Verdict::Deny(Refusal::ReadOnly)
-        );
-        assert_eq!(
-            reader.decide(&Action::Read {
-                path: "src/a.rs".into(),
-                inside: true
-            }),
-            Verdict::Allow
-        );
-    }
-
-    #[test]
-    fn only_git_that_discards_the_folders_own_work_counts_as_such() {
-        for command in [
-            "git reset --hard",
-            "git clean -fd",
-            "git reset --hard HEAD~1 && git clean -fdx",
-            "cargo test; git clean -fd",
-        ] {
-            assert!(discards_only_own_work(command), "{command}");
-        }
-        for command in [
-            "git status",
-            "git push -f",
-            "git reset --hard && git push --force",
-            "git stash drop",
-            "git -C ../main reset --hard",
-            "git --git-dir=../main/.git reset --hard",
-            "GIT_DIR=../main/.git git reset --hard",
-            "sh -c 'git reset --hard'",
-            "cd ../main && git reset --hard",
-            "command cd ../main && git reset --hard",
-            "builtin pushd ../main; git clean -fd",
-            "git -c core.worktree=../main clean -fd",
-            "GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=../main GIT_CONFIG_COUNT=1 git reset --hard",
-        ] {
-            assert!(!discards_only_own_work(command), "{command}");
-        }
-    }
-
-    #[test]
-    fn an_orders_builder_discards_its_own_work_without_asking_and_nothing_else_does() {
-        let builder = Policy::order(true);
-        let discard = Action::Discard("git reset --hard".into());
-        assert_eq!(builder.decide(&discard), Verdict::Allow);
-        assert!(matches!(
-            builder.decide(&Action::Command("git reset --hard".into())),
-            Verdict::Ask {
-                reason: Some(Reason::Destructive(_)),
-                ..
-            }
-        ));
-        assert_eq!(Policy::order(false).decide(&discard), Verdict::Deny(Refusal::ReadOnly));
-        assert!(matches!(
-            policy(Approval::Manual, Vec::new()).decide(&discard),
-            Verdict::Ask {
-                reason: Some(Reason::Destructive(_)),
-                ..
-            }
-        ));
-    }
-}
+mod tests;

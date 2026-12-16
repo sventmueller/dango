@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Te reviewen wijzigingen";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} regels toegevoegd, {} verwijderd";
 "{} durchgesehen" = "{} bekeken";
+"Passphrase für {}" = "Wachtwoordzin voor {}";
+"Benutzername für {}" = "Gebruikersnaam voor {}";
+"Die Datei liegt nicht im Repository." = "Het bestand staat niet in de repository.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "De regels zijn nieuw of gewijzigd sinds de laatste commit; een link zou andere tekst tonen.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "De branch heeft geen upstream, en er is geen remote 'origin'.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "De branch heeft geen upstream; een link naar regels toont ze alleen op zijn upstream.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "De commit is nog niet gepubliceerd op {}. Na een push kun je de link kopiëren.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Hoe de webpagina's van {} zijn opgebouwd, is niet bekend. Voor een eigen GitHub- of GitLab-server helpt een hostregel in de CI-instellingen.";
+"Kein Link kopiert" = "Geen link gekopieerd";
+"Die Datei hat Konflikte." = "Het bestand heeft conflicten.";
+"Konflikte lösen" = "Los conflicten op";
+"Ausschnitt schließen" = "Sluit fragment";
+"{} annehmen" = "Accepteer {}";

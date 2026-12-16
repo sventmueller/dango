@@ -46,6 +46,10 @@ name = "checkpoints_there"
 required-features = ["checkpoints"]
 
 [[test]]
+name = "turn_rejections"
+required-features = ["checkpoints"]
+
+[[test]]
 name = "gate_dir"
 required-features = ["orders"]
 

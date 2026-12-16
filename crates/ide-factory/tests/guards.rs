@@ -73,6 +73,39 @@ fn work_by_hand_voids_a_partial_acceptance() {
 }
 
 #[test]
+fn an_edit_in_the_review_is_committed_and_reviewed_again_as_an_intervention() {
+    let mut app = app();
+    let id = app.order("o1");
+    app.settle();
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
+    let commits = |app: &App| {
+        app.effects
+            .iter()
+            .filter(|e| matches!(e, Effect::Commit { .. }))
+            .count()
+    };
+    let before = commits(&app);
+    app.send(InputKind::Edited(id.clone()));
+    app.settle();
+    asks_g2_again(&app, &id);
+    assert_eq!(commits(&app), before + 1, "the edit is committed as a state of its own");
+    assert_eq!(app.get(&id).crew().interventions(), 1);
+}
+
+#[test]
+fn an_edit_is_refused_while_the_order_does_not_wait_for_acceptance() {
+    let mut app = app();
+    app.hold.insert("run_gate");
+    let id = app.order("o1");
+    app.settle();
+    assert_eq!(app.station(&id), Station::Review);
+    let before = app.effects.len();
+    app.send(InputKind::Edited(id.clone()));
+    assert_eq!(app.get(&id).crew().interventions(), 0);
+    assert!(!app.effects[before..].iter().any(|e| matches!(e, Effect::Commit { .. })));
+}
+
+#[test]
 fn a_rule_change_while_hunks_are_reversed_voids_the_partial_acceptance() {
     let mut app = app();
     let id = app.order("o1");

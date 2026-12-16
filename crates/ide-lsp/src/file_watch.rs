@@ -11,14 +11,14 @@ use serde_json::Value;
 
 /// A glob as the protocol's `GlobPattern` has it, its `{a,b}` alternatives expanded: `**` any run of folders, `*` and
 /// `?` within a name, and `[…]` classes.
-struct Glob(Vec<Vec<char>>);
+pub(crate) struct Glob(Vec<Vec<char>>);
 
 impl Glob {
-    fn new(pattern: &str) -> Glob {
+    pub(crate) fn new(pattern: &str) -> Glob {
         Glob(alternatives(pattern).iter().map(|p| p.chars().collect()).collect())
     }
 
-    fn matches(&self, path: &str) -> bool {
+    pub(crate) fn matches(&self, path: &str) -> bool {
         let path: Vec<char> = path.chars().collect();
         self.0.iter().any(|pattern| glob(pattern, &path))
     }

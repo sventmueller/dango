@@ -667,6 +667,7 @@ fn commit_content(mtm: MainThreadMarker, view: &EditorTextView, commit: &BlameCo
     buttons.setSpacing(ide_ui_common::style::space::M);
     for (title, action) in [
         (t("Commit-ID kopieren"), sel!(ideBlameCopyHash:)),
+        (t("Link zum Commit kopieren"), sel!(ideBlameCopyLink:)),
         (t("Im Graph zeigen"), sel!(ideBlameShowInGraph:)),
         (t("Diff zeigen"), sel!(ideBlameShowDiff:)),
     ] {
@@ -724,6 +725,15 @@ pub(crate) fn copy_hash(view: &EditorTextView) {
     pasteboard.clearContents();
     pasteboard.setString_forType(&ns(commit.hash.as_str()), constant!(NSPasteboardTypeString));
     dismiss(view);
+}
+
+/// The popover's "Link zum Commit kopieren" (E364).
+pub(crate) fn copy_link(view: &EditorTextView) {
+    let shown = view.ivars().blame.borrow().shown.clone();
+    if let (Some((loaded, commit)), Some(workspace)) = (shown, view.workspace()) {
+        dismiss(view);
+        ide_ui_git::copy_commit_link(workspace, &loaded.repo_root, commit.hash);
+    }
 }
 
 /// The popover's "Im Graph zeigen": the commit in the Git panel's history (E74).

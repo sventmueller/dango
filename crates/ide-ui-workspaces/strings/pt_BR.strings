@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Servidor do {}…";
+"Übergeordneter Ordner" = "Pasta Superior";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "A pasta é criada dentro da pasta exibida, no servidor.";
+"Server hinzufügen …" = "Adicionar Servidor…";
+"Server entfernen" = "Remover Servidor";
+"Vertrauen vom iPhone entziehen" = "Retirar Confiança Dada pelo iPhone";
+"Dieser Mac" = "Este Mac";
+"Vom iPhone vertraut" = "Confiável pelo iPhone";

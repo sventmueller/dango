@@ -170,6 +170,10 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
             })
             .collect();
     }
+    records.retain(|record| {
+        record.remote.is_some()
+            || (record.project.as_deref()).is_none_or(|folder| !crate::server_workspaces::left_out(cx, folder))
+    });
     let reopen = settings.get(&keys::REOPEN_PROJECTS);
     // Each remote workspace's machine comes back first, which makes its folder here and is held by its window.
     let remotes = reconnect(cx, &mut records, reopen);
@@ -219,6 +223,15 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
     };
     later::start(later, mtm);
     count
+}
+
+/// The local workspaces of the record, in its order, with the names the user gave them.
+pub(crate) fn recorded_workspaces() -> Vec<(PathBuf, Option<String>)> {
+    let mut state = State::load_user();
+    (stored::load(&mut state).into_iter())
+        .filter(|record| record.remote.is_none())
+        .filter_map(|record| Some((record.project?, record.name)))
+        .collect()
 }
 
 /// The machines of the remote workspaces of `records`, connecting, if the windows come back; else the records forget

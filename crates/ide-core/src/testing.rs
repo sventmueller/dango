@@ -1,7 +1,11 @@
 //! What the crates' tests and the app's self-tests share, behind the feature `testing`: a folder of its own for each
-//! test that goes away with it, an executable script in it, a writer that fails, a wait for a condition, and a thread's
-//! CPU time for timing budgets.
+//! test that goes away with it, an executable script in it, a writer that fails, a wait for a condition, a thread's
+//! CPU time for timing budgets, and a test's own clock and order of work (E354).
 #![expect(clippy::panic, reason = "test support: a failure is the test's report")]
+
+mod deterministic;
+
+pub use deterministic::{Deterministic, ITERATIONS_VARIABLE, ManualClock, RunQueue, SEED_VARIABLE, deterministic};
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -144,7 +148,8 @@ pub fn named_pipe(path: &Path) {
     assert!(made.is_ok_and(|status| status.success()), "mkfifo {}", path.display());
 }
 
-/// Polls `condition` until it holds, panicking with `what` once `limit` passed without it.
+/// Polls `condition` until it holds, panicking with `what` once `limit` passed without it. Where the code under test
+/// takes its time and its threads from outside, [`Deterministic`] reaches the state in order instead.
 #[track_caller]
 pub fn eventually(limit: std::time::Duration, what: &str, mut condition: impl FnMut() -> bool) {
     let deadline = std::time::Instant::now() + limit;

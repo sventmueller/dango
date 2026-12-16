@@ -564,6 +564,29 @@ pub enum Action {
         /// The Mac's [`crate::Accounts::target`].
         target: String,
     },
+    /// Puts folder `folder` on the list of the server that `server` names, [`crate::server_target`], made first with
+    /// `make_folder` and trusted with `trust` (E388).
+    CreateWorkspace {
+        server: String,
+        /// The folder's path on the server, absolute or under its home folder.
+        folder: String,
+        /// The name the list shows, the folder's name when `None`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        make_folder: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        trust: bool,
+    },
+    /// Takes workspace `workspace` off its server's list, leaving its files; the server answers with a
+    /// [`crate::Detail::Busy`] naming what still runs there unless `stop` ends it.
+    RemoveWorkspace {
+        workspace: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stop: bool,
+    },
+    /// Trusts the folder of workspace `workspace`, or takes the trust back (E22).
+    TrustWorkspace { workspace: String, trusted: bool },
 }
 
 impl Action {
@@ -588,7 +611,10 @@ impl Action {
             | Action::NewOrder { workspace, .. }
             | Action::CreateFile { workspace, .. }
             | Action::SaveFile { workspace, .. }
-            | Action::NewTerminal { workspace, .. } => workspace,
+            | Action::NewTerminal { workspace, .. }
+            | Action::RemoveWorkspace { workspace, .. }
+            | Action::TrustWorkspace { workspace, .. } => workspace,
+            Action::CreateWorkspace { server, .. } => server,
             Action::Fetch(want) => want.target(),
             Action::Watch { sessions } => sessions.first().map_or("", String::as_str),
             Action::UseAccount { target, .. } | Action::ReadUsage { target } => target,
@@ -617,7 +643,10 @@ impl Action {
             | Action::NewOrder { workspace, .. }
             | Action::CreateFile { workspace, .. }
             | Action::SaveFile { workspace, .. }
-            | Action::NewTerminal { workspace, .. } => Some(workspace),
+            | Action::NewTerminal { workspace, .. }
+            | Action::RemoveWorkspace { workspace, .. }
+            | Action::TrustWorkspace { workspace, .. } => Some(workspace),
+            Action::CreateWorkspace { server, .. } => Some(server),
             Action::Fetch(want) => Some(want.target_mut()),
             Action::Watch { .. } => None,
             Action::UseAccount { target, .. } | Action::ReadUsage { target } => Some(target),

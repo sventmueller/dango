@@ -99,7 +99,7 @@ define_class!(
 
     unsafe impl NSControlTextEditingDelegate for DebugPanel {
         #[unsafe(method(control:textView:doCommandBySelector:))]
-        fn do_command(&self, control: &NSControl, _text: &NSTextView, selector: Sel) -> bool {
+        fn do_command(&self, control: &NSControl, text: &NSTextView, selector: Sel) -> bool {
             guarded(false, || {
                 let Some(field) = control.downcast_ref::<NSTextField>() else {
                     return false;
@@ -108,6 +108,8 @@ define_class!(
                     self.console_key(field, true)
                 } else if selector == sel!(moveDown:) {
                     self.console_key(field, false)
+                } else if selector == sel!(insertTab:) || selector == sel!(complete:) {
+                    super::values::console_complete(self, field, text)
                 } else {
                     false
                 }
@@ -226,6 +228,16 @@ define_class!(
                 let row = self.ui().outline.clickedRow();
                 self.activate_row(row);
             });
+        }
+
+        #[unsafe(method(ideDebugEditValue:))]
+        fn edit_value_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || super::values::edit_clicked_value(self));
+        }
+
+        #[unsafe(method(ideDebugCompletion:))]
+        fn completion_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || super::values::completion_chosen(self, sender));
         }
 
         #[unsafe(method(ideDebugEvaluate:))]

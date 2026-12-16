@@ -48,3 +48,10 @@
 "{}, {}" = "{}، {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "خادم {}…";
+"Übergeordneter Ordner" = "المجلد الحاوي";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "يُنشأ المجلد داخل المجلد المعروض على الخادم.";
+"Server hinzufügen …" = "إضافة خادم…";
+"Server entfernen" = "إزالة الخادم";
+"Vertrauen vom iPhone entziehen" = "إلغاء الثقة الممنوحة من iPhone";
+"Dieser Mac" = "جهاز Mac هذا";
+"Vom iPhone vertraut" = "موثوق من iPhone";

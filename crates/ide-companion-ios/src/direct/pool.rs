@@ -62,6 +62,15 @@ pub(crate) fn set_front(front: bool) {
 pub(crate) fn with<T>(
     server: &Server,
     version: &str,
+    call: impl FnMut(&mut Connection) -> io::Result<T>,
+) -> io::Result<T> {
+    with_opened(server, || Connection::open(server, version), call)
+}
+
+/// `with`, opening a connection with `open` where none is kept.
+fn with_opened<T>(
+    server: &Server,
+    open: impl FnOnce() -> io::Result<Connection>,
     mut call: impl FnMut(&mut Connection) -> io::Result<T>,
 ) -> io::Result<T> {
     let slot = slot(server.credentials.fingerprint);
@@ -82,7 +91,7 @@ pub(crate) fn with<T>(
             return result;
         }
     }
-    let mut connection = Connection::open(server, version)?;
+    let mut connection = open()?;
     let result = call(&mut connection);
     let usable = result
         .as_ref()
@@ -135,37 +144,32 @@ fn keep() -> bool {
 fn ping() {
     loop {
         std::thread::sleep(PING);
-        let slots: Vec<Slot> = {
-            let mut pool = pool();
-            if !pool.front || pool.slots.is_empty() {
-                pool.pinging = false;
-                return;
-            }
-            pool.slots.iter().map(|(_, slot)| Arc::clone(slot)).collect()
-        };
-        for slot in slots {
-            let Ok(mut kept) = slot.try_lock() else { continue };
-            if let Some(connection) = kept.as_mut()
-                && connection.status().is_err()
-            {
-                kept.take();
-            }
+        if !ping_once() {
+            return;
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_closed_connection_counts_as_hung_up() {
-        assert!(hung_up(&io::Error::from(io::ErrorKind::UnexpectedEof)));
-        assert!(hung_up(&io::Error::from(io::ErrorKind::BrokenPipe)));
-        assert!(
-            !hung_up(&io::Error::from(io::ErrorKind::WouldBlock)),
-            "a timeout may have reached the server"
-        );
-        assert!(!hung_up(&io::Error::from(io::ErrorKind::InvalidData)));
+/// One round of [`ping`]; whether the pings go on.
+fn ping_once() -> bool {
+    let slots: Vec<Slot> = {
+        let mut pool = pool();
+        if !pool.front || pool.slots.is_empty() {
+            pool.pinging = false;
+            return false;
+        }
+        pool.slots.iter().map(|(_, slot)| Arc::clone(slot)).collect()
+    };
+    for slot in slots {
+        let Ok(mut kept) = slot.try_lock() else { continue };
+        if let Some(connection) = kept.as_mut()
+            && connection.status().is_err()
+        {
+            kept.take();
+        }
     }
+    true
 }
+
+#[cfg(test)]
+mod tests;

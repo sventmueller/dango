@@ -19,6 +19,7 @@ pub mod net;
 mod serve;
 pub mod tabs;
 mod terminals;
+mod workspaces;
 
 pub use client::{CallError, Client, ConnectError};
 pub use hub::{Ending, Hub};

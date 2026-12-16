@@ -73,3 +73,7 @@
 "Kopieren" = "Copiar";
 "Lädt …" = "Cargando…";
 "Schließen" = "Cerrar";
+"Stattdessen eintippen: {}" = "Escribir en su lugar: {}";
+"Port {} belegt von {} (PID {})" = "Puerto {} ocupado por {} (PID {})";
+"Port {} ist schon belegt" = "El puerto {} ya está en uso";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Lo pone en la entrada sin ejecutarlo";

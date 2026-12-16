@@ -73,3 +73,7 @@
 "Kopieren" = "Kopírovať";
 "Lädt …" = "Načítava sa…";
 "Schließen" = "Zatvoriť";
+"Stattdessen eintippen: {}" = "Namiesto toho napísať: {}";
+"Port {} belegt von {} (PID {})" = "Port {} používa {} (PID {})";
+"Port {} ist schon belegt" = "Port {} je už obsadený";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Vloží príkaz do vstupu bez spustenia";

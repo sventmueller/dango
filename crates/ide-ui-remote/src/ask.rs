@@ -42,7 +42,7 @@ pub(crate) type Asking = (Retained<objc2_app_kit::NSAlert>, Option<Retained<NSTe
 /// Answers `question`: the kept password once per opening, else whatever the user says.
 pub(crate) fn answer(question: Question) {
     let Some(remote) = host().by_token(&question.token) else {
-        question.answer(None);
+        answer_for_server(question);
         return;
     };
     let kind = ide_remote::askpass::kind(&question.prompt);
@@ -63,6 +63,26 @@ pub(crate) fn answer(question: Question) {
         }
     }
     ask_user(&remote, kind, question);
+}
+
+/// Answers `question` of a server connection without a workspace with the password kept for its machine, else not:
+/// such a connection has no window to ask in, so an unknown host key is never taken.
+fn answer_for_server(question: Question) {
+    let target = host().server_by_token(&question.token);
+    let Some(target) = target.filter(|_| ide_remote::askpass::kind(&question.prompt) == Kind::Secret) else {
+        question.answer(None);
+        return;
+    };
+    let reading = account(&target);
+    let passwords = host().passwords();
+    first_of(
+        host().keychain_lane(),
+        move || passwords.get(&reading),
+        KEPT_WAIT,
+        move |read| {
+            question.answer(read.and_then(Result::ok).flatten());
+        },
+    );
 }
 
 /// Hands what `read` gives on the keychain's lane to `then`, or `None` once `limit` passed without it, whichever comes

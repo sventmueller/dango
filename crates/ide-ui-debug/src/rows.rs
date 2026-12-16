@@ -266,6 +266,13 @@ impl DebugPanel {
                     menu.addItem(&entry);
                 }
             }
+            if let Some(Row::Node(path)) = row_of(&item)
+                && self.read().edit_target(&path).is_some()
+            {
+                let entry = ide_ui_common::util::item(mtm, t("Wert ändern …"), Some(sel!(ideDebugEditValue:)), "");
+                set_target(&entry, self);
+                menu.addItem(&entry);
+            }
             if let Some(Row::Node(Path::Watch(index, names))) = row_of(&item)
                 && names.is_empty()
             {
