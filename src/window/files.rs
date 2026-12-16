@@ -69,6 +69,19 @@ impl ide_ui_files::Host for FilesHost {
         self.with(workspace, |controller| controller.open_file_in_pane(path, pane));
     }
 
+    fn rename(&self, root: &Path, from: &Path, to: &Path, done: Box<dyn FnOnce(std::io::Result<()>)>) {
+        let (source, target) = (from.to_path_buf(), to.to_path_buf());
+        let state = self.0.with(|cx| cx.lsp().clone()).unwrap_or_default();
+        ide_ui_lsp::rename_following(
+            &state,
+            root,
+            from,
+            to,
+            Box::new(move || std::fs::rename(&source, &target)),
+            done,
+        );
+    }
+
     fn open_as_preview(&self, workspace: WorkspaceId, path: &Path) {
         ide_ui_preview::open_drawing(workspace, path);
     }

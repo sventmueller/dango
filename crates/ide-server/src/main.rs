@@ -15,10 +15,11 @@ mod cli_error;
 mod net_cli;
 mod run;
 mod service;
+mod workspace_cli;
 
 use cli_error::CliError;
 
-const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | hold | setup | uninstall | version";
+const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | bridge | run [--name <name>] -- <program> … | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | workspace … | setup | uninstall | version";
 const ASK: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
@@ -56,7 +57,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "devices" => net_cli::devices(endpoint),
         "revoke" => net_cli::revoke(endpoint, rest),
         "network" => net_cli::network(endpoint, rest),
-        "hold" => hold(endpoint),
+        "workspace" => workspace_cli::workspace(endpoint, rest),
         "setup" => service::setup(),
         "uninstall" => service::uninstall(),
         "version" => {
@@ -140,44 +141,6 @@ fn detached(program: std::path::PathBuf) -> std::process::Command {
 
 fn connect(endpoint: &Endpoint) -> Result<Client, CliError> {
     Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION).map_err(CliError::NoServer)
-}
-
-/// `ide-server hold`: keeps the remote workspaces a Mac writes to standard input as
-/// `{"by": …, "workspaces": [{"folder": …, "name": …, "trusted": …}]}`, starting the server where none runs.
-fn hold(endpoint: &Endpoint) -> Result<(), CliError> {
-    let mut input = String::new();
-    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
-    let held: Held = serde_json::from_str(&input).map_err(CliError::NotWorkspaces)?;
-    let client = match connect(endpoint) {
-        Ok(client) => client,
-        Err(_) => {
-            service::start()?;
-            net_cli::wait_for_server(|| connect(endpoint))?
-        }
-    };
-    let ids: Vec<String> = (held.workspaces.iter())
-        .map(|workspace| ide_server::cloud::held_id(&workspace.folder))
-        .collect();
-    let call = Call::HoldWorkspaces {
-        by: held.by,
-        workspaces: held.workspaces,
-    };
-    match client.call(call, ASK)? {
-        Reply::Done => {
-            for id in ids {
-                println!("{id}");
-            }
-            Ok(())
-        }
-        Reply::Refused { reason } => Err(CliError::Refused(reason)),
-        _ => Err(CliError::Unexpected),
-    }
-}
-
-#[derive(serde::Deserialize)]
-struct Held {
-    by: String,
-    workspaces: Vec<ide_wire::HeldWorkspace>,
 }
 
 fn status(endpoint: &Endpoint) -> Result<(), CliError> {

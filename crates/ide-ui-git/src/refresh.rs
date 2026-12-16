@@ -1,12 +1,15 @@
 //! The Git panel's controller for what it shows: building it for a workspace, reading git on the git lane when the
 //! folder changed, handing the result to the model and bringing the views in line.
 
-use std::cell::Cell;
-use std::path::Path;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ide_git::{Git, Policy, Status, StatusOptions};
+use ide_core::LockRepairing;
+use ide_git::{Git, Policy, Repository, Status, StatusOptions};
 
 use super::model::{Loaded, Model, Phase, RowKey, Section};
 use super::panel::{GitPanel, with_panel};
@@ -43,11 +46,61 @@ pub(crate) struct Watch {
     unread: Cell<bool>,
     /// Whether the ages of the commits are said again every minute, which only a panel on view does.
     ages: Cell<bool>,
+    /// What changed since the last read began, which the next one reads.
+    pending: RefCell<Pending>,
+    /// The last status read, which a read of only the files that changed merges into (E363); used on the git lane.
+    base: Arc<Mutex<Option<Base>>>,
+}
+
+/// What changed since a read began.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum Pending {
+    /// Anything may have: the whole status is read.
+    #[default]
+    Everything,
+    /// Only these files changed, and the status of only them is merged into the last one.
+    Files(BTreeSet<PathBuf>),
+}
+
+impl Pending {
+    /// Notes that `files` changed; so many that a read of only them would not pay make it everything.
+    fn add(&mut self, files: &[PathBuf]) {
+        if let Pending::Files(known) = self {
+            known.extend(files.iter().cloned());
+            if known.len() >= ide_git::MOST_SCOPED_PATHS {
+                *self = Pending::Everything;
+            }
+        }
+    }
+}
+
+/// The last status read and what it was read for.
+pub(crate) struct Base {
+    root: PathBuf,
+    policy: Policy,
+    options: StatusOptions,
+    status: Status,
 }
 
 impl Watch {
     /// Something changed on disk: git is read again where the panel or its branch shows, else once it does.
     pub(crate) fn changed(&self, panel: &GitPanel) {
+        *self.pending.borrow_mut() = Pending::Everything;
+        self.changed_on_disk(panel);
+    }
+
+    /// Only `files` changed on disk, nothing in `.git` and no folder: the next read asks git about them alone.
+    pub(crate) fn files_changed(&self, panel: &GitPanel, files: &[PathBuf]) {
+        self.pending.borrow_mut().add(files);
+        self.changed_on_disk(panel);
+    }
+
+    /// The next read reads the whole status, as after anything the panel did itself.
+    pub(crate) fn read_everything(&self) {
+        *self.pending.borrow_mut() = Pending::Everything;
+    }
+
+    fn changed_on_disk(&self, panel: &GitPanel) {
         if !crate::host::style().on_demand || panel.on_view() {
             self.schedule(panel);
         } else {
@@ -66,7 +119,7 @@ impl Watch {
     fn schedule(&self, panel: &GitPanel) {
         if self.schedule_once() {
             let id = panel.id();
-            main_after(DEBOUNCE, move || with_panel(id, GitPanel::start_refresh));
+            main_after(DEBOUNCE, move || with_panel(id, refresh_changed));
         }
     }
 
@@ -86,12 +139,17 @@ impl Watch {
         let at = work::At::of(panel.policy(), &root);
         let status = status_options();
         let id = panel.id();
+        let since = Since {
+            pending: self.pending.replace(Pending::Files(BTreeSet::new())),
+            base: self.base.clone(),
+        };
         let queued = work::local(
-            move || load(&root, &at, status, limit),
+            move || load(&root, &at, status, limit, &since),
             move |loaded| with_panel(id, |panel| panel.watch().loaded(panel, loaded)),
         );
         if !queued {
             self.running.set(false);
+            self.read_everything();
             self.schedule(panel);
         }
     }
@@ -237,16 +295,8 @@ impl GitPanel {
     /// Reads git now, or right after the read that is running; nothing where the app starts no git without the user's
     /// trust.
     pub(crate) fn start_refresh(&self) {
-        if self.policy() == Policy::Untrusted && !crate::host::style().runs_untrusted {
-            self.watch().give_up();
-            {
-                let mut state = self.state();
-                state.phase = Phase::Untrusted;
-                state.repo = None;
-            }
-            return self.show_phase();
-        }
-        self.watch().start(self);
+        self.watch().read_everything();
+        refresh_changed(self);
     }
 
     /// Puts every view in line with the state, as far as they are built, and the toolbars and the sidebar's count.
@@ -304,16 +354,103 @@ impl GitPanel {
     }
 }
 
-/// Everything the panel shows, with up to `limit` commits, read on the git lane as `at` says, and its rows and graph.
-fn load(root: &Path, at: &work::At, status: StatusOptions, limit: usize) -> Loaded {
-    let Some(git) = work::git() else { return Loaded::NoGit };
-    let Some(git) = git.at(&at.place) else {
-        return Loaded::WaitsForServer;
-    };
-    read(&git, root, at.policy, status, limit)
+/// What changed since the last read, and that read's status.
+pub(crate) struct Since {
+    pending: Pending,
+    base: Arc<Mutex<Option<Base>>>,
 }
 
-fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, limit: usize) -> Loaded {
+/// Reads git for what changed on disk since the last read of `panel`, as its watch gathered it.
+fn refresh_changed(panel: &GitPanel) {
+    if panel.policy() == Policy::Untrusted && !crate::host::style().runs_untrusted {
+        panel.watch().give_up();
+        {
+            let mut state = panel.state();
+            state.phase = Phase::Untrusted;
+            state.repo = None;
+        }
+        return panel.show_phase();
+    }
+    panel.watch().start(panel);
+}
+
+impl Since {
+    /// A read with nothing to start from.
+    #[cfg(test)]
+    fn nothing() -> Since {
+        Since {
+            pending: Pending::Everything,
+            base: Arc::default(),
+        }
+    }
+
+    /// Drops the last status, so that the next read reads the whole one.
+    fn forget(&self) {
+        *self.base.lock_or_reset("git status base") = None;
+    }
+
+    /// The status of `repo` read with `options`: of only the files that changed, merged into the last status, where
+    /// that one fits and git on this Mac can tell; else the whole status.
+    fn status(&self, repo: &Repository, there: bool, options: StatusOptions) -> ide_git::Result<Status> {
+        let mut base = self.base.lock_or_reset("git status base");
+        let fits = |base: &&Base| {
+            base.root == repo.root() && base.policy == repo.policy() && base.options == options && !there
+        };
+        let scoped = match (&self.pending, base.as_ref().filter(fits)) {
+            (Pending::Files(files), Some(last)) => {
+                let files: Vec<PathBuf> = files.iter().cloned().collect();
+                ide_git::status_of_paths(repo, &last.status, options, &files)
+                    .ok()
+                    .flatten()
+            }
+            _ => None,
+        };
+        let status = match scoped {
+            Some(status) => status,
+            None => repo.status(options).inspect_err(|_| *base = None)?,
+        };
+        *base = Some(Base {
+            root: repo.root().to_path_buf(),
+            policy: repo.policy(),
+            options,
+            status: status.clone(),
+        });
+        Ok(status)
+    }
+}
+
+/// Everything the panel shows, with up to `limit` commits, read on the git lane as `at` says, and its rows and graph.
+fn load(root: &Path, at: &work::At, status: StatusOptions, limit: usize, since: &Since) -> Loaded {
+    let git = work::git().map(|git| git.at(&at.place));
+    let Some(Some(git)) = git else {
+        since.forget();
+        return if git.is_none() {
+            Loaded::NoGit
+        } else {
+            Loaded::WaitsForServer
+        };
+    };
+    read(&git, root, at.policy, status, limit, since)
+}
+
+/// What [`read_repository`] reads; a read that ends before the status forgets the last one, as it took the files that
+/// changed since.
+fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, limit: usize, since: &Since) -> Loaded {
+    let loaded = read_repository(git, root, policy, status, limit, since);
+    if !matches!(loaded, Loaded::Ready { .. }) {
+        since.forget();
+    }
+    loaded
+}
+
+fn read_repository(
+    git: &Git,
+    root: &Path,
+    policy: Policy,
+    status: StatusOptions,
+    limit: usize,
+    since: &Since,
+) -> Loaded {
     if git.program().is_none() {
         return Loaded::NoGit;
     }
@@ -323,7 +460,7 @@ fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, limit: us
         Err(ide_git::Error::GitMissing) => return Loaded::NoGit,
         Err(error) => return Loaded::Failed(problem(&error)),
     };
-    let status = match repo.status(status) {
+    let status = match since.status(&repo, git.is_there(), status) {
         Ok(status) => status,
         Err(error) => return Loaded::Failed(problem(&error)),
     };
@@ -397,6 +534,87 @@ mod tests {
     }
 
     #[test]
+    fn files_gather_until_a_read_and_too_many_or_anything_else_read_everything() {
+        let mut pending = Pending::Files(BTreeSet::new());
+        pending.add(&[PathBuf::from("/r/a"), PathBuf::from("/r/b")]);
+        pending.add(&[PathBuf::from("/r/a")]);
+        assert_eq!(pending, Pending::Files(["/r/a".into(), "/r/b".into()].into()));
+        let many: Vec<PathBuf> = (0..ide_git::MOST_SCOPED_PATHS)
+            .map(|n| format!("/r/{n}").into())
+            .collect();
+        pending.add(&many);
+        assert_eq!(pending, Pending::Everything);
+        pending.add(&[PathBuf::from("/r/a")]);
+        assert_eq!(pending, Pending::Everything, "nothing narrows it again before a read");
+        assert_eq!(
+            Watch::default().pending.take(),
+            Pending::Everything,
+            "the first read reads everything"
+        );
+    }
+
+    #[test]
+    fn a_read_of_the_changed_files_starts_from_the_last_status_and_keeps_its_own() {
+        let scratch = ide_core::testing::scratch("git-panel-scoped");
+        let root = scratch.join("repo");
+        std::fs::create_dir_all(&root).unwrap();
+        let environment = vec![
+            ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+            ("HOME".to_string(), scratch.to_string_lossy().into_owned()),
+            ("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string()),
+            ("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string()),
+        ];
+        let made = std::process::Command::new("/usr/bin/git")
+            .args(["init", "--quiet"])
+            .current_dir(&root)
+            .env_clear()
+            .envs(environment.clone())
+            .status()
+            .unwrap();
+        assert!(made.success());
+        std::fs::write(root.join("a.txt"), "a").unwrap();
+        let git = Git::new(&ide_process::Supervisor::new(), environment);
+        let repo = git.discover(&root, Policy::Trusted).unwrap();
+        let options = StatusOptions::default();
+        let base = Arc::new(Mutex::new(None));
+        let since = |pending| Since {
+            pending,
+            base: base.clone(),
+        };
+        let first = since(Pending::Files(BTreeSet::new()))
+            .status(&repo, false, options)
+            .unwrap();
+        assert_eq!(first.entries.len(), 1, "without a last status the whole one is read");
+        std::fs::write(root.join("b.txt"), "b").unwrap();
+        let file = Pending::Files([root.join("b.txt")].into());
+        let second = since(file).status(&repo, false, options).unwrap();
+        assert_eq!(second, repo.status(options).unwrap());
+        let kept = base.lock().unwrap().as_ref().map(|base| base.status.clone());
+        assert_eq!(kept, Some(second));
+    }
+
+    #[test]
+    fn a_read_that_ends_early_leaves_no_status_to_merge_into() {
+        let base = Arc::new(Mutex::new(Some(Base {
+            root: PathBuf::from("/r"),
+            policy: Policy::Trusted,
+            options: StatusOptions::default(),
+            status: Status::default(),
+        })));
+        let since = Since {
+            pending: Pending::Files([PathBuf::from("/r/a")].into()),
+            base: base.clone(),
+        };
+        let scratch = ide_core::testing::scratch("git-panel-early");
+        let environment = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
+        let git = Git::new(&ide_process::Supervisor::new(), environment);
+        let options = StatusOptions::default();
+        let loaded = read(&git, &scratch, Policy::Trusted, options, 10, &since);
+        assert!(!matches!(loaded, Loaded::Ready { .. }));
+        assert!(base.lock().unwrap().is_none(), "the files the read took are not lost");
+    }
+
+    #[test]
     fn a_read_the_trust_forbids_can_be_scheduled_again() {
         let watch = Watch::default();
         assert!(watch.schedule_once());
@@ -434,7 +652,7 @@ mod tests {
             untracked: ide_git::Untracked::Folders,
             ignored: false,
         };
-        let Loaded::Ready { model, .. } = read(&git, &root, Policy::Untrusted, status, 10) else {
+        let Loaded::Ready { model, .. } = read(&git, &root, Policy::Untrusted, status, 10, &Since::nothing()) else {
             panic!("the panel did not read the repository");
         };
         let rows: Vec<&Path> = model.changes.iter().map(|row| row.path()).collect();
@@ -463,10 +681,24 @@ mod tests {
         assert!(made.success());
         let git = Git::new(&ide_process::Supervisor::new(), environment);
         let mut state = crate::model::State::default();
-        state.apply(read(&git, &root, Policy::Untrusted, StatusOptions::default(), 10));
+        state.apply(read(
+            &git,
+            &root,
+            Policy::Untrusted,
+            StatusOptions::default(),
+            10,
+            &Since::nothing(),
+        ));
         assert_eq!(state.phase, Phase::Ready);
         state.repo = None;
-        assert!(!state.apply(read(&git, &root, Policy::Trusted, StatusOptions::default(), 10)));
+        assert!(!state.apply(read(
+            &git,
+            &root,
+            Policy::Trusted,
+            StatusOptions::default(),
+            10,
+            &Since::nothing()
+        )));
         assert_eq!(
             state.repo.as_ref().map(ide_git::Repository::policy),
             Some(Policy::Trusted)

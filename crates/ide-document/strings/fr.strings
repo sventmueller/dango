@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Le fichier est une copie du serveur, et aucune connexion avec lui n’est ouverte.";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ce fichier contient des lignes très longues, il est donc ouvert en lecture seule, sans coloration syntaxique, repli ni serveur de langage.";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ce fichier est très volumineux, il est donc ouvert en lecture seule, sans coloration syntaxique, repli ni serveur de langage.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "« {} » ne peut pas être enregistré en {}. Supprimez le caractère ou convertissez le fichier en UTF-8.";

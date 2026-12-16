@@ -44,6 +44,7 @@ ide-agent-core.workspace = true
 ide-agent-host = { workspace = true, features = ["checkpoints", "companion", "files", "secrets"] }
 ide-git = { workspace = true, features = ["checkpoints"] }
 base64.workspace = true
+getrandom = "0.4.4"
 ide-acp = { workspace = true, optional = true }
 rustix = { version = "1.1.6", features = ["event", "termios"] }
 serde_json.workspace = true

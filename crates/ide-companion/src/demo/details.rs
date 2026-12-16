@@ -93,7 +93,32 @@ impl Demo {
             }),
             Want::Order { session } => Detail::Order(order(session)),
             Want::Preview { .. } => return None,
+            Want::Folders { folder, .. } => Detail::Folders(folders(folder.as_deref())),
         })
+    }
+}
+
+/// The demo server's home folder.
+const HOME: &str = "/home/demo";
+
+/// The folders the demo's server lists inside `folder`, its home folder when `None`.
+fn folders(folder: Option<&str>) -> crate::FolderList {
+    let folder = folder.unwrap_or(HOME).trim_end_matches('/').to_owned();
+    let inside: &[&str] = match folder.strip_prefix(HOME) {
+        Some("") => &["Documents", "Projects", "Repos"],
+        Some("/Repos") => &["app", "site", "tools"],
+        Some("/Projects") => &["shop"],
+        _ => &[],
+    };
+    crate::FolderList {
+        shown: folder.replacen(HOME, "~", 1),
+        parent: (folder != HOME).then(|| {
+            folder
+                .rsplit_once('/')
+                .map_or_else(|| HOME.to_owned(), |(up, _)| up.to_owned())
+        }),
+        folders: inside.iter().map(|name| (*name).to_owned()).collect(),
+        folder,
     }
 }
 

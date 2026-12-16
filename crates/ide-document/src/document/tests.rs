@@ -190,6 +190,28 @@ fn a_read_only_document_refuses_edits_and_a_lossy_one_stays_read_only() {
         Err(SaveError::ReadOnly(_))
     ));
     assert_eq!(fs::read(&path).unwrap(), b"Gr\xFC\xDFe");
+    assert_eq!(
+        lossy.written_bytes(),
+        None,
+        "the lossy text no longer gives the file's bytes"
+    );
+}
+
+#[test]
+fn the_written_bytes_are_those_the_save_put_into_the_file_even_after_another_program_changed_it() {
+    let dir = scratch("written-bytes");
+    let path = dir.join("crlf.txt");
+    fs::write(&path, "\u{FEFF}a\r\nb\n").unwrap();
+    let mut document = Document::open(&path).unwrap();
+    assert_eq!(document.written_bytes().unwrap(), fs::read(&path).unwrap());
+    edit(&mut document, 0..0, "x");
+    document.save().unwrap();
+    let saved = fs::read(&path).unwrap();
+    edit(&mut document, 0..0, "y");
+    later();
+    fs::write(&path, "changed elsewhere").unwrap();
+    assert_eq!(document.written_bytes().unwrap(), saved);
+    assert!(Document::untitled("text").written_bytes().is_none());
 }
 
 #[test]

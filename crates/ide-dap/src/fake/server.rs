@@ -24,6 +24,26 @@ struct Set {
     hits: u32,
 }
 
+/// Why the fake refuses to change a value, said as the error of the request.
+enum Refused {
+    /// A variable or field other than those of `point`.
+    Unchangeable(String),
+    /// An expression other than a field of `point`.
+    Unassignable(String),
+    /// A value that is no `i32`.
+    NotANumber(String),
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unchangeable(name) => write!(f, "{name} cannot be changed"),
+            Self::Unassignable(expression) => write!(f, "{expression} cannot be assigned"),
+            Self::NotANumber(value) => write!(f, "{value} is no i32"),
+        }
+    }
+}
+
 /// Where the pretend program is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
@@ -51,6 +71,8 @@ struct Fake<W: Write> {
     begin_after_launch: bool,
     /// A `launch` or `attach` held back by `Script::launch_delay_ms`: when it is due, its number, command and arguments.
     held: Option<(Instant, i64, String, Value)>,
+    /// The fields of `point` as `setVariable` and `setExpression` left them.
+    point: BTreeMap<&'static str, String>,
 }
 
 /// Serves `script` on `input` and `output` until the client disconnects or the input ends; `may_spawn` lets a
@@ -69,6 +91,7 @@ pub fn serve(script: Script, input: impl Read + Send + 'static, output: impl Wri
         waiting_launch: None,
         begin_after_launch: false,
         held: None,
+        point: BTreeMap::from([("x", "1".to_string()), ("y", "2".to_string())]),
     };
     let (tx, rx) = channel();
     let reader = std::thread::Builder::new().name("dap-fake-read".into()).spawn(move || {
@@ -225,6 +248,15 @@ impl<W: Write> Fake<W> {
             "scopes" => Ok(scopes(arguments)),
             "variables" => Ok(self.variables(arguments)),
             "evaluate" => self.evaluate(arguments),
+            "setVariable" => self.set_variable(arguments).map_err(|refused| refused.to_string()),
+            "setExpression" => {
+                let expression = arguments.get("expression").and_then(Value::as_str).unwrap_or_default();
+                if expression == "resume" {
+                    self.event("continued", json!({"threadId": MAIN, "allThreadsContinued": true}));
+                }
+                self.set_expression(arguments).map_err(|refused| refused.to_string())
+            }
+            "completions" => Ok(completions(arguments)),
             "continue" | "next" | "stepIn" | "stepOut" | "pause" | "restart" => {
                 return self.execute(seq, command);
             }
@@ -257,6 +289,9 @@ impl<W: Write> Fake<W> {
             "supportsRestartRequest": self.script.restart,
             "supportsTerminateRequest": self.script.terminate,
             "supportTerminateDebuggee": true,
+            "supportsSetVariable": true,
+            "supportsSetExpression": true,
+            "supportsCompletionsRequest": true,
             "exceptionBreakpointFilters": [
                 {"filter": "panic", "label": "Rust Panics", "default": true},
                 {"filter": "all", "label": "All Exceptions", "default": false,
@@ -477,8 +512,8 @@ impl<W: Write> Fake<W> {
         let reference = arguments.get("variablesReference").and_then(Value::as_i64).unwrap_or(0);
         let variables = match reference {
             POINT => json!([
-                {"name": "x", "value": "1", "type": "i32", "variablesReference": 0, "evaluateName": "point.x"},
-                {"name": "y", "value": "2", "type": "i32", "variablesReference": 0, "evaluateName": "point.y"},
+                {"name": "x", "value": self.point["x"], "type": "i32", "variablesReference": 0, "evaluateName": "point.x"},
+                {"name": "y", "value": self.point["y"], "type": "i32", "variablesReference": 0, "evaluateName": "point.y"},
                 {"name": "inner", "value": "Inner { z: 3 }", "type": "Inner", "variablesReference": INNER,
                  "evaluateName": "point.inner"},
             ]),
@@ -512,9 +547,42 @@ impl<W: Write> Fake<W> {
                 json!({"result": "Point { x: 1, y: 2, inner: Inner { z: 3 } }", "type": "Point",
                 "variablesReference": POINT}),
             ),
-            "point.x" => Ok(json!({"result": "1", "type": "i32", "variablesReference": 0})),
+            "point.x" => Ok(json!({"result": self.point["x"], "type": "i32", "variablesReference": 0})),
             other => Err(format!("use of undeclared identifier '{other}'")),
         }
+    }
+
+    /// Sets a field of `point`, the only thing it lets change, to a number.
+    fn set_variable(&mut self, arguments: &Value) -> Result<Value, Refused> {
+        let name = arguments.get("name").and_then(Value::as_str).unwrap_or_default();
+        if arguments.get("variablesReference").and_then(Value::as_i64) != Some(POINT) {
+            return Err(Refused::Unchangeable(name.to_string()));
+        }
+        let value = arguments.get("value").and_then(Value::as_str).unwrap_or_default();
+        self.set_field(name, value)
+    }
+
+    /// Sets `point.x` or `point.y`.
+    fn set_expression(&mut self, arguments: &Value) -> Result<Value, Refused> {
+        let expression = arguments.get("expression").and_then(Value::as_str).unwrap_or_default();
+        let value = arguments.get("value").and_then(Value::as_str).unwrap_or_default();
+        match expression.strip_prefix("point.") {
+            Some(field) => self.set_field(field, value),
+            None if expression == "resume" => self.set_field("x", value),
+            None => Err(Refused::Unassignable(expression.to_string())),
+        }
+    }
+
+    fn set_field(&mut self, field: &str, value: &str) -> Result<Value, Refused> {
+        let Some(kept) = self.point.get_mut(field) else {
+            return Err(Refused::Unchangeable(field.to_string()));
+        };
+        let number: i32 = value
+            .trim()
+            .parse()
+            .map_err(|_| Refused::NotANumber(value.to_string()))?;
+        *kept = number.to_string();
+        Ok(json!({"value": kept.clone(), "type": "i32", "variablesReference": 0}))
     }
 
     fn execute(&mut self, seq: i64, command: &str) -> bool {
@@ -571,6 +639,31 @@ fn scopes(arguments: &Value) -> Value {
         {"name": "Locals", "presentationHint": "locals", "variablesReference": 100 + frame, "expensive": false},
         {"name": "Registers", "presentationHint": "registers", "variablesReference": 200 + frame, "expensive": true},
     ]})
+}
+
+/// The names that complete the word before the caret: the locals, or the fields of `point` after `point.`.
+fn completions(arguments: &Value) -> Value {
+    let text = arguments.get("text").and_then(Value::as_str).unwrap_or_default();
+    let column = arguments.get("column").and_then(Value::as_u64).unwrap_or(1);
+    let caret: String = text
+        .chars()
+        .take(usize::try_from(column.saturating_sub(1)).unwrap_or(0))
+        .collect();
+    let word_start = caret
+        .rfind(|c: char| !c.is_alphanumeric() && c != '_')
+        .map_or(0, |at| at + 1);
+    let word = &caret[word_start..];
+    let (names, kind): (&[&str], &str) = if caret[..word_start].ends_with("point.") {
+        (&["x", "y", "inner"], "property")
+    } else {
+        (&["hits", "line", "point", "total"], "variable")
+    };
+    let targets: Vec<Value> = names
+        .iter()
+        .filter(|name| name.starts_with(word))
+        .map(|name| json!({"label": name, "type": kind}))
+        .collect();
+    json!({"targets": targets})
 }
 
 fn strings(value: Option<&Value>) -> Vec<String> {

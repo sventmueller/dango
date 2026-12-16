@@ -22,6 +22,7 @@ mod dictation;
 mod editor;
 mod environment;
 mod feedback;
+mod health;
 mod host;
 mod identity;
 mod leitstand;
@@ -31,6 +32,7 @@ mod memory;
 mod menu;
 mod navigation;
 mod preview;
+mod problems;
 mod project;
 mod quit;
 mod remote;
@@ -39,10 +41,13 @@ mod selftest;
 mod server_agents;
 mod server_link;
 mod server_terminal;
+mod server_workspaces;
+mod servers;
 mod session;
 mod settings;
 mod settings_sync;
 mod site_preview;
+mod tasks;
 mod terminal;
 mod tests_panel;
 mod updates;
@@ -110,18 +115,18 @@ fn main() {
     std::panic::set_hook(Box::new(move |info| {
         let location = info.location().map_or_else(String::new, ToString::to_string);
         let message = ide_core::panic::for_log(ide_core::panic::message(info.payload()));
-        diag::report("panic", format_args!("{location}: {message}"));
+        diag::report("panic", ide_core::unclean_exit::panic_detail(&location, &message));
         report(info);
     }));
     #[expect(clippy::expect_used, reason = "macOS runs main on the main thread")]
     let mtm = MainThreadMarker::new().expect("the app starts on the main thread");
-    ide_ui_common::util::stall::install();
     preview::start(mtm);
     #[cfg(feature = "selftest")]
     selftest::application::install(mtm);
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     let delegate = app::AppDelegate::new(mtm);
+    health::watch_main_thread(&delegate.context(), stall_threshold());
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     #[cfg(feature = "dictation")]
     ide_ui_dictation::prepare();
@@ -134,4 +139,13 @@ fn main() {
     environment::start();
     companion_probe::start();
     app.run();
+}
+
+/// The main thread step from which the stall detector reports.
+fn stall_threshold() -> std::time::Duration {
+    #[cfg(feature = "selftest")]
+    if std::env::var_os("IDE_SELFTEST_HOME").is_some() {
+        return selftest::stall_threshold();
+    }
+    ide_ui_common::util::stall::STALL
 }

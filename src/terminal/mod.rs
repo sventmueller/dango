@@ -20,7 +20,7 @@ mod state;
 
 use crate::window::TabId;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ide_terminal::{Foreground, Session};
 use ide_ui_terminal::{all_views, find};
@@ -48,6 +48,10 @@ pub(crate) use state::Terminals;
 
 /// How long a new terminal waits for the login shell's environment, which the app reads once at launch.
 const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
+
+/// How long a line waits to be typed into a new terminal: the environment, both of direnv and mise, then the shell.
+const TYPE_WAIT: Duration =
+    Duration::from_secs(ENVIRONMENT_WAIT.as_secs() + 2 * crate::environment::PROJECT_TIMEOUT.as_secs() + 10);
 
 /// The fish script of the app's own terminal before it took Tapa's terminal crates (E199), which fish would load beside Tapa's.
 const OLD_FISH_INTEGRATION: &str = "shell-integration/fish/vendor_conf.d/ide-shell-integration.fish";
@@ -243,7 +247,7 @@ pub(crate) fn open_running(
     then: impl FnOnce(Option<u32>) + Send + 'static,
 ) {
     let view = open(controller, Some(cwd), None);
-    type_when_started(view.id(), line, Box::new(then), 100);
+    type_when_started(view.id(), line, Box::new(then), Instant::now() + TYPE_WAIT);
 }
 
 /// Opens a terminal tab in `cwd` that runs the shell command `line` and does not open again after a restart, as the
@@ -255,7 +259,7 @@ pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &st
     if let Some(tab) = terminals.tab_of(view.id()) {
         controller.set_tab_title(tab, title);
     }
-    type_when_started(view.id(), line + "\n", Box::new(|_| {}), 100);
+    type_when_started(view.id(), line + "\n", Box::new(|_| {}), Instant::now() + TYPE_WAIT);
 }
 
 /// Opens a terminal tab in `cwd` whose shell runs the command `line` once it has started, if there is one, as the
@@ -263,13 +267,14 @@ pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &st
 pub(crate) fn open_with(controller: &WindowController, cwd: &Path, line: Option<String>) -> Option<TabId> {
     let view = open(controller, Some(cwd), None);
     if let Some(line) = line {
-        type_when_started(view.id(), line + "\n", Box::new(|_| {}), 100);
+        type_when_started(view.id(), line + "\n", Box::new(|_| {}), Instant::now() + TYPE_WAIT);
     }
     controller.context().terminals().tab_of(view.id())
 }
 
-/// Types `line` into the shell of terminal `id` once it has started, trying `tries` more times.
-fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>, tries: u32) {
+/// Types `line` into the shell of terminal `id` once it has started, trying until `until` and telling the terminal
+/// when it gave up.
+fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>, until: Instant) {
     let typed = find(id).and_then(|view| {
         view.with_session(|session| {
             session.write(line.clone().into_bytes());
@@ -278,10 +283,19 @@ fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + 
     });
     match typed {
         Some(pid) => then(Some(pid)),
-        None if tries > 0 && find(id).is_some() => crate::util::main_after(Duration::from_millis(100), move || {
-            type_when_started(id, line, then, tries - 1);
-        }),
-        None => then(None),
+        None if Instant::now() < until && find(id).is_some() => {
+            crate::util::main_after(Duration::from_millis(100), move || {
+                type_when_started(id, line, then, until);
+            });
+        }
+        None => {
+            if let Some(view) = find(id) {
+                view.notify(t(
+                    "Der Befehl wurde nicht eingegeben, weil das Terminal nicht rechtzeitig startete.",
+                ));
+            }
+            then(None);
+        }
     }
 }
 
@@ -334,18 +348,25 @@ fn start(cx: &AppContext, view: &TerminalView) {
     });
 }
 
+/// Starts the shell with the environment of its folder, which may wait for the login shell or run the folder's direnv
+/// or mise off the main thread first (E376).
 fn start_now(view: &TerminalView) {
-    if let Some(env) = crate::environment::get() {
-        view.spawn(env);
+    let cwd = view.cwd();
+    if let Some(env) = crate::environment::known_in(&cwd) {
+        view.spawn(&env);
         return;
     }
     let id = view.id();
+    let cancel = ide_core::Cancel::new();
+    let asked = cancel.clone();
     let waiting = crate::util::spawn("terminal-environment", move || {
-        let env = crate::environment::wait(ENVIRONMENT_WAIT);
+        let env = crate::environment::in_folder_until(&cwd, ENVIRONMENT_WAIT, Some(&asked));
         main_soon(move || {
+            // The resolve is over, so the watch for the view's closing ends.
+            asked.cancel();
             let Some(view) = find(id) else { return };
             match env {
-                Some(env) => view.spawn(env),
+                Some(env) => view.spawn(&env),
                 None => view.notify(&tf(
                     "Das Terminal konnte nicht starten: {}",
                     &[t("Die Umgebung der Login-Shell fehlt.")],
@@ -353,17 +374,33 @@ fn start_now(view: &TerminalView) {
             }
         });
     });
-    if let Err(error) = waiting {
-        view.notify(&tf("Das Terminal konnte nicht starten: {}", &[&error.to_string()]));
+    match waiting {
+        Ok(_) => cancel_when_closed(id, cancel),
+        Err(error) => view.notify(&tf("Das Terminal konnte nicht starten: {}", &[&error.to_string()])),
     }
+}
+
+/// Cancels `cancel` once terminal `id` closed, so that its direnv or mise stop (E376); looks until `cancel` is.
+fn cancel_when_closed(id: u64, cancel: ide_core::Cancel) {
+    if cancel.is_cancelled() {
+        return;
+    }
+    if find(id).is_none() {
+        cancel.cancel();
+        return;
+    }
+    crate::util::main_after(Duration::from_millis(500), move || cancel_when_closed(id, cancel));
 }
 
 /// Starts the shells of `controller`'s terminals again that ended, as those of a remote workspace do with its
 /// connection.
 pub(crate) fn restart_ended(controller: &WindowController) {
-    let Some(env) = crate::environment::get() else { return };
+    let Some(login) = crate::environment::get() else { return };
     for view in of_window(controller).iter().filter(|view| view.has_exited()) {
-        view.restart(env);
+        match crate::environment::known_in(&view.cwd()) {
+            Some(env) => view.restart(&env),
+            None => view.restart(login),
+        }
     }
 }
 

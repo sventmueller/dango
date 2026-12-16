@@ -26,7 +26,7 @@ fn line(at: SystemTime, what: &str, detail: &str) -> String {
 }
 
 /// `at` in the user's time zone, such as `2026-12-12T14:03:05+01:00`.
-fn local_time(at: SystemTime) -> String {
+pub(crate) fn local_time(at: SystemTime) -> String {
     let seconds = at.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
     let seconds = libc::time_t::try_from(seconds).unwrap_or(0);
     // SAFETY: An all-zero `tm` is a valid value of the plain C struct, which `localtime_r` overwrites.

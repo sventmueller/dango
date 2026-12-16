@@ -36,7 +36,7 @@ const GIVE_UP: Duration = Duration::from_secs(4);
 const DEMO_DELAY: Duration = Duration::from_millis(400);
 
 /// A callback for the main thread that need not be `Send`.
-type Done<T> = Box<dyn FnOnce(MainThreadMarker, Result<T, String>)>;
+pub(crate) type Done<T> = Box<dyn FnOnce(MainThreadMarker, Result<T, String>)>;
 
 /// Whether whoever waits for an answer still does; the looks for it stop once it says no.
 pub(crate) type Alive = Box<dyn Fn() -> bool>;
@@ -134,6 +134,21 @@ pub(crate) fn ask_while(
     });
 }
 
+/// Has the server carry out `action`, which it answers with a detail only at times, as a removal that names what still
+/// runs; `done` runs on the main thread with that detail, if any, or why it was not carried out.
+pub(crate) fn request_while(
+    mtm: MainThreadMarker,
+    action: Action,
+    demo: bool,
+    alive: Alive,
+    done: Done<Option<Detail>>,
+) {
+    if demo {
+        return after(mtm, DEMO_DELAY, move |mtm| done(mtm, Ok(None)));
+    }
+    send(mtm, action, (true, alive), done);
+}
+
 /// The demo's answer to `action`: a new terminal is the first of its workspace's.
 fn demo_answer(action: &Action) -> Option<Detail> {
     let Action::NewTerminal { workspace, .. } = action else {
@@ -169,9 +184,7 @@ fn send(
 ) {
     let done: Done<Option<Detail>> = Box::new(done);
     let prefix = mac_prefix(action.target()).to_owned();
-    // A preview's file comes as an asset, which only iCloud carries.
-    let direct = crate::direct::route(&prefix).filter(|_| !matches!(action, Action::Fetch(Want::Preview { .. })));
-    if let Some(server) = direct {
+    if let Some(server) = crate::direct::route(&prefix) {
         return send_direct(mtm, server, action, (detail, alive), done);
     }
     send_icloud(mtm, action, (detail, alive), done);
@@ -225,19 +238,29 @@ fn send_direct(
     let spawned = std::thread::Builder::new()
         .name("companion-direct".into())
         .spawn(move || {
-            let answered = crate::direct::command(&server, ide_product::VERSION, &command);
+            let answered = crate::direct::command(&server, ide_product::VERSION, &command).map(|answered| {
+                let id = command.id.clone();
+                with_file(answered, &id)
+            });
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 let (done, alive) = back.into_inner(mtm);
                 let answered = match answered {
                     Ok(answered) => answered,
+                    Err(why) if crate::direct::too_old(&why) => {
+                        let why = t("Der Server ist zu alt dafür.").to_owned();
+                        return guarded((), || done(mtm, Err(why)));
+                    }
                     Err(why) => {
                         eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
                         return send_icloud(mtm, command.action, (detail, alive), done);
                     }
                 };
+                if lacks_file(&answered) {
+                    return send_icloud(mtm, command.action, (detail, alive), done);
+                }
                 if !alive() {
-                    return;
+                    return discard(answered.detail);
                 }
                 let answer = match answered.outcome {
                     Outcome::Done => Ok(answered.detail),
@@ -249,6 +272,35 @@ fn send_direct(
     if let Err(error) = spawned {
         eprintln!("companion: cannot reach the server directly: {error}");
     }
+}
+
+/// `answered` with a preview's file, which the direct way brings inline, kept as a file of its own like iCloud's
+/// asset; a file that cannot be kept leaves the preview without one.
+fn with_file(mut answered: ide_companion::Answered, id: &str) -> ide_companion::Answered {
+    use base64::Engine;
+    let Some(asset) = answered.asset.take() else {
+        return answered;
+    };
+    let Some(Detail::Preview(preview)) = &mut answered.detail else {
+        return answered;
+    };
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(asset) else {
+        return answered;
+    };
+    let file = std::env::temp_dir().join(format!("received-{id}"));
+    if std::fs::write(&file, bytes).is_ok() {
+        protect(&file);
+        preview.local = Some(file);
+    }
+    answered
+}
+
+/// Whether `answered` is a preview that should carry its file but came without, as an older server answers directly.
+fn lacks_file(answered: &ide_companion::Answered) -> bool {
+    matches!(
+        &answered.detail,
+        Some(Detail::Preview(preview)) if preview.reason.is_none() && preview.local.is_none()
+    )
 }
 
 /// A command's wait for its receipt.

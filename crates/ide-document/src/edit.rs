@@ -65,24 +65,28 @@ impl Change {
 
     /// Moves `range` of UTF-16 offsets along with the edit; `false` when the edit touched it.
     pub fn carry(&self, range: &mut Range<usize>) -> bool {
-        let old = &self.utf16;
-        if range.end <= old.start {
-            return true;
-        }
-        if range.start >= old.end {
-            range.start = range.start - (old.end - old.start) + self.text_utf16;
-            range.end = range.end - (old.end - old.start) + self.text_utf16;
-            return true;
-        }
-        let new_end = old.start + self.text_utf16;
-        range.start = range.start.min(old.start);
-        range.end = if range.end <= old.end {
-            new_end
-        } else {
-            range.end - (old.end - old.start) + self.text_utf16
-        };
-        false
+        carry(range, &self.utf16, self.text_utf16)
     }
+}
+
+/// Moves `range` along with an edit that replaced `old` by `inserted` code units; `false` when the edit touched it.
+pub(crate) fn carry(range: &mut Range<usize>, old: &Range<usize>, inserted: usize) -> bool {
+    if range.end <= old.start {
+        return true;
+    }
+    if range.start >= old.end {
+        range.start = range.start - (old.end - old.start) + inserted;
+        range.end = range.end - (old.end - old.start) + inserted;
+        return true;
+    }
+    let new_end = old.start + inserted;
+    range.start = range.start.min(old.start);
+    range.end = if range.end <= old.end {
+        new_end
+    } else {
+        range.end - (old.end - old.start) + inserted
+    };
+    false
 }
 
 /// `edits`, UTF-16 ranges of one text that do not overlap, in the order to make them: from the end, and of two at
@@ -259,7 +263,7 @@ fn edits<O: Old + ?Sized>(old: &O, new: &str, fine: bool) -> Vec<ByteEdit> {
 }
 
 /// The runs of items that differ, in the old and the new list, with neighbouring changes joined, from the start.
-fn changed_runs(ops: Vec<DiffOp>) -> Vec<(Range<usize>, Range<usize>)> {
+pub(crate) fn changed_runs(ops: Vec<DiffOp>) -> Vec<(Range<usize>, Range<usize>)> {
     let mut runs: Vec<(Range<usize>, Range<usize>)> = Vec::new();
     for op in ops {
         if matches!(op, DiffOp::Equal { .. }) {

@@ -73,3 +73,7 @@
 "Kopieren" = "Copy";
 "Lädt …" = "Loading …";
 "Schließen" = "Close";
+"Stattdessen eintippen: {}" = "Type instead: {}";
+"Port {} belegt von {} (PID {})" = "Port {} is held by {} (PID {})";
+"Port {} ist schon belegt" = "Port {} is already in use";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Puts it into the input without running it";

@@ -181,7 +181,13 @@ pub(crate) fn edit(panel: &DebugPanel, what: What, path: &Path, line: usize) {
 }
 
 /// Asks in a sheet for a line of text, prefilled with `current`; `then` gets it, also empty, unless the user cancels.
-fn ask(window: &objc2_app_kit::NSWindow, title: &str, info: &str, current: &str, then: impl FnOnce(String) + 'static) {
+pub(crate) fn ask(
+    window: &objc2_app_kit::NSWindow,
+    title: &str,
+    info: &str,
+    current: &str,
+    then: impl FnOnce(String) + 'static,
+) {
     let mtm = window.mtm();
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
     field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 24.0)));

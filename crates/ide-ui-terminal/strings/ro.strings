@@ -73,3 +73,7 @@
 "Kopieren" = "Copiați";
 "Lädt …" = "Se încarcă…";
 "Schließen" = "Închideți";
+"Stattdessen eintippen: {}" = "Tastați în schimb: {}";
+"Port {} belegt von {} (PID {})" = "Portul {} ocupat de {} (PID {})";
+"Port {} ist schon belegt" = "Portul {} este deja ocupat";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Îl pune în câmpul de intrare fără să-l ruleze";

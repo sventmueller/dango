@@ -18,12 +18,15 @@
 
 mod actions;
 mod agent;
+mod agent_tools;
 mod build_tags;
 use ide_lsp::workspace_edit as apply;
 mod complete;
 mod decorate;
 pub mod editor;
 mod edits;
+mod file_rename;
+pub use file_rename::{Done as RenameDone, Rename, rename_following};
 mod events;
 mod formatting;
 mod hierarchy;
@@ -35,11 +38,13 @@ mod joint;
 pub use joint::held as undo_held;
 mod kept;
 mod lease;
+pub mod lens;
 mod lifecycle;
 pub use lifecycle::{changed, closed, files_changed, opened, rescanned, saved, trust_changed, window_closed};
 use lifecycle::{end_later, find, refresh_slot, slot_at, views_of};
 mod markdown;
 mod navigate;
+mod occurrences;
 mod outline;
 mod prettier;
 pub use outline::{
@@ -76,7 +81,8 @@ use ide_ui_common::util::main_soon;
 
 pub use actions::{Kind as ActionKind, bulb_line, place_bulb};
 pub(crate) use agent::AgentDiagnostics;
-pub use agent::agent_diagnostics;
+pub use agent::{agent_diagnostics, on_published, published_below};
+pub use agent_tools::agent_language;
 pub use decorate::{
     Painted, Severity, follow, follow_squiggles, line_marks, line_messages, paint, paint_due, paint_tokens,
 };
@@ -132,6 +138,10 @@ pub struct ViewState {
     /// Whether `crumbs` are the server's, which the editor's own parse then leaves alone (E233).
     server_crumbs: bool,
     actions: actions::State,
+    /// The other places of the symbol at the caret (E370).
+    occurrences: occurrences::State,
+    /// The code lenses above its lines (E372).
+    lens: lens::State,
     /// `marks` by line for a revision of the document, until the marks change.
     line_marks: Option<(Revision, Rc<decorate::LineMarks>)>,
     /// Diagnostics being converted off the main thread.
@@ -144,7 +154,8 @@ pub struct ViewState {
 
 /// A server for one language and project root, or what keeps it from running.
 enum State {
-    Finding,
+    /// Looking for the server; the cancel stops the folder's direnv or mise this runs (E376).
+    Finding(Cancel),
     Running(Server),
     Missing(NotFound),
     Installing(Cancel, String),
@@ -249,7 +260,7 @@ pub fn survey(done: fn(Vec<(String, String)>)) {
 fn survey_text(found: Result<PathBuf, NotFound>) -> String {
     match found {
         Ok(program) => ide_ui_common::panel::display_path(&program),
-        Err(missing) if missing.install.is_some() && missing.missing.is_none() => {
+        Err(missing) if missing.install.is_some() && matches!(missing.missing, None | Some("node")) => {
             tf("{} fehlt – im Editor installierbar", &[&missing.program])
         }
         Err(missing) => missing_text(&missing).0,
@@ -370,11 +381,14 @@ pub fn selection_moved(view: &dyn Editor) {
     complete::moved(&state.completion, view);
     actions::moved(&state, view);
     signature::moved(&state, view);
+    occurrences::moved(view);
 }
 
-/// The cursor of `view` moved earlier, while its state was in use: the code actions follow now.
+/// The cursor of `view` moved earlier, while its state was in use: the code actions and the marks of the symbol at the
+/// cursor follow now.
 pub fn actions_moved(view: &dyn Editor) {
     actions::moved(&state_of(view), view);
+    occurrences::moved(view);
 }
 
 /// Lists the code actions of `kind` at the cursor of `view` in a menu there (E82).
@@ -557,6 +571,7 @@ fn refresh_in(state: &LspState, view: &dyn Editor) {
             if let Some((server, uri)) = server_of(&state_of(view), view) {
                 semantic_tokens(view, &server, &uri);
             }
+            lens::request(view);
             next(view, |view| {
                 pull_diagnostics(&state_of(view), view, view.lsp().borrow().serial)
             });
@@ -628,7 +643,13 @@ fn pull_diagnostics(state: &LspState, view: &dyn Editor, serial: EditorSerial) {
             if let Ok(diagnostics) = answer {
                 main_soon(move || {
                     if let Some(view) = host::find_editor(serial) {
-                        decorate::arriving::arrived(&*view, source, diagnostics.into());
+                        let diagnostics: Arc<[Diagnostic]> = diagnostics.into();
+                        if let Some(path) = view.document().path() {
+                            state_of(&*view)
+                                .lsp_diagnostics
+                                .publish_soon(path, source, diagnostics.clone());
+                        }
+                        decorate::arriving::arrived(&*view, source, diagnostics);
                     }
                 });
             }
@@ -701,73 +722,4 @@ pub fn show_failures(view: &dyn Editor, source: u64, failures: &[(u32, String)])
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_missing_server_is_offered_for_installation_unless_its_tool_is_missing_too() {
-        let missing = |missing| NotFound {
-            language: Language::Rust,
-            program: "rust-analyzer".into(),
-            install: Some(ide_lsp::Install::RustAnalyzer),
-            missing,
-            hint: None,
-            in_copy: false,
-        };
-        let (text, action) = missing_text(&missing(None));
-        assert_eq!(action, status::Action::Install);
-        assert!(text.contains("rust-analyzer"));
-        let (text, action) = missing_text(&missing(Some("go")));
-        assert_eq!(action, status::Action::None, "nothing to offer without go");
-        assert!(text.contains("go"));
-    }
-
-    #[test]
-    fn a_server_the_app_cannot_install_names_how_to_get_it() {
-        let missing = NotFound {
-            language: Language::Lua,
-            program: "lua-language-server".into(),
-            install: None,
-            missing: None,
-            hint: Some("brew install lua-language-server"),
-            in_copy: false,
-        };
-        let (text, action) = missing_text(&missing);
-        assert_eq!(action, status::Action::None);
-        assert!(text.contains("brew install lua-language-server"), "{text}");
-        let custom = NotFound { hint: None, ..missing };
-        assert!(missing_text(&custom).0.contains("lua-language-server"));
-    }
-
-    #[test]
-    fn a_server_that_does_not_run_on_a_remote_copy_says_so_without_offering_anything() {
-        let off = NotFound {
-            language: Language::Python,
-            program: "basedpyright-langserver".into(),
-            install: Some(ide_lsp::Install::Npm {
-                package: "basedpyright",
-                program: "basedpyright-langserver",
-            }),
-            missing: None,
-            hint: None,
-            in_copy: true,
-        };
-        let (text, action) = missing_text(&off);
-        assert_eq!(action, status::Action::None);
-        assert!(text.contains("Python") && !text.contains("basedpyright"), "{text}");
-    }
-
-    #[test]
-    fn progress_reads_as_title_message_and_share() {
-        assert_eq!(
-            progress_text("Indexing", Some("3/10"), Some(30)),
-            "Indexing – 3/10 (30 %)"
-        );
-        assert_eq!(progress_text("Fetching", Some(""), None), "Fetching");
-        assert_eq!(
-            progress_text("Indexing", Some("4/21 (core) 19%"), Some(19)),
-            "Indexing – 4/21 (core) 19%"
-        );
-        assert_eq!(progress_text("Loading 40 %", None, Some(40)), "Loading 40 %");
-    }
-}
+mod tests;

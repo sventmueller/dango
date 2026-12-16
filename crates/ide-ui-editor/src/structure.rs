@@ -8,7 +8,7 @@ use std::ops::Range;
 use dispatch2::MainThreadBound;
 use ide_document::Change;
 use ide_lsp::lsp_types::SymbolKind;
-use ide_syntax::{Answer, Grammar, Kind, Syntax};
+use ide_syntax::{Answer, Grammar, Kind, ObjectKind, Syntax, TextObject};
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
@@ -105,6 +105,7 @@ fn answered(view: &EditorTextView, answer: Option<Answer>) {
         schedule(view);
         return;
     };
+    crate::vim::objects_found(view);
     // Typing moves the symbols shown along with the text, so a parse after it mostly finds them where they are.
     let symbols = structure
         .outline
@@ -158,6 +159,40 @@ pub(crate) fn symbol_rows(view: &EditorTextView) -> Vec<ide_ui_lsp::SymbolRow> {
             offset: symbol.head.start,
         })
         .collect()
+}
+
+/// The text objects of the parse as the Vim mode reads them (E373), if they belong to the document's current text.
+pub(crate) fn vim_objects(view: &EditorTextView) -> Option<Vec<ide_vim::Object>> {
+    let parse = view.ivars().parse.borrow();
+    if !parse.syntax.is_current(view.document().revision()) {
+        return None;
+    }
+    let structure = parse.syntax.structure()?;
+    Some(structure.objects.iter().map(vim_object).collect())
+}
+
+fn vim_object(object: &TextObject) -> ide_vim::Object {
+    ide_vim::Object {
+        kind: match object.kind {
+            ObjectKind::Function => ide_vim::ObjectKind::Function,
+            ObjectKind::Class => ide_vim::ObjectKind::Class,
+            ObjectKind::Comment => ide_vim::ObjectKind::Comment,
+        },
+        around: object.around.clone(),
+        inner: object.inner.clone(),
+    }
+}
+
+/// The name of the innermost symbol of the parse that the byte `at` lies in.
+pub(crate) fn symbol_at(view: &EditorTextView, at: usize) -> Option<String> {
+    let parse = view.ivars().parse.borrow();
+    let structure = parse.syntax.structure()?;
+    structure
+        .outline
+        .iter()
+        .filter(|symbol| symbol.range.contains(&at))
+        .max_by_key(|symbol| symbol.depth)
+        .map(|symbol| symbol.name.clone())
 }
 
 pub(crate) fn has_symbols(view: &EditorTextView) -> bool {

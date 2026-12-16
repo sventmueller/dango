@@ -1,7 +1,7 @@
 //! The `tests-panel` scenario (B27): a Go and Rust project's Tests panel shows its tests before any run, the Rust ones
 //! read from the sources without building; a click on the gutter's symbol at a failing Go test runs it, the panel
 //! shows it failed and the editor marks the failing line; the test at the caret runs from the Debug menu's command and
-//! passes.
+//! passes; a run of every test with coverage lists the package's file.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -18,6 +18,8 @@ const SCENARIO: &str = "tests-panel";
 const PROJECT: &str = "tests-project";
 const FILE: &str = "sample_test.go";
 const SOURCE: &str = "package sample\n\nimport \"testing\"\n\nfunc TestPass(t *testing.T) {\n\tif 1+2 != 3 {\n\t\tt.Fatal(\"wrong\")\n\t}\n}\n\nfunc TestFail(t *testing.T) {\n\tt.Errorf(\"got %d, want 4\", 1+2)\n}\n";
+/// A file of the Go package beside its tests, which a run with coverage measures.
+const GO_SOURCE: &str = "sample.go";
 const RUST: &str = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds_up() {}\n}\n";
 /// `go test` compiles first, which takes a while on a busy Mac.
 const RUN: Duration = Duration::from_secs(120);
@@ -55,6 +57,10 @@ pub(crate) fn run() {
         &[
             ("go.mod", "module example.com/sample\n\ngo 1.22\n"),
             (FILE, SOURCE),
+            (
+                GO_SOURCE,
+                "package sample\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n",
+            ),
             (
                 "Cargo.toml",
                 "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
@@ -179,9 +185,32 @@ fn debugged() {
                 format!("{:?}", seen.borrow()),
             );
             output_shown();
-            finish(SCENARIO);
+            with_coverage();
         },
     );
+}
+
+fn coverage_rows() -> Option<Vec<(String, String)>> {
+    controller()
+        .and_then(|c| crate::tests_panel::panel_of(&c))
+        .and_then(|p| p.coverage_rows())
+}
+
+/// Running every test with coverage reads Go's profile, though a test failed, and lists the package's file.
+fn with_coverage() {
+    let Some(panel) = controller().and_then(|c| crate::tests_panel::panel_of(&c)) else {
+        return give_up(SCENARIO, "the Tests panel shows");
+    };
+    panel.run_all_with_coverage();
+    let listed = || coverage_rows().is_some_and(|rows| rows.iter().any(|(name, _)| name.contains(GO_SOURCE)));
+    wait_within(RUN, listed, |listed| {
+        check(
+            "running every test with coverage reads Go's profile, though a test failed, and lists the package's file",
+            listed,
+            format!("{:?}", coverage_rows()),
+        );
+        finish(SCENARIO);
+    });
 }
 
 /// A test run's output opens at its start, in a field the key view loop passes over: macOS centred the first key view of

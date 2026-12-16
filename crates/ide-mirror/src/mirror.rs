@@ -82,6 +82,9 @@ pub enum Report {
 
 type Listener = Box<dyn Fn(Report) + Send + Sync>;
 
+/// What starts the rounds off the caller's thread: a thread of their own, a test's run queue in a test.
+type Starter = Box<dyn Fn(Box<dyn FnOnce() + Send>) -> io::Result<()> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Mirror {
     inner: Arc<Inner>,
@@ -96,6 +99,7 @@ struct Inner {
     long: Channel,
     budget: Budget,
     report: Listener,
+    start_rounds: Starter,
     manifest: Mutex<Manifest>,
     control: Mutex<Control>,
     /// Held while a round or a single fetch writes into the copy.
@@ -161,6 +165,36 @@ impl Mirror {
         budget: Budget,
         report: impl Fn(Report) + Send + Sync + 'static,
     ) -> Mirror {
+        let start: Starter =
+            Box::new(|rounds| ide_core::thread::detach("copy round", rounds).map_err(|unstarted| unstarted.error));
+        Mirror::build(root, folder, transport, budget, Box::new(report), start)
+    }
+
+    /// `new` whose rounds run as jobs of `cx`'s run queue, for the tests of their order.
+    #[cfg(test)]
+    fn scheduled(
+        root: PathBuf,
+        folder: String,
+        transport: Arc<dyn Transport>,
+        cx: &ide_core::testing::Deterministic,
+        report: impl Fn(Report) + Send + Sync + 'static,
+    ) -> Mirror {
+        let queue = cx.queue().clone();
+        let start: Starter = Box::new(move |rounds| {
+            queue.push(rounds);
+            Ok(())
+        });
+        Mirror::build(root, folder, transport, Budget::default(), Box::new(report), start)
+    }
+
+    fn build(
+        root: PathBuf,
+        folder: String,
+        transport: Arc<dyn Transport>,
+        budget: Budget,
+        report: Listener,
+        start_rounds: Starter,
+    ) -> Mirror {
         let beside = root.parent().map_or_else(|| root.clone(), Path::to_path_buf);
         Mirror {
             inner: Arc::new(Inner {
@@ -171,7 +205,8 @@ impl Mirror {
                 folder,
                 transport,
                 budget,
-                report: Box::new(report),
+                report,
+                start_rounds,
                 manifest: Mutex::new(Manifest::default()),
                 control: Mutex::new(Control {
                     closed: true,
@@ -339,10 +374,9 @@ impl Mirror {
             control.running = true;
         }
         let inner = self.inner.clone();
-        let started = ide_core::thread::detach("copy round", move || inner.rounds());
-        if let Err(unstarted) = started {
+        if let Err(error) = (self.inner.start_rounds)(Box::new(move || inner.rounds())) {
             self.inner.control.lock_ignoring_poison().running = false;
-            ide_core::diag::report("starting a round of a remote copy", unstarted.error);
+            ide_core::diag::report("starting a round of a remote copy", error);
         }
     }
 }
@@ -420,3 +454,7 @@ impl Inner {
         self.save(&manifest);
     }
 }
+
+#[cfg(test)]
+#[path = "mirror/scheduled_tests.rs"]
+mod scheduled;

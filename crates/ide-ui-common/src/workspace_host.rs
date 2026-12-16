@@ -150,6 +150,19 @@ pub trait FilesHost {
 pub trait AppEnvHost {
     /// The login shell's environment, waiting up to `wait` for it; any thread may ask.
     fn environment(&self, wait: std::time::Duration) -> Option<Vec<(String, String)>>;
+
+    /// The environment of a process working in `folder`: the login shell's with what the folder's direnv or mise
+    /// files add, where the app evaluates them (E376), waiting up to `wait` for the login shell. It may run those
+    /// tools, so only off the main thread; `None` as well once `cancel` is, which stops those tools.
+    fn environment_in(
+        &self,
+        folder: &std::path::Path,
+        wait: std::time::Duration,
+        cancel: Option<&ide_core::Cancel>,
+    ) -> Option<Vec<(String, String)>> {
+        let _ = (folder, cancel);
+        self.environment(wait)
+    }
 }
 
 /// What the UI crates ask of a workspace, answered by the app for the workspace with the given id.
@@ -172,6 +185,16 @@ crate::host_slot! {
 /// The login shell's environment, waiting up to `wait` for it; empty when it did not come.
 pub fn environment(wait: std::time::Duration) -> Vec<(String, String)> {
     host().environment(wait).unwrap_or_default()
+}
+
+/// The environment of a process working in `folder`, as [`AppEnvHost::environment_in`] has it; empty when the login
+/// shell's did not come or `cancel` stopped it, as when what asked went away. Only off the main thread.
+pub fn environment_in(
+    folder: &std::path::Path,
+    wait: std::time::Duration,
+    cancel: Option<&ide_core::Cancel>,
+) -> Vec<(String, String)> {
+    host().environment_in(folder, wait, cancel).unwrap_or_default()
 }
 
 /// The login shell's environment, waiting up to `wait` for it; `None` while it is not known.

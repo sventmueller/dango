@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Modifications à relire";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} lignes ajoutées, {} supprimées";
 "{} durchgesehen" = "{} vus";
+"Passphrase für {}" = "Phrase secrète pour {}";
+"Benutzername für {}" = "Nom d’utilisateur pour {}";
+"Die Datei liegt nicht im Repository." = "Le fichier ne se trouve pas dans le dépôt.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Les lignes sont nouvelles ou modifiées depuis le dernier commit ; un lien montrerait un autre texte.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "La branche n’a pas d’upstream, et il n’existe pas de dépôt distant « origin ».";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "La branche n’a pas de branche amont (upstream) ; un lien vers des lignes ne les montre que sur sa branche amont.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Le commit n’est pas encore publié sur {}. Après un push, le lien pourra être copié.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "La structure des pages web de {} n’est pas connue. Pour votre propre serveur GitHub ou GitLab, une règle d’hôte dans les réglages CI peut aider.";
+"Kein Link kopiert" = "Aucun lien copié";
+"Die Datei hat Konflikte." = "Le fichier présente des conflits.";
+"Konflikte lösen" = "Résoudre les conflits";
+"Ausschnitt schließen" = "Fermer l’extrait";
+"{} annehmen" = "Accepter {}";

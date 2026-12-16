@@ -154,9 +154,10 @@ pub trait Host {
     }
     /// Keeps `charset` as the user's choice for `path`, or forgets it for `None`.
     fn set_charset(&self, _path: &Path, _charset: Option<ide_document::Charset>) {}
-    /// The user settled the git conflicts of `path` in `workspace` (E345): the Git panel stages it as its own
-    /// "resolved" does; nothing in an app without one.
-    fn stage_resolved(&self, _workspace: WorkspaceId, _path: &Path) {}
+    /// The user settled the git conflicts of `path` in `workspace` (E345): the Git panel stages `content`, the bytes
+    /// the bar checked, whatever the file holds by now, or for `None` the file as its own "resolved" does; nothing in
+    /// an app without one.
+    fn stage_resolved(&self, _workspace: WorkspaceId, _path: &Path, _content: Option<Vec<u8>>) {}
     /// Where the local history of files goes (E347), the same for the whole session so that every save shares its
     /// order of writes (see [`State::local_history`]); `None` for an app without one.
     fn history(&self) -> Option<ide_document::history::History> {

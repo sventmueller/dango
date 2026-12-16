@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Átnézendő módosítások";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} sor hozzáadva, {} eltávolítva";
 "{} durchgesehen" = "{} átnézve";
+"Passphrase für {}" = "Jelmondat ehhez: {}";
+"Benutzername für {}" = "Felhasználónév ehhez: {}";
+"Die Datei liegt nicht im Repository." = "A fájl nincs a tárolóban.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "A sorok az utolsó commit óta újak vagy módosultak; egy hivatkozás más szöveget mutatna.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Az ágnak nincs upstreamje, és nincs „origin” nevű távoli tároló sem.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "Az ágnak nincs upstreamje; a sorokra mutató hivatkozás csak az upstreamjén mutatja őket.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "A commit még nincs közzétéve itt: {}. Push után a hivatkozás másolható.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nem ismert, hogyan épülnek fel a(z) {} weboldalai. Saját GitHub- vagy GitLab-szerverhez a CI-beállítások egy hosztszabálya segít.";
+"Kein Link kopiert" = "Nincs másolt hivatkozás";
+"Die Datei hat Konflikte." = "A fájlban ütközések vannak.";
+"Konflikte lösen" = "Ütközések feloldása";
+"Ausschnitt schließen" = "Részlet bezárása";
+"{} annehmen" = "{} elfogadása";

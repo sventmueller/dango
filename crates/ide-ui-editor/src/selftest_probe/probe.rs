@@ -208,7 +208,8 @@ pub fn writing(view: &EditorTextView) -> bool {
 }
 
 pub use crate::changes::{
-    Mark as ChangeMark, Seen as ChangesSeen, popover_parts as change_popover, seen as changes_seen,
+    Mark as ChangeMark, Seen as ChangesSeen, popover_buttons as change_buttons, popover_parts as change_popover,
+    seen as changes_seen,
 };
 pub use crate::closing::{dirty_count, give_up_on, save_all, save_below_now};
 pub use crate::file::update_dirty;

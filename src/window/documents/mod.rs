@@ -8,6 +8,7 @@ mod regroup;
 mod restored;
 mod split_mode;
 
+pub(crate) use front::open_palette;
 pub(super) use pane_commands::side_with_option;
 #[cfg(feature = "selftest")]
 pub(crate) use pane_commands::*;
@@ -306,8 +307,10 @@ impl WindowController {
                 controller.close_tab(id);
             }
         });
-        if crate::editor::may_close(self, id, &again) == Answer::Yes {
-            self.close_tab_now(id);
+        match crate::editor::may_close(self, id, &again) {
+            Answer::Yes => self.close_tab_now(id),
+            Answer::No => crate::diag::report("closing a tab", format!("the close of document {id:?} was refused")),
+            Answer::Later => {}
         }
     }
 

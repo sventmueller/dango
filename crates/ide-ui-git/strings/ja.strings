@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "レビュー対象の変更";
 "{} Zeilen hinzugefügt, {} entfernt" = "{}行追加、{}行削除";
 "{} durchgesehen" = "{}を確認済み";
+"Passphrase für {}" = "{} のパスフレーズ";
+"Benutzername für {}" = "{} のユーザ名";
+"Die Datei liegt nicht im Repository." = "ファイルがリポジトリにありません。";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "これらの行は最後のコミット以降に追加または変更されています。リンクは別のテキストを表示します。";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "ブランチにアップストリームがなく、リモート“origin”もありません。";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "ブランチにアップストリームがありません。行へのリンクはアップストリーム上でのみ行を表示します。";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "コミットはまだ{}に公開されていません。プッシュするとリンクをコピーできます。";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}のWebページの構成は不明です。独自のGitHubまたはGitLabサーバの場合は、CI設定のホストルールが役立ちます。";
+"Kein Link kopiert" = "リンクはコピーされませんでした";
+"Die Datei hat Konflikte." = "ファイルに競合があります。";
+"Konflikte lösen" = "競合を解決";
+"Ausschnitt schließen" = "抜粋を閉じる";
+"{} annehmen" = "{}を受け入れる";

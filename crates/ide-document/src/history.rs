@@ -1,7 +1,7 @@
 //! The local history of files (E347): a version of a file after each save and before a change from outside replaces
 //! an editor's clean text, with its encoding, byte order mark and line endings. Each version is a description and a
 //! text, sealed like the copies of `recovery` where a [`Sealer`] is given, in a folder per file named by a hash of its
-//! path, so no path lies on disk in plain text.
+//! path; no path is written, so none lies on disk in plain text.
 //!
 //! Versions are written one after the other on a worker, in the order they were handed in: an older one never
 //! overtakes a newer one of the same file.
@@ -11,7 +11,6 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -112,7 +111,6 @@ pub struct Kept {
 #[derive(Serialize, Deserialize)]
 struct Description {
     version: u32,
-    path: PathBuf,
     revision: u64,
     reason: Reason,
     encoding: String,
@@ -149,7 +147,8 @@ impl Order {
 struct Inner {
     dir: PathBuf,
     sealer: Option<Arc<dyn Sealer>>,
-    handed: AtomicU64,
+    /// The last order handed out, which the next one never sorts before, whatever the clock says.
+    handed: Mutex<Order>,
     /// The newest order written for each file, which an older one handed in late may not overtake.
     written: Mutex<HashMap<PathBuf, Order>>,
 }
@@ -180,9 +179,37 @@ impl History {
         History::with(dir, Some(sealer))
     }
 
-    /// Versions in the app's data folder as plain files, `history/` under `ide_core::paths::data_dir()`.
+    /// Versions in the app's data folder as plain files, `history/` under `ide_core::paths::data_dir()`; the versions
+    /// past their age go on the upkeep lane.
     pub fn in_data_dir() -> History {
-        History::new(ide_core::paths::data_dir().join("history"))
+        let history = History::new(ide_core::paths::data_dir().join("history"));
+        history.sweep();
+        history
+    }
+
+    /// Removes the versions of every file that are past their age, then the oldest beyond the total, on the upkeep
+    /// lane.
+    pub fn sweep(&self) {
+        let history = self.clone();
+        let queued = ide_core::lane::UPKEEP.try_run(move || {
+            if let Err(error) = history.prune_all(SystemTime::now()) {
+                ide_core::diag::report("cleaning up the local history", error.to_string());
+            }
+        });
+        if let Err(why) = queued {
+            ide_core::diag::report("cleaning up the local history", format!("{why:?}"));
+        }
+    }
+
+    fn prune_all(&self, now: SystemTime) -> io::Result<()> {
+        ide_core::main_guard::blocking("cleaning up the local history");
+        for entry in read_dir_or_empty(&self.inner.dir)? {
+            let folder = entry?.path();
+            if folder.is_dir() {
+                self.prune_file(&folder, now)?;
+            }
+        }
+        self.prune_total(TOTAL_BYTES)
     }
 
     fn with(dir: PathBuf, sealer: Option<Arc<dyn Sealer>>) -> History {
@@ -190,7 +217,7 @@ impl History {
             inner: Arc::new(Inner {
                 dir,
                 sealer,
-                handed: AtomicU64::new(0),
+                handed: Mutex::new(Order { nanos: 0, number: 0 }),
                 written: Mutex::new(HashMap::new()),
             }),
         }
@@ -215,13 +242,18 @@ impl History {
     }
 
     fn next_order(&self) -> Order {
-        let nanos = SystemTime::now()
+        let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |time| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX));
-        Order {
-            nanos,
-            number: self.inner.handed.fetch_add(1, Ordering::Relaxed),
-        }
+        let mut last = self
+            .inner
+            .handed
+            .lock_repairing("the order of local history versions", |_| {});
+        *last = Order {
+            nanos: now.max(last.nanos),
+            number: last.number + 1,
+        };
+        *last
     }
 
     fn folder(&self, path: &Path) -> PathBuf {
@@ -253,7 +285,10 @@ impl History {
         ide_core::main_guard::blocking("keeping a version of a file");
         {
             let mut written = self.inner.written.lock_or_reset("the newest local history versions");
-            if written.get(&version.path).is_some_and(|newest| *newest > order) {
+            if written
+                .get(&version.path)
+                .is_some_and(|newest| newest.number > order.number)
+            {
                 return Ok(false);
             }
             written.insert(version.path.clone(), order);
@@ -261,14 +296,8 @@ impl History {
         let folder = self.folder(&version.path);
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder)?;
         let text = version.text.to_string();
-        let checksum = Checksum::of(text.as_bytes()).hex();
-        let newest = self.descriptions(&folder)?.pop();
-        if newest.is_some_and(|(_, description)| description.checksum == checksum) {
-            return Ok(false);
-        }
         let description = Description {
             version: FORMAT_VERSION,
-            path: version.path.clone(),
             revision: version.revision.get(),
             reason: version.reason,
             encoding: version
@@ -277,8 +306,12 @@ impl History {
                 .to_string(),
             bom: version.format.bom && version.charset.is_none(),
             line_ending: ending_name(LineEndings::of(&version.text).dominant).to_string(),
-            checksum,
+            checksum: Checksum::of(text.as_bytes()).hex(),
         };
+        let newest = self.descriptions(&folder)?.pop();
+        if newest.is_some_and(|(_, newest)| newest.holds_the_same(&description)) {
+            return Ok(false);
+        }
         let name = order.name();
         self.seal(&folder.join(format!("{name}.{TEXT}")), text.as_bytes())?;
         let json = serde_json::to_vec(&description).map_err(io::Error::other)?;
@@ -309,8 +342,7 @@ impl History {
         let orders = names(folder)?;
         let surplus = orders.len().saturating_sub(VERSIONS_PER_FILE);
         for (at, order) in orders.iter().enumerate() {
-            let old = now.duration_since(order.time()).is_ok_and(|age| age > KEPT_FOR);
-            if at < surplus || old {
+            if at < surplus || expired(*order, now) {
                 remove(folder, *order)?;
             }
         }
@@ -347,14 +379,16 @@ impl History {
         Ok(())
     }
 
-    /// The kept versions of the file at `path`, newest first.
+    /// The kept versions of the file at `path`, newest first; those past their age are removed first.
     pub fn versions(&self, path: &Path) -> io::Result<Vec<Entry>> {
         ide_core::main_guard::blocking("listing the local history");
         let folder = self.folder(path);
+        let now = SystemTime::now();
+        self.prune_file(&folder, now)?;
         let mut entries: Vec<Entry> = self
             .descriptions(&folder)?
             .into_iter()
-            .filter(|(_, description)| description.path == path)
+            .filter(|(order, _)| !expired(*order, now))
             .map(|(order, description)| Entry {
                 id: EntryId(order.name()),
                 kept: order.time(),
@@ -373,9 +407,6 @@ impl History {
         let json = self.open(&folder.join(format!("{}.{DESCRIPTION}", id.0)))?;
         let description: Description =
             serde_json::from_slice(&json).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        if description.path != path {
-            return Err(io::Error::from(io::ErrorKind::NotFound));
-        }
         let text = String::from_utf8(self.open(&folder.join(format!("{}.{TEXT}", id.0)))?)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         Ok(Kept {
@@ -385,6 +416,21 @@ impl History {
             line_ending: ending_named(&description.line_ending),
         })
     }
+}
+
+impl Description {
+    /// Whether a version described so would keep nothing `other` does not: the same text in the same format.
+    fn holds_the_same(&self, other: &Description) -> bool {
+        self.checksum == other.checksum
+            && self.encoding == other.encoding
+            && self.bom == other.bom
+            && self.line_ending == other.line_ending
+    }
+}
+
+/// Whether the version kept at `order` is past its age at `now`.
+fn expired(order: Order, now: SystemTime) -> bool {
+    now.duration_since(order.time()).is_ok_and(|age| age > KEPT_FOR)
 }
 
 /// The orders of the versions in `folder` by their descriptions' names, oldest first.

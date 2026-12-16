@@ -18,8 +18,34 @@ pub struct Caps {
     pub log_points: bool,
     /// It evaluates expressions for hovers.
     pub hover_values: bool,
+    /// It changes a variable by its name below its parent.
+    pub(crate) set_variable: bool,
+    /// It changes what an assignable expression names.
+    pub(crate) set_expression: bool,
+    /// It completes what is typed into the debug console.
+    pub(crate) completions: bool,
     /// The exception filters it offers: id, name and whether it is on unless the user says otherwise.
     pub exception_filters: Vec<(String, String, bool)>,
+}
+
+impl Caps {
+    /// These with `setVariable` as `on` says.
+    pub fn with_set_variable(mut self, on: bool) -> Caps {
+        self.set_variable = on;
+        self
+    }
+
+    /// These with `setExpression` as `on` says.
+    pub fn with_set_expression(mut self, on: bool) -> Caps {
+        self.set_expression = on;
+        self
+    }
+
+    /// These with completions in the debug console as `on` says.
+    pub fn with_completions(mut self, on: bool) -> Caps {
+        self.completions = on;
+        self
+    }
 }
 
 /// Whose the program is (Review C7): one the session started ends with it, one it attached to is only let go.

@@ -9,6 +9,10 @@ use crate::id::CommitId;
 use crate::path::from_bytes;
 use crate::repo::Repository;
 
+mod scoped;
+
+pub use scoped::{MOST_SCOPED_PATHS, status_of_paths};
+
 /// Which untracked files status lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Untracked {

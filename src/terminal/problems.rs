@@ -27,7 +27,9 @@ pub(crate) struct Problems {
 struct Run {
     command: String,
     folder: PathBuf,
-    /// Its block, so that a report the work lane hands over late does not replace a newer one.
+    /// The terminal's program and its block in it, so that a report the work lane hands over late does not replace a
+    /// newer one.
+    session: u64,
     block: u64,
     /// Its problems by file; none after a successful run.
     by_file: BTreeMap<PathBuf, Vec<Reported>>,
@@ -38,15 +40,24 @@ impl Problems {
     fn take(&self, view: u64, finished: Finished) -> Vec<PathBuf> {
         let mut all = self.runs.borrow_mut();
         let runs = all.entry(view).or_default();
+        if runs.iter().any(|run| run.session > finished.session) {
+            return Vec::new();
+        }
+        let mut changed: Vec<PathBuf> = Vec::new();
+        runs.retain_mut(|run| {
+            let older = run.session < finished.session;
+            if older {
+                changed.extend(std::mem::take(&mut run.by_file).into_keys());
+            }
+            !older
+        });
         let at = runs
             .iter()
             .position(|run| run.command == finished.command && run.folder == finished.folder);
         if at.is_some_and(|at| runs[at].block >= finished.block) {
-            return Vec::new();
+            return changed;
         }
-        let mut changed: Vec<PathBuf> = at
-            .map(|at| runs.remove(at).by_file.into_keys().collect())
-            .unwrap_or_default();
+        changed.extend(at.into_iter().flat_map(|at| runs.remove(at).by_file.into_keys()));
         let mut by_file: BTreeMap<PathBuf, Vec<Reported>> = BTreeMap::new();
         if finished.failed {
             for FileProblem { path, problem } in finished.problems {
@@ -62,6 +73,7 @@ impl Problems {
         runs.push(Run {
             command: finished.command,
             folder: finished.folder,
+            session: finished.session,
             block: finished.block,
             by_file,
         });
@@ -90,6 +102,18 @@ impl Problems {
         })
     }
 
+    /// What every terminal marks in the files below `root`, by file, for the Problems panel (E369).
+    pub(crate) fn below(&self, root: &Path) -> Vec<(PathBuf, Reported)> {
+        self.runs
+            .borrow()
+            .values()
+            .flatten()
+            .flat_map(|run| run.by_file.iter())
+            .filter(|(path, _)| path.starts_with(root))
+            .flat_map(|(path, marks)| marks.iter().map(|mark| (path.clone(), mark.clone())))
+            .collect()
+    }
+
     /// The views that mark anything in `path`.
     fn views_marking(&self, path: &Path) -> Vec<u64> {
         self.runs
@@ -109,12 +133,18 @@ fn source(view: u64) -> u64 {
 pub(crate) fn finished(cx: &AppContext, view: u64, finished: Finished) {
     let changed = cx.terminals().problems().take(view, finished);
     show(cx, view, &changed);
+    if !changed.is_empty() {
+        crate::problems::changed(cx);
+    }
 }
 
 /// View `view` closes: its marks leave the editors.
 pub(crate) fn forget(cx: &AppContext, view: u64) {
     let changed = cx.terminals().problems().forget(view);
     show(cx, view, &changed);
+    if !changed.is_empty() {
+        crate::problems::changed(cx);
+    }
 }
 
 /// The editor `editor` opened: it shows what the terminals mark in its file.
@@ -152,6 +182,7 @@ mod tests {
 
     fn run(block: u64, command: &str, failed: bool, files: &[&str]) -> Finished {
         Finished {
+            session: 1,
             block,
             command: command.into(),
             folder: PathBuf::from("/work"),
@@ -195,7 +226,31 @@ mod tests {
             "a report that comes late replaces nothing newer"
         );
         assert_eq!(problems.views_marking(b), [1]);
+        assert_eq!(problems.below(Path::new("/work")).len(), 1);
+        assert!(problems.below(Path::new("/elsewhere")).is_empty());
         assert_eq!(problems.forget(1), [b]);
         assert!(problems.views_marking(b).is_empty());
+    }
+
+    #[test]
+    fn a_restarted_terminal_drops_the_marks_of_its_program_before_and_its_late_reports() {
+        let problems = Problems::default();
+        let a = Path::new("/work/a.rs");
+        assert_eq!(problems.take(1, run(10, "cargo build", true, &["/work/a.rs"])), [a]);
+        let restarted = Finished {
+            session: 2,
+            ..run(1, "cargo build", true, &["/work/a.rs"])
+        };
+        assert_eq!(problems.take(1, restarted), [a]);
+        assert_eq!(
+            problems.marks(1, a).len(),
+            1,
+            "the new program's block 1 counts though 10 came before"
+        );
+        assert!(
+            problems.take(1, run(11, "cargo build", false, &[])).is_empty(),
+            "the program before reports nothing anymore"
+        );
+        assert_eq!(problems.marks(1, a).len(), 1);
     }
 }

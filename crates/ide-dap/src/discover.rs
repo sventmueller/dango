@@ -30,7 +30,7 @@ pub struct Missing {
     /// The adapter's program as the user knows it, such as `dlv`.
     pub(crate) program: &'static str,
     /// A program it needs that the login shell's PATH lacks, such as `node`; install that first.
-    pub(crate) needs: Option<&'static str>,
+    pub needs: Option<&'static str>,
     /// What the app can install itself, after the user agreed.
     pub install: Option<Install>,
     /// The command the user installs it with, when the app cannot.
@@ -55,6 +55,8 @@ pub struct Adapters {
     supervisor: Supervisor,
     env: Vec<(String, String)>,
     tools: PathBuf,
+    /// The node js-debug runs with: the login shell's, or the one the app downloaded (E375).
+    node: ide_net::node::Resolver,
 }
 
 impl Adapters {
@@ -68,6 +70,7 @@ impl Adapters {
         Adapters {
             supervisor: supervisor.clone(),
             env,
+            node: ide_net::node::Resolver::new(supervisor, tools.clone()),
             tools,
         }
     }
@@ -111,6 +114,18 @@ impl Adapters {
         match what {
             Install::JsDebug => install::js_debug(self, net, cancel, progress),
         }
+    }
+
+    /// The node js-debug runs with on this Mac: the login shell's when it is compatible, else the pinned Node.js,
+    /// downloaded into the tools folder; only after the user agreed to that download. Blocks for a while, so call it
+    /// off the main thread.
+    pub fn install_node(
+        &self,
+        net: &dyn ide_net::Net,
+        cancel: &ide_net::Cancel,
+        progress: &mut dyn FnMut(ide_net::install::Progress),
+    ) -> Result<PathBuf, ide_net::install::InstallError> {
+        Ok(self.node.find_or_install(&self.env, net, cancel, progress)?.node)
     }
 
     pub(crate) fn helper(&self) -> Helper<'_> {
@@ -198,7 +213,7 @@ impl Adapters {
 
     /// js-debug's DAP server from the tools folder, run by Node, listening on a port of its own.
     fn js_debug(&self, root: &Path) -> Result<Adapter, Missing> {
-        let node = tool::which("node", self.path());
+        let node = self.node.find(&self.env);
         let server = install::js_debug_server(&self.tools);
         let missing = |needs| Missing {
             kind: AdapterKind::JsDebug,
@@ -215,7 +230,8 @@ impl Adapters {
         }
         let port = free_port().map_err(|_| missing(None))?;
         let args = vec![server.display().to_string(), port.to_string(), "127.0.0.1".to_string()];
-        let mut adapter = Adapter::listening(AdapterKind::JsDebug, &node, &args, self.env.clone(), root, port);
+        let env = node.env(&self.env);
+        let mut adapter = Adapter::listening(AdapterKind::JsDebug, &node.node, &args, env, root, port);
         adapter.label = format!("js-debug {}", JS_DEBUG.version);
         Ok(adapter)
     }
@@ -320,7 +336,12 @@ mod tests {
         for file in files {
             let path = dir.join(file);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, "#!/bin/sh\n").unwrap();
+            let body = if path.ends_with("node") {
+                "#!/bin/sh\necho v22.0.0\n"
+            } else {
+                "#!/bin/sh\n"
+            };
+            std::fs::write(&path, body).unwrap();
             std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         }
         dir
@@ -341,6 +362,12 @@ mod tests {
         let adapters = Adapters::with_tools(&Supervisor::new(), vec![("PATH".into(), path)], with_node.to_path_buf());
         let missing = adapters.find(AdapterKind::JsDebug, &with_node).unwrap_err();
         assert_eq!((missing.needs, missing.install), (None, Some(Install::JsDebug)));
+        let old = tools(&[]);
+        crate::stub_tests::script(&old.join("bin/node"), "echo v18.20.4");
+        let path = old.join("bin").display().to_string();
+        let adapters = Adapters::with_tools(&Supervisor::new(), vec![("PATH".into(), path)], old.to_path_buf());
+        let missing = adapters.find(AdapterKind::JsDebug, &old).unwrap_err();
+        assert_eq!(missing.needs, Some("node"), "Node.js before 20 does not count");
     }
 
     #[test]

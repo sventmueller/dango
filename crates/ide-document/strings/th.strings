@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "ไฟล์นี้เป็นสำเนาจากเซิร์ฟเวอร์ และไม่มีการเชื่อมต่อกับเซิร์ฟเวอร์ที่เปิดอยู่";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "ไฟล์นี้มีบรรทัดที่ยาวมาก จึงเปิดแบบอ่านอย่างเดียว โดยไม่มีการเน้นไวยากรณ์ การยุบ และเซิร์ฟเวอร์ภาษา";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "ไฟล์นี้มีขนาดใหญ่มาก จึงเปิดแบบอ่านอย่างเดียว โดยไม่มีการเน้นไวยากรณ์ การยุบ และเซิร์ฟเวอร์ภาษา";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "ไม่สามารถบันทึก “{}” ใน {} ได้ ให้ลบอักขระนั้นหรือแปลงไฟล์เป็น UTF-8";

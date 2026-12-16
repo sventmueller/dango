@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use ide_document::{Change, Revision, Text};
-use tree_sitter::{InputEdit, Parser, Point, Tree};
+use tree_sitter::{InputEdit, Parser, Point, Query, Tree};
 
 use crate::grammar::Grammar;
 use crate::structure::Structure;
@@ -18,6 +18,8 @@ pub struct Job {
     pub(crate) old: Option<(Tree, Vec<InputEdit>)>,
     /// The structure the main thread holds now, which the answer is compared with here rather than there.
     pub(crate) last: Option<Arc<Structure>>,
+    /// The grammar's query of text objects, once a parse compiled it.
+    pub(crate) objects: Option<Arc<Query>>,
 }
 
 /// What a parse found, for the revision it parsed.
@@ -30,6 +32,10 @@ pub struct Answer {
     pub(crate) same_folds: bool,
     /// Whether the outline is that structure's.
     pub(crate) same_outline: bool,
+    /// Whether the text objects are that structure's.
+    pub(crate) same_objects: bool,
+    /// The query of text objects, for the next parse.
+    pub(crate) objects: Option<Arc<Query>>,
 }
 
 impl Job {
@@ -37,7 +43,7 @@ impl Job {
         self.revision
     }
 
-    /// Parses, and finds the folds and the outline in the tree.
+    /// Parses, and finds the folds, the outline and the text objects in the tree.
     pub fn run(self) -> Answer {
         let old = self.old.map(|(mut tree, edits)| {
             for edit in &edits {
@@ -46,12 +52,16 @@ impl Job {
             tree
         });
         let tree = parse(self.grammar, &self.text, old.as_ref());
+        let objects = self
+            .objects
+            .or_else(|| crate::objects::query(self.grammar).map(Arc::new));
         let structure = tree
             .as_ref()
-            .map(|tree| Structure::of(self.grammar, tree, &self.text))
+            .map(|tree| Structure::of(self.grammar, tree, &self.text, objects.as_deref()))
             .unwrap_or_default();
         let same_folds = self.last.as_ref().is_some_and(|last| last.folds == structure.folds);
         let same_outline = self.last.as_ref().is_some_and(|last| last.outline == structure.outline);
+        let same_objects = self.last.as_ref().is_some_and(|last| last.objects == structure.objects);
         Answer {
             generation: self.generation,
             revision: self.revision,
@@ -59,6 +69,8 @@ impl Job {
             structure,
             same_folds,
             same_outline,
+            same_objects,
+            objects,
         }
     }
 }

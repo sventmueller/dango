@@ -73,3 +73,7 @@
 "Kopieren" = "Copier";
 "Lädt …" = "Chargement…";
 "Schließen" = "Fermer";
+"Stattdessen eintippen: {}" = "Saisir plutôt : {}";
+"Port {} belegt von {} (PID {})" = "Port {} occupé par {} (PID {})";
+"Port {} ist schon belegt" = "Le port {} est déjà utilisé";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Le place dans la saisie sans l’exécuter";

@@ -459,5 +459,5 @@ fn cancelled(root: PathBuf, ok: bool, started: Instant) {
         ok && problem.is_none() && took.is_some_and(|t| t < CANCEL_LIMIT),
         format!("after {took:?}, problem {problem:?}"),
     );
-    super::sheets::start(root);
+    super::askpass::start(root);
 }

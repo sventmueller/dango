@@ -2,7 +2,7 @@
 //! hover, completion, definition, references, rename across two files and formatting, each through the code its
 //! command runs. Without rust-analyzer on this Mac it reports itself skipped. Every step waits for the server to
 //! settle and then for its answer, each within a generous bound, and reports how long it waited. Its commands follow
-//! in `lsp_commands`.
+//! in `lsp_commands`, the Problems panel, the marked places of a symbol and the code lens in `lsp_views`.
 
 use ide_core::LockIgnoringPoison;
 use std::path::PathBuf;
@@ -32,7 +32,7 @@ static END: helpers::Deadline = helpers::Deadline::new();
 
 const MAIN: &str = "src/main.rs";
 const UTIL: &str = "src/util.rs";
-const MAIN_TEXT: &str = "mod util;\n\nfn main() {\n    let total: u32 = util::double(21);\n    let wrong: u32 = \"text\";\n    let _ = (total, wrong);\n}\n";
+const MAIN_TEXT: &str = "mod util;\nstruct Unit;\nfn main() {\n    let mut total: u32 = util::double(21);\n    let wrong: u32 = \"text\";\n    total = wrong + total;\n}\n";
 const UTIL_TEXT: &str = "pub fn double(n: u32) -> u32 {\n    n * 2\n}\n";
 
 const PROJECT: &str = "lsp-project";
@@ -262,6 +262,10 @@ fn diagnosed(waited: Waited) {
         "",
     );
     picture("lsp-diagnostics");
+    super::lsp_views::run(views_seen);
+}
+
+fn views_seen() {
     poll(
         ANSWER,
         || main_view().is_some_and(|v| ide_ui_lsp::token_count(&*v) > 0),
@@ -322,7 +326,7 @@ fn hovered(waited: Waited) {
         tokens > 0,
         format!("{tokens} tokens"),
     );
-    let Some(end) = offset_of(&view, "let _ = (total, wrong);", 0, 23) else {
+    let Some(end) = offset_of(&view, "total = wrong + total;", 0, 22) else {
         return;
     };
     put_cursor(&view, end);
@@ -555,7 +559,7 @@ fn formatted(waited: Waited) {
         check("formatting is one undo step", after == remembered(), detail);
     }
     picture("lsp-formatted");
-    if let Some(at) = offset_of(&view, "let total", 0, 4) {
+    if let Some(at) = offset_of(&view, "let mut total", 0, 8) {
         put_cursor(&view, at);
     }
     ask(

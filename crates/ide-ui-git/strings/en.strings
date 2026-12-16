@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Changes to Review";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} lines added, {} removed";
 "{} durchgesehen" = "{} viewed";
+"Passphrase für {}" = "Passphrase for {}";
+"Benutzername für {}" = "User Name for {}";
+"Die Datei liegt nicht im Repository." = "The file is not in the repository.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "The lines are new or changed since the last commit; a link would show different text.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "The branch has no upstream, and there is no remote “origin”.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "The branch has no upstream; a link to lines shows them only on its upstream.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "The commit is not published on {} yet. Once it is pushed, the link can be copied.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "How the web pages of {} are laid out is not known. For a GitHub or GitLab server of your own, a host rule in the CI settings helps.";
+"Kein Link kopiert" = "No Link Copied";
+"Die Datei hat Konflikte." = "The file has conflicts.";
+"Konflikte lösen" = "Resolve Conflicts";
+"Ausschnitt schließen" = "Close Excerpt";
+"{} annehmen" = "Accept {}";

@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Serverul {}…";
+"Übergeordneter Ordner" = "Dosar părinte";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Dosarul se creează în dosarul afișat, pe server.";
+"Server hinzufügen …" = "Adăugați un server…";
+"Server entfernen" = "Eliminați serverul";
+"Vertrauen vom iPhone entziehen" = "Retrageți încrederea acordată de pe iPhone";
+"Dieser Mac" = "Acest Mac";
+"Vom iPhone vertraut" = "De încredere de pe iPhone";

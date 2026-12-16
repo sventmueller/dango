@@ -94,14 +94,54 @@ impl State {
         }
         let (f, h) = model::at_ordinal(&self.files, ordinal)?;
         let hunk = self.files.get_mut(f)?.hunks.get_mut(h)?;
+        if hunk.locked {
+            return None;
+        }
         hunk.accepted = accepted;
         Some(hunk.id.clone())
     }
 
     /// Whether `row` is the header of the hunk numbered `ordinal`.
     pub(crate) fn is_ordinal(&self, row: Row, ordinal: usize) -> bool {
-        let Row::Hunk(f, h) = row else { return false };
-        model::ordinal(&self.files, f, h) == ordinal
+        match row {
+            Row::Hunk(f, h) => model::ordinal(&self.files, f, h) == ordinal,
+            Row::Notice(f) => {
+                self.files.get(f).is_some_and(|file| model::slots(file) == 1)
+                    && model::ordinal(&self.files, f, 0) == ordinal
+            }
+            _ => false,
+        }
+    }
+
+    /// The file and the hunk `row` belongs to, for a row of a hunk.
+    pub(crate) fn hunk_at(&self, row: isize) -> Option<(usize, usize)> {
+        match self.row(row)? {
+            Row::Hunk(f, h) | Row::Note(f, h, _) | Row::Line(f, h, _) | Row::More(f, h) | Row::Excerpt(f, h) => {
+                Some((f, h))
+            }
+            Row::File(_) | Row::Notice(_) => None,
+        }
+    }
+
+    /// Shows hunk `h` of file `f` as an excerpt in place of its lines, or its lines again; the file's path, unless
+    /// there is no such hunk. The rows are left for [`State::relayout`].
+    pub(crate) fn set_excerpt(&mut self, f: usize, h: usize, open: bool) -> Option<PathBuf> {
+        let file = self.files.get(f)?;
+        file.diff.hunks.get(h)?;
+        let key = (file.path().to_path_buf(), h);
+        if open {
+            self.shown.excerpts.insert(key.clone());
+        } else {
+            self.shown.excerpts.remove(&key);
+        }
+        Some(key.0)
+    }
+
+    /// Whether hunk `h` of file `f` shows as an excerpt.
+    pub(crate) fn has_excerpt(&self, f: usize, h: usize) -> bool {
+        self.files
+            .get(f)
+            .is_some_and(|file| self.shown.excerpts.contains(&(file.path().to_path_buf(), h)))
     }
 
     /// Marks file `f` as looked through, which shuts it, or takes that back, which opens it; its path, unless the

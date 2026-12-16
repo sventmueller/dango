@@ -17,3 +17,5 @@ pub mod git;
 pub mod notices;
 pub mod notify;
 pub mod parking;
+#[cfg(feature = "checkpoints")]
+pub mod turn_review;

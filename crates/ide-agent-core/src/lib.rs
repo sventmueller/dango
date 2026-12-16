@@ -3,7 +3,8 @@
 //! behind the state lock, the events and one end, also after a panic), the [`Event`] each session tells and the
 //! user's answers, and the helpers each protocol needs alike: the bounded writer to an agent's input, reading its
 //! output by lines, `--version`, unified diffs and attachments as text; and the plain types both the Claude CLI and
-//! the own agent read: the Messages API's stream events and the language servers' diagnostics.
+//! the own agent read: the Messages API's stream events, the language servers' diagnostics, the editor's unsaved
+//! documents and the contract of the own agent's language tools.
 //!
 //! One panic policy holds for every path: a panic of the one who hears an event is caught and reported through
 //! `ide_core::diag::report`, and costs that event, not the session. Locks are taken with
@@ -14,12 +15,14 @@
 pub mod answer;
 pub mod anthropic;
 pub mod attach;
+pub mod buffers;
 pub mod core;
 pub mod diagnostics;
 pub mod diff;
 pub mod error;
 pub mod event;
 pub mod json;
+pub mod language;
 pub mod lines;
 pub mod mapping;
 pub mod reply;

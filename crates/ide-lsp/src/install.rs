@@ -41,6 +41,9 @@ pub struct Installer {
     env: Vec<(String, String)>,
     tools: PathBuf,
     net: Arc<dyn Net>,
+    node: ide_net::node::Resolver,
+    /// Whether the user agreed that a missing Node.js is downloaded too (E375).
+    load_node: bool,
 }
 
 impl Installer {
@@ -49,9 +52,19 @@ impl Installer {
         Installer {
             supervisor: supervisor.clone(),
             env,
+            node: ide_net::node::Resolver::new(supervisor, tools.clone()),
             tools,
             net,
+            load_node: false,
         }
+    }
+
+    /// The installer, downloading the pinned Node.js into the tools folder when an npm server needs it and the login
+    /// shell has no compatible one; only after the user agreed to that download.
+    #[must_use]
+    pub fn loading_node(mut self) -> Installer {
+        self.load_node = true;
+        self
     }
 
     /// Installs `what` and returns the program's path; blocks for minutes, so call it off the main thread.
@@ -96,23 +109,19 @@ impl Installer {
         cancel: &Cancel,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<PathBuf, InstallError> {
-        let path = tool::var(&self.env, "PATH");
-        tool::which("node", path).ok_or(InstallError::Missing("node"))?;
-        let npm = tool::which("npm", path).ok_or(InstallError::Missing("npm"))?;
+        let (npm, env) = self.npm_with_node(cancel, progress)?;
         fs::create_dir_all(&self.tools)?;
         let prefix = self.tools.display().to_string();
         progress(Progress::Step(Step::Running));
         let args = ["install", "--prefix", &prefix, "--no-fund", "--no-audit", package];
-        self.command(&self.env, &npm, &args, cancel, progress)?;
+        self.command(&env, &npm, &args, cancel, progress)?;
         installed(node_bin(&self.tools, program), "npm install")
     }
 
     /// Downloads the archive of `ESLINT_TAG`, checks its digest, unpacks it and builds the server with npm.
     fn eslint(&self, cancel: &Cancel, progress: &mut dyn FnMut(Progress)) -> Result<PathBuf, InstallError> {
         use crate::registry::{ESLINT_DIGEST, ESLINT_TAG, eslint_server};
-        let path = tool::var(&self.env, "PATH");
-        tool::which("node", path).ok_or(InstallError::Missing("node"))?;
-        let npm = tool::which("npm", path).ok_or(InstallError::Missing("npm"))?;
+        let (npm, env) = self.npm_with_node(cancel, progress)?;
         let folder = self.tools.join("vscode-eslint");
         fs::create_dir_all(&folder)?;
         let packed = Scratch(folder.join(format!(".eslint-{}.tar.gz", std::process::id())));
@@ -141,14 +150,15 @@ impl Installer {
             progress,
         )?;
         progress(Progress::Step(Step::Running));
-        self.command_in(
+        self.run_in(
             &unpacked,
+            &env,
             &npm,
             &["install", "--no-fund", "--no-audit"],
             cancel,
             progress,
         )?;
-        self.command_in(&unpacked, &npm, &["run", "compile:server"], cancel, progress)?;
+        self.run_in(&unpacked, &env, &npm, &["run", "compile:server"], cancel, progress)?;
         // A script node runs, not a program of its own, so it only has to be there.
         let server = eslint_server(&self.tools);
         if server.is_file() {
@@ -161,15 +171,19 @@ impl Installer {
         }
     }
 
-    fn command_in(
+    /// npm and the environment it runs with: the node found, or the pinned one downloaded when the user agreed.
+    fn npm_with_node(
         &self,
-        dir: &Path,
-        program: &Path,
-        args: &[&str],
         cancel: &Cancel,
         progress: &mut dyn FnMut(Progress),
-    ) -> Result<(), InstallError> {
-        self.run_in(dir, &self.env, program, args, cancel, progress)
+    ) -> Result<(PathBuf, Vec<(String, String)>), InstallError> {
+        let node = match self.node.find(&self.env) {
+            Some(node) => node,
+            None if self.load_node => self.node.find_or_install(&self.env, &*self.net, cancel, progress)?,
+            None => return Err(InstallError::Missing("node")),
+        };
+        let npm = node.npm.clone().ok_or(InstallError::Missing("npm"))?;
+        Ok((npm, node.env(&self.env)))
     }
 
     fn command(
@@ -515,6 +529,28 @@ mod tests {
         assert!(matches!(vtsls, Err(InstallError::Missing("node"))));
     }
 
+    #[test]
+    fn without_node_an_agreed_installation_downloads_the_pinned_one_first() {
+        let dir = tools("loadnode");
+        let canned = Arc::new(Canned::default());
+        let installer = Installer::new(
+            &Supervisor::new(),
+            vec![("PATH".into(), "/nonexistent".into())],
+            dir.to_path_buf(),
+            canned.clone(),
+        )
+        .loading_node();
+        let (result, seen) = outputs(&installer, crate::VTSLS);
+        assert!(matches!(result, Err(InstallError::Network(_))), "{result:?}");
+        assert_eq!(seen.first(), Some(&Progress::Step(Step::Downloading)));
+        let asked = canned.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 1);
+        assert!(
+            asked[0].starts_with(&format!("https://nodejs.org/dist/{}/", ide_net::node::VERSION)),
+            "{asked:?}"
+        );
+    }
+
     /// A folder of executable shell scripts, by name, for the PATH of an installer.
     fn scripts(dir: &Path, scripts: &[(&str, &str)]) -> String {
         let bin = dir.join("path");
@@ -560,7 +596,7 @@ mod tests {
     fn an_npm_server_is_installed_under_the_tools_folder_as_its_prefix() {
         let dir = tools("npm");
         let npm = "mkdir -p \"$3/node_modules/.bin\"\nprintf '#!/bin/sh\\n' > \"$3/node_modules/.bin/vtsls\"\nchmod 755 \"$3/node_modules/.bin/vtsls\"\necho \"added $6\" >&2";
-        let path = scripts(&dir, &[("node", ""), ("npm", npm)]);
+        let path = scripts(&dir, &[("node", "echo v22.0.0"), ("npm", npm)]);
         let installer = Installer::new(
             &Supervisor::new(),
             vec![("PATH".into(), path)],
@@ -578,7 +614,7 @@ mod tests {
         let path = scripts(
             &dir,
             &[
-                ("node", ""),
+                ("node", "echo v22.0.0"),
                 ("npm", "echo 'E404 not found' >&2\nexit 1"),
                 ("go", "exit 0"),
             ],
@@ -610,7 +646,7 @@ mod tests {
     #[test]
     fn node_without_npm_is_reported_as_missing_npm() {
         let dir = tools("nonpm");
-        let path = scripts(&dir, &[("node", "")]);
+        let path = scripts(&dir, &[("node", "echo v22.0.0")]);
         let installer = Installer::new(
             &Supervisor::new(),
             vec![("PATH".into(), path)],

@@ -57,6 +57,7 @@ pub mod neutral;
 mod operation;
 pub mod panel;
 mod path;
+mod published;
 #[cfg(feature = "orders")]
 mod refs;
 mod remote;
@@ -74,15 +75,16 @@ mod thread_tree;
 pub mod thread_trees;
 mod worktree;
 
-pub use blame::{Blame, BlameCommit};
+pub use blame::{Blame, BlameCommit, HeadAndIndex};
 pub use branch::{Branch, BranchHead, Commit};
 pub use changed::ChangedFile;
 #[cfg(feature = "checkpoints")]
 pub use checkpoint::{
-    Checkpoint, CheckpointKind, CheckpointThread, Checkpoints, Created, Prune, Restore, RestoreOptions, Restored,
+    Checkpoint, CheckpointKind, CheckpointThread, Checkpoints, Created, Prune, Rejection, Restore, RestoreOptions,
+    Restored, parts_of, per_hunk,
 };
 pub use commit::CommitOptions;
-pub use conflict::{ConflictStages, conflict_stages};
+pub use conflict::{ConflictStages, conflict_stages, stage_content};
 pub use destructive::Destructive;
 pub use diff::{Change, DiffSource, FileDiff, Hunk, Line, LineKind};
 pub use error::{Error, Result};
@@ -94,18 +96,20 @@ pub use id::CommitId;
 pub use message::{CheckedRequest, MessageRequest, Place, RequestFinding, RequestScan, SUBJECTS};
 pub use neutral::Policy;
 pub use operation::Operation;
+pub use published::{Published, on_upstream, published};
 #[cfg(feature = "orders")]
 pub use refs::{RefChange, RefChanges, RefKind, RefSnapshot};
 pub use remote::{
     FetchOptions, Progress, PullMode, PullOptions, PushFlag, PushOptions, PushOutcome, PushedRef, Remote,
 };
-pub use repo::Repository;
+pub use repo::{Repository, asking};
 pub use run::{Cancel, Git};
 #[cfg(feature = "secrets")]
 pub use secrets::{Finding, FrozenRules, SecretScan};
 pub use stash::{Applied, Stash, StashApply, StashOptions, Unstash};
 pub use status::{
-    BranchStatus, Conflict, EntryKind, FileState, Status, StatusEntry, StatusOptions, Submodule, Untracked,
+    BranchStatus, Conflict, EntryKind, FileState, MOST_SCOPED_PATHS, Status, StatusEntry, StatusOptions, Submodule,
+    Untracked, status_of_paths,
 };
 pub use there::{Job, Ran, Server, Where};
 pub use thread_tree::{ThreadTree, TreeState};

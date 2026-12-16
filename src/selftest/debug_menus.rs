@@ -74,7 +74,7 @@ fn default_script() -> PathBuf {
     ide_dap::fake::Script::default().path
 }
 
-fn has_sheet(root: &Path) -> bool {
+pub(super) fn has_sheet(root: &Path) -> bool {
     front(root)
         .and_then(|c| c.window())
         .is_some_and(|w| w.attachedSheet().is_some())
@@ -89,7 +89,7 @@ fn views_in(view: &NSView, out: &mut Vec<Retained<NSView>>) {
 }
 
 /// The texts of the sheet in front of the window, its pop-up menu's entries, and puts `typed` into its text field.
-fn read_sheet(root: &Path, typed: Option<&str>) -> (Vec<String>, Vec<String>) {
+pub(super) fn read_sheet(root: &Path, typed: Option<&str>) -> (Vec<String>, Vec<String>) {
     let mut views = Vec::new();
     if let Some(content) = front(root)
         .and_then(|c| c.window())
@@ -117,7 +117,7 @@ fn read_sheet(root: &Path, typed: Option<&str>) -> (Vec<String>, Vec<String>) {
 }
 
 /// Ends the sheet in front of the window as a click on its button `response` does.
-fn answer_sheet(root: &Path, response: NSModalResponse) {
+pub(super) fn answer_sheet(root: &Path, response: NSModalResponse) {
     if let Some(window) = front(root).and_then(|c| c.window())
         && let Some(sheet) = window.attachedSheet()
     {

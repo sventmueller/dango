@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Διακομιστής {}…";
+"Übergeordneter Ordner" = "Γονικός φάκελος";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Ο φάκελος δημιουργείται μέσα στον φάκελο που εμφανίζεται, στον διακομιστή.";
+"Server hinzufügen …" = "Προσθήκη διακομιστή…";
+"Server entfernen" = "Αφαίρεση διακομιστή";
+"Vertrauen vom iPhone entziehen" = "Ανάκληση εμπιστοσύνης από το iPhone";
+"Dieser Mac" = "Αυτό το Mac";
+"Vom iPhone vertraut" = "Έμπιστο από το iPhone";

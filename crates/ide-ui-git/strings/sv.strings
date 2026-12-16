@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Ändringar att granska";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} rader tillagda, {} borttagna";
 "{} durchgesehen" = "{} visade";
+"Passphrase für {}" = "Lösenfras för {}";
+"Benutzername für {}" = "Användarnamn för {}";
+"Die Datei liegt nicht im Repository." = "Filen finns inte i repot.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Raderna är nya eller ändrade sedan senaste commit; en länk skulle visa annan text.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Grenen har ingen upstream, och det finns ingen remote ”origin”.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "Grenen har ingen upstream; en länk till rader visar dem bara på dess upstream.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commiten är inte publicerad på {} ännu. Efter en push kan länken kopieras.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Det är okänt hur webbsidorna på {} är uppbyggda. För en egen GitHub- eller GitLab-server hjälper en värdregel i CI-inställningarna.";
+"Kein Link kopiert" = "Ingen länk kopierad";
+"Die Datei hat Konflikte." = "Filen har konflikter.";
+"Konflikte lösen" = "Lös konflikter";
+"Ausschnitt schließen" = "Stäng utdrag";
+"{} annehmen" = "Godkänn {}";

@@ -69,6 +69,8 @@ pub trait Editor: Deref<Target = NSTextView> {
     /// Shows `hints` as the editor's inlay hints; those at offsets outside `kept` stay when `kept` is given.
     fn set_inlay_hints(&self, hints: Vec<Hint>, kept: Option<Range<usize>>);
     fn clear_inlay_hints(&self);
+    /// Shows `lines` as the editor's code lenses, each above its line, in place of the ones it had (E372).
+    fn set_code_lenses(&self, lines: Vec<LensLine>);
     /// The debugger's hover integration, independent of language server state.
     fn debugger(&self) -> &dyn Debugger;
 }
@@ -99,4 +101,17 @@ pub struct Hint {
     pub pad_right: bool,
     /// Where a click on it goes: a file and a range in it.
     pub target: Option<(PathBuf, ide_lsp::lsp_types::Range)>,
+}
+
+/// The code lenses above one line, as the editor shows them (E372).
+pub struct LensLine {
+    /// The line, from 0.
+    pub line: usize,
+    pub parts: Vec<LensPart>,
+}
+
+/// One lens: its title and what a click on it runs; without a command it only says something.
+pub struct LensPart {
+    pub title: String,
+    pub run: Option<std::rc::Rc<dyn Fn()>>,
 }

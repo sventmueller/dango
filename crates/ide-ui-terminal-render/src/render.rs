@@ -9,15 +9,16 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ide_terminal::{Cell, CellFlags, CursorShape, Highlight, Point, Rgb, Snapshot};
-use objc2::AnyThread;
 use objc2::rc::Retained;
+use objc2::{AnyThread, ClassType, msg_send};
 use objc2_app_kit::{NSFont, NSFontAttributeName, NSFontWeightBold, NSFontWeightRegular};
 use objc2_core_foundation::{
     CFAttributedString, CFIndex, CFRange, CFRetained, CFString, CGAffineTransform, CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{CGContext, CGGlyph};
 use objc2_core_text::{
-    CTFont, CTFontOrientation, CTFontSymbolicTraits, CTLine, kCTForegroundColorFromContextAttributeName,
+    CTFont, CTFontOrientation, CTFontSymbolicTraits, CTFontUIFontType, CTLine,
+    kCTForegroundColorFromContextAttributeName,
 };
 use objc2_foundation::{NSMutableAttributedString, NSNumber, NSRange, NSString};
 
@@ -324,7 +325,17 @@ pub fn covers(name: &str, c: char) -> bool {
 }
 
 fn system_mono(size: f64, weight: f64) -> CFRetained<CTFont> {
-    bridged(NSFont::monospacedSystemFontOfSize_weight(size, weight))
+    // AppKit now and then answers nil when several threads ask for the system font at once.
+    // SAFETY: The class method takes a size and a weight, both CGFloat, and returns an autoreleased font or nil.
+    let font: Option<Retained<NSFont>> =
+        unsafe { msg_send![NSFont::class(), monospacedSystemFontOfSize: size, weight: weight] };
+    font.map(bridged).unwrap_or_else(|| {
+        // SAFETY: No language picks the system's.
+        let fixed = unsafe { CTFont::new_ui_font_for_language(CTFontUIFontType::UserFixedPitch, size, None) }
+            // SAFETY: A null matrix keeps the font's own.
+            .unwrap_or_else(|| unsafe { CTFont::with_name(&CFString::from_str("Menlo"), size, std::ptr::null()) });
+        if weight > 0.0 { bold_of(&fixed) } else { fixed }
+    })
 }
 
 /// The bold of `font`, or the font itself where its family has none.

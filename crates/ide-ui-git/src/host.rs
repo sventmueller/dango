@@ -23,6 +23,8 @@ pub struct State {
     pub(crate) previews: RefCell<HashMap<WorkspaceId, (TabId, String)>>,
     #[cfg(feature = "messages")]
     pub(crate) message_runs: ide_ui_common::registry::Serial,
+    /// git's questions during the fetches, pulls and pushes the user started (E362).
+    pub(crate) prompts: crate::askpass::Prompts,
 }
 
 /// How an app's Git panels look and when they read git.
@@ -94,6 +96,28 @@ pub trait Host {
         if let Some(workspace) = Workspace::open(workspace) {
             ide_ui_common::workspace_host::Files::open_file(&workspace, path);
         }
+    }
+    /// The program git and ssh start to ask for a password or passphrase during a fetch, pull or push the user
+    /// started: the app's own executable, which asks the running app (E362); `None` leaves them without questions.
+    fn askpass_program(&self) -> Option<PathBuf> {
+        None
+    }
+    /// Hands the password kept in the keychain for `account` to `then`, on any thread; `None` when none is kept or the
+    /// keychain refused.
+    fn kept_password(&self, account: &str, then: Box<dyn FnOnce(Option<String>) + Send>) {
+        let _ = account;
+        then(None);
+    }
+    /// Keeps `password` for `account` in the keychain, or forgets the one kept for `None`.
+    fn keep_password(&self, account: &str, password: Option<String>) {
+        let _ = (account, password);
+    }
+    /// The link to `commit` on the web pages of the repository whose remote is at `url`, or with `lines` to the lines
+    /// `first` to `last`, counted from 1, of the file at that path from the repository's root (E364); `None` where the
+    /// app knows no pages for the remote.
+    fn web_link(&self, url: &str, commit: &str, lines: Option<(&str, usize, usize)>) -> Option<String> {
+        let _ = (url, commit, lines);
+        None
     }
     /// Brings the workspace's Git panel, with [`crate::panel_view`] for its content, into view.
     fn show_panel(&self, workspace: WorkspaceId);

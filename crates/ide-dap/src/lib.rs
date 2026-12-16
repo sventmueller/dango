@@ -45,7 +45,6 @@ mod filters;
 #[doc(hidden)]
 pub mod fuzzing;
 mod install;
-mod jsonc;
 pub mod kept;
 mod launch;
 pub mod model;
@@ -76,7 +75,7 @@ pub use session::{Event, Session, Setup, TerminalAnswer, stop_all, wait};
 pub use there::{There, current_program_there, prepare_there, processes_there, test_program_there};
 pub(crate) use types::Breakpoint;
 pub use types::{
-    Capabilities, End, EndReason, EvaluateContext, Evaluation, ExceptionFilter, FrameId, Output, OutputCategory,
-    Program, Reply, Request, Scope, SessionId, Source, SourceBreakpoint, StackFrame, State, Stop, StopReason,
-    TerminalRequest, Thread, ThreadId, Variable, VariablesRef,
+    Capabilities, Completion, End, EndReason, EvaluateContext, Evaluation, ExceptionFilter, FrameId, Output,
+    OutputCategory, Program, Reply, Request, Scope, SessionId, Source, SourceBreakpoint, StackFrame, State, Stop,
+    StopReason, TerminalRequest, Thread, ThreadId, Variable, VariablesRef,
 };

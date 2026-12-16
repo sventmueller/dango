@@ -12,6 +12,8 @@ pub use super::edits::question as server_question;
 
 pub use super::hover::shown_text as hover_text;
 
+pub use super::occurrences::occurrences_shown;
+
 mod probe;
 
 pub use probe::{

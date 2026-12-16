@@ -4,12 +4,15 @@
 //! for one piece of work, deadlines, the diagnostics hook, files replaced as a whole and answers kept while a file
 //! keeps its stamp, the `Spawner` that keeps child processes, thread priorities, signposts, the login shell's
 //! environment, the system's process table, the app's own logs, bounded reads of untrusted files, the main-thread
-//! hops of AppKit callbacks and the queue of updates that wait while the user gives input.
+//! hops of AppKit callbacks with the main thread's heartbeat and watchdog, the marks of runs that ended without
+//! quitting, the queue of updates that wait while the user gives input, and the socket through which ssh and git ask
+//! the user for a password.
 
 #![deny(unsafe_code)]
 
 #[expect(unsafe_code, reason = "reads the local time zone through libc")]
 pub mod app_log;
+pub mod askpass;
 pub mod atomic_write;
 mod cancel;
 pub mod copy_mark;
@@ -20,8 +23,15 @@ pub mod git_files;
 pub mod identity;
 pub mod inline_diff;
 pub mod lane;
+#[expect(unsafe_code, reason = "reads the main thread's callback from the pointer it stored")]
+pub mod liveness;
 pub mod log_file;
 pub mod main_guard;
+#[expect(
+    unsafe_code,
+    reason = "suspends the main thread to read its frames, and names them through dladdr"
+)]
+pub mod main_stack;
 #[cfg(not(target_vendor = "apple"))]
 #[path = "main_lane.rs"]
 pub mod main_thread;
@@ -63,6 +73,7 @@ pub mod testing;
 pub mod thread;
 pub mod timer;
 pub mod unattended;
+pub mod unclean_exit;
 
 pub use cancel::Cancel;
 pub use identity::{Identity, identity, set_identity};

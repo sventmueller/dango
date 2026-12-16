@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "{}-tjener…";
+"Übergeordneter Ordner" = "Overordnet mappe";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Mappen opprettes i mappen som vises, på tjeneren.";
+"Server hinzufügen …" = "Legg til tjener…";
+"Server entfernen" = "Fjern tjener";
+"Vertrauen vom iPhone entziehen" = "Trekk tilbake tillit gitt fra iPhone";
+"Dieser Mac" = "Denne Macen";
+"Vom iPhone vertraut" = "Klarert fra iPhone";

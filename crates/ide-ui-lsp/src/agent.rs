@@ -1,8 +1,9 @@
-//! The language servers' diagnostics as the own agent reads them: kept per file as the servers publish them, also for
-//! files no editor shows, so the agent's worker threads can read them without the main thread.
+//! The language servers' diagnostics as the own agent and the Problems panel (E369) read them: kept per file as the
+//! servers publish them, also for files no editor shows, so the agent's worker threads can read them without the main
+//! thread.
 
 use ide_agent_core::diagnostics as agent;
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, LockRepairing};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,15 +12,23 @@ use std::sync::{Arc, Mutex};
 use ide_lsp::Language;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString};
 
+/// Told on any thread that what the servers published changed.
+type Listener = Arc<dyn Fn() + Send + Sync>;
+
+/// A file's lists by the slot of the server that published each, with the number of the list.
+type BySource = BTreeMap<u64, (u64, Vec<agent::Diagnostic>, Arc<[Diagnostic]>)>;
+
 /// What the running servers published, shared with the own agent's worker threads.
 #[derive(Default)]
 pub(crate) struct AgentDiagnostics {
-    /// Per file the number of the list it holds, which a list published before never replaces.
-    published: Mutex<BTreeMap<PathBuf, (u64, Vec<agent::Diagnostic>)>>,
+    /// Per file and server slot the number of the list it holds, which a list published before never replaces, the
+    /// list as the agent reads it and as the server sent it, which code actions are asked with.
+    published: Mutex<BTreeMap<PathBuf, BySource>>,
     /// The number of the latest list.
     issued: AtomicU64,
     /// The project roots and languages of the servers that run, by their real path.
     served: Mutex<Vec<(PathBuf, Language)>>,
+    listeners: Mutex<Vec<Listener>>,
 }
 
 fn real(path: &Path) -> PathBuf {
@@ -43,33 +52,74 @@ impl AgentDiagnostics {
         if served.iter().any(served_here) {
             return;
         }
+        drop(served);
         self.published
             .lock_ignoring_poison()
             .retain(|path, _| !path.starts_with(&root) || super::language_of(path).is_none_or(|(l, _)| l != *language));
+        self.changed();
+    }
+
+    fn changed(&self) {
+        let listeners = self.listeners.lock_or_reset("diagnostics listeners").clone();
+        for listener in listeners {
+            listener();
+        }
+    }
+
+    /// What was published for the files below `root`, by their path below `root` as given; empty while no server runs
+    /// there.
+    fn below(&self, root: &Path) -> Vec<agent::Diagnostic> {
+        let real_root = real(root);
+        let found = Published {
+            shared: self,
+            root: real_root.clone(),
+        }
+        .read(None)
+        .unwrap_or_default();
+        found
+            .into_iter()
+            .map(|mut diagnostic| {
+                if let Ok(inside) = diagnostic.path.strip_prefix(&real_root) {
+                    diagnostic.path = root.join(inside);
+                }
+                diagnostic
+            })
+            .collect()
     }
 
     /// The server published `diagnostics` for `path`, in place of what it said before.
     #[cfg(test)]
     pub(super) fn publish(&self, path: &Path, diagnostics: &[Diagnostic]) {
         let number = self.issued.fetch_add(1, Ordering::Relaxed);
-        self.publish_as(number, path, diagnostics);
+        self.publish_as(number, path, 0, diagnostics.into());
     }
 
-    /// `publish` on a worker, as a long list converts for a while and the path is looked up on disk; a list published
-    /// later still wins.
-    pub(super) fn publish_soon(self: &Arc<Self>, path: &Path, diagnostics: Arc<[Diagnostic]>) {
+    /// `publish` of the server of slot `source`, pushed or pulled, on a worker, as a long list converts for a while
+    /// and the path is looked up on disk; a list published later still wins, and the lists of other servers stay.
+    pub(super) fn publish_soon(self: &Arc<Self>, path: &Path, source: u64, diagnostics: Arc<[Diagnostic]>) {
         let number = self.issued.fetch_add(1, Ordering::Relaxed);
         let (shared, path) = (self.clone(), path.to_path_buf());
         let job = {
             let (path, diagnostics) = (path.clone(), diagnostics.clone());
-            move || shared.publish_as(number, &path, &diagnostics)
+            move || shared.publish_as(number, &path, source, diagnostics)
         };
         if ide_core::lane::WORK.try_run(job).is_err() {
-            self.publish_as(number, &path, &diagnostics);
+            self.publish_as(number, &path, source, diagnostics);
         }
     }
 
-    fn publish_as(&self, number: u64, path: &Path, diagnostics: &[Diagnostic]) {
+    /// What the servers published for `path`, a real path, as they sent it.
+    pub(crate) fn sent(&self, path: &Path) -> Arc<[Diagnostic]> {
+        self.published
+            .lock_or_reset("diagnostics for the own agent")
+            .get(path)
+            .map_or_else(
+                || Arc::from([]),
+                |sources| sources.values().flat_map(|(_, _, sent)| sent.iter().cloned()).collect(),
+            )
+    }
+
+    fn publish_as(&self, number: u64, path: &Path, source: u64, diagnostics: Arc<[Diagnostic]>) {
         // The agent's tools name files by their real path, which a server started in a linked folder does not.
         let path = &real(path);
         let converted = diagnostics
@@ -96,20 +146,24 @@ impl AgentDiagnostics {
             })
             .collect();
         let mut published = self.published.lock_ignoring_poison();
-        if published.get(path).is_none_or(|(held, _)| *held < number) {
-            published.insert(path.clone(), (number, converted));
+        let file = published.entry(path.clone()).or_default();
+        if file.get(&source).is_some_and(|(held, _, _)| *held > number) {
+            return;
         }
+        file.insert(source, (number, converted, diagnostics));
+        drop(published);
+        self.changed();
     }
 }
 
 /// The diagnostics of the files below one project folder.
-struct Published {
-    shared: Arc<AgentDiagnostics>,
+struct Published<S> {
+    shared: S,
     root: PathBuf,
 }
 
-impl agent::Diagnostics for Published {
-    fn diagnostics(&self, path: Option<&Path>) -> Option<Vec<agent::Diagnostic>> {
+impl<S: std::ops::Deref<Target = AgentDiagnostics>> Published<S> {
+    fn read(&self, path: Option<&Path>) -> Option<Vec<agent::Diagnostic>> {
         let served = self.shared.served.lock_ignoring_poison();
         if !served
             .iter()
@@ -121,9 +175,15 @@ impl agent::Diagnostics for Published {
         let found = published
             .iter()
             .filter(|(file, _)| path.map_or_else(|| file.starts_with(&self.root), |p| *file == p))
-            .flat_map(|(_, (_, found))| found.iter().cloned())
+            .flat_map(|(_, sources)| sources.values().flat_map(|(_, found, _)| found.iter().cloned()))
             .collect();
         Some(found)
+    }
+}
+
+impl agent::Diagnostics for Published<Arc<AgentDiagnostics>> {
+    fn diagnostics(&self, path: Option<&Path>) -> Option<Vec<agent::Diagnostic>> {
+        self.read(path)
     }
 }
 
@@ -139,6 +199,21 @@ fn below(shared: &Arc<AgentDiagnostics>, root: &Path) -> Arc<dyn agent::Diagnost
 /// any.
 pub fn agent_diagnostics(root: &Path) -> Arc<dyn agent::Diagnostics> {
     below(&crate::host::state().lsp_diagnostics, root)
+}
+
+/// What the running servers of `state` published for the files below `root`, named below `root` as given, for the
+/// Problems panel (E369); empty while no server runs there.
+pub fn published_below(state: &crate::LspState, root: &Path) -> Vec<agent::Diagnostic> {
+    state.lsp_diagnostics.below(root)
+}
+
+/// Calls `changed`, on any thread, whenever what the servers of `state` published changes.
+pub fn on_published(state: &crate::LspState, changed: impl Fn() + Send + Sync + 'static) {
+    state
+        .lsp_diagnostics
+        .listeners
+        .lock_or_reset("diagnostics listeners")
+        .push(Arc::new(changed));
 }
 
 #[cfg(test)]
@@ -202,6 +277,61 @@ mod tests {
             "what the stopped server said is gone"
         );
         shared.stopped(&root, &Language::Rust);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_problems_panel_reads_below_its_root_and_hears_of_every_change() {
+        use std::sync::atomic::AtomicUsize;
+        let root = std::env::temp_dir().join(format!("ide-lsp-problems-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("main.rs");
+        std::fs::write(&file, "fn main() {}\n").unwrap();
+        let shared = Arc::new(AgentDiagnostics::default());
+        let heard = Arc::new(AtomicUsize::new(0));
+        let counter = heard.clone();
+        shared.listeners.lock_ignoring_poison().push(Arc::new(move || {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }));
+        assert!(shared.below(&root).is_empty(), "no server runs");
+        shared.started(&root, Language::Rust);
+        shared.publish(
+            &file,
+            &[Diagnostic {
+                message: "oops".into(),
+                ..Diagnostic::default()
+            }],
+        );
+        let found = shared.below(&root);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].path, file, "named below the root as given");
+        assert_eq!(heard.load(Ordering::Relaxed), 1);
+        shared.stopped(&root, &Language::Rust);
+        assert_eq!(heard.load(Ordering::Relaxed), 2, "the stop takes them away");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_lists_of_two_servers_for_one_file_stay_side_by_side() {
+        let root = std::env::temp_dir().join(format!("ide-lsp-two-servers-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.ts");
+        std::fs::write(&file, "let a = 1;\n").unwrap();
+        let shared = Arc::new(AgentDiagnostics::default());
+        shared.started(&root, Language::TypeScript);
+        let said = |message: &str| Diagnostic {
+            message: message.into(),
+            ..Diagnostic::default()
+        };
+        shared.publish_as(1, &file, 7, vec![said("types")].into());
+        shared.publish_as(2, &file, 8, vec![said("lint")].into());
+        let mut found: Vec<String> = shared.below(&root).into_iter().map(|d| d.message).collect();
+        found.sort();
+        assert_eq!(found, ["lint", "types"]);
+        shared.publish_as(0, &file, 7, vec![].into());
+        assert_eq!(shared.below(&root).len(), 2, "an older list replaces nothing");
+        shared.publish_as(3, &file, 7, vec![].into());
+        assert_eq!(shared.below(&root)[0].message, "lint");
         let _ = std::fs::remove_dir_all(root);
     }
 }

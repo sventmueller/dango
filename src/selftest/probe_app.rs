@@ -70,6 +70,7 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
         let _ = std::fs::create_dir_all(file.parent().unwrap_or(&folder));
         let _ = std::fs::write(file, text);
     }
+    crate::server_workspaces::list_at_once(&crate::context::app(), &folder);
     crate::app::open_project(&crate::context::app(), mtm, folder.clone());
     let canonical = folder.canonicalize().unwrap_or(folder);
     check(

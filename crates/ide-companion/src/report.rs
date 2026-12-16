@@ -26,6 +26,10 @@ pub struct Report {
 pub struct ReportedWorkspace {
     /// The id the client knows it by, which the server names when it hands a command on.
     pub client: String,
+    /// The id of the workspace on the server the client reports to, `None` for a remote workspace of another server
+    /// (docs/phase-25.md, E389).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
     /// Its folder on this Mac; for a remote workspace, that of its copy.
     pub folder: PathBuf,
     /// The name the sidebar shows.
@@ -120,6 +124,9 @@ impl Forwarded {
 pub struct Answered {
     pub outcome: Outcome,
     pub detail: Option<Detail>,
+    /// A preview's file in base64, which iCloud would bring as the detail's asset (E264).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
 }
 
 #[cfg(test)]

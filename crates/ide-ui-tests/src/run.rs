@@ -12,7 +12,7 @@ use ide_core::LockIgnoringPoison;
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
 use ide_test::{Reading, Report, Test, Tool};
 
-pub(crate) use there::{There, start_there};
+pub(crate) use there::{Fetch, There, start_there};
 
 mod there;
 

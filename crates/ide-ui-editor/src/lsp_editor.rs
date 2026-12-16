@@ -14,7 +14,7 @@ use objc2_app_kit::{NSStackView, NSTextStorage, NSTextView};
 use super::EditorTextView;
 use super::insets::{self, Inset, Layer, Place};
 use crate::lsp::ViewState;
-use crate::lsp::editor::{Debugger, Editor, Hint};
+use crate::lsp::editor::{Debugger, Editor, Hint, LensLine};
 use ide_lsp::lsp_types::FormattingOptions;
 
 /// `view` as a language server's editor that it holds on to.
@@ -148,6 +148,10 @@ impl Editor for EditorTextView {
 
     fn clear_inlay_hints(&self) {
         insets::clear(self, Layer::Inlay);
+    }
+
+    fn set_code_lenses(&self, lines: Vec<LensLine>) {
+        crate::lenses::set(self, lines);
     }
 
     fn debugger(&self) -> &dyn Debugger {
@@ -288,6 +292,10 @@ impl Editor for Held {
 
     fn clear_inlay_hints(&self) {
         Editor::clear_inlay_hints(&*self.0);
+    }
+
+    fn set_code_lenses(&self, lines: Vec<LensLine>) {
+        Editor::set_code_lenses(&*self.0, lines);
     }
 
     fn debugger(&self) -> &dyn Debugger {

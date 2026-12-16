@@ -290,7 +290,7 @@ impl State {
     #[must_use = "the registry runs the session the tab ran until now until the caller ends it"]
     pub(crate) fn start(&mut self) -> Source {
         let before = self.end();
-        self.run.source = Source::Starting;
+        self.run.source = Source::Starting(ide_core::Cancel::new());
         self.problem = None;
         self.picks.applied = false;
         before

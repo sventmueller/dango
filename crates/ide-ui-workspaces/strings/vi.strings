@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Máy chủ {}…";
+"Übergeordneter Ordner" = "Thư mục mẹ";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Thư mục được tạo trong thư mục đang hiển thị, trên máy chủ.";
+"Server hinzufügen …" = "Thêm máy chủ…";
+"Server entfernen" = "Xóa máy chủ";
+"Vertrauen vom iPhone entziehen" = "Thu hồi tin cậy đã cấp từ iPhone";
+"Dieser Mac" = "Máy Mac này";
+"Vom iPhone vertraut" = "Đã tin cậy từ iPhone";

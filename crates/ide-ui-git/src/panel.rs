@@ -295,6 +295,14 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideGitCopyLink:))]
+        fn copy_link_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let keys = self.keys_for(sender);
+                self.history().run_action(self, objc2::sel!(ideGitCopyLink:), &keys);
+            });
+        }
+
         #[unsafe(method(ideGitBranchHere:))]
         fn branch_here_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {

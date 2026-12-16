@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "यह फ़ाइल सर्वर की एक कॉपी है, और उससे कोई कनेक्शन खुला नहीं है।";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "इस फ़ाइल में बहुत लंबी पंक्तियाँ हैं, इसलिए यह केवल पढ़ने के लिए खुली है, सिंटैक्स हाइलाइटिंग, फ़ोल्डिंग और लैंग्वेज सर्वर के बिना।";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "यह फ़ाइल बहुत बड़ी है, इसलिए यह केवल पढ़ने के लिए खुली है, सिंटैक्स हाइलाइटिंग, फ़ोल्डिंग और लैंग्वेज सर्वर के बिना।";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "“{}” को {} में सहेजा नहीं जा सकता। अक्षर हटाएँ या फ़ाइल को UTF-8 में बदलें।";

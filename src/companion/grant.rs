@@ -22,7 +22,7 @@ pub(crate) fn local(client: Arc<ide_server::Client>, name: String) {
 pub(crate) fn remote(connection: Arc<Connection>) {
     hand_on("a remote server", move |granted| {
         let script = ide_remote::with_server(r#""$_ide_server" grant"#);
-        let printed = super::held::run(&connection, &script, Some(&to_json(&granted)))?;
+        let printed = super::served::run(&connection, &script, Some(&to_json(&granted)))?;
         Ok(parsed(&printed))
     });
 }

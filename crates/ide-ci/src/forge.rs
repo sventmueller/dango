@@ -224,7 +224,7 @@ pub fn candidates(url: &str, rules: &[HostRule]) -> Vec<Forge> {
 }
 
 /// Whether `path` starts with the folders of `prefix`.
-fn under(path: &str, prefix: &str) -> bool {
+pub(crate) fn under(path: &str, prefix: &str) -> bool {
     let prefix = prefix.trim_matches('/');
     prefix.is_empty() || path.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('/'))
 }

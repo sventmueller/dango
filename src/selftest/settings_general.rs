@@ -158,7 +158,7 @@ fn general() {
     let Some(view) = general_view() else {
         return give_up(NAME, "the settings window has its General tab");
     };
-    let switches: [(Sel, Key<bool>, &str); 5] = [
+    let switches: [(Sel, Key<bool>, &str); 6] = [
         (sel!(ideToggleReopen:), keys::REOPEN_PROJECTS, "reopen"),
         (sel!(ideTogglePreviewTabs:), keys::PREVIEW_TABS, "preview tabs"),
         (
@@ -172,6 +172,7 @@ fn general() {
             "ignored files",
         ),
         (sel!(ideToggleFormatOnSave:), keys::FORMAT_ON_SAVE, "format on save"),
+        (sel!(ideToggleVerboseLog:), keys::VERBOSE_LOG, "verbose log"),
     ];
     let wrong = stored_as_shown(&view, switches);
     check(

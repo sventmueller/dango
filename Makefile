@@ -42,16 +42,16 @@ check-dictation: ## Clippy and the tests of the app, ide-ui-dictation and ide-ui
 
 perf: ## Timing and memory budgets (E25) in a release build and the agent-perf, memory, memory-large-file, snappy-typing and snappy-load self-tests (E317: typing, a loaded tab switch and saving, alone and under load), compared with xtask/perf/baseline.json; meaningful only while the Mac is otherwise idle
 	cargo xtask perf-clear
-	cargo test --release -p ide-project -- --ignored --test-threads=1 tree::tests::a_folder_of_many index::tests::twenty_thousand index::tests::two_hundred_thousand
-	cargo test --release -p ide-document -- --ignored --nocapture budget
-	cargo test --release -p ide-vim -- --ignored --nocapture ten_megabyte
-	cargo test --release -p ide-claude --test memory -- --ignored --nocapture
-	cargo test --release -p ide-core --lib -- --ignored --nocapture signpost::tests::budget
-	cargo test --release -p ide-suggest -- --ignored --nocapture budget_
-	cargo test --release -p ide-terminal --lib -- --ignored --nocapture gather::tests::budget
-	cargo test --release -p ide-thread --lib -- --ignored --nocapture tests::budget
-	cargo test --release -p ide-ui-terminal --lib -- --ignored --nocapture shell::tests::budget
-	cargo test --release -p ide-mirror --lib -- --ignored --nocapture round::tests::budget
+	cargo xtask limited-test --release -p ide-project -- --ignored --test-threads=1 tree::tests::a_folder_of_many index::tests::twenty_thousand index::tests::two_hundred_thousand
+	cargo xtask limited-test --release -p ide-document -- --ignored --nocapture budget
+	cargo xtask limited-test --release -p ide-vim -- --ignored --nocapture ten_megabyte
+	cargo xtask limited-test --release -p ide-claude --test memory -- --ignored --nocapture
+	cargo xtask limited-test --release -p ide-core --lib -- --ignored --nocapture signpost::tests::budget
+	cargo xtask limited-test --release -p ide-suggest -- --ignored --nocapture budget_
+	cargo xtask limited-test --release -p ide-terminal --lib -- --ignored --nocapture gather::tests::budget
+	cargo xtask limited-test --release -p ide-thread --lib -- --ignored --nocapture tests::budget
+	cargo xtask limited-test --release -p ide-ui-terminal --lib -- --ignored --nocapture shell::tests::budget
+	cargo xtask limited-test --release -p ide-mirror --lib -- --ignored --nocapture round::tests::budget
 	cargo xtask selftest --release agent-perf memory memory-large-file snappy-typing snappy-load
 	cargo xtask perf-compare
 

@@ -73,3 +73,7 @@
 "Kopieren" = "Kopieer";
 "Lädt …" = "Laden…";
 "Schließen" = "Sluit";
+"Stattdessen eintippen: {}" = "Typ in plaats daarvan: {}";
+"Port {} belegt von {} (PID {})" = "Poort {} bezet door {} (PID {})";
+"Port {} ist schon belegt" = "Poort {} is al in gebruik";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Zet het in de invoer zonder het uit te voeren";

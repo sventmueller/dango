@@ -173,6 +173,24 @@ pub fn companions(path: &Path, root: &Path, emmet: bool) -> Vec<Language> {
 }
 
 impl Language {
+    /// Whether its server may be a script for node; the others are programs of their own, for which looking for node
+    /// would only start a process.
+    pub(crate) fn may_need_node(&self) -> bool {
+        !matches!(
+            self,
+            Language::Go
+                | Language::Rust
+                | Language::C
+                | Language::Swift
+                | Language::Toml
+                | Language::Markdown
+                | Language::Lua
+                | Language::Ruby
+                | Language::CSharp
+                | Language::Java
+        )
+    }
+
     /// The built-in language of `path` and the protocol's language id for the document.
     pub(crate) fn of_path(path: &Path) -> Option<(Language, &'static str)> {
         let name = path.file_name()?.to_str()?;

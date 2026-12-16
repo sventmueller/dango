@@ -306,6 +306,18 @@ fn subject(ctx: &Ctx<'_>, view: &ToolView) -> Option<String> {
     }
 }
 
+/// Whether the rule stands for rights the own agent's thread keeps until it ends, such as a wider sandbox (E359).
+fn for_this_thread(ctx: &Ctx<'_>, scope: &RuleScope) -> bool {
+    #[cfg(feature = "own-agent")]
+    let own = ctx.thread.agent() == ide_agent::session::AGENT_ID;
+    #[cfg(not(feature = "own-agent"))]
+    let own = {
+        let _ = ctx;
+        false
+    };
+    own && *scope == RuleScope::Session
+}
+
 fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -> Retained<NSView> {
     let mtm = ctx.mtm;
     let once = ui::button(
@@ -326,8 +338,13 @@ fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
         .filter(|o| matches!(o, PermissionOption::AllowAlways { .. }))
         .collect();
     if !rules.is_empty() && destructive(request).is_none() {
-        let title = if let [PermissionOption::AllowAlways { rule, .. }] = rules.as_slice() {
-            tf("Immer erlauben: {}", &[&format::first_line(rule, RULE_LENGTH)])
+        let title = if let [PermissionOption::AllowAlways { rule, scope, .. }] = rules.as_slice() {
+            let rule = format::first_line(rule, RULE_LENGTH);
+            if for_this_thread(ctx, scope) {
+                tf("Für diesen Thread erlauben: {}", &[&rule])
+            } else {
+                tf("Immer erlauben: {}", &[&rule])
+            }
         } else {
             t("Immer erlauben …").to_string()
         };

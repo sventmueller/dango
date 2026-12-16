@@ -48,9 +48,15 @@ pub(crate) fn install(app: &NSApplication, delegate: &AppDelegate, mtm: MainThre
         go_menu(mtm, &keys, cx.navigation()),
         crate::editor::predict::with_menu_items(mtm, code_menu(mtm, &keys)),
         ide_ui_git::menu(mtm),
-        crate::tests_panel::with_menu_items(mtm, crate::debug::menu(mtm, &|command| keys.get(command)), &|command| {
-            keys.get(command)
-        }),
+        crate::tasks::with_menu_items(
+            mtm,
+            crate::tests_panel::with_menu_items(
+                mtm,
+                crate::debug::menu(mtm, &|command| keys.get(command)),
+                &|command| keys.get(command),
+            ),
+            cx.tasks(),
+        ),
         crate::containers_panel::menu(mtm),
         window_item,
         help_item,
@@ -164,6 +170,7 @@ fn file_menu(delegate: &AppDelegate, mtm: MainThreadMarker, keys: &Keys) -> Reta
                 Some(sel!(ideOpenRemoteFolder:)),
                 "",
             ),
+            item(mtm, t("Server hinzufügen …"), Some(sel!(ideAddServer:)), ""),
             recent_item,
             entry(t("Schnell öffnen …"), sel!(ideQuickOpen:), "project.quickOpen"),
             separator(mtm),

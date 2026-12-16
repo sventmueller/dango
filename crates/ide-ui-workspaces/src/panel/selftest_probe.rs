@@ -4,23 +4,32 @@ use super::*;
 use objc2_app_kit::NSAccessibility;
 
 impl WorkspacesPanel {
-    /// The rows' titles and second lines as their cells show them, the one that shows marked with "*".
+    /// The rows' titles and second lines as their cells show them, the one that shows marked with "*", a server's
+    /// heading with "#".
     pub fn row_texts(&self) -> Vec<String> {
         self.ivars()
-            .rows
+            .items
             .borrow()
             .iter()
-            .map(|row| {
-                let cell = rows::cell(self.mtm(), row);
-                let label = cell.accessibilityLabel().map(|l| l.to_string()).unwrap_or_default();
-                if row.shown { format!("*{label}") } else { label }
+            .map(|item| match item {
+                rows::Item::Row(row) => {
+                    let cell = rows::cell(self.mtm(), row);
+                    let label = cell.accessibilityLabel().map(|l| l.to_string()).unwrap_or_default();
+                    if row.shown { format!("*{label}") } else { label }
+                }
+                rows::Item::Heading { title, .. } => format!("#{title}"),
             })
             .collect()
     }
 
-    /// What each row's dot shows, as the panel holds it now.
+    /// What each row's dot shows, as the panel holds it now; a heading shows none.
     pub fn row_statuses(&self) -> Vec<Status> {
-        self.ivars().rows.borrow().iter().map(|row| row.status).collect()
+        (self.ivars().items.borrow().iter())
+            .map(|item| match item {
+                rows::Item::Row(row) => row.status,
+                rows::Item::Heading { .. } => Status::Quiet,
+            })
+            .collect()
     }
 
     /// Clicks row `row`, as the user does.

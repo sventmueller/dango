@@ -43,9 +43,6 @@ mod defaults;
 #[expect(unsafe_code, reason = "the characters of a key event")]
 mod input;
 #[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "a signal handler")]
-mod interrupt;
-#[cfg(target_os = "macos")]
 mod measure;
 #[cfg(target_os = "macos")]
 #[expect(unsafe_code, reason = "the permission queries")]

@@ -1,5 +1,6 @@
 //! `cargo xtask test-affected`, the tests of `make check`: those of the workspace crates a change touches and of every
 //! crate that depends on them, with the change counted from the upstream branch, so commits not yet pushed count too.
+//! The run has the time limit of `crate::limit` (E353).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -64,14 +65,7 @@ pub(crate) fn test_affected(args: &[String]) -> Result<(), String> {
             }
         }
     }
-    let status = cargo
-        .current_dir(&root)
-        .status()
-        .map_err(|e| format!("cargo test: {e}"))?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("cargo test failed: {status}"))
+    crate::limit::run(cargo.current_dir(&root), crate::limit::LIMIT).map_err(|stop| stop.to_string())
 }
 
 /// The workspace crates to test after `changed`, absolute paths of changed files.

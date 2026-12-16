@@ -9,6 +9,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSWindow;
 
 use crate::Remote;
+use ide_remote::Target;
 
 /// What reading a password gave: it, none kept, or why the keychain refused.
 pub type Read = Result<Option<String>, Explained>;
@@ -26,6 +27,11 @@ pub trait Passwords: Send + Sync {
 pub trait Host {
     /// The remote workspace whose questions come with `token`, if the app still holds it.
     fn by_token(&self, token: &str) -> Option<Rc<Remote>>;
+    /// The machine of a server connection without a workspace whose questions come with `token`.
+    fn server_by_token(&self, token: &str) -> Option<Target> {
+        let _ = token;
+        None
+    }
     /// The remote workspace `folder` on this Mac belongs to, if it belongs to one.
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>>;
     /// The window that shows the workspace whose folder on this Mac is `base`, else the one in front.

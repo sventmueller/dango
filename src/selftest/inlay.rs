@@ -84,6 +84,8 @@ fn has_hint(
 }
 
 fn redraw(view: &EditorTextView) {
+    // The overlay records where the insets show only when it draws, which a layout alone does not ask for at once.
+    ide_ui_editor::follow_overlay(view);
     if let Some(window) = view.window() {
         window.displayIfNeeded();
     }

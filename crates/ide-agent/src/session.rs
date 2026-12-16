@@ -146,6 +146,7 @@ pub(crate) struct Shared {
     pub(crate) store: Option<PathBuf>,
     pub(crate) rules: Vec<(String, String)>,
     pub(crate) wording: Arc<dyn Wording>,
+    pub(crate) reads: crate::tools::Reads,
 }
 
 impl Shared {
@@ -286,6 +287,7 @@ impl Session {
                 store: config.store,
                 rules,
                 wording: config.wording,
+                reads: crate::tools::Reads::default(),
             }),
         };
         let mut updates = vec![
@@ -440,6 +442,11 @@ impl Session {
     /// Turns the thread's sandbox on or off (E19).
     pub fn set_sandbox(&self, on: bool) {
         self.shared.lock().policy.sandbox = on;
+    }
+
+    /// Takes back the rights beyond the sandbox the user granted for this thread (E359).
+    pub fn revoke_grants(&self) {
+        self.shared.lock().policy.grants.clear();
     }
 
     /// The thread's policy as it is now.

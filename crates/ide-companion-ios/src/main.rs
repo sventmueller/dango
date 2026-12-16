@@ -21,6 +21,8 @@ mod app;
 )]
 mod ask_model;
 #[cfg(target_os = "ios")]
+mod auth;
+#[cfg(target_os = "ios")]
 mod changes;
 #[cfg(target_os = "ios")]
 mod ci;
@@ -38,6 +40,8 @@ mod consent;
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
 )]
 mod cost;
+#[cfg(target_os = "ios")]
+mod create;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")

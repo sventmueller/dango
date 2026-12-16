@@ -77,6 +77,7 @@ fn every_user_command_of_the_views_becomes_the_runtimes() {
         ),
         (InputKind::ByHand(id()), Command::ByHand(id())),
         (InputKind::BackToLeitstand(id()), Command::BackToLeitstand(id())),
+        (InputKind::Edited(id()), Command::Edited(id())),
         (InputKind::Abort(id()), Command::Abort(id())),
         (InputKind::Delete(id()), Command::Delete(id())),
         (InputKind::Resume(Some(id())), Command::Resume(Some(id()))),

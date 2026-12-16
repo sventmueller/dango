@@ -86,8 +86,8 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-terminal/tests/parts.rs` | `CONFIG` | the default settings of the test's host | test | stays: self-test (test host) |
 | `crates/ide-ui-terminal/tests/parts.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
 | `crates/ide-ui-terminal/tests/parts.rs` | `THEMES` | the test host's themes | test | stays: self-test (test host) |
-| `crates/ide-ui-editor/tests/host_defaults.rs` | `LSP` | the test host's language-server state | test | stays: self-test (test host) |
-| `crates/ide-ui-editor/tests/host_defaults.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
+| `crates/ide-ui-editor/tests/support/mod.rs` | `LSP` | the test host's language-server state | test | stays: self-test (test host) |
+| `crates/ide-ui-editor/tests/support/mod.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
 | `crates/ide-ui-files/tests/panel.rs` | `ANSWERED` | the questions the test has answered | test | stays: self-test (test host) |
 | `crates/ide-ui-files/tests/panel.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
 | `crates/ide-ui-git/tests/host_defaults.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
@@ -178,9 +178,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-browser/src/web.rs` | `NAME` | Safari's part of the user agent | cache |
 | `crates/ide-ui-ci/src/host.rs` | `HOST` | the CI panel's `Host` | install-once hook |
 | `crates/ide-ui-containers/src/host.rs` | `HOST` | the Containers panel's `Host` | install-once hook |
-| `crates/ide-ui-common/src/util/stall.rs` | `LAST` | when the main run loop last stepped | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `OBSERVER` | the run loop observer that times the main thread | once per process |
-| `crates/ide-ui-common/src/util/stall.rs` | `START` | the moment the stall times count from | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `WORST` | the longest main-thread step since the self-test last asked | serial |
 | `crates/ide-ui-common/src/text_view.rs` | `NEXT_SERIAL` | the number of the next editor | serial |
 | `crates/ide-ui-common/src/workbench.rs` | `HOST` | the `WorkbenchHost` Dango's own crates reach a folder window's panels, inspector and preview tabs through | install-once hook |
@@ -227,4 +225,5 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-lsp/src/edits/lane.rs` | `EDITS` | the thread that applies a server's workspace edits | worker threads |
 | `src/environment.rs` | `ENVIRONMENT` | the login shell's environment | once per process |
 | `src/environment.rs` | `READY` | whether that environment is read, for threads that wait for it | once per process |
+| `src/environment.rs` | `PROJECTS` | what direnv and mise add for each project folder, until its files change | cache |
 | `crates/ide-ui-lsp/src/lib.rs` | `REGISTRY` | the language server registry, built once the environment is known | once per process |

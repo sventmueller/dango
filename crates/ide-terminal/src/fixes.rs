@@ -34,16 +34,28 @@ pub fn typeable(text: &str) -> bool {
     !text.trim().is_empty() && !text.chars().any(char::is_control)
 }
 
-/// `git push --set-upstream origin topic`, which git prints for a branch without an upstream.
+/// `git push --set-upstream origin topic`, which git prints for a branch without an upstream; only in that shape,
+/// with a remote and a branch of the characters a ref name usually has, as the output may come from anywhere.
 fn upstream(lines: &[&str]) -> Option<String> {
     if !lines.iter().any(|line| line.contains("has no upstream branch")) {
         return None;
     }
-    lines
-        .iter()
-        .map(|line| line.trim())
-        .find(|line| line.starts_with("git push --set-upstream ") || line.starts_with("git push -u "))
-        .map(str::to_string)
+    lines.iter().find_map(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        match words.as_slice() {
+            ["git", "push", flag @ ("--set-upstream" | "-u"), remote, branch]
+                if ref_name(remote) && ref_name(branch) =>
+            {
+                Some(format!("git push {flag} {remote} {branch}"))
+            }
+            _ => None,
+        }
+    })
+}
+
+/// Whether `word` is a plain remote or branch name: letters, digits and `._/-`, not starting with a dash.
+fn ref_name(word: &str) -> bool {
+    !word.starts_with('-') && word.chars().all(|c| c.is_ascii_alphanumeric() || "._/-".contains(c))
 }
 
 /// `git: 'stauts' is not a git command`, followed by `The most similar command is` and `status`.
@@ -75,9 +87,7 @@ fn did_you_mean(command: &str, lines: &[&str]) -> Option<String> {
                 .map(|line| without_npm_prefix(line.trim()))
                 .find(|line| !line.is_empty())?;
             let suggested = next.split(" # ").next().unwrap_or(next).trim();
-            if suggested.starts_with("npm ") {
-                return Some(suggested.to_string());
-            }
+            let suggested = suggested.strip_prefix("npm ").unwrap_or(suggested);
             let right = suggested.split_whitespace().next()?;
             return replace_word(command, npm_wrong(lines)?, right);
         }
@@ -122,15 +132,25 @@ fn first_word_after<'a>(lines: &[&'a str], at: usize) -> Option<&'a str> {
         .next()
 }
 
-/// `command` with its first word `wrong` after the program's name replaced by `right`.
+/// `command` with its first word `wrong` after the program's name replaced by `right`, the rest as it was typed.
 fn replace_word(command: &str, wrong: &str, right: &str) -> Option<String> {
     if wrong.is_empty() || right.is_empty() || right.contains(char::is_whitespace) {
         return None;
     }
-    let mut words: Vec<&str> = command.split_whitespace().collect();
-    let at = words.iter().skip(1).position(|word| *word == wrong)? + 1;
-    words[at] = right;
-    Some(words.join(" "))
+    let range = words_of(command)
+        .skip(1)
+        .find(|(_, word)| *word == wrong)
+        .map(|(at, word)| at..at + word.len())?;
+    let mut out = command.to_string();
+    out.replace_range(range, right);
+    Some(out)
+}
+
+/// The words of `text` that whitespace separates, each with the byte it starts at.
+fn words_of(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.split(char::is_whitespace)
+        .filter(|word| !word.is_empty())
+        .map(move |word| (word.as_ptr() as usize - text.as_ptr() as usize, word))
 }
 
 /// The port in `EADDRINUSE: address already in use :::3000`, `listen tcp :8080: bind: address already in use` or
@@ -191,7 +211,7 @@ mod tests {
     fn npm_and_cargo_say_what_they_meant() {
         let npm = "npm error Unknown command: \"isntall\"\nnpm error\nnpm error Did you mean this?\nnpm error   npm \
                    install # Install a package\n";
-        assert_eq!(fix("npm isntall left-pad", npm), command("npm install"));
+        assert_eq!(fix("npm isntall left-pad", npm), command("npm install left-pad"));
         let old_npm = "Unknown command: \"tset\"\n\nDid you mean this?\n    test\n";
         assert_eq!(fix("npm tset", old_npm), command("npm test"));
         let cargo = "error: no such command: `biuld`\n\n\tDid you mean `build`?\n";
@@ -209,6 +229,30 @@ mod tests {
         let vite = "Error: Port 5173 is already in use";
         assert_eq!(fix("vite --strictPort", vite), Some(Fix::Port(5173)));
         assert_eq!(fix("cargo run", "Address already in use (os error 48)"), None);
+    }
+
+    #[test]
+    fn a_replaced_word_keeps_the_rest_of_the_line_as_typed() {
+        let output = "git: 'stauts' is not a git command.\n\nThe most similar command is\n\tstatus\n";
+        assert_eq!(
+            fix("git  stauts -m 'two  spaces'", output),
+            command("git  status -m 'two  spaces'")
+        );
+    }
+
+    #[test]
+    fn only_a_plain_push_with_upstream_is_taken_from_the_output() {
+        let with = |line: &str| format!("fatal: The current branch topic has no upstream branch.\n\n    {line}\n");
+        assert_eq!(
+            fix("git push", &with("git push -u origin feature/a-1")),
+            command("git push -u origin feature/a-1")
+        );
+        assert_eq!(
+            fix("git push", &with("git push --set-upstream origin topic; rm -rf ~")),
+            None
+        );
+        assert_eq!(fix("git push", &with("git push --set-upstream origin $(id)")), None);
+        assert_eq!(fix("git push", &with("git push --set-upstream origin --force")), None);
     }
 
     #[test]

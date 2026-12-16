@@ -211,8 +211,16 @@ impl Workspace<'_> {
         self.controller.close_windows(&windows);
     }
 
-    /// Removes the workspace from its group: it shows first, so its questions have a window, then closes alone.
+    /// Removes the workspace: its window closes alone with its own questions, and once it closed, the server takes
+    /// it off its list (E378).
     pub(crate) fn remove(&self) {
+        *self.state.removing.borrow_mut() = crate::server_workspaces::listed_as(self.controller);
+        self.close_removed();
+    }
+
+    /// Closes the workspace, which the server no longer lists: it shows first, so its questions have a window, then
+    /// closes alone.
+    pub(crate) fn close_removed(&self) {
         if self.is_away() {
             super::show(self.controller);
         }
@@ -222,6 +230,9 @@ impl Workspace<'_> {
     /// The window closed: it leaves its group, and the next workspace takes its place when it showed.
     pub(in crate::window) fn leave_group(&self) {
         let cx = self.controller.context();
+        if let Some((server, id)) = self.state.removing.borrow_mut().take() {
+            crate::server_workspaces::remove_closed(cx, server, id);
+        }
         let shown = !self.is_away();
         let place = self.controller.window().map(|window| window.frame());
         let others: Vec<u64> = others(self.controller).iter().map(|other| other.id().get()).collect();

@@ -115,6 +115,7 @@ fn command(kind: InputKind) -> Option<Command> {
         InputKind::ChangeOption(id, change) => Command::ChangeOption(id, change),
         InputKind::ByHand(id) => Command::ByHand(id),
         InputKind::BackToLeitstand(id) => Command::BackToLeitstand(id),
+        InputKind::Edited(id) => Command::Edited(id),
         InputKind::Abort(id) => Command::Abort(id),
         InputKind::Delete(id) => Command::Delete(id),
         InputKind::Resume(id) => Command::Resume(id),
@@ -495,6 +496,35 @@ impl ide_ui_factory::OpenHost for Orders {
 }
 
 impl ide_ui_factory::ViewsHost for Orders {
+    fn excerpt(
+        &self,
+        window: WorkspaceId,
+        (root, order): (&Path, &OrderId),
+        file: &Path,
+        lines: std::ops::Range<usize>,
+        saved: Box<dyn Fn()>,
+    ) -> Option<(Retained<objc2_app_kit::NSView>, f64)> {
+        // An order's worktree on a remote workspace's machine has no document on this Mac to edit.
+        if crate::leitstand::remote::is_remote(root) {
+            return None;
+        }
+        let tree = self.0.with(|cx| match crate::leitstand::remote::served(cx) {
+            true => crate::leitstand::remote::ask(cx, &Call::Worktree(root.into(), order.clone())).flatten(),
+            false => cx.leitstand().worktree(root, order),
+        })??;
+        let (view, height) = crate::host::excerpt(window, &tree.join(file), lines)?;
+        crate::editor::on_excerpt_saved(&view, saved);
+        Some((view, height))
+    }
+
+    fn excerpt_closing(&self, view: &objc2_app_kit::NSView, then: Box<dyn FnOnce(bool)>) {
+        crate::editor::excerpt_closing(view, then);
+    }
+
+    fn excerpt_closed(&self, view: &objc2_app_kit::NSView) {
+        crate::editor::excerpt_closed(view);
+    }
+
     fn spec_view(
         &self,
         _window: WorkspaceId,

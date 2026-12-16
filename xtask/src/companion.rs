@@ -183,12 +183,14 @@ fn assemble(target: &Path, program: &Path) -> Result<PathBuf, String> {
         let table = files::read_to_string(&strings)?;
         let microphone = translated(&table, MICROPHONE).unwrap_or(MICROPHONE.into());
         let camera = translated(&table, CAMERA).unwrap_or(CAMERA.into());
+        let face_id = translated(&table, FACE_ID).unwrap_or(FACE_ID.into());
         files::write(
             folder.join("InfoPlist.strings"),
             format!(
-                "\"NSMicrophoneUsageDescription\" = \"{}\";\n\"NSCameraUsageDescription\" = \"{}\";\n",
+                "\"NSMicrophoneUsageDescription\" = \"{}\";\n\"NSCameraUsageDescription\" = \"{}\";\n\"NSFaceIDUsageDescription\" = \"{}\";\n",
                 microphone.replace("{}", NAME),
-                camera.replace("{}", NAME)
+                camera.replace("{}", NAME),
+                face_id.replace("{}", NAME)
             ),
         )?;
         files::copy(strings, folder.join("Localizable.strings"))?;
@@ -266,6 +268,10 @@ const MICROPHONE: &str = t("{} hört zu, wenn du mit deinen Arbeitsbereichen spr
 /// What iOS shows when it asks for the camera, read like [`MICROPHONE`].
 const CAMERA: &str = t("{} nimmt Fotos auf, die du an eine Nachricht anhängst.");
 
+/// What iOS shows when it asks for Face ID, read like [`MICROPHONE`].
+const FACE_ID: &str =
+    t("{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf.");
+
 /// Marks `key` as a text of the app's tables, so tests/translations.rs counts it as used.
 const fn t(key: &str) -> &str {
     key
@@ -282,6 +288,7 @@ fn translated(strings: &str, key: &str) -> Option<String> {
 fn info_plist(languages: &[String]) -> String {
     let microphone = MICROPHONE.replace("{}", NAME);
     let camera = CAMERA.replace("{}", NAME);
+    let face_id = FACE_ID.replace("{}", NAME);
     let localizations: String = languages
         .iter()
         .map(|l| format!("\t\t<string>{l}</string>\n"))
@@ -353,6 +360,8 @@ fn info_plist(languages: &[String]) -> String {
 	<string>{microphone}</string>
 	<key>NSCameraUsageDescription</key>
 	<string>{camera}</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>{face_id}</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

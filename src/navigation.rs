@@ -4,6 +4,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 
+use ide_document::{Anchor, Bias};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -23,13 +24,24 @@ const LIMIT: usize = 100;
 pub(crate) const TOOLBAR_ID: &str = "ide.navigation";
 
 /// A cursor position in a file.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Place {
     pub(crate) path: PathBuf,
     /// In UTF-16 code units, as the text view counts.
     pub(crate) offset: usize,
     pub(crate) line: usize,
+    /// The position in the document it was taken in, which follows the edits since (E366); the offset holds where
+    /// that document is gone.
+    pub(crate) anchor: Option<Anchor>,
 }
+
+impl PartialEq for Place {
+    fn eq(&self, other: &Place) -> bool {
+        (&self.path, self.offset, self.line) == (&other.path, other.offset, other.line)
+    }
+}
+
+impl Eq for Place {}
 
 /// The places of one window.
 #[derive(Default, Debug)]
@@ -145,7 +157,13 @@ fn place_of(view: &EditorTextView) -> Option<Place> {
     let path = document.path()?.to_path_buf();
     let text = document.text();
     let line = text.utf16_to_byte(offset).map_or(0, |byte| text.line_of(byte));
-    Some(Place { path, offset, line })
+    let anchor = Some(document.anchor(offset, Bias::Left));
+    Some(Place {
+        path,
+        offset,
+        line,
+        anchor,
+    })
 }
 
 /// The files the user looked at in `controller`'s window, the last one first, each once, at most `limit`.
@@ -199,7 +217,7 @@ fn show(controller: &WindowController, place: &Place) {
     with_history(controller, |history| history.moving = true);
     let moving = OnDrop::new(|| with_history(controller, |history| history.moving = false));
     controller.open_file(&place.path);
-    let target = place.offset;
+    let (target, anchor) = (place.offset, place.anchor);
     let expected = place.clone();
     crate::editor::with_opened(controller, &place.path, move |view| {
         let Some(controller) = view.controller() else { return };
@@ -212,7 +230,11 @@ fn show(controller: &WindowController, place: &Place) {
         });
         let Some(previous) = previous else { return };
         let _moving = OnDrop::new(|| with_history(&controller, |history| history.moving = previous));
-        let at = target.min(view.document().text().len_utf16());
+        let at = {
+            let document = view.document();
+            let followed = anchor.and_then(|anchor| document.resolve(&anchor).position());
+            followed.unwrap_or(target).min(document.text().len_utf16())
+        };
         view.setSelectedRange(NSRange::new(at, 0));
         view.scrollRangeToVisible(NSRange::new(at, 0));
         if let Some(window) = view.window() {
@@ -370,6 +392,7 @@ mod tests {
             path: PathBuf::from(path),
             offset: line * 10,
             line,
+            anchor: None,
         }
     }
 

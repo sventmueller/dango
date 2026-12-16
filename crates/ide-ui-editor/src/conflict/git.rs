@@ -273,7 +273,14 @@ pub(crate) fn mark_resolved(view: &EditorTextView) {
 }
 
 fn saved(view: &EditorTextView) {
-    let left = !merge::conflict_markers(&view.document().text().to_string()).is_empty();
+    let (left, written) = {
+        let document = view.document();
+        let left = has_markers(document.text());
+        (
+            left,
+            written_with_markers(document.snapshot().base(), document.is_dirty()),
+        )
+    };
     {
         let mut state = view.ivars().file.conflict.borrow_mut();
         let Some(State::Git(resolving)) = state.as_mut() else {
@@ -286,10 +293,25 @@ fn saved(view: &EditorTextView) {
         super::go_to_conflict(view, true);
         return;
     }
+    if written {
+        // The save raced an edit that took out the last markers; the file has to hold that edit before git stages it.
+        return mark_resolved(view);
+    }
+    let checked = view.document().written_bytes();
     if let (Some(workspace), Some(path)) = (view.workspace(), view.document().path()) {
-        crate::host::host().stage_resolved(workspace.id(), path);
+        crate::host::host().stage_resolved(workspace.id(), path, checked);
     }
     set(view, None);
+}
+
+fn has_markers(text: &ide_document::Text) -> bool {
+    !merge::conflict_markers(&text.to_string()).is_empty()
+}
+
+/// Whether the file as the last save wrote it, `base`, may still hold conflict markers; without it, whether the text
+/// differs from the file.
+fn written_with_markers(base: Option<&ide_document::Text>, dirty: bool) -> bool {
+    base.map_or(dirty, has_markers)
 }
 
 /// Asks, then deletes the file of a deletion conflict: it goes to the Trash, the Git panel stages its deletion and the
@@ -307,7 +329,7 @@ pub(crate) fn delete_file(view: &EditorTextView) {
         ide_ui_common::alert::warn(view.mtm(), t("Die Datei ließ sich nicht löschen."), &detail);
         return;
     }
-    crate::host::host().stage_resolved(workspace.id(), &path);
+    crate::host::host().stage_resolved(workspace.id(), &path, None);
     set(view, None);
     crate::closing::give_up(view.cx(), view);
     if let Some(tab) = view.ivars().tab.get() {
@@ -325,4 +347,20 @@ fn delete_question(view: &EditorTextView, path: &Path) -> Alert {
         ))
         .button(t("Datei löschen"), Role::Destructive)
         .button(t("Abbrechen"), Role::CancelOnReturn)
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_document::Text;
+
+    use super::*;
+
+    #[test]
+    fn a_file_written_with_markers_is_not_staged() {
+        let marked = Text::new("<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n");
+        assert!(written_with_markers(Some(&marked), false));
+        assert!(!written_with_markers(Some(&Text::new("a\n")), true));
+        assert!(written_with_markers(None, true));
+        assert!(!written_with_markers(None, false));
+    }
 }

@@ -43,12 +43,31 @@ pub struct ReviewHunk {
     pub(crate) accepted: bool,
     /// The checker's findings about the hunk's lines, each a line of plain text with its severity in words.
     pub(crate) notes: Vec<String>,
+    /// Whether its checkbox shows its state without letting the user change it.
+    pub(crate) locked: bool,
 }
 
 impl ReviewHunk {
     /// The hunk the caller names `id`, kept or not, with the checker's `notes` about it.
     pub fn new(id: String, accepted: bool, notes: Vec<String>) -> ReviewHunk {
-        ReviewHunk { id, accepted, notes }
+        ReviewHunk {
+            id,
+            accepted,
+            notes,
+            locked: false,
+        }
+    }
+
+    /// The hunk with its checkbox shown but not to be changed, as for a hunk that can no longer be taken back.
+    #[must_use]
+    pub fn with_locked(mut self, locked: bool) -> ReviewHunk {
+        self.locked = locked;
+        self
+    }
+
+    /// Whether its checkbox cannot be changed.
+    pub fn is_locked(&self) -> bool {
+        self.locked
     }
 
     /// The caller's name for it.
@@ -73,6 +92,8 @@ pub(crate) enum Row {
     Line(usize, usize, usize),
     /// The lines of a long hunk past [`HUNK_CAP`].
     More(usize, usize),
+    /// The hunk opened as an editable excerpt of its file in place of its lines.
+    Excerpt(usize, usize),
 }
 
 impl Row {
@@ -89,6 +110,8 @@ pub(crate) struct Shown {
     pub(crate) collapsed: BTreeSet<PathBuf>,
     /// The long hunks shown in full, by file and position.
     pub(crate) full: BTreeSet<(PathBuf, usize)>,
+    /// The hunks open as editable excerpts, by file and position.
+    pub(crate) excerpts: BTreeSet<(PathBuf, usize)>,
 }
 
 impl Shown {
@@ -116,7 +139,17 @@ impl Shown {
             })
             .cloned()
             .collect();
-        Shown { collapsed, full }
+        let excerpts = self
+            .excerpts
+            .iter()
+            .filter(|(path, hunk)| files.iter().any(|f| f.path() == path && *hunk < f.diff.hunks.len()))
+            .cloned()
+            .collect();
+        Shown {
+            collapsed,
+            full,
+            excerpts,
+        }
     }
 }
 
@@ -137,6 +170,10 @@ pub(crate) fn rows(files: &[ReviewFile], shown: &Shown) -> Vec<Row> {
             rows.push(Row::Hunk(f, h));
             let notes = file.hunks.get(h).map_or(0, |r| r.notes.len());
             rows.extend((0..notes).map(|n| Row::Note(f, h, n)));
+            if shown.excerpts.contains(&(file.path().to_path_buf(), h)) {
+                rows.push(Row::Excerpt(f, h));
+                continue;
+            }
             let full = shown.full.contains(&(file.path().to_path_buf(), h));
             let lines = if full {
                 hunk.lines.len()
@@ -162,15 +199,25 @@ pub(crate) fn counts(diff: &FileDiff) -> (usize, usize) {
     })
 }
 
+/// How many checkboxes of hunks `file` has: one for each hunk of its diff, or one for a file without lines to show
+/// whose caller named it as a whole.
+pub(crate) fn slots(file: &ReviewFile) -> usize {
+    if file.diff.hunks.is_empty() {
+        file.hunks.len().min(1)
+    } else {
+        file.diff.hunks.len()
+    }
+}
+
 /// The number of hunk `h` of file `f`, counted across all files, which a control carries as its tag.
 pub(crate) fn ordinal(files: &[ReviewFile], f: usize, h: usize) -> usize {
-    files.iter().take(f).map(|file| file.diff.hunks.len()).sum::<usize>() + h
+    files.iter().take(f).map(slots).sum::<usize>() + h
 }
 
 /// The file and the hunk of `ordinal`.
 pub(crate) fn at_ordinal(files: &[ReviewFile], mut ordinal: usize) -> Option<(usize, usize)> {
     for (f, file) in files.iter().enumerate() {
-        let hunks = file.diff.hunks.len();
+        let hunks = slots(file);
         if ordinal < hunks {
             return Some((f, ordinal));
         }
@@ -250,6 +297,7 @@ mod tests {
                 notes: (0..notes.get(h).copied().unwrap_or(0))
                     .map(|n| format!("note {n}"))
                     .collect(),
+                locked: false,
             })
             .collect();
         ReviewFile {
@@ -298,6 +346,7 @@ mod tests {
         let shown = Shown {
             collapsed: [PathBuf::from("a")].into(),
             full: BTreeSet::new(),
+            excerpts: BTreeSet::new(),
         };
         assert_eq!(rows(&files, &shown), [Row::File(0), Row::File(1), Row::Notice(1)]);
     }
@@ -311,10 +360,48 @@ mod tests {
         let shown = Shown {
             collapsed: BTreeSet::new(),
             full: [(PathBuf::from("a"), 0)].into(),
+            excerpts: BTreeSet::new(),
         };
         let full = rows(&files, &shown);
         assert_eq!(full.len(), 2 + HUNK_CAP + 5);
         assert_eq!(full.last(), Some(&Row::Line(0, 0, HUNK_CAP + 4)));
+    }
+
+    #[test]
+    fn an_open_excerpt_takes_the_place_of_its_hunks_lines_and_goes_with_its_hunk() {
+        let files = [file("a", vec![hunk(2), hunk(1)], &[1, 0])];
+        let shown = Shown {
+            excerpts: [(PathBuf::from("a"), 0)].into(),
+            ..Shown::default()
+        };
+        assert_eq!(
+            rows(&files, &shown),
+            [
+                Row::File(0),
+                Row::Hunk(0, 0),
+                Row::Note(0, 0, 0),
+                Row::Excerpt(0, 0),
+                Row::Hunk(0, 1),
+                Row::Line(0, 1, 0),
+            ]
+        );
+        assert_eq!(shown.carried(&files, &files).excerpts, shown.excerpts);
+        let shorter = [file("a", vec![], &[])];
+        assert!(shown.carried(&files, &shorter).excerpts.is_empty());
+    }
+
+    #[test]
+    fn a_file_without_lines_counts_as_one_hunk_when_its_caller_names_it() {
+        let mut whole = file("bin", vec![], &[]);
+        whole.diff.binary = true;
+        whole.hunks = vec![ReviewHunk::new("bin".into(), true, vec![]).with_locked(true)];
+        let unnamed = file("mode", vec![], &[]);
+        let files = [whole, unnamed, file("a", vec![hunk(1)], &[])];
+        assert_eq!((slots(&files[0]), slots(&files[1])), (1, 0));
+        assert_eq!(ordinal(&files, 2, 0), 1);
+        assert_eq!(at_ordinal(&files, 0), Some((0, 0)));
+        assert_eq!(at_ordinal(&files, 1), Some((2, 0)));
+        assert!(files[0].hunks()[0].is_locked());
     }
 
     #[test]
@@ -346,6 +433,7 @@ mod tests {
         let shown = Shown {
             collapsed: [PathBuf::from("b")].into(),
             full: [(PathBuf::from("a"), 0)].into(),
+            excerpts: BTreeSet::new(),
         };
         let mut c = file("c", vec![hunk(1)], &[]);
         c.viewed = true;

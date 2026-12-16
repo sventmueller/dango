@@ -234,7 +234,7 @@ impl Registry {
             });
         };
         let launch = Registry::launch(Language::Rust, program, &[], Source::Tools);
-        let mut config = self.config(&launch, root);
+        let mut config = self.config_in(&launch, root, env.to_vec());
         let target = ide_core::paths::cache_dir()
             .join("rust-analyzer")
             .join(ide_core::paths::project_key(root))
@@ -249,7 +249,6 @@ impl Registry {
             ("RUSTC_WORKSPACE_WRAPPER", String::new()),
             ("CARGO_TARGET_DIR", target.clone()),
         ];
-        config.env = env.to_vec();
         for (key, value) in &cargo_env {
             set(&mut config.env, key, value.clone());
         }
@@ -287,7 +286,7 @@ impl Registry {
             });
         }
         let launch = Registry::launch(Language::Go, program, &[], Source::Tools);
-        let mut config = self.config(&launch, root);
+        let mut config = self.config_in(&launch, root, env.to_vec());
         // `GOTOOLCHAIN=local` keeps go from fetching and running the toolchain `go.mod` names; without cgo no C
         // compiler runs the flags a package's `#cgo` lines give.
         let go_env = [
@@ -296,7 +295,6 @@ impl Registry {
             ("GOOS", copy.goos()),
             ("GOARCH", copy.goarch()),
         ];
-        config.env = env.to_vec();
         for (key, value) in go_env {
             set(&mut config.env, key, value);
         }
@@ -324,7 +322,7 @@ impl Registry {
 
     fn vtsls_in_copy(&self, root: &Path, env: &[(String, String)]) -> Result<ServerConfig, NotFound> {
         let not_found = NotFound::new(&Language::TypeScript, "vtsls", Some(VTSLS));
-        if tool::which("node", tool::var(env, "PATH")).is_none() {
+        if self.node.find(env).is_none() {
             return Err(NotFound {
                 missing: Some("node"),
                 ..not_found
@@ -335,7 +333,7 @@ impl Registry {
             return Err(not_found);
         }
         let launch = Registry::launch(Language::TypeScript, program, &["--stdio"], Source::Tools);
-        let mut config = self.config(&launch, root);
+        let mut config = self.config_in(&launch, root, self.node.env(env));
         // The compiler vtsls brings, never the project's, and no plugin a `tsconfig.json` names; type acquisition
         // would run npm.
         merge(
@@ -351,7 +349,6 @@ impl Registry {
                 },
             }),
         );
-        config.env = env.to_vec();
         Ok(config)
     }
 
@@ -369,7 +366,7 @@ impl Registry {
             package,
             program: first,
         });
-        if tool::which("node", tool::var(env, "PATH")).is_none() {
+        if self.node.find(env).is_none() {
             return Err(NotFound {
                 missing: Some("node"),
                 ..NotFound::new(language, first, install)
@@ -384,9 +381,7 @@ impl Registry {
             return Err(NotFound::new(language, first, install));
         };
         let launch = Registry::launch(language.clone(), program, args, Source::Tools);
-        let mut config = self.config(&launch, root);
-        config.env = env.to_vec();
-        Ok(config)
+        Ok(self.config_in(&launch, root, self.node.env(env)))
     }
 }
 

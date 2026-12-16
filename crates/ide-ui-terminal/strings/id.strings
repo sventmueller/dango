@@ -73,3 +73,7 @@
 "Kopieren" = "Salin";
 "Lädt …" = "Memuat…";
 "Schließen" = "Tutup";
+"Stattdessen eintippen: {}" = "Ketik sebagai gantinya: {}";
+"Port {} belegt von {} (PID {})" = "Port {} dipakai oleh {} (PID {})";
+"Port {} ist schon belegt" = "Port {} sudah digunakan";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Memasukkannya ke input tanpa menjalankannya";

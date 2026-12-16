@@ -88,12 +88,15 @@ define_class!(
                 ide_ui_agent::set_text_size(settings.get(&crate::agent_tab::CHAT_FONT_SIZE));
                 ide_ui_common::ui_size::set(settings.get(&ide_core::settings::keys::INTERFACE_FONT_SIZE));
                 crate::terminal::follow_clicks(&cx);
+                crate::server_workspaces::load(&cx);
                 open_initial_windows(&cx, mtm);
                 cx.early_opens().launched.set(true);
                 let early = std::mem::take(&mut *cx.early_opens().paths.borrow_mut());
                 open_paths(&cx, mtm, early);
                 crate::companion::launched(mtm);
                 crate::server_link::launched(&cx);
+                crate::servers::launched(&cx);
+                crate::health::launched(&cx);
                 let traffic = ide_core::logs_dir().join(ide_claude::record::FOLDER);
                 let _ = ide_core::lane::UPKEEP.try_run(move || ide_claude::record::prune(&traffic));
                 // Loading Sparkle takes longer than the first frame may wait.
@@ -250,6 +253,16 @@ define_class!(
             guarded((), || ask_for_folder(&self.context(), self.mtm()));
         }
 
+        #[unsafe(method(ideAddServer:))]
+        fn add_server(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                let cx = self.context();
+                let front = window::frontmost_in(&cx, self.mtm())
+                    .unwrap_or_else(|| WindowController::open(&cx, self.mtm(), None));
+                crate::servers::ask_to_add(&front);
+            });
+        }
+
         #[unsafe(method(ideOpenRemoteFolder:))]
         fn open_remote_folder(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
@@ -368,7 +381,9 @@ fn open_initial_windows(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
 
 /// Ends the app once what runs has stopped and the writes are done, on a thread of its own when one starts.
 fn quit(cx: &Rc<AppContext>) -> NSApplicationTerminateReply {
+    let mut slow = Slow::default();
     let quit = Quit::begin(cx);
+    slow.mark("writing down the session");
     let waiting = ide_ui_common::util::spawn_with("ide-quit", quit, |quit| {
         quit.finish();
         main_soon(|| reply_to_quit(true));
@@ -447,9 +462,13 @@ impl Quit {
     /// Waits for the copies, the orders, the processes and the writes, each within its bound.
     fn finish(self) {
         let until = Instant::now() + WRITE_LIMIT;
+        let mut slow = Slow::default();
         self.copies.finish(RECOVERY_GRACE);
+        slow.mark("recovery copies");
         (self.orders)();
+        slow.mark("orders");
         (self.server)();
+        slow.mark("server");
         if self.stops {
             // Launched programs end and attached ones are let go before the supervisor ends the adapters; the app
             // quits even if that fails, since macOS waits for the reply.
@@ -457,16 +476,40 @@ impl Quit {
                 ide_dap::stop_all(QUIT_GRACE);
                 Supervisor::global().shutdown(QUIT_GRACE);
             });
+            slow.mark("processes");
         }
         if let Some(written) = self.written {
             let _ = written.recv_timeout(until.saturating_duration_since(Instant::now()));
+            slow.mark("disk writes");
         }
         let _ = self
             .remembered
             .recv_timeout(until.saturating_duration_since(Instant::now()));
+        slow.mark("windows' record");
         while !ide_core::settings::all_written() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }
+        slow.mark("settings");
+        crate::health::quit();
+    }
+}
+
+/// The steps of a quit that took longer than a second, for the log.
+struct Slow(Instant);
+
+impl Default for Slow {
+    fn default() -> Self {
+        Slow(Instant::now())
+    }
+}
+
+impl Slow {
+    fn mark(&mut self, step: &str) {
+        let took = self.0.elapsed();
+        if took > Duration::from_secs(1) {
+            ide_core::diag::report("quit", format!("{step} took {took:?}"));
+        }
+        self.0 = Instant::now();
     }
 }
 
@@ -486,6 +529,7 @@ pub(crate) fn open_project(cx: &Rc<AppContext>, mtm: MainThreadMarker, folder: P
 }
 
 /// `open_project` with `target` in place of the window in front, such as the window whose welcome tab was clicked.
+/// A folder the server does not list yet becomes a workspace there first, and its window opens once it is one (E378).
 pub(crate) fn open_project_from(
     cx: &Rc<AppContext>,
     mtm: MainThreadMarker,
@@ -497,6 +541,22 @@ pub(crate) fn open_project_from(
     }
     let folder = folder.canonicalize().unwrap_or(folder);
     let _ = State::load_user().note_recent(&folder);
+    if window::open_projects(cx).contains(&folder) {
+        show_project(cx, mtm, folder, target);
+        return;
+    }
+    let listed = folder.clone();
+    crate::server_workspaces::ensure(cx, &listed, move |cx| show_project(cx, mtm, folder, target));
+}
+
+/// Shows `folder`, a listed workspace's, as `open_project_from` decided.
+fn show_project(
+    cx: &Rc<AppContext>,
+    mtm: MainThreadMarker,
+    folder: PathBuf,
+    target: Option<Retained<WindowController>>,
+) {
+    let target = target.filter(|target| !target.is_closed());
     let shown = window::open_projects(cx).contains(&folder);
     let front = match &target {
         None => Front::None,
@@ -545,20 +605,29 @@ fn open_file_from(cx: &Rc<AppContext>, mtm: MainThreadMarker, file: &std::path::
     let shown = cx
         .windows()
         .find(|w| w.folder().project_root().is_some_and(|root| file.starts_with(root)));
-    let controller = shown.unwrap_or_else(|| {
-        let home = ide_core::paths::home();
-        let folder = splat_git::find(&file)
-            .map(|repository| repository.work_tree().to_path_buf())
-            .filter(|root| *root != home)
-            .or_else(|| file.parent().map(std::path::Path::to_path_buf))
-            .unwrap_or_else(|| home.clone());
-        let _ = State::load_user().note_recent(&folder);
-        WindowController::open(cx, mtm, Some(folder))
+    if let Some(controller) = shown {
+        show_file(&controller, &file);
+        return;
+    }
+    let home = ide_core::paths::home();
+    let folder = splat_git::find(&file)
+        .map(|repository| repository.work_tree().to_path_buf())
+        .filter(|root| *root != home)
+        .or_else(|| file.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(|| home.clone());
+    let _ = State::load_user().note_recent(&folder);
+    let listed = folder.clone();
+    crate::server_workspaces::ensure(cx, &listed, move |cx| {
+        show_file(&WindowController::open(cx, mtm, Some(folder)), &file);
     });
-    controller.open_file(&file);
+}
+
+/// Opens `file` in `controller` and gives it the keyboard.
+fn show_file(controller: &WindowController, file: &std::path::Path) {
+    controller.open_file(file);
     controller.bring_to_front();
     // A file opened at launch may be a restored tab whose editor comes later; typing goes to it once it is there.
-    crate::editor::with_opened(&controller, &file, |view| {
+    crate::editor::with_opened(controller, file, |view| {
         if let Some(window) = view.window() {
             window.makeFirstResponder(Some(view));
         }

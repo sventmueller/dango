@@ -329,7 +329,12 @@ impl Ui {
 impl InspectorUi {
     fn new(mtm: MainThreadMarker, panel: &DebugPanel) -> InspectorUi {
         let page = NSView::new(mtm);
-        let (list, outline) = outline(mtm, panel, t("Variablen und überwachte Ausdrücke"), None);
+        let (list, outline) = outline(
+            mtm,
+            panel,
+            t("Variablen und überwachte Ausdrücke"),
+            Some(sel!(ideDebugEditValue:)),
+        );
         let watch = NSTextField::new(mtm);
         watch.setPlaceholderString(Some(&ns(t("Ausdruck überwachen …"))));
         watch.setAccessibilityLabel(Some(&ns(t("Neuer überwachter Ausdruck"))));

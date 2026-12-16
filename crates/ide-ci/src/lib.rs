@@ -11,6 +11,7 @@
 //! - [`FolderCi`] is one folder's CI without a window, for a server that answers the iPhone: the runs of HEAD, where
 //!   they stand, a job's log and re-running; without a token it says how the host signs in ([`SignIn`]).
 //! - [`panel`] is what the app's CI panel decides without a window (E98): its phase, the rows, and when to read again.
+//! - [`permalink`] links lines of a file or a commit on the remote's web pages, also beyond GitHub and GitLab (E364).
 //! - [`Client`] reads runs of a commit or branch, their jobs, steps and logs, re-runs failed jobs, single jobs or whole
 //!   runs, starts manual jobs (GitHub: approves waiting deployments) and new runs, cancels, and lists open merge
 //!   requests and issues ([`Item`]), one issue or the open issues of a label with text and labels ([`Issue`]), with
@@ -38,6 +39,7 @@ pub mod log;
 mod model;
 pub mod oauth;
 pub mod panel;
+pub mod permalink;
 mod write;
 
 pub use auth::{

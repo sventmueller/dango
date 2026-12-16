@@ -61,6 +61,9 @@ pub fn trust_changed(state: &State, root: &Path) {
 
 /// The window's folder closes: its panel goes.
 pub fn window_closed(state: &State, window: Workspace) {
+    if let Some(panel) = of(state, window) {
+        panel.cancel_starts();
+    }
     state.panels.detach(window);
 }
 

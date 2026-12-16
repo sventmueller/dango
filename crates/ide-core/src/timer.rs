@@ -8,10 +8,70 @@ use crate::sync::{IgnoringPoison, LockRepairing};
 
 type Fire = Box<dyn FnOnce() + Send>;
 
+/// Where the timers read the time: the system's clock in the app, a clock a test moves by hand in a test.
+pub trait Clock: Send + Sync {
+    fn now(&self) -> Instant;
+}
+
+/// The system's monotonic clock.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+}
+
+/// Deadlines with what to call at each, in the order of their deadlines and, at the same deadline, of their adding.
 #[derive(Default)]
-struct Timers {
+pub struct Schedule {
     due: BTreeMap<(Instant, u64), Fire>,
     next: u64,
+}
+
+impl std::fmt::Debug for Schedule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Schedule").field("waiting", &self.due.len()).finish()
+    }
+}
+
+impl Schedule {
+    /// Adds `fire` to be called once `delay` passed from what `clock` says now.
+    pub fn add(&mut self, clock: &dyn Clock, delay: Duration, fire: impl FnOnce() + Send + 'static) {
+        let at = clock.now().checked_add(delay).unwrap_or_else(|| far_future(clock));
+        self.next += 1;
+        self.due.insert((at, self.next), Box::new(fire));
+    }
+
+    /// Takes out what is due by what `clock` says now, in order.
+    pub fn take_due(&mut self, clock: &dyn Clock) -> Vec<Box<dyn FnOnce() + Send>> {
+        let now = clock.now();
+        let due: Vec<(Instant, u64)> = self.due.range(..=(now, u64::MAX)).map(|(key, _)| *key).collect();
+        due.iter().filter_map(|key| self.due.remove(key)).collect()
+    }
+
+    /// The earliest deadline still waiting.
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.due.keys().next().map(|(at, _)| *at)
+    }
+
+    pub fn len(&self) -> usize {
+        self.due.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.due.is_empty()
+    }
+
+    fn take_all(&mut self) -> Vec<Fire> {
+        std::mem::take(&mut self.due).into_values().collect()
+    }
+}
+
+#[derive(Default)]
+struct Timers {
+    schedule: Schedule,
     running: bool,
 }
 
@@ -49,22 +109,19 @@ fn shared() -> &'static Shared {
 /// assert!(rx.recv().unwrap() - start >= Duration::from_millis(20));
 /// ```
 pub fn after(delay: Duration, fire: impl FnOnce() + Send + 'static) {
-    let at = Instant::now().checked_add(delay).unwrap_or_else(far_future);
     let shared = shared();
     let start = {
         let mut timers = shared.timers(false);
-        timers.next += 1;
-        let key = (at, timers.next);
-        timers.due.insert(key, Box::new(fire));
+        timers.schedule.add(&SystemClock, delay, fire);
         !std::mem::replace(&mut timers.running, true)
     };
     shared.changed.notify_all();
-    if start && let Err(unstarted) = crate::thread::detach("timer", run) {
+    if start && let Err(unstarted) = crate::thread::detach("timer", || run(&SystemClock)) {
         crate::diag::report("timer", &unstarted.error);
         let fired: Vec<Fire> = {
             let mut timers = shared.timers(false);
             timers.running = false;
-            std::mem::take(&mut timers.due).into_values().collect()
+            timers.schedule.take_all()
         };
         for fire in fired {
             crate::lane::contained(fire);
@@ -72,18 +129,16 @@ pub fn after(delay: Duration, fire: impl FnOnce() + Send + 'static) {
     }
 }
 
-fn far_future() -> Instant {
-    Instant::now() + Duration::from_secs(100 * 365 * 24 * 3600)
+fn far_future(clock: &dyn Clock) -> Instant {
+    clock.now() + Duration::from_secs(100 * 365 * 24 * 3600)
 }
 
-fn run() {
+fn run(clock: &dyn Clock) {
     let shared = shared();
     let mut timers = shared.timers(true);
     loop {
-        let now = Instant::now();
-        let due: Vec<(Instant, u64)> = timers.due.range(..=(now, u64::MAX)).map(|(key, _)| *key).collect();
-        if !due.is_empty() {
-            let fired: Vec<Fire> = due.iter().filter_map(|key| timers.due.remove(key)).collect();
+        let fired = timers.schedule.take_due(clock);
+        if !fired.is_empty() {
             drop(timers);
             for fire in fired {
                 crate::lane::contained(fire);
@@ -91,9 +146,9 @@ fn run() {
             timers = shared.timers(true);
             continue;
         }
-        timers = match timers.due.keys().next() {
-            Some((at, _)) => {
-                let wait = at.saturating_duration_since(now);
+        timers = match timers.schedule.next_deadline() {
+            Some(at) => {
+                let wait = at.saturating_duration_since(clock.now());
                 shared.changed.wait_timeout(timers, wait).ignoring_poison().0
             }
             None => shared.changed.wait(timers).ignoring_poison(),
@@ -108,16 +163,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn timers_fire_in_the_order_of_their_deadlines() {
+    fn timers_fire_in_the_order_of_their_deadlines_and_of_their_adding() {
+        let clock = crate::testing::ManualClock::new();
+        let mut schedule = Schedule::default();
         let (tx, rx) = channel();
-        for (delay, name) in [(60, "late"), (10, "early"), (30, "middle")] {
+        for (delay, name) in [(60, "late"), (10, "early"), (30, "middle"), (10, "early too")] {
+            let tx = tx.clone();
+            schedule.add(&clock, Duration::from_millis(delay), move || tx.send(name).unwrap());
+        }
+        assert!(schedule.take_due(&clock).is_empty());
+        assert_eq!(schedule.next_deadline(), Some(clock.now() + Duration::from_millis(10)));
+        clock.advance(Duration::from_millis(30));
+        schedule.take_due(&clock).into_iter().for_each(|fire| fire());
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["early", "early too", "middle"]);
+        clock.advance(Duration::from_millis(29));
+        assert!(schedule.take_due(&clock).is_empty(), "a millisecond early");
+        clock.advance(Duration::from_millis(1));
+        schedule.take_due(&clock).into_iter().for_each(|fire| fire());
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["late"]);
+        assert!(schedule.is_empty());
+    }
+
+    #[test]
+    fn the_timer_thread_fires_on_the_systems_clock() {
+        let (tx, rx) = channel();
+        for (delay, name) in [(100, "late"), (0, "early")] {
             let tx = tx.clone();
             after(Duration::from_millis(delay), move || tx.send(name).unwrap());
         }
-        let order: Vec<&str> = (0..3)
+        let order: Vec<&str> = (0..2)
             .map(|_| rx.recv_timeout(Duration::from_secs(5)).unwrap())
             .collect();
-        assert_eq!(order, ["early", "middle", "late"]);
+        assert_eq!(order, ["early", "late"]);
     }
 
     #[test]

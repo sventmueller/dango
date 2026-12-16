@@ -164,6 +164,7 @@ impl AgentTab {
             #[cfg(feature = "checkpoints")]
             Signal::CheckpointFinished { started, finished, .. } => {
                 self.state.borrow_mut().checkpoint_finished(&started, &finished);
+                crate::checkpoint::review::turn_finished(self, &finished);
             }
             #[cfg(feature = "checkpoints")]
             Signal::CheckpointFailed { message, .. } => ide_core::diag::report("checkpoint of a turn", message),

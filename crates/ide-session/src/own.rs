@@ -29,6 +29,8 @@ pub enum OwnCommand {
     SetApproval(ide_agent::Approval),
     /// Switches the thread's sandbox, which holds from the next tool call.
     SetSandbox(bool),
+    /// Takes back the rights beyond the sandbox the user granted the thread.
+    RevokeGrants,
     /// Reads the policy, answered with `Reply::Policy`.
     Policy,
 }
@@ -42,6 +44,7 @@ impl OwnCommand {
             OwnCommand::SetProfile(profile) => session.set_profile(profile),
             OwnCommand::SetApproval(approval) => session.set_approval(approval),
             OwnCommand::SetSandbox(on) => session.set_sandbox(on),
+            OwnCommand::RevokeGrants => session.revoke_grants(),
             OwnCommand::Policy => return Some(session.policy()),
         }
         None

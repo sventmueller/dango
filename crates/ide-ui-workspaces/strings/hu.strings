@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "{} szerver…";
+"Übergeordneter Ordner" = "Szülőmappa";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "A mappa a megjelenített mappában jön létre, a szerveren.";
+"Server hinzufügen …" = "Szerver hozzáadása…";
+"Server entfernen" = "Szerver eltávolítása";
+"Vertrauen vom iPhone entziehen" = "Az iPhone-ról adott bizalom visszavonása";
+"Dieser Mac" = "Ez a Mac";
+"Vom iPhone vertraut" = "Megbízható az iPhone-ról";

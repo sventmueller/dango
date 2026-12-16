@@ -26,6 +26,7 @@ mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
 mod server;
+pub use server::carried_server;
 mod tools;
 
 pub use tools::PathsHere;
@@ -72,6 +73,8 @@ pub(crate) struct Shared {
 #[derive(Default)]
 pub struct Remotes {
     list: RefCell<Vec<Weak<Remote>>>,
+    /// The machines of the servers the app reaches without a workspace, by the token of their ssh's questions.
+    servers: RefCell<std::collections::HashMap<String, Target>>,
     /// The app's end of ssh's questions.
     listener: RefCell<Option<Listener>>,
     shared: Rc<Shared>,
@@ -97,6 +100,43 @@ impl Remotes {
             Ok(listener) => *self.listener.borrow_mut() = Some(listener),
             Err(error) => ide_core::diag::report("listening for ssh's questions", error),
         }
+    }
+
+    /// The remote workspace `id` of the server on `target`'s machine known as `server`, its copy below the app's cache
+    /// in a folder of that server and id (docs/phase-25.md, E385).
+    pub fn of_server(&self, target: Target, server: &str, id: &str) -> Rc<Remote> {
+        let short: String = server
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .take(24)
+            .collect();
+        let short_id: String = id.chars().take(12).collect();
+        let base = ide_core::cache_dir()
+            .join("remote")
+            .join(format!("{short}-{short_id}"))
+            .join(target.folder_name());
+        self.at(target, base)
+    }
+
+    /// A connection to `target`'s machine that belongs to no workspace, as to reach its server, whose password ssh
+    /// takes from the keychain where one is kept; it is not open yet.
+    pub fn connection_to(&self, target: &Target) -> Arc<Connection> {
+        let token = ide_remote::askpass::token();
+        self.servers.borrow_mut().insert(token.clone(), target.clone());
+        let dir = ide_core::cache_dir();
+        let askpass = ide_remote::askpass::environment(&executable(), &askpass_socket(), &token);
+        Connection::with_options(
+            target.clone(),
+            ide_remote::control_path(&dir),
+            askpass,
+            host().ssh_options(),
+            None,
+        )
+    }
+
+    /// The machine of a server connection whose ssh asks with `token`.
+    pub fn server_by_token(&self, token: &str) -> Option<Target> {
+        self.servers.borrow().get(token).cloned()
     }
 
     /// A new remote workspace on `target`'s machine, with folders of its own below the app's cache.

@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Modificări de verificat";
 "{} Zeilen hinzugefügt, {} entfernt" = "Linii adăugate: {}, eliminate: {}";
 "{} durchgesehen" = "Parcurse: {}";
+"Passphrase für {}" = "Frază de acces pentru {}";
+"Benutzername für {}" = "Nume de utilizator pentru {}";
+"Die Datei liegt nicht im Repository." = "Fișierul nu se află în depozit.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Liniile sunt noi sau modificate de la ultimul commit; un link ar arăta alt text.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Ramura nu are upstream și nu există niciun remote „origin”.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "Ramura nu are upstream; un link către linii le arată doar pe upstream-ul ei.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commitul nu este încă publicat pe {}. După un push, linkul poate fi copiat.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nu se știe cum sunt structurate paginile web de pe {}. Pentru un server GitHub sau GitLab propriu, ajută o regulă de gazdă în configurările CI.";
+"Kein Link kopiert" = "Niciun link copiat";
+"Die Datei hat Konflikte." = "Fișierul are conflicte.";
+"Konflikte lösen" = "Rezolvați conflictele";
+"Ausschnitt schließen" = "Închideți extrasul";
+"{} annehmen" = "Acceptați {}";

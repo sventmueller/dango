@@ -223,14 +223,14 @@ pub fn set(view: &EditorTextView, layer: Layer, mut insets: Vec<Inset>) {
     let font_size = view.ivars().font_size.get();
     let attributes = attributes(font_size, &NSColor::secondaryLabelColor());
     {
-        let widths = &mut view.ivars().insets.borrow_mut().widths;
+        let widths = &mut view.ivars().added.insets.borrow_mut().widths;
         for inset in &mut insets {
             inset.width = widths.of(inset, &attributes, font_size);
         }
     }
     insets.sort_by_key(|inset| inset.at);
     let (changed, line_ends) = {
-        let state = view.ivars().insets.borrow();
+        let state = view.ivars().added.insets.borrow();
         let old: &[Inset] = layer_insets(&state, layer).map_or(&[], Vec::as_slice);
         (
             measure::changed_span(old, &insets),
@@ -238,7 +238,7 @@ pub fn set(view: &EditorTextView, layer: Layer, mut insets: Vec<Inset>) {
         )
     };
     {
-        let mut state = view.ivars().insets.borrow_mut();
+        let mut state = view.ivars().added.insets.borrow_mut();
         state.layers.retain(|(l, _)| *l != layer);
         if !insets.is_empty() {
             state.layers.push((layer, insets));
@@ -300,7 +300,14 @@ fn redraw_text(view: &EditorTextView, span: Range<usize>) {
 
 /// Takes away everything `layer` shows in `view`.
 pub fn clear(view: &EditorTextView, layer: Layer) {
-    let had = view.ivars().insets.borrow().layers.iter().any(|(l, _)| *l == layer);
+    let had = view
+        .ivars()
+        .added
+        .insets
+        .borrow()
+        .layers
+        .iter()
+        .any(|(l, _)| *l == layer);
     if had {
         set(view, layer, Vec::new());
     }
@@ -309,6 +316,7 @@ pub fn clear(view: &EditorTextView, layer: Layer) {
 /// What `layer` shows in `view` now.
 pub fn of(view: &EditorTextView, layer: Layer) -> Vec<Inset> {
     view.ivars()
+        .added
         .insets
         .borrow()
         .layers
@@ -348,7 +356,7 @@ fn follow_range(range: &mut Range<usize>, change: &Change) -> bool {
 /// Keeps the insets on their text while it changes; an inset whose character went goes too, until its layer sets it
 /// again.
 pub(crate) fn shift(view: &EditorTextView, change: &Change) {
-    let Ok(mut state) = view.ivars().insets.try_borrow_mut() else {
+    let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() else {
         return;
     };
     if state.layers.is_empty() && state.kerned.is_empty() {
@@ -547,7 +555,7 @@ pub fn settle(view: &EditorTextView) {
         return;
     }
     let Some(storage) = view.storage() else { return };
-    let Ok(mut state) = view.ivars().insets.try_borrow_mut() else {
+    let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() else {
         return;
     };
     let length = storage.length();
@@ -621,21 +629,31 @@ fn apply(storage: &NSTextStorage, remove: &[Range<usize>], wanted: &[Kerned], ol
 
 /// The text of `view` was put in whole, without its attributes: every gap needs its kern again.
 pub(crate) fn reset(view: &EditorTextView) {
-    if let Ok(mut state) = view.ivars().insets.try_borrow_mut() {
+    if let Ok(mut state) = view.ivars().added.insets.try_borrow_mut() {
         state.kerned.clear();
         state.full = true;
     }
     settle(view);
 }
 
-/// `attributes` without a kern, when they have one: text typed after a gap must not open a gap of its own.
+/// `attributes` without a kern and without the room of a code lens's line, when they have either: text typed after a
+/// gap must not open a gap of its own, nor a line typed after a lens's line make room above it.
 pub(crate) fn without_kern(
     attributes: &NSDictionary<NSString, AnyObject>,
 ) -> Option<Retained<NSDictionary<NSString, AnyObject>>> {
     let key = constant!(NSKernAttributeName);
-    attributes.objectForKey(key)?;
+    let paragraph = constant!(objc2_app_kit::NSParagraphStyleAttributeName);
+    let unspaced = attributes
+        .objectForKey(paragraph)
+        .and_then(|style| crate::lenses::unspaced(&style));
+    if attributes.objectForKey(key).is_none() && unspaced.is_none() {
+        return None;
+    }
     let copy = objc2_foundation::NSMutableDictionary::dictionaryWithDictionary(attributes);
     copy.removeObjectForKey(key);
+    if let Some(style) = unspaced {
+        copy.insert(paragraph, &*style);
+    }
     Some(copy.into_super())
 }
 

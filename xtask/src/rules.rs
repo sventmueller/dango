@@ -4,8 +4,9 @@
 //! failure to start goes unnoticed (E142), errors the user reads in their own words (E141), self-test scenarios
 //! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), no more
 //! fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207), self-test hooks
-//! only in `selftest_probe` modules, a doc comment on every crate and public module, and citations in the docs that
-//! hold (E342). They read the syntax trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of
+//! only in `selftest_probe` modules, a doc comment on every crate and public module, citations in the docs that
+//! hold (E342), no more polls and sleeps in test code (E354) and no reference to where Phase 24's ideas came from
+//! (C1 in docs/phase-24.md). They read the syntax trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of
 //! tests and the self-test count as the compiler sees them.
 
 mod blocking;
@@ -16,12 +17,14 @@ mod docs;
 mod endings;
 mod errors;
 mod lookups;
+mod origin;
 mod pauses;
 mod poison;
 mod probes;
 mod statics;
 mod string_errors;
 mod threads;
+mod waits;
 
 use std::collections::BTreeSet;
 
@@ -74,7 +77,7 @@ const STATE_LOOKUPS: usize = 227;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 54;
+const FS_CALLS: usize = 53;
 
 /// How many `.recv()` calls the app's production code may make, which wait for a channel without a limit, a ratchet
 /// like `APP_LOOKUPS` (E197).
@@ -86,24 +89,39 @@ const SELFTEST_PAUSES: usize = 32;
 
 /// How many calls of `lock_ignoring_poison` production code may make, each on data every step leaves whole; data kept
 /// consistent across several fields takes `lock_repairing` (E336), a ratchet like `APP_LOOKUPS`.
-const IGNORED_POISON: usize = 403;
+const IGNORED_POISON: usize = 397;
 /// How many `Result<_, String>` the production code of `crates/` and `src/` may name, whose error loses its cause on
 /// the way up; a ratchet like `APP_LOOKUPS` (E335).
 const STRING_ERRORS: usize = 55;
+/// How many polls (`eventually`, `eventually_ok`) and `thread::sleep` calls test code may make, which wait for another
+/// thread some time instead of reaching the state in order with `ide_core::testing`'s clock and run queue; a ratchet
+/// like `APP_LOOKUPS` (E354).
+const TEST_WAITS: usize = 152;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();
     let text = std::fs::read_to_string(root.join(INVENTORY)).map_err(|e| format!("{INVENTORY}: {e}"))?;
     let ws = Workspace::load(&root, &WORKSPACE)?;
     let summary = review(&ws, &inventory(&text));
-    let citations = citations::check(&root).map_err(|problems| problems.join("\n"));
-    match (summary, citations) {
-        (Ok(summary), Ok(citations)) => {
-            println!("{summary}; {citations}");
-            Ok(())
+    let citations = citations::check(&root);
+    let origin = origin::check(&root);
+    let mut said = Vec::new();
+    let mut problems = Vec::new();
+    match summary {
+        Ok(summary) => said.push(summary),
+        Err(found) => problems.push(found),
+    }
+    for result in [citations, origin] {
+        match result {
+            Ok(summary) => said.push(summary),
+            Err(found) => problems.extend(found),
         }
-        (Err(a), Err(b)) => Err(format!("{a}\n{b}")),
-        (Err(problems), _) | (_, Err(problems)) => Err(problems),
+    }
+    if problems.is_empty() {
+        println!("{}", said.join("; "));
+        Ok(())
+    } else {
+        Err(problems.join("\n"))
     }
 }
 
@@ -114,8 +132,10 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
     let mut blocking = blocking::Blocking::default();
     let mut pauses = 0;
     let mut ignored_poison = 0;
+    let mut test_waits = 0;
     for source in &ws.files {
         ignored_poison += hooked(source, ws, poison::IgnoredPoison::default()).found;
+        test_waits += hooked(source, ws, waits::Waits::default()).found;
         problems.extend(hooked(source, ws, threads::Discarded::default()).problems);
         problems.extend(hooked(source, ws, copy_writes::CopyWrites::default()).problems);
         if pauses::in_selftest(&source.relative) {
@@ -165,20 +185,7 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         ".recv() calls",
         "take the answer in a callback or with a deadline instead of waiting for it (E197)",
     ));
-    problems.extend(ratchet(
-        pauses,
-        SELFTEST_PAUSES,
-        "SELFTEST_PAUSES",
-        "fixed pauses in the self-test",
-        "wait for the state the step needs with wait_until, wait_for, wait_drawn or next_turn, or check a non-event with stays",
-    ));
-    problems.extend(ratchet(
-        ignored_poison,
-        IGNORED_POISON,
-        "IGNORED_POISON",
-        "calls of lock_ignoring_poison",
-        "take lock_repairing with a repair that restores the data's consistency after a panic (E336)",
-    ));
+    problems.extend(waits_ratchets(pauses, ignored_poison, test_waits));
     let string_errors = string_errors::count(ws);
     let string_errors_total: usize = string_errors.values().sum();
     problems.extend(ratchet(
@@ -194,8 +201,8 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
     }
     Ok(format!(
         "{} Rust files: {} stateful statics, all listed in {INVENTORY}; callbacks guarded, no leaks, sizes from style.rs, no thread that may fail unseen, no scenario that ends early unseen; {} lookups of the app context ({}) and {} of the \
-         UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; {} errors as a bare \
-         String; crates and public modules documented",
+         UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; {} polls and sleeps in \
+         test code; {} errors as a bare String; crates and public modules documented",
         ws.files.len(),
         found.len(),
         lookups.app_total(),
@@ -205,8 +212,40 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         blocking.fs(),
         blocking.recv(),
         pauses,
+        test_waits,
         string_errors_total,
     ))
+}
+
+/// The ratchets on the self-test's pauses, the locks that ignore poison and the waits of test code.
+fn waits_ratchets(pauses: usize, ignored_poison: usize, test_waits: usize) -> impl Iterator<Item = String> {
+    [
+        ratchet(
+            pauses,
+            SELFTEST_PAUSES,
+            "SELFTEST_PAUSES",
+            "fixed pauses in the self-test",
+            "wait for the state the step needs with wait_until, wait_for, wait_drawn or next_turn, or check a \
+             non-event with stays",
+        ),
+        ratchet(
+            ignored_poison,
+            IGNORED_POISON,
+            "IGNORED_POISON",
+            "calls of lock_ignoring_poison",
+            "take lock_repairing with a repair that restores the data's consistency after a panic (E336)",
+        ),
+        ratchet(
+            test_waits,
+            TEST_WAITS,
+            "TEST_WAITS",
+            "polls and sleeps in test code",
+            "drive the time and the order of the work with ide_core::testing::Deterministic, or wait on a channel \
+             or barrier for the event itself",
+        ),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 fn hooked<H: Hooks>(source: &Source, ws: &Workspace, mut hooks: H) -> H {
@@ -294,7 +333,8 @@ mod tests {
                 "static S: Mutex<u8> = Mutex::new(0);\nfn f() {\n    std::mem::forget(x);\n    let b = \
                  RcBlock::new(|| go());\n    let _ = Builder::new().spawn(g);\n    std::thread::spawn(h);\n    \
                  let c = crate::context::app();\n}\nfn e() -> Result<(), String> { Ok(()) }\n\
-                 #[cfg(feature = \"selftest\")]\nmod selftest {}\n",
+                 #[cfg(feature = \"selftest\")]\nmod selftest {}\n#[cfg(test)]\nmod tests {\n    fn t() { \
+                 std::thread::sleep(d); }\n}\n",
             ),
             ("crates/ide-ui-export/src/lib.rs", ""),
         ]);
@@ -311,6 +351,7 @@ mod tests {
             "0 calls into std::fs, fewer than",
             "0 .recv() calls, fewer than",
             "0 calls of lock_ignoring_poison, fewer than",
+            "1 polls and sleeps in test code, fewer than",
             "1 errors as a bare String (src 1), fewer than",
             "src/a.rs:11: a self-test module outside selftest_probe",
             "crates/ide-ui-export/src/lib.rs: the crate root has no //!",

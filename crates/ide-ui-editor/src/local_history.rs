@@ -358,11 +358,18 @@ fn pick(sheet: &HistorySheet) {
     }
 }
 
-/// Reads the version at `index` of the sheet on the read lane; its differences show once it is read.
+/// A version read, with its differences to the editor's text.
+type Read = (Kept, Vec<Vec<merge::ComparedLine>>);
+
+/// Reads the version at `index` of the sheet and compares it with the editor's text on the read lane; its differences
+/// show once they are found.
 fn load(sheet: &HistorySheet, index: usize) {
     let ivars = sheet.ivars();
     let (Some(entry), Some(history)) = (ivars.entries.get(index), crate::host::local_history()) else {
         return;
+    };
+    let Some(current) = ivars.editor.load().map(|view| view.document().text().clone()) else {
+        return close(sheet);
     };
     if let Some(restore) = ivars.restore.get() {
         restore.setEnabled(false);
@@ -370,7 +377,11 @@ fn load(sheet: &HistorySheet, index: usize) {
     let (path, id) = (ivars.path.clone(), entry.id.clone());
     let target = MainThreadBound::new(Weak::from(sheet), sheet.mtm());
     let queued = READS.ask(
-        move || history.read(&path, &id),
+        move || {
+            let kept = history.read(&path, &id)?;
+            let hunks = merge::compare(&kept.text, &current.to_string(), CONTEXT);
+            Ok((kept, hunks))
+        },
         move |kept| {
             main_soon(move || {
                 if let Some(sheet) = MainThreadMarker::new().and_then(|mtm| target.get(mtm).load()) {
@@ -385,7 +396,7 @@ fn load(sheet: &HistorySheet, index: usize) {
 }
 
 /// Shows the differences of `kept`, the version at `index`, to its editor's text, if `sheet` still shows that version.
-fn loaded(sheet: &HistorySheet, index: usize, kept: Option<io::Result<Kept>>) {
+fn loaded(sheet: &HistorySheet, index: usize, read: Option<io::Result<Read>>) {
     let ivars = sheet.ivars();
     let selected = ivars.popup.get().map(|popup| popup.indexOfSelectedItem());
     if selected != isize::try_from(index).ok() {
@@ -394,16 +405,14 @@ fn loaded(sheet: &HistorySheet, index: usize, kept: Option<io::Result<Kept>>) {
     let Some(view) = ivars.editor.load() else {
         return close(sheet);
     };
-    let kept = match kept {
-        Some(Ok(kept)) => kept,
+    let (kept, hunks) = match read {
+        Some(Ok(read)) => read,
         Some(Err(error)) => {
             warn(view.mtm(), t("Die Fassung lässt sich nicht lesen."), &error.explain());
             return;
         }
         None => return,
     };
-    let current = view.document().text().to_string();
-    let hunks = merge::compare(&kept.text, &current, CONTEXT);
     let (styled, placed) = super::compare::styled_between(&hunks, t("in dieser Fassung"), t("in diesem Editor"));
     if let Some(diff) = ivars.diff.get() {
         // SAFETY: The text view made by `scrollableTextView` owns its text system; asking for the storage keeps TextKit 2.
@@ -441,9 +450,11 @@ fn close(sheet: &HistorySheet) {
         let mut shown = view.ivars().around.history.borrow_mut();
         let taken = shown.take_if(|open| std::ptr::eq(&**open, sheet));
         drop(shown);
+        end(sheet);
         drop(taken);
+    } else {
+        end(sheet);
     }
-    end(sheet);
 }
 
 fn end(sheet: &HistorySheet) {

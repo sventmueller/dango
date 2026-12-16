@@ -73,3 +73,7 @@
 "Kopieren" = "คัดลอก";
 "Lädt …" = "กำลังโหลด…";
 "Schließen" = "ปิด";
+"Stattdessen eintippen: {}" = "พิมพ์แทน: {}";
+"Port {} belegt von {} (PID {})" = "พอร์ต {} ถูกใช้โดย {} (PID {})";
+"Port {} ist schon belegt" = "พอร์ต {} ถูกใช้งานอยู่แล้ว";
+"In die Eingabe übernehmen, ohne es auszuführen" = "ใส่ลงในช่องป้อนข้อมูลโดยไม่เรียกใช้";

@@ -4,7 +4,7 @@
 //! the context window is compacted first (E42).
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, TurnUsage};
 use crate::conversation::{Block, Message, Role};
 use crate::notes::{Note, ToolNote};
-use crate::policy::Verdict;
+use crate::policy::{Action, Grant, Rule, Verdict, Widen};
 use crate::session::{Choice, Event, Shared};
 use crate::store::Totals;
 use crate::tools::{self, Context, Outcome};
@@ -551,8 +551,9 @@ fn run_tools(shared: &Shared, cancel: &Cancel, calls: &[Call]) -> Vec<Block> {
                             name.as_str(),
                             "read_file" | "grep" | "glob" | "diagnostics" | "web_fetch"
                         )
-                        && tools::action(name, input, &shared.workspace)
-                            .is_ok_and(|action| shared.lock().policy.decide(&action) == Verdict::Allow)
+                        && tools::action(name, input, &shared.workspace).is_ok_and(|action| {
+                            shared.lock().policy.verdict(&action, &shared.workspace.places()) == Verdict::Allow
+                        })
                 },
             )
             .count()
@@ -609,7 +610,7 @@ fn read_group(shared: &Shared, cancel: &Cancel, calls: &[Call]) -> Vec<Block> {
                 scope.spawn(move || match prepared {
                     Err(note) => rejected(shared, id, note),
                     Ok(_) if cancel.is_cancelled() => rejected(shared, id, ToolNote::Cancelled),
-                    Ok(checked) => execute(shared, cancel, id, name, input, checked.as_deref()),
+                    Ok(approved) => execute(shared, cancel, id, name, input, &approved),
                 })
             })
             .collect();
@@ -631,12 +632,20 @@ fn call(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value) -
     match prepare(shared, cancel, id, name, input) {
         Err(note) => rejected(shared, id, note),
         Ok(_) if cancel.is_cancelled() => rejected(shared, id, ToolNote::Cancelled),
-        Ok(checked) => execute(shared, cancel, id, name, input, checked.as_deref()),
+        Ok(approved) => execute(shared, cancel, id, name, input, &approved),
     }
 }
 
-/// The call's card and the policy's verdict; `Ok` with the resolved path of a write, which it must write to.
-fn prepare(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value) -> Result<Option<PathBuf>, ToolNote> {
+/// What the policy judged of a call that may run, which it runs with.
+struct Approved {
+    /// The resolved path of a write, which it must write to.
+    path: Option<PathBuf>,
+    /// The rights beyond the sandbox the user saw and allowed, which a command gets and nothing else.
+    grant: Option<Grant>,
+}
+
+/// The call's card and the policy's verdict; `Ok` with what was judged.
+fn prepare(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value) -> Result<Approved, ToolNote> {
     let (kind, title, view) = tools::card(name, input, &shared.workspace);
     let known = shared.lock().thread.entry_by_key(id).is_some();
     if !known {
@@ -658,10 +667,16 @@ fn prepare(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value
             ..ToolPatch::default()
         },
     }]);
-    let (action, checked) = tools::checked(name, input, &shared.workspace)?;
-    let verdict = shared.lock().policy.decide(&action);
+    let (action, path) = tools::checked(name, input, &shared.workspace)?;
+    let grant = match &action {
+        Action::Widened { widen, .. } => Some(widen.grant.clone()),
+        _ => None,
+    };
+    let approved = Approved { path, grant };
+    let places = shared.workspace.places();
+    let verdict = shared.lock().policy.verdict(&action, &places);
     match verdict {
-        Verdict::Allow => Ok(checked),
+        Verdict::Allow => Ok(approved),
         Verdict::Deny(refusal) => Err(ToolNote::Refused(refusal)),
         verdict @ Verdict::Ask { .. } => ask(
             shared,
@@ -674,11 +689,11 @@ fn prepare(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value
             },
             verdict,
         )
-        .map(|()| checked),
+        .map(|()| approved),
     }
 }
 
-fn execute(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value, checked: Option<&Path>) -> Outcome {
+fn execute(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value, approved: &Approved) -> Outcome {
     shared.apply(vec![Update::Tool {
         key: id.to_string(),
         patch: ToolPatch {
@@ -692,7 +707,9 @@ fn execute(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value
         workspace: &shared.workspace,
         sandbox,
         cancel,
-        checked,
+        checked: approved.path.as_deref(),
+        grant: approved.grant.as_ref(),
+        reads: &shared.reads,
     };
     let outcome = tools::run(name, input, &context);
     let mut updates = vec![Update::Tool {
@@ -729,6 +746,27 @@ struct Asked<'a> {
     input: &'a Value,
 }
 
+/// The answers a question offers: once, the stored rule for the project or the grant for the thread, and no.
+fn offered(shared: &Shared, rule: Option<&Rule>, widen: Option<&Widen>) -> Vec<PermissionOption> {
+    let mut options = vec![PermissionOption::AllowOnce];
+    if let Some(rule) = rule {
+        options.push(PermissionOption::AllowAlways {
+            suggestion: 0,
+            rule: shared.wording.rule(rule),
+            scope: RuleScope::Project,
+        });
+    }
+    if let Some(widen) = widen {
+        options.push(PermissionOption::AllowAlways {
+            suggestion: 0,
+            rule: shared.wording.grant(&widen.grant),
+            scope: RuleScope::Session,
+        });
+    }
+    options.push(PermissionOption::Deny);
+    options
+}
+
 /// Asks the user about a call and waits for the answer; `Err` with why it may not run.
 fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> Result<(), ToolNote> {
     let Verdict::Ask {
@@ -736,20 +774,24 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
         reason,
         blocked_path,
         risky,
+        widen,
     } = verdict
     else {
         return Ok(());
     };
     let request = format!("p:{}", call.id);
-    let mut options = vec![PermissionOption::AllowOnce];
-    if let Some(rule) = &rule {
-        options.push(PermissionOption::AllowAlways {
-            suggestion: 0,
-            rule: shared.wording.rule(rule),
-            scope: RuleScope::Project,
-        });
-    }
-    options.push(PermissionOption::Deny);
+    // A widening that asks for a reason of its own as well is allowed once at most.
+    let grantable = reason.is_none();
+    let options = offered(shared, rule.as_ref(), widen.as_ref().filter(|_| grantable));
+    let reason = match (reason, &widen) {
+        (Some(reason), Some(widen)) => Some(format!(
+            "{}\n{}",
+            shared.wording.reason(&reason),
+            shared.wording.widening(widen)
+        )),
+        (None, Some(widen)) => Some(shared.wording.widening(widen)),
+        (reason, None) => reason.map(|r| shared.wording.reason(&r)),
+    };
     let unsaved = std::mem::take(&mut shared.lock().step_unsaved);
     if unsaved {
         shared.save();
@@ -767,7 +809,7 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
                 tool_name: call.name.to_string(),
                 title: None,
                 description: Some(call.title.to_string()).filter(|t| t != call.name),
-                reason: reason.map(|r| shared.wording.reason(&r)),
+                reason,
                 blocked_path,
                 input: call.input.clone(),
                 options: options.clone(),
@@ -799,6 +841,9 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
             Ok(()),
         ),
         (Some(PermissionOption::AllowAlways { .. }), _) => {
+            if let Some(widen) = widen.filter(|_| grantable) {
+                shared.lock().policy.grants.push(widen.grant);
+            }
             if let Some(rule) = rule {
                 shared.lock().policy.rules.push(rule.clone());
                 (shared.sink)(Event::RuleAdded(rule));

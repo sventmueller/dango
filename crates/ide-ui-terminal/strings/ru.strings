@@ -73,3 +73,7 @@
 "Kopieren" = "Скопировать";
 "Lädt …" = "Загрузка…";
 "Schließen" = "Закрыть";
+"Stattdessen eintippen: {}" = "Вместо этого ввести: {}";
+"Port {} belegt von {} (PID {})" = "Порт {} занят: {} (PID {})";
+"Port {} ist schon belegt" = "Порт {} уже занят";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Вставляет команду в поле ввода, не выполняя ее";

@@ -41,6 +41,10 @@ pub(crate) struct ConsoleTab {
     back: Cell<Option<usize>>,
     /// Output came that the view does not show yet.
     due: Cell<bool>,
+    /// Counts the completions asked for, so only the answer to the last one is used.
+    pub(crate) completing: Cell<u64>,
+    /// The completions the menu below the field offers, with the text and caret they were asked for.
+    pub(crate) offered: RefCell<Option<crate::values::Offered>>,
 }
 
 impl ConsoleTab {
@@ -78,9 +82,16 @@ impl ConsoleTab {
             finished,
             back: Cell::new(None),
             due: Cell::new(false),
+            completing: Cell::new(0),
+            offered: RefCell::new(None),
         });
         console.show_all();
         console
+    }
+
+    /// The field an expression is typed into.
+    pub(crate) fn input(&self) -> &NSTextField {
+        &self.input
     }
 
     pub(crate) fn lines(&self) -> Vec<ConsoleLine> {
@@ -368,6 +379,13 @@ impl DebugPanel {
         let Some(expression) = console.ask(&text) else { return };
         let Some(session) = console.session.get() else { return };
         self.evaluate_in_console(session, &expression);
+    }
+
+    /// The console whose field is `field`.
+    pub(crate) fn console_of_field(&self, field: &NSTextField) -> Option<Rc<ConsoleTab>> {
+        TabId::from_tag(field.tag())
+            .and_then(|tab| self.console_of_tab(tab))
+            .filter(|c| std::ptr::eq(&*c.input, field))
     }
 
     /// ↑ and ↓ in a console's field go through what was asked.

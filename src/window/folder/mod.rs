@@ -175,8 +175,8 @@ impl Folder<'_> {
             .button(t("Eingeschränkt öffnen"), Role::Plain)
             .sheet(&window, move |response| {
                 if first(response) {
-                    crate::project::trust(&root);
-                    lifecycle::trust_changed(&cx, &root);
+                    let trusted = root.clone();
+                    crate::server_workspaces::trust(&cx, &root, move |cx| lifecycle::trust_changed(cx, &trusted));
                 }
             });
     }
@@ -278,7 +278,7 @@ impl Folder<'_> {
 }
 
 /// The name of the folder at `path`, which its window bears.
-pub(super) fn folder_name(path: &Path) -> String {
+pub(crate) fn folder_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
@@ -287,8 +287,10 @@ pub(super) fn folder_name(path: &Path) -> String {
 
 /// Trusts `folder` as the user asked from a part of `controller`'s window, and tells every part of the windows on it.
 pub(crate) fn trust_folder(controller: &WindowController, folder: &Path) {
-    crate::project::trust(folder);
-    lifecycle::trust_changed(controller.context(), folder);
+    let trusted = folder.to_path_buf();
+    crate::server_workspaces::trust(controller.context(), folder, move |cx| {
+        lifecycle::trust_changed(cx, &trusted);
+    });
 }
 
 /// Reads the folder of `controller`'s window again as a whole, as a remote workspace's copy changed more at once than

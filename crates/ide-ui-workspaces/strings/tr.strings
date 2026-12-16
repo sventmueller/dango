@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "{} Sunucusu…";
+"Übergeordneter Ordner" = "Üst Klasör";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Klasör, sunucuda gösterilen klasörün içinde oluşturulur.";
+"Server hinzufügen …" = "Sunucu Ekle…";
+"Server entfernen" = "Sunucuyu Kaldır";
+"Vertrauen vom iPhone entziehen" = "iPhone’dan Verilen Güveni Geri Al";
+"Dieser Mac" = "Bu Mac";
+"Vom iPhone vertraut" = "iPhone’dan Güvenildi";

@@ -309,6 +309,7 @@ fn saved(cx: &State, view: &EditorTextView, new_path: Option<&Path>) {
     super::update_dirty(view);
     super::recovery::saved(cx, view);
     super::conflict::saved(view);
+    crate::encoding::saved(view);
     if let (Some(path), Some(workspace)) = (new_path, view.workspace()) {
         if let Some(tab) = view.ivars().tab.get() {
             workspace.set_tab_title(tab, &super::tab_title(path));
@@ -324,6 +325,7 @@ fn saved(cx: &State, view: &EditorTextView, new_path: Option<&Path>) {
         crate::markdown::refresh_bar(view);
     }
     crate::lsp::saved(view);
+    crate::excerpt::saved(view);
     if let (Some(path), Some(workspace)) = (view.document().path().map(Path::to_path_buf), view.workspace()) {
         crate::host::host().saved(workspace.id(), &path, new_path.is_some());
     }

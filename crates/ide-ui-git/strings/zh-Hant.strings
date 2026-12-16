@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "待審查的變更";
 "{} Zeilen hinzugefügt, {} entfernt" = "新增 {} 行，移除 {} 行";
 "{} durchgesehen" = "{} 已檢視";
+"Passphrase für {}" = "{} 的密語";
+"Benutzername für {}" = "{} 的使用者名稱";
+"Die Datei liegt nicht im Repository." = "此檔案不在儲存庫中。";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "這些行自上次提交以來為新增或已修改；連結會顯示不同的文字。";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "此分支沒有上游，也沒有名為「origin」的遠端。";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "此分支沒有上游分支；指向行的連結只會在其上游分支上顯示這些行。";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "此提交尚未發佈到 {}。推送後即可拷貝連結。";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "尚不清楚 {} 的網頁結構。若為自架的 GitHub 或 GitLab 伺服器，可在 CI 設定中加入主機規則。";
+"Kein Link kopiert" = "未拷貝連結";
+"Die Datei hat Konflikte." = "此檔案有衝突。";
+"Konflikte lösen" = "解決衝突";
+"Ausschnitt schließen" = "關閉摘錄";
+"{} annehmen" = "接受 {}";

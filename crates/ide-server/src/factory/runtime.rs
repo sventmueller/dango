@@ -131,6 +131,17 @@ impl super::Factory for Port {
         });
     }
 
+    fn running_in(&self, root: PathBuf, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
+        let factory = Arc::clone(&self.0);
+        ide_core::main_thread::main_soon(move || {
+            let running = MainThread::new()
+                .and_then(|mtm| factory.get(mtm).upgrade())
+                .map(|factory| factory.leitstand.running_in(&root))
+                .unwrap_or_default();
+            answer(running);
+        });
+    }
+
     fn client_left(&self, client: u64) {
         let factory = Arc::clone(&self.0);
         ide_core::main_thread::main_soon(move || {

@@ -62,6 +62,11 @@ impl ide_ui_companion::Host for AppHost {
         .and_then(|remote| remote.served())
     }
 
+    fn listed(&self, workspace: Workspace) -> Option<String> {
+        let window = self.window(workspace.id())?;
+        crate::window::workspaces::listed_entry(&window).map(|entry| entry.id)
+    }
+
     fn git(&self, workspace: Workspace) -> Option<GitSummary> {
         let controller = self.window(workspace.id())?;
         let git = ide_ui_git::summary(controller.context().git(), &*controller)?;

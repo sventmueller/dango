@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
@@ -36,6 +36,8 @@ pub(crate) struct Connection {
     transport: OnceLock<Arc<Transport<Asked>>>,
     stream: OnceLock<std::os::unix::net::UnixStream>,
     seq: AtomicU64,
+    /// The protocol agreed in the handshake, 0 before it.
+    protocol: AtomicU32,
 }
 
 impl Connection {
@@ -47,6 +49,7 @@ impl Connection {
             transport: OnceLock::new(),
             stream: OnceLock::new(),
             seq: AtomicU64::new(0),
+            protocol: AtomicU32::new(0),
         })
     }
 
@@ -83,6 +86,9 @@ impl Connection {
     /// connection rather than holding up the server. The iPhone only calls and reads no events between its calls.
     pub(crate) fn send_event(&self, event: Event) {
         if self.info().is_none_or(|info| info.kind == ClientKind::Phone) {
+            return;
+        }
+        if self.protocol.load(Ordering::Relaxed) < event.protocol() {
             return;
         }
         let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
@@ -131,6 +137,7 @@ impl Connection {
                 if hello.client == ClientKind::Phone {
                     self.end_when_silent();
                 }
+                self.protocol.store(protocol, Ordering::Relaxed);
                 *self.info.lock_ignoring_poison() = Some(ClientInfo {
                     kind: hello.client,
                     version: hello.version,
@@ -217,8 +224,13 @@ impl Connection {
                 None
             }
             Call::ReportWorkspaces(_)
-            | Call::HoldWorkspaces { .. }
             | Call::Workspaces
+            | Call::CreateWorkspace(_)
+            | Call::RemoveWorkspace { .. }
+            | Call::RenameWorkspace { .. }
+            | Call::MoveWorkspace { .. }
+            | Call::TrustWorkspace { .. }
+            | Call::BrowseFolders { .. }
             | Call::CompanionSnapshot
             | Call::CompanionThread { .. }
             | Call::CompanionCommand(_)

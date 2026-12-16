@@ -13,11 +13,11 @@ use crate::compare::debug;
 use crate::compare::detect;
 use crate::compare::fingerprint::{Changes, Fingerprint, THRESHOLD};
 use crate::compare::input::{self, Input, Phase};
-use crate::compare::interrupt;
 use crate::compare::keys;
 use crate::compare::options::App;
 use crate::compare::stats::{self, Smoothness};
 use crate::compare::tree;
+use crate::interrupt;
 
 /// How long nothing may change for the picture to count as idle.
 const QUIET: Duration = Duration::from_millis(300);

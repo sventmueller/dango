@@ -1,8 +1,11 @@
 //! The `debug` scenario (B1, E94, E101): the sixth panel takes the focus with ⌘6, breakpoints set by a click and ⌘\
 //! move with edits and draw outlined when switched off, the inspector follows ⌥⌘I and the tab in front, and a session
 //! on the scripted adapter stops at a breakpoint: controls and menu items greyed out where the adapter or the moment
-//! cannot, the call stack, variables with children, a watch, the console's evaluation, the values at the line ends,
-//! the rotor, stepping and stopping, and the VoiceOver audit of the new views.
+//! cannot, the call stack, variables with children, a watch, the console's evaluation, changing values and completing
+//! in the console (E377), the values at the line ends, the rotor, stepping and stopping, and the VoiceOver audit of the
+//! new views.
+
+mod values;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -529,6 +532,14 @@ fn inspected(root: PathBuf, ok: bool) {
         snapshot(&window, "debug-paused");
         audit(&window);
     }
+    values::changed(root);
+}
+
+/// Step Over from the paused line.
+fn step_over(root: PathBuf) {
+    let Some(controller) = front(&root) else {
+        return give_up(SCENARIO, "the folder's window is open");
+    };
     debug::run(&controller, Command::StepOver);
     let probe = root.clone();
     wait_until(

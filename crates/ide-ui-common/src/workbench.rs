@@ -19,6 +19,8 @@ pub enum Panel {
     Workspaces,
     Files,
     Search,
+    /// The problems the language servers and the terminals' commands report for the folder (E369).
+    Problems,
     Agents,
     Git,
     Ci,
@@ -31,10 +33,11 @@ pub enum Panel {
 
 impl Panel {
     /// Every panel in the activity bar's order.
-    pub const ALL: [Panel; 10] = [
+    pub const ALL: [Panel; 11] = [
         Panel::Workspaces,
         Panel::Files,
         Panel::Search,
+        Panel::Problems,
         Panel::Agents,
         Panel::Leitstand,
         Panel::Git,
@@ -57,6 +60,7 @@ impl Panel {
             Panel::Containers => 8,
             Panel::Leitstand => 9,
             Panel::Workspaces => 10,
+            Panel::Problems => 11,
         }
     }
 
@@ -77,6 +81,7 @@ impl Panel {
             Panel::Containers => t("Container"),
             Panel::Leitstand => t("Software Factory"),
             Panel::Workspaces => t("Arbeitsbereiche"),
+            Panel::Problems => t("Probleme"),
         }
     }
 
@@ -93,6 +98,7 @@ impl Panel {
             Panel::Containers => "containers",
             Panel::Leitstand => "leitstand",
             Panel::Workspaces => "workspaces",
+            Panel::Problems => "problems",
         }
     }
 
@@ -109,6 +115,7 @@ impl Panel {
             Panel::Containers => "shippingbox",
             Panel::Leitstand => crate::util::FACTORY_SYMBOL,
             Panel::Workspaces => "square.stack",
+            Panel::Problems => "exclamationmark.triangle",
         }
     }
 }

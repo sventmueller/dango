@@ -111,7 +111,7 @@ impl State {
         self.documents.get(uri).ok_or(Error::NotOpen)
     }
 
-    pub(super) fn notify(&self, method: &str, params: Value) -> Result<(), Error> {
+    pub(crate) fn notify(&self, method: &str, params: Value) -> Result<(), Error> {
         if self.status != Status::Running {
             return Err(Error::NotRunning);
         }

@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "Canvis per revisar";
 "{} Zeilen hinzugefügt, {} entfernt" = "{} línies afegides, {} eliminades";
 "{} durchgesehen" = "{} vistos";
+"Passphrase für {}" = "Frase de pas per a {}";
+"Benutzername für {}" = "Nom d’usuari per a {}";
+"Die Datei liegt nicht im Repository." = "El fitxer no és al repositori.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Les línies són noves o han canviat des de l’últim commit; un enllaç mostraria un altre text.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "La branca no té cap upstream i no hi ha cap remot “origin”.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "La branca no té cap upstream; un enllaç a línies només les mostra al seu upstream.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "El commit encara no s’ha publicat a {}. Després de fer push, es podrà copiar l’enllaç.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "No se sap com estan organitzades les pàgines web de {}. Per a un servidor de GitHub o GitLab propi, ajuda una regla de host a la configuració de CI.";
+"Kein Link kopiert" = "No s’ha copiat cap enllaç";
+"Die Datei hat Konflikte." = "El fitxer té conflictes.";
+"Konflikte lösen" = "Resol els conflictes";
+"Ausschnitt schließen" = "Tanca l’extracte";
+"{} annehmen" = "Accepta {}";

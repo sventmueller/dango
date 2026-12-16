@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+use ide_lsp::Cancel;
 use ide_process::Supervisor;
 
 use super::super::{Slot, lease, next_id};
@@ -129,7 +130,7 @@ fn renewing_waits_for_the_survey_and_ignores_a_folder_without_search() {
     let state = LspState::default();
     let folder = Path::new("/p");
     renew(&state, folder, Instant::now());
-    add_slot(&state, folder, Language::Go, "/p", State::Finding);
+    add_slot(&state, folder, Language::Go, "/p", State::Finding(Cancel::new()));
     put(&state, folder, lease_with(Plan::Surveying));
     renew(&state, folder, Instant::now());
     with_lease(&state, folder, |lease| {
@@ -142,7 +143,7 @@ fn renewing_waits_for_the_survey_and_ignores_a_folder_without_search() {
 fn pumping_forgets_slots_that_are_gone_or_done_starting() {
     let state = LspState::default();
     let folder = Path::new("/p");
-    let finding = add_slot(&state, folder, Language::Go, "/p", State::Finding);
+    let finding = add_slot(&state, folder, Language::Go, "/p", State::Finding(Cancel::new()));
     let failed = add_slot(&state, folder, Language::Rust, "/p", State::Failed("x".into()));
     let mut lease = lease_with(Plan::Ready(vec![]));
     lease.starting = vec![finding.id, failed.id, 77];
@@ -158,7 +159,7 @@ fn pumping_forgets_slots_that_are_gone_or_done_starting() {
 
 #[test]
 fn a_slot_is_starting_until_it_runs_or_gives_up() {
-    assert!(starting(&State::Finding));
+    assert!(starting(&State::Finding(Cancel::new())));
     assert!(!starting(&State::Failed("x".into())));
     assert!(!starting(&State::Installing(ide_lsp::Cancel::new(), "1 %".into())));
     let missing = ide_lsp::NotFound {
@@ -192,7 +193,7 @@ fn the_search_indexes_while_surveying_queuing_seeding_or_finding_servers() {
     let failed = add_slot(&state, folder, Language::Go, "/p", State::Failed("x".into()));
     lease.slots.push(failed.id);
     assert!(!indexing(&state, &lease, folder));
-    let finding = add_slot(&state, folder, Language::Rust, "/p", State::Finding);
+    let finding = add_slot(&state, folder, Language::Rust, "/p", State::Finding(Cancel::new()));
     lease.slots.push(finding.id);
     assert!(indexing(&state, &lease, folder));
 }

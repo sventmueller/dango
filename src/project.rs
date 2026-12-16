@@ -129,10 +129,17 @@ fn hearing(
             WatchEvent::Rescan(_) => true,
         };
         if !only_ignored || launch {
+            let only_files = match &event {
+                WatchEvent::Changed(changes) => changes.only_files(),
+                WatchEvent::Rescan(_) => None,
+            };
             main_soon(move || {
                 let cx = crate::context::app();
                 if !only_ignored {
-                    ide_ui_git::changed(&root);
+                    match &only_files {
+                        Some(files) => ide_ui_git::files_changed(cx.git(), &root, files),
+                        None => ide_ui_git::changed(&root),
+                    }
                     crate::ci_panel::changed(&cx, &root);
                 }
                 if launch {

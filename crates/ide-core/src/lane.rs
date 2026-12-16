@@ -195,10 +195,7 @@ impl Lane {
                     crate::main_guard::blocking("a lane's next job");
                     rx.recv()
                 }) {
-                    let taken = Instant::now();
-                    clock.taken(taken.saturating_duration_since(queued.at));
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(queued.job));
-                    clock.ran(taken.elapsed());
+                    run_queued(queued, &clock, &crate::timer::SystemClock);
                 }
             });
             match spawn(name, worker) {
@@ -258,6 +255,14 @@ impl<T> Shared<T> {
         *slot = Slot::Done(answer);
         self.ready.notify_all();
     }
+}
+
+/// Runs `queued` on a worker thread and counts how long it waited and ran by `now`.
+fn run_queued(queued: Queued, timings: &timings::Clock, now: &dyn crate::timer::Clock) {
+    let taken = now.now();
+    timings.taken(taken.saturating_duration_since(queued.at));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(queued.job));
+    timings.ran(now.now().saturating_duration_since(taken));
 }
 
 fn spawn(name: String, worker: Job) -> io::Result<()> {
@@ -409,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn waiting_and_running_are_counted_apart() {
+    fn a_job_waiting_behind_a_running_one_counts_as_waiting() {
         static LANE: Lane = Lane::new("test-timings", 1, 4);
         let gate = Arc::new(Barrier::new(2));
         let held = gate.clone();
@@ -417,23 +422,39 @@ mod tests {
         LANE.try_run(move || {
             started.send(()).unwrap();
             held.wait();
-            std::thread::sleep(Duration::from_millis(30));
         })
         .unwrap();
         running.recv_timeout(Duration::from_secs(5)).unwrap();
         let (done, finished) = channel();
         LANE.try_run(move || done.send(()).unwrap()).unwrap();
         assert_eq!(LANE.timings().waiting, 1, "the second job waits behind the first");
-        std::thread::sleep(Duration::from_millis(20));
         gate.wait();
         finished.recv_timeout(Duration::from_secs(5)).unwrap();
         let timings = LANE.timings();
+        assert_eq!((timings.waiting, timings.waited.count), (0, 2));
+    }
+
+    #[test]
+    fn waiting_and_running_are_counted_apart() {
+        let clock = crate::testing::ManualClock::new();
+        let counted = timings::Clock::default();
+        let start = clock.now();
+        let slow = clock.clone();
+        let jobs = [
+            (start, Box::new(move || slow.advance(Duration::from_millis(30))) as Job),
+            (start + Duration::from_millis(10), Box::new(|| ()) as Job),
+        ];
+        for (at, job) in jobs {
+            counted.queued();
+            run_queued(Queued { at, job }, &counted, &clock);
+        }
+        let timings = counted.read();
         assert_eq!(timings.waiting, 0);
         assert_eq!(timings.waited.count, 2);
-        assert!(timings.waited.longest >= Duration::from_millis(50), "{timings:?}");
-        assert!(timings.ran.longest >= Duration::from_millis(30), "{timings:?}");
+        assert_eq!(timings.waited.longest, Duration::from_millis(20), "{timings:?}");
+        assert_eq!(timings.ran.longest, Duration::from_millis(30), "{timings:?}");
         assert!(
-            timings.ran.at_most(500) < Duration::from_millis(10),
+            timings.ran.at_most(500) < Duration::from_millis(1),
             "the second job's quick run counts apart from its wait: {timings:?}"
         );
     }

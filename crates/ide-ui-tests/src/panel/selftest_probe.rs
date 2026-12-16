@@ -33,6 +33,6 @@ impl TestsPanel {
 
     /// Whether a run goes on or is about to start, for the self-test.
     pub fn running(&self) -> bool {
-        !self.ivars().runs.borrow().is_empty() || self.ivars().starting.get() > 0
+        !self.ivars().runs.borrow().is_empty() || self.ivars().starting.any()
     }
 }

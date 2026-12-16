@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Poslužitelj {}…";
+"Übergeordneter Ordner" = "Nadređena mapa";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Mapa se stvara u prikazanoj mapi na poslužitelju.";
+"Server hinzufügen …" = "Dodaj poslužitelj…";
+"Server entfernen" = "Ukloni poslužitelj";
+"Vertrauen vom iPhone entziehen" = "Povuci povjerenje dano s iPhonea";
+"Dieser Mac" = "Ovaj Mac";
+"Vom iPhone vertraut" = "Pouzdano s iPhonea";

@@ -3,10 +3,14 @@
 //! A shortcut reads like `alt+cmd+p`: modifiers `cmd`, `shift`, `alt`, `ctrl` joined by `+`, then the key, which is a
 //! character or one of the names `escape`, `space`, `return`, `tab`, `left`, `right`, `up`, `down` and `f1` to `f19`.
 
+mod migrate;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ide_core::paths;
+
+pub use migrate::{REMOVED, RENAMED, ReadError, SHIPPED, migrate, read_entries};
 
 /// A command and the shortcut it has unless the user changes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,14 +190,31 @@ pub struct Keymap {
 }
 
 impl Keymap {
-    /// The table with the changes in `path`, and what in the file could not be used.
+    /// The table with the changes in `path`, former command names migrated first, and what in the file could not be
+    /// used.
     pub fn load(path: &Path) -> (Keymap, Vec<String>) {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return (Keymap::default(), vec![]);
+        let mut problems = vec![];
+        let entries = match read_entries(path) {
+            Ok(Some(entries)) => entries,
+            Ok(None) => return (Keymap::default(), vec![]),
+            Err(why) => {
+                problems.push(why.to_string());
+                match why.migrated() {
+                    Some(entries) => entries,
+                    None => return (Keymap::default(), problems),
+                }
+            }
         };
-        match serde_json::from_str::<BTreeMap<String, String>>(&text) {
-            Ok(entries) => Keymap::with(entries),
-            Err(e) => (Keymap::default(), vec![format!("{}: {e}", path.display())]),
+        match serde_json::from_value::<BTreeMap<String, String>>(serde_json::Value::Object(entries)) {
+            Ok(entries) => {
+                let (keymap, more) = Keymap::with(entries);
+                problems.extend(more);
+                (keymap, problems)
+            }
+            Err(e) => {
+                problems.push(format!("{}: {e}", path.display()));
+                (Keymap::default(), problems)
+            }
         }
     }
 
@@ -208,6 +229,9 @@ impl Keymap {
         let mut problems = vec![];
         let mut overrides = BTreeMap::new();
         for (command, key) in entries {
+            if REMOVED.contains(&command.as_str()) {
+                continue;
+            }
             if !DEFAULTS.iter().any(|b| b.command == command) {
                 problems.push(format!("unknown command {command}"));
             } else if !key.is_empty() && split(&key).is_none() {

@@ -3,7 +3,8 @@
 //! `/dev/null`, and the network off by a network namespace of its own, which also shuts abstract Unix sockets. A gate
 //! also runs in a process namespace of its own that ends with it.
 //!
-//! A credential file that does not exist yet is kept out by sealing the folder it would lie in (`Args::seal`), so one
+//! Every profile binds the git folders of its writable folders and of the repositories nested in them back read-only
+//! and covers the credential files and key folders that exist, also where a link leads, with read-only ones (E357). A credential file that does not exist yet is kept out by sealing the folder it would lie in (`Args::seal`), so one
 //! written there later stays out too. Where the kernel has Landlock's scopes (Linux 6.12), a sandboxed program also reaches no abstract Unix socket
 //! and signals no process outside, which matters with the network on (`landlock`).
 //!
@@ -96,7 +97,13 @@ impl Profile {
                 .map(|path| (path.as_path(), true)),
         );
         binds.sort_by_key(|(path, _)| path.components().count());
-        let unreadable: &[PathBuf] = self.confined.as_ref().map_or(&[], |confined| &confined.unreadable);
+        let mut unreadable: Vec<PathBuf> = self.secrets.clone();
+        unreadable.extend(
+            self.confined
+                .iter()
+                .flat_map(|confined| confined.unreadable.iter().cloned()),
+        );
+        let unreadable = unreadable.as_slice();
         // What exists is covered below; a missing credential file could appear later, so its folder is sealed.
         let sealed = |path: &Path| {
             (unreadable.iter()).any(|file| file.parent() == Some(path) && std::fs::symlink_metadata(file).is_err())
@@ -110,18 +117,18 @@ impl Profile {
         }
         let bound = |path: &Path| binds.iter().any(|(folder, _)| path.starts_with(folder));
         let visible = |path: &Path| !below_hidden(path) || bound(path);
+        let in_writable = |path: &Path| {
+            (self.writable.iter()).any(|folder| path.starts_with(folder) || path.starts_with(super::resolved(folder)))
+        };
+        // A git folder outside the writable folders is unwritable anyway, and binding it would show it where hidden.
+        for pointer in self.pointers.iter().filter(|pointer| in_writable(pointer)) {
+            args.pair("--ro-bind-try", pointer, pointer);
+        }
+        let in_sealed = |path: &Path| path.parent().is_some_and(|folder| sealed(folder) && bound(folder));
+        for path in unreadable.iter().filter(|path| visible(path) && !in_sealed(path)) {
+            args.cover(path);
+        }
         if let Some(confined) = &self.confined {
-            for pointer in &confined.pointers {
-                args.pair("--ro-bind-try", pointer, pointer);
-            }
-            let in_sealed = |path: &Path| path.parent().is_some_and(|folder| sealed(folder) && bound(folder));
-            for path in confined
-                .unreadable
-                .iter()
-                .filter(|path| visible(path) && !in_sealed(path))
-            {
-                args.cover(path);
-            }
             for link in &confined.links {
                 if below_hidden(link)
                     && !link.parent().is_some_and(bound)

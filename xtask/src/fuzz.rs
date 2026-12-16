@@ -1,7 +1,7 @@
 //! The crates' fuzz targets (E95): each runs for a fixed time with the nightly that cargo-fuzz needs, its corpus
 //! grows in `target/fuzz/corpus/<target>`, and a crash stops the run, leaving the input in
-//! `fuzz/<crate>/artifacts/`. Beside them the property tests (E96) run with a fresh seed and many more cases than in
-//! `make check`, which keeps its fixed ones.
+//! `fuzz/<crate>/artifacts/`. Beside them the property tests (E96) and the tests of the order of work (E354) run with a
+//! fresh seed and many more cases than in `make check`, which keeps its fixed ones.
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -94,8 +94,17 @@ const PROPERTY_TESTS: &[(&str, &[&str])] = &[
     ("ide-vim", &["--lib", "--", "property_tests::"]),
 ];
 
+/// The crates whose tests run under `ide_core::testing::deterministic`, with the arguments that pick those tests.
+const SCHEDULE_TESTS: &[(&str, &[&str])] = &[
+    ("ide-core", &["--lib"]),
+    ("ide-mirror", &["--lib", "--", "mirror::scheduled::"]),
+];
+
 /// How many cases each property test tries with a fresh seed unless `PROPTEST_CASES` says otherwise.
 const CASES: u32 = 10_000;
+
+/// How many seeds each test of the order of work runs with unless `SCHEDULE_ITERATIONS` says otherwise.
+const SCHEDULES: u64 = 100;
 
 /// Runs the targets `names` names and the property tests if it names them, or all of it.
 pub(crate) fn fuzz(names: &[String]) -> Result<(), String> {
@@ -165,7 +174,8 @@ fn fuzz_in(
 }
 
 /// Runs the property tests with the seed `PROPTEST_RNG_SEED` names, or a fresh one, and `PROPTEST_CASES` cases each;
-/// proptest reads both variables over the fixed values the tests set. A failure names the command that repeats it.
+/// proptest reads both variables over the fixed values the tests set. The tests of the order of work take the same
+/// seed as `SCHEDULE_SEED` with `SCHEDULE_ITERATIONS` seeds. A failure names the command that repeats it.
 fn properties(sh: &mut dyn Shell, env: &dyn Fn(&str) -> Option<String>) -> Result<(), String> {
     let seed = match env("PROPTEST_RNG_SEED") {
         Some(value) => value
@@ -179,17 +189,30 @@ fn properties(sh: &mut dyn Shell, env: &dyn Fn(&str) -> Option<String>) -> Resul
             .map_err(|_| format!("PROPTEST_CASES={value} is no number of cases"))?,
         None => CASES,
     };
-    println!("property tests with PROPTEST_RNG_SEED={seed} PROPTEST_CASES={cases}");
-    for (krate, args) in PROPERTY_TESTS {
+    let schedules = match env("SCHEDULE_ITERATIONS") {
+        Some(value) => value
+            .parse::<u64>()
+            .map_err(|_| format!("SCHEDULE_ITERATIONS={value} is no number of seeds"))?,
+        None => SCHEDULES,
+    };
+    let vars = [
+        ("PROPTEST_RNG_SEED", seed.to_string()),
+        ("PROPTEST_CASES", cases.to_string()),
+        ("SCHEDULE_SEED", seed.to_string()),
+        ("SCHEDULE_ITERATIONS", schedules.to_string()),
+    ];
+    let said: Vec<String> = vars.iter().map(|(name, value)| format!("{name}={value}")).collect();
+    let said = said.join(" ");
+    println!("property tests with {said}");
+    for (krate, args) in PROPERTY_TESTS.iter().chain(SCHEDULE_TESTS) {
         let mut cmd = Command::new("cargo");
         cmd.current_dir(crate::root())
             .args(["test", "--package", krate])
             .args(*args)
-            .env("PROPTEST_RNG_SEED", seed.to_string())
-            .env("PROPTEST_CASES", cases.to_string());
+            .envs(vars.iter().map(|(name, value)| (name, value)));
         sh.run(&mut cmd).map_err(|e| {
             format!(
-                "{e}\nrepeat it with PROPTEST_RNG_SEED={seed} PROPTEST_CASES={cases} cargo test --package {krate} {}",
+                "{e}\nrepeat it with {said} cargo test --package {krate} {}",
                 args.join(" ")
             )
         })?;
@@ -315,6 +338,7 @@ mod tests {
     fn property_runs() -> Vec<String> {
         PROPERTY_TESTS
             .iter()
+            .chain(SCHEDULE_TESTS)
             .map(|(krate, args)| format!("cargo test --package {krate} {}", args.join(" ")))
             .collect()
     }
@@ -332,6 +356,23 @@ mod tests {
         drop(sh);
         assert!(
             settings.iter().all(|s| *s == (Some("42".into()), Some("7".into()))),
+            "{settings:?}"
+        );
+    }
+
+    #[test]
+    fn the_tests_of_the_order_of_work_take_the_seed_and_as_many_seeds_as_asked_for() {
+        let mut settings = Vec::new();
+        let mut sh = Fake::new(|cmd: &Command, _: &str| {
+            settings.push((env(cmd, "SCHEDULE_SEED"), env(cmd, "SCHEDULE_ITERATIONS")));
+            (0, String::new())
+        });
+        let asked = vars(&[("PROPTEST_RNG_SEED", "42"), ("SCHEDULE_ITERATIONS", "3")]);
+        fuzz_in(&mut sh, &[PROPERTIES.to_string()], &asked, Path::new("/nonexistent")).unwrap();
+        drop(sh);
+        assert_eq!(settings.len(), PROPERTY_TESTS.len() + SCHEDULE_TESTS.len());
+        assert!(
+            settings.iter().all(|s| *s == (Some("42".into()), Some("3".into()))),
             "{settings:?}"
         );
     }
@@ -374,7 +415,7 @@ mod tests {
         let failed = fuzz_in(&mut sh, &[PROPERTIES.to_string()], &asked, Path::new("/nonexistent")).unwrap_err();
         assert!(
             failed.ends_with(&format!(
-                "\nrepeat it with PROPTEST_RNG_SEED=42 PROPTEST_CASES=7 {}",
+                "\nrepeat it with PROPTEST_RNG_SEED=42 PROPTEST_CASES=7 SCHEDULE_SEED=42 SCHEDULE_ITERATIONS={SCHEDULES} {}",
                 property_runs()[0]
             )),
             "{failed}"

@@ -480,6 +480,19 @@ pub(crate) fn environment_for(folder: &Path, wait: std::time::Duration) -> Vec<(
     ide_remote::registry::environment(folder, ide_ui_common::workspace_host::environment(wait))
 }
 
+/// `environment_for` with what the folder's direnv or mise files add (E376), for the agent a session starts; may run
+/// those tools, so only off the main thread; `cancel` stops them, as when the tab closes before its session starts.
+pub(crate) fn session_environment(
+    folder: &Path,
+    wait: std::time::Duration,
+    cancel: &ide_core::Cancel,
+) -> Vec<(String, String)> {
+    ide_remote::registry::environment(
+        folder,
+        ide_ui_common::workspace_host::environment_in(folder, wait, Some(cancel)),
+    )
+}
+
 /// Has the agent tabs working in `base` whose session ended start it again, continuing their conversation, once they
 /// are in front or get a prompt, as when a remote workspace's connection came back; parked tabs stay parked. Tabs that
 /// waited for the user to let the workspace run programs on its server start at once once that is allowed.

@@ -16,7 +16,6 @@ use crate::compare::defaults::Guard;
 use crate::compare::fingerprint::EDITOR;
 use crate::compare::fixtures::{self, MARKDOWN_FILE, MARKDOWN_LINE, RUST_FILE, RUST_LINE};
 use crate::compare::input::{self, Input};
-use crate::compare::interrupt;
 use crate::compare::keys::{self, Layout};
 use crate::compare::measure::{Samples, Session};
 use crate::compare::options::{App, Options, Phase};
@@ -24,6 +23,7 @@ use crate::compare::permissions;
 use crate::compare::report::{self, AppResult, Machine, Report};
 use crate::compare::stats::summarize;
 use crate::files;
+use crate::interrupt;
 
 /// The display's refresh rate and where it came from.
 fn refresh_rate() -> (f64, &'static str) {

@@ -58,9 +58,9 @@ pub struct ViewIvars {
     pub(crate) carets: RefCell<crate::multi::Carets>,
     /// The match the search panel revealed, in UTF-16 offsets, marked in the find colour until the selection moves.
     pub(super) found: RefCell<Option<std::ops::Range<usize>>>,
-    /// Text shown that is not in the file, such as inlay hints and blame (E81).
+    /// Text shown that is not in the file.
     #[cfg(feature = "lsp")]
-    pub(crate) insets: RefCell<crate::insets::Insets>,
+    pub(crate) added: Added,
     /// Who changed which line last (E86).
     #[cfg(feature = "blame")]
     pub(crate) blame: RefCell<crate::blame::State>,
@@ -73,10 +73,29 @@ pub struct ViewIvars {
     pub(crate) laid_out: Cell<Option<(ide_document::Revision, NSSize)>>,
     /// The fragments on screen as TextKit last laid them out (SN-S0).
     pub(crate) viewport: crate::viewport::Cache,
+    /// What waits for later.
+    pub(crate) due: Due,
+    /// The lines edits stay within when it is an excerpt of a review (E368).
+    pub(crate) excerpt: crate::excerpt::Held,
+}
+
+/// Text an editor shows that is not in the file.
+#[cfg(feature = "lsp")]
+#[derive(Default)]
+pub(crate) struct Added {
+    /// Such as inlay hints and blame (E81).
+    pub(crate) insets: RefCell<crate::insets::Insets>,
+    /// The code lenses above its lines (E372).
+    pub(crate) lenses: RefCell<crate::lenses::Lenses>,
+}
+
+/// What an editor does later than when it is asked for.
+#[derive(Default)]
+pub(crate) struct Due {
     /// Whether what follows a move of the selection after the frame waits to run.
-    pub(super) selection_due: Cell<bool>,
+    pub(super) selection: Cell<bool>,
     /// Whether the view waits for its next layout pass to take its scroll view's new width (SN-S3).
-    pub(crate) width_due: Cell<bool>,
+    pub(crate) width: Cell<bool>,
 }
 
 impl EditorTextView {
@@ -122,7 +141,7 @@ impl EditorTextView {
             carets: RefCell::new(crate::multi::Carets::default()),
             found: RefCell::new(None),
             #[cfg(feature = "lsp")]
-            insets: RefCell::new(crate::insets::Insets::default()),
+            added: Added::default(),
             #[cfg(feature = "blame")]
             blame: RefCell::new(crate::blame::State::default()),
             #[cfg(feature = "prediction")]
@@ -130,8 +149,8 @@ impl EditorTextView {
             watches: RefCell::new(Vec::new()),
             laid_out: Cell::new(None),
             viewport: crate::viewport::Cache::default(),
-            selection_due: Cell::new(false),
-            width_due: Cell::new(false),
+            due: Due::default(),
+            excerpt: crate::excerpt::Held::default(),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
         let frame = ide_ui_common::style::START_FRAME;

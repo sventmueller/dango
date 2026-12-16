@@ -25,7 +25,11 @@ mod ghostty_vt;
 mod icloud;
 mod icon;
 mod integration;
+#[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "a signal handler")]
+mod interrupt;
 mod licenses;
+mod limit;
 mod linux_server;
 #[expect(
     unsafe_code,
@@ -120,7 +124,8 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
   fuzz [<target>…|properties]      run the crates' fuzz targets (all if none) for FUZZ_SECONDS each, 60 by default, with
                                    the pinned nightly; needs rustup and cargo-fuzz. properties (also part of all) runs
                                    the property tests with PROPTEST_CASES cases, 10000 by default, and a fresh seed
-                                   it prints, or PROPTEST_RNG_SEED
+                                   it prints, or PROPTEST_RNG_SEED, and the tests of the order of work with that seed
+                                   and SCHEDULE_ITERATIONS seeds, 100 by default (E354)
   ghostty-vt                       build the pinned libghostty-vt into ~/.cache/ghostty-vt for ide-terminal-fuzz's
                                    comparison of ide-vt with Ghostty, which is skipped without it; needs zig, git and
                                    network
@@ -165,7 +170,8 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    without one, untracked files and uncommitted changes of the sibling repositories
                                    included, and for every crate that depends on them; the whole workspace after a
                                    change to Cargo.toml, Cargo.lock, the toolchain or .cargo/, or with --all. make check
-                                   runs it
+                                   runs it, ending it after 15 min with the tests that had not finished (E353)
+  limited-test <cargo test args>…  cargo test with the arguments and the same limit; make perf runs its tests so
   seed <worktree>|--hook           clone the dependencies this checkout built into the build folder of one of its
                                    worktrees, which then builds only its own crates; the post-checkout hook in
                                    xtask/hooks runs it for git worktree add, Claude Code's PreToolUse hook with --hook
@@ -224,17 +230,13 @@ fn task(args: &[String]) -> Result<(), String> {
             }
             _ => Err(format!("selftest-accept needs a scenario and picture names\n{USAGE}")),
         },
-        "perf-clear" => {
+        "perf-clear" | "perf-compare" | "perf-accept" => {
             flags(rest, [])?;
-            perf::clear()
-        }
-        "perf-compare" => {
-            flags(rest, [])?;
-            perf::compare()
-        }
-        "perf-accept" => {
-            flags(rest, [])?;
-            perf::accept()
+            match task.as_str() {
+                "perf-clear" => perf::clear(),
+                "perf-compare" => perf::compare(),
+                _ => perf::accept(),
+            }
         }
         "size" => size::size(rest),
         "size-accept" => {
@@ -298,6 +300,7 @@ fn task(args: &[String]) -> Result<(), String> {
         }
         "sweep" => sweep::sweep(rest),
         "test-affected" => affected::test_affected(rest),
+        "limited-test" => limit::limited_test(rest),
         "seed" => seed::seed(rest),
         "remote-testbed" => remote_testbed::remote_testbed(rest),
         _ => Err(USAGE.into()),

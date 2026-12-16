@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use ide_document::{Change, Revision, Text};
-use tree_sitter::Tree;
+use tree_sitter::{Query, Tree};
 
 use crate::grammar::Grammar;
 use crate::parse::{Answer, Job, input_edit};
@@ -33,6 +33,8 @@ pub struct Syntax {
     discarded: Discarded,
     /// Whether the folds of the structure taken last differ from those of the one before.
     folds_moved: bool,
+    /// The grammar's query of text objects, which the first parse compiles and the later ones share.
+    objects: Option<Arc<Query>>,
 }
 
 /// The trees and structures a [`Syntax`] let go of, to be dropped on a worker: freeing the tree of a large document
@@ -69,6 +71,7 @@ impl Syntax {
         let grammar = grammar.filter(|grammar| self.failed != Some(*grammar));
         if grammar != self.grammar {
             self.grammar = grammar;
+            self.objects = None;
             self.restart();
         }
     }
@@ -118,6 +121,7 @@ impl Syntax {
             text: text.clone(),
             old,
             last: self.structure(),
+            objects: self.objects.clone(),
         })
     }
 
@@ -133,6 +137,8 @@ impl Syntax {
             structure,
             same_folds,
             same_outline,
+            same_objects,
+            objects,
         } = answer;
         let structure = Arc::new(structure);
         if generation != self.generation {
@@ -141,6 +147,9 @@ impl Syntax {
             return false;
         }
         self.asked = None;
+        if self.objects.is_none() {
+            self.objects = objects;
+        }
         let Some(tree) = tree else {
             self.discarded.structures.push(structure);
             self.lost();
@@ -156,7 +165,7 @@ impl Syntax {
         }
         // The worker compared with the structure held when it started, which only an answer taken here replaces.
         let kept = match self.structure.take() {
-            Some((_, old)) if same_folds && same_outline => {
+            Some((_, old)) if same_folds && same_outline && same_objects => {
                 self.discarded.structures.push(structure);
                 old
             }

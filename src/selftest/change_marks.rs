@@ -1,7 +1,8 @@
 //! The `editor-extras` scenario, in a folder the user does not trust: change marks against the last commit read
 //! without git, their popover and its revert as one undo step, the marks following a new commit; whitespace,
-//! indentation and what a save tidies in `whitespace`.
+//! indentation and what a save tidies in `whitespace`; marks against the index in a trusted folder in `staged`.
 
+mod staged;
 mod whitespace;
 
 use std::path::{Path, PathBuf};
@@ -119,6 +120,11 @@ pub(crate) fn run() {
 fn open(folder: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     crate::app::open_project(&crate::context::app(), mtm, folder);
+    helpers::wait_for_window(&root(), |_| opened());
+}
+
+/// Goes on once the folder's window opened, which it does after the server listed it.
+fn opened() {
     let Some(controller) = project_window() else {
         return give_up_saying(
             SCENARIO,

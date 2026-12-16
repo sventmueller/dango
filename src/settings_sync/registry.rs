@@ -55,6 +55,7 @@ mod tests {
         "chatFontSize",
         "ciHosts",
         "ciOAuthClients",
+        "codeLens",
         "commitMessageModel",
         "diagnosticsAtLineEnd",
         #[cfg(feature = "dictation")]
@@ -119,6 +120,7 @@ mod tests {
         "languageServers",
         "settingsSync",
         "settingsSyncFolder",
+        "verboseLog",
     ];
 
     fn names(sync: Sharing) -> BTreeSet<&'static str> {

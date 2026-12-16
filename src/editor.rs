@@ -39,6 +39,9 @@ impl EditorWindow for EditorTextView {
 /// Follows the settings `names` in every editor of `cx` and, with the size of their text, in its previews.
 pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
     ide_ui_editor::settings_changed(cx.editor(), names);
+    if names.iter().any(|name| name == keys::CODE_LENS.declared().name) {
+        ide_ui_lsp::lens::settings_changed(cx.lsp());
+    }
     if names.iter().any(|name| name == keys::FONT_SIZE.declared().name) {
         crate::preview::font_size_changed(cx, Stored::load_user().get(&keys::FONT_SIZE));
     }
@@ -225,10 +228,10 @@ impl Host for EditorHost {
         ide_ui_remote::store_of(path)
     }
 
-    fn stage_resolved(&self, workspace: WorkspaceId, path: &Path) {
+    fn stage_resolved(&self, workspace: WorkspaceId, path: &Path, content: Option<Vec<u8>>) {
         if let Some(controller) = self.window(workspace) {
             self.0
-                .with(|cx| ide_ui_git::stage_resolved(cx.git(), &*controller, path));
+                .with(|cx| ide_ui_git::stage_resolved(cx.git(), &*controller, path, content));
         }
     }
 }

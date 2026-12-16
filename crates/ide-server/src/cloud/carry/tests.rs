@@ -331,3 +331,146 @@ fn a_switch_of_accounts_goes_to_the_client_that_offers_them_and_leaves_with_it()
         Handled::Refused(_)
     ));
 }
+
+/// A hub whose list answers trust questions from memory, for the iPhone's commands about the list.
+fn listing_hub() -> Arc<Hub> {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs()
+        .use_trust(Arc::new(crate::tabs::owned::Remembered::default()));
+    hub
+}
+
+fn on_list(hub: &Hub, home: &Path, action: &Action) -> Option<Handled> {
+    crate::cloud::list::carry_out_below(hub, &mac().ids(), action, home)
+}
+
+#[test]
+fn the_iphone_makes_a_trusted_workspace_in_a_new_folder_below_home() {
+    let scratch = ide_core::testing::Scratch::new("carry-create");
+    let home = scratch.path().to_path_buf();
+    let hub = listing_hub();
+    let server = ide_companion::server_target(&mac().prefix);
+    let create = Action::CreateWorkspace {
+        server: server.clone(),
+        folder: "app".into(),
+        name: Some("App".into()),
+        make_folder: true,
+        trust: true,
+    };
+    assert_eq!(on_list(&hub, &home, &create), Some(Handled::Done));
+    assert!(home.join("app").is_dir(), "the folder was made");
+    let list = hub.tabs().list();
+    assert_eq!(list.workspaces.len(), 1);
+    assert_eq!(list.workspaces[0].name, "App");
+    assert!(list.workspaces[0].trusted);
+    let snapshot = crate::cloud::snapshot::snapshot(&hub, &[], &mac());
+    let shown = mac().ids().workspace(&list.workspaces[0].folder);
+    assert!(snapshot.workspaces.iter().any(|w| w.id == shown && w.trusted));
+
+    for outside in ["../elsewhere", "/etc", "app/.git", ".config/x"] {
+        let create = Action::CreateWorkspace {
+            server: server.clone(),
+            folder: outside.into(),
+            name: None,
+            make_folder: true,
+            trust: false,
+        };
+        assert!(
+            matches!(on_list(&hub, &home, &create), Some(Handled::Refused(_))),
+            "{outside}"
+        );
+    }
+    assert_eq!(hub.tabs().list().workspaces.len(), 1);
+}
+
+#[test]
+fn the_iphone_lists_the_folders_below_home() {
+    let scratch = ide_core::testing::Scratch::new("carry-browse");
+    let home = scratch.path().to_path_buf();
+    for folder in ["code/app", "Documents", ".hidden"] {
+        std::fs::create_dir_all(home.join(folder)).unwrap();
+    }
+    let hub = listing_hub();
+    let browse = |folder: Option<&str>| {
+        on_list(
+            &hub,
+            &home,
+            &Action::Fetch(Want::Folders {
+                server: ide_companion::server_target(&mac().prefix),
+                folder: folder.map(str::to_owned),
+            }),
+        )
+    };
+    let Some(Handled::Detail(Detail::Folders(top))) = browse(None) else {
+        panic!("no folders");
+    };
+    assert_eq!(top.folders, ["code", "Documents"]);
+    assert_eq!(top.parent, None);
+    let Some(Handled::Detail(Detail::Folders(code))) = browse(Some("code")) else {
+        panic!("no folders");
+    };
+    assert_eq!(code.folders, ["app"]);
+    assert_eq!(code.parent.as_deref(), Some(top.folder.as_str()));
+    assert!(matches!(browse(Some("/")), Some(Handled::Refused(_))));
+}
+
+#[test]
+fn the_iphone_trusts_and_removes_a_workspace_by_the_id_it_shows() {
+    let scratch = ide_core::testing::Scratch::new("carry-remove");
+    let folder = std::fs::canonicalize(scratch.path()).unwrap();
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().list_for_test(&folder, false);
+    let shown = mac().ids().workspace(&folder);
+    let trust = Action::TrustWorkspace {
+        workspace: shown.clone(),
+        trusted: true,
+    };
+    assert_eq!(on_list(&hub, &folder, &trust), Some(Handled::Done));
+    assert!(hub.tabs().list().workspaces[0].trusted);
+
+    hub.terminals()
+        .open(ide_wire::TerminalSpec {
+            program: ide_wire::TerminalProgram::Command {
+                program: "/bin/sleep".into(),
+                args: vec!["30".into()],
+            },
+            cwd: folder.clone(),
+            columns: 80,
+            rows: 24,
+            env: Vec::new(),
+            shell_integration: false,
+            ssh_integration: false,
+            scrollback: 0,
+            name: Some("busy".into()),
+        })
+        .expect("a terminal");
+    let remove = |stop| Action::RemoveWorkspace {
+        workspace: shown.clone(),
+        stop,
+    };
+    assert!(
+        matches!(on_list(&hub, &folder, &remove(false)), Some(Handled::Detail(Detail::Busy(names))) if names.len() == 1),
+        "what runs there is named first"
+    );
+    assert_eq!(hub.tabs().list().workspaces.len(), 1);
+    assert_eq!(on_list(&hub, &folder, &remove(true)), Some(Handled::Done));
+    assert!(hub.tabs().list().workspaces.is_empty());
+    assert!(folder.exists(), "the files stay");
+    assert!(matches!(
+        on_list(&hub, &folder, &remove(true)),
+        Some(Handled::Refused(_))
+    ));
+    assert_eq!(on_list(&hub, &folder, &Action::Stop { session: shown }), None);
+}
+
+#[test]
+fn a_server_without_workspaces_names_itself_and_what_it_can() {
+    let hub = listing_hub();
+    for device in [Device::Mac, Device::Linux] {
+        let snapshot = crate::cloud::snapshot::snapshot(&hub, &[], &identity(device));
+        assert!(snapshot.workspaces.is_empty());
+        assert_eq!(snapshot.prefix, identity(device).prefix);
+        assert_eq!(snapshot.prefix().as_deref(), Some(identity(device).prefix.as_str()));
+        assert!(snapshot.can.iter().any(|can| can == ide_companion::CAN_CREATE));
+    }
+}

@@ -4,8 +4,10 @@
 //! It answers like a real adapter: capabilities with switches for restart and terminate, verified breakpoints on the
 //! script's lines only, conditions (`false` never holds), hit counts (`3` or `>= 3`), log points (`{hits}` is filled
 //! in), the exception filters `panic` (on by default) and `all`, two threads, two frames on the main thread, locals
-//! with a nested `point`, and `evaluate` of the local names (`total` is another name for `hits`). In the app it runs on threads of its own; the test
-//! binary `ide-dap-fake-adapter` runs it as a process, where it can also start a real program to own.
+//! with a nested `point` whose `x` and `y` take new numbers by `setVariable` and `setExpression` (`resume` stands for
+//! a program that ran on before the answer came), `completions` of the local names and the fields after `point.`, and
+//! `evaluate` of the local names (`total` is another name for `hits`). In the app it runs on threads of its own; the
+//! test binary `ide-dap-fake-adapter` runs it as a process, where it can also start a real program to own.
 
 mod server;
 

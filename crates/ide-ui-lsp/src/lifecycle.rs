@@ -131,7 +131,7 @@ pub(super) fn slot_at(
         id: next_id(state),
         language: language.clone(),
         root,
-        state: RefCell::new(State::Finding),
+        state: RefCell::new(State::Finding(ide_lsp::Cancel::new())),
         progress: RefCell::new(BTreeMap::new()),
         #[cfg(feature = "selftest")]
         progress_at: std::cell::Cell::new(None),
@@ -149,6 +149,8 @@ pub(super) fn slot_at(
 pub(super) fn find(folder: &Path, slot: &Slot) {
     let (folder, id, language, root) = (folder.to_path_buf(), slot.id, slot.language.clone(), slot.root.clone());
     let copy = host::copy_of(&folder);
+    let cancel = ide_lsp::Cancel::new();
+    *slot.state.borrow_mut() = State::Finding(cancel.clone());
     if let Err(why) = ide_ui_common::util::spawn("lsp-find", move || {
         let registry = registry();
         let found = match &copy {
@@ -156,7 +158,13 @@ pub(super) fn find(folder: &Path, slot: &Slot) {
                 Supervisor::global().let_server_through(&copy.folder, config.program());
             }),
             None => registry.find(&language, &root, &folder).map(|launch| {
-                let mut config = registry.config(&launch, &root);
+                let env =
+                    ide_ui_common::workspace_host::environment_in(&folder, std::time::Duration::ZERO, Some(&cancel));
+                let mut config = if env.is_empty() {
+                    registry.config(&launch, &root)
+                } else {
+                    registry.config_in(&launch, &root, env)
+                };
                 if language == Language::Go {
                     config.set_go_build_tags(&build_tags::of(&folder));
                 }
@@ -244,6 +252,7 @@ pub fn changed(view: &dyn Editor, change: &Change) {
         complete::shift(&mut state, change);
         outline::shift(&mut state, change);
     }
+    crate::occurrences::edited(view, change);
     let state = state_of(view);
     navigate::forget(&state, view);
     let servers = servers_of(&state, view);
@@ -358,7 +367,7 @@ fn end(state: &LspState, slot: &Slot) {
             server.stop();
             state.lsp_diagnostics.stopped(&slot.root, &slot.language);
         }
-        State::Installing(cancel, _) => cancel.cancel(),
+        State::Installing(cancel, _) | State::Finding(cancel) => cancel.cancel(),
         _ => {}
     }
 }

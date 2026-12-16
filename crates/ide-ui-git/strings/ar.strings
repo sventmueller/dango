@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "تغييرات للمراجعة";
 "{} Zeilen hinzugefügt, {} entfernt" = "أسطر مضافة: {}، محذوفة: {}";
 "{} durchgesehen" = "تمت معاينة {}";
+"Passphrase für {}" = "عبارة المرور لـ {}";
+"Benutzername für {}" = "اسم المستخدم لـ {}";
+"Die Datei liegt nicht im Repository." = "الملف ليس في المستودع.";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "الأسطر جديدة أو تغيّرت منذ آخر Commit؛ سيُظهر الرابط نصًا مختلفًا.";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "ليس للفرع Upstream، ولا يوجد مستودع بعيد “origin”.";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "ليس لهذا الفرع Upstream؛ ولا يعرض رابط الأسطر إلا على الـ Upstream الخاص به.";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "لم يُنشر الـ Commit على {} بعد. بعد تنفيذ Push يمكن نسخ الرابط.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "بنية صفحات الويب لـ {} غير معروفة. لخادم GitHub أو GitLab خاص بك، تفيد قاعدة مضيف في إعدادات CI.";
+"Kein Link kopiert" = "لم يُنسخ أي رابط";
+"Die Datei hat Konflikte." = "في الملف تعارضات.";
+"Konflikte lösen" = "حل التعارضات";
+"Ausschnitt schließen" = "إغلاق المقتطف";
+"{} annehmen" = "قبول {}";

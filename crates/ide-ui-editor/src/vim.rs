@@ -106,7 +106,22 @@ pub(crate) fn attach(view: &EditorTextView) {
     state.crlf = vim.as_ref().is_some_and(|(_, crlf)| *crlf);
     state.vim = vim.map(|(vim, _)| vim);
     drop(state);
+    objects_found(view);
     show(view);
+}
+
+/// Gives Vim the text objects of the syntax for `af`, `ac` and `a/` (E373) when the parse has them for the document's
+/// current text.
+pub(crate) fn objects_found(view: &EditorTextView) {
+    if view.ivars().vim.borrow().vim.is_none() {
+        return;
+    }
+    let Some(objects) = crate::structure::vim_objects(view) else {
+        return;
+    };
+    if let Some(vim) = view.ivars().vim.borrow_mut().vim.as_mut() {
+        vim.set_objects(objects);
+    }
 }
 
 /// The mode of `view`'s Vim, or `None` while the mode is off.
@@ -376,6 +391,15 @@ fn apply(view: &EditorTextView, outcome: &Outcome) {
     if outcome.replacements.is_empty() {
         return;
     }
+    let edits = outcome.replacements.iter().map(|r| {
+        let lines = r.text.matches('\n').count();
+        (r.start.0, r.end.0, r.start.0 + lines)
+    });
+    if !crate::excerpt::allows_lines(view, edits) {
+        objc2_app_kit::NSBeep();
+        take_text(view);
+        return;
+    }
     let ending = if view.ivars().vim.borrow().crlf { "\r\n" } else { "\n" };
     view.ivars().vim.borrow_mut().applying = true;
     let _applying = OnDrop::new(|| view.ivars().vim.borrow_mut().applying = false);
@@ -394,6 +418,18 @@ fn apply(view: &EditorTextView, outcome: &Outcome) {
     }
 }
 
+/// Vim takes the editor's text again, with the cursor where the first difference begins.
+fn take_text(view: &EditorTextView) {
+    let text = view.document().text().rope().clone();
+    let mut state = view.ivars().vim.borrow_mut();
+    state.crlf = ide_vim::has_crlf(&text);
+    if let Some(vim) = state.vim.as_mut()
+        && let Some((line, column)) = vim.resync_rope(&text)
+    {
+        vim.set_cursor(line, column);
+    }
+}
+
 fn perform(view: &EditorTextView, effect: Effect) {
     match effect {
         Effect::Undo(count) | Effect::Redo(count) => {
@@ -405,14 +441,7 @@ fn perform(view: &EditorTextView, effect: Effect) {
                 }
             }
             // Vim puts the cursor where the undone change began, AppKit after it.
-            let text = view.document().text().rope().clone();
-            let mut state = view.ivars().vim.borrow_mut();
-            state.crlf = ide_vim::has_crlf(&text);
-            if let Some(vim) = state.vim.as_mut()
-                && let Some((line, column)) = vim.resync_rope(&text)
-            {
-                vim.set_cursor(line, column);
-            }
+            take_text(view);
         }
         Effect::Save => crate::lsp::save_soon(view),
         Effect::Close => closing::soon(view, closing::Closing::Ask),

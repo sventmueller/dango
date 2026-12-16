@@ -289,9 +289,8 @@ fn round_in(folder: &Path, device: &str, local: &Map<String, Value>) -> Result<R
 /// The synced settings of this Mac: the settings file's values and a shortcut per command of `keybindings.json`.
 fn local_values() -> Map<String, Value> {
     let mut values = Settings::load_user().user_values();
-    let shortcuts = std::fs::read_to_string(ide_keymap::Keymap::user_path())
-        .ok()
-        .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
+    let shortcuts = ide_keymap::read_entries(&ide_keymap::Keymap::user_path())
+        .unwrap_or_else(ide_keymap::ReadError::migrated)
         .unwrap_or_default();
     for (command, key) in shortcuts {
         values.insert(format!("{SHORTCUT}{command}"), key);
@@ -390,9 +389,8 @@ fn finished(outcome: Result<Round, SyncError>) {
 
 fn apply_shortcut(command: &str, key: Option<Value>) {
     let path = ide_keymap::Keymap::user_path();
-    let mut shortcuts = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
+    let mut shortcuts = ide_keymap::read_entries(&path)
+        .unwrap_or_else(ide_keymap::ReadError::migrated)
         .unwrap_or_default();
     match key {
         Some(key) => shortcuts.insert(command.to_string(), key),

@@ -108,6 +108,8 @@ struct Inner {
     server: Option<Arc<dyn Server>>,
     /// Whether a command there may use this Mac's ssh agent, as the user chose for it.
     forward_agent: bool,
+    /// The variables of the askpass helper the commands that reach a remote ask the user through (E362).
+    askpass: Vec<(OsString, OsString)>,
 }
 
 /// The submodules each index records, as of its stamp, by git folder.
@@ -165,6 +167,7 @@ impl Git {
                 gitlinks: Arc::default(),
                 server: None,
                 forward_agent: false,
+                askpass: Vec::new(),
             }),
         }
     }
@@ -208,6 +211,23 @@ impl Git {
         self.inner.forward_agent
     }
 
+    /// The same git whose fetch, pull and push ask the user for a password or passphrase through the askpass helper
+    /// `environment` names, such as `ide_core::askpass::git_environment` gives, for one operation the user started
+    /// (E362). A git there never gets them, as this Mac's credentials stay on it.
+    pub fn asking(&self, environment: Vec<(String, String)>) -> Git {
+        let mut inner = Inner::clone(&self.inner);
+        inner.askpass = environment
+            .into_iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .collect();
+        Git { inner: Arc::new(inner) }
+    }
+
+    /// The askpass variables of [`Git::asking`] for a command that reaches a remote; none for a git there.
+    pub(crate) fn askpass(&self) -> &[(OsString, OsString)] {
+        if self.is_there() { &[] } else { &self.inner.askpass }
+    }
+
     /// Where the files this crate reads itself are: on this Mac, or on the server.
     pub(crate) fn files(&self) -> crate::files::Files<'_> {
         match &self.inner.server {
@@ -236,6 +256,7 @@ impl Git {
                 gitlinks: self.inner.gitlinks.clone(),
                 server: self.inner.server.clone(),
                 forward_agent: false,
+                askpass: Vec::new(),
             }),
         }
     }

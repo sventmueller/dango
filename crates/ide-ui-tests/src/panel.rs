@@ -61,7 +61,7 @@ pub struct PanelIvars {
     unfolded_failed_only: Cell<bool>,
     next_run: Cell<u64>,
     /// The runs handed to the disk lane to start.
-    starting: Cell<usize>,
+    starting: poll::Starting,
     /// The board's revision the editors' marks were last shown for.
     marked: Cell<Option<u64>>,
     /// The gutter's test states of each file it drew.
@@ -184,6 +184,7 @@ define_class!(
         #[unsafe(method(ideTestsStop:))]
         fn stop(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
+                self.cancel_starts();
                 for (_, running) in self.ivars().runs.borrow_mut().iter_mut() {
                     run::stop(running);
                 }
@@ -245,7 +246,7 @@ impl TestsPanel {
             cells: KeptCells::default(),
             unfolded_failed_only: Cell::new(false),
             next_run: Cell::new(0),
-            starting: Cell::new(0),
+            starting: poll::Starting::default(),
             marked: Cell::new(None),
             marks: RefCell::new(std::collections::HashMap::new()),
             unfolding: Cell::new(false),
@@ -408,7 +409,7 @@ impl TestsPanel {
                 continue;
             }
             let command = tool.list(&folder, &self.scratch());
-            self.launch(tool, command, None);
+            self.launch(tool, command, None, None);
         }
         self.show();
         if waiting {
@@ -448,7 +449,7 @@ impl TestsPanel {
         }
         let command = tool.run(&self.folder(tool), &scope, Some(&self.scratch()));
         self.ivars().board.borrow_mut().started(tool, &scope);
-        self.launch(tool, command, Some(scope));
+        self.launch(tool, command, Some(scope), None);
         self.show();
     }
 

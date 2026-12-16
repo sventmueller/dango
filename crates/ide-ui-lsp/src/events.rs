@@ -75,17 +75,7 @@ pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
             let tail: String = stderr.lines().rev().take(5).collect::<Vec<_>>().join(" | ");
             ide_ui_common::diag::report("language server crashed", format!("restarting: {restarting}; {tail}"));
         }
-        Event::Refresh(Refresh::SemanticTokens | Refresh::Diagnostics) => {
-            for view in views_of(folder, id) {
-                refresh_in(&state, &*view);
-            }
-        }
-        Event::Refresh(Refresh::InlayHints) => {
-            for view in views_of(folder, id) {
-                inlay::forget(&state.inlay_requests, &*view);
-                inlay::request_in(&state, &*view);
-            }
-        }
+        Event::Refresh(kind) => refreshed(&state, folder, id, kind),
         Event::ApplyEdit { edit, reply, .. } => edits::apply_workspace_edit(&state, folder, &edit, move |applied| {
             reply.send(ide_lsp::lsp_types::ApplyWorkspaceEditResponse {
                 applied: applied.is_ok(),
@@ -112,9 +102,24 @@ pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
             let shown = uri::to_path(&uri).is_some_and(|path| navigate::show(folder, &path, selection));
             reply.send(ide_lsp::lsp_types::ShowDocumentResult { success: shown });
         }
-        Event::Status(_) | Event::Log { .. } | Event::CapabilitiesChanged | Event::Refresh(_) => {}
+        Event::Status(_) | Event::Log { .. } | Event::CapabilitiesChanged => {}
     }
     refresh_slot(&state, folder, id);
+}
+
+/// The server of slot `id` of the window of `folder` asked to have `kind` asked for again.
+fn refreshed(state: &LspState, folder: &Path, id: u64, kind: Refresh) {
+    for view in views_of(folder, id) {
+        match kind {
+            Refresh::SemanticTokens | Refresh::Diagnostics => refresh_in(state, &*view),
+            Refresh::InlayHints => {
+                inlay::forget(&state.inlay_requests, &*view);
+                inlay::request_in(state, &*view);
+            }
+            Refresh::CodeLenses => lens::request_in(state, &*view),
+            Refresh::FoldingRanges => {}
+        }
+    }
 }
 
 /// The server of slot `source` of the window of `folder` published `diagnostics` for `uri`: the own agent keeps them in
@@ -128,7 +133,7 @@ fn diagnostics_arrived(
 ) {
     let _interval = ide_core::signpost::begin(ide_core::signpost::name!("diagnostics"));
     let Some(path) = uri::to_path(uri) else { return };
-    state.lsp_diagnostics.publish_soon(&path, diagnostics.clone());
+    state.lsp_diagnostics.publish_soon(&path, source, diagnostics.clone());
     for view in super::host::all_editors() {
         if view.document().path() == Some(&path) && view.project_root().as_deref() == Some(folder) {
             decorate::arriving::arrived(&*view, source, diagnostics.clone());

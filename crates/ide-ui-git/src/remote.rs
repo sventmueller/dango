@@ -3,9 +3,10 @@
 
 use std::cell::Cell;
 
+use dispatch2::MainThreadBound;
 use ide_git::{Error, PullMode, PullOptions, Repository};
 use ide_ui_common::alert::{Alert, Role};
-use objc2::MainThreadOnly;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSWindow;
 use splat_i18n::t;
 
@@ -57,15 +58,29 @@ impl Remote {
             return;
         }
         let id = panel.id();
-        let has_upstream = panel.read().branch.upstream.is_some();
+        let upstream = panel.read().branch.upstream.clone();
+        let has_upstream = upstream.is_some();
+        // Only git on this Mac asks; a server's git never gets this Mac's credentials (E212).
+        let here = forwarding.is_none() && matches!(crate::host::host().place(repo.root()), ide_git::Where::Here);
+        let shared = panel.shared();
+        let asking = shared
+            .as_deref()
+            .filter(|_| here)
+            .and_then(|shared| crate::askpass::open(shared, id, &cancel));
+        let token = asking.as_ref().map(crate::askpass::Asking::token);
+        let shared = MainThreadBound::new(shared, panel.mtm());
         work::long(
             move || {
-                let repo = match forwarding {
-                    Some(at) => at
+                let repo = match (forwarding, &asking) {
+                    (Some(at), _) => at
                         .git(repo.root())?
                         .forwarding_agent()
                         .discover(repo.root(), at.policy)?,
-                    None => repo,
+                    (None, Some(asking)) => {
+                        let url = model::remote_url(&repo.remotes().unwrap_or_default(), task, upstream.as_deref());
+                        asking.repository(&repo, url.as_deref())
+                    }
+                    (None, None) => repo,
                 };
                 let mut progress = super::progress::sink(id);
                 match task {
@@ -80,7 +95,15 @@ impl Remote {
                     _ => push(&repo, has_upstream, &mut progress, &cancel),
                 }
             },
-            move |result| with_panel(id, |panel| panel.remote().pull_done(panel, task, result)),
+            move |result| {
+                if let (Some(token), Some(mtm)) = (token, MainThreadMarker::new())
+                    && let Some(shared) = shared.get(mtm)
+                {
+                    let refused = matches!(result, Some(Err(Error::AuthFailed { .. })));
+                    crate::askpass::finished(shared, &token, !refused);
+                }
+                with_panel(id, |panel| panel.remote().pull_done(panel, task, result));
+            },
         );
     }
 

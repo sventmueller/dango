@@ -34,7 +34,10 @@ fn gate(work: &Path, temp: &Path, home: &Path) -> Profile {
 
 #[test]
 fn the_own_agents_profile_writes_only_in_its_folders_and_keeps_the_network_off() {
-    let mut profile = Profile::writes_only(&[PathBuf::from("/w/shop"), PathBuf::from("/w/more")]);
+    let mut profile = Profile::own(
+        &[PathBuf::from("/w/shop"), PathBuf::from("/w/more")],
+        Path::new("/nonexistent-home"),
+    );
     profile.server = None;
     let args = strings(&profile);
     assert_eq!(
@@ -61,6 +64,59 @@ fn the_own_agents_profile_writes_only_in_its_folders_and_keeps_the_network_off()
     );
     let on = strings(&profile.network(Network::On));
     assert!(!on.iter().any(|arg| arg == "--unshare-net"), "{on:?}");
+}
+
+#[test]
+fn the_own_agents_profile_binds_its_git_folders_back_read_only_and_covers_credentials() {
+    let scratch = ide_core::testing::scratch("bwrap-own");
+    let (project, worktree, store) = (scratch.join("project"), scratch.join("worktree"), scratch.join("store"));
+    let home = scratch.join("home");
+    for folder in [
+        project.join(".git/hooks"),
+        worktree.clone(),
+        store.join("gitdirs/worktree"),
+        home.join(".ssh"),
+        scratch.join("elsewhere/gitdir"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(worktree.join(".git"), "gitdir: ../store/gitdirs/worktree\n").unwrap();
+    std::fs::write(home.join(".netrc"), "machine x password y").unwrap();
+    let outside = scratch.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join(".git"), "gitdir: ../elsewhere/gitdir\n").unwrap();
+    let mut profile = Profile::own(&[project.clone(), worktree.clone(), store.clone(), outside], &home);
+    profile.server = None;
+    let args = strings(&profile);
+    let bound = at(&args, &["--bind-try", text(&project), text(&project)]).unwrap_or(usize::MAX);
+    let resolved = |path: &Path| super::super::resolved(path);
+    for pointer in [
+        resolved(&project.join(".git")),
+        resolved(&worktree.join(".git")),
+        resolved(&store.join("gitdirs/worktree")),
+    ] {
+        assert!(
+            at(&args, &["--ro-bind-try", text(&pointer), text(&pointer)]).is_some_and(|at| at > bound),
+            "{pointer:?} stays unwritable: {args:?}"
+        );
+    }
+    assert!(
+        !args.iter().any(|arg| arg.contains("elsewhere")),
+        "a git folder outside the writable folders is left alone: {args:?}"
+    );
+    let (ssh, netrc) = (resolved(&home.join(".ssh")), resolved(&home.join(".netrc")));
+    assert!(
+        at(&args, &["--tmpfs", text(&ssh), "--remount-ro", text(&ssh)]).is_some(),
+        "{args:?}"
+    );
+    assert!(
+        at(&args, &["--ro-bind", "/dev/null", text(&netrc)]).is_some(),
+        "{args:?}"
+    );
+    assert!(
+        !args.iter().any(|arg| arg.contains("credentials")),
+        "what does not exist is not named: {args:?}"
+    );
 }
 
 #[test]
@@ -295,5 +351,29 @@ fn under_bwrap_with_the_network_on_no_abstract_socket_outside_is_reached() {
     }
     if let Some(reached) = run_under(profile, &script) {
         assert!(!reached, "the abstract socket of a process outside stays out of reach");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn under_bwrap_the_own_agent_writes_no_git_folder_and_reads_no_credential() {
+    let scratch = ide_core::testing::scratch("bwrap-own-run");
+    let (project, home) = (scratch.join("project"), scratch.join("home"));
+    std::fs::create_dir_all(project.join(".git/hooks")).unwrap();
+    std::fs::create_dir_all(home.join(".ssh")).unwrap();
+    std::fs::write(home.join(".ssh/id_ed25519"), "secret").unwrap();
+    std::fs::write(home.join(".netrc"), "machine x password y").unwrap();
+    let profile = || Profile::own(std::slice::from_ref(&project), &home);
+    let path = |p: &Path| p.display().to_string();
+    let Some(made) = run_under(profile(), &format!("echo x > '{}'", path(&project.join("made")))) else {
+        return;
+    };
+    assert!(made, "the project stays writable");
+    for refused in [
+        format!("echo x > '{}'", path(&project.join(".git/hooks/x"))),
+        format!("cat '{}'", path(&home.join(".ssh/id_ed25519"))),
+        format!("cat '{}' | grep -q password", path(&home.join(".netrc"))),
+    ] {
+        assert_eq!(run_under(profile(), &refused), Some(false), "{refused}");
     }
 }

@@ -64,6 +64,7 @@ mod remote;
 mod remote_offline;
 mod remote_server;
 mod tabs;
+mod tasks;
 mod terminal;
 mod terminal_links;
 mod terminal_tapa;
@@ -123,12 +124,14 @@ mod lsp_actions;
 mod lsp_commands;
 mod lsp_diagnostics;
 mod lsp_navigation;
+mod lsp_views;
 mod memory;
 mod memory_large_file;
 mod memory_rounds;
 mod minimap;
 mod own_agent;
 mod own_agent_menus;
+mod own_agent_review;
 mod page_preview;
 mod predict;
 mod predict_menu;
@@ -141,6 +144,7 @@ mod scenarios;
 mod search;
 mod search_replace;
 mod servers;
+mod servers_offline;
 mod settings_general;
 mod settings_pages;
 mod settings_sidebar;
@@ -209,6 +213,11 @@ pub(crate) fn replay_agent(controller: &window::WindowController, session: &str)
 /// The argument that makes the app print its scenarios for the runner and end.
 const LIST_SCENARIOS: &str = "--list-scenarios";
 
+/// The main thread step from which the stall detector reports in a self-test run.
+pub(crate) fn stall_threshold() -> std::time::Duration {
+    snappy::stall_threshold()
+}
+
 /// Prints the scenarios with `--list-scenarios` and ends; else moves the app's data and its defaults under
 /// `IDE_SELFTEST_HOME`, before anything reads them.
 pub(crate) fn prepare() {
@@ -221,7 +230,6 @@ pub(crate) fn prepare() {
     };
     ide_core::paths::set_home(home.clone());
     ide_session::stand_in::begin_selftest();
-    ide_ui_common::util::stall::install_reporting_from(snappy::stall_threshold());
     stacks::install(snappy::stall_threshold());
     if let Ok(name) = std::env::var("IDE_SELFTEST")
         && !scenarios::WITH_WORKSPACES.contains(&name.as_str())
@@ -284,9 +292,12 @@ pub(crate) fn after_launch(mtm: MainThreadMarker) {
     if scenario == snappy_launch::NAME {
         snappy_launch::watch(mtm);
     }
-    main_after(LAUNCH_SETTLE, move || match scenarios::named(&scenario) {
-        Some(found) => (found.run)(),
-        None => give_up_saying(&scenario, "the scenario exists", format!("unknown scenario {scenario}")),
+    // A scenario starts once the app found its server, which lists the folders it opens.
+    main_after(LAUNCH_SETTLE, move || {
+        crate::server_link::when_settled(&crate::context::app(), move |_| match scenarios::named(&scenario) {
+            Some(found) => (found.run)(),
+            None => give_up_saying(&scenario, "the scenario exists", format!("unknown scenario {scenario}")),
+        });
     });
 }
 
@@ -303,16 +314,21 @@ fn show() {
     crate::project::trust(&folder);
     crate::app::open_project(&crate::context::app(), mtm, folder.clone());
     let canonical = folder.canonicalize().unwrap_or(folder);
-    if let Some(controller) = window::open_windows()
-        .into_iter()
-        .find(|w| w.folder().project().as_ref() == Some(&canonical))
-    {
-        if std::env::var_os("IDE_SHOW_FILE").is_some() {
-            controller.open_file(&canonical.join("src/main.rs"));
+    // The window opens once the server listed the folder as a workspace.
+    helpers::wait_for_window(&canonical.clone(), move |controller| {
+        if let Some(controller) = controller {
+            if std::env::var_os("IDE_SHOW_FILE").is_some() {
+                controller.open_file(&canonical.join("src/main.rs"));
+            }
+            let number = controller.window().map_or(0, |w| w.windowNumber());
+            check("the window shows", number > 0, number.to_string());
         }
-        let number = controller.window().map_or(0, |w| w.windowNumber());
-        check("the window shows", number > 0, number.to_string());
-    }
+        write_show_report();
+    });
+}
+
+/// Writes the checks of `show` into the report the runner names.
+fn write_show_report() {
     if let Some(path) = std::env::var_os("IDE_SELFTEST_REPORT") {
         let checks = CHECKS.with(|c| {
             c.borrow()
@@ -489,7 +505,7 @@ fn symbol_menu_state(controller: &window::WindowController, panel: Panel) -> (Ve
 /// The symbols' context menu hides a symbol for good and shows it again; the panel that showed gives way, and the
 /// last symbol stays.
 fn probe_symbol_menu(controller: &window::WindowController) {
-    let titles: Vec<String> = Panel::ALL.iter().map(|p| p.title().to_string()).collect();
+    let titles: Vec<String> = window::choosable_panels().map(|p| p.title().to_string()).collect();
     let (ticked, _) = symbol_menu_state(controller, Panel::Git);
     check(
         "a right click on a symbol offers every panel, each ticked",
@@ -552,7 +568,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     controller.sidebar().activate_panel(Panel::Agents);
     check(
         "every symbol comes back",
-        crate::window::shown_symbols(controller) == Panel::ALL,
+        crate::window::shown_symbols(controller) == window::choosable_panels().collect::<Vec<_>>(),
         format!("{:?}", crate::window::shown_symbols(controller)),
     );
     window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
@@ -567,7 +583,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
     );
     check(
         "hiding the workspaces' symbol takes its line with it, and showing it brings both back",
-        !off.0.contains(&Panel::Workspaces) && !off.1 && on.0 == Panel::ALL && on.1,
+        !off.0.contains(&Panel::Workspaces) && !off.1 && on.0 == window::choosable_panels().collect::<Vec<_>>() && on.1,
         format!("{off:?} → {on:?}"),
     );
 }

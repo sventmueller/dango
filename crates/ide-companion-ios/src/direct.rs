@@ -25,13 +25,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// The `ide-wire` protocol this app speaks; it follows `ide_wire::PROTOCOL`, which a test on the Mac compares.
-pub(crate) const PROTOCOL: u32 = 1;
+pub(crate) const PROTOCOL: u32 = 2;
+
+/// The oldest protocol it still speaks, so it reaches a server that was not updated yet (R120).
+const OLDEST_PROTOCOL: u32 = 1;
 /// How long a server may take to admit the iPhone.
 const DIAL: Duration = Duration::from_secs(4);
 /// How long a server may take to answer a call.
 const ASK: Duration = Duration::from_secs(5);
 /// The largest frame the app takes from a server.
-const MAX_FRAME: usize = 16 * 1024 * 1024;
+const MAX_FRAME: usize = 32 * 1024 * 1024;
 
 /// A server the iPhone paired with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,7 +117,8 @@ impl Connection {
                         next: 0,
                         address: address.clone(),
                     };
-                    let hello = json!({ "client": "phone", "version": version, "protocols": [PROTOCOL, PROTOCOL] });
+                    let hello =
+                        json!({ "client": "phone", "version": version, "protocols": [OLDEST_PROTOCOL, PROTOCOL] });
                     connection.call(json!({ "call": "hello", "with": hello }), "welcome")?;
                     return Ok(connection);
                 }
@@ -249,9 +253,7 @@ fn record(prefix: &str) -> String {
 /// What `snapshot` reads as from iCloud, read now: its ids' prefix names its record, so the same server read both
 /// ways is one entry.
 pub(crate) fn publication(server: &str, snapshot: Snapshot, now: f64) -> (Option<String>, Publication) {
-    let prefix = (snapshot.workspaces.first().map(|w| w.id.as_str()))
-        .or_else(|| snapshot.sessions.first().map(|s| s.id.as_str()))
-        .map(|id| ide_companion::mac_prefix(id).to_owned());
+    let prefix = snapshot.prefix();
     let record = prefix.as_deref().map_or_else(|| format!("direct-{server}"), record);
     let publication = Publication {
         record,
@@ -283,6 +285,11 @@ pub(crate) fn read_all(servers: &[Server], version: &str, now: f64) -> Vec<Publi
     }
     *routes() = answered;
     found
+}
+
+/// Whether `error` is a server's refusal of a command it does not know, which an older server gives.
+pub(crate) fn too_old(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied && error.to_string() == "not a command"
 }
 
 /// Has `server` carry out `command`.
@@ -469,6 +476,29 @@ mod tests {
     }
 
     #[test]
+    fn a_server_without_workspaces_is_listed_under_its_prefix_and_routed() {
+        let empty = Snapshot {
+            prefix: "srv.1.0".into(),
+            ..Snapshot::default()
+        };
+        let (prefix, publication) = publication("box", empty, 5.0);
+        assert_eq!(prefix.as_deref(), Some("srv.1.0"));
+        assert_eq!(publication.record, "mac-srv.1.0");
+        let (prefix, older) = publication_of_older();
+        assert_eq!(prefix, None);
+        assert_eq!(older.record, "direct-box");
+        assert!(too_old(&io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "not a command"
+        )));
+        assert!(!too_old(&io::Error::new(io::ErrorKind::PermissionDenied, "refused")));
+    }
+
+    fn publication_of_older() -> (Option<String>, Publication) {
+        publication("box", Snapshot::default(), 5.0)
+    }
+
+    #[test]
     fn the_iphones_calls_are_ide_wire_calls() {
         for (call, expected) in [
             (
@@ -501,6 +531,7 @@ mod tests {
     #[test]
     fn the_hand_made_frames_are_ide_wire_messages() {
         assert_eq!(PROTOCOL, ide_wire::PROTOCOL);
+        assert_eq!(OLDEST_PROTOCOL, ide_wire::OLDEST_PROTOCOL);
         let hello = json!({ "type": "call", "id": 1, "call": { "call": "hello", "with":
             { "client": "phone", "version": "1", "protocols": [PROTOCOL, PROTOCOL] } } });
         let parsed = ide_wire::Message::from_body(hello.to_string().as_bytes()).unwrap();

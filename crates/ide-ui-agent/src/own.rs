@@ -19,6 +19,9 @@ use super::tab::AgentTab;
 use crate::own_agent::{self, ModelChoice};
 use ide_ui_common::util::{item, main_soon, ns, separator};
 
+/// The mode menu's entry that takes back what the user granted the thread beyond its sandbox (E359).
+const REVOKE: &str = "revoke-grants";
+
 /// How many models of one endpoint the "+" menu lists.
 const MENU_MODELS: usize = 12;
 
@@ -119,7 +122,7 @@ fn sandbox_effect() -> String {
 /// Starts the session on a thread of its own, as it waits for the login shell's environment and reads a stored
 /// conversation: anew, or from the store when the thread is opened again. The model is the tab's choice, the
 /// stored thread's, else the default for new threads.
-pub(crate) fn start_own(tab: &AgentTab) {
+pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
     let chosen = tab
         .state
         .borrow()
@@ -129,6 +132,7 @@ pub(crate) fn start_own(tab: &AgentTab) {
     let (key, cwd, thread_id) = (tab.key, tab.cwd.clone(), tab.thread_id.clone());
     let sandbox = tab.state.borrow().sandbox();
     let diagnostics = crate::host::host().agent_diagnostics(&cwd);
+    let language = MainThreadMarker::new().and_then(|mtm| crate::host::host().agent_language(&cwd, mtm));
     if let Err(why) = ide_ui_common::util::spawn("own-agent-start", move || {
         let store = own_agent::store_path(&thread_id);
         let stored = store.exists().then(|| ide_agent::store::load(&store));
@@ -142,10 +146,17 @@ pub(crate) fn start_own(tab: &AgentTab) {
             })
             .or_else(own_agent::default_choice);
         let prepared = choice.clone().map(|choice| {
-            let config = own_agent::config(thread_id, &cwd, &choice, sandbox, diagnostics)?;
+            let mut config = own_agent::config(thread_id, &cwd, &choice, sandbox, diagnostics, Some(&cancel))?;
+            config.workspace = (config.workspace).with_buffers(std::sync::Arc::new(own_agent::EditorBuffers));
+            if let Some(language) = language {
+                config.workspace = config.workspace.with_language(language);
+            }
             let stored = stored.transpose().map_err(|e| Explained(own_agent::load_error(&e)))?;
             Ok((config, stored))
         });
+        if cancel.is_cancelled() {
+            return;
+        }
         let git = crate::host::host().git();
         main_soon(move || {
             if let Some(tab) = super::get(key) {
@@ -392,6 +403,7 @@ pub(crate) fn own_mode_items(tab: &AgentTab) -> Retained<NSMenu> {
         .source()
         .own_agent()
         .and_then(|session| session.policy());
+    let granted = policy.as_ref().is_some_and(|p| !p.grants.is_empty());
     let (profile, approval) = policy.map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
     let mut modes = Vec::new();
     for (n, (item, title, symbol)) in [
@@ -424,6 +436,13 @@ pub(crate) fn own_mode_items(tab: &AgentTab) -> Retained<NSMenu> {
         }
         modes.push(ide_agent::session::mode_id(item).to_string());
     }
+    if granted {
+        menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(tab.mtm));
+        let title = t("Lockerungen der Sandbox für diesen Thread widerrufen");
+        let tag = isize::try_from(modes.len()).unwrap_or(-1);
+        crate::menus::menu_item(tab, &menu, title, sel_pick_mode(), tag);
+        modes.push(REVOKE.to_string());
+    }
     tab.menus.offered_mut().modes = modes;
     menu
 }
@@ -433,6 +452,10 @@ pub(crate) fn own_pick_mode(tab: &AgentTab, index: usize) {
         return;
     };
     if let Some(session) = tab.state.borrow().source().own_agent() {
+        if mode == REVOKE {
+            session.revoke_grants();
+            return;
+        }
         match mode.as_str() {
             "ask" => session.set_profile(Profile::Ask),
             "write" => session.set_profile(Profile::Write),

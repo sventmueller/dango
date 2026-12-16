@@ -79,16 +79,17 @@ impl Launcher {
         let before = tab.state.borrow_mut().start();
         before.end();
         tab.refresh();
+        let cancel = tab.state.borrow().source().starting().unwrap_or_default();
         #[cfg(feature = "own-agent")]
         if tab.agent.is_own() {
-            crate::own::start_own(tab);
+            crate::own::start_own(tab, cancel);
             return;
         }
         if tab.agent.is_acp() {
             // The agent may just have been installed from this tab, which the menus of new tabs then offer.
             crate::agents_changed();
             let thread = tab.state.borrow().thread().as_ref().clone();
-            tab.launcher.start_acp(tab, thread);
+            tab.launcher.start_acp(tab, thread, cancel);
             return;
         }
         let (transcript, session) = tab
@@ -108,7 +109,10 @@ impl Launcher {
         let mut thread = tab.snapshot();
         thread.apply_all(super::waiting::hidden(tab.state.borrow().queue()));
         if let Err(why) = ide_ui_common::util::spawn("claude-start", move || {
-            let mut env = crate::environment_for(&cwd, Duration::from_secs(15));
+            let mut env = crate::session_environment(&cwd, Duration::from_secs(15), &cancel);
+            if cancel.is_cancelled() {
+                return;
+            }
             if let Some(chosen) = &chosen
                 && let Err(why) = chosen.prepare(&mut env)
             {

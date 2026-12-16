@@ -240,6 +240,18 @@ fn defaults_do_nothing(root: &Path) {
     #[cfg(feature = "worktrees")]
     STUB.show_order(WORKSPACE, "order-1");
     assert!(matches!(STUB.place(root), Where::Here), "git runs here by default");
+    assert_eq!(STUB.askpass_program(), None, "git asks nothing without a helper");
+    assert_eq!(
+        STUB.web_link("git@github.com:a/b.git", "c", None),
+        None,
+        "no pages without the app's"
+    );
+    let (kept, heard) = std::sync::mpsc::channel();
+    STUB.kept_password(
+        "git:https://a@example.com",
+        Box::new(move |password| drop(kept.send(password))),
+    );
+    assert_eq!(heard.try_recv().ok(), Some(None), "no keychain answers at once");
     assert_eq!(tabs(), (Vec::new(), Vec::new()));
 }
 

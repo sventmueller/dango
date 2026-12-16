@@ -7,7 +7,7 @@ use crate::tab_session::Launcher;
 impl Launcher {
     /// Finds how the agent starts on a thread of its own, then starts it: Codex and OpenCode over their own protocols
     /// where the installed release speaks them, else over ACP.
-    pub(crate) fn start_acp(&self, tab: &AgentTab, thread: Thread) {
+    pub(crate) fn start_acp(&self, tab: &AgentTab, thread: Thread, cancel: ide_core::Cancel) {
         let key = tab.key;
         let cwd = tab.cwd.clone();
         let agent = tab.agent.clone();
@@ -18,7 +18,10 @@ impl Launcher {
             .then(|| crate::host::host().agent_account(ide_session::accounts::Harness::Codex))
             .flatten();
         if let Err(why) = ide_ui_common::util::spawn("acp-start", move || {
-            let mut env = crate::environment_for(&cwd, std::time::Duration::from_secs(15));
+            let mut env = crate::session_environment(&cwd, std::time::Duration::from_secs(15), &cancel);
+            if cancel.is_cancelled() {
+                return;
+            }
             if let Some(chosen) = &chosen
                 && let Err(why) = chosen.prepare(&mut env)
             {
@@ -128,7 +131,7 @@ impl Launcher {
             Some(terminal) => {
                 let program = match tab.state.borrow().source() {
                     Source::Session(driven) if driven.kind() == PathKind::Acp => self.launch_program(tab),
-                    Source::Idle | Source::Starting => self.launch_program(tab),
+                    Source::Idle | Source::Starting(_) => self.launch_program(tab),
                     Source::Session(_) | Source::Driven(_) => None,
                 };
                 let Some(program) = program else { return };

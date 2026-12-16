@@ -48,3 +48,10 @@
 "{}, {}" = "{}，{}";
 "{}: {}" = "{}：{}";
 "{} Server …" = "{} 服务器…";
+"Übergeordneter Ordner" = "上层文件夹";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "文件夹将创建在服务器上所显示的文件夹中。";
+"Server hinzufügen …" = "添加服务器…";
+"Server entfernen" = "移除服务器";
+"Vertrauen vom iPhone entziehen" = "撤销来自 iPhone 的信任";
+"Dieser Mac" = "这台 Mac";
+"Vom iPhone vertraut" = "已从 iPhone 信任";

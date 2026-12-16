@@ -18,6 +18,7 @@
 mod disk;
 mod restore;
 mod space;
+mod turn;
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -37,6 +38,7 @@ use crate::staging::apply_hunks;
 use space::{Parts, Space};
 
 pub use restore::{Restore, RestoreOptions, Restored};
+pub use turn::{Rejection, parts_of, per_hunk};
 
 /// Where the refs live.
 const REFS: &str = "refs/ide-checkpoints/";

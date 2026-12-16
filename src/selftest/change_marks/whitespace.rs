@@ -12,7 +12,7 @@ use splat_i18n::{t, tf};
 use super::{LIB, SCENARIO, picture, project_window, root, save_and_commit, view};
 use crate::editor::{self, EditorTextView};
 use crate::selftest::helpers;
-use crate::selftest::{check, finish, give_up};
+use crate::selftest::{check, give_up};
 
 fn find_item(menu: &NSMenu, action: objc2::runtime::Sel) -> Option<Retained<NSMenuItem>> {
     menu.itemArray().iter().find_map(|item| {
@@ -189,7 +189,7 @@ fn done() {
         saved,
         format!("{} unsaved", editor::dirty_count()),
     );
-    finish(SCENARIO);
+    super::staged::start();
 }
 
 /// Runs `then` once the project's window drew what the step changed.

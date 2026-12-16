@@ -106,6 +106,13 @@ pub enum Want {
         /// The file's path in the project.
         file: String,
     },
+    /// The folders inside `folder` on the server that `server` names, [`crate::server_target`]; its home folder when
+    /// `None`.
+    Folders {
+        server: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<String>,
+    },
 }
 
 impl Want {
@@ -124,6 +131,7 @@ impl Want {
             | Want::Folder { workspace, .. }
             | Want::File { workspace, .. }
             | Want::Preview { workspace, .. } => workspace,
+            Want::Folders { server, .. } => server,
         }
     }
 
@@ -142,6 +150,7 @@ impl Want {
             | Want::Folder { workspace, .. }
             | Want::File { workspace, .. }
             | Want::Preview { workspace, .. } => workspace,
+            Want::Folders { server, .. } => server,
         }
     }
 }
@@ -166,6 +175,11 @@ pub enum Detail {
     Preview(crate::FilePreview),
     /// For [`Want::Order`].
     Order(OrderView),
+    /// For [`Want::Folders`].
+    Folders(crate::FolderList),
+    /// For a [`crate::Action::RemoveWorkspace`] that did not end what runs in the workspace: its terminals and agent
+    /// sessions by name.
+    Busy(Vec<String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,8 +3,15 @@
 use crate::lane::contained;
 
 /// What a callback from the system does, with `fallback` if a bug in it panics; a panic would otherwise unwind through
-/// the system's frames.
+/// the system's frames. On the main thread the installed heartbeat records the caller as the callback that runs.
+#[track_caller]
 pub fn guarded<R>(fallback: R, f: impl FnOnce() -> R) -> R {
+    // SAFETY: pthread_main_np only asks whether the calling thread is the main thread.
+    let _entered = if unsafe { libc::pthread_main_np() } == 1 {
+        crate::liveness::Entered::main_thread(std::panic::Location::caller())
+    } else {
+        crate::liveness::Entered::elsewhere()
+    };
     contained(f).unwrap_or(fallback)
 }
 
@@ -42,6 +49,28 @@ pub fn main_on_run_loop(f: impl FnOnce() + Send + 'static) {
     if let Some(main) = objc2_core_foundation::CFRunLoop::main() {
         main.wake_up();
     }
+}
+
+/// Runs `f` on the main thread once AppKit is back in the default run loop mode, that is after a mouse tracking loop
+/// such as a table's click has taken its release and before the next event is dispatched.
+pub fn after_tracking(f: impl FnOnce() + 'static) {
+    let f = std::cell::Cell::new(Some(f));
+    let block = block2::RcBlock::new(move || {
+        guarded((), || {
+            if let Some(f) = f.take() {
+                f();
+            }
+        })
+    });
+    let Some(main) = objc2_core_foundation::CFRunLoop::main() else {
+        return;
+    };
+    // SAFETY: Reading a constant CoreFoundation exports.
+    let default = unsafe { objc2_core_foundation::kCFRunLoopDefaultMode };
+    // SAFETY: The main run loop calls the block once, on the main thread, in its default mode.
+    unsafe { main.perform_block(default.map(|mode| mode.as_ref()), Some(&block)) };
+    // A block queued on a run loop does not wake it, so an idle main thread would hold it until the next event.
+    main.wake_up();
 }
 
 /// Core Animation commits a frame from a run loop observer of this order before the main thread sleeps.

@@ -134,10 +134,18 @@ pub enum Unavailable {
 impl Tool {
     /// Whether the tool runs with coverage on `path`, the login shell's PATH.
     pub fn coverage_ready(self, path: Option<&str>) -> Result<(), Unavailable> {
+        self.coverage_measured()?;
         match self {
             Tool::Cargo | Tool::Nextest if !crate::on_path(path, "cargo-llvm-cov") => {
                 Err(Unavailable::Missing("cargo-llvm-cov"))
             }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether Dango measures the tool's coverage at all, which is all this Mac knows of a server's tools.
+    pub fn coverage_measured(self) -> Result<(), Unavailable> {
+        match self {
             Tool::Bun => Err(Unavailable::Unsupported),
             _ => Ok(()),
         }
@@ -157,6 +165,17 @@ impl Tool {
     /// PATH.
     pub fn coverage(self, root: &Path, scope: &Scope, scratch: &Path, path: Option<&str>) -> Result<Plan, Unavailable> {
         self.coverage_ready(path)?;
+        self.coverage_plan(root, scope, scratch)
+    }
+
+    /// The run of `scope` in `root` with coverage on a server, its report in the folder `scratch` there; this Mac
+    /// cannot look at the PATH there, so a run without the program that measures writes no report.
+    pub fn coverage_there(self, root: &Path, scope: &Scope, scratch: &Path) -> Result<Plan, Unavailable> {
+        self.coverage_measured()?;
+        self.coverage_plan(root, scope, scratch)
+    }
+
+    fn coverage_plan(self, root: &Path, scope: &Scope, scratch: &Path) -> Result<Plan, Unavailable> {
         let folder = scratch.join("coverage");
         let mut command = self.run(root, scope, Some(scratch));
         let flag = |name: &str, path: &Path| format!("{name}={}", path.display());
@@ -249,8 +268,13 @@ fn insert(args: &mut Vec<String>, at: usize, options: [String; 3]) {
 /// The report file `report` in `format` as [`read`] takes it, empty where it cannot be read, with when each of its
 /// files was last written; it waits on the disk, so it belongs on a lane.
 pub fn read_file(format: &Format, report: &Path, root: &Path) -> (Coverage, BTreeMap<PathBuf, SystemTime>) {
-    let text = std::fs::read_to_string(report).unwrap_or_default();
-    let coverage = read(format, &text, root);
+    read_report(format, &std::fs::read_to_string(report).unwrap_or_default(), root)
+}
+
+/// The report `text` in `format` as [`read`] takes it, with when each of its files was last written; it waits on the
+/// disk, so it belongs on a lane.
+pub fn read_report(format: &Format, text: &str, root: &Path) -> (Coverage, BTreeMap<PathBuf, SystemTime>) {
+    let coverage = read(format, text, root);
     let written = (coverage.files.keys())
         .filter_map(|path| Some((path.clone(), std::fs::metadata(path).and_then(|m| m.modified()).ok()?)))
         .collect();

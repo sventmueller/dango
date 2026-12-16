@@ -10,6 +10,7 @@ mod files;
 pub(crate) mod fresh;
 mod git;
 pub(crate) mod images;
+mod list;
 mod open;
 pub(crate) mod orders;
 pub(crate) mod saved;
@@ -25,12 +26,12 @@ use std::sync::Arc;
 
 use crate::hub::Hub;
 
-/// The id the iPhone knows the workspace in `folder`, relative to the home folder, by on this server.
-pub fn held_id(folder: &std::path::Path) -> String {
+/// The id the iPhone knows the workspace of `folder` by on the server whose ids start with `prefix`.
+pub fn shown_id(prefix: &str, folder: &std::path::Path) -> String {
     let ids = state::Ids {
-        prefix: state::prefix(),
+        prefix: prefix.to_owned(),
     };
-    ids.workspace(&ide_core::home().join(folder))
+    ids.workspace(folder)
 }
 
 /// Keeps the workspaces in the server's state file; the server app on a Mac starts the bridge to iCloud itself
@@ -46,18 +47,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_held_folder_is_known_by_the_id_of_its_place_below_the_home_folder() {
-        let below_home = ide_core::home().join("projects/app");
-        let id = held_id(Path::new("projects/app"));
-        assert_eq!(id, held_id(&below_home), "an absolute folder names itself");
-        let ids = state::Ids {
-            prefix: state::prefix(),
-        };
-        assert_eq!(
-            id,
-            ids.workspace(&below_home),
-            "the snapshot's id of the kept workspace"
-        );
-        assert_ne!(id, held_id(Path::new("projects/other")));
+    fn the_mac_names_a_workspace_by_the_id_the_snapshot_shows() {
+        let folder = Path::new("/home/dev/app");
+        let ids = state::Ids { prefix: "s1".into() };
+        assert_eq!(shown_id("s1", folder), ids.workspace(folder));
+        assert_ne!(shown_id("s1", folder), shown_id("s1", Path::new("/home/dev/other")));
     }
 }

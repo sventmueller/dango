@@ -50,14 +50,26 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
     open.setImage(crate::util::symbol("folder", t("Ordner öffnen …")).as_deref());
     open.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeading);
     open.setKeyEquivalent(&ns("\r"));
-    stack.addArrangedSubview(&open);
+    // SAFETY: A nil target sends the action along the responder chain, which ends at the app delegate that answers it.
+    let server = unsafe {
+        NSButton::buttonWithTitle_target_action(&ns(t("Server hinzufügen …")), None, Some(sel!(ideAddServer:)), mtm)
+    };
+    server.setBezelStyle(NSBezelStyle::Push);
+    server.setImage(crate::util::symbol("server.rack", t("Server hinzufügen …")).as_deref());
+    server.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeading);
+    let steps = NSStackView::new(mtm);
+    steps.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    steps.setSpacing(ide_ui_common::style::space::M);
+    steps.addArrangedSubview(&open);
+    steps.addArrangedSubview(&server);
+    stack.addArrangedSubview(&steps);
 
     let recent = recent_folders();
     if !recent.is_empty() {
         let heading = label(mtm, t("Zuletzt geöffnet"));
         heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::HEADING)));
         stack.addArrangedSubview(&heading);
-        stack.setCustomSpacing_afterView(ide_ui_common::style::space::GROUP, &open);
+        stack.setCustomSpacing_afterView(ide_ui_common::style::space::GROUP, &steps);
         for (index, folder) in recent.iter().enumerate() {
             let entry = borderless_button(
                 mtm,

@@ -58,6 +58,11 @@ pub trait Host {
         let _ = workspace;
         None
     }
+    /// The id of a local workspace on the list of this Mac's server (docs/phase-25.md, E389).
+    fn listed(&self, workspace: Workspace) -> Option<String> {
+        let _ = workspace;
+        None
+    }
     /// The branch and changes the Git panel read last.
     fn git(&self, workspace: Workspace) -> Option<GitSummary>;
     fn terminals(&self, workspace: Workspace) -> Vec<Terminal>;

@@ -26,6 +26,15 @@ pub(crate) fn has_symbols(_view: &EditorTextView) -> bool {
     false
 }
 
+/// Without a parse the Vim mode has no text objects of the syntax, only those by indentation.
+pub(crate) fn vim_objects(_view: &EditorTextView) -> Option<Vec<ide_vim::Object>> {
+    None
+}
+
+pub(crate) fn symbol_at(_view: &EditorTextView, _at: usize) -> Option<String> {
+    None
+}
+
 pub(crate) fn grow(_view: &EditorTextView) {
     objc2_app_kit::NSBeep();
 }

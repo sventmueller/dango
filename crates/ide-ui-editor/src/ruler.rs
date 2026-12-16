@@ -418,17 +418,17 @@ impl LineNumbers {
     /// Draws how `line` differs from the last commit at the right edge of `row`, if `drawn`, and gives its
     /// description as the tooltip of the strip.
     fn change_mark(editor: &EditorTextView, line: usize, row: NSRect, drawn: bool, tips: &mut Vec<Tip>) {
-        let Some(mark) = super::changes::mark_at(editor, line) else {
+        let Some(marked) = super::changes::marked_at(editor, line) else {
             return;
         };
         if drawn {
-            super::changes::draw(mark, row, row.size.width);
+            super::changes::draw(marked, row, row.size.width);
         }
         let area = NSRect::new(
             NSPoint::new(row.size.width - CHANGE_STRIP, row.origin.y),
             NSSize::new(CHANGE_STRIP, row.size.height),
         );
-        tips.push((area, mark.description().to_string()));
+        tips.push((area, marked.description().to_string()));
     }
 
     /// Offers `tips`, unless they are those offered already.
@@ -710,6 +710,7 @@ fn rows_of(editor: &EditorTextView, seen: &super::viewport::Seen, top: f64, bott
             height: place.rect.size.height,
         };
         let after = (place.ends_text && line < last_line).then(|| row_after(fragment, &mut row, last_line));
+        super::viewport::skip_lead(fragment, &mut row.y, &mut row.height);
         rows.extend(std::iter::once(row).chain(after));
     }
     if rows.is_empty() && editor.document().text().len_utf16() == 0 {

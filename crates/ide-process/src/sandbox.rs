@@ -10,6 +10,10 @@
 //! programs' configuration and agents such as `ssh-agent` stay out of reach (C50). `sandbox-exec` filters by path,
 //! address and port only, so an allowed network cannot be limited to domains.
 //!
+//! Every profile keeps the `.git` of its writable folders and of the repositories nested in them unwritable, with the
+//! git folder a `.git` file points to, and the credential files of [`CREDENTIAL_FILES`] and the key folders of
+//! [`KEY_FOLDERS`] unreadable and unwritable (E357).
+//!
 //! Under Linux the same profile runs through bubblewrap instead (`bwrap`), which [`bwrap`] describes.
 
 #[cfg(target_vendor = "apple")]
@@ -66,6 +70,9 @@ pub const CREDENTIAL_FILES: &[&str] = &[
     ".npmrc",
     ".netrc",
 ];
+
+/// The folders below the home folder that hold private keys, which no sandboxed command reads.
+pub const KEY_FOLDERS: &[&str] = &[".ssh", ".gnupg"];
 
 /// Where Homebrew keeps its configuration, in `etc`, on Apple silicon and on Intel.
 const HOMEBREW_PREFIXES: &[&str] = &["/opt/homebrew", "/usr/local"];
@@ -153,6 +160,10 @@ pub enum Network {
 pub struct Profile {
     writable: Vec<PathBuf>,
     network: Network,
+    /// The git folders of the writable folders, which stay unwritable.
+    pointers: Vec<PathBuf>,
+    /// The credential files and key folders, which stay unreadable.
+    secrets: Vec<PathBuf>,
     /// What a gate's profile adds; `None` for the own agent's.
     confined: Option<Confined>,
     /// The Unix sockets that may be reached; `None` for all of them.
@@ -176,8 +187,6 @@ struct Confined {
     unreadable: Vec<PathBuf>,
     /// Links below them that a path to a readable folder passes through.
     links: Vec<PathBuf>,
-    /// The `.git` of each folder the gate writes in, which stays unwritable.
-    pointers: Vec<PathBuf>,
     /// The run's own temporary folder, the one folder where the gate makes and reaches Unix sockets.
     temp: PathBuf,
 }
@@ -186,9 +195,16 @@ impl Profile {
     /// Writing only in `folders` and the terminal devices, the network off except all Unix sockets, reading open: the
     /// own agent's shell tool (E19).
     pub fn writes_only(folders: &[PathBuf]) -> Profile {
+        Profile::own(folders, &ide_core::paths::home())
+    }
+
+    /// [`Profile::writes_only`] with the home folder `home`, whose credential files stay unreadable.
+    fn own(folders: &[PathBuf], home: &Path) -> Profile {
         Profile {
             writable: folders.to_vec(),
             network: Network::Off,
+            pointers: all_git_folders(folders),
+            secrets: secret_paths(home),
             confined: None,
             sockets: None,
             loopback: false,
@@ -226,7 +242,7 @@ impl Profile {
         } else {
             Vec::new()
         };
-        let mut unreadable: Vec<PathBuf> = CREDENTIAL_FILES.iter().map(|file| home.join(file)).collect();
+        let mut unreadable: Vec<PathBuf> = Vec::new();
         for prefix in HOMEBREW_PREFIXES {
             let etc = resolved(&Path::new(prefix).join("etc"));
             if etc.is_dir() {
@@ -235,18 +251,19 @@ impl Profile {
                 hidden.push(etc);
             }
         }
-        let pointers = folders.iter().map(|folder| folder.join(".git")).collect();
+        let pointers = all_git_folders(&folders);
         let mut writable = folders;
         writable.push(temp.clone());
         Profile {
             writable,
             network: Network::Off,
+            pointers,
+            secrets: secret_paths(&home),
             confined: Some(Confined {
                 hidden,
                 readable,
                 unreadable,
                 links,
-                pointers,
                 temp,
             }),
             sockets: Some(Vec::new()),
@@ -363,17 +380,32 @@ impl Profile {
         if let Some(confined) = &self.confined {
             text.push_str(&confined.read_rules(&self.writable));
         }
+        if !self.secrets.is_empty() {
+            let secrets: Vec<String> = self.secrets.iter().map(|path| subpath(path)).collect();
+            text.push_str(&format!("(deny file-read* {})\n", secrets.join(" ")));
+        }
         let folders: Vec<String> = self.writable.iter().map(|folder| subpath(folder)).collect();
         text.push_str(&format!(
             "(deny file-write*)\n\
              (allow file-write* {} (literal \"/dev/null\") (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\"))\n",
             folders.join(" ")
         ));
+        // Dango's git runs outside the sandbox and would follow hooks or a configuration a command planted (E192);
+        // a credential file or key folder a command wrote could let the user's tools hand out the next secret.
+        if !self.pointers.is_empty() || !self.secrets.is_empty() {
+            let shut: Vec<String> = self
+                .pointers
+                .iter()
+                .chain(&self.secrets)
+                .map(|path| subpath(path))
+                .collect();
+            text.push_str(&format!("(deny file-write* {})\n", shut.join(" ")));
+        }
         if self.terminals {
             text.push_str("(allow file-read* file-write* (literal \"/dev/ptmx\"))\n");
         }
-        if let Some(confined) = &self.confined {
-            text.push_str(&confined.closed_rules(self.network));
+        if self.confined.is_some() {
+            text.push_str(&Confined::closed_rules(self.network));
         }
         if let Some(data) = &self.server {
             text.push_str(&server_rules(data));
@@ -463,15 +495,9 @@ impl Confined {
         text
     }
 
-    /// Keeps the `.git` of the writable folders unwritable, so no gate points the orchestrator's git at a
-    /// configuration of its own (E192), and closes every way to have a process outside the sandbox act for the gate.
-    fn closed_rules(&self, network: Network) -> String {
-        let mut text = String::new();
-        if !self.pointers.is_empty() {
-            let pointers: Vec<String> = self.pointers.iter().map(|path| subpath(path)).collect();
-            text.push_str(&format!("(deny file-write* {})\n", pointers.join(" ")));
-        }
-        text.push_str("(deny appleevent-send)\n(deny lsopen)\n(deny mach-lookup)\n");
+    /// Closes every way to have a process outside the sandbox act for the gate.
+    fn closed_rules(network: Network) -> String {
+        let mut text = String::from("(deny appleevent-send)\n(deny lsopen)\n(deny mach-lookup)\n");
         let mut services: Vec<&str> = MACH_SERVICES.to_vec();
         if network == Network::On {
             services.extend_from_slice(NETWORK_SERVICES);
@@ -506,6 +532,132 @@ fn server_rules(data: &Path) -> String {
          (remote unix-socket (path-regex #\"{fallback}\")))\n",
         shut.join(" "),
     )
+}
+
+/// The git folders of `folders` a sandboxed command may not write, resolved: each folder's `.git`, and where that is a
+/// file, as in a linked worktree or a submodule, the folder its `gitdir:` names and that folder's `commondir`.
+pub fn git_folders(folders: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for folder in folders {
+        let folder = resolved(folder);
+        with_pointers(folder.join(".git"), &folder, &mut found);
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// [`git_folders`] with the repositories nested in `folders` as well, such as submodules and clones inside a
+/// project, as far as [`nested_git`] looks.
+fn all_git_folders(folders: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found = git_folders(folders);
+    for folder in folders {
+        for dot_git in nested_git(&resolved(folder)) {
+            let base = dot_git.parent().map(Path::to_path_buf).unwrap_or_default();
+            with_pointers(dot_git, &base, &mut found);
+        }
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Adds `dot_git` of the folder `base` to `found`, and where it is a file, the folder its `gitdir:` names and that
+/// folder's `commondir`.
+fn with_pointers(dot_git: PathBuf, base: &Path, found: &mut Vec<PathBuf>) {
+    if let Some(gitdir) = pointed(&dot_git, "gitdir:", base) {
+        if let Some(common) = pointed(&gitdir.join("commondir"), "", &gitdir) {
+            found.push(common);
+        }
+        found.push(gitdir);
+    }
+    found.push(dot_git);
+}
+
+/// How many entries the search for nested repositories looks at in one folder before it stops.
+const NESTED_ENTRIES: usize = 20_000;
+/// How many folders deep below the folder it looks.
+const NESTED_DEPTH: usize = 8;
+
+/// The `.git` folders and files below `folder` but its own, as far as [`NESTED_ENTRIES`] and [`NESTED_DEPTH`] reach;
+/// never through a link, into a git folder, `node_modules` or a folder of build output marked by `CACHEDIR.TAG`, such
+/// as cargo's `target`, whose test repositories come and go.
+fn nested_git(folder: &Path) -> Vec<PathBuf> {
+    let built = |dir: &Path| dir.join("CACHEDIR.TAG").exists();
+    let mut found = Vec::new();
+    if built(folder) {
+        return found;
+    }
+    let mut budget = NESTED_ENTRIES;
+    let mut queue = std::collections::VecDeque::from([(folder.to_path_buf(), 0)]);
+    while let Some((dir, depth)) = queue.pop_front() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if budget == 0 {
+                return found;
+            }
+            budget -= 1;
+            let name = entry.file_name();
+            if name.eq_ignore_ascii_case(".git") {
+                if depth > 0 {
+                    found.push(entry.path());
+                }
+                continue;
+            }
+            let path = entry.path();
+            let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            if is_folder && depth + 1 < NESTED_DEPTH && name != "node_modules" && !built(&path) {
+                queue.push_back((path, depth + 1));
+            }
+        }
+    }
+    found
+}
+
+/// The folder the small file `file` names after `prefix` on its first line, relative to `base`, resolved; `None` when
+/// it is no such file.
+fn pointed(file: &Path, prefix: &str, base: &Path) -> Option<PathBuf> {
+    if !std::fs::symlink_metadata(file).is_ok_and(|meta| meta.is_file() && meta.len() < 4096) {
+        return None;
+    }
+    let text = std::fs::read_to_string(file).ok()?;
+    let target = text.lines().next()?.strip_prefix(prefix)?.trim();
+    if target.is_empty() {
+        return None;
+    }
+    Some(resolved(&lexical(&base.join(target))))
+}
+
+/// The credential files and key folders below `home` that no sandboxed command reads or writes, each also where a link
+/// leads, as from a dotfiles repository: the sandbox compares resolved paths.
+pub fn secret_paths(home: &Path) -> Vec<PathBuf> {
+    let home = resolved(home);
+    let mut paths = Vec::new();
+    for path in CREDENTIAL_FILES.iter().chain(KEY_FOLDERS).map(|path| home.join(path)) {
+        let real = resolved(&path);
+        paths.push(path);
+        if !paths.contains(&real) {
+            paths.push(real);
+        }
+    }
+    paths
+}
+
+/// `path` with `.` and `..` resolved by name.
+fn lexical(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                plain.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => plain.push(other),
+        }
+    }
+    plain
 }
 
 /// `(subpath "<path>")`.

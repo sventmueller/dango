@@ -62,8 +62,9 @@ impl Problem {
 pub(crate) enum Source {
     /// Nothing runs yet, or any more.
     Idle,
-    /// Looking for `claude` and the login shell's environment.
-    Starting,
+    /// Looking for `claude` and the login shell's environment; the cancel stops the folder's direnv or mise this runs
+    /// once the start is no longer wanted (E376).
+    Starting(ide_core::Cancel),
     /// The tab's own session, which the app's registry runs: Claude, Codex or OpenCode over their own protocols, an
     /// agent over ACP; in the self-test, a played recording.
     Session(Driven),
@@ -129,7 +130,7 @@ impl Source {
     pub(crate) fn is_live(&self) -> bool {
         match self {
             Source::Session(driven) | Source::Driven(driven) => driven.is_live(),
-            Source::Idle | Source::Starting => false,
+            Source::Idle | Source::Starting(_) => false,
         }
     }
 
@@ -264,8 +265,19 @@ impl Source {
     /// Ends the process: input closed, then the supervisor's signals, which the registry sends for the tab's own
     /// session. A session of the registry the tab did not start runs on; the tab only leaves its feed.
     pub(crate) fn end(&self) {
+        if let Source::Starting(cancel) = self {
+            cancel.cancel();
+        }
         if let Some(driven) = self.driven().or_else(|| self.tab_session()) {
             driven.leave();
+        }
+    }
+
+    /// What stops the start under way, when the tab is starting its session.
+    pub(crate) fn starting(&self) -> Option<ide_core::Cancel> {
+        match self {
+            Source::Starting(cancel) => Some(cancel.clone()),
+            _ => None,
         }
     }
 }

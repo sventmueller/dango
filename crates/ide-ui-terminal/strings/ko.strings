@@ -73,3 +73,7 @@
 "Kopieren" = "복사하기";
 "Lädt …" = "불러오는 중…";
 "Schließen" = "닫기";
+"Stattdessen eintippen: {}" = "대신 입력: {}";
+"Port {} belegt von {} (PID {})" = "포트 {}을(를) {}(PID {})이(가) 사용 중";
+"Port {} ist schon belegt" = "포트 {}이(가) 이미 사용 중입니다";
+"In die Eingabe übernehmen, ohne es auszuführen" = "실행하지 않고 입력란에 넣습니다";

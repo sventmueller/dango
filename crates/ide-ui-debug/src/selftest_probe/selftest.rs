@@ -552,6 +552,92 @@ pub fn double_click(controller: &(impl AsWorkspace + ?Sized), row: isize) {
     unsafe { outline.sendAction_to(outline.doubleAction(), outline.target().as_deref()) };
 }
 
+/// The inspector's row of the innermost scope's variable at `names` below the scope, such as `["point", "x"]`.
+pub fn variable_row(controller: &(impl AsWorkspace + ?Sized), names: &[&str]) -> Option<isize> {
+    let panel = of(controller)?;
+    let scope = panel
+        .read()
+        .variables
+        .scopes
+        .as_ref()
+        .and_then(|s| s.first().map(|s| s.name.clone()))?;
+    let path = std::iter::once(scope)
+        .chain(names.iter().map(|name| (*name).to_string()))
+        .collect();
+    let item = panel.inspector_item(&crate::model::variables::Row::Node(VariablePath::Scope(path)));
+    // SAFETY: The item is one of the panel's row objects.
+    let row = unsafe { panel.ui().inspector.outline.rowForItem(Some(&item)) };
+    (row >= 0).then_some(row)
+}
+
+/// A double click on row `row` of the inspector: the list notes the clicked row and sends its double action, which
+/// asks for the row's new value; whether the list took the click.
+pub fn edit_value(controller: &(impl AsWorkspace + ?Sized), row: isize) -> bool {
+    let Some(panel) = of(controller) else { return false };
+    let outline = panel.ui().inspector.outline.clone();
+    if right_click(&outline, row)
+        .and_then(|event| outline.menuForEvent(&event))
+        .is_none()
+    {
+        return false;
+    }
+    // SAFETY: The double action is the panel's `ideDebugEditValue:`, which takes any sender.
+    unsafe { outline.sendAction_to(outline.doubleAction(), outline.target().as_deref()) };
+    true
+}
+
+/// Types `text` into the newest console's field with the keyboard in it and presses Tab, through the panel as the
+/// field's delegate; whether the panel took the key.
+pub fn complete_in_console(controller: &(impl AsWorkspace + ?Sized), text: &str) -> Result<(), &'static str> {
+    let panel = of(controller).ok_or("no debug panel")?;
+    let console = panel
+        .ivars()
+        .links
+        .borrow()
+        .consoles
+        .last()
+        .cloned()
+        .ok_or("no console")?;
+    let window = controller.as_workspace().window().ok_or("no window")?;
+    let field = console.input_field();
+    field.setStringValue(&ide_ui_common::util::ns(text));
+    window.makeFirstResponder(Some(&field));
+    // A window in the background gives its field no editor, so the test takes the window's own and puts the caret
+    // after the text.
+    let editor = field
+        .currentEditor()
+        // SAFETY: The field belongs to this window, which hands out its own field editor for it.
+        .or_else(|| unsafe { window.fieldEditor_forObject(true, Some(&field)) })
+        .and_then(|editor| editor.downcast::<objc2_app_kit::NSTextView>().ok())
+        .ok_or("no field editor")?;
+    if editor.string().to_string() != text {
+        editor.setString(&ide_ui_common::util::ns(text));
+    }
+    editor.setSelectedRange(objc2_foundation::NSRange::new(text.encode_utf16().count(), 0));
+    let control: &objc2_app_kit::NSControl = &field;
+    let command = objc2::sel!(insertTab:);
+    // SAFETY: The panel is the field's delegate and implements this method of NSControlTextEditingDelegate.
+    let took: bool =
+        unsafe { objc2::msg_send![&*panel, control: control, textView: &*editor, doCommandBySelector: command] };
+    if !took {
+        let session = console.session.get();
+        return Err(match session {
+            None => "the console has no session",
+            Some(id) if panel.session(id).is_none() => "the console's session is gone",
+            Some(id) if !panel.read().completes(id) => "the session does not complete",
+            Some(_) => "the field is not the console's",
+        });
+    }
+    Ok(())
+}
+
+/// What the newest console's field holds.
+pub fn console_field(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
+    let panel = of(controller)?;
+    let console = panel.ivars().links.borrow().consoles.last().cloned()?;
+    Some(console.input_field().stringValue().to_string())
+}
+
 /// Steps the rotor "Haltepunkte" of `editor` from the line at UTF-16 offset `from`, or from the start, forwards or
 /// back, as VoiceOver does: what it reads there and where it lands.
 pub fn rotor_step(editor: &NSView, from: Option<usize>, forward: bool) -> Option<(String, usize)> {

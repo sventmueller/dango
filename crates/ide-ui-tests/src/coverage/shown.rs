@@ -20,6 +20,8 @@ pub(crate) struct Pending {
     pub(crate) folder: PathBuf,
     pub(crate) report: PathBuf,
     pub(crate) format: Format,
+    /// The run is on a server, whose report comes back with the end of the run's output rather than from a file.
+    pub(crate) there: bool,
 }
 
 /// Whether a file still holds the text the run measured.
@@ -55,6 +57,8 @@ pub(crate) struct Shown {
     notes: Vec<String>,
     /// The user hid the marks and the list.
     pub(crate) hidden: bool,
+    /// How many times runs with coverage began, so that a report of an earlier one read late is left out.
+    generation: u64,
 }
 
 impl Shown {
@@ -67,6 +71,17 @@ impl Shown {
         self.reading = 0;
         self.notes.clear();
         self.started = Some(now);
+        self.generation += 1;
+    }
+
+    /// Which runs with coverage are the current ones.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The run `key` did not start: there is no report of it to wait for.
+    pub(crate) fn not_started(&mut self, key: u64) {
+        self.pending.retain(|p| p.key != key);
     }
 
     pub(crate) fn wait_for(&mut self, pending: Pending) {
@@ -84,6 +99,11 @@ impl Shown {
         } else {
             Vec::new()
         }
+    }
+
+    /// Whether the report of the run `key` comes back from a server, which hands it over once the run's output ended.
+    pub(crate) fn comes_back(&self, key: u64) -> bool {
+        self.pending.iter().any(|p| p.key == key && p.there)
     }
 
     /// The run `key` ended: its report is to be read, if it was a run with coverage.

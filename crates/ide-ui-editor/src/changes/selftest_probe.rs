@@ -1,56 +1,66 @@
 //! What the self-test reads from and does with the parts of `changes.rs`, kept out of its production code.
 
+use objc2::rc::Retained;
+use objc2_app_kit::{NSButton, NSStackView, NSView, NSWindow};
+
 use super::*;
 
 /// What the self-test reads of an editor's change marks.
 pub struct Seen {
     /// The file's last commit is known.
     pub head: bool,
+    /// The marks compare with the index, in a folder the user trusts (E365).
+    pub index: bool,
     /// Each hunk's mark, with removals as `RemovedAbove`, and its lines.
     pub hunks: Vec<(Mark, Range<usize>)>,
-    /// The committed lines the popover shows, while it is shown.
+    /// Each staged hunk's mark and its lines in the index.
+    pub staged: Vec<(Mark, Range<usize>)>,
+    /// The replaced lines the popover shows, while it is shown.
     pub popover: Option<String>,
 }
 
 /// The hunks of `view` as kinds and line ranges, and the text of the popover's hunk, for the self-test.
 pub fn seen(view: &EditorTextView) -> Seen {
     let marks = view.ivars().marks.borrow();
-    let hunks = marks
-        .hunks
-        .iter()
-        .map(|h| {
-            let mark = match h.change.kind {
-                ChangeKind::Added => Mark::Added,
-                ChangeKind::Modified => Mark::Modified,
-                ChangeKind::Removed => Mark::RemovedAbove,
-            };
-            (mark, h.change.lines.clone())
-        })
-        .collect();
+    let listed = |hunks: &[LineHunk]| hunks.iter().map(|h| (kind(h), h.new.clone())).collect();
     let popover = marks
         .popover
         .as_ref()
         .filter(|p| p.isShown())
         .and(marks.shown.as_ref())
-        .zip(marks.head.as_ref())
-        .map(|((hunk, _), head)| committed_lines(&head.text.to_string(), &hunk.old_lines));
+        .map(|shown| shown.base_lines.clone());
     Seen {
         head: marks.head.is_some(),
-        hunks,
+        index: marks.index.is_some(),
+        hunks: listed(&marks.hunks),
+        staged: marks
+            .index
+            .as_ref()
+            .map_or_else(Vec::new, |index| listed(&index.staged)),
         popover,
     }
 }
 
-/// The popover's window, for a picture, and its button, for a click.
-pub fn popover_parts(
-    view: &EditorTextView,
-) -> Option<(Retained<objc2_app_kit::NSWindow>, Retained<objc2_app_kit::NSButton>)> {
+/// The popover's window, for a picture, and its first button, for a click.
+pub fn popover_parts(view: &EditorTextView) -> Option<(Retained<NSWindow>, Retained<NSButton>)> {
+    popover_buttons(view).and_then(|(window, buttons)| Some((window, buttons.into_iter().next()?)))
+}
+
+/// The popover's window and every button in it, in order.
+pub fn popover_buttons(view: &EditorTextView) -> Option<(Retained<NSWindow>, Vec<Retained<NSButton>>)> {
     let marks = view.ivars().marks.borrow();
     let content = marks.popover.as_ref()?.contentViewController()?.view();
     let stack = content.subviews().firstObject()?.downcast::<NSStackView>().ok()?;
-    let button = stack
-        .arrangedSubviews()
-        .iter()
-        .find_map(|v| v.downcast::<objc2_app_kit::NSButton>().ok())?;
-    Some((stack.window()?, button))
+    let mut buttons = Vec::new();
+    collect_buttons(&stack, &mut buttons);
+    Some((stack.window()?, buttons))
+}
+
+fn collect_buttons(view: &NSView, buttons: &mut Vec<Retained<NSButton>>) {
+    for child in view.subviews().iter() {
+        match child.downcast::<NSButton>() {
+            Ok(button) => buttons.push(button),
+            Err(child) => collect_buttons(&child, buttons),
+        }
+    }
 }

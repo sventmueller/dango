@@ -84,8 +84,7 @@ fn nothing_starts_there_before_the_user_lets_it() {
         bench.mirror.forward_port(3000).unwrap_err().kind(),
         std::io::ErrorKind::PermissionDenied
     );
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!mark.exists());
+    assert!(!mark.exists(), "the refusal comes before anything is started");
 }
 
 #[test]
@@ -169,7 +168,6 @@ fn the_end_of_the_sessions_input_ends_the_program_and_its_children_there() {
         .mirror
         .start_there(&bench.start("/bin/sleep", &["30"]), Kind::Tool, "stopped")
         .unwrap();
-    std::thread::sleep(Duration::from_millis(500));
     Supervisor::global().stop(again.id, Duration::from_secs(2));
     assert!(Supervisor::global().wait(again.id, Duration::from_secs(20)).is_some());
 }

@@ -12,7 +12,6 @@ use std::time::Duration;
 use ide_dap::kept::ConsoleKind;
 use ide_dap::{Adapters, Event, LaunchConfig, Request, Session, StartError};
 use ide_process::Supervisor;
-use ide_ui_common::alert::{Alert, Role, first};
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSMenuItem, NSPopUpButton};
 use splat_i18n::{t, tf};
@@ -252,7 +251,7 @@ impl DebugPanel {
         let (panel, root) = (self.id(), self.root().to_path_buf());
         let (trusted, server) = (Place::of(self).allowed(), Place::of(self).server());
         self.launch(name, origin, move |setup, cancel, line, events| {
-            let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
+            let env = ide_ui_common::workspace_host::environment_in(&root, ENVIRONMENT_WAIT, Some(cancel));
             let adapters = Adapters::new(Supervisor::global(), env);
             let config = make(&adapters, &root, server.as_ref(), trusted, cancel, line)?;
             let prepared = match &server {
@@ -260,8 +259,11 @@ impl DebugPanel {
                 None => ide_dap::prepare(&adapters, &root, trusted, config, cancel, line),
             };
             let (adapter, config) = prepared.map_err(|e| {
-                if matches!(&e, StartError::Missing(m) if m.install == Some(ide_dap::Install::JsDebug)) {
-                    main_soon(move || with_panel(panel, DebugPanel::offer_js_debug));
+                if let StartError::Missing(m) = &e
+                    && m.install == Some(ide_dap::Install::JsDebug)
+                {
+                    let node = m.needs == Some("node");
+                    main_soon(move || with_panel(panel, |p| js_debug::offer_js_debug(p, node)));
                 }
                 Explained::of(&e)
             })?;
@@ -668,46 +670,6 @@ impl DebugPanel {
         });
     }
 
-    /// Asks whether to install vscode-js-debug, which the app installs in its pinned version on request (E93).
-    fn offer_js_debug(&self) {
-        let Some(window) = self.controller().and_then(|c| c.window()) else {
-            return;
-        };
-        let panel = self.id();
-        let informative = t(
-            "Zum Debuggen von JavaScript und TypeScript lädt die App vscode-js-debug in fester Version mit Prüfsumme in ihren eigenen Ordner.",
-        );
-        Alert::new(self.mtm(), t("vscode-js-debug installieren?"))
-            .informative(informative)
-            .button(t("Installieren"), Role::Plain)
-            .button(t("Abbrechen"), Role::Plain)
-            .sheet(&window, move |response| {
-                if first(response) {
-                    let installing = ide_ui_common::util::spawn("debug-install", move || {
-                        let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
-                        let adapters = Adapters::new(Supervisor::global(), env);
-                        let done = adapters.install(
-                            ide_dap::Install::JsDebug,
-                            &ide_net::Http::new("debug adapter installer"),
-                            &ide_lsp::Cancel::new(),
-                            &mut |_| {},
-                        );
-                        let words = match done {
-                            Ok(_) => t("vscode-js-debug ist installiert. Starte das Debuggen noch einmal.").to_string(),
-                            Err(error) => tf(
-                                "vscode-js-debug ließ sich nicht installieren: {}",
-                                &[&ide_core::explain::Explain::explain(&error)],
-                            ),
-                        };
-                        main_soon(move || with_panel(panel, |p| p.tell(&words)));
-                    });
-                    if let Err(why) = installing {
-                        with_panel(panel, |p| p.tell(&why.0));
-                    }
-                }
-            });
-    }
-
     /// Tells the user `text` at the foot of the window.
     fn tell(&self, text: &str) {
         if let Some(controller) = self.controller() {
@@ -758,18 +720,21 @@ fn caps_of(caps: &ide_dap::Capabilities, kind: Option<ide_dap::AdapterKind>, lan
             .cloned()
             .collect(),
     };
-    Caps {
-        restart: caps.restart,
-        terminate: caps.terminate,
-        conditions: caps.conditional_breakpoints,
-        hit_conditions: caps.hit_conditional_breakpoints,
-        log_points: caps.log_points,
-        hover_values: caps.evaluate_for_hovers,
-        exception_filters: filters
-            .iter()
-            .map(|f| (f.filter.clone(), f.label.clone(), f.default))
-            .collect(),
-    }
+    let mut kept = Caps::default()
+        .with_set_variable(caps.set_variable)
+        .with_set_expression(caps.set_expression)
+        .with_completions(caps.completions);
+    kept.restart = caps.restart;
+    kept.terminate = caps.terminate;
+    kept.conditions = caps.conditional_breakpoints;
+    kept.hit_conditions = caps.hit_conditional_breakpoints;
+    kept.log_points = caps.log_points;
+    kept.hover_values = caps.evaluate_for_hovers;
+    kept.exception_filters = filters
+        .iter()
+        .map(|f| (f.filter.clone(), f.label.clone(), f.default))
+        .collect();
+    kept
 }
 
 /// The protocol's word for why the program stopped, which the panel says in the user's language.
@@ -786,5 +751,6 @@ fn stop_reason(reason: &ide_dap::StopReason) -> &str {
     }
 }
 
+mod js_debug;
 #[cfg(test)]
 mod tests;

@@ -34,6 +34,12 @@ pub struct Snapshot {
     /// The agent accounts the iPhone switches, while the user turned them on on this Mac (E238).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accounts: Option<Accounts>,
+    /// The prefix of its ids, which names a server without workspaces too (R146); empty in older snapshots.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prefix: String,
+    /// What the server does with its list of workspaces, of [`crate::SERVER_CAN`]; an older one says nothing (R140).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub can: Vec<String>,
 }
 
 /// What kind of machine publishes a snapshot.
@@ -152,11 +158,7 @@ pub struct Abilities {
 impl Abilities {
     /// The abilities of the Macs of `snapshots`.
     pub fn of(snapshots: &Snapshots) -> Abilities {
-        let prefix = |snapshot: &Snapshot| {
-            let id = (snapshot.workspaces.first().map(|w| w.id.as_str()))
-                .or_else(|| snapshot.sessions.first().map(|s| s.id.as_str()))?;
-            Some(mac_prefix(id).to_owned())
-        };
+        let prefix = Snapshot::prefix;
         let all = |has: fn(&Snapshot) -> bool| !snapshots.0.is_empty() && snapshots.0.iter().all(has);
         Abilities {
             sealing: (snapshots.0.iter())
@@ -217,6 +219,11 @@ impl Snapshots {
         Self(snapshots)
     }
 
+    /// The snapshots `snapshots` as they are, as for the demo.
+    pub(crate) fn of(snapshots: Vec<Snapshot>) -> Self {
+        Self(snapshots)
+    }
+
     /// The named sections shown in the companion, each with its instance's workspaces.
     pub fn groups(&self) -> Vec<(String, Vec<Workspace>)> {
         self.0.iter().map(|s| (s.mac.clone(), s.workspaces.clone())).collect()
@@ -225,6 +232,11 @@ impl Snapshots {
     /// The kind of machine of each section of [`Snapshots::groups`], in the same order.
     pub fn devices(&self) -> Vec<Device> {
         self.0.iter().map(|s| s.device).collect()
+    }
+
+    /// The prefix and abilities of each section of [`Snapshots::groups`], in the same order.
+    pub fn hosts(&self) -> Vec<crate::Host> {
+        self.0.iter().map(crate::Host::of).collect()
     }
 
     /// The agent accounts of each instance that offers them, with the name its section has.

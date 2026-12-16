@@ -263,7 +263,7 @@ pub(super) fn pump(state: &LspState, folder: &Path) {
 /// Whether a slot in `state` is still on its way to answering requests.
 fn starting(state: &State) -> bool {
     match state {
-        State::Finding => true,
+        State::Finding(_) => true,
         State::Running(server) => matches!(server.status(), Status::Starting | Status::Restarting { .. }),
         State::Missing(_) | State::Installing(..) | State::Failed(_) => false,
     }

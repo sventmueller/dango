@@ -13,7 +13,7 @@ use std::time::Duration;
 use ide_dap::fake::Script;
 use ide_dap::{
     Adapter, EndReason, Error, EvaluateContext, Event, FrameId, OutputCategory, Request, Session, Setup,
-    SourceBreakpoint, State, StopReason, ThreadId, wait,
+    SourceBreakpoint, State, StopReason, ThreadId, Variable, wait,
 };
 use ide_process::Supervisor;
 
@@ -301,4 +301,73 @@ fn a_slow_launch_keeps_the_session_starting_and_stopping_then_ends_it() {
     assert!(session.stop_and_wait(WAIT));
     assert_eq!(session.end().unwrap().reason, EndReason::Stopped);
     assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
+}
+
+/// The fields of `point` in the locals of the innermost frame, with the reference they hang from.
+fn point_fields(session: &Session) -> (ide_dap::VariablesRef, Vec<Variable>) {
+    let frames = wait(|r| session.stack_trace(MAIN, r)).unwrap();
+    let scopes = wait(|r| session.scopes(frames[0].id, r)).unwrap();
+    let locals = wait(|r| session.variables(scopes[0].variables, r)).unwrap();
+    let point = locals.iter().find(|v| v.name == "point").unwrap().children;
+    (point, wait(|r| session.variables(point, r)).unwrap())
+}
+
+#[test]
+fn a_stopped_program_takes_new_values_by_name_and_by_expression() {
+    let script = Script::default();
+    let (session, rx) = start(&script, setup(&script, vec![script.breakpoint(3)]));
+    stopped(&rx);
+    let capabilities = session.capabilities();
+    assert!(capabilities.set_variable && capabilities.set_expression && capabilities.completions);
+    let (point, fields) = point_fields(&session);
+    assert_eq!(fields[0].evaluate_name.as_deref(), Some("point.x"));
+
+    let set = wait(|r| session.set_variable(point, "x", " 41 ", r)).unwrap();
+    assert_eq!((set.result.as_str(), set.type_name.as_deref()), ("41", Some("i32")));
+    let set = wait(|r| session.set_expression("point.y", "7", Some(FrameId(1)), r)).unwrap();
+    assert_eq!(set.result, "7");
+    let (_, fields) = point_fields(&session);
+    let values: Vec<&str> = fields.iter().map(|f| f.value.as_str()).collect();
+    assert_eq!(values[..2], ["41", "7"], "reloaded, the variables show the new values");
+
+    let refused = wait(|r| session.set_variable(point, "x", "many", r));
+    assert!(matches!(refused, Err(Error::Adapter { ref message, .. }) if message.contains("many")));
+
+    wait(|r| session.resume(MAIN, r)).unwrap();
+    assert_eq!(
+        wait(|r| session.set_variable(point, "x", "1", r)),
+        Err(Error::NotStopped),
+        "nothing is changed while the program runs"
+    );
+}
+
+#[test]
+fn an_answer_that_comes_after_the_program_ran_on_is_dropped() {
+    let script = Script::default();
+    let (session, rx) = start(&script, setup(&script, vec![script.breakpoint(3)]));
+    stopped(&rx);
+    let late = wait(|r| session.set_expression("resume", "5", None, r));
+    assert_eq!(late, Err(Error::NotStopped));
+    assert!(matches!(session.state(), State::Running));
+}
+
+#[test]
+fn the_console_completes_names_and_fields() {
+    let script = Script::default();
+    let (session, rx) = start(&script, setup(&script, vec![script.breakpoint(3)]));
+    stopped(&rx);
+    let labels = |text: &str| -> Vec<String> {
+        let column = u32::try_from(text.encode_utf16().count()).unwrap() + 1;
+        wait(|r| session.completions(text, column, Some(FrameId(1)), r))
+            .unwrap()
+            .into_iter()
+            .map(|c| c.label)
+            .collect()
+    };
+    assert_eq!(labels("po"), ["point"]);
+    assert_eq!(labels("1 + point.i"), ["inner"]);
+    assert_eq!(labels("t"), ["total"]);
+    let all = wait(|r| session.completions("", 1, None, r)).unwrap();
+    assert_eq!(all.len(), 4);
+    assert_eq!((all[0].insert(), all[0].kind.as_deref()), ("hits", Some("variable")));
 }

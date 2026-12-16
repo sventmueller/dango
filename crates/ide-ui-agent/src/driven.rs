@@ -432,6 +432,11 @@ impl OwnAgent {
         self.run(ide_session::OwnCommand::SetSandbox(on));
     }
 
+    /// Takes back the rights beyond the sandbox the user granted the thread (E359).
+    pub(crate) fn revoke_grants(&self) {
+        self.run(ide_session::OwnCommand::RevokeGrants);
+    }
+
     /// The session's policy; `None` once it is gone.
     pub(crate) fn policy(&self) -> Option<ide_agent::Policy> {
         self.run(ide_session::OwnCommand::Policy)

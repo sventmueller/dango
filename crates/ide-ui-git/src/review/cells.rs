@@ -120,7 +120,7 @@ pub(crate) fn hunk_header(
     file: &ReviewFile,
     h: usize,
     tag: usize,
-    enabled: bool,
+    (enabled, excerpt): (bool, bool),
 ) -> Retained<NSView> {
     let mtm = review.mtm();
     let row = row(mtm, 12.0);
@@ -131,7 +131,7 @@ pub(crate) fn hunk_header(
             sel!(ideReviewHunk:),
             tag,
             entry.accepted,
-            enabled,
+            enabled && !entry.locked,
         );
         accept.setControlSize(NSControlSize::Small);
         accept.setFont(Some(&ide_ui_common::style::small_system()));
@@ -149,6 +149,54 @@ pub(crate) fn hunk_header(
     if let Some(title) = crate::diff_view::hunk_title_label(mtm, &file.diff, h) {
         row.addArrangedSubview(&title);
     }
+    if excerpt {
+        row.addArrangedSubview(&small_button(
+            review,
+            t("Ausschnitt schließen"),
+            sel!(ideReviewCloseExcerpt:),
+            tag,
+        ));
+    }
+    row.into_super()
+}
+
+fn small_button(review: &ReviewDiff, title: &str, action: Sel, tag: usize) -> Retained<NSButton> {
+    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
+    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, review.mtm()) };
+    set_action(&button, review, action);
+    button.setControlSize(NSControlSize::Small);
+    button.setFont(Some(&ide_ui_common::style::small_system()));
+    button.setTag(isize::try_from(tag).unwrap_or(-1));
+    button
+}
+
+/// Why a file shows no lines, with the checkbox that keeps it as a whole when the caller named it so.
+pub(crate) fn whole_file_notice(
+    review: &ReviewDiff,
+    file: &ReviewFile,
+    text: &str,
+    tag: usize,
+    enabled: bool,
+) -> Retained<NSView> {
+    let mtm = review.mtm();
+    let row = row(mtm, 12.0);
+    if let Some(entry) = file.hunks.first() {
+        let accept = checkbox(
+            review,
+            t("Annehmen"),
+            sel!(ideReviewHunk:),
+            tag,
+            entry.accepted,
+            enabled && !entry.locked,
+        );
+        accept.setControlSize(NSControlSize::Small);
+        accept.setFont(Some(&ide_ui_common::style::small_system()));
+        set_label(&accept, Some(&tf("{} annehmen", &[&file.path().display().to_string()])));
+        row.addArrangedSubview(&accept);
+    }
+    let field = label(mtm, text);
+    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    row.addArrangedSubview(&field);
     row.into_super()
 }
 
@@ -218,21 +266,8 @@ pub(crate) fn notice(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
 
 /// The button that shows the `hidden` lines of a long hunk past those on view.
 pub(crate) fn more(review: &ReviewDiff, tag: usize, hidden: usize) -> Retained<NSView> {
-    let mtm = review.mtm();
-    let row = row(mtm, NOTE_LEADING);
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe {
-        NSButton::buttonWithTitle_target_action(
-            &ns(&tf("Weitere {} Zeilen zeigen", &[&hidden.to_string()])),
-            None,
-            None,
-            mtm,
-        )
-    };
-    set_action(&button, review, sel!(ideReviewMore:));
-    button.setControlSize(NSControlSize::Small);
-    button.setFont(Some(&ide_ui_common::style::small_system()));
-    button.setTag(isize::try_from(tag).unwrap_or(-1));
-    row.addArrangedSubview(&button);
+    let row = row(review.mtm(), NOTE_LEADING);
+    let title = tf("Weitere {} Zeilen zeigen", &[&hidden.to_string()]);
+    row.addArrangedSubview(&small_button(review, &title, sel!(ideReviewMore:), tag));
     row.into_super()
 }

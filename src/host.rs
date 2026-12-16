@@ -13,8 +13,11 @@ use objc2_app_kit::{NSColor, NSView, NSWindow};
 use crate::window::WindowController;
 
 mod companion;
+mod debug;
+mod git;
 mod leitstand;
 
+pub(crate) use debug::reveal_line_in;
 pub(crate) use leitstand::LeitstandServices;
 
 /// The running app, as the crates' hooks reach it: it holds the way back to the app context, so the hooks look
@@ -414,6 +417,15 @@ impl workspace_host::AppEnvHost for AppHost {
     fn environment(&self, wait: Duration) -> Option<Vec<(String, String)>> {
         crate::environment::wait(wait).map(<[_]>::to_vec)
     }
+
+    fn environment_in(
+        &self,
+        folder: &Path,
+        wait: Duration,
+        cancel: Option<&ide_core::Cancel>,
+    ) -> Option<Vec<(String, String)>> {
+        crate::environment::in_folder_until(folder, wait, cancel)
+    }
 }
 
 impl workbench::WorkbenchHost for AppHost {
@@ -457,92 +469,6 @@ impl workspace_host::AsWorkspace for WindowController {
     fn as_workspace(&self) -> workspace_host::Workspace {
         self.handle()
     }
-}
-
-impl ide_ui_debug::Host for AppHost {
-    fn state(&self) -> Rc<ide_ui_debug::State> {
-        self.context().debug().clone()
-    }
-
-    fn refresh_editors(&self, window: WorkspaceId) {
-        if let Some(c) = self.window(window) {
-            crate::debug::refresh_editors(&c);
-        }
-    }
-
-    fn forget_values(&self, window: WorkspaceId) {
-        if let Some(c) = self.window(window) {
-            crate::debug::forget_values(&c);
-        }
-    }
-
-    fn front_editor(&self, window: WorkspaceId) -> Option<(Option<PathBuf>, Option<String>)> {
-        let c = self.window(window)?;
-        let editor = crate::editor::editor_of_tab(&c, c.selected_tab()?)?;
-        let document = editor.document();
-        Some((
-            document.path().map(Path::to_path_buf),
-            document.language().map(|l| l.name().to_string()),
-        ))
-    }
-
-    fn caret_line(&self, window: WorkspaceId) -> Option<(PathBuf, usize)> {
-        let c = self.window(window)?;
-        let editor = crate::editor::editor_of_tab(&c, c.selected_tab()?)?;
-        let at = editor.selectedRange().location;
-        let document = editor.document();
-        let text = document.text();
-        let line = text.line_of(text.utf16_to_byte(at.min(text.len_utf16())).ok()?);
-        Some((document.path()?.to_path_buf(), line))
-    }
-
-    fn reveal_line(&self, window: WorkspaceId, path: &Path, line: usize) {
-        let Some(c) = self.window(window) else {
-            return;
-        };
-        crate::remote::open_via_copy(&c, path, move |c, path| reveal_line_in(c, path, line));
-    }
-
-    fn open_running(&self, window: WorkspaceId, cwd: &Path, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>) {
-        match self.window(window) {
-            Some(c) => crate::terminal::open_running(&c, cwd, line, then),
-            None => then(None),
-        }
-    }
-
-    fn server(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_dap::There>> {
-        crate::debug::server_of(root)
-    }
-
-    fn runs_there(&self, root: &Path) -> Option<bool> {
-        crate::debug::runs_there(root)
-    }
-
-    fn ask_run_there(&self, root: &Path) {
-        ide_ui_remote::ask_run_there(root);
-    }
-
-    fn ran_there(&self, root: &Path) {
-        ide_ui_remote::sync_in(root, ide_ui_remote::Trigger::CommandEnd);
-    }
-}
-
-/// Opens `path` in `c`'s window with the caret at the start of `line`, counted from 0.
-pub(crate) fn reveal_line_in(c: &WindowController, path: &Path, line: usize) {
-    c.open_file(path);
-    // The keyboard focus stays where it is, such as in the list of frames the user goes through.
-    crate::editor::with_opened(c, path, move |editor| {
-        let at = {
-            let document = editor.document();
-            let text = document.text();
-            let byte = text.offset(line, 0, ide_document::Unit::Utf16).ok();
-            byte.and_then(|byte| text.byte_to_utf16(byte).ok())
-        };
-        if let Some(at) = at {
-            editor.setSelectedRange(objc2_foundation::NSRange::new(at, 0));
-            editor.scrollRangeToVisible(objc2_foundation::NSRange::new(at, 0));
-        }
-    });
 }
 
 impl ide_ui_git::Host for AppHost {
@@ -601,6 +527,22 @@ impl ide_ui_git::Host for AppHost {
         if let Some(c) = self.window(window) {
             crate::editor::resolve_conflicts(&c, path);
         }
+    }
+
+    fn askpass_program(&self) -> Option<PathBuf> {
+        std::env::current_exe().ok()
+    }
+
+    fn kept_password(&self, account: &str, then: Box<dyn FnOnce(Option<String>) + Send>) {
+        git::read(self.context().secrets().store(), account, then);
+    }
+
+    fn keep_password(&self, account: &str, password: Option<String>) {
+        git::write(self.context().secrets().store(), account, password);
+    }
+
+    fn web_link(&self, url: &str, commit: &str, lines: Option<(&str, usize, usize)>) -> Option<String> {
+        git::web_link(url, commit, lines)
     }
 
     fn show_panel(&self, window: WorkspaceId) {
@@ -862,8 +804,20 @@ impl ide_ui_agent::OwnAgentHost for AppHost {
         ide_ui_lsp::agent_diagnostics(root)
     }
 
+    fn agent_language(
+        &self,
+        root: &Path,
+        mtm: MainThreadMarker,
+    ) -> Option<std::sync::Arc<dyn ide_agent::LanguageTools>> {
+        Some(ide_ui_lsp::agent_language(self.context().lsp(), root, mtm))
+    }
+
     fn show_agent_settings(&self, mtm: MainThreadMarker) {
         ide_ui_settings::show_agent(self.context().settings(), mtm);
+    }
+
+    fn unsaved_documents(&self) -> Vec<PathBuf> {
+        crate::editor::unsaved_below(Path::new("/"))
     }
 }
 
@@ -888,6 +842,33 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
             crate::editor::take_back_buffers(&c, buffers);
         }
     }
+
+    fn excerpt(
+        &self,
+        window: WorkspaceId,
+        path: &Path,
+        lines: std::ops::Range<usize>,
+    ) -> Option<(Retained<NSView>, f64)> {
+        excerpt(window, path, lines)
+    }
+
+    fn excerpt_closing(&self, view: &NSView, then: Box<dyn FnOnce(bool)>) {
+        crate::editor::excerpt_closing(view, then);
+    }
+
+    fn excerpt_closed(&self, view: &NSView) {
+        crate::editor::excerpt_closed(view);
+    }
+}
+
+/// Lines `lines` of `path` in `window` as an editable excerpt for a review (E368), with how tall it stands.
+pub(crate) fn excerpt(
+    window: WorkspaceId,
+    path: &Path,
+    lines: std::ops::Range<usize>,
+) -> Option<(Retained<NSView>, f64)> {
+    let size = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE);
+    crate::editor::excerpt(&workspace_host::Workspace::new(window), path, lines, size).map(|e| (e.view, e.height))
 }
 
 impl ide_ui_lsp::EditorsHost for AppHost {

@@ -103,3 +103,30 @@ fn an_untrusted_folder_reads_no_versions() {
         None
     );
 }
+
+#[test]
+fn staging_the_checked_content_settles_the_conflict_whatever_the_file_holds_by_now() {
+    let scratch = Scratch::new("conflict-stage-content");
+    let repo = scratch.repository("repo", &[("a.sh", "base\n")]);
+    std::fs::set_permissions(
+        repo.root().join("a.sh"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    commit(&repo, "a.sh", "base\n", "executable");
+    scratch.raw(repo.root(), &["switch", "--quiet", "-c", "topic"]);
+    commit(&repo, "a.sh", "theirs\n", "topic");
+    scratch.raw(repo.root(), &["switch", "--quiet", "main"]);
+    commit(&repo, "a.sh", "ours\n", "main");
+    merge(&scratch, &repo);
+    write(repo.root(), "a.sh", "<<<<<<< changed by another program\n");
+    ide_git::stage_content(&repo, &repo.root().join("a.sh"), b"resolved\n".to_vec()).unwrap();
+    assert_eq!(scratch.raw(repo.root(), &["show", ":a.sh"]), "resolved\n");
+    assert_eq!(scratch.raw(repo.root(), &["ls-files", "--unmerged"]), "");
+    let staged = scratch.raw(repo.root(), &["ls-files", "--stage", "a.sh"]);
+    assert!(staged.starts_with("100755 "), "{staged}");
+    assert_eq!(
+        ide_git::conflict_stages(&repo, std::path::Path::new("a.sh")).unwrap(),
+        None
+    );
+}

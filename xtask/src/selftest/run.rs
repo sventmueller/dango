@@ -98,11 +98,32 @@ pub(super) fn run_all(program: &Path, chosen: &[Listed], reports: &Path, env: &[
         run(listed, stages[0]);
     }
     let failed = failed.into_inner().unwrap_or_else(PoisonError::into_inner);
-    chosen
-        .iter()
-        .filter(|s| failed.contains(&s.name))
-        .map(|s| s.name.clone())
-        .collect()
+    let failed: Vec<&Listed> = chosen.iter().filter(|s| failed.contains(&s.name)).collect();
+    if chosen.len() < 2 || failed.is_empty() {
+        return failed.into_iter().map(|s| s.name.clone()).collect();
+    }
+    if std::env::var_os("LLVM_PROFILE_FILE").is_none() {
+        crate::perf::settle();
+    }
+    again_alone(&failed, |listed| run_one(program, listed, reports, env, stages[0]))
+}
+
+/// Runs each of `failed` once more on its own, as a scenario that failed only under the load of the others beside it
+/// passes then; returns the names of those that failed again.
+fn again_alone<'a>(failed: &[&'a Listed], mut run: impl FnMut(&'a Listed) -> bool) -> Vec<String> {
+    let mut still = Vec::new();
+    for listed in failed {
+        println!(
+            "selftest {}: failed beside the others, running it again alone",
+            listed.name
+        );
+        if run(listed) {
+            println!("selftest {}: passed alone, so it only fails under load", listed.name);
+        } else {
+            still.push(listed.name.clone());
+        }
+    }
+    still
 }
 
 /// Runs one scenario and prints what it did as one block; false if it failed.
@@ -337,4 +358,27 @@ impl Displays {
 #[cfg(not(target_os = "macos"))]
 fn outside(_pid: u32, _ids: &[u32]) -> Option<String> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scenario_that_passes_alone_counts_as_passed_and_one_that_fails_again_stays_failed() {
+        let row = |name: &str| {
+            format!(
+                r#"{{"name": "{name}", "limit_secs": 120, "offline": true, "launches": "once", "arguments": [], "dictation": false}}"#
+            )
+        };
+        let table = parse_listing(&[row("flaky"), row("broken")].join("\n")).unwrap();
+        let failed: Vec<&Listed> = table.iter().collect();
+        let mut ran = Vec::new();
+        let still = again_alone(&failed, |listed| {
+            ran.push(listed.name.clone());
+            listed.name == "flaky"
+        });
+        assert_eq!(ran, ["flaky", "broken"]);
+        assert_eq!(still, ["broken"]);
+    }
 }

@@ -251,3 +251,16 @@
 "Zu prüfende Änderungen" = "การเปลี่ยนแปลงที่ต้องตรวจทาน";
 "{} Zeilen hinzugefügt, {} entfernt" = "เพิ่ม {} บรรทัด ลบ {} บรรทัด";
 "{} durchgesehen" = "ดูแล้ว {}";
+"Passphrase für {}" = "วลีรหัสผ่านสำหรับ {}";
+"Benutzername für {}" = "ชื่อผู้ใช้สำหรับ {}";
+"Die Datei liegt nicht im Repository." = "ไฟล์นี้ไม่ได้อยู่ใน Repository";
+"Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "บรรทัดเหล่านี้เป็นบรรทัดใหม่หรือมีการเปลี่ยนแปลงตั้งแต่ Commit ล่าสุด ลิงก์จะแสดงข้อความที่ต่างออกไป";
+"Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Branch นี้ไม่มี Upstream และไม่มี Remote “origin”";
+"Der Branch hat keinen Upstream; ein Link zu Zeilen zeigt sie nur auf seinem Upstream." = "Branch ไม่มี Upstream ลิงก์ไปยังบรรทัดจะแสดงบรรทัดเฉพาะบน Upstream ของมันเท่านั้น";
+"Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit นี้ยังไม่ได้เผยแพร่บน {} เมื่อ Push แล้วจึงจะคัดลอกลิงก์ได้";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "ไม่ทราบว่าหน้าเว็บของ {} มีโครงสร้างอย่างไร สำหรับเซิร์ฟเวอร์ GitHub หรือ GitLab ของคุณเอง กฎโฮสต์ในการตั้งค่า CI จะช่วยได้";
+"Kein Link kopiert" = "ไม่ได้คัดลอกลิงก์";
+"Die Datei hat Konflikte." = "ไฟล์นี้มีความขัดแย้ง";
+"Konflikte lösen" = "แก้ไขความขัดแย้ง";
+"Ausschnitt schließen" = "ปิดข้อความที่ตัดตอนมา";
+"{} annehmen" = "ยอมรับ {}";

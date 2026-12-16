@@ -9,7 +9,7 @@ use ide_net::install::{InstallError, Progress, Step};
 use ide_net::{Cancel, Net};
 
 use crate::discover::Adapters;
-use ide_process::tool::{self, Helper, RunError};
+use ide_process::tool::{Helper, RunError};
 
 /// A pinned release of an adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,9 +76,6 @@ fn js_debug_release(
     if server.is_file() {
         progress(Progress::Step(Step::Done));
         return Ok(server);
-    }
-    if tool::which("node", adapters.path()).is_none() {
-        return Err(InstallError::Missing("node"));
     }
     fs::create_dir_all(adapters.tools())?;
     let id = std::process::id();
@@ -186,7 +183,7 @@ mod tests {
     /// A tools folder with a stand-in for `node` on the PATH it gives, and the adapters installed into it.
     fn tools_with_node() -> (ide_core::testing::Scratch, Adapters) {
         let tools = crate::stub_tests::folder("install");
-        crate::stub_tests::script(&tools.join("bin/node"), "");
+        crate::stub_tests::script(&tools.join("bin/node"), "echo v22.0.0");
         let env = crate::stub_tests::env(&tools.join("bin"), &[]);
         let adapters = Adapters::with_tools(&Supervisor::new(), env, tools.to_path_buf());
         (tools, adapters)
@@ -303,7 +300,15 @@ mod tests {
         let tools = crate::stub_tests::folder("install");
         let bare = Adapters::with_tools(&Supervisor::new(), Vec::new(), tools.to_path_buf());
         let result = js_debug(&bare, &Offline, &Cancel::new(), &mut |_| {});
-        assert!(matches!(result, Err(InstallError::Missing("node"))), "{result:?}");
+        assert!(
+            matches!(result, Err(InstallError::Network(ref why)) if why.contains("js-debug")),
+            "js-debug itself needs no node to be unpacked, as a remote workspace runs it there: {result:?}"
+        );
+        let result = bare.install_node(&Offline, &Cancel::new(), &mut |_| {});
+        assert!(
+            matches!(result, Err(InstallError::Network(ref why)) if why.contains("nodejs.org")),
+            "{result:?}"
+        );
 
         let (_tools, adapters) = tools_with_node();
         let result = adapters.install(crate::discover::Install::JsDebug, &Offline, &Cancel::new(), &mut |_| {});
@@ -324,7 +329,7 @@ mod tests {
         let tools = ide_core::testing::scratch("dap-install");
         let node = tools.join("bin/node");
         fs::create_dir_all(node.parent().unwrap()).unwrap();
-        fs::write(&node, "#!/bin/sh\n").unwrap();
+        fs::write(&node, "#!/bin/sh\necho v22.0.0\n").unwrap();
         fs::set_permissions(&node, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let env = vec![("PATH".to_string(), tools.join("bin").display().to_string())];
         let adapters = Adapters::with_tools(&Supervisor::new(), env, tools.to_path_buf());

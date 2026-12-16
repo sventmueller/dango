@@ -73,3 +73,7 @@
 "Kopieren" = "Copia";
 "Lädt …" = "Carregant…";
 "Schließen" = "Tanca";
+"Stattdessen eintippen: {}" = "Escriu en lloc d’això: {}";
+"Port {} belegt von {} (PID {})" = "Port {} ocupat per {} (PID {})";
+"Port {} ist schon belegt" = "El port {} ja està en ús";
+"In die Eingabe übernehmen, ohne es auszuführen" = "Ho posa a l’entrada sense executar-ho";

@@ -68,6 +68,7 @@ use crate::actions::{
     WindowAction,
 };
 use crate::editing::application::{ApplicationInfo, EmptyInfo};
+use crate::editing::objects::host_range;
 use crate::prelude::*;
 
 use super::{
@@ -1608,6 +1609,15 @@ fn default_keys<I: ApplicationInfo>() -> Vec<(MappedModes, &'static str, InputSt
         ( VOMAP, "i\'", edit_range_end!(RangeType::Quote('\''), false) ),
         ( VOMAP, "a`", edit_range_end!(RangeType::Quote('`'), true) ),
         ( VOMAP, "i`", edit_range_end!(RangeType::Quote('`'), false) ),
+        // Dango: the application's objects (E373): function, class, comment and indentation.
+        ( VOMAP, "af", edit_range_end!(host_range('f'), true) ),
+        ( VOMAP, "if", edit_range_end!(host_range('f'), false) ),
+        ( VOMAP, "ac", edit_range_end!(host_range('c'), true) ),
+        ( VOMAP, "ic", edit_range_end!(host_range('c'), false) ),
+        ( VOMAP, "a/", edit_range_end!(host_range('/'), true) ),
+        ( VOMAP, "i/", edit_range_end!(host_range('/'), false) ),
+        ( VOMAP, "ai", edit_range_end!(host_range('i'), true) ),
+        ( VOMAP, "ii", edit_range_end!(host_range('i'), false) ),
 
         // Normal mode keys
         ( NMAP, "a", insert!(InsertStyle::Insert, MoveType::Column(MoveDir1D::Next, false)) ),

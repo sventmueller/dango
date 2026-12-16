@@ -55,7 +55,7 @@ pub(crate) fn open(from: &UIViewController) {
     from.presentViewController_animated_completion(&sheet, true, None);
 }
 
-fn ask_address(from: &UIViewController) {
+pub(crate) fn ask_address(from: &UIViewController) {
     crate::screen::ask_line(
         from,
         t("Server koppeln"),

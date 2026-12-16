@@ -2,6 +2,7 @@
 //! with the breakpoints, and stopped by who owns the program (Review C7).
 
 mod course;
+mod edit;
 mod event;
 mod handler;
 #[cfg(test)]

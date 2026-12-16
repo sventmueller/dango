@@ -10,3 +10,4 @@
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "El archivo es una copia del servidor y no hay ninguna conexión abierta con él.";
 "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Este archivo tiene líneas muy largas, por eso se ha abierto como de solo lectura, sin resaltado de sintaxis, plegado ni servidor de lenguaje.";
 "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Este archivo es muy grande, por eso se ha abierto como de solo lectura, sin resaltado de sintaxis, plegado ni servidor de lenguaje.";
+"„{}“ lässt sich in {} nicht sichern. Entferne das Zeichen oder wandle die Datei in UTF-8 um." = "«{}» no se puede guardar en {}. Elimina el carácter o convierte el archivo a UTF-8.";

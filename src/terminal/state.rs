@@ -226,7 +226,7 @@ impl Terminals {
     }
 
     /// What failed commands of the terminals mark in the editor.
-    pub(super) fn problems(&self) -> &Problems {
+    pub(crate) fn problems(&self) -> &Problems {
         &self.problems
     }
 

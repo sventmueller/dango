@@ -191,6 +191,6 @@ impl ide_leitstand::OwnAgentHost for LeitstandServices {
         choice: &ModelChoice,
         diagnostics: Arc<dyn Diagnostics>,
     ) -> Result<Config, Explained> {
-        own_agent::config(thread, root, choice, true, diagnostics)
+        own_agent::config(thread, root, choice, true, diagnostics, None)
     }
 }

@@ -48,3 +48,10 @@
 "{}, {}" = "{}、{}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "{}サーバ…";
+"Übergeordneter Ordner" = "親フォルダ";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "フォルダは、サーバ上の表示中のフォルダ内に作成されます。";
+"Server hinzufügen …" = "サーバを追加…";
+"Server entfernen" = "サーバを削除";
+"Vertrauen vom iPhone entziehen" = "iPhoneからの信頼を取り消す";
+"Dieser Mac" = "このMac";
+"Vom iPhone vertraut" = "iPhoneから信頼済み";

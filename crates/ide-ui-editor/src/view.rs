@@ -101,6 +101,24 @@ define_class!(
             }
         }
 
+        #[unsafe(method(shouldChangeTextInRange:replacementString:))]
+        fn should_change_text(&self, range: NSRange, text: Option<&objc2_foundation::NSString>) -> bool {
+            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+            self.guarded(true, || crate::excerpt::allows(self, range))
+                && unsafe { msg_send![super(self), shouldChangeTextInRange: range, replacementString: text] }
+        }
+
+        #[unsafe(method(shouldChangeTextInRanges:replacementStrings:))]
+        fn should_change_texts(&self, ranges: &NSArray<NSValue>, texts: Option<&NSArray<objc2_foundation::NSString>>) -> bool {
+            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+            self.guarded(true, || {
+                ranges
+                    .iter()
+                    .all(|range| range.get_range().is_none_or(|range| crate::excerpt::allows(self, range)))
+            })
+                && unsafe { msg_send![super(self), shouldChangeTextInRanges: ranges, replacementStrings: texts] }
+        }
+
         #[unsafe(method(setSelectedRanges:affinity:stillSelecting:))]
         fn set_selected_ranges(&self, ranges: &NSArray<NSValue>, affinity: NSSelectionAffinity, still: bool) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
@@ -457,6 +475,16 @@ define_class!(
         #[unsafe(method(ideRevertHunk:))]
         fn revert_hunk(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::changes::revert(self));
+        }
+
+        #[unsafe(method(ideStageHunk:))]
+        fn stage_hunk(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::changes::stage(self));
+        }
+
+        #[unsafe(method(ideUnstageHunk:))]
+        fn unstage_hunk(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::changes::unstage(self));
         }
 
         #[unsafe(method(ideOpenPageInBrowserTab:))]
@@ -828,6 +856,17 @@ define_class!(
         #[unsafe(method(ideConvertToUtf8:))]
         fn convert_to_utf8(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::encoding::convert_to_utf8(self));
+        }
+
+        #[unsafe(method(ideCopyLineLink:))]
+        fn copy_line_link(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::permalink::copy(self));
+        }
+
+        #[cfg(feature = "blame")]
+        #[unsafe(method(ideBlameCopyLink:))]
+        fn blame_copy_link(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::blame::copy_link(self));
         }
 
         #[unsafe(method(ideLocalHistory:))]

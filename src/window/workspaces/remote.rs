@@ -25,7 +25,8 @@ pub(crate) fn ask_for_machine(controller: &WindowController) {
                 cx.remotes().keep_password(&target, &password);
             }
             if let Some(owner) = owner.load() {
-                open_remote(&owner, target);
+                let cx = Rc::clone(owner.context());
+                open_remote(&owner, target.clone(), move || cx.remotes().create(target));
             }
         });
 }
@@ -33,16 +34,24 @@ pub(crate) fn ask_for_machine(controller: &WindowController) {
 /// Opens a remote workspace on `target`'s machine in `front`'s group, after the one that shows, or in a window of its
 /// own while workspaces are off, with a terminal there, and connects it; a workspace that works there already comes
 /// forward instead.
-fn open_remote(front: &WindowController, target: Target) -> Retained<WindowController> {
+/// `make` gives the workspace's machine and copy, made only when no window works there yet.
+pub(crate) fn open_remote(
+    front: &WindowController,
+    target: Target,
+    make: impl FnOnce() -> Rc<ide_ui_remote::Remote>,
+) -> Retained<WindowController> {
     let cx = Rc::clone(front.context());
     if let Some(open) = cx
         .windows()
         .find(|w| !w.is_closed() && crate::window::remote_of(w).is_some_and(|remote| remote.target() == target))
     {
+        if super::enabled() && cx.workspaces().of(front.id()).contains(open.id().get()) {
+            super::show(&open);
+        }
         open.bring_to_front();
         return open;
     }
-    let remote = cx.remotes().create(target);
+    let remote = make();
     remote.connect();
     let controller = if super::enabled() {
         let controller = WindowController::new(&cx, front.mtm(), Some(remote.base.clone()));

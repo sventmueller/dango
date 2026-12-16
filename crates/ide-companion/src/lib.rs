@@ -13,6 +13,7 @@ mod grant;
 mod overview;
 mod preview;
 mod report;
+mod servers;
 mod snapshot;
 mod tail;
 
@@ -39,6 +40,9 @@ pub use overview::{Activity, Attention, activity, attention};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 pub use report::{Adopt, Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};
 use serde::{Deserialize, Serialize};
+pub use servers::{
+    CAN_BROWSE, CAN_CREATE, CAN_REMOVE, CAN_TRUST, FolderList, Host, SERVER_CAN, is_server_target, server_target,
+};
 pub use snapshot::{Abilities, Device, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
 pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
 

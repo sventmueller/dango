@@ -174,6 +174,30 @@ pub trait ViewsHost {
         placeholder: &str,
         owner: std::rc::Weak<dyn FieldOwner>,
     ) -> std::rc::Rc<dyn DescriptionField>;
+    /// Lines `lines` of `file` in the worktree of `order` of `root`, counted from 1, as an editable excerpt for the
+    /// order's review in `window` (E368), with how tall it stands; `saved` runs after each save. `None` where none can
+    /// be made, as for an order on a remote workspace's machine or a file open with unsaved changes.
+    fn excerpt(
+        &self,
+        window: WorkspaceId,
+        (root, order): (&Path, &OrderId),
+        file: &Path,
+        lines: std::ops::Range<usize>,
+        saved: Box<dyn Fn()>,
+    ) -> Option<(Retained<objc2_app_kit::NSView>, f64)> {
+        let _ = (window, root, order, file, lines, saved);
+        None
+    }
+    /// Whether the excerpt `view` may close, told to `then` once the user was asked about its unsaved changes and a
+    /// save the user chose ended.
+    fn excerpt_closing(&self, view: &objc2_app_kit::NSView, then: Box<dyn FnOnce(bool)>) {
+        let _ = view;
+        then(true);
+    }
+    /// The review let go of the excerpt `view`; unsaved changes the user did not give up are kept in the file's tab.
+    fn excerpt_closed(&self, view: &objc2_app_kit::NSView) {
+        let _ = view;
+    }
 }
 
 /// The user's defaults, the agents' models and the project's workflow file (E183).

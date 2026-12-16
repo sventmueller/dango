@@ -274,9 +274,12 @@ fn implementations_listed() -> bool {
 
 fn implementations(ok: bool, took: Duration) {
     let listed = ide_ui_lsp::listed();
-    let in_files = listed
-        .iter()
-        .all(|line| line.starts_with(TRAIT_FILE) || line.starts_with("crates/ide-lsp/src/navigation.rs"));
+    let in_files = listed.iter().all(|line| {
+        ["crates/ide-lsp/src/navigation.rs", "crates/ide-lsp/src/annotations.rs"]
+            .iter()
+            .any(|file| line.starts_with(file))
+            || line.starts_with(TRAIT_FILE)
+    });
     check(
         "the implementations of a trait are listed in the list of places",
         ok && in_files,

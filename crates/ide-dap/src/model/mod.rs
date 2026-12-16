@@ -4,6 +4,7 @@
 
 pub mod breakpoints;
 pub mod console;
+pub mod edit;
 pub mod rows;
 pub mod session;
 pub mod variables;
@@ -91,6 +92,15 @@ pub enum Effect {
     SendBreakpoints(PathBuf),
     /// Send the exception filters to every running session.
     SendExceptionFilters,
+    /// Change a value of the stopped program in a frame.
+    SetValue {
+        session: u64,
+        frame: i64,
+        target: edit::Target,
+        value: String,
+        /// The inspector's generation the change was asked in.
+        generation: u64,
+    },
     /// Tell the session to continue, step or stop.
     Run(u64, Command, i64),
     /// Keep what the project keeps of debugging.

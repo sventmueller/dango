@@ -2,6 +2,9 @@
 //! place and keeps the list of what it was asked to run.
 
 use std::process::{Command, ExitStatus, Output, Stdio};
+use std::time::Duration;
+
+use crate::limit::Stop;
 
 /// What starts the programs of a task.
 pub(crate) trait Shell {
@@ -19,6 +22,12 @@ pub(crate) trait Shell {
         } else {
             Err(format!("{cmd:?} failed with {status}"))
         }
+    }
+
+    /// Runs `cmd`, a `cargo test`, ending it and everything it started once `limit` passed (E353).
+    fn run_limited(&mut self, cmd: &mut Command, limit: Duration) -> Result<(), Stop> {
+        let _ = limit;
+        self.run(cmd).map_err(Stop::Failed)
     }
 
     /// What `cmd` printed, with its standard error on the terminal; an error when it failed.
@@ -44,6 +53,10 @@ impl Shell for System {
 
     fn output(&mut self, cmd: &mut Command) -> std::io::Result<Output> {
         cmd.output()
+    }
+
+    fn run_limited(&mut self, cmd: &mut Command, limit: Duration) -> Result<(), Stop> {
+        crate::limit::run(cmd, limit)
     }
 }
 

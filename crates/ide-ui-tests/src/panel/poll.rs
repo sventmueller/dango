@@ -52,28 +52,38 @@ impl TestsPanel {
 
     /// Starts `command` of `tool` on the disk lane, a listing without `scope`, and reads it until it ends; the run's
     /// key.
-    pub(super) fn launch(&self, tool: Tool, command: ide_test::Command, scope: Option<Scope>) -> u64 {
+    pub(super) fn launch(
+        &self,
+        tool: Tool,
+        command: ide_test::Command,
+        scope: Option<Scope>,
+        fetch: Option<run::Fetch>,
+    ) -> u64 {
         let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
         let listing = scope.is_none();
         let label = run_label(tool, listing);
         let key = self.ivars().next_run.get();
         self.ivars().next_run.set(key + 1);
-        self.ivars().starting.set(self.ivars().starting.get() + 1);
+        let cancel = self.ivars().starting.begin();
         let id = self.id();
         let there = self.there();
+        let root = self.root().to_path_buf();
         let start = move || match &there {
-            Some(there) => run::start_there(key, &command, there, &label, listing),
-            None => run::start(key, &command, &env, &label, listing),
+            Some(there) => Some(run::start_there(key, &command, there, &label, listing, fetch)),
+            None => {
+                let env = project_environment(&root, env, &cancel);
+                (!cancel.is_cancelled()).then(|| run::start(key, &command, &env, &label, listing))
+            }
         };
         let job = std::sync::Arc::new(std::sync::Mutex::new(Some(start)));
         let queued = {
             let job = job.clone();
             ide_core::lane::DISK.ask(
-                move || job.lock_ignoring_poison().take().map(|start| start()),
+                move || job.lock_ignoring_poison().take().and_then(|start| start()),
                 move |started| {
                     main_soon(move || {
                         let mut started = started.flatten();
-                        crate::with_panel(id, |panel| panel.started(tool, listing, started.take()));
+                        crate::with_panel(id, |panel| panel.started(key, tool, listing, started.take()));
                         // The window closed while the run started.
                         if let Some(Ok(mut running)) = started {
                             run::stop(&mut running);
@@ -85,14 +95,14 @@ impl TestsPanel {
         if queued.is_err()
             && let Some(start) = job.lock_ignoring_poison().take()
         {
-            self.started(tool, listing, Some(start()));
+            self.started(key, tool, listing, start());
         }
         key
     }
 
-    /// A run of `tool` started, or did not.
-    fn started(&self, tool: Tool, listing: bool, started: Option<std::io::Result<Running>>) {
-        self.ivars().starting.set(self.ivars().starting.get().saturating_sub(1));
+    /// Run `key` of `tool` started, or did not.
+    fn started(&self, key: u64, tool: Tool, listing: bool, started: Option<std::io::Result<Running>>) {
+        self.ivars().starting.end();
         match started {
             Some(Ok(running)) => {
                 self.ivars().runs.borrow_mut().push((tool, running));
@@ -101,9 +111,13 @@ impl TestsPanel {
             }
             Some(Err(error)) => {
                 self.ivars().board.borrow_mut().finished(tool, false);
+                self.coverage_run_not_started(key);
                 self.say(&tf("{} startet nicht: {}", &[tool.name(), &error.to_string()]));
             }
-            None => self.ivars().board.borrow_mut().finished(tool, false),
+            None => {
+                self.ivars().board.borrow_mut().finished(tool, false);
+                self.coverage_run_not_started(key);
+            }
         }
         self.show();
     }
@@ -195,7 +209,7 @@ impl TestsPanel {
                     }
                 }
             }
-            (!runs.is_empty() || self.ivars().starting.get() > 0, refused, finished)
+            (!runs.is_empty() || self.ivars().starting.any(), refused, finished)
         };
         self.show();
         self.coverage_runs_ended(&finished);
@@ -259,4 +273,49 @@ fn listing_refused(tool: Tool, output: Option<&str>) -> String {
         Some(cause) => format!("{said} {cause}"),
         None => said,
     }
+}
+
+/// The runs handed to the disk lane to start, and what stops the project environment they wait for (E376).
+#[derive(Default)]
+pub(super) struct Starting {
+    count: Cell<usize>,
+    cancel: RefCell<ide_core::Cancel>,
+}
+
+impl Starting {
+    /// One more run starts; what stops its environment.
+    fn begin(&self) -> ide_core::Cancel {
+        self.count.set(self.count.get() + 1);
+        self.cancel.borrow().clone()
+    }
+
+    fn end(&self) {
+        self.count.set(self.count.get().saturating_sub(1));
+    }
+
+    pub(super) fn any(&self) -> bool {
+        self.count.get() > 0
+    }
+}
+
+impl TestsPanel {
+    /// Stops the project environment the runs waiting to start resolve, as Stop or the window's closing do; those
+    /// runs then do not start.
+    pub(crate) fn cancel_starts(&self) {
+        self.ivars().starting.cancel.replace(ide_core::Cancel::new()).cancel();
+    }
+}
+
+/// `login` with what `root`'s direnv or mise files add (E376); evaluating them may take long, so a run the main thread
+/// starts, as when the disk lane is full, keeps `login`.
+fn project_environment(
+    root: &std::path::Path,
+    login: Vec<(String, String)>,
+    cancel: &ide_core::Cancel,
+) -> Vec<(String, String)> {
+    if objc2::MainThreadMarker::new().is_some() {
+        return login;
+    }
+    let env = ide_ui_common::workspace_host::environment_in(root, Duration::ZERO, Some(cancel));
+    if env.is_empty() { login } else { env }
 }

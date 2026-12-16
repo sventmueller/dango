@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{} : {}";
 "{} Server …" = "{} सर्वर…";
+"Übergeordneter Ordner" = "ऊपरी फ़ोल्डर";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "फ़ोल्डर सर्वर पर दिखाए गए फ़ोल्डर में बनता है।";
+"Server hinzufügen …" = "सर्वर जोड़ें…";
+"Server entfernen" = "सर्वर हटाएँ";
+"Vertrauen vom iPhone entziehen" = "iPhone से दिया गया भरोसा वापस लें";
+"Dieser Mac" = "यह Mac";
+"Vom iPhone vertraut" = "iPhone से भरोसेमंद";

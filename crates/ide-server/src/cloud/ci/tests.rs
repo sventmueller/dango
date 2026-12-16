@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use ide_companion::Device;
-use ide_wire::HeldWorkspace;
 
 use super::*;
 use crate::cloud::snapshot::tests::identity;
@@ -63,12 +62,7 @@ fn a_skipped_run_or_job_reaches_the_iphone_as_skipped_rather_than_success() {
 fn an_untrusted_folder_does_not_talk_to_the_service() {
     let scratch = ide_core::testing::Scratch::new("server-ci-untrusted");
     let hub = Hub::new("9.9.9", |_| {});
-    let held = HeldWorkspace {
-        folder: scratch.path().to_path_buf(),
-        name: "work".into(),
-        trusted: false,
-    };
-    hub.tabs().hold("Mac", vec![held], Path::new("/"), false);
+    hub.tabs().list_for_test(scratch.path(), false);
     let workspace = identity(Device::Linux).ids().workspace(scratch.path());
     let runs = Action::Fetch(Want::Ci { workspace });
     assert_eq!(
@@ -91,12 +85,7 @@ fn a_repository_without_a_remote_has_no_ci() {
     };
     git(&["init", "-q", "-b", "main"]);
     let hub = Hub::new("9.9.9", |_| {});
-    let held = HeldWorkspace {
-        folder: work.to_path_buf(),
-        name: "work".into(),
-        trusted: true,
-    };
-    hub.tabs().hold("Mac", vec![held], Path::new("/"), false);
+    hub.tabs().list_for_test(work, true);
     let workspace = identity(Device::Linux).ids().workspace(work);
     let runs = Action::Fetch(Want::Ci { workspace });
     assert_eq!(
@@ -144,12 +133,7 @@ fn discovered(dir: &Path) -> Repository {
 
 fn hub_holding(folder: &Path) -> Arc<Hub> {
     let hub = Hub::new("9.9.9", |_| {});
-    let held = HeldWorkspace {
-        folder: folder.to_path_buf(),
-        name: "work".into(),
-        trusted: true,
-    };
-    hub.tabs().hold("Mac", vec![held], Path::new("/"), false);
+    hub.tabs().list_for_test(folder, true);
     hub
 }
 

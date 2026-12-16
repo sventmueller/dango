@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use crate::types::{
-    Breakpoint, Evaluation, FrameId, Output, OutputCategory, Program, Scope, Source, StackFrame, StartMethod, Stop,
-    StopReason, Thread, ThreadId, Variable, VariablesRef,
+    Breakpoint, Completion, Evaluation, FrameId, Output, OutputCategory, Program, Scope, Source, StackFrame,
+    StartMethod, Stop, StopReason, Thread, ThreadId, Variable, VariablesRef,
 };
 
 fn string(value: &Value, key: &str) -> Option<String> {
@@ -105,6 +105,31 @@ pub(crate) fn evaluation(body: &Value) -> Evaluation {
         type_name: string(body, "type").filter(|t| !t.is_empty()),
         children: VariablesRef(int(body, "variablesReference").unwrap_or(0)),
     }
+}
+
+/// The answer to `setVariable` or `setExpression`: the new value as the adapter writes it.
+pub(crate) fn set_value(body: &Value) -> Evaluation {
+    Evaluation {
+        result: string(body, "value").unwrap_or_default(),
+        type_name: string(body, "type").filter(|t| !t.is_empty()),
+        children: VariablesRef(int(body, "variablesReference").unwrap_or(0)),
+    }
+}
+
+pub(crate) fn completions(body: &Value) -> Vec<Completion> {
+    let position = |item: &Value, key| int(item, key).and_then(|n| u32::try_from(n).ok());
+    list(body, "targets")
+        .iter()
+        .filter_map(|item| {
+            Some(Completion {
+                label: string(item, "label")?,
+                text: string(item, "text"),
+                start: position(item, "start"),
+                length: position(item, "length"),
+                kind: string(item, "type"),
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn breakpoint(value: &Value) -> Breakpoint {

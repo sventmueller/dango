@@ -234,6 +234,37 @@ fn requests(session: &str) -> Vec<Request> {
 }
 
 impl Demo {
+    /// The demo's workspaces as the snapshots of the servers they are on, each of which makes workspaces, and a Linux
+    /// server that has none yet (E387).
+    pub fn snapshots(&self) -> crate::Snapshots {
+        let can: Vec<String> = crate::SERVER_CAN.map(str::to_owned).to_vec();
+        let mut snapshots: Vec<crate::Snapshot> = Vec::new();
+        for workspace in self.workspaces() {
+            let at = match snapshots.iter().position(|s| s.mac == workspace.mac) {
+                Some(at) => at,
+                None => {
+                    snapshots.push(crate::Snapshot {
+                        mac: workspace.mac.clone(),
+                        prefix: format!("demo{}", snapshots.len() + 1),
+                        can: can.clone(),
+                        ..crate::Snapshot::default()
+                    });
+                    snapshots.len() - 1
+                }
+            };
+            snapshots[at].sessions.extend(self.sessions(&workspace.id));
+            snapshots[at].workspaces.push(workspace);
+        }
+        snapshots.push(crate::Snapshot {
+            mac: "build-2".into(),
+            device: crate::Device::Linux,
+            prefix: format!("demo{}", snapshots.len() + 1),
+            can,
+            ..crate::Snapshot::default()
+        });
+        crate::Snapshots::of(snapshots)
+    }
+
     /// The thread of agent session `session`, `None` for sessions that are no agent thread.
     pub fn thread(&self, session: &str) -> Option<ThreadView> {
         let found = self

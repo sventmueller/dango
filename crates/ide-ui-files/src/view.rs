@@ -12,11 +12,11 @@ use ide_project::files_panel::{Command, Kind, MenuEntry, Model, Row};
 use ide_ui_common::panel::{RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
-use ide_ui_common::util::{activate, auto_layout, guarded, item, ns, separator, set_target};
+use ide_ui_common::util::{activate, after_tracking, auto_layout, guarded, item, ns, separator, set_target};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSColor, NSControlTextEditingDelegate, NSImageAlignment, NSImageView, NSLineBreakMode, NSMenu,
     NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSProgressIndicator,
@@ -187,7 +187,9 @@ define_class!(
                     None => false,
                 };
                 if !handled && !extends_selection(self.mtm()) {
-                    self.row_clicked(view, row);
+                    let (source, view) = (self.retain(), view.retain());
+                    // A file opened while AppKit still tracks the click brings another window tab forward under it.
+                    after_tracking(move || source.row_clicked(&view, row));
                 }
             });
         }

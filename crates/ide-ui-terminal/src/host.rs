@@ -140,7 +140,9 @@ pub trait Host {
 /// A command that finished, as `Host::command_finished` hears of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finished {
-    /// The id of its block, which grows with each command of a terminal.
+    /// The program of the terminal it ran in, counted up with each start of one, as after a restart.
+    pub session: u64,
+    /// The id of its block, which grows with each command of the terminal's program.
     pub block: u64,
     pub command: String,
     /// The folder it ran in, on this Mac.

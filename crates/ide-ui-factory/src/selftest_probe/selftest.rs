@@ -167,6 +167,16 @@ pub fn view_file(window: Workspace, state: &Rc<State>, order: &ide_factory::Orde
     order_tab(window, state, order).is_some_and(|tab| tab.review().probe_click_viewed(path))
 }
 
+/// Opens the hunk `id` in the review of the order `order` as an editable excerpt (E368); whether one opened.
+pub fn open_excerpt(window: Workspace, state: &Rc<State>, order: &ide_factory::OrderId, id: &str) -> bool {
+    order_tab(window, state, order).is_some_and(|tab| tab.review().probe_open_excerpt(id))
+}
+
+/// Closes the excerpt of the hunk `id` in the review of the order `order`; whether it closed at once.
+pub fn close_excerpt(window: Workspace, state: &Rc<State>, order: &ide_factory::OrderId, id: &str) -> bool {
+    order_tab(window, state, order).is_some_and(|tab| tab.review().probe_close_excerpt(id))
+}
+
 /// What the split of the order `order` asks in its tab (E221, E222): the planner's questions, the choices of the
 /// proposed parts and the lines of a parent's sub-orders.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

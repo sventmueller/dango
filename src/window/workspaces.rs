@@ -8,6 +8,7 @@ mod closing;
 mod coming;
 mod companion;
 mod exchange;
+mod listed;
 mod panel;
 mod remote;
 #[cfg(feature = "selftest")]
@@ -15,6 +16,7 @@ mod selftest_probe;
 mod swap;
 
 pub(crate) use companion::terminals;
+pub(crate) use listed::{entry_of as listed_entry, server_of};
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -33,7 +35,7 @@ use crate::context::AppContext;
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
 pub(crate) use coming::Coming;
 pub(crate) use ide_ui_workspaces::panel::Status;
-pub(crate) use remote::ask_for_machine;
+pub(crate) use remote::{ask_for_machine, open_remote};
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
 pub(in crate::window) use swap::{Away, loosen, place_away};
@@ -101,6 +103,9 @@ pub(in crate::window) struct State {
     /// or waiting for the user.
     status: Cell<Status>,
     panel: RefCell<Option<Retained<WorkspacesPanel>>>,
+    /// The server's workspace to remove once the window closed: an added server's key, none for this Mac's, and the
+    /// id there (E378).
+    removing: RefCell<Option<(Option<String>, String)>>,
 }
 
 /// Whether workspaces are on: their symbol shows in the activity bar.
@@ -124,23 +129,48 @@ pub(crate) fn members(controller: &WindowController) -> Vec<Retained<WindowContr
 pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::panel::Row> {
     let groups = controller.context().workspaces();
     let group = groups.of(controller.id());
-    let selected = group.selected();
+    let main = is_main_group(controller);
     let mut rows: Vec<_> = members(controller)
         .iter()
-        .map(|member| ide_ui_workspaces::panel::Row {
-            id: WorkspaceId::new(member.id().get()),
-            title: title_of(member),
-            folder: member
-                .folder()
-                .project()
-                .filter(|_| crate::window::remote_of(member).is_none()),
-            remote: crate::window::remote_of(member).map(|remote| crate::remote::row(&remote)),
-            status: member.workspace().status(),
-            shown: selected.map_or(member.id() == controller.id(), |id| id == member.id().get()),
-        })
+        .filter(|member| !main || listed::server_of(member).is_none())
+        .map(|member| member_row(controller, member))
         .collect();
     coming::insert_rows(groups, &group, &mut rows);
+    if is_main_group(controller) {
+        listed::add_rows(controller, &mut rows);
+    }
     rows
+}
+
+/// The row of `member`, a workspace of `controller`'s group.
+fn member_row(controller: &WindowController, member: &WindowController) -> ide_ui_workspaces::panel::Row {
+    let selected = controller.context().workspaces().of(controller.id()).selected();
+    ide_ui_workspaces::panel::Row {
+        id: WorkspaceId::new(member.id().get()),
+        title: title_of(member),
+        folder: member
+            .folder()
+            .project()
+            .filter(|_| crate::window::remote_of(member).is_none()),
+        remote: crate::window::remote_of(member).map(|remote| crate::remote::row(&remote)),
+        status: member.workspace().status(),
+        shown: selected.map_or(member.id() == controller.id(), |id| id == member.id().get()),
+        trusted_on_phone: (crate::window::remote_of(member).is_none())
+            .then(|| member.folder().project())
+            .flatten()
+            .and_then(|folder| controller.context().server_workspaces().entry_of(&folder))
+            .is_some_and(|entry| entry.trusted_on_phone),
+    }
+}
+
+/// Whether `controller`'s group is the main one, of the window opened first, whose panel lists the workspaces of the
+/// server without a window, and which the workspaces of a closed group join.
+pub(crate) fn is_main_group(controller: &WindowController) -> bool {
+    let cx = controller.context();
+    let first = (cx.windows().all().into_iter())
+        .filter(|window| !window.is_closed())
+        .min_by_key(|window| window.id().get());
+    first.is_some_and(|first| cx.workspaces().of(first.id()).contains(controller.id().get()))
 }
 
 /// Shows workspace `target`: a window that shows comes to the front; else its windows come back at the place of the
@@ -297,28 +327,43 @@ pub(crate) fn rejoin(
     refresh(front);
 }
 
-/// Gives workspace `id` the name `name`; an empty one goes back to the folder's.
+/// Gives workspace `id` the name `name`; an empty one goes back to the folder's. The server names a listed one, at
+/// once here and on every client once it did.
 pub(crate) fn rename(controller: &WindowController, name: &str) {
+    if listed::read_only(controller) {
+        return;
+    }
     controller
         .context()
         .workspaces()
         .update(controller.id(), |group| group.rename(controller.id().get(), name));
+    if let Some(entry) = listed::entry_of(controller) {
+        crate::server_workspaces::rename(controller.context(), &entry.id, name);
+    }
     refresh(controller);
     crate::session::changed();
 }
 
-/// Moves `controller`'s workspace to `index` among its group's.
+/// Moves `controller`'s workspace to `index` among its group's, and on the server's list beside the same neighbours.
 pub(crate) fn move_to(controller: &WindowController, index: usize) {
+    if listed::read_only(controller) {
+        return;
+    }
     controller
         .context()
         .workspaces()
         .update(controller.id(), |group| group.move_to(controller.id().get(), index));
+    listed::moved(controller);
     refresh(controller);
     crate::session::changed();
 }
 
-/// The name the user gave `controller`'s workspace.
+/// The name the user gave `controller`'s workspace: the server's for a listed one, unless that is the folder's.
 pub(crate) fn name_of(controller: &WindowController) -> Option<String> {
+    if let Some(entry) = listed::entry_of(controller) {
+        let folder = super::folder_name(&entry.folder);
+        return (entry.name != folder).then_some(entry.name);
+    }
     controller
         .context()
         .workspaces()

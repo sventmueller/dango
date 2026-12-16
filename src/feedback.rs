@@ -32,6 +32,53 @@ pub(crate) fn open(cx: &AppContext, page: Page) {
     }
 }
 
+/// Opens the problem form with `report` in its first field, cut short where the address would grow too long.
+pub(crate) fn open_with_report(cx: &AppContext, report: &str) {
+    let address = format!(
+        "{}&happened={}",
+        problem_form(),
+        query_value(&fenced(report), REPORT_ROOM)
+    );
+    if cfg!(feature = "selftest") && std::env::var_os("IDE_SELFTEST").is_some() {
+        return cx.feedback().0.borrow_mut().push(address);
+    }
+    if let Some(url) = NSURL::URLWithString(&ns(&address)) {
+        NSWorkspace::sharedWorkspace().openURL(&url);
+    }
+}
+
+/// How many characters of the address the report may take; GitHub refuses addresses of about 8,000 and more.
+const REPORT_ROOM: usize = 6000;
+
+fn fenced(report: &str) -> String {
+    format!("```\n{}\n```", report.trim_end())
+}
+
+/// `text` encoded for a query, as much of it as fits in `room` characters, with `…` where it was cut.
+fn query_value(text: &str, room: usize) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        let mut encoded = String::new();
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~') {
+            encoded.push(c);
+        } else {
+            let mut bytes = [0; 4];
+            for byte in c.encode_utf8(&mut bytes).bytes() {
+                encoded.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        if out.len() + encoded.len() > room.saturating_sub(ELLIPSIS.len()) {
+            out.push_str(ELLIPSIS);
+            break;
+        }
+        out.push_str(&encoded);
+    }
+    out
+}
+
+/// `…`, encoded.
+const ELLIPSIS: &str = "%E2%80%A6";
+
 pub(crate) fn address(page: Page) -> String {
     match page {
         Page::Problem => problem_form(),
@@ -76,6 +123,15 @@ mod tests {
         for id in ["id: version", "id: macos", "id: mac"] {
             assert!(form.contains(id), "{id}");
         }
+    }
+
+    #[test]
+    fn a_report_goes_into_the_first_field_encoded_and_cut_to_fit() {
+        assert_eq!(query_value("a b&c=ü", 100), "a%20b%26c%3D%C3%BC");
+        let long = "x".repeat(10_000);
+        let cut = query_value(&long, REPORT_ROOM);
+        assert!(cut.len() <= REPORT_ROOM && cut.ends_with(ELLIPSIS), "{}", cut.len());
+        assert!(include_str!("../.github/ISSUE_TEMPLATE/bug.yml").contains("id: happened"));
     }
 
     #[test]

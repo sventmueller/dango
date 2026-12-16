@@ -73,3 +73,7 @@
 "Kopieren" = "نسخ";
 "Lädt …" = "جارٍ التحميل…";
 "Schließen" = "إغلاق";
+"Stattdessen eintippen: {}" = "اكتب بدلًا من ذلك: {}";
+"Port {} belegt von {} (PID {})" = "المنفذ {} يشغله {} (PID {})";
+"Port {} ist schon belegt" = "المنفذ {} مشغول بالفعل";
+"In die Eingabe übernehmen, ohne es auszuführen" = "يضعه في الإدخال دون تشغيله";

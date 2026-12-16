@@ -52,6 +52,7 @@ pub(super) fn run() {
         untrusted: folder("replace-untrusted", "d.rs", false),
     };
     let _ = std::fs::write(folders.b.join("more.rs"), "// more.rs\n");
+    crate::server_workspaces::list_at_once(&crate::context::app(), &folders.a);
     crate::app::open_project(&crate::context::app(), mtm, folders.a.clone());
     if let Some(controller) = window_of(&folders.a) {
         controller.open_file(&folders.a.join("a.rs"));
@@ -85,6 +86,7 @@ fn replace_clean(f: Folders) {
     let windows = window::open_windows().len();
     let before = frame_of(&controller);
     crate::window::quick_open_with(&controller, "a.rs");
+    crate::server_workspaces::list_at_once(&crate::context::app(), &f.b);
     crate::app::open_project(&crate::context::app(), mtm, f.b.clone());
     let same = window_of(&f.b).is_some_and(|w| std::ptr::eq(&*w, &*controller));
     let titles = crate::window::tab_titles(&controller);
@@ -142,6 +144,7 @@ fn edit_b(f: Folders) {
 /// the sheet has laid out its buttons.
 fn ask(f: Folders, then: fn(Folders, bool)) {
     let Some(mtm) = MainThreadMarker::new() else { return };
+    crate::server_workspaces::list_at_once(&crate::context::app(), &f.c);
     crate::app::open_project(&crate::context::app(), mtm, f.c.clone());
     let b = f.b.clone();
     wait_until(move || sheet_buttons(&b).len() == 3, move |ok| then(f, ok));
@@ -287,6 +290,7 @@ fn opened_beside(f: Folders, asked: bool, windows: usize) {
         format!("{}, unsaved {unsaved:?}", projects()),
     );
     let count = window::open_windows().len();
+    crate::server_workspaces::list_at_once(&crate::context::app(), &f.b);
     crate::app::open_project(&crate::context::app(), mtm, f.b.clone());
     check(
         "a folder open in another window comes to the front there instead",
@@ -395,8 +399,10 @@ fn closed_all(f: Folders, asked: bool, before: String) {
 /// A window whose trust sheet waits for an answer keeps its folder; the next folder gets a window of its own.
 fn waiting_window(f: Folders) {
     let Some(mtm) = MainThreadMarker::new() else { return };
+    crate::server_workspaces::list_at_once(&crate::context::app(), &f.untrusted);
     crate::app::open_project(&crate::context::app(), mtm, f.untrusted.clone());
     let asks = sheet_of(&f.untrusted).is_some();
+    crate::server_workspaces::list_at_once(&crate::context::app(), &f.a);
     crate::app::open_project(&crate::context::app(), mtm, f.a.clone());
     let kept = window_of(&f.untrusted).is_some_and(|c| c.window().is_some_and(|w| w.attachedSheet().is_some()));
     let apart = match (window_of(&f.untrusted), window_of(&f.a)) {
@@ -447,6 +453,7 @@ fn running_terminal(f: Folders) {
 fn ask_running(f: Folders, id: u64, sleeping: bool) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let shell = inspect::view(id).and_then(|view| view.shell()).unwrap_or(0);
+    crate::server_workspaces::list_at_once(&crate::context::app(), &f.c);
     crate::app::open_project(&crate::context::app(), mtm, f.c.clone());
     let a = f.a.clone();
     wait_until(

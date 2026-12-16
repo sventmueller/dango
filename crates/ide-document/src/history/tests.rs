@@ -16,7 +16,7 @@ fn version(path: &Path, text: &str, revision: u64) -> Version {
 fn order(history: &History, nanos: u64) -> Order {
     Order {
         nanos,
-        number: history.inner.handed.fetch_add(1, Ordering::Relaxed),
+        number: history.next_order().number,
     }
 }
 
@@ -179,4 +179,76 @@ fn a_save_hands_its_written_text_to_the_history() {
     assert_eq!((kept.text.to_string(), kept.reason), ("two".to_string(), Reason::Saved));
     let before = document.snapshot().replaced_version().unwrap();
     assert_eq!(before.reason, Reason::Replaced);
+}
+
+#[test]
+fn a_new_encoding_or_byte_order_mark_of_the_same_text_is_a_version_of_its_own() {
+    let dir = scratch("history-format");
+    let history = History::new(dir.join("history"));
+    let path = dir.join("a.txt");
+    let mut latin = version(&path, "zwei ü\n", 1);
+    latin.charset = Some(Charset::Latin1);
+    assert!(history.write(recent(&history, 1), &latin).unwrap());
+    assert!(
+        history
+            .write(recent(&history, 2), &version(&path, "zwei ü\n", 2))
+            .unwrap()
+    );
+    let mut bom = version(&path, "zwei ü\n", 3);
+    bom.format.bom = true;
+    assert!(history.write(recent(&history, 3), &bom).unwrap());
+    let entries = history.versions(&path).unwrap();
+    assert_eq!(entries.len(), 3);
+    let kept = history.read(&path, &entries[0].id).unwrap();
+    assert!(kept.bom && kept.encoding == "utf-8");
+}
+
+#[test]
+fn versions_past_their_age_are_neither_listed_nor_kept_without_a_new_version() {
+    let dir = scratch("history-age");
+    let history = History::new(dir.join("history"));
+    let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
+    let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()).unwrap();
+    let month = 31 * 24 * 60 * 60 * 1_000_000_000u64;
+    let old = order(&history, now - month);
+    history.write(old, &version(&a, "old a", 1)).unwrap();
+    history
+        .write(order(&history, now - month + 1), &version(&b, "old b", 1))
+        .unwrap();
+    assert!(history.versions(&a).unwrap().is_empty());
+    assert!(names(&history.folder(&a)).unwrap().is_empty(), "listing removed it");
+    history.prune_all(SystemTime::now()).unwrap();
+    assert!(
+        names(&history.folder(&b)).unwrap().is_empty(),
+        "the sweep removed the other file's"
+    );
+}
+
+#[test]
+fn orders_handed_out_never_go_back_with_the_clock() {
+    let history = History::new(PathBuf::from("/nonexistent"));
+    *history.inner.handed.lock().unwrap() = Order {
+        nanos: u64::MAX - 1,
+        number: 7,
+    };
+    let next = history.next_order();
+    assert_eq!(
+        next,
+        Order {
+            nanos: u64::MAX - 1,
+            number: 8
+        }
+    );
+}
+
+#[test]
+fn a_description_names_no_path() {
+    let dir = scratch("history-no-path");
+    let history = History::new(dir.join("history"));
+    let path = dir.join("secret-name.txt");
+    history.write(recent(&history, 1), &version(&path, "x", 1)).unwrap();
+    for entry in fs::read_dir(history.folder(&path)).unwrap() {
+        let bytes = fs::read(entry.unwrap().path()).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("secret-name"));
+    }
 }

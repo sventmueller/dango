@@ -21,6 +21,10 @@ use ide_thread::ThreadId;
 
 use ide_ui_common::util::main_soon;
 
+mod buffers;
+
+pub(crate) use buffers::EditorBuffers;
+
 pub(crate) use ide_agent::words::load_error;
 pub use ide_agent::words::{provider_error, rule_text};
 
@@ -274,13 +278,14 @@ fn allowed_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
     folders
 }
 
-/// What a thread of `choice` in `root` starts with.
+/// What a thread of `choice` in `root` starts with; `cancel` stops the folder's direnv or mise it may run (E376).
 pub fn config(
     thread: ThreadId,
     root: &Path,
     choice: &ModelChoice,
     sandbox: bool,
     diagnostics: Arc<dyn ide_agent::Diagnostics>,
+    cancel: Option<&ide_core::Cancel>,
 ) -> Result<Config, Explained> {
     let endpoint = endpoint(&choice.endpoint).ok_or_else(|| {
         Explained(splat_i18n::tf(
@@ -288,7 +293,7 @@ pub fn config(
             &[&choice.endpoint],
         ))
     })?;
-    let environment = ide_ui_common::workspace_host::environment(Duration::from_secs(15));
+    let environment = ide_ui_common::workspace_host::environment_in(root, Duration::from_secs(15), cancel);
     let http = Http::new();
     let workspace = Workspace::new(root, environment.clone(), Supervisor::global().clone(), http.clone())
         .map_err(|e| Explained(format!("{}: {}", root.display(), e.explain())))?
@@ -308,6 +313,8 @@ pub fn config(
             approval: Approval::Manual,
             sandbox,
             rules: rules(root),
+            order: false,
+            grants: Vec::new(),
         },
         prices: settings.get(&PRICES),
         listed_price: listed.as_ref().and_then(|m| m.price),

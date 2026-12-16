@@ -18,9 +18,9 @@ use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
 
 use crate::compare::clock;
 use crate::compare::input::{self, Input};
-use crate::compare::interrupt;
 use crate::compare::keys::Layout;
 use crate::compare::options::App;
+use crate::interrupt;
 
 /// The processes running `executable`.
 pub(crate) fn pids_of(executable: &Path) -> BTreeSet<libc::pid_t> {

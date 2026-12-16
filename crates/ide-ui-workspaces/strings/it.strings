@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Server di {}…";
+"Übergeordneter Ordner" = "Cartella superiore";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "La cartella viene creata nella cartella mostrata, sul server.";
+"Server hinzufügen …" = "Aggiungi server…";
+"Server entfernen" = "Rimuovi server";
+"Vertrauen vom iPhone entziehen" = "Revoca fiducia data dall’iPhone";
+"Dieser Mac" = "Questo Mac";
+"Vom iPhone vertraut" = "Attendibile dall’iPhone";

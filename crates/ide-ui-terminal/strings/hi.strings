@@ -73,3 +73,7 @@
 "Kopieren" = "कॉपी";
 "Lädt …" = "लोड हो रहा है…";
 "Schließen" = "बंद करें";
+"Stattdessen eintippen: {}" = "इसके बजाय टाइप करें: {}";
+"Port {} belegt von {} (PID {})" = "पोर्ट {} को {} (PID {}) उपयोग कर रहा है";
+"Port {} ist schon belegt" = "पोर्ट {} पहले से उपयोग में है";
+"In die Eingabe übernehmen, ohne es auszuführen" = "इसे चलाए बिना इनपुट में डालता है";

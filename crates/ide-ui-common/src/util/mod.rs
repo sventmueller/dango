@@ -19,7 +19,7 @@ pub use appkit::{
 pub use flipped::flipped;
 pub(crate) use guard::UndoGroupGuard;
 pub use guard::{FlagGuard, OnDrop, with_editing};
-pub use ide_core::main_thread::{after_frame, guarded, main_after, main_on_run_loop, main_soon};
+pub use ide_core::main_thread::{after_frame, after_tracking, guarded, main_after, main_on_run_loop, main_soon};
 pub use layout::{
     activate, auto_layout, center_in, center_y, fixed_size, framed_field, pin_edges, pin_inset, pin_sides,
 };

@@ -1,6 +1,7 @@
 //! The versions of a file with a merge conflict that git keeps in the index (E345): the common ancestor at stage 1,
 //! our side at stage 2 and theirs at stage 3, each there only where that side has the file.
 
+use std::ffi::OsString;
 use std::path::Path;
 
 use crate::diff::literal_args;
@@ -135,6 +136,51 @@ fn entry(record: &[u8]) -> Option<(usize, String)> {
     let mut fields = head.split(' ');
     let (_mode, name, stage) = (fields.next()?, fields.next()?, fields.next()?);
     Some((stage.parse().ok()?, name.to_string()))
+}
+
+/// Stages `content` as the version of `path`, a file whose conflict the user settled, whatever the working tree holds
+/// by now: the bytes go into git as `git add` would put them, with the mode the index has for the file.
+pub fn stage_content(repo: &Repository, path: &Path, content: Vec<u8>) -> Result<()> {
+    let relative = relative(repo.root(), path)?;
+    let mut target = OsString::from("--path=");
+    target.push(&relative);
+    let hashed = repo
+        .call(["hash-object", "-w", "--stdin"])
+        .args([target])
+        .input(content);
+    let blob = repo.git().ok(hashed)?.text();
+    let mode = index_mode(repo, &relative)?;
+    let update = repo
+        .call(["update-index", "--add", "--cacheinfo", mode.as_str(), blob.as_str()])
+        .args([relative.as_os_str()]);
+    repo.git().ok(update).map(drop)
+}
+
+/// The mode the index has for `relative`: its merged entry's, else ours, theirs or the base's in a conflict, else a
+/// plain file's.
+fn index_mode(repo: &Repository, relative: &Path) -> Result<String> {
+    let mut args: Vec<OsString> = ["ls-files", "--stage", "-z", "--"].map(OsString::from).to_vec();
+    args.extend(literal_args(&[relative.to_path_buf()]));
+    let listed = repo.git().ok(repo.call(args))?;
+    let preferred = nul_fields(&listed.stdout)
+        .filter_map(index_entry)
+        .min_by_key(|(stage, _)| match stage {
+            0 => 0,
+            2 => 1,
+            3 => 2,
+            _ => 3,
+        });
+    Ok(preferred.map_or_else(|| "100644".to_string(), |(_, mode)| mode))
+}
+
+/// The stage and mode of a record of `git ls-files --stage -z`.
+fn index_entry(record: &[u8]) -> Option<(u8, String)> {
+    let tab = record.iter().position(|&byte| byte == b'\t')?;
+    let head = std::str::from_utf8(record.get(..tab)?).ok()?;
+    let mut fields = head.split(' ');
+    let (mode, _blob, stage) = (fields.next()?, fields.next()?, fields.next()?);
+    let octal = !mode.is_empty() && mode.bytes().all(|byte| (b'0'..=b'7').contains(&byte));
+    octal.then_some((stage.parse().ok()?, mode.to_string()))
 }
 
 #[cfg(test)]

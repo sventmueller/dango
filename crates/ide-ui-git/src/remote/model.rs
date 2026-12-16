@@ -38,6 +38,23 @@ pub(crate) fn push_remote<'a>(names: &[&'a str]) -> Option<&'a str> {
         .copied()
 }
 
+/// The address `task` reaches: the fetch address of the upstream's remote, else of the remote a first push goes to;
+/// a push's own address where the remote has one.
+pub(crate) fn remote_url(remotes: &[ide_git::Remote], task: Task, upstream: Option<&str>) -> Option<String> {
+    let names: Vec<&str> = remotes.iter().map(|r| r.name.as_str()).collect();
+    let tracked = upstream.and_then(|upstream| {
+        names
+            .iter()
+            .filter(|name| upstream.strip_prefix(**name).is_some_and(|rest| rest.starts_with('/')))
+            .max_by_key(|name| name.len())
+            .copied()
+    });
+    let name = tracked.or_else(|| push_remote(&names))?;
+    let remote = remotes.iter().find(|r| r.name == name)?;
+    let push = (task == Task::Push).then(|| remote.push_urls.first()).flatten();
+    push.or(remote.fetch_url.as_ref()).cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,5 +98,28 @@ mod tests {
         assert_eq!(push_remote(&["fork", "origin"]), Some("origin"));
         assert_eq!(push_remote(&["fork", "upstream"]), Some("fork"));
         assert_eq!(push_remote(&[]), None);
+    }
+
+    #[test]
+    fn the_address_asked_for_is_the_upstream_remote_s_or_its_push_address() {
+        let remote = |name: &str, fetch: &str, push: &[&str]| ide_git::Remote {
+            name: name.into(),
+            fetch_url: Some(fetch.into()),
+            push_urls: push.iter().map(|url| url.to_string()).collect(),
+        };
+        let remotes = [
+            remote("origin", "https://a/x.git", &["https://a/x.git"]),
+            remote("team", "https://b/x.git", &["git@b:x.git"]),
+            remote("team/eu", "https://c/x.git", &[]),
+        ];
+        let url = |task, upstream| remote_url(&remotes, task, upstream);
+        assert_eq!(url(Task::Fetch, Some("team/main")).as_deref(), Some("https://b/x.git"));
+        assert_eq!(url(Task::Push, Some("team/main")).as_deref(), Some("git@b:x.git"));
+        assert_eq!(
+            url(Task::Pull, Some("team/eu/main")).as_deref(),
+            Some("https://c/x.git")
+        );
+        assert_eq!(url(Task::Push, None).as_deref(), Some("https://a/x.git"));
+        assert_eq!(remote_url(&[], Task::Fetch, None), None);
     }
 }

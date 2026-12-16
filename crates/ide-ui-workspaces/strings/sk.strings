@@ -48,3 +48,10 @@
 "{}, {}" = "{}, {}";
 "{}: {}" = "{}: {}";
 "{} Server …" = "Server {}…";
+"Übergeordneter Ordner" = "Nadradený priečinok";
+"Der Ordner entsteht im angezeigten Ordner auf dem Server." = "Priečinok sa vytvorí v zobrazenom priečinku na serveri.";
+"Server hinzufügen …" = "Pridať server…";
+"Server entfernen" = "Odstrániť server";
+"Vertrauen vom iPhone entziehen" = "Odobrať dôveru udelenú z iPhonu";
+"Dieser Mac" = "Tento Mac";
+"Vom iPhone vertraut" = "Dôveryhodné z iPhonu";

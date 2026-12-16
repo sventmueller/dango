@@ -85,6 +85,13 @@ impl Repository {
 
 /// Applies the hunks of `diff` at `hunks` with `call`, a `git apply` that says where; backwards when `reverse`.
 pub(crate) fn apply_hunks(git: &Git, call: Call<'_>, diff: &FileDiff, hunks: &[usize], reverse: bool) -> Result<()> {
+    let (patch, zero_context) = hunk_patch(diff, hunks, reverse)?;
+    apply_patch(git, call, patch, zero_context, reverse)
+}
+
+/// The patch of the hunks of `diff` at `hunks`, numbered for applying it backwards when `reverse`, and whether a hunk
+/// in it has no unchanged lines, which `git apply` takes only with `--unidiff-zero`.
+pub(crate) fn hunk_patch(diff: &FileDiff, hunks: &[usize], reverse: bool) -> Result<(Vec<u8>, bool)> {
     if diff.binary {
         return Err(Error::Binary {
             path: diff.path().to_path_buf(),
@@ -99,6 +106,12 @@ pub(crate) fn apply_hunks(git: &Git, call: Call<'_>, diff: &FileDiff, hunks: &[u
     let zero_context = selected
         .iter()
         .any(|h| h.lines.iter().all(|l| l.kind != LineKind::Context));
+    Ok((patch(diff, &selected, reverse)?, zero_context))
+}
+
+/// Applies `patch` with `call`, a `git apply` that says where, backwards when `reverse`; a patch that no longer
+/// fits is `Error::PatchDoesNotApply`.
+pub(crate) fn apply_patch(git: &Git, call: Call<'_>, patch: Vec<u8>, zero_context: bool, reverse: bool) -> Result<()> {
     let mut call = call.args(["--whitespace=nowarn"]);
     if reverse {
         call = call.args(["--reverse"]);
@@ -106,7 +119,7 @@ pub(crate) fn apply_hunks(git: &Git, call: Call<'_>, diff: &FileDiff, hunks: &[u
     if zero_context {
         call = call.args(["--unidiff-zero"]);
     }
-    let output = git.run(call.input(patch(diff, &selected, reverse)?))?;
+    let output = git.run(call.input(patch))?;
     if output.code == 0 {
         return Ok(());
     }
@@ -175,6 +188,24 @@ pub(crate) fn patch(diff: &FileDiff, hunks: &[&Hunk], reverse: bool) -> Result<V
         delta += i64::from(hunk.new_count) - i64::from(hunk.old_count);
     }
     Ok(out)
+}
+
+/// A patch of the mode change of `diff` alone, which [`patch`] leaves out; `None` when its mode stays.
+#[cfg(feature = "checkpoints")]
+pub(crate) fn mode_patch(diff: &FileDiff) -> Option<Vec<u8>> {
+    let (Some(old), Some(new)) = (diff.old_mode, diff.new_mode) else {
+        return None;
+    };
+    if old == new || diff.change != Change::Modified {
+        return None;
+    }
+    let path = bytes(diff.path());
+    let mut out = b"diff --git ".to_vec();
+    out.extend(quoted("a/", path));
+    out.push(b' ');
+    out.extend(quoted("b/", path));
+    out.extend(format!("\nold mode {old:o}\nnew mode {new:o}\n").as_bytes());
+    Some(out)
 }
 
 fn name_line(out: &mut Vec<u8>, marker: &[u8], prefix: &str, path: &[u8]) {
@@ -331,5 +362,17 @@ index 1111111..2222222 100644\n\
         assert!(patch(diff, &[&diff.hunks[1]], false).is_ok());
         let both: Vec<&Hunk> = diff.hunks.iter().collect();
         assert!(matches!(patch(diff, &both, false), Err(Error::Unexpected { .. })));
+    }
+
+    #[test]
+    #[cfg(feature = "checkpoints")]
+    fn a_mode_change_is_its_own_patch_and_only_of_a_changed_file() {
+        let text = b"diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n--- a/run.sh\n+++ b/run.sh\n@@ -1 +1 @@\n-a\n+b\n";
+        let diff = &parse(text).unwrap()[0];
+        let mode = String::from_utf8(mode_patch(diff).unwrap()).unwrap();
+        assert_eq!(mode, "diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n");
+        let hunks = String::from_utf8(patch(diff, &[&diff.hunks[0]], false).unwrap()).unwrap();
+        assert!(!hunks.contains("mode"), "{hunks}");
+        assert_eq!(mode_patch(&parse(TWO_HUNKS).unwrap()[0]), None, "the mode stays");
     }
 }

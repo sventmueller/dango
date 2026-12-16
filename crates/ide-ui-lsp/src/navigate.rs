@@ -178,6 +178,20 @@ pub fn references(view: &dyn Editor) {
     hold(&state, id, asked);
 }
 
+/// Lists `locations` under `title` as a code lens's command hands them over, or goes to the only one; none beeps.
+pub(crate) fn show_places(view: &dyn Editor, title: &str, locations: Vec<Location>) {
+    let state = crate::state_of(view);
+    let (id, _) = begin(&state, view);
+    match locations.as_slice() {
+        [] => end(&state, id, Ending::Empty),
+        [one] => {
+            end(&state, id, Ending::Shown);
+            go(view, one);
+        }
+        _ => list(&state, view, id, title, locations),
+    }
+}
+
 /// Starts a search for `view`, which aborts the one before; its id, and the editor's serial for the answer.
 fn begin(state: &LspState, view: &dyn Editor) -> (SearchId, crate::EditorSerial) {
     let serial = view.lsp().borrow().serial;
