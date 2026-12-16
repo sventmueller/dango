@@ -1391,7 +1391,16 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "similar",
  "splat-i18n",
+]
+
+[[package]]
+name = "ide-core-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-core",
+ "libfuzzer-sys",
 ]
 
 [[package]]
@@ -1400,9 +1409,11 @@ version = "1.0.44"
 dependencies = [
  "ide-core",
  "ide-document",
+ "ide-layout",
  "ide-net",
  "ide-process",
  "ide-product",
+ "ide-project",
  "ide-rpc",
  "ide-workspace-hack",
  "libc",
@@ -1424,6 +1435,7 @@ dependencies = [
 name = "ide-document"
 version = "1.0.0"
 dependencies = [
+ "encoding_rs",
  "ide-core",
  "ide-workspace-hack",
  "ropey",
@@ -1455,6 +1467,25 @@ version = "0.0.0"
 dependencies = [
  "ide-git",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "ide-keymap"
+version = "1.0.0"
+dependencies = [
+ "ide-core",
+ "ide-workspace-hack",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-layout"
+version = "1.0.44"
+dependencies = [
+ "ide-core",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1514,6 +1545,7 @@ dependencies = [
 name = "ide-net"
 version = "1.0.0"
 dependencies = [
+ "flate2",
  "ide-core",
  "ide-process",
  "ide-workspace-hack",
@@ -1576,6 +1608,7 @@ dependencies = [
  "ide-core",
  "ide-workspace-hack",
  "libc",
+ "serde_json",
 ]
 
 [[package]]
@@ -1785,6 +1818,7 @@ dependencies = [
  "block2",
  "dispatch2",
  "ide-core",
+ "ide-keymap",
  "ide-workspace-hack",
  "objc2",
  "objc2-app-kit",
