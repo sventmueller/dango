@@ -57,8 +57,6 @@ pub(crate) struct Ivars {
     loaded: Cell<bool>,
     /// What to show once the snapshots holding it have arrived.
     pending: RefCell<Option<Opening>>,
-    /// A periodic reading of every snapshot was skipped while neither this list nor a workspace's sessions showed.
-    missed: Cell<bool>,
     footer: Footer,
     /// What the iPhone keeps of the servers it reads directly (E306).
     kept: RefCell<crate::kept::Kept>,
@@ -95,13 +93,6 @@ define_class!(
             });
         }
 
-        #[unsafe(method(viewWillAppear:))]
-        fn will_appear(&self, animated: bool) {
-            // SAFETY: calling the superclass's implementation of the same method.
-            let _: () = unsafe { msg_send![super(self), viewWillAppear: animated] };
-            guarded((), || self.catch_up());
-        }
-
         #[unsafe(method(viewDidAppear:))]
         fn did_appear(&self, animated: bool) {
             // SAFETY: calling the superclass's implementation of the same method.
@@ -111,13 +102,8 @@ define_class!(
 
         #[unsafe(method(refreshMacs:))]
         fn refresh_macs(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                if self.lists_in_front() {
-                    self.load();
-                } else {
-                    self.ivars().missed.set(true);
-                }
-            });
+            // Also while another screen is in front, since the widget shows what this reading finds.
+            guarded((), || self.load());
         }
 
         #[unsafe(method(macPushed:))]
@@ -263,7 +249,6 @@ impl WorkspacesController {
             reload: Cell::new(false),
             loaded: Cell::new(demo),
             pending: RefCell::new(None),
-            missed: Cell::new(false),
             footer: Footer::new(mtm, demo),
             kept: RefCell::default(),
             provisional: RefCell::default(),
@@ -344,22 +329,6 @@ impl WorkspacesController {
             .as_ref()
             .map(|active| active.accounts())
             .unwrap_or_default()
-    }
-
-    /// Reads every snapshot when a periodic reading was skipped, as this list or a workspace's sessions come to show.
-    pub(crate) fn catch_up(&self) {
-        if self.ivars().missed.replace(false) {
-            self.load();
-        }
-    }
-
-    /// Whether this list or a workspace's sessions show, which the periodic reading of every snapshot keeps current;
-    /// other screens read what they show themselves.
-    fn lists_in_front(&self) -> bool {
-        let Some(top) = self.navigationController().and_then(|n| n.topViewController()) else {
-            return true;
-        };
-        std::ptr::eq(&*top, self.as_super().as_super()) || top.downcast_ref::<SessionsController>().is_some()
     }
 
     /// Asks CloudKit for every Mac's snapshot and shows them when they arrive.

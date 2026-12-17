@@ -89,13 +89,7 @@ define_class!(
         fn will_appear(&self, animated: bool) {
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewWillAppear: animated] };
-            guarded((), || {
-                self.load_git();
-                let root = self.navigationController().and_then(|n| n.viewControllers().firstObject());
-                if let Some(list) = root.as_deref().and_then(|r| r.downcast_ref::<crate::workspaces::WorkspacesController>()) {
-                    list.catch_up();
-                }
-            });
+            guarded((), || self.load_git());
         }
 
         #[unsafe(method(compose:))]

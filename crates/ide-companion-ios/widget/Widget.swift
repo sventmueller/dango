@@ -97,7 +97,7 @@ func colour(_ status: String) -> Color {
 }
 
 /// A reading older than this shows when it was made.
-let staleAfter: TimeInterval = 30 * 60
+let staleAfter: TimeInterval = 5 * 60
 
 struct Age: View {
     let content: Content
