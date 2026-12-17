@@ -2840,7 +2840,7 @@
 "„{}“ hinterlässt Dateien: {}" = "‘{}’이(가) 파일을 남깁니다: {}";
 "„{}“ ist nicht gelaufen." = "‘{}’이(가) 실행되지 않았습니다.";
 "„{}“ lässt sich nicht mitkopieren: {}" = "‘{}’을(를) 함께 복사할 수 없습니다: {}";
-"Antworten senden" = "답변 보내기";
+"Antworten senden" = "응답 보내기";
 "Aufteilung freigeben" = "분할 승인";
 "Beantworte, was du weißt; eine leere Antwort bleibt offen. „Weiter“ lässt die Runde ohne Antworten passieren." = "아는 것에 답하십시오. 빈 답변은 미결로 남습니다. ‘계속’을 누르면 답변 없이 이번 라운드를 넘깁니다.";
 "Die Aufteilung lässt sich nicht lesen." = "분할을 읽을 수 없습니다.";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "탭하여 받아쓰기";
 "Das Mikrofon hat nichts aufgenommen." = "마이크에 아무것도 녹음되지 않았습니다.";
 "Neuer Thread mit {}" = "{}(으)로 새 스레드";
-"Wird auf dem Mac erstellt …" = "Mac에서 생성 중 …";
-"Wird auf {} erstellt …" = "{}에서 생성 중 …";
+"Wird auf dem Mac erstellt …" = "Mac에서 생성 중…";
+"Wird auf {} erstellt …" = "{}에서 생성 중…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "{}에서 스레드를 열지 못했습니다. 탭하여 제거합니다.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "{}의 터미널에서 직접 입력한 것처럼 실행됩니다.";
 "Öffnet sich auf {} im Ordner des Projekts." = "{}에서 프로젝트 폴더로 열립니다.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "완료됨";
 "Eine laufende Aufgabe" = "실행 중인 프로세스 1개";
 "{} laufende Aufgaben" = "실행 중인 프로세스 {}개";
-"Wird gestoppt …" = "중지하는 중 …";
+"Wird gestoppt …" = "중지하는 중…";
 "1 Commit pushen" = "커밋 1개 푸시";
 "1 Commit von „{}“ geht nach {}." = "‘{}’의 커밋 1개가 {}(으)로 푸시됩니다.";
 "1 Änderung" = "변경 사항 1개";
@@ -2985,7 +2985,7 @@
 "Auf dem Stand" = "최신 상태";
 "Auf diesen Stand zurücksetzen" = "이 체크포인트로 복원";
 "Auf diesen Stand zurücksetzen?" = "이 체크포인트로 복원하겠습니까?";
-"Auftrag abbrechen?" = "작업 주문을 중단하겠습니까?";
+"Auftrag abbrechen?" = "작업 주문을 취소하겠습니까?";
 "Auftrag nicht geladen" = "작업 주문을 불러오지 못함";
 "Auftrag nicht gestartet" = "작업 주문을 시작하지 못함";
 "Beheben" = "수정";
@@ -3004,7 +3004,7 @@
 "Der Agent ist fertig." = "에이전트가 완료되었습니다.";
 "Der Auftrag braucht eine Beschreibung." = "작업 주문에는 설명이 필요합니다.";
 "Der Diff des Auftrags wird noch gelesen. Bitte gleich noch einmal." = "작업 주문의 차이점을 아직 읽는 중입니다. 잠시 후 다시 시도하십시오.";
-"Der Diff ist gekürzt." = "차이점이 줄어들었습니다.";
+"Der Diff ist gekürzt." = "차이점의 일부가 생략되었습니다.";
 "Der Mac hat die CI dieses Arbeitsbereichs noch nicht gelesen. Öffne ihr Panel auf dem Mac." = "Mac이 이 작업 공간의 CI를 아직 읽지 않았습니다. Mac에서 해당 패널을 여십시오.";
 "Der Mac ist gerade beschäftigt. Bitte gleich noch einmal." = "Mac이 지금 사용 중입니다. 잠시 후 다시 시도하십시오.";
 "Der Ordner ist leer." = "폴더가 비어 있습니다.";
@@ -3100,7 +3100,7 @@
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Mac의 터미널에서 직접 입력한 것처럼 실행됩니다.";
 "Terminal nicht geöffnet" = "터미널이 열리지 않음";
 "Thread nicht geöffnet" = "스레드가 열리지 않음";
-"Was soll in der Datei stehen?" = "파일에 어떤 내용을 넣을까요?";
+"Was soll in der Datei stehen?" = "파일에 어떤 내용을 넣겠습니까?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Mac에서 프로젝트 폴더로 열립니다.";
 "Mit der iPhone-App verbinden" = "iPhone 앱과 연결";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "iCloud 계정을 통해 이 Mac의 작업 공간을 iPhone 앱에 보여 주고 앱의 명령을 받습니다. 끄면 이 Mac은 iCloud에 더 이상 아무것도 쓰지 않습니다.";
@@ -3113,7 +3113,7 @@
 "Die Datei kam nicht auf dem iPhone an." = "파일이 iPhone에 도착하지 않았습니다.";
 "Das iPhone kann diese Art Datei nicht zeigen." = "iPhone에서 이 종류의 파일을 표시할 수 없습니다.";
 "iCloud nicht erreichbar" = "iCloud를 사용할 수 없음";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "작업 공간은 iCloud를 통해 전달됩니다. iPhone 설정에서 Apple 계정으로 로그인되어 있는지 확인하세요.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "작업 공간은 iCloud를 통해 전달됩니다. iPhone 설정에서 Apple 계정으로 로그인되어 있는지 확인하십시오.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud가 Mac의 응답을 전달하지 않습니다: {}";
 "{} arbeiten" = "{}개 작업 중";
 "{} warten" = "{}개 대기 중";
@@ -3239,9 +3239,9 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "이 계정은 더 이상 Mac에 없습니다.";
 "Agentenkonten" = "에이전트 계정";
 "Keine Konten" = "계정 없음";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Mac의 Dango에서 설정 > 에이전트의 „여러 계정 사용“을(를) 켜세요.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Mac의 Dango에서 설정 > 에이전트의 ‘여러 계정 사용’을 켜십시오.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "전환은 새 세션에 적용되며, 실행 중인 세션은 기존 계정을 유지합니다. 계정 추가와 제거는 Mac의 Dango에서 합니다.";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Mac에서 새 세션이 사용할 Claude 또는 Codex 계정을 선택하고, 각 구독의 사용량을 확인하세요.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Mac에서 새 세션이 사용할 Claude 또는 Codex 계정을 선택하고, 각 구독의 사용량을 확인하십시오.";
 "{} Server neu starten?" = "{} 서버를 재시작하겠습니까?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "업데이트가 설치되었지만 서버는 아직 이전 버전으로 실행 중입니다.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "재시작하면 지금 서버에서 실행 중인 항목이 종료됩니다: {}.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "언어 서버가 이미 다음 파일을 변경했습니다: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "그러면 에이전트와 Software Factory가 서버에서 빌드, 테스트, 훅 등 프로젝트의 코드를 실행합니다. 내용을 알고 있는 폴더만 신뢰하십시오.";
 "Arbeitsbereich anlegen …" = "작업 공간 생성…";
-"Arbeitsbereich auf {} anlegen" = "{}에 작업 공간 생성";
 "Beenden und entfernen" = "종료 및 제거";
 "Beim Entfernen enden: {}." = "제거하면 종료됩니다: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "서버에서 프로젝트 코드 실행 허용";
@@ -3459,4 +3458,8 @@
 "Gespeichert" = "저장됨";
 "Nicht gespeichert" = "저장 안 됨";
 "Nichts wartet, nichts arbeitet" = "기다리는 것도, 작업 중인 것도 없음";
-"Was auf dich wartet und was gerade arbeitet." = "당신을 기다리는 것과 지금 작업 중인 것.";
+"Was auf dich wartet und was gerade arbeitet." = "응답을 기다리는 항목과 지금 작업 중인 항목.";
+"Datei anhängen" = "파일 첨부";
+"Erneut ausführen" = "다시 실행";
+"Hinzugefügt" = "추가됨";
+"Neu anlegen" = "새로 만들기";

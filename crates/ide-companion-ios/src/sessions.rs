@@ -221,7 +221,7 @@ impl SessionsController {
                 Some(sel!(compose:)),
             )
         };
-        item.setAccessibilityLabel(Some(&ns(t("Neu"))), mtm);
+        item.setAccessibilityLabel(Some(&ns(t("Neu anlegen"))), mtm);
         this.navigationItem().setRightBarButtonItem(Some(&item));
         this
     }

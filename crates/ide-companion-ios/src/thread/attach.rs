@@ -162,7 +162,7 @@ impl Attacher {
         });
         configuration.setCornerStyle(UIButtonConfigurationCornerStyle::Capsule);
         button.setConfiguration(Some(&configuration));
-        button.setAccessibilityLabel(Some(&ns(t("Anhängen"))), mtm);
+        button.setAccessibilityLabel(Some(&ns(t("Datei anhängen"))), mtm);
         button.setTranslatesAutoresizingMaskIntoConstraints(false);
         activate(&[
             button.widthAnchor().constraintEqualToConstant(SIDE),

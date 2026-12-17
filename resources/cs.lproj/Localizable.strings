@@ -2767,8 +2767,8 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Přílohu „{}“ nelze přečíst.";
 "Direkt" = "Přímo";
 "Entwurf „{}“ verwerfen?" = "Zahodit koncept „{}“?";
-"Anhänge änderst du am Mac." = "Přílohy změníš na Macu.";
-"Änderungen werden gesichert, wenn du zurückgehst." = "Změny se uloží, když se vrátíš zpět.";
+"Anhänge änderst du am Mac." = "Přílohy změníte na Macu.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Změny se uloží, když se vrátíte zpět.";
 "Entwurf nicht gesichert" = "Koncept nebyl uložen";
 "Der Entwurf läuft schon als Auftrag." = "Koncept už běží jako zakázka.";
 "Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "To jde až po spuštění konceptu jako zakázky.";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Klepněte pro diktování";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon nic nenahrál.";
 "Neuer Thread mit {}" = "Nové vlákno s {}";
-"Wird auf dem Mac erstellt …" = "Vytváří se na Macu …";
-"Wird auf {} erstellt …" = "Vytváří se na {} …";
+"Wird auf dem Mac erstellt …" = "Vytváří se na Macu…";
+"Wird auf {} erstellt …" = "Vytváří se na {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Vlákno se na {} neotevřelo. Klepnutím ho odstraníte.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Spustí se v terminálu na {}, jako by byl napsán tam.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Otevře se na {} ve složce projektu.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Dokončené";
 "Eine laufende Aufgabe" = "Jeden běžící proces";
 "{} laufende Aufgaben" = "Běžící procesy: {}";
-"Wird gestoppt …" = "Zastavuje se …";
+"Wird gestoppt …" = "Zastavuje se…";
 "1 Commit pushen" = "Pushnout 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit z „{}“ jde do {}.";
 "1 Änderung" = "1 změna";
@@ -3059,11 +3059,11 @@
 "Upstream" = "Upstream";
 "Vor jedem Prompt wird der Stand des Projekts festgehalten." = "Před každým promptem se uloží stav projektu.";
 "Was soll an der Spezifikation anders werden? Der Kommentar geht an den Spezifizierer." = "Co se má na specifikaci změnit? Komentář půjde autorovi specifikace.";
-"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Co má Stavitel změnit? Zakázka se s tímto textem vrátí do stavby.";
+"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Co má stavitel změnit? Zakázka se s tímto textem vrátí do stavby.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Co má Software Factory postavit? První řádek se stane názvem.";
 "Wieder aufnehmen" = "Pokračovat";
 "Wird vom Mac geholt …" = "Načítá se z Macu…";
-"Zurück an den Builder" = "Zpět Stavitelovi";
+"Zurück an den Builder" = "Zpět staviteli";
 "{} Commits pushen" = "Pushnout {} commitů";
 "{} Commits von „{}“ gehen nach {}." = "{} commitů z „{}“ jde do {}.";
 "{} voraus · {} zurück" = "{} před · {} za";
@@ -3080,7 +3080,7 @@
 "Der Mac konnte den Thread nicht öffnen." = "Mac nemohl vlákno otevřít.";
 "Die Anfrage wartet nicht mehr." = "Požadavek už nečeká.";
 "iCloud hat den Befehl nicht angenommen." = "iCloud příkaz nepřijal.";
-"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Zakázky a terminály jsou k dispozici jen ve složkách, kterým na Macu důvěřuješ.";
+"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Zakázky a terminály jsou k dispozici jen ve složkách, kterým na Macu důvěřujete.";
 "Befehl (optional)" = "Příkaz (volitelný)";
 "Befehl ausführen" = "Spustit příkaz";
 "Datei nicht angelegt" = "Soubor nebyl vytvořen";
@@ -3113,7 +3113,7 @@
 "Die Datei kam nicht auf dem iPhone an." = "Soubor do iPhonu nedorazil.";
 "Das iPhone kann diese Art Datei nicht zeigen." = "iPhone tento typ souboru zobrazit nedokáže.";
 "iCloud nicht erreichbar" = "iCloud není dostupný";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Pracovní prostory přicházejí přes iCloud. V Nastavení iPhonu zkontroluj, že jsi přihlášený svým účtem Apple.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Pracovní prostory přicházejí přes iCloud. V Nastavení iPhonu zkontrolujte, že jste přihlášeni svým účtem Apple.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud nevydá odpověď Macu: {}";
 "{} arbeiten" = "{} pracuje";
 "{} warten" = "{} čeká";
@@ -3131,7 +3131,7 @@
 "Stand vor {} s" = "Aktualizováno před {} s";
 "Stand vor {} min" = "Aktualizováno před {} min";
 "Stand vor {} h" = "Aktualizováno před {} h";
-"Zum Aktualisieren nach unten ziehen" = "Stáhni dolů pro aktualizaci";
+"Zum Aktualisieren nach unten ziehen" = "Stáhněte dolů pro aktualizaci";
 "Weitere Anfragen warten auf dich: {}" = "Další žádosti na vás čekají: {}";
 "Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code požádal o povolení, které nešlo přečíst, a proto bylo zamítnuto: {}";
 "Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Aktualizujte aplikaci v iPhonu, abyste mohli odpovídat na požadavky.";
@@ -3239,9 +3239,9 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Účet už na Macu neexistuje.";
 "Agentenkonten" = "Účty agentů";
 "Keine Konten" = "Žádné účty";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "V Dangu na Macu zapni „Používat více účtů“ v Nastavení > Agenti.";
-"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Přepnutí platí pro nové relace; běžící si ponechají svůj účet. Účty přidávej a odebírej v Dangu na Macu.";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vyber, se kterým účtem Claude nebo Codex poběží nové relace na tvých Macích, a podívej se, kolik každé předplatné spotřebovalo.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "V Dangu na Macu zapněte „Používat více účtů“ v Nastavení > Agenti.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Přepnutí platí pro nové relace; běžící si ponechají svůj účet. Účty můžete přidávat a odebírat v Dangu na Macu.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vyberte, se kterým účtem Claude nebo Codex poběží nové relace na vašich Macích, a podívejte se, kolik každé předplatné spotřebovalo.";
 "{} Server neu starten?" = "Restartovat server {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizace je nainstalovaná, ale server stále běží ve staré verzi.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Restart ukončí, co v něm právě běží: {}.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Jazykové servery už tyto soubory změnily: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agenti a Software Factory pak na serveru spouštějí kód projektu, například buildy, testy a hooky. Důvěřujte jen složkám, jejichž obsah znáte.";
 "Arbeitsbereich anlegen …" = "Vytvořit pracovní prostor…";
-"Arbeitsbereich auf {} anlegen" = "Vytvořit pracovní prostor na {}";
 "Beenden und entfernen" = "Ukončit a odstranit";
 "Beim Entfernen enden: {}." = "Odstraněním se ukončí: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "nechat server spouštět kód projektu";
@@ -3459,4 +3458,8 @@
 "Gespeichert" = "Uloženo";
 "Nicht gespeichert" = "Neuloženo";
 "Nichts wartet, nichts arbeitet" = "Nic nečeká, nic nepracuje";
-"Was auf dich wartet und was gerade arbeitet." = "Co na tebe čeká a co právě pracuje.";
+"Was auf dich wartet und was gerade arbeitet." = "Co na vás čeká a co právě pracuje.";
+"Datei anhängen" = "Přiložit soubor";
+"Erneut ausführen" = "Spustit znovu";
+"Hinzugefügt" = "Přidáno";
+"Neu anlegen" = "Vytvořit nové";

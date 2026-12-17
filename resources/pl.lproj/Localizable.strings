@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Stuknij, aby dyktować";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon niczego nie nagrał.";
 "Neuer Thread mit {}" = "Nowy wątek z {}";
-"Wird auf dem Mac erstellt …" = "Tworzenie na Macu …";
-"Wird auf {} erstellt …" = "Tworzenie na serwerze {} …";
+"Wird auf dem Mac erstellt …" = "Tworzenie na Macu…";
+"Wird auf {} erstellt …" = "Tworzenie na serwerze {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Wątek nie został otwarty na serwerze {}. Stuknij, aby usunąć.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Jest wykonywane w terminalu na serwerze {}, tak jakby zostało tam wpisane.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Otwiera się na serwerze {} w folderze projektu.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Zakończone";
 "Eine laufende Aufgabe" = "Jeden uruchomiony proces";
 "{} laufende Aufgaben" = "Uruchomione procesy: {}";
-"Wird gestoppt …" = "Zatrzymywanie …";
+"Wird gestoppt …" = "Zatrzymywanie…";
 "1 Commit pushen" = "Wypchnij 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit z „{}” trafi do {}.";
 "1 Änderung" = "1 zmiana";
@@ -2989,7 +2989,7 @@
 "Auftrag nicht geladen" = "Zlecenie nie zostało wczytane";
 "Auftrag nicht gestartet" = "Zlecenie nie zostało uruchomione";
 "Beheben" = "Napraw";
-"Braucht dich" = "Potrzebuje Ciebie";
+"Braucht dich" = "Potrzebuje ciebie";
 "Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust." = "Commit i push działają tylko w folderze, któremu ufasz na Macu.";
 "Commits" = "Commity";
 "Committet alle Änderungen des Arbeitsbereichs." = "Commituje wszystkie zmiany obszaru roboczego.";
@@ -3013,7 +3013,7 @@
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Stan zmienił się na Macu. Wczytaj ponownie.";
 "Der Thread hat noch keine Checkpoints." = "Wątek nie ma jeszcze punktów kontrolnych.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Zdalny obszar roboczy nie może jeszcze niczego uruchamiać na serwerze.";
-"Die Antwort auf „{}“ kam nicht bei iCloud an. Die Anfrage wartet weiter; öffne die App, um zu antworten." = "Odpowiedź na „{}” nie dotarła do iCloud. Prośba nadal czeka; otwórz app, aby odpowiedzieć.";
+"Die Antwort auf „{}“ kam nicht bei iCloud an. Die Anfrage wartet weiter; öffne die App, um zu antworten." = "Odpowiedź na „{}” nie dotarła do iCloud. Prośba nadal czeka; otwórz aplikację, aby odpowiedzieć.";
 "Die Antwort des Macs ließ sich nicht lesen." = "Nie udało się odczytać odpowiedzi Maca.";
 "Die Antwort des Macs passt nicht." = "Odpowiedź Maca nie pasuje.";
 "Die Datei hat keine Änderungen." = "Plik nie ma zmian.";
@@ -3062,7 +3062,7 @@
 "Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Co ma zmienić wykonawca? Zlecenie wraca z tym tekstem do budowy.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Co ma zbudować Software Factory? Pierwszy wiersz stanie się tytułem.";
 "Wieder aufnehmen" = "Wznów";
-"Wird vom Mac geholt …" = "Pobieranie z Maca …";
+"Wird vom Mac geholt …" = "Pobieranie z Maca…";
 "Zurück an den Builder" = "Wróć do wykonawcy";
 "{} Commits pushen" = "Wypchnij commity ({})";
 "{} Commits von „{}“ gehen nach {}." = "Commity ({}) z „{}” trafią do {}.";
@@ -3105,7 +3105,7 @@
 "Mit der iPhone-App verbinden" = "Połącz z aplikacją na iPhone'a";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Pokazuje aplikacji na iPhone'a obszary robocze tego Maca przez Twoje konto iCloud i przyjmuje jej polecenia. Po wyłączeniu ten Mac nie zapisuje już niczego w iCloud.";
 "iPhone" = "iPhone";
-"Sichern ersetzt die Datei auf dem Mac." = "Zapisanie zastępuje plik na Macu.";
+"Sichern ersetzt die Datei auf dem Mac." = "Zachowanie zastępuje plik na Macu.";
 "Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Plik jest otwarty na Macu z niezachowanymi zmianami.";
 "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Plik zmienił się na Macu. Wczytaj go ponownie, a potem zmień.";
 "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone nie zapisuje plików w zdalnym obszarze roboczym.";
@@ -3241,7 +3241,7 @@
 "Keine Konten" = "Brak kont";
 "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "W Dango na Macu włącz „Używaj wielu kont” w Ustawienia > Agenty.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Zmiana dotyczy nowych sesji; trwające zachowują swoje konto. Konta dodawaj i usuwaj w Dango na Macu.";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Wybierz, z którym kontem Claude lub Codex działają nowe sesje na Twoich Macach, i zobacz, ile zużyła każda subskrypcja.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Wybierz, z którym kontem Claude lub Codex działają nowe sesje na twoich Macach, i zobacz, ile zużyła każda subskrypcja.";
 "{} Server neu starten?" = "Uruchomić ponownie serwer {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizacja jest zainstalowana, ale serwer nadal działa w starej wersji.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Ponowne uruchomienie zakończy to, co teraz w nim działa: {}.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Serwery języka zmieniły już te pliki: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agenci i Software Factory uruchamiają wtedy kod projektu na serwerze, na przykład kompilacje, testy i hooki. Ufaj tylko folderom, których zawartość znasz.";
 "Arbeitsbereich anlegen …" = "Utwórz obszar roboczy…";
-"Arbeitsbereich auf {} anlegen" = "Utwórz obszar roboczy na {}";
 "Beenden und entfernen" = "Zakończ i usuń";
 "Beim Entfernen enden: {}." = "Usunięcie zakończy: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "pozwolić serwerowi uruchamiać kod projektu";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Niezapisany";
 "Nichts wartet, nichts arbeitet" = "Nic nie czeka, nic nie pracuje";
 "Was auf dich wartet und was gerade arbeitet." = "Co na ciebie czeka i co właśnie pracuje.";
+"Datei anhängen" = "Załącz plik";
+"Erneut ausführen" = "Uruchom ponownie";
+"Hinzugefügt" = "Dodano";
+"Neu anlegen" = "Utwórz nowe";

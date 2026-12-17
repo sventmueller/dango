@@ -716,7 +716,7 @@
 "Denken" = "Denken";
 "Denkt …" = "Denkt na…";
 "Denkprozess" = "Denkproces";
-"{} Befehle ausgeführt" = "{} commando’s uitgevoerd";
+"{} Befehle ausgeführt" = "{} commando's uitgevoerd";
 "{} läuft noch" = "{} loopt nog";
 "{} laufen noch" = "{} lopen nog";
 "Denktiefe" = "Denkdiepte";
@@ -2958,12 +2958,12 @@
 "Zum Diktieren tippen" = "Tik om te dicteren";
 "Das Mikrofon hat nichts aufgenommen." = "De microfoon heeft niets opgenomen.";
 "Neuer Thread mit {}" = "Nieuwe thread met {}";
-"Wird auf dem Mac erstellt …" = "Wordt op de Mac gemaakt …";
-"Wird auf {} erstellt …" = "Wordt op {} gemaakt …";
+"Wird auf dem Mac erstellt …" = "Wordt op de Mac gemaakt…";
+"Wird auf {} erstellt …" = "Wordt op {} gemaakt…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "De thread is niet geopend op {}. Tik om te verwijderen.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Wordt uitgevoerd in de terminal op {}, alsof het daar is getypt.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Opent op {} in de map van het project.";
-"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "De terminal sluit op {}. Een opdracht die erin draait, stopt.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "De terminal sluit op {}. Een commando dat erin draait, stopt.";
 "Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "De agent sluit op {}. Waar hij mee bezig is, wordt afgebroken.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "De Mac heeft de thread niet geopend. Tik om te verwijderen.";
 "Hintergrundaufgaben" = "Achtergrondtaken";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Afgerond";
 "Eine laufende Aufgabe" = "Eén actief proces";
 "{} laufende Aufgaben" = "{} actieve processen";
-"Wird gestoppt …" = "Wordt gestopt …";
+"Wird gestoppt …" = "Wordt gestopt…";
 "1 Commit pushen" = "Push 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit van '{}' gaat naar {}.";
 "1 Änderung" = "1 wijziging";
@@ -3062,7 +3062,7 @@
 "Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Wat moet de builder wijzigen? De werkorder gaat met deze tekst terug naar de bouw.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Wat moet de Software Factory bouwen? De eerste regel wordt de titel.";
 "Wieder aufnehmen" = "Hervat";
-"Wird vom Mac geholt …" = "Wordt van de Mac gehaald …";
+"Wird vom Mac geholt …" = "Wordt van de Mac gehaald…";
 "Zurück an den Builder" = "Terug naar de builder";
 "{} Commits pushen" = "Push {} commits";
 "{} Commits von „{}“ gehen nach {}." = "{} commits van '{}' gaan naar {}.";
@@ -3079,7 +3079,7 @@
 "Der Mac antwortet nicht. Ist er wach und Dango geöffnet?" = "De Mac antwoordt niet. Is hij wakker en is Dango geopend?";
 "Der Mac konnte den Thread nicht öffnen." = "De Mac kon de thread niet openen.";
 "Die Anfrage wartet nicht mehr." = "Het verzoek wacht niet meer.";
-"iCloud hat den Befehl nicht angenommen." = "iCloud heeft de opdracht niet geaccepteerd.";
+"iCloud hat den Befehl nicht angenommen." = "iCloud heeft het commando niet geaccepteerd.";
 "Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Werkorders en terminals zijn alleen beschikbaar in mappen die je op de Mac vertrouwt.";
 "Befehl (optional)" = "Commando (optioneel)";
 "Befehl ausführen" = "Voer commando uit";
@@ -3125,7 +3125,7 @@
 "Terminal schließen" = "Sluit terminal";
 "Agent schließen" = "Sluit agent";
 "„{}“ schließen?" = "'{}' sluiten?";
-"Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet." = "De terminal sluit op de Mac. Een opdracht die erin draait, stopt.";
+"Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet." = "De terminal sluit op de Mac. Een commando dat erin draait, stopt.";
 "Der Agent schließt auf dem Mac. Woran er gerade arbeitet, bricht ab." = "De agent sluit op de Mac. Waar hij mee bezig is, wordt afgebroken.";
 "Ein offener Auftrag wird abgebrochen, ein abgeschlossener samt Protokoll und Berichten gelöscht." = "Een open werkorder wordt afgebroken; een afgeronde wordt met log en rapporten verwijderd.";
 "Stand vor {} s" = "{} s geleden bijgewerkt";
@@ -3206,7 +3206,7 @@
 "Server koppeln" = "Koppel server";
 "Server koppeln …" = "Koppel server…";
 "Server neu starten, während Agenten noch arbeiten?" = "Server herstarten terwijl agents nog werken?";
-"Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Verbonden via {}, versie {}: {} sessies in {} werkruimten.";
+"Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Verbonden via {}, versie {}: {} sessies in {} werkruimtes.";
 "Zugang über das Netzwerk" = "Toegang via het netwerk";
 "{} · bis {}" = "{} · tot {}";
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale of een tunnel bereikt de iPhone een server zonder de omweg via iCloud.";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Het account bestaat niet meer op de Mac.";
 "Agentenkonten" = "Accounts van agents";
 "Keine Konten" = "Geen accounts";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Zet in Dango op de Mac onder Instellingen > Agents ‘Meerdere accounts gebruiken’ aan.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Zet in Dango op de Mac onder Instellingen > Agents 'Meerdere accounts gebruiken' aan.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Een wissel geldt voor nieuwe sessies; lopende sessies houden hun account. Voeg accounts toe en verwijder ze in Dango op de Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Kies met welk Claude- of Codex-account nieuwe sessies op je Macs draaien, en zie hoeveel elk abonnement heeft verbruikt.";
 "{} Server neu starten?" = "{}-server herstarten?";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "De taalservers hebben deze bestanden al gewijzigd: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agents en de Software Factory voeren dan code van het project uit op de server, zoals builds, tests en hooks. Vertrouw alleen mappen waarvan je de inhoud kent.";
 "Arbeitsbereich anlegen …" = "Maak werkruimte aan…";
-"Arbeitsbereich auf {} anlegen" = "Maak werkruimte aan op {}";
 "Beenden und entfernen" = "Beëindig en verwijder";
 "Beim Entfernen enden: {}." = "Verwijderen beëindigt: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "de server de code van het project laten uitvoeren";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Niet bewaard";
 "Nichts wartet, nichts arbeitet" = "Niets wacht, niets is bezig";
 "Was auf dich wartet und was gerade arbeitet." = "Wat op je wacht en wat nu bezig is.";
+"Datei anhängen" = "Voeg bijlage toe";
+"Erneut ausführen" = "Voer opnieuw uit";
+"Hinzugefügt" = "Toegevoegd";
+"Neu anlegen" = "Maak nieuw";

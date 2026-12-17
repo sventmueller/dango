@@ -1985,8 +1985,8 @@
 "Abnehmen geht erst mit einem gültigen Prüfbericht." = "Penerimaan memerlukan laporan pemeriksaan yang valid.";
 "Anfrage des Agenten" = "Permintaan Agen";
 "Der Auftrag wartet auf deine Antwort oder Freigabe. Frage und Befehl stehen in der Sitzung des Agenten." = "Order kerja menunggu jawaban atau izin Anda. Pertanyaan dan perintahnya ada di sesi agen.";
-"Antwort" = "Balasan";
-"Antwort senden" = "Kirim Balasan";
+"Antwort" = "Jawaban";
+"Antwort senden" = "Kirim Jawaban";
 "Software Factory" = "Software Factory";
 "Software-Factory-Einstellungen …" = "Pengaturan Software Factory…";
 "Neuer Auftrag …" = "Order Kerja Baru…";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Ketuk untuk mendikte";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon tidak merekam apa pun.";
 "Neuer Thread mit {}" = "Thread baru dengan {}";
-"Wird auf dem Mac erstellt …" = "Sedang dibuat di Mac …";
-"Wird auf {} erstellt …" = "Sedang dibuat di {} …";
+"Wird auf dem Mac erstellt …" = "Sedang dibuat di Mac…";
+"Wird auf {} erstellt …" = "Sedang dibuat di {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Thread tidak dibuka di {}. Ketuk untuk menghapus.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Berjalan di terminal pada {}, seolah diketik di sana.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Terbuka di {} pada folder proyek.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Selesai";
 "Eine laufende Aufgabe" = "Satu proses berjalan";
 "{} laufende Aufgaben" = "{} proses berjalan";
-"Wird gestoppt …" = "Menghentikan …";
+"Wird gestoppt …" = "Menghentikan…";
 "1 Commit pushen" = "Push 1 Commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit dari “{}” dikirim ke {}.";
 "1 Änderung" = "1 perubahan";
@@ -3113,7 +3113,7 @@
 "Die Datei kam nicht auf dem iPhone an." = "File tidak sampai ke iPhone.";
 "Das iPhone kann diese Art Datei nicht zeigen." = "iPhone tidak dapat menampilkan jenis file ini.";
 "iCloud nicht erreichbar" = "iCloud Tidak Tersedia";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Ruang kerja datang melalui iCloud. Periksa di Pengaturan iPhone bahwa kamu masuk dengan Akun Apple-mu.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Ruang kerja datang melalui iCloud. Periksa di Pengaturan iPhone bahwa Anda masuk dengan Akun Apple Anda.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud tidak menyerahkan jawaban Mac: {}";
 "{} arbeiten" = "{} bekerja";
 "{} warten" = "{} menunggu";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Akun tersebut tidak ada lagi di Mac.";
 "Agentenkonten" = "Akun Agen";
 "Keine Konten" = "Tidak Ada Akun";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Di Dango pada Mac, nyalakan „Gunakan Beberapa Akun“ di Pengaturan > Agen.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Di Dango pada Mac, nyalakan “Gunakan Beberapa Akun” di Pengaturan > Agen.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Peralihan berlaku untuk sesi baru; sesi yang berjalan tetap memakai akunnya. Tambah dan hapus akun di Dango pada Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Pilih akun Claude atau Codex yang dipakai sesi baru di Mac Anda, dan lihat seberapa banyak setiap langganan telah terpakai.";
 "{} Server neu starten?" = "Mulai Ulang Server {}?";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Server bahasa sudah mengubah file berikut: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agen dan Software Factory kemudian menjalankan kode proyek di server, seperti build, tes, dan hook. Hanya percayai folder yang isinya Anda ketahui.";
 "Arbeitsbereich anlegen …" = "Buat Ruang Kerja…";
-"Arbeitsbereich auf {} anlegen" = "Buat Ruang Kerja di {}";
 "Beenden und entfernen" = "Akhiri dan Hapus";
 "Beim Entfernen enden: {}." = "Menghapusnya akan mengakhiri: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "izinkan server menjalankan kode proyek";
@@ -3459,4 +3458,8 @@
 "Gespeichert" = "Tersimpan";
 "Nicht gespeichert" = "Belum tersimpan";
 "Nichts wartet, nichts arbeitet" = "Tidak ada yang menunggu, tidak ada yang bekerja";
-"Was auf dich wartet und was gerade arbeitet." = "Apa yang menunggumu dan apa yang sedang bekerja.";
+"Was auf dich wartet und was gerade arbeitet." = "Apa yang menunggu Anda dan apa yang sedang bekerja.";
+"Datei anhängen" = "Lampirkan File";
+"Erneut ausführen" = "Jalankan Lagi";
+"Hinzugefügt" = "Ditambahkan";
+"Neu anlegen" = "Buat Baru";

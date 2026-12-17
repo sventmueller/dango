@@ -7,11 +7,11 @@ use std::ptr::NonNull;
 use block2::RcBlock;
 use ide_companion::{Kind, Session, Status, agent_colour, agent_four_colours};
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGLineCap, CGLineJoin};
-use objc2_foundation::{NSBundle, NSString};
+use objc2_foundation::{NSAttributedString, NSBundle, NSDictionary, NSString};
 use objc2_ui_kit::{
     UIBezierPath, UIColor, UIFont, UIGraphicsImageRenderer, UIGraphicsImageRendererContext, UIImage,
     UIImageRenderingMode, UIImageSymbolConfiguration, UIImageSymbolScale, UIListContentConfiguration, UITableView,
@@ -319,4 +319,13 @@ fn draw_git(full: f64) {
     lines.setLineCapStyle(CGLineCap::Round);
     UIColor::blackColor().setStroke();
     lines.stroke();
+}
+
+/// `text` in `colour`, for a line that mixes colours.
+pub(crate) fn coloured(text: &str, colour: &UIColor) -> Retained<NSAttributedString> {
+    // SAFETY: the attribute name is an immutable string UIKit exports.
+    let key = unsafe { objc2_ui_kit::NSForegroundColorAttributeName };
+    let attributes = NSDictionary::from_slices(&[key], &[colour.as_ref() as &AnyObject]);
+    // SAFETY: the foreground colour attribute holds a colour, as UIKit expects.
+    unsafe { NSAttributedString::initWithString_attributes(NSAttributedString::alloc(), &ns(text), Some(&attributes)) }
 }

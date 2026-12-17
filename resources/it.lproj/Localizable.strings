@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Tocca per dettare";
 "Das Mikrofon hat nichts aufgenommen." = "Il microfono non ha registrato nulla.";
 "Neuer Thread mit {}" = "Nuovo thread con {}";
-"Wird auf dem Mac erstellt …" = "In creazione sul Mac …";
-"Wird auf {} erstellt …" = "In creazione su {} …";
+"Wird auf dem Mac erstellt …" = "In creazione sul Mac…";
+"Wird auf {} erstellt …" = "In creazione su {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Il thread non è stato aperto su {}. Tocca per rimuoverlo.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Viene eseguito nel terminale di {}, come se fosse digitato lì.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Si apre su {} nella cartella del progetto.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Concluse";
 "Eine laufende Aufgabe" = "Un processo in corso";
 "{} laufende Aufgaben" = "{} processi in corso";
-"Wird gestoppt …" = "Interruzione …";
+"Wird gestoppt …" = "Interruzione…";
 "1 Commit pushen" = "Fai il push di 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit di “{}” va su {}.";
 "1 Änderung" = "1 modifica";
@@ -3110,10 +3110,10 @@
 "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Il file è cambiato sul Mac. Ricaricalo e poi modificalo.";
 "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "L'iPhone non scrive file in uno spazio di lavoro remoto.";
 "Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Il file supera i 20 MB e resta sul Mac.";
-"Die Datei kam nicht auf dem iPhone an." = "Il file non è arrivato sull'iPhone.";
-"Das iPhone kann diese Art Datei nicht zeigen." = "L'iPhone non può mostrare questo tipo di file.";
+"Die Datei kam nicht auf dem iPhone an." = "Il file non è arrivato sull’iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "L’iPhone non può mostrare questo tipo di file.";
 "iCloud nicht erreichbar" = "iCloud non disponibile";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Gli spazi di lavoro arrivano tramite iCloud. Controlla nelle Impostazioni dell'iPhone di aver effettuato l'accesso con il tuo Account Apple.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Gli spazi di lavoro arrivano tramite iCloud. Controlla nelle Impostazioni dell’iPhone di aver effettuato l’accesso con il tuo Account Apple.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud non consegna la risposta del Mac: {}";
 "{} arbeiten" = "{} al lavoro";
 "{} warten" = "{} in attesa";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "L’account non esiste più sul Mac.";
 "Agentenkonten" = "Account degli agenti";
 "Keine Konten" = "Nessun account";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "In Dango sul Mac, attiva «Usa più account» in Impostazioni > Agenti.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "In Dango sul Mac, attiva “Usa più account” in Impostazioni > Agenti.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Un cambio vale per le nuove sessioni; quelle in corso mantengono il proprio account. Aggiungi e rimuovi account in Dango sul Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Scegli con quale account Claude o Codex vengono eseguite le nuove sessioni sui tuoi Mac e guarda quanto ha consumato ogni abbonamento.";
 "{} Server neu starten?" = "Riavviare il server di {}?";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "I server di linguaggio hanno già modificato questi file: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Gli agenti e la Software Factory eseguono poi codice del progetto sul server, come build, test e hook. Fidati solo delle cartelle di cui conosci il contenuto.";
 "Arbeitsbereich anlegen …" = "Crea spazio di lavoro…";
-"Arbeitsbereich auf {} anlegen" = "Crea spazio di lavoro su {}";
 "Beenden und entfernen" = "Termina e rimuovi";
 "Beim Entfernen enden: {}." = "La rimozione termina: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "lasciare che il server esegua il codice del progetto";
@@ -3432,7 +3431,7 @@
 "Diese App bringt keinen Server für den Rechner mit." = "Questa app non include un server per questo computer.";
 "Diesem Ordner vertrauen?" = "Fidarsi di questa cartella?";
 "Dieser Mac" = "Questo Mac";
-"Ein Mac mit {} verbindet sich von selbst, sobald dort unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ eingeschaltet ist. Einen Linux-Server koppelst du hier." = "Un Mac con {} si collega da solo non appena lì è attivato “Collega all'app per iPhone” in Impostazioni > Generali. Abbina qui un server Linux.";
+"Ein Mac mit {} verbindet sich von selbst, sobald dort unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ eingeschaltet ist. Einen Linux-Server koppelst du hier." = "Un Mac con {} si collega da solo non appena lì è attivato “Collega all’app per iPhone” in Impostazioni > Generali. Abbina qui un server Linux.";
 "Es laufen noch Aufträge: {}. Halte sie zuerst in der Software Factory an." = "Ci sono ancora ordini di lavoro in esecuzione: {}. Interrompili prima nella Software Factory.";
 "Für diesen Rechner gibt es keinen Server." = "Non c’è nessun server per questo computer.";
 "Hier anlegen" = "Crea qui";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Non salvata";
 "Nichts wartet, nichts arbeitet" = "Niente in attesa, niente al lavoro";
 "Was auf dich wartet und was gerade arbeitet." = "Cosa ti aspetta e cosa è al lavoro in questo momento.";
+"Datei anhängen" = "Allega file";
+"Erneut ausführen" = "Esegui di nuovo";
+"Hinzugefügt" = "Aggiunto";
+"Neu anlegen" = "Crea nuovo";

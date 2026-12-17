@@ -2067,7 +2067,7 @@
 "Von {} ist keine Kopie gesichert." = "Kopija datoteke {} nije spremljena.";
 "Bericht öffnen" = "Otvori izvješće";
 "Der Auftrag hat {} nicht geschrieben." = "Radni nalog nije zapisao {}.";
-"Zurück an den Builder …" = "Vrati izvođaču…";
+"Zurück an den Builder …" = "Natrag izvođaču…";
 "Kriterien ändern …" = "Promijeni kriterije…";
 "Von Hand weiter" = "Nastavi ručno";
 "Zurück an die Software Factory" = "Vrati u Software Factory";
@@ -2767,8 +2767,8 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Privitak “{}” nije moguće pročitati.";
 "Direkt" = "Izravno";
 "Entwurf „{}“ verwerfen?" = "Odbaciti skicu “{}”?";
-"Anhänge änderst du am Mac." = "Privitke mijenjaš na Macu.";
-"Änderungen werden gesichert, wenn du zurückgehst." = "Promjene se spremaju kad se vratiš natrag.";
+"Anhänge änderst du am Mac." = "Privitke mijenjate na Macu.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Promjene se spremaju kad se vratite natrag.";
 "Entwurf nicht gesichert" = "Skica nije spremljena";
 "Der Entwurf läuft schon als Auftrag." = "Skica se već izvodi kao radni nalog.";
 "Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "To je moguće tek kad se skica pokrene kao radni nalog.";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Dodirnite za diktiranje";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon nije ništa snimio.";
 "Neuer Thread mit {}" = "Nova nit s {}";
-"Wird auf dem Mac erstellt …" = "Stvara se na Macu …";
-"Wird auf {} erstellt …" = "Stvara se na poslužitelju {} …";
+"Wird auf dem Mac erstellt …" = "Stvara se na Macu…";
+"Wird auf {} erstellt …" = "Stvara se na poslužitelju {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Nit se nije otvorila na poslužitelju {}. Dodirnite za uklanjanje.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Izvršava se u terminalu na poslužitelju {}, kao da je ondje utipkano.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Otvara se na poslužitelju {} u mapi projekta.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Završeni";
 "Eine laufende Aufgabe" = "Jedan pokrenuti proces";
 "{} laufende Aufgaben" = "Pokrenutih procesa: {}";
-"Wird gestoppt …" = "Zaustavlja se …";
+"Wird gestoppt …" = "Zaustavlja se…";
 "1 Commit pushen" = "Push 1 commita";
 "1 Commit von „{}“ geht nach {}." = "1 commit iz “{}” ide na {}.";
 "1 Änderung" = "1 promjena";
@@ -3059,11 +3059,11 @@
 "Upstream" = "Upstream";
 "Vor jedem Prompt wird der Stand des Projekts festgehalten." = "Prije svakog prompta sprema se stanje projekta.";
 "Was soll an der Spezifikation anders werden? Der Kommentar geht an den Spezifizierer." = "Što treba promijeniti u specifikaciji? Komentar ide specifikatoru.";
-"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Što Izvođač treba promijeniti? Radni nalog s ovim tekstom ide natrag na izradu.";
+"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Što izvođač treba promijeniti? Radni nalog s ovim tekstom ide natrag na izradu.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Što Software Factory treba izraditi? Prvi redak postaje naslov.";
 "Wieder aufnehmen" = "Nastavi";
 "Wird vom Mac geholt …" = "Dohvaćanje s Maca…";
-"Zurück an den Builder" = "Natrag Izvođaču";
+"Zurück an den Builder" = "Natrag izvođaču";
 "{} Commits pushen" = "Push commitova: {}";
 "{} Commits von „{}“ gehen nach {}." = "Broj commitova: {}. Idu iz “{}” na {}.";
 "{} voraus · {} zurück" = "Ispred: {} · iza: {}";
@@ -3080,7 +3080,7 @@
 "Der Mac konnte den Thread nicht öffnen." = "Mac nije mogao otvoriti nit.";
 "Die Anfrage wartet nicht mehr." = "Zahtjev više ne čeka.";
 "iCloud hat den Befehl nicht angenommen." = "iCloud nije prihvatio naredbu.";
-"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Radni nalozi i terminali dostupni su samo u mapama kojima vjeruješ na Macu.";
+"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Radni nalozi i terminali dostupni su samo u mapama kojima vjerujete na Macu.";
 "Befehl (optional)" = "Naredba (neobavezno)";
 "Befehl ausführen" = "Izvrši naredbu";
 "Datei nicht angelegt" = "Datoteka nije stvorena";
@@ -3113,7 +3113,7 @@
 "Die Datei kam nicht auf dem iPhone an." = "Datoteka nije stigla na iPhone.";
 "Das iPhone kann diese Art Datei nicht zeigen." = "iPhone ne može prikazati ovu vrstu datoteke.";
 "iCloud nicht erreichbar" = "iCloud nije dostupan";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Radni prostori dolaze putem iClouda. U Postavkama iPhonea provjeri jesi li prijavljen svojim Apple računom.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Radni prostori dolaze putem iClouda. U Postavkama iPhonea provjerite jeste li prijavljeni svojim Apple računom.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ne predaje odgovor Maca: {}";
 "{} arbeiten" = "{} radi";
 "{} warten" = "{} čeka";
@@ -3131,7 +3131,7 @@
 "Stand vor {} s" = "Ažurirano prije {} s";
 "Stand vor {} min" = "Ažurirano prije {} min";
 "Stand vor {} h" = "Ažurirano prije {} h";
-"Zum Aktualisieren nach unten ziehen" = "Povuci prema dolje za osvježavanje";
+"Zum Aktualisieren nach unten ziehen" = "Povucite prema dolje za osvježavanje";
 "Weitere Anfragen warten auf dich: {}" = "Još zahtjeva čeka na vas: {}";
 "Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code zatražio je dozvolu koja se nije mogla pročitati pa je odbijena: {}";
 "Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Ažurirajte aplikaciju na iPhoneu da biste odgovarali na zahtjeve.";
@@ -3239,9 +3239,9 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Račun više ne postoji na Macu.";
 "Agentenkonten" = "Računi agenata";
 "Keine Konten" = "Nema računa";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "U Dangu na Macu uključi „Koristi više računa“ u Postavke > Agenti.";
-"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Promjena vrijedi za nove sesije; one koje su u tijeku zadržavaju svoj račun. Račune dodaj i ukloni u Dangu na Macu.";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Odaberi s kojim računom za Claude ili Codex rade nove sesije na tvojim Macovima i pogledaj koliko je svaka pretplata potrošila.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "U Dangu na Macu uključite “Koristi više računa” u Postavkama > Agenti.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Promjena vrijedi za nove sesije; one koje su u tijeku zadržavaju svoj račun. Račune dodajete i uklanjate u Dangu na Macu.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Odaberite s kojim računom za Claude ili Codex rade nove sesije na vašim Macovima i pogledajte koliko je svaka pretplata potrošila.";
 "{} Server neu starten?" = "Ponovno pokrenuti poslužitelj {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Ažuriranje je instalirano, ali poslužitelj i dalje radi sa starom verzijom.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Ponovno pokretanje prekida ono što se u njemu trenutačno izvodi: {}.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Jezični poslužitelji već su promijenili ove datoteke: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agenti i Software Factory tada na poslužitelju pokreću kod projekta, primjerice buildove, testove i hookove. Vjerujte samo mapama čiji sadržaj poznajete.";
 "Arbeitsbereich anlegen …" = "Stvori radni prostor…";
-"Arbeitsbereich auf {} anlegen" = "Stvori radni prostor na {}";
 "Beenden und entfernen" = "Završi i ukloni";
 "Beim Entfernen enden: {}." = "Uklanjanjem se završava: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "dopustiti poslužitelju da pokreće kod projekta";
@@ -3459,4 +3458,8 @@
 "Gespeichert" = "Spremljeno";
 "Nicht gespeichert" = "Nije spremljeno";
 "Nichts wartet, nichts arbeitet" = "Ništa ne čeka, ništa ne radi";
-"Was auf dich wartet und was gerade arbeitet." = "Što te čeka i što upravo radi.";
+"Was auf dich wartet und was gerade arbeitet." = "Što vas čeka i što upravo radi.";
+"Datei anhängen" = "Priloži datoteku";
+"Erneut ausführen" = "Pokreni ponovno";
+"Hinzugefügt" = "Dodano";
+"Neu anlegen" = "Izradi novo";

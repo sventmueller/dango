@@ -689,7 +689,7 @@
 "Ablehnen" = "Denega";
 "Alle {} Zeilen zeigen" = "Mostra les {} línies";
 "Andere Antwort …" = "Una altra resposta…";
-"Mehrere möglich" = "Se'n poden triar diverses";
+"Mehrere möglich" = "Se’n poden triar diverses";
 "Anfrage für {} zurückgezogen" = "S’ha retirat la sol·licitud per a {}";
 "Anmeldung nötig" = "Cal iniciar la sessió";
 "Anmeldung" = "Inici de sessió";
@@ -2943,14 +2943,14 @@
 "Der Schlüsselbund lehnte ab:" = "El clauer ho ha rebutjat:";
 "Gespräche laufen mit deinem eigenen Schlüssel direkt vom iPhone zu OpenAI. Jede Gesprächsminute kostet etwa 2 bis 5 Cent; nach 2 Minuten Stille endet ein Gespräch von selbst. Der Schlüssel bleibt im Schlüsselbund dieses iPhones." = "Les converses van directament de l’iPhone a OpenAI amb la teva pròpia clau. Cada minut costa uns 2 a 5 cèntims; una conversa acaba sola després de 2 minuts de silenci. La clau es queda al clauer d’aquest iPhone.";
 "{} hört zu, wenn du mit deinen Arbeitsbereichen sprichst." = "{} escolta quan parles amb els teus espais de treball.";
-"Foto aufnehmen" = "Fer foto";
+"Foto aufnehmen" = "Fes una foto";
 "Fotos" = "Fotos";
 "{} nimmt Fotos auf, die du an eine Nachricht anhängst." = "{} fa fotos que adjuntes a un missatge.";
 "1 Bild" = "1 imatge";
 "{} Bilder" = "{} imatges";
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Amb una clau d’OpenAI controles l’app amb la veu: el micròfon de la llista parla amb tots els espais de treball, el del camp d’entrada dicta el teu missatge.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Inicia sessió a OpenAI, crea una clau nova a «API keys», copia-la i enganxa-la aquí. Comença per «sk-».";
-"Schlüssel bei OpenAI erstellen" = "Crear una clau a OpenAI";
+"Schlüssel bei OpenAI erstellen" = "Crea una clau a OpenAI";
 "Das letzte Gespräch kostete etwa {} US-Cent." = "L’última conversa va costar uns {} cèntims de dòlar.";
 "Die Spracheingabe ist fehlgeschlagen" = "El dictat ha fallat";
 "Hört zu, zum Übernehmen tippen" = "Escoltant, toca per inserir";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Toca per dictar";
 "Das Mikrofon hat nichts aufgenommen." = "El micròfon no ha enregistrat res.";
 "Neuer Thread mit {}" = "Fil nou amb {}";
-"Wird auf dem Mac erstellt …" = "S’està creant al Mac …";
-"Wird auf {} erstellt …" = "S’està creant a {} …";
+"Wird auf dem Mac erstellt …" = "S’està creant al Mac…";
+"Wird auf {} erstellt …" = "S’està creant a {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "El fil no s’ha obert a {}. Toca per eliminar-lo.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "S’executa al terminal de {} com si s’hi hagués escrit.";
 "Öffnet sich auf {} im Ordner des Projekts." = "S’obre a {} a la carpeta del projecte.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Acabades";
 "Eine laufende Aufgabe" = "Un procés en curs";
 "{} laufende Aufgaben" = "{} processos en curs";
-"Wird gestoppt …" = "S’està aturant …";
+"Wird gestoppt …" = "S’està aturant…";
 "1 Commit pushen" = "Fes push d’1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit de “{}” va a {}.";
 "1 Änderung" = "1 canvi";
@@ -3082,7 +3082,7 @@
 "iCloud hat den Befehl nicht angenommen." = "iCloud no ha acceptat l’ordre.";
 "Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Les ordres de treball i els terminals només estan disponibles a les carpetes en què confies al Mac.";
 "Befehl (optional)" = "Ordre (opcional)";
-"Befehl ausführen" = "Executar l’ordre";
+"Befehl ausführen" = "Executa l’ordre";
 "Datei nicht angelegt" = "No s’ha creat el fitxer";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "L’iPhone no crea fitxers per a claus i credencials.";
 "Dateiname" = "Nom del fitxer";
@@ -3092,7 +3092,7 @@
 "Die Datei braucht einen Namen." = "El fitxer necessita un nom.";
 "Die Zeile darf keine Zeilenumbrüche oder Steuerzeichen enthalten." = "La línia no pot contenir salts de línia ni caràcters de control.";
 "Eine Datei dieses Namens gibt es schon." = "Ja existeix un fitxer amb aquest nom.";
-"Eingabe senden" = "Enviar l’entrada";
+"Eingabe senden" = "Envia l’entrada";
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "S’envia al programa en execució amb la tecla Retorn, per exemple com a resposta a una pregunta.";
 "Im Terminal läuft gerade ein Befehl." = "Hi ha una ordre en execució al terminal.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Ara hi ha una altra ordre en execució al terminal.";
@@ -3110,10 +3110,10 @@
 "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "El fitxer ha canviat al Mac. Torna'l a carregar i després canvia'l.";
 "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "L'iPhone no escriu fitxers en un espai de treball remot.";
 "Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "El fitxer ocupa més de 20 MB i es queda al Mac.";
-"Die Datei kam nicht auf dem iPhone an." = "El fitxer no ha arribat a l'iPhone.";
-"Das iPhone kann diese Art Datei nicht zeigen." = "L'iPhone no pot mostrar aquest tipus de fitxer.";
+"Die Datei kam nicht auf dem iPhone an." = "El fitxer no ha arribat a l’iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "L’iPhone no pot mostrar aquest tipus de fitxer.";
 "iCloud nicht erreichbar" = "iCloud no disponible";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Els espais de treball arriben a través d'iCloud. Comprova a la configuració de l'iPhone que has iniciat sessió amb el teu compte d'Apple.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Els espais de treball arriben a través d’iCloud. Comprova a la configuració de l’iPhone que has iniciat sessió amb el teu compte d’Apple.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud no lliura la resposta del Mac: {}";
 "{} arbeiten" = "{} treballant";
 "{} warten" = "{} esperant";
@@ -3239,9 +3239,9 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "El compte ja no existeix al Mac.";
 "Agentenkonten" = "Comptes dels agents";
 "Keine Konten" = "Cap compte";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Al Dango del Mac, activa «Utilitza diversos comptes» a Configuració > Agents.";
-"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Un canvi s'aplica a les sessions noves; les que estan en curs mantenen el seu compte. Afegeix i elimina comptes al Dango del Mac.";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Tria amb quin compte de Claude o Codex s'executen les sessions noves als teus Mac i consulta quant ha consumit cada subscripció.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Al Dango del Mac, activa “Utilitza diversos comptes” a Configuració > Agents.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Un canvi s’aplica a les sessions noves; les que estan en curs mantenen el seu compte. Afegeix i elimina comptes al Dango del Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Tria amb quin compte de Claude o Codex s’executen les sessions noves als teus Mac i consulta quant ha consumit cada subscripció.";
 "{} Server neu starten?" = "Vols reiniciar el servidor del {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "L’actualització està instal·lada, però el servidor encara executa la versió antiga.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Un reinici acaba el que s’hi executa ara mateix: {}.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Els servidors de llenguatge ja han canviat aquests fitxers: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Aleshores els agents i la Software Factory executen codi del projecte al servidor, com ara compilacions, proves i hooks. Confia només en carpetes el contingut de les quals coneixes.";
 "Arbeitsbereich anlegen …" = "Crea un espai de treball…";
-"Arbeitsbereich auf {} anlegen" = "Crea un espai de treball a {}";
 "Beenden und entfernen" = "Finalitza i elimina";
 "Beim Entfernen enden: {}." = "En eliminar-lo s’aturarà: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "deixar que el servidor executi el codi del projecte";
@@ -3432,7 +3431,7 @@
 "Diese App bringt keinen Server für den Rechner mit." = "Aquesta app no inclou cap servidor per a aquest ordinador.";
 "Diesem Ordner vertrauen?" = "Vols confiar en aquesta carpeta?";
 "Dieser Mac" = "Aquest Mac";
-"Ein Mac mit {} verbindet sich von selbst, sobald dort unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ eingeschaltet ist. Einen Linux-Server koppelst du hier." = "Un Mac amb {} es connecta tot sol quan s’hi activa “Connecta amb l'app de l'iPhone” a Configuració > General. Vincula aquí un servidor Linux.";
+"Ein Mac mit {} verbindet sich von selbst, sobald dort unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ eingeschaltet ist. Einen Linux-Server koppelst du hier." = "Un Mac amb {} es connecta tot sol quan s’hi activa “Connecta amb l’app de l’iPhone” a Configuració > General. Vincula aquí un servidor Linux.";
 "Es laufen noch Aufträge: {}. Halte sie zuerst in der Software Factory an." = "Encara s’estan executant ordres de treball: {}. Atura-les primer a la Software Factory.";
 "Für diesen Rechner gibt es keinen Server." = "No hi ha cap servidor per a aquest ordinador.";
 "Hier anlegen" = "Crea aquí";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "No desat";
 "Nichts wartet, nichts arbeitet" = "Res no espera, res no treballa";
 "Was auf dich wartet und was gerade arbeitet." = "El que t’espera i el que treballa ara mateix.";
+"Datei anhängen" = "Adjunta un fitxer";
+"Erneut ausführen" = "Torna a executar";
+"Hinzugefügt" = "Afegit";
+"Neu anlegen" = "Nou";

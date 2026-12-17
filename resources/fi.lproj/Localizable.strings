@@ -2767,7 +2767,7 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Liitettä ”{}” ei voi lukea.";
 "Direkt" = "Suoraan";
 "Entwurf „{}“ verwerfen?" = "Hylätäänkö luonnos ”{}”?";
-"Anhänge änderst du am Mac." = "Liitteitä muutetaan Macissa.";
+"Anhänge änderst du am Mac." = "Liitteitä muutat Macissa.";
 "Änderungen werden gesichert, wenn du zurückgehst." = "Muutokset tallennetaan, kun palaat takaisin.";
 "Entwurf nicht gesichert" = "Luonnosta ei tallennettu";
 "Der Entwurf läuft schon als Auftrag." = "Luonnos on jo käynnissä työtilauksena.";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Sanele napauttamalla";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofoni ei tallentanut mitään.";
 "Neuer Thread mit {}" = "Uusi ketju: {}";
-"Wird auf dem Mac erstellt …" = "Luodaan Macissa …";
-"Wird auf {} erstellt …" = "Luodaan palvelimella {} …";
+"Wird auf dem Mac erstellt …" = "Luodaan Macissa…";
+"Wird auf {} erstellt …" = "Luodaan palvelimella {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Ketjua ei avattu palvelimella {}. Poista napauttamalla.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Suoritetaan palvelimen {} päätteessä kuin se olisi kirjoitettu siellä.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Avautuu palvelimella {} projektin kansiossa.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Valmiit";
 "Eine laufende Aufgabe" = "Yksi käynnissä oleva prosessi";
 "{} laufende Aufgaben" = "{} käynnissä olevaa prosessia";
-"Wird gestoppt …" = "Pysäytetään …";
+"Wird gestoppt …" = "Pysäytetään…";
 "1 Commit pushen" = "Pushaa 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit (”{}”) menee kohteeseen {}.";
 "1 Änderung" = "1 muutos";
@@ -2985,7 +2985,7 @@
 "Auf dem Stand" = "Ajan tasalla";
 "Auf diesen Stand zurücksetzen" = "Palauta tämä tarkistuspiste";
 "Auf diesen Stand zurücksetzen?" = "Palautetaanko tämä tarkistuspiste?";
-"Auftrag abbrechen?" = "Perutaanko työtilaus?";
+"Auftrag abbrechen?" = "Keskeytetäänkö työtilaus?";
 "Auftrag nicht geladen" = "Työtilausta ei ladattu";
 "Auftrag nicht gestartet" = "Työtilausta ei käynnistetty";
 "Beheben" = "Korjaa";
@@ -3048,7 +3048,7 @@
 "Nicht versioniert" = "Seuraamaton";
 "Nichts zu zeigen." = "Ei mitään näytettävää.";
 "Noch keine Ausgabe." = "Ei vielä tulostetta.";
-"Noch nicht abnehmbar" = "Ei vielä hyväksyttävissä";
+"Noch nicht abnehmbar" = "Ei vielä vastaanotettavissa";
 "Pipeline" = "Pipeline";
 "Pipeline auf {}" = "Pipeline haarassa {}";
 "Prüfungen" = "Tarkistukset";
@@ -3069,7 +3069,7 @@
 "{} voraus · {} zurück" = "{} edellä · {} jäljessä";
 "{} Änderungen" = "{} muutosta";
 "{} Änderungen auf {}" = "{} muutosta haarassa {}";
-"Öffne vor der Abnahme den Diff einer geänderten Datei." = "Avaa muokatun tiedoston erot ennen hyväksymistä.";
+"Öffne vor der Abnahme den Diff einer geänderten Datei." = "Avaa muokatun tiedoston erot ennen vastaanottoa.";
 "„{}“ endet. Was bisher gebaut wurde, wird nicht übernommen." = "”{}” päättyy. Tähän mennessä rakennettua ei oteta käyttöön.";
 "„{}“ pushen?" = "Pushataanko ”{}”?";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Et ole vielä luottanut kansioon Macissa.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Kielipalvelimet muuttivat jo nämä tiedostot: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agentit ja Software Factory suorittavat silloin projektin koodia palvelimella, esimerkiksi buildeja, testejä ja hookeja. Luota vain kansioihin, joiden sisällön tunnet.";
 "Arbeitsbereich anlegen …" = "Luo työtila…";
-"Arbeitsbereich auf {} anlegen" = "Luo työtila palvelimelle {}";
 "Beenden und entfernen" = "Lopeta ja poista";
 "Beim Entfernen enden: {}." = "Poistaminen lopettaa: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "anna palvelimen suorittaa projektin koodia";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Ei tallennettu";
 "Nichts wartet, nichts arbeitet" = "Mikään ei odota, mikään ei työskentele";
 "Was auf dich wartet und was gerade arbeitet." = "Mikä odottaa sinua ja mikä työskentelee juuri nyt.";
+"Datei anhängen" = "Liitä tiedosto";
+"Erneut ausführen" = "Suorita uudelleen";
+"Hinzugefügt" = "Lisätty";
+"Neu anlegen" = "Luo uusi";

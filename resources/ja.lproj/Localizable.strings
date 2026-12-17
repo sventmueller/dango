@@ -688,7 +688,7 @@
 "< 1 s" = "< 1秒";
 "Ablehnen" = "拒否";
 "Alle {} Zeilen zeigen" = "{}行すべてを表示";
-"Andere Antwort …" = "ほかの回答…";
+"Andere Antwort …" = "ほかの応答…";
 "Mehrere möglich" = "複数選択可";
 "Anfrage für {} zurückgezogen" = "{}の要求が取り下げられました";
 "Anmeldung nötig" = "サインインが必要です";
@@ -2779,7 +2779,7 @@
 "Kriterium entfernen" = "基準を削除";
 "Kriterium hinzufügen" = "基準を追加";
 "Mit Planung" = "計画あり";
-"Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien." = "“計画あり”では、プランナーが説明から仕様と基準を作成し、あなたが承認します。“直接”では、ビルダーがあなたの基準に従ってビルドします。";
+"Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien." = "“計画あり”では、プランナーが説明から仕様と基準を作成し、それを承認します。“直接”では、ビルダーが指定した基準に従ってビルドします。";
 "Planer {}" = "プランナー（{}）";
 "Prüfer {}" = "レビュアー（{}）";
 "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an die Agenten, und die Spezifikation braucht immer die Freigabe." = "タイトルと説明はIssue #{}から取得されています。テキストは外部コンテンツとしてエージェントに渡され、仕様には常に承認が必要です。";
@@ -2840,7 +2840,7 @@
 "„{}“ hinterlässt Dateien: {}" = "“{}”がファイルを残しています: {}";
 "„{}“ ist nicht gelaufen." = "“{}”は実行されませんでした。";
 "„{}“ lässt sich nicht mitkopieren: {}" = "“{}”を一緒にコピーできません: {}";
-"Antworten senden" = "回答を送信";
+"Antworten senden" = "応答を送信";
 "Aufteilung freigeben" = "分割の承認";
 "Beantworte, was du weißt; eine leere Antwort bleibt offen. „Weiter“ lässt die Runde ohne Antworten passieren." = "わかることに回答してください。空の回答は未回答のままです。“続ける”を押すと、回答せずにこのラウンドを進めます。";
 "Die Aufteilung lässt sich nicht lesen." = "分割を読み取れません。";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "タップして音声入力";
 "Das Mikrofon hat nichts aufgenommen." = "マイクに何も録音されませんでした。";
 "Neuer Thread mit {}" = "{} で新しいスレッド";
-"Wird auf dem Mac erstellt …" = "Mac で作成中 …";
-"Wird auf {} erstellt …" = "{} で作成中 …";
+"Wird auf dem Mac erstellt …" = "Macで作成中…";
+"Wird auf {} erstellt …" = "{} で作成中…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "{} でスレッドが開かれませんでした。タップして削除します。";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "{} のターミナルで、そこで入力したように実行されます。";
 "Öffnet sich auf {} im Ordner des Projekts." = "{} でプロジェクトのフォルダに開きます。";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "完了";
 "Eine laufende Aufgabe" = "実行中のプロセス 1 件";
 "{} laufende Aufgaben" = "実行中のプロセス {} 件";
-"Wird gestoppt …" = "停止中 …";
+"Wird gestoppt …" = "停止中…";
 "1 Commit pushen" = "1 件のコミットをプッシュ";
 "1 Commit von „{}“ geht nach {}." = "“{}”の 1 件のコミットが{}に送られます。";
 "1 Änderung" = "1 件の変更";
@@ -3063,7 +3063,7 @@
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Software Factoryに何を作らせますか? 1行目がタイトルになります。";
 "Wieder aufnehmen" = "再開";
 "Wird vom Mac geholt …" = "Macから取得中…";
-"Zurück an den Builder" = "ビルダーに戻す";
+"Zurück an den Builder" = "ビルダーに差し戻す";
 "{} Commits pushen" = "{} 件のコミットをプッシュ";
 "{} Commits von „{}“ gehen nach {}." = "{} 件のコミット (“{}”) が{}に送られます。";
 "{} voraus · {} zurück" = "{} 件先行 · {} 件遅れ";
@@ -3118,10 +3118,10 @@
 "{} arbeiten" = "{} 件作業中";
 "{} warten" = "{} 件待機中";
 "Frage {} von {}" = "質問 {}/{}";
-"Eigene Antwort auf die Frage" = "質問への自分の回答";
-"Eigene Antwort auf alle Fragen" = "すべての質問への自分の回答";
+"Eigene Antwort auf die Frage" = "質問への自分の応答";
+"Eigene Antwort auf alle Fragen" = "すべての質問への自分の応答";
 "Mit Begründung ablehnen" = "理由を付けて拒否";
-"Wartet auf die Antwort zur Anfrage" = "リクエストへの回答を待っています";
+"Wartet auf die Antwort zur Anfrage" = "リクエストへの応答を待っています";
 "Terminal schließen" = "ターミナルを閉じる";
 "Agent schließen" = "エージェントを閉じる";
 "„{}“ schließen?" = "“{}”を閉じますか?";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "このアカウントはMacにもうありません。";
 "Agentenkonten" = "エージェントのアカウント";
 "Keine Konten" = "アカウントがありません";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "MacのDangoで設定 > エージェントの「複数のアカウントを使用」をオンにしてください。";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "MacのDangoで“設定”>“エージェント”の“複数のアカウントを使用”をオンにしてください。";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "切り替えは新しいセッションに適用され、実行中のセッションはそのアカウントのままです。アカウントの追加と削除はMacのDangoで行います。";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Macで新しいセッションが使うClaudeまたはCodexのアカウントを選び、各サブスクリプションの使用量を確認できます。";
 "{} Server neu starten?" = "{}サーバを再起動しますか?";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "言語サーバはすでに次のファイルを変更しました: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "その後、エージェントとSoftware Factoryが、ビルド、テスト、フックなどのプロジェクトのコードをサーバ上で実行します。内容を把握しているフォルダだけを信頼してください。";
 "Arbeitsbereich anlegen …" = "ワークスペースを作成…";
-"Arbeitsbereich auf {} anlegen" = "{}にワークスペースを作成";
 "Beenden und entfernen" = "終了して削除";
 "Beim Entfernen enden: {}." = "削除すると終了します: {}。";
 "Code des Projekts auf dem Server ausführen lassen" = "サーバにプロジェクトのコードの実行を許可";
@@ -3459,4 +3458,8 @@
 "Gespeichert" = "保存済み";
 "Nicht gespeichert" = "未保存";
 "Nichts wartet, nichts arbeitet" = "待機中も作業中もありません";
-"Was auf dich wartet und was gerade arbeitet." = "あなたを待っているものと、今作業中のもの。";
+"Was auf dich wartet und was gerade arbeitet." = "対応を待っているものと、今作業中のもの。";
+"Datei anhängen" = "ファイルを添付";
+"Erneut ausführen" = "再実行";
+"Hinzugefügt" = "追加済み";
+"Neu anlegen" = "新規作成";

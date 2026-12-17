@@ -1,18 +1,13 @@
-//! What the list does with a server's workspaces (docs/phase-25.md, E388): the "+" of a server's section, making a
-//! workspace, trusting and removing one, and what the list says while there is no server or no workspace (E387).
+//! What the list does with a server's workspaces (docs/phase-25.md, E388): making a workspace, trusting and removing one, and what the list says while there is no server or no workspace (E387).
 
-use ide_companion::{Action, CAN_CREATE, CAN_REMOVE, CAN_TRUST, Detail, Device, Host, Workspace};
+use ide_companion::{Action, CAN_REMOVE, CAN_TRUST, Detail, Device, Host, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::{ClassType, DefinedClass, MainThreadOnly};
 use objc2_foundation::{NSIndexPath, NSInteger};
-use objc2_ui_kit::{
-    NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIButton, UIContentUnavailableConfiguration,
-    UIContextMenuConfiguration, UIListContentConfiguration, UITableViewHeaderFooterView, UIView,
-};
+use objc2_ui_kit::{NSIndexPathUIKitAdditions, UIContentUnavailableConfiguration, UIContextMenuConfiguration};
 use splat_i18n::{t, tf};
 
 use super::WorkspacesController;
-use crate::kit::activate;
 use crate::look::ns;
 use crate::screen;
 
@@ -23,42 +18,6 @@ impl WorkspacesController {
             .ok()
             .and_then(|section| section.checked_sub(self.offset()));
         (index.and_then(|index| self.ivars().hosts.borrow().get(index).cloned())).unwrap_or_default()
-    }
-
-    /// The header of a server's section with a "+" that makes a workspace there, `None` for one that cannot, whose
-    /// title the table shows itself.
-    pub(super) fn server_header(&self, section: NSInteger) -> Option<Retained<UIView>> {
-        if self.is_lead(section) || !self.host(section).can(CAN_CREATE) {
-            return None;
-        }
-        let (name, _) = self.group(section)?;
-        let mtm = self.mtm();
-        let header =
-            UITableViewHeaderFooterView::initWithReuseIdentifier(UITableViewHeaderFooterView::alloc(mtm), None);
-        let content = UIListContentConfiguration::headerConfiguration(mtm);
-        content.setText(Some(&ns(&name)));
-        header.setContentConfiguration(Some(objc2::runtime::ProtocolObject::from_ref(&*content)));
-        let weak = Weak::from(self);
-        let add = screen::action(mtm, "", Some("plus.circle"), move || {
-            if let Some(this) = weak.load() {
-                this.create_in(section);
-            }
-        });
-        let button = UIButton::systemButtonWithPrimaryAction(Some(&add), mtm);
-        button.setAccessibilityLabel(Some(&ns(&tf("Arbeitsbereich auf {} anlegen", &[&name]))), mtm);
-        button.setTranslatesAutoresizingMaskIntoConstraints(false);
-        let inside = header.contentView();
-        inside.addSubview(&button);
-        let margins = inside.layoutMarginsGuide();
-        activate(&[
-            button
-                .trailingAnchor()
-                .constraintEqualToAnchor(&margins.trailingAnchor()),
-            button.centerYAnchor().constraintEqualToAnchor(&margins.centerYAnchor()),
-            button.widthAnchor().constraintGreaterThanOrEqualToConstant(44.0),
-            button.heightAnchor().constraintGreaterThanOrEqualToConstant(30.0),
-        ]);
-        Some(Retained::into_super(header))
     }
 
     /// Below a server's section: that it does not answer, else that it has no workspace yet.

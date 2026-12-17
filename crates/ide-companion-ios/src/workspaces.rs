@@ -53,6 +53,8 @@ pub(crate) struct Ivars {
     leads: RefCell<Vec<(&'static str, Vec<Attention>)>>,
     /// What the widget shows, so the same content does not redraw it.
     widget: RefCell<Option<ide_companion::WidgetState>>,
+    /// The agents' four-coloured symbols drawn so far.
+    drawn: RefCell<crate::look::Drawn>,
     /// The snapshots have been read once, so a missing workspace or session is really missing.
     loaded: Cell<bool>,
     /// What to show once the snapshots holding it have arrived.
@@ -177,11 +179,6 @@ define_class!(
     }
 
     unsafe impl UITableViewDelegate for WorkspacesController {
-        #[unsafe(method_id(tableView:viewForHeaderInSection:))]
-        fn header_view(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<objc2_ui_kit::UIView>> {
-            guarded(None, || self.server_header(section))
-        }
-
         #[unsafe(method(tableView:didSelectRowAtIndexPath:))]
         fn select(&self, table: &UITableView, path: &NSIndexPath) {
             guarded((), || {
@@ -249,6 +246,7 @@ impl WorkspacesController {
             reload: Cell::new(false),
             loaded: Cell::new(demo),
             pending: RefCell::new(None),
+            drawn: RefCell::default(),
             footer: Footer::new(mtm, demo),
             kept: RefCell::default(),
             provisional: RefCell::default(),
@@ -632,10 +630,6 @@ impl WorkspacesController {
     /// How many sections come before the Macs: what needs the user and what works, each while there is any.
     fn offset(&self) -> usize {
         self.ivars().leads.borrow().len()
-    }
-
-    fn is_lead(&self, section: NSInteger) -> bool {
-        lead_index(section) < self.offset()
     }
 
     fn item(&self, path: &NSIndexPath) -> Option<Attention> {

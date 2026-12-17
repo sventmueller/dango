@@ -106,7 +106,7 @@ pub(super) fn check(table: &UITableView, check: &OrderCheck, mtm: MainThreadMark
 /// What `change` is called and the symbol and colour of its row.
 pub(crate) fn change_look(change: Change) -> (&'static str, &'static str, Retained<UIColor>) {
     match change {
-        Change::Added => (t("Neu"), "plus.circle.fill", UIColor::systemGreenColor()),
+        Change::Added => (t("Hinzugefügt"), "plus.circle.fill", UIColor::systemGreenColor()),
         Change::Modified => (t("Geändert"), "pencil.circle.fill", UIColor::systemOrangeColor()),
         Change::Deleted => (t("Gelöscht"), "minus.circle.fill", UIColor::systemRedColor()),
         Change::Renamed => (t("Umbenannt"), "arrow.right.circle.fill", UIColor::systemBlueColor()),

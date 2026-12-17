@@ -3041,9 +3041,9 @@
 "Auf dem Stand" = "Up to date";
 "Auf diesen Stand zurücksetzen" = "Restore This Checkpoint";
 "Auf diesen Stand zurücksetzen?" = "Restore this checkpoint?";
-"Auftrag abbrechen?" = "Abort Order?";
-"Auftrag nicht geladen" = "Order Not Loaded";
-"Auftrag nicht gestartet" = "Order Not Started";
+"Auftrag abbrechen?" = "Abort Work Order?";
+"Auftrag nicht geladen" = "Work Order Not Loaded";
+"Auftrag nicht gestartet" = "Work Order Not Started";
 "Beheben" = "Fix";
 "Braucht dich" = "Needs You";
 "Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust." = "Commit and push work only in a folder you trust on the Mac.";
@@ -3115,7 +3115,7 @@
 "Upstream" = "Upstream";
 "Vor jedem Prompt wird der Stand des Projekts festgehalten." = "The project is saved before every prompt.";
 "Was soll an der Spezifikation anders werden? Der Kommentar geht an den Spezifizierer." = "What should change in the specification? The comment goes to the specifier.";
-"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "What should the builder change? The order goes back to building with this text.";
+"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "What should the builder change? The work order goes back to building with this text.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "What should the Software Factory build? The first line becomes the title.";
 "Wieder aufnehmen" = "Resume";
 "Wird vom Mac geholt …" = "Getting it from the Mac …";
@@ -3136,7 +3136,7 @@
 "Der Mac konnte den Thread nicht öffnen." = "The Mac could not open the thread.";
 "Die Anfrage wartet nicht mehr." = "The request is no longer waiting.";
 "iCloud hat den Befehl nicht angenommen." = "iCloud did not accept the command.";
-"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Orders and terminals are only available in folders you trust on the Mac.";
+"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Work orders and terminals are only available in folders you trust on the Mac.";
 "Befehl (optional)" = "Command (optional)";
 "Befehl ausführen" = "Run Command";
 "Datei nicht angelegt" = "File Not Created";
@@ -3462,7 +3462,6 @@
 "Ohne Vertrauen anlegen" = "Create Without Trust";
 "Code des Projekts auf dem Server ausführen lassen" = "let the server run the project’s code";
 "Nicht bestätigt" = "Not Confirmed";
-"Arbeitsbereich auf {} anlegen" = "Create Workspace on {}";
 "Noch kein Arbeitsbereich" = "No workspace yet";
 "Noch kein Server verbunden" = "No Server Connected Yet";
 "Ein Mac mit {} verbindet sich von selbst, sobald dort unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ eingeschaltet ist. Einen Linux-Server koppelst du hier." = "A Mac with {} connects by itself once “Connect to the iPhone app” is turned on in Settings > General there. Pair a Linux server here.";
@@ -3498,3 +3497,7 @@
 "Nicht gespeichert" = "Not Stored";
 "Nichts wartet, nichts arbeitet" = "Nothing waiting, nothing working";
 "Was auf dich wartet und was gerade arbeitet." = "What waits for you and what is working right now.";
+"Datei anhängen" = "Attach File";
+"Erneut ausführen" = "Run Again";
+"Hinzugefügt" = "Added";
+"Neu anlegen" = "Create New";
