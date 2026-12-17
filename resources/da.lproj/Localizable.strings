@@ -2067,7 +2067,7 @@
 "Von {} ist keine Kopie gesichert." = "Der er ikke gemt nogen kopi af {}.";
 "Bericht öffnen" = "Åbn rapport";
 "Der Auftrag hat {} nicht geschrieben." = "Arbejdsordren skrev ikke {}.";
-"Zurück an den Builder …" = "Tilbage til Builderen…";
+"Zurück an den Builder …" = "Tilbage til builderen…";
 "Kriterien ändern …" = "Ændr kriterier…";
 "Von Hand weiter" = "Fortsæt manuelt";
 "Zurück an die Software Factory" = "Tilbage til Software Factory";
@@ -2779,7 +2779,7 @@
 "Kriterium entfernen" = "Fjern kriterium";
 "Kriterium hinzufügen" = "Tilføj kriterium";
 "Mit Planung" = "Med planlægning";
-"Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien." = "Med planlægning skriver en planlægger ud fra din beskrivelse en specifikation og kriterier, som du godkender. Direkte bygger Builderen efter dine kriterier.";
+"Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien." = "Med planlægning skriver en planlægger ud fra din beskrivelse en specifikation og kriterier, som du godkender. Direkte bygger builderen efter dine kriterier.";
 "Planer {}" = "Planlægger {}";
 "Prüfer {}" = "Reviewer {}";
 "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an die Agenten, und die Spezifikation braucht immer die Freigabe." = "Titel og beskrivelse stammer fra issue #{}. Teksten går til agenterne som fremmed indhold, og specifikationen kræver altid godkendelse.";
@@ -3059,11 +3059,11 @@
 "Upstream" = "Upstream";
 "Vor jedem Prompt wird der Stand des Projekts festgehalten." = "Før hver prompt gemmes projektets tilstand.";
 "Was soll an der Spezifikation anders werden? Der Kommentar geht an den Spezifizierer." = "Hvad skal ændres i specifikationen? Kommentaren går til specifikationsskriveren.";
-"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Hvad skal Builderen ændre? Arbejdsordren går tilbage til buildet med denne tekst.";
+"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Hvad skal builderen ændre? Arbejdsordren går tilbage til buildet med denne tekst.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Hvad skal Software Factory bygge? Den første linje bliver titlen.";
 "Wieder aufnehmen" = "Genoptag";
 "Wird vom Mac geholt …" = "Hentes fra Mac’en…";
-"Zurück an den Builder" = "Tilbage til Builderen";
+"Zurück an den Builder" = "Tilbage til builderen";
 "{} Commits pushen" = "Push {} commits";
 "{} Commits von „{}“ gehen nach {}." = "{} commits fra “{}” går til {}.";
 "{} voraus · {} zurück" = "{} foran · {} bagud";

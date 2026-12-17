@@ -2848,11 +2848,11 @@
 "Ein Teilauftrag lässt sich nicht noch einmal aufteilen." = "Ένα επιμέρους δελτίο δεν μπορεί να διαχωριστεί ξανά.";
 "Es bleibt kein Teilauftrag übrig." = "Δεν απομένει κανένα επιμέρους δελτίο.";
 "In Teilauftrag {} aufgehen" = "Συγχώνευση στο επιμέρους δελτίο {}";
-"Kommentar für den Builder" = "Σχόλιο για τον Υλοποιητή";
+"Kommentar für den Builder" = "Σχόλιο για τον υλοποιητή";
 "Nicht zusammenlegen" = "Χωρίς συγχώνευση";
 "Nächste Abnahme öffnen" = "Άνοιγμα επόμενης αποδοχής";
 "Pfade: {}" = "Διαδρομές: {}";
-"Rückfragen des Planers" = "ερωτήσεις του Σχεδιαστή";
+"Rückfragen des Planers" = "ερωτήσεις του σχεδιαστή";
 "Streichen" = "Αφαίρεση";
 "Teilauftrag {}" = "Επιμέρους δελτίο {}";
 "Teilauftrag {} baut auf Teilauftrag {} auf, den es nicht gibt." = "Το επιμέρους δελτίο {} βασίζεται στο επιμέρους δελτίο {}, το οποίο δεν υπάρχει.";
@@ -2874,9 +2874,9 @@
 "läuft in Teilaufträgen: {} von {} fertig" = "εκτελείται σε επιμέρους δελτία: ολοκληρώθηκαν {} από {}";
 "nach {}" = "μετά το {}";
 "{} Teilaufträge sind zu viele." = "Τα {} επιμέρους δελτία είναι υπερβολικά πολλά.";
-"Fragen des Planers" = "Ερωτήσεις του Σχεδιαστή";
+"Fragen des Planers" = "Ερωτήσεις του σχεδιαστή";
 "Teilaufträge anlegen" = "Δημιουργία επιμέρους δελτίων";
-"„Teilaufträge anlegen“ gibt die Aufteilung frei. Umbenennen, zusammenlegen und streichen geht hier; ein Kommentar geht an den Builder des Teilauftrags." = "Η «Δημιουργία επιμέρους δελτίων» εγκρίνει τον διαχωρισμό. Εδώ μπορείτε να μετονομάσετε, να συγχωνεύσετε και να αφαιρέσετε επιμέρους δελτία· ένα σχόλιο πηγαίνει στον Υλοποιητή του επιμέρους δελτίου.";
+"„Teilaufträge anlegen“ gibt die Aufteilung frei. Umbenennen, zusammenlegen und streichen geht hier; ein Kommentar geht an den Builder des Teilauftrags." = "Η «Δημιουργία επιμέρους δελτίων» εγκρίνει τον διαχωρισμό. Εδώ μπορείτε να μετονομάσετε, να συγχωνεύσετε και να αφαιρέσετε επιμέρους δελτία· ένα σχόλιο πηγαίνει στον υλοποιητή του επιμέρους δελτίου.";
 "Der Anhang „{}“ lässt sich nicht auf Geheimnisse prüfen: gitleaks fehlt oder scheitert." = "Το συνημμένο «{}» δεν μπορεί να ελεγχθεί για μυστικά: το gitleaks λείπει ή αποτυγχάνει.";
 "„{}“ lässt sich nicht auf Geheimnisse prüfen." = "Το «{}» δεν μπορεί να ελεγχθεί για μυστικά.";
 "„{}“ geht so nicht mit: {} kann keine PDFs lesen." = "Το «{}» δεν μπορεί να συνοδεύσει έτσι: το {} δεν διαβάζει PDF.";
