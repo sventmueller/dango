@@ -1,11 +1,12 @@
+## Servidor
+- O servidor mantém agora os separadores de agente e de terminal dos espaços de trabalho que executa. Um separador aberto no Mac ou no iPhone é o mesmo separador em todo o lado, também para espaços de trabalho em servidores remotos, e um separador numa pasta em que ainda não confia aparece bloqueado até confiar nela.
+- O Mac e o iPhone mantêm-se ligados ao servidor durante mudanças de rede, reinícios e novas ligações: um prompt é enviado uma única vez, nenhuma atualização se perde e, quando não fica claro se uma mensagem chegou, a aplicação indica-o em vez de a enviar novamente.
+
 ## iPhone
-- O widget passa a arrancar e a aparecer na galeria de widgets. Chama-se Dango Agents, tem o D da aplicação antes do título e mantém-se atualizado enquanto a aplicação estiver aberta; após cinco minutos sem novidades, mostra a idade dos dados.
-- As linhas do primeiro ecrã têm o aspeto das de um espaço de trabalho: o símbolo do agente na respetiva cor, o estado numa só linha na cor correspondente e, por baixo, o espaço de trabalho e o Mac.
-- Cria um novo espaço de trabalho a partir da linha no fim do grupo de cada Mac.
-- Os textos que no iPhone significam algo diferente do que no Mac têm tradução própria, e as traduções seguem o tratamento e os termos do glossário.
+- O iPhone lê os separadores a partir do servidor, pelo que um thread aberto no Mac aparece de imediato.
+
+## Nos bastidores
+- A aplicação chama o sistema através de interfaces verificadas em mais pontos, e o CloudKit e a Acessibilidade através de ligações revistas.
 
 ## Agentes
-- Verificado com o Claude Code 2.1.351, o Codex 0.178.0 e o OpenCode 2.5.1.
-
-## Traduções
-- O francês, o italiano e o polaco distinguem “Refazer” e “Reverter”, e o dinamarquês, o grego e o turco escrevem os nomes das funções em minúsculas dentro de uma frase.
+- Verificado com o Claude Code 2.1.352, o Codex 0.179.0 e o OpenCode 2.6.3.

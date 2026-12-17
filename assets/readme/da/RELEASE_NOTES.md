@@ -1,11 +1,12 @@
+## Server
+- Serveren beholder nu agent- og terminalfanerne for de arbejdsområder, den kører. En fane, der åbnes på Mac’en eller iPhonen, er den samme fane overalt, også for arbejdsområder på fjernservere, og en fane i en mappe, du endnu ikke har tillid til, vises låst, indtil du har tillid til den.
+- Mac’en og iPhonen bliver ved serveren gennem netværksskift, genstarter og genforbindelser: En prompt sendes kun én gang, ingen opdatering går tabt, og hvor det forbliver uklart, om en besked er kommet frem, siger appen det i stedet for at sende den igen.
+
 ## iPhone
-- Widgetten starter nu og vises i widgetgalleriet. Den hedder Dango Agents, har appens D foran sin titel og holder sig opdateret, så længe appen er åben; efter fem minutter uden nyt viser den, hvor gamle dens data er.
-- Rækkerne på den første skærm ser ud som et arbejdsområdes: agentens symbol i dens farve, status på én linje i den farve, der hører til, og nedenunder arbejdsområde og Mac.
-- Du opretter et nyt arbejdsområde fra rækken i slutningen af hver Macs gruppe.
-- Tekster, der betyder noget andet på iPhone end på Mac, har deres egen oversættelse, og oversættelserne følger ordlistens tiltaleform og begreber.
+- iPhonen læser fanerne fra serveren, så en tråd, der åbnes på Mac’en, vises med det samme.
+
+## Under motorhjelmen
+- Appen kalder systemet gennem kontrollerede grænseflader flere steder og CloudKit og Tilgængelighed gennem gennemgåede bindinger.
 
 ## Agenter
-- Afprøvet med Claude Code 2.1.351, Codex 0.178.0 og OpenCode 2.5.1.
-
-## Oversættelser
-- Fransk, italiensk og polsk skelner mellem “Gentag” og “Gendan”, og dansk, græsk og tyrkisk skriver rollenavne med lille begyndelsesbogstav inde i en sætning.
+- Afprøvet med Claude Code 2.1.352, Codex 0.179.0 og OpenCode 2.6.3.

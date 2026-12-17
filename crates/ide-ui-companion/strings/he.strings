@@ -63,3 +63,5 @@
 "Immer ablehnen" = "סירוב קבוע";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "היישום ב-Mac אינו מכיר פקודה זו.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "החשבון כבר לא קיים ב-Mac.";
+"Ein Bild des Prompts kam nicht an." = "אחת מתמונות ההנחיה לא הגיעה.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "לא ברור אם הפקודה בוצעה.";

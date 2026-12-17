@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Nigdy nie pozwalaj";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Aplikacja na Macu nie zna tego polecenia.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Konto nie istnieje już na Macu.";
+"Ein Bild des Prompts kam nicht an." = "Jeden obraz promptu nie dotarł.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Nie wiadomo, czy polecenie zostało wykonane.";

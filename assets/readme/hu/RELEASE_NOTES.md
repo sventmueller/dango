@@ -1,11 +1,12 @@
+## Szerver
+- A szerver mostantól megőrzi az általa futtatott munkaterületek ügynök- és terminállapjait. A Macen vagy az iPhone-on megnyitott lap mindenhol ugyanaz a lap, a távoli szervereken lévő munkaterületeknél is, egy olyan mappában lévő lap pedig, amelyben még nem bízik meg, zárolva jelenik meg, amíg meg nem bízik benne.
+- A Mac és az iPhone hálózatváltáskor, újraindításkor és újracsatlakozáskor is a szervernél marad: egy prompt csak egyszer megy el, egyetlen frissítés sem vész el, és ahol nem egyértelmű, hogy egy üzenet megérkezett-e, az app ezt jelzi ahelyett, hogy újra elküldené.
+
 ## iPhone
-- A widget most már elindul, és megjelenik a widgetgalériában. A neve Dango Agents, a címe előtt az app D betűje áll, és naprakész marad, amíg az app nyitva van; ha öt percig nem érkezik újdonság, megmutatja, milyen régiek az adatai.
-- Az első képernyő sorai úgy néznek ki, mint egy munkaterület sorai: az ügynök szimbóluma a saját színében, az állapot egyetlen sorban a hozzá tartozó színnel, alatta pedig a munkaterület és a Mac.
-- Új munkaterületet minden Mac csoportjának végén lévő sorból hozhat létre.
-- Azok a szövegek, amelyek az iPhone-on mást jelentenek, mint a Macen, saját fordítást kaptak, és a fordítások a glosszárium megszólítását és kifejezéseit követik.
+- Az iPhone a szerverről olvassa be a lapokat, így a Macen megnyitott szál azonnal megjelenik.
+
+## A motorháztető alatt
+- Az app több helyen ellenőrzött interfészeken keresztül hívja a rendszert, a CloudKitet és a Kisegítő lehetőségeket pedig átvizsgált kötéseken keresztül.
 
 ## Ügynökök
-- Ellenőrizve a Claude Code 2.1.351-es, a Codex 0.178.0-s és az OpenCode 2.5.1-es verziójával.
-
-## Fordítások
-- A francia, az olasz és a lengyel megkülönbözteti az „Ismétlés” és a „Visszaállítás” parancsot, a dán, a görög és a török pedig mondaton belül kisbetűvel írja a szerepek nevét.
+- Ellenőrizve a Claude Code 2.1.352-es, a Codex 0.179.0-s és az OpenCode 2.6.3-as verziójával.

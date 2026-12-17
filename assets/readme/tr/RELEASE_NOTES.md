@@ -1,11 +1,12 @@
+## Sunucu
+- Sunucu artık çalıştırdığı çalışma alanlarının ajan ve terminal sekmelerini tutuyor. Mac’te veya iPhone’da açılan bir sekme, uzak sunuculardaki çalışma alanları için de her yerde aynı sekmedir; henüz güvenmediğiniz bir klasördeki sekme ise siz ona güvenene kadar kilitli görünür.
+- Mac ve iPhone ağ değişikliklerinde, yeniden başlatmalarda ve yeniden bağlanmalarda sunucuyla bağlantıda kalır: bir istem yalnızca bir kez gönderilir, hiçbir güncelleme kaybolmaz ve bir iletinin ulaşıp ulaşmadığı belirsiz kaldığında uygulama onu yeniden göndermek yerine bunu söyler.
+
 ## iPhone
-- Araç takımı artık başlıyor ve araç takımı galerisinde görünüyor. Dango Agents adını taşır, başlığının önünde uygulamanın D harfi bulunur ve uygulama açık olduğu sürece güncel kalır; beş dakika boyunca yeni bilgi gelmezse verilerinin ne kadar eski olduğunu gösterir.
-- İlk ekranın satırları bir çalışma alanının satırlarına benziyor: ajanın simgesi kendi renginde, durum tek satırda ona karşılık gelen renkte ve altında çalışma alanı ile Mac.
-- Yeni bir çalışma alanını her Mac’in grubunun sonundaki satırdan oluşturursunuz.
-- iPhone’da Mac’tekinden farklı bir anlam taşıyan metinlerin artık kendi çevirisi var ve çeviriler sözlükteki hitap şeklini ve terimleri izliyor.
+- iPhone sekmeleri sunucudan okur; böylece Mac’te açılan bir sohbet hemen görünür.
+
+## Arka planda
+- Uygulama sistemi daha fazla yerde denetlenmiş arayüzler üzerinden, CloudKit’i ve Erişilebilirlik’i ise gözden geçirilmiş bağlamalar üzerinden çağırıyor.
 
 ## Ajanlar
-- Claude Code 2.1.351, Codex 0.178.0 ve OpenCode 2.5.1 ile denetlendi.
-
-## Çeviriler
-- Fransızca, İtalyanca ve Lehçe “Yinele” ile “Geri Döndür” komutlarını birbirinden ayırıyor; Danca, Yunanca ve Türkçe ise rol adlarını cümle içinde küçük harfle yazıyor.
+- Claude Code 2.1.352, Codex 0.179.0 ve OpenCode 2.6.3 ile denetlendi.

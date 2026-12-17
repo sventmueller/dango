@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Her Zaman Reddet";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac’teki uygulama bu komutu tanımıyor.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Hesap artık Mac’te yok.";
+"Ein Bild des Prompts kam nicht an." = "Prompt’un bir görüntüsü ulaşmadı.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Komutun yürütülüp yürütülmediği belli değil.";

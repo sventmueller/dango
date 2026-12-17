@@ -63,3 +63,5 @@
 "Immer ablehnen" = "常に拒否";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac上のアプリはこのコマンドを認識しません。";
 "Das Konto gibt es auf dem Mac nicht mehr." = "このアカウントはMacにもうありません。";
+"Ein Bild des Prompts kam nicht an." = "プロンプトの画像が 1 枚届きませんでした。";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "コマンドが実行されたかどうかは不明です。";

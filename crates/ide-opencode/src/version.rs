@@ -19,8 +19,8 @@ pub const TESTED: Version = Version {
 /// The newest release whose release notes and API schema were checked against this crate (`docs/opencode.md`).
 pub const NEWEST_CHECKED: Version = Version {
     major: 2,
-    minor: 5,
-    patch: 1,
+    minor: 6,
+    patch: 3,
 };
 
 /// `found` when this build speaks its API, else why not.

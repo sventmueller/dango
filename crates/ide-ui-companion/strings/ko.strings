@@ -63,3 +63,5 @@
 "Immer ablehnen" = "항상 거부";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac의 앱이 이 명령을 알지 못합니다.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "이 계정은 더 이상 Mac에 없습니다.";
+"Ein Bild des Prompts kam nicht an." = "프롬프트의 이미지 하나가 도착하지 않았습니다.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "명령이 실행되었는지 불분명합니다.";

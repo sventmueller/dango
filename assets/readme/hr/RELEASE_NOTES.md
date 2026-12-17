@@ -1,11 +1,12 @@
+## Poslužitelj
+- Poslužitelj sada čuva kartice agenata i terminala radnih prostora koje pokreće. Kartica otvorena na Macu ili iPhoneu posvuda je ista kartica, i za radne prostore na udaljenim poslužiteljima, a kartica u mapi kojoj još ne vjerujete prikazuje se zaključana dok joj ne počnete vjerovati.
+- Mac i iPhone ostaju uz poslužitelj kroz promjene mreže, ponovna pokretanja i ponovna povezivanja: prompt se šalje samo jednom, nijedno ažuriranje ne gubi se, a gdje ostane nejasno je li poruka stigla, aplikacija to kaže umjesto da je ponovno pošalje.
+
 ## iPhone
-- Widget se sada pokreće i pojavljuje se u galeriji widgeta. Zove se Dango Agents, ispred naslova nosi D aplikacije i ostaje ažuran dok je aplikacija otvorena; nakon pet minuta bez novosti pokazuje koliko su njegovi podaci stari.
-- Retci prvog zaslona izgledaju kao retci radnog prostora: simbol agenta u njegovoj boji, status u jednom retku u boji koja mu pripada, a ispod njega radni prostor i Mac.
-- Novi radni prostor stvarate iz retka na kraju grupe svakog Maca.
-- Tekstovi koji na iPhoneu znače nešto drugo nego na Macu imaju vlastiti prijevod, a prijevodi slijede oslovljavanje i pojmove iz pojmovnika.
+- iPhone čita kartice s poslužitelja, pa se nit otvorena na Macu odmah pojavljuje.
+
+## Ispod haube
+- Aplikacija na više mjesta poziva sustav kroz provjerena sučelja, a CloudKit i Pristupačnost kroz pregledana povezivanja.
 
 ## Agenti
-- Provjereno s Claude Code 2.1.351, Codex 0.178.0 i OpenCode 2.5.1.
-
-## Prijevodi
-- Francuski, talijanski i poljski razlikuju “Ponovi” i “Vrati”, a danski, grčki i turski pišu nazive uloga malim slovom unutar rečenice.
+- Provjereno s Claude Code 2.1.352, Codex 0.179.0 i OpenCode 2.6.3.

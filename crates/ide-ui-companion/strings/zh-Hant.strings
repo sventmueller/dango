@@ -63,3 +63,5 @@
 "Immer ablehnen" = "永遠拒絕";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac 上的 App 不認識此指令。";
 "Das Konto gibt es auf dem Mac nicht mehr." = "該帳號在 Mac 上已不存在。";
+"Ein Bild des Prompts kam nicht an." = "提示中的一張影像沒有送達。";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "不清楚該指令是否已執行。";

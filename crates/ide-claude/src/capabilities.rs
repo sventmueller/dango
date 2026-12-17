@@ -63,7 +63,7 @@ impl Feature {
 pub const NEWEST_CHECKED: ide_agent_core::Version = ide_agent_core::Version {
     major: 2,
     minor: 1,
-    patch: 351,
+    patch: 352,
 };
 
 /// What the running CLI reported about itself.

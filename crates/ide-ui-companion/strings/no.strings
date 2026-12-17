@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Avslå alltid";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Appen på Macen kjenner ikke denne kommandoen.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Kontoen finnes ikke lenger på Macen.";
+"Ein Bild des Prompts kam nicht an." = "Et bilde i prompten kom ikke frem.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Det er uklart om kommandoen ble utført.";
