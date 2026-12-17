@@ -38,6 +38,13 @@ pub(crate) struct State {
     rewind: Rewind,
     /// The editor's selection, offered as context while the composer has the focus.
     offer: Option<Attachment>,
+    commands: commands::Commands,
+    /// The changes of model, effort and mode asked of the session and not confirmed yet (E431).
+    asks: settings::Asks,
+    /// Changes the session confirmed as it started, until the tab keeps them.
+    confirmed: Vec<(settings::Setting, String)>,
+    /// The prompts handed to the session whose going out is not settled yet (E429).
+    in_flight: Vec<outbox::Pending>,
 }
 
 /// The tab's session, with what the tab knows of its agent beyond it.
@@ -63,8 +70,8 @@ pub(crate) struct Picks {
     mode: String,
     model: Option<String>,
     effort: Option<String>,
-    /// The session runs with the model and mode the user picked last for its agent, where it offers them.
-    applied: bool,
+    /// Which of the user's last picks for its agent still go onto the session, as it offers them (E432).
+    applying: settings::Applying,
 }
 
 impl Picks {
@@ -141,7 +148,7 @@ impl State {
                 mode: choice.mode.unwrap_or_else(|| "default".into()),
                 model: choice.model,
                 effort: choice.effort,
-                applied: false,
+                applying: settings::Applying::default(),
             },
             bookmarked: false,
             resume: None,
@@ -156,6 +163,10 @@ impl State {
             },
             rewind: Rewind::default(),
             offer: None,
+            commands: commands::Commands::default(),
+            asks: settings::Asks::default(),
+            confirmed: Vec::new(),
+            in_flight: Vec::new(),
         }
     }
 
@@ -292,7 +303,8 @@ impl State {
         let before = self.end();
         self.run.source = Source::Starting(ide_core::Cancel::new());
         self.problem = None;
-        self.picks.applied = false;
+        self.picks.applying.restart();
+        self.asks.restarting();
         before
     }
 
@@ -312,12 +324,17 @@ impl State {
     }
 
     /// Takes the session off the tab, for the caller to end it; a message its driver still held before its checkpoint
-    /// goes back to the head of the queue, for the next session.
+    /// goes back to the head of the queue, for the next session. No turn runs without a session, also where its end
+    /// never came, as when the server that ran it stopped (F1).
     pub(crate) fn end(&mut self) -> Source {
         if let Some((_, message)) = self.turn.handed.take() {
             self.turn.sending = false;
             self.queue.insert(0, message);
         }
+        if self.thread.status() != Status::Idle {
+            Arc::make_mut(&mut self.thread).apply(ide_thread::Update::Status(Status::Idle));
+        }
+        self.turn.status = Status::Idle;
         std::mem::replace(&mut self.run.source, Source::Idle)
     }
 
@@ -328,6 +345,7 @@ impl State {
                 if let Some(learned) = self.run.source.capabilities() {
                     crate::host::host().learned_models(ide_session::agents::CLAUDE, &learned.models);
                     *caps = learned;
+                    self.session_started();
                 }
             }
             Known::Acp(caps) => {
@@ -382,27 +400,39 @@ impl State {
         &self.picks
     }
 
+    /// The user's pick, which wins over the pick of the agent's last session still to be put on this one (E432).
     pub(crate) fn pick_model(&mut self, model: String) {
         self.picks.model = Some(model);
+        self.picks.applying.done(settings::Setting::Model);
     }
 
     pub(crate) fn pick_effort(&mut self, level: String) {
         self.picks.effort = Some(level);
+        self.picks.applying.done(settings::Setting::Effort);
     }
 
     pub(crate) fn pick_mode(&mut self, mode: String) {
         self.picks.mode = mode;
+        self.picks.applying.done(settings::Setting::Mode);
     }
 
-    /// What the ACP agent offers, for the picks the user made last for it to be put on its session; once per
-    /// session, as soon as it offers modes or options.
-    pub(crate) fn apply_picks(&mut self) -> Option<ide_thread::Capabilities> {
+    /// What the ACP agent offers, with the settings whose last pick still goes onto its session (E432); none while it
+    /// offers no mode or option, or every pick holds.
+    pub(crate) fn apply_picks(&self) -> Option<(ide_thread::Capabilities, Vec<settings::Setting>)> {
         let caps = self
             .acp_caps()
-            .filter(|caps| !self.picks.applied && (!caps.modes.is_empty() || !caps.options.is_empty()))
-            .cloned()?;
-        self.picks.applied = true;
-        Some(caps)
+            .filter(|caps| !caps.modes.is_empty() || !caps.options.is_empty())?;
+        let open = self.picks.applying.open();
+        (!open.is_empty()).then(|| (caps.clone(), open))
+    }
+
+    /// Notes how putting the last pick of `setting` on the session went: it holds, or it is tried again.
+    pub(crate) fn pick_applied(&mut self, setting: settings::Setting, holds: bool) {
+        if holds {
+            self.picks.applying.done(setting);
+        } else {
+            self.picks.applying.failed(setting);
+        }
     }
 
     pub(crate) fn status(&self) -> Status {
@@ -467,6 +497,16 @@ impl State {
             fork.prompted = true;
         }
         self.rewind.last_sent = Some(message.clone());
+        self.commands.delivering(message);
+    }
+
+    /// The commands of the iPhone that sent the tab's messages.
+    pub(crate) fn commands(&self) -> &commands::Commands {
+        &self.commands
+    }
+
+    pub(crate) fn commands_mut(&mut self) -> &mut commands::Commands {
+        &mut self.commands
     }
 
     /// Notes that the message went out now with `checkpoint` taken before it; `id` is the message's id, the agent's
@@ -476,6 +516,7 @@ impl State {
         expect(unreachable_code, reason = "without the feature no checkpoint exists")
     )]
     pub(crate) fn sent(&mut self, id: Option<String>, checkpoint: Option<Checkpoint>) {
+        self.commands.sent(id.as_deref());
         if let Some(checkpoint) = checkpoint {
             if let Some(id) = id {
                 self.checkpoints.insert(id, checkpoint.clone());
@@ -600,15 +641,21 @@ impl State {
         }
     }
 
-    /// The mode pill of a Claude session: its title and symbol.
+    /// The mode pill of a Claude session: its title and symbol; a change the session has not confirmed yet shows as
+    /// the mode asked for, with an ellipsis (E431).
     pub(crate) fn mode_pill(&self) -> (String, &'static str) {
-        let mode_id = self.mode_id();
-        modes()
+        let waiting = self.asks.waiting(settings::Setting::Mode);
+        let mode_id = waiting.map_or_else(|| self.mode_id(), str::to_string);
+        let (title, symbol) = modes()
             .iter()
             .find(|(id, _, _)| *id == mode_id)
             .map_or((mode_id.clone(), "hand.raised"), |(_, title, symbol)| {
                 ((*title).to_string(), *symbol)
-            })
+            });
+        match waiting {
+            Some(_) => (tf("{} …", &[&title]), symbol),
+            None => (title, symbol),
+        }
     }
 
     pub(crate) fn sandbox_look(&self) -> SandboxLook {
@@ -630,14 +677,7 @@ impl State {
 
 /// The modes of the CLI's permission prompt, with how the composer names them.
 pub(crate) fn modes() -> [(&'static str, &'static str, &'static str); 6] {
-    [
-        ("default", t("Manuell"), "hand.raised"),
-        ("acceptEdits", t("Änderungen annehmen"), "pencil.and.outline"),
-        ("plan", t("Plan"), "list.bullet.clipboard"),
-        (super::plan_plus::PLAN_PLUS, t("Plan+"), "list.bullet.clipboard.fill"),
-        ("auto", t("Auto"), "wand.and.stars"),
-        ("bypassPermissions", t("Umgehen"), "exclamationmark.shield"),
-    ]
+    ide_session::modes::claude_table()
 }
 
 pub(crate) use ide_session::words::effort_name;
@@ -679,3 +719,7 @@ mod selftest_probe;
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) mod commands;
+pub(crate) mod outbox;
+pub(crate) mod settings;

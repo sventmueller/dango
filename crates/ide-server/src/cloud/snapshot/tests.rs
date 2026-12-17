@@ -38,6 +38,9 @@ pub(crate) fn tab(client: &str, kind: Kind, backing: Backing) -> ReportedTab {
         finished: 3,
         backing,
         thread: None,
+        modes: Vec::new(),
+        command: None,
+        tab: None,
     }
 }
 
@@ -71,6 +74,7 @@ fn shown_hub() -> Arc<Hub> {
     let hub = Hub::new("9.9.9", |_| {});
     hub.tabs().report(
         1,
+        ide_wire::SESSIONS_PROTOCOL,
         report(vec![
             tab("t-1", Kind::Terminal, Backing::Terminal(999)),
             tab("a-1", Kind::Agent, Backing::Agent("conv-1".into())),
@@ -226,7 +230,12 @@ fn a_clients_tab_is_named_as_the_iphone_knows_it() {
     let ids = ids();
     assert_eq!(shown_id(&hub, &agents, &ids, "t-1"), Some(ids.terminal(999)));
     assert_eq!(shown_id(&hub, &agents, &ids, "a-1"), Some(ids.agent(5)));
-    assert_eq!(shown_id(&hub, &[], &ids, "a-1"), Some(ids.client("a-1")));
+    assert_eq!(
+        shown_id(&hub, &[], &ids, "a-1"),
+        Some(ids.agent(5)),
+        "the id it was first shown by, though its session ended"
+    );
+    assert_eq!(shown_id(&shown_hub(), &[], &ids, "a-1"), Some(ids.client("a-1")));
     assert_eq!(shown_id(&hub, &agents, &ids, "c-1"), Some(ids.client("c-1")));
     assert_eq!(shown_id(&hub, &agents, &ids, "x-1"), None);
 }
@@ -359,7 +368,12 @@ pub(crate) fn claude_stand_in(dir: &Path) -> ide_session::PortableLaunch {
 
 /// Starts the session of [`claude_stand_in`] on `hub`; its number.
 pub(crate) fn start_claude(hub: &Hub, dir: &Path) -> u64 {
-    let json = serde_json::to_string(&claude_stand_in(dir)).expect("serializes");
+    start_launch(hub, &claude_stand_in(dir))
+}
+
+/// Starts the session of `launch` on `hub`; its number.
+pub(crate) fn start_launch(hub: &Hub, launch: &ide_session::PortableLaunch) -> u64 {
+    let json = serde_json::to_string(launch).expect("serializes");
     let (tell, heard) = std::sync::mpsc::channel();
     hub.agents().start(
         json,
@@ -384,7 +398,7 @@ fn a_remote_workspace_carries_the_id_its_own_server_shows_it_by() {
     let mut reported = report(Vec::new());
     reported.workspaces[0].remote = Some("evo-1".into());
     reported.workspaces[0].served = Some("box.0-w12".into());
-    hub.tabs().report(1, reported);
+    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, reported);
     let shown = snapshot(&hub, &[], &identity(Device::Mac));
     assert_eq!(shown.workspaces[0].served.as_deref(), Some("box.0-w12"));
     hub.tabs().client_gone(1);
@@ -401,7 +415,7 @@ fn a_new_tab_is_one_row_with_its_session_before_the_agent_named_it() {
     let starting = agent(9, "claude", "/w/app", None, "New");
     let mut opened = tab("a-9", Kind::Agent, Backing::Client);
     opened.thread = Some(starting.thread.id().to_string());
-    hub.tabs().report(1, report(vec![opened]));
+    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report(vec![opened]));
     let agents = vec![starting];
     let ids = ids();
     let shown = snapshot(&hub, &agents, &identity(Device::Mac));
@@ -412,4 +426,103 @@ fn a_new_tab_is_one_row_with_its_session_before_the_agent_named_it() {
         Some((1, "a-9".into()))
     );
     assert_eq!(shown_id(&hub, &agents, &ids, "a-9"), Some(ids.agent(9)));
+}
+
+#[test]
+fn a_thread_keeps_the_id_it_was_first_shown_by_once_its_session_runs() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let starting = agent(9, "claude", "/w/app", None, "New");
+    let mut opened = tab("a-9", Kind::Agent, Backing::Client);
+    opened.thread = Some(starting.thread.id().to_string());
+    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report(vec![opened]));
+    let ids = ids();
+    let first = ids.client("a-9");
+    let before = snapshot(&hub, &[], &identity(Device::Mac));
+    assert_eq!(before.sessions[0].id, first);
+    let agents = vec![starting];
+    let after = snapshot(&hub, &agents, &identity(Device::Mac));
+    let sessions: Vec<&str> = after.sessions.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(sessions, [first.as_str()], "the iPhone's screen of it stays bound");
+    assert_eq!(after.sessions[0].title, "New", "with what the session says");
+    assert_eq!(names::resolve(&hub, &ids, &agents, &first), ids.agent(9));
+    assert_eq!(shown_id(&hub, &agents, &ids, "a-9"), Some(first.clone()));
+    assert_eq!(names::resolve(&hub, &ids, &agents, &ids.agent(9)), ids.agent(9));
+    assert_eq!(names::resolve(&hub, &ids, &agents, "other-a1"), "other-a1");
+}
+
+#[test]
+fn both_ids_of_a_thread_carry_its_thread_id() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let starting = agent(9, "claude", "/w/app", None, "New");
+    let thread = starting.thread.id().to_string();
+    let mut opened = tab("a-9", Kind::Agent, Backing::Client);
+    opened.thread = Some(thread.clone());
+    hub.tabs().report(
+        2,
+        ide_wire::SESSIONS_PROTOCOL,
+        report(vec![opened, tab("t-1", Kind::Terminal, Backing::Client)]),
+    );
+    let before = snapshot(&hub, &[], &identity(Device::Mac));
+    assert_eq!(before.sessions[0].thread.as_deref(), Some(thread.as_str()));
+    assert_eq!(before.sessions[1].thread, None, "a terminal has none");
+    let after = snapshot(&hub, &[starting], &identity(Device::Mac));
+    assert_eq!(after.sessions[0].thread.as_deref(), Some(thread.as_str()));
+}
+
+#[test]
+fn a_clients_tab_names_the_command_that_opened_it() {
+    let hub = Hub::new("9.9.9", |_| {});
+    let starting = agent(9, "claude", "/w/app", None, "New");
+    let mut opened = tab("a-9", Kind::Agent, Backing::Client);
+    opened.thread = Some(starting.thread.id().to_string());
+    opened.command = Some("c-1".into());
+    hub.tabs().report(
+        1,
+        ide_wire::SESSIONS_PROTOCOL,
+        report(vec![opened, tab("t-1", Kind::Terminal, Backing::Client)]),
+    );
+    let before = snapshot(&hub, &[], &identity(Device::Mac));
+    assert_eq!(before.sessions[0].command.as_deref(), Some("c-1"));
+    assert_eq!(before.sessions[1].command, None);
+    let after = snapshot(&hub, &[starting], &identity(Device::Mac));
+    assert_eq!(
+        after.sessions[0].command.as_deref(),
+        Some("c-1"),
+        "once the server runs it too"
+    );
+}
+
+#[test]
+fn a_kept_tab_goes_by_its_own_id_while_it_runs_and_over_a_restart() {
+    let dir = ide_core::testing::Scratch::new("snapshot-kept-id");
+    let file = dir.path().join("server-state.json");
+    let ids = ids();
+    let mac = identity(Device::Mac);
+    let before = Hub::new("9.9.9", |_| {});
+    before.keep_tabs(file.clone());
+    before.tabs().list_for_test(Path::new("/w/app"), true);
+    let tab = crate::tabs::Tab::kept_new(Kind::Agent, "Claude", Some("claude".into()), None);
+    let id = tab.id.clone();
+    before.tabs().insert(Path::new("/w/app"), tab, None).expect("kept");
+    before.tabs().started(&id, Backing::Agent("conv".into()), Some(9), None);
+    let running = vec![agent(9, "claude", "/w/app", Some("conv"), "Claude")];
+    let shown = snapshot(&before, &running, &mac);
+    assert_eq!(shown.sessions[0].id, ids.tab(&id), "not the session's number (F7)");
+    let thread = crate::bridge::thread_view(&before, &ids, &running[0]);
+    assert_eq!(thread.session, ids.tab(&id), "its thread record goes by the same id");
+    assert_eq!(names::resolve(&before, &ids, &running, &ids.tab(&id)), ids.agent(9));
+    drop(before);
+
+    let after = Hub::new("9.9.9", |_| {});
+    after.keep_tabs(file);
+    let stopped = snapshot(&after, &[], &mac);
+    assert_eq!(stopped.sessions[0].id, ids.tab(&id), "the same id after the restart");
+    after.tabs().started(&id, Backing::Agent("conv".into()), Some(12), None);
+    let resumed = vec![agent(12, "claude", "/w/app", Some("conv"), "Claude")];
+    assert_eq!(snapshot(&after, &resumed, &mac).sessions[0].id, ids.tab(&id));
+    assert_eq!(
+        names::resolve(&after, &ids, &resumed, &ids.tab(&id)),
+        ids.agent(12),
+        "a prompt the iPhone kept under the old id reaches the tab's new session"
+    );
 }

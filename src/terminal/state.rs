@@ -22,6 +22,7 @@ use super::allowance::Allowances;
 use super::asked::Asks;
 use super::dev_server::DevServerBanner;
 use super::dock::DockProgress;
+use super::held::HeldCover;
 use super::problems::Problems;
 use super::progress::Ring;
 use crate::leitstand::Back;
@@ -66,6 +67,8 @@ struct Shell {
     /// Its tab does not open again after a restart, since it shows a command, not a shell of its own (G30).
     passing: bool,
     banner: Weak<DevServerBanner>,
+    /// What covers it while its shell waits for the server's tab.
+    cover: Weak<HeldCover>,
     folder: PathBuf,
     branch: Option<String>,
     /// The command that runs now, as the shell integration sent it.
@@ -114,8 +117,15 @@ impl Terminals {
         Rc::clone(self.themes.get_or_init(|| Rc::new(Themes::load(&[]))))
     }
 
-    /// Keeps view `view`, which shows in tab `tab` with `banner` above it and starts in `folder`.
-    pub(super) fn add(&self, view: u64, tab: TabId, banner: &DevServerBanner, folder: PathBuf, back: Back) {
+    /// Keeps view `view`, which shows in tab `tab` with `banner` above it and `cover` over it and starts in `folder`.
+    pub(super) fn add(
+        &self,
+        view: u64,
+        tab: TabId,
+        (banner, cover): (&DevServerBanner, &HeldCover),
+        folder: PathBuf,
+        back: Back,
+    ) {
         read_branch(back, view, folder.clone());
         let mut shells = self.shells.borrow_mut();
         shells.retain(|id, _| ide_ui_terminal::find(*id).is_some());
@@ -125,6 +135,7 @@ impl Terminals {
                 tab,
                 passing: false,
                 banner: Weak::from(banner),
+                cover: Weak::from(cover),
                 folder,
                 branch: None,
                 running: None,
@@ -232,6 +243,10 @@ impl Terminals {
 
     pub(super) fn banner_of(&self, view: u64) -> Option<Retained<DevServerBanner>> {
         self.shells.borrow().get(&view)?.banner.load()
+    }
+
+    pub(super) fn cover_of(&self, view: u64) -> Option<Retained<HeldCover>> {
+        self.shells.borrow().get(&view)?.cover.load()
     }
 
     /// The shell of `view` works in `folder` now.

@@ -25,19 +25,8 @@ fn reason(reply: Reply) -> String {
     }
 }
 
-/// Holds the registry's thread in a job until the returned sender is dropped.
 fn hold(agents: &Agents) -> mpsc::Sender<()> {
-    let (release, gate) = mpsc::channel::<()>();
-    let (started, running) = mpsc::channel();
-    agents.post(Queued::plain(
-        Kind::Internal,
-        Box::new(move |_| {
-            let _ = started.send(());
-            let _ = gate.recv();
-        }),
-    ));
-    running.recv_timeout(WAIT).expect("the registry's thread runs");
-    release
+    agents.hold()
 }
 
 fn sessions(agents: &Agents) -> Reply {

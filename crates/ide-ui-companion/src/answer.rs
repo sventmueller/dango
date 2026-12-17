@@ -27,6 +27,31 @@ pub struct Answer {
     command: String,
     /// Where the answer goes instead of iCloud, for a command the app's server handed on.
     to: Option<Sink>,
+    /// The iPhone's id of a command the server handed on, where the server named it.
+    origin: Option<String>,
+}
+
+/// Why a command was not carried out, or may not have been, with why in one sentence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failed {
+    Refused(Explained),
+    /// It may have taken effect or not, so the iPhone sends it again only under its id (E412).
+    Unclear(Explained),
+}
+
+impl From<Explained> for Failed {
+    fn from(why: Explained) -> Failed {
+        Failed::Refused(why)
+    }
+}
+
+impl From<ide_ui_agent::Unsent> for Failed {
+    fn from(unsent: ide_ui_agent::Unsent) -> Failed {
+        match unsent {
+            ide_ui_agent::Unsent::Refused(why) => Failed::Refused(why),
+            ide_ui_agent::Unsent::Unclear(why) | ide_ui_agent::Unsent::Unknowable(why) => Failed::Unclear(why),
+        }
+    }
 }
 
 /// What takes the answer to a command the app's server handed on.
@@ -43,35 +68,61 @@ impl Answer {
         Answer {
             command: command.to_owned(),
             to: None,
+            origin: None,
         }
     }
 
-    /// The answer to a command the app's server handed on, which goes to `to` instead of iCloud.
-    pub(super) fn forwarded(to: impl FnOnce(Forwarded) + Send + 'static) -> Answer {
+    /// The answer to a command the app's server handed on, which goes to `to` instead of iCloud; `origin` is the
+    /// iPhone's id of that command where the server named it.
+    pub(super) fn forwarded(to: impl FnOnce(Forwarded) + Send + 'static, origin: Option<String>) -> Answer {
         Answer {
             command: "forwarded".to_owned(),
             to: Some(Sink(Box::new(to))),
+            origin,
+        }
+    }
+
+    /// The id of the iPhone's command this answers, also of one the server handed on where it named it.
+    pub(crate) fn command(&self) -> Option<&str> {
+        match &self.to {
+            None => Some(self.command.as_str()),
+            Some(_) => self.origin.as_deref(),
         }
     }
 
     /// Writes the receipt: carried out, or refused with why in one sentence.
     pub fn done(self, result: Result<(), Explained>) {
+        self.finish(result.map_err(Failed::Refused));
+    }
+
+    /// Writes the receipt: carried out, refused, or unclear whether it took effect, with why in one sentence.
+    pub fn finish(self, result: Result<(), Failed>) {
         #[cfg(feature = "selftest")]
         heard(match &result {
             Ok(()) => "done".to_owned(),
-            Err(why) => format!("refused: {}", why.0),
+            Err(Failed::Refused(why)) => format!("refused: {}", why.0),
+            Err(Failed::Unclear(why)) => format!("unclear: {}", why.0),
         });
         if let Some(to) = self.to {
-            return (to.0)(Forwarded {
-                outcome: match result {
-                    Ok(()) => Outcome::Done,
-                    Err(why) => Outcome::Refused(why.0),
+            return (to.0)(match result {
+                Ok(()) => Forwarded {
+                    outcome: Outcome::Done,
+                    detail: None,
+                    asset: None,
+                    unclear: false,
                 },
-                detail: None,
-                asset: None,
+                Err(Failed::Refused(why)) => Forwarded::refused(why.0),
+                Err(Failed::Unclear(why)) => Forwarded::unclear(why.0),
             });
         }
-        receipt(&crate::state(), &self.command, result);
+        let cx = crate::state();
+        crate::commands::ended(&cx, &self.command, &result);
+        receipt(&cx, &self.command, result);
+    }
+
+    /// Answers that the command may have taken effect or not, with why in one sentence.
+    pub fn unclear(self, why: impl Into<String>) {
+        self.finish(Err(Failed::Unclear(Explained(why.into()))));
     }
 
     /// Hands the detail `json` and the file `asset` that goes with it to the server that asked.
@@ -80,6 +131,7 @@ impl Answer {
             outcome: Outcome::Done,
             detail: Some(json),
             asset,
+            unclear: false,
         });
     }
 
@@ -113,7 +165,7 @@ impl Answer {
         }
         let path = std::env::temp_dir().join(format!("companion-detail-{}.json", self.command));
         let write = move || ide_core::atomic_write::write(&path, json.as_bytes()).map(|()| path);
-        self.after(
+        self.read_after(
             Off::Lane(&ide_core::lane::UPKEEP),
             write,
             |cx, written, answer: Answer| match written {
@@ -148,6 +200,7 @@ pub(crate) fn take_heard() -> Vec<String> {
 /// Saves the detail of `command` as `values` and its receipt in one request, so the iPhone finds both at once; `file`
 /// is a scratch file of an asset, removed once saved. A detail CloudKit refused leaves a refusal as the receipt.
 fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, file: Option<PathBuf>) {
+    crate::commands::ended(cx, &command, &Ok(()));
     let Some(link) = cx.link() else {
         if let Some(file) = file {
             let _ = ide_core::atomic_write::remove(&file);
@@ -169,7 +222,7 @@ fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, 
         }
         if let Err(why) = saved {
             main_soon(move || {
-                back.with(|cx| receipt(cx, &command, Err(Explained(why.to_string()))));
+                back.with(|cx| receipt(cx, &command, Err(Failed::Refused(Explained(why.to_string())))));
             });
         }
     });
@@ -187,23 +240,43 @@ pub enum Off {
 
 impl Answer {
     /// Runs `work` off the main thread and hands its result with this answer to `then` on the main thread; refuses
-    /// when no thread takes the work or it panicked.
+    /// when no thread takes the work, and answers unclear when it panicked, as it may have changed something first.
     pub fn after<T: Send + 'static>(
         self,
         off: Off,
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&State, T, Answer) + Send + 'static,
     ) {
+        self.off_main(off, work, then, |answer, why| answer.unclear(why));
+    }
+
+    /// As [`Answer::after`] for `work` that only reads, which refuses when it panicked.
+    fn read_after<T: Send + 'static>(
+        self,
+        off: Off,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&State, T, Answer) + Send + 'static,
+    ) {
+        self.off_main(off, work, then, |answer, why| answer.refuse(why));
+    }
+
+    fn off_main<T: Send + 'static>(
+        self,
+        off: Off,
+        work: impl FnOnce() -> T + Send + 'static,
+        then: impl FnOnce(&State, T, Answer) + Send + 'static,
+        panicked: fn(Answer, &'static str),
+    ) {
         let back = crate::Back;
-        let Answer { command, to } = self;
+        let Answer { command, to, origin } = self;
         let failed = command.clone();
         let deliver = move |result: Option<T>| {
             main_soon(move || {
                 back.with(|cx| {
-                    let answer = Answer { command, to };
+                    let answer = Answer { command, to, origin };
                     match result {
                         Some(value) => then(cx, value, answer),
-                        None => answer.refuse(t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
+                        None => panicked(answer, t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
                     }
                 });
             });
@@ -224,7 +297,7 @@ impl Answer {
         self,
         work: impl FnOnce() -> Result<(Detail, Option<PathBuf>), Explained> + Send + 'static,
     ) {
-        self.after(
+        self.read_after(
             Off::Lane(&ide_core::lane::PREVIEW),
             work,
             |cx, found, answer| match found {
@@ -245,7 +318,7 @@ impl Answer {
 
     /// Answers with the detail `work` reads off the main thread.
     pub fn detail_after(self, off: Off, work: impl FnOnce() -> Result<Detail, Explained> + Send + 'static) {
-        self.after(off, work, |_, detail, answer| answer.detail(detail));
+        self.read_after(off, work, |_, detail, answer| answer.detail(detail));
     }
 }
 
@@ -255,7 +328,7 @@ fn now() -> f64 {
         .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
 }
 
-fn receipt(cx: &State, command: &str, result: Result<(), Explained>) {
+fn receipt(cx: &State, command: &str, result: Result<(), Failed>) {
     let Some(link) = cx.link() else {
         return;
     };
@@ -268,14 +341,28 @@ fn receipt(cx: &State, command: &str, result: Result<(), Explained>) {
         });
 }
 
-fn receipt_fields(cx: &State, command: &str, result: Result<(), Explained>) -> [(&'static str, Value); 2] {
+fn receipt_fields(cx: &State, command: &str, result: Result<(), Failed>) -> [(&'static str, Value); 2] {
     let at = now();
-    let receipt = Receipt {
+    [
+        (
+            RECEIPT_FIELD,
+            crate::commands::private(cx, to_json(&receipt_of(command, result, at))),
+        ),
+        (DETAIL_AT, Value::Number(at)),
+    ]
+}
+
+/// The receipt of `command` with `result` at `at`, in milliseconds since 1970; an unclear one reads as a refusal to an
+/// older iPhone.
+fn receipt_of(command: &str, result: Result<(), Failed>, at: f64) -> Receipt {
+    let (outcome, unclear) = match result {
+        Ok(()) => (Outcome::Done, false),
+        Err(Failed::Refused(why)) => (Outcome::Refused(why.0), false),
+        Err(Failed::Unclear(why)) => (Outcome::Refused(why.0), true),
+    };
+    Receipt {
         command: command.to_owned(),
-        outcome: match result {
-            Ok(()) => Outcome::Done,
-            Err(why) => Outcome::Refused(why.0),
-        },
+        outcome,
         // Whole milliseconds since 1970 fit a u64 for the next 500 million years.
         #[expect(
             clippy::cast_possible_truncation,
@@ -283,11 +370,8 @@ fn receipt_fields(cx: &State, command: &str, result: Result<(), Explained>) -> [
             reason = "a positive time in ms"
         )]
         at: at as u64,
-    };
-    [
-        (RECEIPT_FIELD, crate::commands::private(cx, to_json(&receipt))),
-        (DETAIL_AT, Value::Number(at)),
-    ]
+        unclear,
+    }
 }
 
 fn sweep_later() {

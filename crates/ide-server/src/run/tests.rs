@@ -74,3 +74,27 @@ fn a_terminal_that_ends_is_told_apart_from_a_server_that_goes() {
     assert_eq!(heard.try_recv(), Ok(Heard::ServerGone));
     assert!(heard.try_recv().is_err());
 }
+
+#[test]
+fn a_terminal_is_joined_by_its_id_only_while_it_runs_and_none_is_opened_for_it() {
+    assert_eq!(said(by_id(&words("--id 12"))), Ok(Some(12)));
+    assert_eq!(said(by_id(&words("--name t1 -- sh"))), Ok(None));
+    assert!(by_id(&words("--id x")).is_err());
+    assert!(by_id(&words("--id 1 -- sh")).is_err());
+    let server = Server::start("cli-run-id");
+    let sleep = words("30");
+    let (client, id) = terminal(&server.endpoint, not_started, ("/bin/sleep", &sleep[..]), None).unwrap();
+    assert!(running(&server.endpoint, not_started, id).is_ok());
+    let heard = watch(&client, id);
+    let missing = said(running(&server.endpoint, not_started, id + 1000).map(|_| ()));
+    assert!(missing.is_err_and(|why| why.contains(&format!("{}", id + 1000))));
+    server.client.call(Call::CloseTerminal { id }, WAIT).unwrap();
+    assert_eq!(heard.recv_timeout(WAIT), Ok(Heard::Ended));
+    let ended = said(running(&server.endpoint, not_started, id).map(|_| ()));
+    assert!(ended.is_err(), "an ended terminal is not joined");
+    let count = match server.client.call(Call::Terminals, WAIT).unwrap() {
+        Reply::Terminals(list) => list.iter().filter(|terminal| terminal.running).count(),
+        _ => usize::MAX,
+    };
+    assert_eq!(count, 0, "joining by id opens no terminal");
+}

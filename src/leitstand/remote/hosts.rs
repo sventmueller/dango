@@ -12,6 +12,7 @@ use ide_core::path_map::PathMap;
 use ide_leitstand::wire::{Call, Event};
 use ide_server::Client;
 use ide_session::SessionId;
+use ide_ui_agent::Unreached;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -212,7 +213,7 @@ fn heard(cx: &AppContext, slot: u64, text: &str) {
         return;
     };
     match event {
-        Event::SessionFed(id) => ide_ui_agent::session_fed(cx.agent(), session_of(slot, id)),
+        Event::SessionFed(id) => crate::server_agents::factory_fed(cx, session_of(slot, id)),
         event => super::took(cx, event),
     }
 }
@@ -226,21 +227,22 @@ fn attach_shown(cx: &AppContext, bin: &Path) {
             && let Some(there) = cx.leitstand_runtime().remote().hosts().there(&root, &cx.back())
         {
             if !defaults_sent {
-                let _: Option<Value> = ask_there(&there, &super::settings_call());
+                super::calls::tell_there(cx, there.clone(), super::settings_call());
                 defaults_sent = true;
             }
-            let _: Option<Value> = ask_there(&there, &Call::Attach(root.clone()));
+            super::calls::tell_there(cx, there, Call::Attach(root.clone()));
         }
         cx.leitstand().changed_elsewhere(&root);
     }
 }
 
-/// The answer of the factory `there` to `call`, read as `T` with the paths as on this Mac; `None` without one.
-pub(crate) fn ask_there<T: DeserializeOwned>(there: &There, call: &Call) -> Option<T> {
-    let text = outgoing(call, &there.map)?;
+/// The answer of the factory `there` to `call`, read as `T` with the paths as on this Mac, telling a factory that did
+/// not answer in time from one that gave no answer.
+pub(crate) fn reply_there<T: DeserializeOwned>(there: &There, call: &Call) -> Result<T, Unreached> {
+    let text = outgoing(call, &there.map).ok_or(Unreached::Gone)?;
     match there.client.call(ide_wire::Call::Factory(text), super::ASK) {
-        Ok(ide_wire::Reply::Answer(Some(answer))) => incoming(&answer, &there.map),
-        _ => None,
+        Ok(ide_wire::Reply::Answer(Some(answer))) => incoming(&answer, &there.map).ok_or(Unreached::Gone),
+        reply => Err(super::unreached(reply)),
     }
 }
 

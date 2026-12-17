@@ -20,7 +20,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
         let id = workspace_id(cx, prefix, workspace);
         snapshot.workspaces.push(shown_workspace(workspace, &id, mac));
         snapshot.sessions.extend(terminals(workspace, &id));
-        snapshot.sessions.extend(agents(workspace, &id));
+        snapshot.sessions.extend(agents(cx, workspace, &id));
         snapshot.sessions.extend(host().more_sessions(workspace, &id));
     }
     snapshot.accounts = crate::accounts::shown(prefix);
@@ -108,11 +108,14 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<Session> {
             status: terminal.status,
             agent: None,
             finished: 0,
+            thread: None,
+            command: None,
+            tab: None,
         })
         .collect()
 }
 
-fn agents(workspace: Workspace, id: &str) -> Vec<Session> {
+fn agents(cx: &State, workspace: Workspace, id: &str) -> Vec<Session> {
     ide_ui_agent::of_workspace(&workspace)
         .iter()
         .filter_map(|tab| {
@@ -128,6 +131,9 @@ fn agents(workspace: Workspace, id: &str) -> Vec<Session> {
                 status,
                 agent: Some(thread.agent().to_owned()),
                 finished: ide_ui_agent::finished(tab),
+                command: cx.commands.opened_by(&thread.id().to_string()),
+                thread: Some(thread.id().to_string()),
+                tab: None,
             })
         })
         .collect()

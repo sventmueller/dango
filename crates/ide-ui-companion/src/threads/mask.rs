@@ -102,6 +102,7 @@ mod tests {
             text: text.into(),
             tool: None,
             streaming: false,
+            command: None,
         }
     }
 

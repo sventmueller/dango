@@ -14,6 +14,7 @@ pub const LOCAL: &str = "local";
 
 /// This app's windows as its server keeps them.
 pub fn report(cx: &State) -> Report {
+    cx.modes_reported.set(modes_now());
     let workspaces = (crate::snapshot::shown_here().into_iter()).map(|workspace| reported(cx, workspace));
     Report {
         workspaces: workspaces.collect(),
@@ -39,7 +40,7 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
         host().unsaved_below(&folder)
     };
     let mut tabs = terminals(workspace, &id);
-    tabs.extend(agents(workspace, &id));
+    tabs.extend(agents(cx, workspace, &id));
     tabs.extend(
         (host().more_sessions(workspace, &id).into_iter()).map(|session| ReportedTab {
             client: session.id,
@@ -51,6 +52,9 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
             finished: session.finished,
             backing: Backing::Client,
             thread: None,
+            modes: Vec::new(),
+            command: None,
+            tab: None,
         }),
     );
     let listed = if remote.is_none() {
@@ -91,11 +95,14 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
                 .server_terminal(workspace, terminal.tab)
                 .map_or(Backing::Client, Backing::Terminal),
             thread: None,
+            modes: Vec::new(),
+            command: None,
+            tab: host().server_tab(workspace, terminal.tab),
         })
         .collect()
 }
 
-fn agents(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
+fn agents(cx: &State, workspace: Workspace, id: &str) -> Vec<ReportedTab> {
     (ide_ui_agent::of_workspace(&workspace).iter())
         .filter_map(|tab| {
             let thread = tab.view_snapshot();
@@ -110,20 +117,47 @@ fn agents(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
                 agent: Some(thread.agent().to_owned()),
                 finished: ide_ui_agent::finished(tab),
                 backing: tab.session_id().map_or(Backing::Client, Backing::Agent),
+                command: cx.commands.opened_by(&thread.id().to_string()),
                 thread: Some(thread.id().to_string()),
+                modes: (ide_ui_agent::modes(tab).into_iter())
+                    .map(crate::view::mode_choice)
+                    .collect(),
+                tab: tab.tab().and_then(|at| host().server_tab(workspace, at)),
             })
         })
         .collect()
 }
 
-/// Carries out `action`, a command of the iPhone the server handed on with this app's ids, and hands the answer to
-/// `done`.
-pub fn carry_out_forwarded(cx: &State, action: &str, done: impl FnOnce(Forwarded) + Send + 'static) {
+/// A digest of the modes the agent tabs of the shown workspaces offer and run in.
+pub(crate) fn modes_now() -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    for workspace in crate::snapshot::shown_here() {
+        for tab in ide_ui_agent::of_workspace(&workspace).iter() {
+            for mode in ide_ui_agent::modes(tab) {
+                (mode.id, mode.checked, mode.enabled).hash(&mut hasher);
+            }
+        }
+    }
+    hasher.finish()
+}
+
+/// Carries out `action`, a command of the iPhone the server handed on with this app's ids and, where it named it, the
+/// iPhone's id `command`, and hands the answer to `done`.
+pub fn carry_out_forwarded(
+    cx: &State,
+    action: &str,
+    command: Option<String>,
+    done: impl FnOnce(Forwarded) + Send + 'static,
+) {
     let Some(action) = from_json::<Action>(action) else {
         return done(Forwarded::refused(t("Die App auf dem Mac kennt diesen Befehl nicht.")));
     };
-    let images = crate::commands::carried(&action);
-    crate::commands::execute(cx, LOCAL, &action, images, Answer::forwarded(done));
+    let answer = Answer::forwarded(done, command);
+    match crate::commands::carried(&action) {
+        Ok(images) => crate::commands::execute(cx, LOCAL, &action, images, answer),
+        Err(why) => answer.done(Err(why)),
+    }
 }
 
 #[cfg(test)]
@@ -140,7 +174,7 @@ mod tests {
         let (cx, _) = stage.linked("mac");
         let (sent, got) = mpsc::channel();
         let unknown = sent.clone();
-        carry_out_forwarded(&cx, "{\"Unknown\":{}}", move |answer| {
+        carry_out_forwarded(&cx, "{\"Unknown\":{}}", None, move |answer| {
             let _ = unknown.send(answer);
         });
         assert_eq!(
@@ -150,7 +184,7 @@ mod tests {
         let stop = to_json(&Action::Stop {
             session: format!("{LOCAL}-1-2"),
         });
-        carry_out_forwarded(&cx, &stop, move |answer| {
+        carry_out_forwarded(&cx, &stop, None, move |answer| {
             let _ = sent.send(answer);
         });
         assert_eq!(

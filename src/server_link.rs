@@ -49,6 +49,10 @@ pub(crate) struct Link {
     restart_due: Cell<bool>,
     /// Why the last look found no server to talk to, when more went wrong than none running.
     failure: RefCell<Option<Explained>>,
+    /// Counts the connections, so the end of one the app already gave up on leaves the next alone.
+    generation: Cell<u64>,
+    /// A look for the server is under way.
+    looking: Cell<bool>,
 }
 
 impl Link {
@@ -99,6 +103,7 @@ fn settle(cx: &AppContext) {
 /// Connects at launch, starting the server app when none answers.
 pub(crate) fn launched(cx: &AppContext) {
     connect(cx.back(), true);
+    crate::server_agents::watch_health(cx);
 }
 
 /// What the quitting app does about its server: a self-test's server ends with its app, so no run leaves one behind;
@@ -139,6 +144,7 @@ pub(crate) fn off_main(f: impl FnOnce() + Send + 'static) {
 }
 
 fn connect(back: Back, start: bool) {
+    let _ = back.with(|cx| cx.server().looking.set(true));
     let spawned = ide_ui_common::util::spawn("server-connect", move || look(back, start, true));
     if let Err(error) = spawned {
         ide_core::diag::report("server", format!("cannot look for the server: {}", error.0));
@@ -202,11 +208,14 @@ fn serve_here() -> bool {
 fn not_connected(back: Back, error: &ide_server::ConnectError) {
     ide_core::diag::report("server", format!("no server to connect to: {error}"));
     let failure = (!matches!(error, ide_server::ConnectError::Unreachable(_))).then(|| Explained::of(error));
+    let mismatch = matches!(error, ide_server::ConnectError::Refused(_)).then(|| Explained::of(error));
     ide_core::main_thread::main_soon(move || {
         let _ = back.with(|cx| {
+            cx.server().looking.set(false);
             *cx.server().failure.borrow_mut() = failure;
             changed();
             settle(cx);
+            crate::server_agents::unreachable(cx, mismatch);
         });
     });
 }
@@ -253,6 +262,9 @@ fn is_stale(status: &Status) -> bool {
 fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
     let back = cx.back();
     let fronts = cx.server().fronts();
+    let generation = cx.server().generation.get() + 1;
+    cx.server().generation.set(generation);
+    cx.server().looking.set(false);
     client.on_event(move |event| {
         if crate::leitstand::remote::on_event(&back, event.as_ref()) {
             return;
@@ -289,19 +301,12 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
         ide_core::main_thread::main_soon(move || {
             back.with(|cx| {
                 if ended {
-                    *cx.server().client.borrow_mut() = None;
-                    *cx.server().status.borrow_mut() = None;
-                    *cx.server().network.borrow_mut() = None;
-                    changed();
-                    crate::leitstand::remote::lost(cx);
-                    crate::companion::server::disconnected(cx);
-                    crate::server_workspaces::disconnected(cx);
-                    ide_core::main_thread::main_after(Duration::from_secs(1), {
-                        let back = cx.back();
-                        move || connect(back, true)
-                    });
+                    if cx.server().generation.get() == generation {
+                        dropped(cx);
+                    }
                 } else if !crate::companion::server::heard(cx, event.as_ref())
                     && !crate::server_workspaces::heard(cx, event.as_ref())
+                    && !crate::server_tabs::heard(cx, event.as_ref())
                 {
                     refresh(cx);
                 }
@@ -321,6 +326,33 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
     crate::leitstand::remote::connected(cx);
     crate::companion::server::connected(cx);
     crate::server_workspaces::connected(cx);
+    crate::server_agents::connected(cx);
+    crate::server_tabs::connected(cx);
+}
+
+/// The connection to the server ended, or stopped answering (E434): the app lets it go, tells what depends on it and
+/// looks for the server again in a moment.
+pub(crate) fn dropped(cx: &AppContext) {
+    cx.server().generation.set(cx.server().generation.get() + 1);
+    *cx.server().client.borrow_mut() = None;
+    *cx.server().status.borrow_mut() = None;
+    *cx.server().network.borrow_mut() = None;
+    changed();
+    crate::leitstand::remote::lost(cx);
+    crate::companion::server::disconnected(cx);
+    crate::server_workspaces::disconnected(cx);
+    crate::server_agents::disconnected(cx);
+    ide_core::main_thread::main_after(Duration::from_secs(1), {
+        let back = cx.back();
+        move || connect(back, true)
+    });
+}
+
+/// Looks for the server again where no connection is open and no look runs, as the tabs on its sessions wait for it.
+pub(crate) fn retry(cx: &AppContext) {
+    if cx.server().client().is_none() && !cx.server().looking.get() {
+        connect(cx.back(), true);
+    }
 }
 
 /// Reads the server's state anew, off the main thread.
@@ -490,6 +522,7 @@ mod tests {
             icloud: None,
             factory_off: None,
             running: None,
+            now_ms: None,
         };
         assert!(!is_stale(&status), "without a server app no server is stale");
         start_server();

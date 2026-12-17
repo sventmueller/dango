@@ -8,13 +8,21 @@
 //!
 //! What only a connected client knows, such as its ids, its Git summary or its unsaved files, lives beside the kept
 //! state and goes with the client: without one there is no information about unsaved files.
+//!
+//! The agent and terminal tabs the server opened or a client registered carry an id and are the server's own
+//! (docs/phase-30.md, E436): they stay over a client's going and a restart until a client closes them. A tab without
+//! an id is one a client older than protocol 4 reports, kept as before (E443).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ide_companion::{Adopt, AgentOffer, Backing, CiSummary, GitSummary, Kind, Report, ReportedTab, Status};
 use ide_core::LockRepairing;
+use ide_core::explain::Explained;
 use serde::{Deserialize, Serialize};
+
+use owned::Refusal;
 
 /// What a lock of the kept workspaces names after a panic; each change leaves whole entries behind, so the data
 /// stays sound as it is.
@@ -36,6 +44,22 @@ pub struct Kept {
     /// The agent accounts the Mac client of the connection offers, under its own ids, while it is connected (E238).
     #[serde(skip)]
     pub accounts: Option<(u64, ide_companion::Accounts)>,
+    /// The permission mode the iPhone last switched a session to without a client, by agent, which new sessions the
+    /// server starts without a client take (E399).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub modes: std::collections::BTreeMap<String, String>,
+    /// The highest number the server gave an agent session, which its next run numbers after, so an id the iPhone
+    /// kept from an earlier run never names another session (E404).
+    #[serde(default)]
+    pub sessions: u64,
+    /// The generation of this state, new once it had to start anew or from its backup; clients that see it change
+    /// register their tabs again instead of closing those it lacks.
+    #[serde(default)]
+    pub epoch: String,
+    /// The keys of the opens whose tabs were closed since, with when in seconds since 1970, so a late repeat of such an
+    /// open does not bring the tab back.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub closed: std::collections::BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -58,6 +82,9 @@ pub struct Workspace {
     #[serde(default)]
     pub orders: bool,
     pub tabs: Vec<Tab>,
+    /// Rises with every change of its tabs as clients list them.
+    #[serde(default)]
+    pub tab_revision: u64,
     /// What the client that has it open says of it, `None` while no client does.
     #[serde(skip)]
     pub live: Option<Live>,
@@ -107,10 +134,22 @@ pub struct Live {
     pub unsaved: Vec<PathBuf>,
     /// For a remote workspace, the id its own server shows it to the iPhone by.
     pub served: Option<String>,
+    /// The protocol of the client's connection; below [`ide_wire::TABS_PROTOCOL`] it reports its tabs (E443).
+    pub protocol: u32,
+}
+
+impl Live {
+    /// Whether the client reports the workspace's tabs itself, as one older than protocol 4 does (E443).
+    pub fn reports_tabs(&self) -> bool {
+        self.protocol < ide_wire::TABS_PROTOCOL
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tab {
+    /// The server's id of a tab it keeps, empty for one only a client reports.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub kind: Kind,
     pub title: String,
     pub backing: Backing,
@@ -121,9 +160,28 @@ pub struct Tab {
     /// The server started it for the iPhone and no client has opened it yet.
     #[serde(default)]
     pub pending: bool,
+    /// Its session or terminal does not run on the server now, as after a restart or once its program ended; a
+    /// terminal id it still names may be another terminal's by now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+    /// What starts it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<Start>,
+    /// The key of the call that opened it: a client's open key or the iPhone's command id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// What the client that shows it says of it.
     #[serde(skip)]
     pub client: Option<ClientTab>,
+}
+
+/// What starts a kept tab's session or terminal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Start {
+    /// An `ide_session::PortableLaunch`, without the environment and the thread a client sent with it.
+    Agent(serde_json::Value),
+    Terminal(ide_wire::TerminalSpec),
 }
 
 /// What the client that shows a tab says of it.
@@ -135,36 +193,55 @@ pub struct ClientTab {
     pub finished: u64,
     /// The id of an agent tab's thread.
     pub thread: Option<String>,
+    /// The permission modes an agent tab offers.
+    pub modes: Vec<ide_companion::ModeChoice>,
+    /// The id of the iPhone's command that opened the tab's session.
+    pub command: Option<String>,
 }
 
 impl Tab {
     /// A tab the server opened for the iPhone, which waits for a client to open it.
     pub fn pending(kind: Kind, title: &str, backing: Backing, agent: Option<String>, session: Option<u64>) -> Tab {
         Tab {
+            id: String::new(),
             kind,
             title: title.to_owned(),
             backing,
             agent,
             session,
             pending: true,
+            stopped: false,
+            start: None,
+            key: None,
             client: None,
         }
     }
 
+    /// Whether the server keeps it as one of its own.
+    pub fn kept(&self) -> bool {
+        !self.id.is_empty()
+    }
+
     fn of_report(tab: ReportedTab) -> Tab {
         Tab {
+            id: String::new(),
             kind: tab.kind,
             title: tab.title,
             backing: tab.backing,
             agent: tab.agent,
             session: None,
             pending: false,
+            stopped: false,
+            start: None,
+            key: None,
             client: Some(ClientTab {
                 client: tab.client,
                 detail: tab.detail,
                 status: tab.status,
                 finished: tab.finished,
                 thread: tab.thread,
+                modes: tab.modes,
+                command: tab.command,
             }),
         }
     }
@@ -172,7 +249,7 @@ impl Tab {
     /// Whether `reported` shows the same terminal or session.
     fn same(&self, reported: &Tab) -> bool {
         match (&self.backing, &reported.backing) {
-            (Backing::Terminal(a), Backing::Terminal(b)) => a == b,
+            (Backing::Terminal(a), Backing::Terminal(b)) => a == b && !self.stopped && !reported.stopped,
             (Backing::Agent(a), Backing::Agent(b)) => !a.is_empty() && a == b,
             _ => false,
         }
@@ -181,6 +258,7 @@ impl Tab {
     /// What a client opens for this tab, once the server knows enough of it.
     fn adopt(&self, folder: &Path) -> Option<Adopt> {
         match &self.backing {
+            Backing::Terminal(_) if self.stopped => None,
             Backing::Terminal(id) => Some(Adopt::Terminal {
                 folder: folder.to_path_buf(),
                 id: *id,
@@ -196,8 +274,25 @@ impl Tab {
     }
 }
 
+/// What [`Tabs::insert`] did with a tab, by the tab's id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Inserted {
+    New(String),
+    /// A tab of the same key was there already.
+    Existing(String),
+}
+
+fn by_key(kept: &Kept, key: &str) -> Option<String> {
+    (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
+        .find(|tab| tab.kept() && tab.key.as_deref() == Some(key))
+        .map(|tab| tab.id.clone())
+}
+
 /// Called with the new revision once the list changed.
 type Listener = Arc<dyn Fn(u64) + Send + Sync>;
+
+/// Called with a workspace's id and the new revision of its tabs once they changed.
+type TabsListener = Arc<dyn Fn(&str, u64) + Send + Sync>;
 
 /// The kept workspaces and the file they are kept in.
 pub(crate) struct Tabs {
@@ -205,15 +300,35 @@ pub(crate) struct Tabs {
     file: Mutex<Option<PathBuf>>,
     trust: Mutex<Arc<dyn owned::Trust>>,
     listener: Mutex<Option<Listener>>,
+    tabs_listener: Mutex<Option<TabsListener>>,
+    starting: serve::Starting,
+    /// A save failed, so the next change saves even when it changes nothing itself.
+    unsaved: AtomicBool,
+}
+
+/// Why a change was not kept: the state file could not be written.
+#[derive(Debug)]
+pub(crate) struct Unsaved(pub(crate) std::io::Error);
+
+impl std::fmt::Display for Unsaved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the server could not keep the change: {}", self.0)
+    }
 }
 
 impl Default for Tabs {
     fn default() -> Tabs {
         Tabs {
-            kept: Mutex::default(),
+            kept: Mutex::new(Kept {
+                sessions: stored::session_floor(),
+                ..Kept::default()
+            }),
             file: Mutex::default(),
             trust: Mutex::new(Arc::new(owned::OnDisk)),
             listener: Mutex::default(),
+            tabs_listener: Mutex::default(),
+            starting: serve::Starting::default(),
+            unsaved: AtomicBool::new(false),
         }
     }
 }
@@ -234,13 +349,38 @@ impl Tabs {
         *self.listener.lock_repairing(KEPT_LOCK, |_| {}) = Some(Arc::new(listener));
     }
 
+    /// Hears a workspace's id and the new revision of its tabs whenever they change.
+    pub(crate) fn on_tabs_changed(&self, listener: impl Fn(&str, u64) + Send + Sync + 'static) {
+        *self.tabs_listener.lock_repairing(KEPT_LOCK, |_| {}) = Some(Arc::new(listener));
+    }
+
+    /// The tabs whose start runs.
+    pub(crate) fn starting(&self) -> &serve::Starting {
+        &self.starting
+    }
+
     fn trust(&self) -> Arc<dyn owned::Trust> {
         Arc::clone(&self.trust.lock_repairing(KEPT_LOCK, |_| {}))
     }
 
-    /// Changes the kept workspaces, saves them when they changed, and tells the listener when the list did.
+    /// Changes the kept workspaces, saves them when they changed, and tells the listeners; a change that could not be
+    /// saved stays in memory and is saved with the next one. For what the server finds rather than what a client asks.
     fn change<T>(&self, change: impl FnOnce(&mut Kept) -> T) -> T {
-        let (result, revision) = {
+        self.apply(false, change).0
+    }
+
+    /// Changes the kept workspaces as a client asked, and only once that is saved: a change that could not be saved is
+    /// taken back and refused, so no client hears of a change a restart would lose.
+    fn commit<T>(&self, change: impl FnOnce(&mut Kept) -> Result<T, Refusal>) -> Result<T, Refusal> {
+        match self.apply(true, change) {
+            (result, Ok(())) => result,
+            (Err(refusal), Err(_)) => Err(refusal),
+            (Ok(_), Err(unsaved)) => Err(Refusal::Refused(unsaved.to_string())),
+        }
+    }
+
+    fn apply<T>(&self, roll_back: bool, change: impl FnOnce(&mut Kept) -> T) -> (T, Result<(), Unsaved>) {
+        let (result, revision, tabs) = {
             let mut kept = self.kept.lock_repairing(KEPT_LOCK, |_| {});
             let before = kept.clone();
             let result = change(&mut kept);
@@ -252,10 +392,20 @@ impl Tabs {
             if listed {
                 kept.revision += 1;
             }
-            if *kept != before {
-                self.save(&kept);
+            let tabs = listed::count_changes(&before, &mut kept);
+            if *kept != before || self.unsaved.load(Ordering::Relaxed) {
+                if let Err(unsaved) = self.save(&kept) {
+                    ide_core::diag::report("server", unsaved.to_string());
+                    self.unsaved.store(true, Ordering::Relaxed);
+                    if roll_back {
+                        *kept = before;
+                        return (result, Err(unsaved));
+                    }
+                } else {
+                    self.unsaved.store(false, Ordering::Relaxed);
+                }
             }
-            (result, listed.then_some(kept.revision))
+            (result, listed.then_some(kept.revision), tabs)
         };
         if let Some(revision) = revision {
             let listener = self.listener.lock_repairing(KEPT_LOCK, |_| {}).clone();
@@ -263,21 +413,31 @@ impl Tabs {
                 listener(revision);
             }
         }
-        result
-    }
-
-    fn save(&self, kept: &Kept) {
-        let Some(file) = self.file.lock_repairing(KEPT_LOCK, |_| {}).clone() else {
-            return;
-        };
-        if let Err(error) = ide_core::atomic_write::write_json(&file, kept) {
-            eprintln!("ide-server: the workspaces were not kept: {error}");
+        let listener = self.tabs_listener.lock_repairing(KEPT_LOCK, |_| {}).clone();
+        if let Some(listener) = listener {
+            for (workspace, revision) in tabs {
+                listener(&workspace, revision);
+            }
         }
+        (result, Ok(()))
     }
 
-    /// Takes in what client `connection` reports of its windows, and gives what it should open as tabs.
-    pub(crate) fn report(&self, connection: u64, report: Report) -> Vec<Adopt> {
-        self.change(|kept| merge(kept, connection, report))
+    fn save(&self, kept: &Kept) -> Result<(), Unsaved> {
+        let Some(file) = self.file.lock_repairing(KEPT_LOCK, |_| {}).clone() else {
+            return Ok(());
+        };
+        stored::write(&file, kept).map_err(Unsaved)
+    }
+
+    /// Takes in what client `connection`, speaking `protocol`, reports of its windows, and gives what it should open
+    /// as tabs; a client of protocol 4 or later opens none, as it follows the list (E439).
+    pub(crate) fn report(&self, connection: u64, protocol: u32, report: Report) -> Vec<Adopt> {
+        let adopt = self.change(|kept| merge(kept, connection, protocol, report));
+        if protocol < ide_wire::TABS_PROTOCOL {
+            adopt
+        } else {
+            Vec::new()
+        }
     }
 
     /// Client `connection` went away: what only it had goes, the server's terminals and sessions stay.
@@ -290,7 +450,9 @@ impl Tabs {
                     .is_some_and(|live| live.connection == connection)
                 {
                     workspace.live = None;
-                    workspace.tabs.retain(|tab| tab.backing != Backing::Client);
+                    workspace
+                        .tabs
+                        .retain(|tab| tab.kept() || tab.backing != Backing::Client);
                     for tab in &mut workspace.tabs {
                         tab.client = None;
                     }
@@ -305,8 +467,24 @@ impl Tabs {
 
     /// Adds `tab`, which the server opened in `folder` for the iPhone, to the workspace of that folder, one of the list
     /// before a passing one.
+    #[cfg(test)]
     pub(crate) fn opened(&self, folder: &Path, tab: Tab) {
-        self.change(|kept| {
+        let _ = self.insert(folder, tab, None);
+    }
+
+    /// Adds `tab` at place `at` among the tabs of the workspace of `folder`, one of the list before a passing one,
+    /// once that is saved. A tab of the same key is not added again but given; one whose key's tab was closed is
+    /// refused, so a late repeat of its open does not bring it back.
+    pub(crate) fn insert(&self, folder: &Path, tab: Tab, place: Option<usize>) -> Result<Inserted, Explained> {
+        let inserted = self.commit(|kept| {
+            if let Some(key) = &tab.key {
+                if let Some(id) = by_key(kept, key) {
+                    return Ok(Inserted::Existing(id));
+                }
+                if kept.closed.contains_key(key) {
+                    return Err(Refusal::Unknown);
+                }
+            }
             let on_list = kept.workspaces.iter().position(|w| w.owned() && w.folder == folder);
             let at = match on_list.or_else(|| kept.workspaces.iter().position(|w| w.folder == folder)) {
                 Some(at) => at,
@@ -320,27 +498,69 @@ impl Tabs {
                     kept.workspaces.len() - 1
                 }
             };
-            if let Some(workspace) = kept.workspaces.get_mut(at) {
-                workspace.tabs.push(tab);
-            }
+            let workspace = kept.workspaces.get_mut(at).ok_or(Refusal::Unknown)?;
+            let place = listed::index_of_place(workspace, place);
+            let id = tab.id.clone();
+            workspace.tabs.insert(place, tab);
+            Ok(Inserted::New(id))
         });
+        inserted.map_err(|refusal| match refusal {
+            Refusal::Refused(why) => Explained(why),
+            Refusal::Unknown | Refusal::Stale(_) => {
+                Explained(splat_i18n::t("Die Sitzung gibt es auf dem Server nicht mehr.").to_owned())
+            }
+        })
+    }
+
+    /// The id of the server's tab the open of `key` made, while it is there.
+    pub(crate) fn by_key(&self, key: &str) -> Option<String> {
+        by_key(&self.kept.lock_repairing(KEPT_LOCK, |_| {}), key)
     }
 
     /// Learns the agent's id of the pending session `session`, which a client needs to open it.
     pub(crate) fn named(&self, session: u64, agent_session: &str) {
+        let named = Backing::Agent(agent_session.to_owned());
+        let unnamed = {
+            let kept = self.kept.lock_repairing(KEPT_LOCK, |_| {});
+            (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
+                .any(|tab| tab.session == Some(session) && tab.backing != named)
+        };
+        if !unnamed {
+            return;
+        }
         self.change(|kept| {
             let tabs = kept.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut());
             for tab in tabs.filter(|tab| tab.session == Some(session)) {
-                tab.backing = Backing::Agent(agent_session.to_owned());
+                tab.backing = named.clone();
             }
         });
     }
 
-    /// Drops the tabs whose terminal or session ended; `alive` tells.
+    /// Remembers that the server gave an agent session the number `session`.
+    pub(crate) fn numbered(&self, session: u64) {
+        self.change(|kept| kept.sessions = kept.sessions.max(session));
+    }
+
+    /// Remembers `mode` as the one new sessions of `agent` start in.
+    pub(crate) fn remember_mode(&self, agent: &str, mode: &str) {
+        self.change(|kept| {
+            kept.modes.insert(agent.to_owned(), mode.to_owned());
+        });
+    }
+
+    /// Drops the tabs whose terminal or session ended, `alive` tells; the server's own stay, marked as stopped.
     pub(crate) fn prune(&self, alive: impl Fn(&Tab) -> bool) {
         self.change(|kept| {
             for workspace in &mut kept.workspaces {
-                workspace.tabs.retain(|tab| tab.client.is_some() || alive(tab));
+                for tab in workspace.tabs.iter_mut().filter(|tab| tab.kept() && !tab.stopped) {
+                    if !alive(tab) {
+                        tab.stopped = true;
+                        tab.session = None;
+                    }
+                }
+                workspace
+                    .tabs
+                    .retain(|tab| tab.kept() || tab.client.is_some() || alive(tab));
             }
             kept.workspaces.retain(Workspace::stays);
         });
@@ -370,7 +590,7 @@ impl Tabs {
 /// Takes in a Mac client's report: what it shows of the workspaces of the list updates them, a remote workspace it
 /// shows from another server becomes a passing entry, and one it names by an id the list no longer has is dropped,
 /// never added (E389).
-fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
+fn merge(kept: &mut Kept, connection: u64, protocol: u32, report: Report) -> Vec<Adopt> {
     kept.companion = Some(report.companion);
     match report.accounts {
         Some(accounts) => kept.accounts = Some((connection, accounts)),
@@ -402,7 +622,7 @@ fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
         let Some(workspace) = kept.workspaces.get_mut(at) else {
             continue;
         };
-        take_report(workspace, connection, reported);
+        take_report(workspace, connection, protocol, reported);
         seen.push(at);
     }
     for (at, workspace) in kept.workspaces.iter_mut().enumerate() {
@@ -413,7 +633,10 @@ fn merge(kept: &mut Kept, connection: u64, report: Report) -> Vec<Adopt> {
                 .is_some_and(|live| live.connection == connection);
         if left {
             workspace.live = None;
-            workspace.tabs.retain(|tab| tab.pending);
+            workspace.tabs.retain(|tab| tab.pending || tab.kept());
+            for tab in &mut workspace.tabs {
+                tab.client = None;
+            }
         }
     }
     kept.workspaces.retain(Workspace::stays);
@@ -431,19 +654,11 @@ fn passing(kept: &Kept, folder: &Path) -> Option<usize> {
 }
 
 /// Puts what the client of `connection` says of `workspace` into it; the list's own name and trust stay the server's.
-fn take_report(workspace: &mut Workspace, connection: u64, reported: ide_companion::ReportedWorkspace) {
-    let mut tabs: Vec<Tab> = reported.tabs.into_iter().map(Tab::of_report).collect();
-    for tab in &mut tabs {
-        if let Some(known) = workspace.tabs.iter().find(|known| known.same(tab)) {
-            tab.session = known.session;
-        }
-    }
-    let waiting: Vec<Tab> = (workspace.tabs.iter())
-        .filter(|tab| tab.pending && !tabs.iter().any(|shown| shown.same(tab)))
-        .cloned()
+fn take_report(workspace: &mut Workspace, connection: u64, protocol: u32, reported: ide_companion::ReportedWorkspace) {
+    let reported_tabs: Vec<(Option<String>, Tab)> = (reported.tabs.into_iter())
+        .map(|tab| (tab.tab.clone(), Tab::of_report(tab)))
         .collect();
-    tabs.extend(waiting);
-    workspace.tabs = tabs;
+    workspace.tabs = listed::merged(std::mem::take(&mut workspace.tabs), reported_tabs, protocol);
     if !workspace.owned() {
         workspace.name = reported.name;
         workspace.path = reported.path;
@@ -461,7 +676,24 @@ fn take_report(workspace: &mut Workspace, connection: u64, reported: ide_compani
         orders: reported.orders,
         unsaved: reported.unsaved,
         served: reported.served,
+        protocol,
     });
+}
+
+/// Forgets the sessions of an earlier run of the server, which ended with it: a tab keeps the conversation a client
+/// resumes, the server's own tabs stay to be started again (E436), and a reported pending tab whose session never
+/// named one goes.
+fn after_restart(kept: &mut Kept) {
+    for workspace in &mut kept.workspaces {
+        workspace
+            .tabs
+            .retain(|tab| tab.kept() || !(tab.pending && tab.backing == Backing::Agent(String::new())));
+        for tab in &mut workspace.tabs {
+            tab.session = None;
+            tab.stopped |= tab.kept();
+        }
+    }
+    kept.workspaces.retain(Workspace::stays);
 }
 
 /// The last part of `folder`, as a workspace's name.
@@ -472,7 +704,10 @@ pub(crate) fn folder_name(folder: &Path) -> String {
     )
 }
 
+pub(crate) mod listed;
 pub(crate) mod owned;
+pub(crate) mod serve;
+mod stored;
 
 #[cfg(test)]
 mod tests;

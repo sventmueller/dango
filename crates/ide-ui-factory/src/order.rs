@@ -423,6 +423,7 @@ impl OrderTab {
             return;
         }
         let Some(detail) = detail else { return };
+        self.show_notes(&detail);
         let texts = crate::order_view::timeline_texts(&detail);
         let ages = self.ivars().ages.borrow();
         if ages.len() != texts.len() {
@@ -435,6 +436,30 @@ impl OrderTab {
                 label.setStringValue(&ns(text));
             }
         }
+    }
+
+    /// What keeps acceptance back, and that a command of the user's has no outcome yet, under the headline.
+    fn show_notes(&self, detail: &Detail) {
+        let ui = self.ui();
+        let accept = match detail.accept_block() {
+            Some(AcceptBlock::OpenDiffFirst) => Some(t(
+                "Bei hoher Risikoklasse geht „Abnehmen“ erst, wenn jede Datei durchgesehen oder der Diff geöffnet wurde.",
+            )),
+            Some(AcceptBlock::NoValidEvidence) => Some(t("Abnehmen geht erst mit einem gültigen Prüfbericht.")),
+            None => None,
+        };
+        let busy = (self.ivars().target.state())
+            .is_some_and(|state| crate::actions::is_under_way(&state, self.root()))
+            .then(crate::actions::under_way_words);
+        let notes: Vec<String> = busy
+            .into_iter()
+            .chain(detail.reacceptance())
+            .chain(accept)
+            .map(str::to_string)
+            .chain(detail.publish_block())
+            .collect();
+        ui.accept_note.setStringValue(&ns(&notes.join("\n")));
+        ui.accept_note.setHidden(notes.is_empty());
     }
 
     /// Gives the order's tab its title and, while the order waits for the user, the red dot.
@@ -480,22 +505,7 @@ impl OrderTab {
             .setStringValue(&ns(detail.headline().as_deref().unwrap_or("")));
         ui.headline.setHidden(detail.headline().is_none());
         self.show_commands(Some(detail));
-        let accept = match detail.accept_block() {
-            Some(AcceptBlock::OpenDiffFirst) => Some(t(
-                "Bei hoher Risikoklasse geht „Abnehmen“ erst, wenn jede Datei durchgesehen oder der Diff geöffnet wurde.",
-            )),
-            Some(AcceptBlock::NoValidEvidence) => Some(t("Abnehmen geht erst mit einem gültigen Prüfbericht.")),
-            None => None,
-        };
-        let notes: Vec<String> = detail
-            .reacceptance()
-            .into_iter()
-            .chain(accept)
-            .map(str::to_string)
-            .chain(detail.publish_block())
-            .collect();
-        ui.accept_note.setStringValue(&ns(&notes.join("\n")));
-        ui.accept_note.setHidden(notes.is_empty());
+        self.show_notes(detail);
         show_request(&ui.request, detail);
         self.show_spec(Some(detail));
         let ages = crate::order_view::fill(self, &ui.body, detail);
@@ -633,9 +643,8 @@ impl OrderTab {
             return;
         };
         let target = &self.ivars().target;
-        let refused = crate::host::host().decide(target.root(), detail.id(), &request, allow);
-        target.refresh();
-        crate::actions::refusals(target, &refused);
+        let then = crate::actions::told(target);
+        crate::host::host().decide(target.root(), detail.id(), &request, allow, then);
     }
 
     /// Whether the test report shows its details.

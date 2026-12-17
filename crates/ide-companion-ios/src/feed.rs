@@ -4,20 +4,14 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use ide_companion::{COMMAND_LIFETIME_MS, Line, Request, Role, Setting, Status, Step, ThreadView, without_images};
+use ide_companion::prompts::{Arrived, Prompts, Sent};
+use ide_companion::{COMMAND_LIFETIME_MS, Line, ModeChoice, Request, Role, Setting, Status, Step, ThreadView};
 
-/// How far a prompt the Mac has not taken over yet got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Sending {
-    /// On its way, or stored and waiting for the Mac.
-    Pending,
-    /// CloudKit did not store it.
-    Failed,
-    /// Stored, but the Mac did not take it over while the command counted.
-    Unanswered,
-    /// Taken by the Mac, which sends it once the request that waits is answered.
-    Queued,
-}
+pub(crate) use ide_companion::prompts::Sending;
+
+/// How long a mode chosen here shows while the thread still runs in another: as long as the Mac has to take a
+/// command, after which a refusal of the agent would otherwise show the wrong mode (R150).
+const MODE_PATIENCE_MS: f64 = 30_000.0;
 
 /// A row of the thread's history.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,34 +23,47 @@ pub(crate) enum Row {
         count: usize,
         unfinished: usize,
     },
-    /// What the user sent, with the files of the images attached.
+    /// What the user sent as command `id`, with the files of the images attached.
     Prompt {
+        id: String,
         text: String,
         images: Vec<PathBuf>,
         state: Sending,
     },
     /// The agent compacts its context now, the last row while it does (E286).
     Compacting,
+    /// Older lines were left out, the first row while they are (E406).
+    Trimmed,
 }
 
-#[derive(Debug)]
-struct Prompt {
-    key: u64,
-    text: String,
-    images: Vec<PathBuf>,
-    /// The user lines the thread had when it was sent, so an earlier message with the same text does not count.
-    known: HashSet<u64>,
-    sent: f64,
-    failed: bool,
-}
-
-/// The models and efforts a thread offers and those it runs with, as the chip in the bar shows them.
+/// The models, efforts and permission modes a thread offers and those it runs with, as the chips in the bar show them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Chip {
     pub(crate) model: Option<Setting>,
     pub(crate) effort: Option<Setting>,
     pub(crate) models: Vec<Setting>,
     pub(crate) efforts: Vec<Setting>,
+    pub(crate) modes: Vec<ModeChoice>,
+}
+
+impl Chip {
+    /// Whether the model chip shows: the thread names its model or effort, or offers some to choose (E407).
+    pub(crate) fn settings(&self) -> bool {
+        self.model.is_some() || self.effort.is_some() || self.offers()
+    }
+
+    /// Whether the model chip has a menu: the thread offers models or efforts to choose.
+    pub(crate) fn offers(&self) -> bool {
+        !self.models.is_empty() || !self.efforts.is_empty()
+    }
+}
+
+/// A permission mode chosen here: its id, when it was sent, and the ids the thread ran in then.
+#[derive(Debug)]
+struct ChosenMode {
+    id: String,
+    sent: f64,
+    before: Vec<String>,
 }
 
 /// A model or effort chosen here that the Mac has not shown yet: its id and when it was sent.
@@ -66,38 +73,25 @@ type Chosen = Option<(String, f64)>;
 pub(crate) struct Feed {
     view: Option<ThreadView>,
     loaded: bool,
-    prompts: Vec<Prompt>,
-    next: u64,
+    prompts: Prompts,
     /// The choice sent for each request the Mac still shows open.
     answers: HashMap<u64, String>,
     stopping: bool,
     expanded: HashSet<u64>,
     model: Chosen,
     effort: Chosen,
+    mode: Option<ChosenMode>,
 }
 
 impl Feed {
-    /// Takes the thread as read from the Mac; `None` keeps what was read before. Gives the image files of the prompts
-    /// the Mac took over, which nothing shows any more.
-    pub(crate) fn show(&mut self, view: Option<ThreadView>) -> Vec<PathBuf> {
+    /// Takes the thread as read from the Mac at `now`; `None` keeps what was read before. Gives what arrived of the
+    /// prompts sent from here.
+    pub(crate) fn show(&mut self, view: Option<ThreadView>, now: f64) -> Arrived {
         self.loaded = true;
         let Some(view) = view else {
-            return Vec::new();
+            return Arrived::default();
         };
-        let mut taken = HashSet::new();
-        let mut done = Vec::new();
-        self.prompts.retain_mut(|prompt| {
-            let arrived = view.lines.iter().find(|l| {
-                l.role == Role::User
-                    && !prompt.known.contains(&l.id)
-                    && !taken.contains(&l.id)
-                    && without_images(&l.text).trim() == prompt.text.trim()
-            });
-            let Some(line) = arrived else { return true };
-            taken.insert(line.id);
-            done.append(&mut prompt.images);
-            false
-        });
+        let done = self.prompts.arrive(&view, now);
         self.answers
             .retain(|entry, _| view.requests.iter().any(|r| r.entry == *entry));
         if !matches!(view.status, Status::Running | Status::Waiting) {
@@ -107,6 +101,9 @@ impl Feed {
             if chosen.as_ref().map(|(id, _)| id) == now.as_ref().map(|s| &s.id) {
                 *chosen = None;
             }
+        }
+        if self.mode.as_ref().is_some_and(|m| checked(&view.modes) != m.before) {
+            self.mode = None;
         }
         self.view = Some(view);
         done
@@ -118,6 +115,11 @@ impl Feed {
 
     pub(crate) fn view(&self) -> Option<&ThreadView> {
         self.view.as_ref()
+    }
+
+    /// Older lines were left out of the thread, which the Mac still has (E406).
+    pub(crate) fn trimmed(&self) -> bool {
+        self.view.as_ref().is_some_and(|view| view.trimmed)
     }
 
     /// A turn runs or the agent compacts its context, so Stop has something to stop.
@@ -137,7 +139,10 @@ impl Feed {
             .flat_map(|v| &v.lines)
             .filter(|l| !(l.role == Role::Request && open.iter().any(|r| r.entry == l.id)) && !l.text.trim().is_empty())
             .collect();
-        let mut rows = Vec::with_capacity(lines.len());
+        let mut rows = Vec::with_capacity(lines.len() + 1);
+        if self.trimmed() {
+            rows.push(Row::Trimmed);
+        }
         let mut at = 0;
         while let Some(first) = lines.get(at) {
             let run = lines[at..].iter().take_while(|l| l.role == Role::Tool).count();
@@ -164,19 +169,16 @@ impl Feed {
             );
             at += run;
         }
-        let prompts = self.prompts.iter().map(|p| Row::Prompt {
-            text: p.text.clone(),
-            images: p.images.clone(),
-            state: if p.failed {
-                Sending::Failed
-            } else if !open.is_empty() {
-                Sending::Queued
-            } else if now - p.sent > COMMAND_LIFETIME_MS {
-                Sending::Unanswered
-            } else {
-                Sending::Pending
-            },
-        });
+        let prompts = self
+            .prompts
+            .shown(!open.is_empty(), now)
+            .into_iter()
+            .map(|p| Row::Prompt {
+                id: p.id,
+                text: p.text,
+                images: p.images,
+                state: p.state,
+            });
         rows.extend(prompts);
         if self.compacting() {
             rows.push(Row::Compacting);
@@ -211,39 +213,53 @@ impl Feed {
         self.view.as_ref().is_some_and(|view| view.compacting)
     }
 
-    /// Notes prompt `text` with the files of `images` sent at `now`; the key names it in [`Feed::failed`].
-    pub(crate) fn prompt(&mut self, text: &str, images: Vec<PathBuf>, now: f64) -> u64 {
-        self.next += 1;
-        let known = self
-            .view
-            .iter()
-            .flat_map(|v| &v.lines)
-            .filter(|l| l.role == Role::User)
-            .map(|l| l.id)
-            .collect();
-        self.prompts.push(Prompt {
-            key: self.next,
-            text: text.to_owned(),
-            images,
-            known,
-            sent: now,
-            failed: false,
-        });
-        self.next
+    /// Notes prompt `text` with the files of `images`, sent as command `id` at `sent`, against the user lines shown
+    /// now; one noted already stays.
+    pub(crate) fn prompt(&mut self, id: &str, text: &str, images: Vec<PathBuf>, sent: f64) {
+        let known = Prompts::known_in(self.view.as_ref());
+        self.prompts.note(id, (text, images, sent), known, None);
     }
 
-    /// Marks prompt `key` as not stored.
-    pub(crate) fn failed(&mut self, key: u64) {
-        if let Some(prompt) = self.prompts.iter_mut().find(|p| p.key == key) {
-            prompt.failed = true;
-        }
+    /// Notes prompt `id` as kept in the outbox: its text, images and time, the user lines `known` when it was sent and
+    /// how far it got; one noted already stays.
+    pub(crate) fn restore(
+        &mut self,
+        id: &str,
+        shown: (&str, Vec<PathBuf>, f64),
+        known: Option<HashSet<u64>>,
+        failure: Option<Sending>,
+    ) {
+        self.prompts.note(id, shown, known, failure);
     }
 
-    /// Drops the prompt of `text` and `images`, so it can be sent again.
-    pub(crate) fn forget(&mut self, text: &str, images: &[PathBuf]) {
-        if let Some(at) = self.prompts.iter().position(|p| p.text == text && p.images == images) {
-            self.prompts.remove(at);
-        }
+    /// The user lines prompt `id` was sent against, sorted for the outbox; `None` where they were not known (E415).
+    pub(crate) fn known(&self, id: &str) -> Option<Vec<u64>> {
+        self.prompts.known(id)
+    }
+
+    /// Notes that prompt `id` did not get through, as [`Sending::Failed`] or [`Sending::Refused`].
+    pub(crate) fn failed(&mut self, id: &str, failure: Sending) {
+        self.prompts.failed(id, failure);
+    }
+
+    /// Prompt `id` as sent, for sending it again.
+    pub(crate) fn sent(&self, id: &str) -> Option<Sent> {
+        self.prompts.sent(id)
+    }
+
+    /// Drops prompt `id`, which goes again as another command.
+    pub(crate) fn forget(&mut self, id: &str) {
+        self.prompts.forget(id);
+    }
+
+    /// Prompt `id` goes again under its id, and waits as if just sent.
+    pub(crate) fn resending(&mut self, id: &str) {
+        self.prompts.resending(id);
+    }
+
+    /// Notes on prompt `id` what the deliverer heard of it; whether this thread shows it.
+    pub(crate) fn hear(&mut self, id: &str, delivery: &ide_companion::deliver::Delivery) -> bool {
+        self.prompts.hear(id, delivery)
     }
 
     pub(crate) fn answer(&mut self, entry: u64, choice: &str) {
@@ -269,7 +285,7 @@ impl Feed {
 
     /// Something was sent that the Mac has not shown yet, so the thread is worth reading again soon.
     pub(crate) fn waits_for_mac(&self) -> bool {
-        self.prompts.iter().any(|p| !p.failed) || !self.answers.is_empty() || self.stopping
+        self.prompts.waiting() || !self.answers.is_empty() || self.stopping
     }
 
     /// The thread may change any moment: the Mac has not shown what was sent, or its agent works, whose text would
@@ -283,10 +299,11 @@ impl Feed {
     }
 
     /// What the chip shows at `now`: the Mac's choices with those made here that it has not shown yet; `None` when the
-    /// thread offers none.
+    /// thread neither names its model or effort nor offers anything to choose.
     pub(crate) fn chip(&self, now: f64) -> Option<Chip> {
         let view = self.view.as_ref()?;
-        if view.models.is_empty() && view.efforts.is_empty() {
+        let named = view.model.is_some() || view.effort.is_some();
+        if !named && view.models.is_empty() && view.efforts.is_empty() && view.modes.is_empty() {
             return None;
         }
         let pick = |chosen: &Chosen, offered: &[Setting], current: &Option<Setting>| {
@@ -301,7 +318,35 @@ impl Feed {
             effort: pick(&self.effort, &view.efforts, &view.effort),
             models: view.models.clone(),
             efforts: view.efforts.clone(),
+            modes: self.modes(view, now),
         })
+    }
+
+    /// The thread's modes with the one chosen here checked in its section, while the thread has not moved on since.
+    fn modes(&self, view: &ThreadView, now: f64) -> Vec<ModeChoice> {
+        let mut modes = view.modes.clone();
+        let chosen = self
+            .mode
+            .as_ref()
+            .filter(|m| now - m.sent <= MODE_PATIENCE_MS)
+            .and_then(|m| modes.iter().find(|c| c.id == m.id && c.enabled))
+            .map(|c| (c.id.clone(), c.section));
+        if let Some((id, section)) = chosen {
+            for mode in modes.iter_mut().filter(|m| m.section == section) {
+                mode.checked = mode.id == id;
+            }
+        }
+        modes
+    }
+
+    /// Notes permission mode `id` as chosen at `now`, shown until the thread runs in another mode than now.
+    pub(crate) fn set_mode(&mut self, id: &str, now: f64) {
+        let before = self.view.as_ref().map(|v| checked(&v.modes)).unwrap_or_default();
+        self.mode = Some(ChosenMode {
+            id: id.to_owned(),
+            sent: now,
+            before,
+        });
     }
 
     /// Notes `model` and `effort` as chosen at `now`, shown until the Mac shows them; `None` leaves one as it is.
@@ -318,6 +363,7 @@ impl Feed {
     pub(crate) fn unconfigure(&mut self) {
         self.model = None;
         self.effort = None;
+        self.mode = None;
     }
 
     pub(crate) fn toggle(&mut self, id: u64) {
@@ -331,6 +377,10 @@ impl Feed {
     }
 }
 
+fn checked(modes: &[ModeChoice]) -> Vec<String> {
+    modes.iter().filter(|m| m.checked).map(|m| m.id.clone()).collect()
+}
+
 /// Beyond this many changed rows the whole table is loaded again, as after older lines came in above.
 const MOST_RELOADS: usize = 8;
 
@@ -342,273 +392,4 @@ pub(crate) fn differing(old: &[Row], new: &[Row]) -> Option<Vec<usize>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_rows_that_changed_are_built_again() {
-        let row = |id, text| Row::Line(line(id, Role::Agent, text));
-        let old = [row(1, "a"), row(2, "b")];
-        assert_eq!(
-            differing(&old, &[row(1, "a"), row(2, "bc"), row(3, "d")]),
-            Some(vec![1])
-        );
-        assert_eq!(differing(&old, &[row(1, "a")]), Some(vec![]));
-        assert_eq!(differing(&[], &old), None);
-        let shifted: Vec<Row> = (0..20).map(|n| row(n, "x")).collect();
-        let older: Vec<Row> = (100..120).map(|n| row(n, "x")).collect();
-        assert_eq!(differing(&shifted, &older), None);
-    }
-    use ide_companion::{Choice, RequestKind};
-
-    fn line(id: u64, role: Role, text: &str) -> Line {
-        Line {
-            id,
-            role,
-            text: text.into(),
-            tool: None,
-            streaming: false,
-        }
-    }
-
-    fn tool(id: u64, step: Step) -> Line {
-        Line {
-            tool: Some(step),
-            ..line(id, Role::Tool, "cargo test")
-        }
-    }
-
-    fn view(lines: Vec<Line>, requests: Vec<Request>, status: Status) -> ThreadView {
-        ThreadView {
-            session: "s".into(),
-            lines,
-            requests,
-            status,
-            ..ThreadView::default()
-        }
-    }
-
-    #[test]
-    fn a_prompt_shows_as_sending_until_the_mac_has_it() {
-        let mut feed = Feed::default();
-        feed.show(Some(view(vec![line(1, Role::User, "go")], vec![], Status::Idle)));
-        feed.prompt("go", vec![], 0.0);
-        let sending = |feed: &Feed, now| {
-            feed.rows(now)
-                .iter()
-                .filter_map(|r| match r {
-                    Row::Prompt { state, .. } => Some(*state),
-                    Row::Line(_) | Row::Tools { .. } | Row::Compacting => None,
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(sending(&feed, 1.0), [Sending::Pending]);
-        assert!(feed.waits_for_mac());
-        assert_eq!(sending(&feed, COMMAND_LIFETIME_MS + 1.0), [Sending::Unanswered]);
-        let lines = vec![line(1, Role::User, "go"), line(2, Role::User, "go ")];
-        feed.show(Some(view(lines, vec![], Status::Running)));
-        assert!(sending(&feed, 1.0).is_empty());
-        assert!(feed.working());
-        let key = feed.prompt("again", vec![], 0.0);
-        feed.failed(key);
-        assert_eq!(sending(&feed, 1.0), [Sending::Failed]);
-        assert!(!feed.waits_for_mac());
-        feed.forget("again", &[]);
-        assert!(sending(&feed, 1.0).is_empty());
-    }
-
-    #[test]
-    fn a_thread_is_followed_while_its_agent_works_and_not_once_it_is_done() {
-        let mut feed = Feed::default();
-        feed.show(Some(view(vec![], vec![], Status::Running)));
-        assert!(feed.follows_mac() && !feed.waits_for_mac());
-        feed.show(Some(view(vec![line(1, Role::Agent, "done")], vec![], Status::Idle)));
-        assert!(!feed.follows_mac());
-        feed.show(Some(view(vec![], vec![], Status::Waiting)));
-        assert!(!feed.follows_mac());
-    }
-
-    #[test]
-    fn a_prompt_of_images_alone_hands_its_files_back_once_the_mac_has_it() {
-        let mut feed = Feed::default();
-        feed.show(Some(view(vec![], vec![], Status::Idle)));
-        let images = vec![PathBuf::from("/tmp/a.jpg"), PathBuf::from("/tmp/b.jpg")];
-        feed.prompt("", images.clone(), 0.0);
-        assert!(matches!(&feed.rows(1.0)[..], [Row::Prompt { images: shown, .. }] if *shown == images));
-        assert!(feed.show(None).is_empty());
-        let lines = vec![line(1, Role::User, &ide_companion::with_images("", "2 images"))];
-        let arrived = feed.show(Some(view(lines, vec![], Status::Running)));
-        assert_eq!(arrived, images);
-        assert!(matches!(&feed.rows(1.0)[..], [Row::Line(l)] if l.id == 1));
-        feed.prompt("look", vec![PathBuf::from("/tmp/c.jpg")], 0.0);
-        let lines = vec![
-            line(1, Role::User, "📷 2 images"),
-            line(2, Role::User, &ide_companion::with_images("look", "1 image")),
-        ];
-        assert_eq!(feed.show(Some(view(lines, vec![], Status::Running))).len(), 1);
-    }
-
-    #[test]
-    fn a_choice_of_model_shows_until_the_mac_has_it() {
-        let setting = |id: &str| Setting {
-            id: id.into(),
-            label: id.to_uppercase(),
-        };
-        let mut feed = Feed::default();
-        feed.show(Some(view(vec![], vec![], Status::Idle)));
-        assert_eq!(feed.chip(0.0), None);
-        let offering = |model: &str| ThreadView {
-            model: Some(setting(model)),
-            effort: Some(setting("low")),
-            models: vec![setting("opus"), setting("sonnet")],
-            efforts: vec![setting("low"), setting("high")],
-            ..view(vec![], vec![], Status::Idle)
-        };
-        feed.show(Some(offering("opus")));
-        feed.configure(Some("sonnet"), Some("high"), 0.0);
-        let chip = feed.chip(1.0).expect("a chip");
-        assert_eq!(
-            (chip.model, chip.effort),
-            (Some(setting("sonnet")), Some(setting("high")))
-        );
-        feed.show(Some(offering("sonnet")));
-        let chip = feed.chip(1.0).expect("a chip");
-        assert_eq!(chip.effort, Some(setting("high")));
-        assert_eq!(
-            feed.chip(COMMAND_LIFETIME_MS + 1.0).and_then(|c| c.effort),
-            Some(setting("low"))
-        );
-        feed.unconfigure();
-        assert_eq!(feed.chip(1.0).and_then(|c| c.model), Some(setting("sonnet")));
-        feed.configure(Some("gone"), None, 0.0);
-        assert_eq!(feed.chip(1.0).and_then(|c| c.model), Some(setting("sonnet")));
-    }
-
-    #[test]
-    fn open_requests_leave_the_history_and_answers_wait_for_the_mac() {
-        let request = Request {
-            entry: 2,
-            kind: RequestKind::Permission,
-            title: "Edit".into(),
-            detail: String::new(),
-            choices: vec![Choice {
-                id: "allow".into(),
-                label: "Allow".into(),
-                allows: true,
-                always: false,
-            }],
-            takes_text: true,
-            questions: Vec::new(),
-            token: "t2".into(),
-            declinable: false,
-        };
-        let lines = vec![line(1, Role::Agent, "hi"), line(2, Role::Request, "Edit")];
-        let mut feed = Feed::default();
-        feed.show(Some(view(lines.clone(), vec![request.clone()], Status::Waiting)));
-        assert_eq!(feed.rows(0.0).len(), 1);
-        assert_eq!(feed.typed_answer().map(|r| r.entry), Some(2));
-        feed.prompt("later", vec![], 0.0);
-        let queued = |feed: &Feed| {
-            matches!(
-                feed.rows(COMMAND_LIFETIME_MS + 1.0).last(),
-                Some(Row::Prompt {
-                    state: Sending::Queued,
-                    ..
-                })
-            )
-        };
-        assert!(queued(&feed));
-        feed.forget("later", &[]);
-        feed.answer(2, "allow");
-        assert_eq!(feed.typed_answer(), None);
-        assert_eq!(feed.answered(2), Some("allow"));
-        feed.show(None);
-        assert_eq!(feed.answered(2), Some("allow"));
-        feed.show(Some(view(lines.clone(), vec![], Status::Running)));
-        assert_eq!(feed.answered(2), None);
-        assert_eq!(feed.rows(0.0).len(), 2);
-        feed.toggle(1);
-        assert!(feed.expanded(1));
-        let older = Request {
-            takes_text: false,
-            ..request
-        };
-        feed.show(Some(view(lines, vec![older], Status::Waiting)));
-        assert_eq!(feed.typed_answer(), None);
-    }
-
-    #[test]
-    fn a_typed_message_answers_only_the_one_request_that_waits_and_names_its_token() {
-        let request = |entry: u64, token: &str| Request {
-            entry,
-            kind: RequestKind::Question,
-            title: "Which?".into(),
-            detail: String::new(),
-            choices: Vec::new(),
-            takes_text: true,
-            questions: Vec::new(),
-            token: token.into(),
-            declinable: true,
-        };
-        let mut feed = Feed::default();
-        feed.show(Some(view(vec![], vec![request(1, "a")], Status::Waiting)));
-        assert_eq!(feed.typed_answer().map(|r| r.entry), Some(1));
-        assert_eq!(feed.token(1).as_deref(), Some("a"));
-        assert_eq!(feed.token(2), None);
-        feed.show(Some(view(
-            vec![],
-            vec![request(1, "a"), request(2, "b")],
-            Status::Waiting,
-        )));
-        assert_eq!(feed.typed_answer(), None, "with two open the message is a message");
-        feed.show(Some(view(vec![], vec![request(1, "")], Status::Waiting)));
-        assert_eq!(feed.typed_answer(), None, "an older Mac names no request");
-    }
-
-    #[test]
-    fn a_compacting_agent_works() {
-        let mut feed = Feed::default();
-        feed.show(Some(ThreadView {
-            compacting: true,
-            ..view(vec![], vec![], Status::Idle)
-        }));
-        assert!(feed.working() && feed.compacting() && feed.follows_mac());
-        assert_eq!(feed.rows(0.0).last(), Some(&Row::Compacting));
-    }
-
-    #[test]
-    fn tool_calls_in_a_row_fold_into_one_row_that_keeps_failures_in_view() {
-        let lines = vec![
-            tool(1, Step::Done),
-            tool(2, Step::Failed),
-            tool(3, Step::Running),
-            line(4, Role::Agent, "done"),
-            tool(5, Step::Done),
-        ];
-        let mut feed = Feed::default();
-        feed.show(Some(view(lines, vec![], Status::Running)));
-        let ids = |feed: &Feed| {
-            feed.rows(0.0)
-                .iter()
-                .map(|r| match r {
-                    Row::Line(l) => l.id,
-                    Row::Tools { id, .. } => id + 100,
-                    Row::Prompt { .. } | Row::Compacting => 0,
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            feed.rows(0.0)[0],
-            Row::Tools {
-                id: 1,
-                count: 3,
-                unfinished: 1
-            }
-        );
-        assert_eq!(ids(&feed), [101, 2, 4, 5]);
-        feed.toggle(1);
-        assert_eq!(ids(&feed), [101, 1, 2, 3, 4, 5]);
-        feed.toggle(1);
-        assert_eq!(ids(&feed), [101, 2, 4, 5]);
-    }
-}
+mod tests;

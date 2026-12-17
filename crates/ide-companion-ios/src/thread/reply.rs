@@ -94,12 +94,13 @@ impl ThreadController {
         }
     }
 
-    /// With the demo launched with `-ask [empty|pick|type]`, fills the waiting question's panel once, as
-    /// `cargo xtask companion --demo` pictures it without taps.
+    /// With the demo launched with `-ask [empty|pick|type]`, fills the waiting question's panel once, and with `-rows`
+    /// adds the prompt rows, as `cargo xtask companion --demo` pictures them without taps.
     pub(super) fn demo_fill(&self) {
         if !self.ivars().demo {
             return;
         }
+        self.demo_rows();
         let arguments: Vec<String> = std::env::args().collect();
         let Some(at) = arguments.iter().position(|a| a == "-ask") else {
             return;
@@ -120,7 +121,7 @@ impl ThreadController {
         self.redraw();
         let typed = text.clone().filter(|_| choice == TEXT_CHOICE);
         let action = Action::Answer {
-            session: self.ivars().session.clone(),
+            session: self.session(),
             entry,
             token,
             choice: choice.to_owned(),
@@ -158,7 +159,7 @@ impl ThreadController {
         self.ivars().feed.borrow_mut().set_stopping(true);
         self.update_bar();
         let action = Action::Stop {
-            session: self.ivars().session.clone(),
+            session: self.session(),
         };
         self.send(action, Vec::new(), |this, result| match result {
             Ok(()) => this.poll(),

@@ -172,19 +172,21 @@ define_class!(
     }
 );
 
-/// Opens a new draft in `target`'s window, filled in from an issue where `prefill` says; whether it shows.
-pub(crate) fn new(target: &Target, prefill: Option<Prefill>) -> bool {
-    let root = target.root();
-    let id = host().new_draft_id(root);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    let draft = match &prefill {
-        Some(prefill) => Draft::prefilled(&id, now, prefill),
-        None => Draft::new(&id, now),
-    };
-    host().save_draft(root, draft.clone());
-    show(target, draft)
+/// Opens a new draft in `target`'s window, filled in from an issue where `prefill` says, once the factory gave it an
+/// id.
+pub(crate) fn new(target: &Target, prefill: Option<Prefill>) {
+    let then = crate::actions::under_way(target, move |target, id: String| {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        let draft = match &prefill {
+            Some(prefill) => Draft::prefilled(&id, now, prefill),
+            None => Draft::new(&id, now),
+        };
+        host().save_draft(target.root(), draft.clone());
+        show(target, draft);
+    });
+    host().new_draft_id(target.root(), then);
 }
 
 /// Opens the tab of the draft `id` in `target`'s window, or brings it to the front; whether it shows. A draft that is
@@ -432,6 +434,13 @@ impl DraftTab {
             .collect()
     }
 
+    /// The app copied the attachment `key` into the draft's folder, or could not; the draft takes it in.
+    pub(super) fn copied(&self, key: &str, path: Option<std::path::PathBuf>) {
+        if self.ui().description.copied(key, path) {
+            self.changed();
+        }
+    }
+
     /// Reads every view into the draft, keeps it and shows what keeps it back.
     pub(crate) fn changed(&self) {
         let ui = self.ui();
@@ -461,6 +470,9 @@ impl DraftTab {
         let draft = self.ivars().draft.borrow();
         let cx = self.ivars().cx.borrow();
         let mut lines = draft.messages(&cx);
+        if self.ui().description.copying() {
+            lines.push(t("Dateien werden in den Entwurf kopiert …").to_string());
+        }
         lines.extend(self.ivars().refused.borrow().iter().cloned());
         let refused = !self.ivars().refused.borrow().is_empty();
         let ok = draft.can_start(&cx) && !refused;

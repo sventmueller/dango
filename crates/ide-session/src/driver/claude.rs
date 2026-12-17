@@ -114,7 +114,7 @@ impl Driver {
         let mut signals = std::mem::take(&mut self.outbox);
         self.thread = self.backend.snapshot();
         self.decide_requests(&mut signals);
-        self.feeds.publish(changes, &signals);
+        self.publish(changes, &signals);
     }
 }
 

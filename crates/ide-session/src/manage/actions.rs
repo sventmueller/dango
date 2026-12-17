@@ -73,6 +73,9 @@ pub struct ActionPlace {
     /// Forgets the conversation `id` in the app's list once its stored thread is archived (`true`) or deleted; on
     /// the main thread.
     pub forget: fn(&ThreadId, bool),
+    /// The open tab of the conversation `id`, for what an action that answered later tells and sends in it; on the
+    /// main thread.
+    pub reach: fn(&ThreadId) -> Option<std::rc::Rc<dyn ActionTab>>,
 }
 
 /// The action commands of the agent `place` names, through its running session `handle` where there is one: Codex's

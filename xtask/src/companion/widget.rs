@@ -83,6 +83,9 @@ pub(super) fn embed(
         swiftc.arg(&entitlements);
     }
     sh.run(&mut swiftc)?;
+    if matches!(platform, Platform::Phone { store: true, .. }) {
+        super::entry::check(sh, &appex.join(EXECUTABLE))?;
+    }
     for emblem in EMBLEMS {
         files::copy(root().join(SOURCE).with_file_name(emblem), appex.join(emblem))?;
     }

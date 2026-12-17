@@ -30,7 +30,8 @@ fn a_forwarded_answer_hands_its_outcome_and_detail_to_the_server() {
         Some(Forwarded {
             outcome: Outcome::Done,
             detail: None,
-            asset: None
+            asset: None,
+            unclear: false,
         })
     );
     let (sent, got) = answer();
@@ -46,9 +47,38 @@ fn a_forwarded_answer_hands_its_outcome_and_detail_to_the_server() {
         Some(Forwarded {
             outcome: Outcome::Done,
             detail: Some(to_json(&lines(&["a"]))),
-            asset: None
+            asset: None,
+            unclear: false,
         })
     );
+}
+
+#[test]
+fn an_answer_that_leaves_open_whether_the_command_took_effect_says_so_to_the_server() {
+    let (sent, got) = answer();
+    sent.unclear("late");
+    assert_eq!(got.try_recv().ok(), Some(Forwarded::unclear("late")));
+    let (sent, got) = answer();
+    sent.finish(Err(ide_ui_agent::Unsent::Unclear(Explained("slow".into())).into()));
+    assert_eq!(got.try_recv().ok(), Some(Forwarded::unclear("slow")));
+    let (sent, got) = answer();
+    sent.finish(Err(ide_ui_agent::Unsent::Refused(Explained("ended".into())).into()));
+    assert_eq!(got.try_recv().ok(), Some(Forwarded::refused("ended")));
+}
+
+#[test]
+fn an_unclear_receipt_reads_as_a_refusal_to_an_older_iphone() {
+    let stage = stage(Vec::new());
+    let (_cx, fake) = stage.linked("mac");
+    Answer::new("c1").unclear("late");
+    Answer::new("c2").refuse("no");
+    let unclear = receipt_in(&fake.saved(&receipt_record("c1")).unwrap());
+    assert_eq!(
+        (unclear.outcome, unclear.unclear),
+        (Outcome::Refused("late".into()), true)
+    );
+    let refused = receipt_in(&fake.saved(&receipt_record("c2")).unwrap());
+    assert!(!refused.unclear);
 }
 
 #[test]
@@ -211,4 +241,17 @@ fn a_preview_is_read_off_the_main_thread() {
         Err(Explained("gone".into()))
     });
     assert!(got.recv_timeout(Duration::from_secs(10)).is_ok());
+}
+
+#[test]
+fn a_command_the_server_handed_on_keeps_the_iphones_id_where_it_named_it() {
+    let named = Answer::forwarded(|_| {}, Some("c7".to_owned()));
+    assert_eq!(named.command(), Some("c7"));
+    named.done(Ok(()));
+    let unnamed = Answer::forwarded(|_| {}, None);
+    assert_eq!(unnamed.command(), None);
+    unnamed.done(Ok(()));
+    let direct = Answer::new("c8");
+    assert_eq!(direct.command(), Some("c8"));
+    drop(direct);
 }

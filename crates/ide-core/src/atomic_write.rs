@@ -114,6 +114,21 @@ pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Opti
     })
 }
 
+/// The JSON files of a store that keeps one per item in `dir`, without the copies `read_json` kept; none when there is
+/// no such folder yet.
+pub fn json_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    Ok(entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect())
+}
+
 /// Writes `bytes` as a new file at `path` in a folder that exists, whole or not at all: an error of kind
 /// `AlreadyExists` when there is a file of that name, which stays as it is.
 pub fn create(path: &Path, bytes: &[u8]) -> io::Result<()> {

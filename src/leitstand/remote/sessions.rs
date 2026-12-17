@@ -1,52 +1,53 @@
 //! The registry of the factory in the server as the AI tabs reach it: the tab on an order's session and the user's
 //! own Claude sessions started from it. The tabs know these sessions by the server's number above
-//! [`FACTORY_SESSIONS`], so they never meet the app's own or the server's agent sessions; each tab mirrors the
-//! session's thread from the deltas the server hands out.
+//! [`FACTORY_SESSIONS`], so they never meet the app's own or the server's agent sessions. As with the server's agent
+//! sessions, a tab reads what the app keeps of the session and every call goes off the main thread on the session's
+//! lane (E430), the factory's events starting the reads.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ide_core::path_map::PathMap;
 use ide_leitstand::wire::{Call, TabEvent};
-use ide_server::Client;
+use ide_server::{Client, SessionOutcome};
 use ide_session::{
-    Command, Driver, Handle, HandleCall, HandleLink, HandleReply, Launch, LaunchError, Reply, SessionId,
+    Command, Driver, Handle, HandleCall, HandleReply, Launch, LaunchError, PathKind, Reply, SessionId, SubscriberId,
 };
-use ide_thread::{Thread, ThreadId};
+use ide_ui_agent::{Link, Then, Unreached};
 use ide_wire::{Call as WireCall, Reply as WireReply};
+use serde::de::DeserializeOwned;
 
+use crate::context::AppContext;
 use crate::leitstand::Back;
+use crate::server_agents::{Served, Way};
 
-/// How long an agent may take for what it answers later, such as rewinding files.
-const LATER: Duration = Duration::from_secs(120);
+/// How long a call of the factory's session may take.
+const WAIT: Duration = Duration::from_secs(10);
 
 /// Where the tabs' numbers of the factory's sessions begin, below `ide_wire::SERVER_SESSIONS`.
 pub(crate) const FACTORY_SESSIONS: u64 = 1 << 47;
 
 /// The factory's registry in the server, as the AI tabs reach it.
 pub(crate) fn factory_sessions(back: Back) -> Rc<dyn ide_ui_agent::Sessions> {
-    Rc::new(FactorySessions {
-        back,
-        copies: RefCell::default(),
-        slot: None,
-    })
+    factory_sessions_in(back, None)
 }
 
 /// The factory's registry in the server of the remote workspaces' machine in `slot` (E305).
 pub(crate) fn host_factory_sessions(back: Back, slot: u64) -> Rc<dyn ide_ui_agent::Sessions> {
-    Rc::new(FactorySessions {
-        back,
-        copies: RefCell::default(),
-        slot: Some(slot),
-    })
+    factory_sessions_in(back, Some(slot))
+}
+
+fn factory_sessions_in(back: Back, slot: Option<u64>) -> Rc<dyn ide_ui_agent::Sessions> {
+    let Some(served) = back.with(|cx| Served::new(cx)) else {
+        return Rc::new(Gone);
+    };
+    Rc::new(FactorySessions { back, served, slot })
 }
 
 struct FactorySessions {
     back: Back,
-    /// The threads of the sessions as the tabs here know them.
-    copies: RefCell<HashMap<SessionId, Thread>>,
+    served: Served,
     /// The machine whose server runs the sessions; `None` for the own server.
     slot: Option<u64>,
 }
@@ -59,59 +60,38 @@ pub(super) fn there(session: SessionId) -> u64 {
     }
 }
 
-impl FactorySessions {
-    fn ask_any<T: serde::de::DeserializeOwned>(&self, call: &Call) -> Option<T> {
-        self.back
-            .with(|cx| match self.slot {
-                Some(slot) => {
-                    let there = cx.leitstand_runtime().remote().hosts().there_in(cx, slot)?;
-                    super::hosts::ask_there(&there, call)
-                }
-                None => super::ask(cx, call),
-            })
-            .flatten()
-    }
-
-    fn ask(&self, session: SessionId, command: Command) -> Option<Reply> {
-        self.ask_any::<Option<Reply>>(&Call::Session(there(session), command))
-            .flatten()
-    }
-
-    fn tell(&self, call: &Call) {
-        let _: Option<serde_json::Value> = self.ask_any(call);
-    }
-
-    fn client(&self) -> Option<Arc<Client>> {
-        self.back
-            .with(|cx| match self.slot {
-                Some(slot) => cx.leitstand_runtime().remote().hosts().client(slot),
-                None => cx.server().client(),
-            })
-            .flatten()
-    }
-
-    fn session_of(&self, id: u64) -> SessionId {
-        match self.slot {
-            Some(slot) => super::hosts::session_of(slot, id),
-            None => SessionId::new(id + FACTORY_SESSIONS),
-        }
-    }
-
-    fn take(&self, session: SessionId, subscriber: ide_session::SubscriberId) -> Option<Reply> {
-        let reply = self.ask(session, Command::TakeDelta(subscriber))?;
-        Some(laid_onto(&mut self.copies.borrow_mut(), session, reply))
-    }
+/// Whether `session` is one of a factory's in a server, the own one's or a remote machine's.
+pub(crate) fn is_factory(session: SessionId) -> bool {
+    (FACTORY_SESSIONS..=ide_wire::SERVER_SESSIONS).contains(&session.get())
 }
 
-/// The server's `reply` to taking a delta as the batch the tab takes, laid onto the copy of `session`'s thread.
-pub(super) fn laid_onto(copies: &mut HashMap<SessionId, Thread>, session: SessionId, reply: Reply) -> Reply {
-    let Reply::Delta(delta) = reply else {
-        return Reply::Batch(None);
-    };
-    let copy = copies
-        .entry(session)
-        .or_insert_with(|| Thread::new(ThreadId::new(), "", ""));
-    Reply::Batch(delta.map(|delta| delta.into_batch(copy)))
+/// Whether `session` is one of a remote machine's factory's.
+pub(crate) fn is_host_factory(session: SessionId) -> bool {
+    super::hosts::there_of(session).is_some()
+}
+
+/// The way to the factory's session `session` and its number there, while its server answers.
+pub(crate) fn factory_way(cx: &AppContext, session: SessionId) -> Option<(Arc<dyn Way>, u64)> {
+    let slot = super::hosts::there_of(session).map(|(slot, _)| slot);
+    let way: Arc<dyn Way> = Arc::new(factory_of(cx, slot)?);
+    Some((way, there(session)))
+}
+
+/// The factory in the own server, or in that of the machine in `slot`, with the paths of the copy there.
+fn factory_of(cx: &AppContext, slot: Option<u64>) -> Option<Factory> {
+    match slot {
+        Some(slot) => {
+            let there = cx.leitstand_runtime().remote().hosts().there_in(cx, slot)?;
+            Some(Factory {
+                client: there.client,
+                map: Some(there.map),
+            })
+        }
+        None => Some(Factory {
+            client: cx.server().client()?,
+            map: None,
+        }),
+    }
 }
 
 /// The tabs' session of the server's answer to starting one; no answer means the server cannot be reached.
@@ -124,12 +104,105 @@ pub(super) fn started(answer: Option<Result<u64, LaunchError>>) -> Result<Sessio
     started.map(|id| SessionId::new(id + FACTORY_SESSIONS))
 }
 
+/// The way to a factory in a server, over the factory's call, the paths moved for a remote machine's.
+pub(super) struct Factory {
+    pub(super) client: Arc<Client>,
+    pub(super) map: Option<PathMap>,
+}
+
+impl Factory {
+    /// The factory's answer to `call`, read as `T`.
+    fn ask<T: DeserializeOwned>(&self, call: &Call, wait: Duration) -> Result<T, Unreached> {
+        let text = match &self.map {
+            Some(map) => super::hosts::outgoing(call, map),
+            None => serde_json::to_string(call).ok(),
+        }
+        .ok_or(Unreached::Mismatch)?;
+        match self.client.call(WireCall::Factory(text), wait) {
+            Ok(WireReply::Answer(Some(answer))) => match &self.map {
+                Some(map) => super::hosts::incoming(&answer, map).ok_or(Unreached::Mismatch),
+                None => serde_json::from_str(&answer).map_err(|_| Unreached::Mismatch),
+            },
+            reply => Err(super::unreached(reply)),
+        }
+    }
+
+    /// Tells the factory `call`, whose answer is nothing.
+    fn tell(&self, call: &Call) {
+        let _ = self.ask::<serde_json::Value>(call, WAIT);
+    }
+}
+
+impl Way for Factory {
+    fn plain(&self, id: u64, command: &Command, wait: Duration) -> Result<Reply, Unreached> {
+        self.ask::<Option<Reply>>(&Call::Session(id, command.clone()), wait)?
+            .ok_or(Unreached::Gone)
+    }
+
+    fn once(&self, _id: u64, _once: &str, _command: &Command, _wait: Duration) -> Option<SessionOutcome<Reply>> {
+        None
+    }
+
+    fn keeps_ids(&self) -> bool {
+        false
+    }
+
+    fn handle(&self, id: u64, call: &HandleCall, wait: Duration) -> Option<HandleReply> {
+        self.ask::<Option<HandleReply>>(&Call::Handle(id, call.clone()), wait)
+            .ok()
+            .flatten()
+    }
+
+    fn running(&self, _resume: &str, _wait: Duration) -> Option<u64> {
+        None
+    }
+
+    fn end(&self, id: u64, _wait: Duration) {
+        self.tell(&Call::EndUserSession(id));
+    }
+}
+
+impl FactorySessions {
+    /// The tabs' session of the factory's session `id`.
+    fn session_of(&self, id: u64) -> SessionId {
+        match self.slot {
+            Some(slot) => super::hosts::session_of(slot, id),
+            None => SessionId::new(id + FACTORY_SESSIONS),
+        }
+    }
+
+    /// Tells the factory `event` of `session` after the calls before it.
+    fn tell_tab(&self, session: SessionId, event: TabEvent) {
+        let factory = self.back.with(|cx| factory_of(cx, self.slot)).flatten();
+        if let Some(factory) = factory {
+            let id = there(session);
+            self.served
+                .on_lane(session, move || factory.tell(&Call::Tab(id, event)));
+        }
+    }
+}
+
 impl ide_ui_agent::Sessions for FactorySessions {
     fn command(&self, session: SessionId, command: Command) -> Option<Reply> {
-        match command {
-            Command::Take(subscriber) => self.take(session, subscriber),
-            command => self.ask(session, command),
-        }
+        self.served.ask(session, command).ok()
+    }
+
+    fn ask(&self, session: SessionId, command: Command) -> Result<Reply, Unreached> {
+        self.served.ask(session, command)
+    }
+
+    fn ask_then(
+        &self,
+        session: SessionId,
+        command: Command,
+        once: Option<String>,
+        done: Then<Result<Reply, Unreached>>,
+    ) {
+        self.served.ask_then(session, command, once, done);
+    }
+
+    fn subscribe_then(&self, session: SessionId, done: Then<Option<(SubscriberId, PathKind)>>) {
+        self.served.subscribe_then(session, done);
     }
 
     fn with_local_driver(&self, _session: SessionId, _f: &mut dyn FnMut(&mut Driver)) -> bool {
@@ -137,71 +210,110 @@ impl ide_ui_agent::Sessions for FactorySessions {
     }
 
     fn handle(&self, session: SessionId) -> Option<Handle> {
-        let Reply::State(state) = self.ask(session, Command::State)? else {
-            return None;
-        };
-        let client = self.client()?;
-        let link = FactoryHandle {
-            client,
-            id: there(session),
-        };
-        Some(Handle::remote(state.kind, Arc::new(link)))
+        self.served.handle(session)
     }
 
     fn outlives_app(&self, _session: SessionId) -> bool {
         true
     }
 
-    fn start(&self, launch: Launch) -> Result<SessionId, LaunchError> {
+    fn link(&self, session: SessionId) -> Link {
+        self.served.link(session)
+    }
+
+    fn start(&self, _launch: Launch) -> Result<SessionId, LaunchError> {
+        Err(LaunchError::Start(
+            splat_i18n::t("Diese Sitzung kann nicht im Server laufen.").into(),
+        ))
+    }
+
+    fn start_then(&self, launch: Launch, done: Then<Result<SessionId, LaunchError>>) {
         let portable = match self.slot {
             Some(_) => ide_remote::registry::path_map(&launch.folder).and_then(|map| launch.portable_there(&map)),
             None => launch.portable(),
-        }
-        .ok_or_else(|| LaunchError::Start(splat_i18n::t("Diese Sitzung kann nicht im Server laufen.").into()))?;
-        let answer = self.ask_any::<Result<u64, LaunchError>>(&Call::StartUserSession(Box::new(portable)));
-        started(answer).map(|session| self.session_of(there(session)))
+        };
+        let Some(portable) = portable else {
+            return done(self.start(launch));
+        };
+        let Some(factory) = self.back.with(|cx| factory_of(cx, self.slot)).flatten() else {
+            return done(started(None));
+        };
+        let (back, served, slot) = (self.back.clone(), self.served.clone(), self.slot);
+        let then = crate::server_agents::on_main(move |(answer, opened): Begun| {
+            let starting = FactorySessions { back, served, slot };
+            let session = match started(answer) {
+                Ok(session) => starting.session_of(there(session)),
+                Err(error) => return done(Err(error)),
+            };
+            if let Some(Ok((opened, kind, learned))) = opened {
+                starting.served.prepare(session, opened, kind, learned);
+            }
+            done(Ok(session));
+        });
+        crate::server_link::off_main(move || {
+            let answer = factory
+                .ask::<Option<Result<u64, LaunchError>>>(&Call::StartUserSession(Box::new(portable)), WAIT)
+                .ok()
+                .flatten();
+            let opened = match &answer {
+                Some(Ok(id)) => Some(opened_in(&factory, *id)),
+                _ => None,
+            };
+            then((answer, opened));
+        });
     }
 
     fn end(&self, session: SessionId) {
-        self.copies.borrow_mut().remove(&session);
-        self.tell(&Call::EndUserSession(there(session)));
+        let way = self.back.with(|cx| factory_way(cx, session)).flatten();
+        let last = way.map(|(way, id)| -> Box<dyn FnOnce() + Send> { Box::new(move || way.end(id, WAIT)) });
+        self.served.forget(session, last);
     }
 
     fn intervened(&self, session: SessionId) {
-        self.tell(&Call::Tab(there(session), TabEvent::Intervened));
+        self.tell_tab(session, TabEvent::Intervened);
     }
 
     fn model_switched(&self, session: SessionId, model: &str) {
-        self.tell(&Call::Tab(there(session), TabEvent::ModelSwitched(model.to_string())));
+        self.tell_tab(session, TabEvent::ModelSwitched(model.to_string()));
     }
 
     fn answered(&self, session: SessionId, request: &str) {
-        self.tell(&Call::Tab(there(session), TabEvent::Answered(request.to_string())));
+        self.tell_tab(session, TabEvent::Answered(request.to_string()));
     }
 }
 
-/// The way from a handle to a session of the factory's registry in the server, over the factory's call.
-pub(super) struct FactoryHandle {
-    pub(super) client: Arc<Client>,
-    pub(super) id: u64,
+/// A start in the factory as a worker found it: the factory's answer and the feed opened on the session it started.
+type Begun = (
+    Option<Result<u64, LaunchError>>,
+    Option<Result<(crate::server_agents::Opened, PathKind, crate::server_agents::Learned), Unreached>>,
+);
+
+/// A feed opened on the factory's session `id`, with what the agent offers and the session's flags.
+fn opened_in(
+    factory: &Factory,
+    id: u64,
+) -> Result<(crate::server_agents::Opened, PathKind, crate::server_agents::Learned), Unreached> {
+    let feed = format!("feed-{}", ide_thread::ThreadId::new());
+    let (opened, kind) = crate::server_agents::open(factory, id, &feed)?;
+    let learned = crate::server_agents::learn(factory, id);
+    Ok((opened, kind, learned))
 }
 
-fn ask_handle(client: &Client, id: u64, call: HandleCall, wait: Duration) -> Option<HandleReply> {
-    let text = serde_json::to_string(&Call::Handle(id, call)).ok()?;
-    match client.call(WireCall::Factory(text), wait) {
-        Ok(WireReply::Answer(Some(answer))) => serde_json::from_str::<Option<HandleReply>>(&answer).ok().flatten(),
-        _ => None,
-    }
-}
+/// The registry once the app's context is gone, which has no session.
+struct Gone;
 
-impl HandleLink for FactoryHandle {
-    fn call(&self, call: HandleCall) -> Option<HandleReply> {
-        ask_handle(&self.client, self.id, call, super::ASK)
+impl ide_ui_agent::Sessions for Gone {
+    fn command(&self, _session: SessionId, _command: Command) -> Option<Reply> {
+        None
     }
 
-    fn call_then(&self, call: HandleCall, done: Box<dyn FnOnce(Option<HandleReply>) + Send>) {
-        let client = Arc::clone(&self.client);
-        let id = self.id;
-        crate::server_link::off_main(move || done(ask_handle(&client, id, call, LATER)));
+    fn with_local_driver(&self, _session: SessionId, _f: &mut dyn FnMut(&mut Driver)) -> bool {
+        false
     }
+
+    fn start(&self, _launch: Launch) -> Result<SessionId, LaunchError> {
+        started(None)
+    }
+
+    fn end(&self, _session: SessionId) {}
 }

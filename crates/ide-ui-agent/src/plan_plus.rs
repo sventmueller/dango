@@ -10,8 +10,7 @@ use ide_thread::{EntryKind, PermissionRequest, Status, Thread};
 
 use super::tab::AgentTab;
 
-/// The tab's name for Plan+, which the CLI does not know.
-pub(crate) const PLAN_PLUS: &str = "planPlus";
+pub(crate) use ide_session::modes::PLAN_PLUS;
 /// The CLI's plan mode.
 const PLAN: &str = "plan";
 /// The mode the session goes on in after the user approved a plan made in Plan+.
@@ -81,7 +80,7 @@ impl PlanPlus {
         self.allowed.borrow_mut().clear();
         self.leaving.set(true);
         tab.state.borrow_mut().pick_mode(AFTER_PLAN.to_string());
-        tab.menus.switch_mode(tab, AFTER_PLAN);
+        tab.menus.switch_mode(tab, AFTER_PLAN, true);
         tab.refresh_composer();
     }
 
@@ -93,7 +92,7 @@ impl PlanPlus {
             Some(PLAN) | None => {}
             Some(_) => {
                 self.leaving.set(false);
-                tab.menus.switch_mode(tab, AFTER_PLAN);
+                tab.menus.switch_mode(tab, AFTER_PLAN, true);
             }
         }
     }

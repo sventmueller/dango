@@ -68,6 +68,15 @@ pub struct ReportedTab {
     /// The id of an agent tab's thread, which the server's session for it shares before the agent named it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<String>,
+    /// The permission modes an agent tab offers, which only the tab knows in full (Plan+, E397).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<crate::ModeChoice>,
+    /// The id of the iPhone's command that opened the tab's session, while the client still keeps it (E417).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The server's id of the tab, from a client that opened or registered it there (docs/phase-30.md, E436).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -106,6 +115,9 @@ pub struct Forwarded {
     pub detail: Option<String>,
     /// The file that goes with the detail as its asset, as a preview's does (E264).
     pub asset: Option<PathBuf>,
+    /// As [`crate::Receipt::unclear`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclear: bool,
 }
 
 impl Forwarded {
@@ -115,6 +127,15 @@ impl Forwarded {
             outcome: Outcome::Refused(why.into()),
             detail: None,
             asset: None,
+            unclear: false,
+        }
+    }
+
+    /// A refusal with why in one sentence that leaves open whether the command took effect.
+    pub fn unclear(why: impl Into<String>) -> Forwarded {
+        Forwarded {
+            unclear: true,
+            ..Forwarded::refused(why)
         }
     }
 }
@@ -127,6 +148,9 @@ pub struct Answered {
     /// A preview's file in base64, which iCloud would bring as the detail's asset (E264).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
+    /// As [`crate::Receipt::unclear`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclear: bool,
 }
 
 #[cfg(test)]
@@ -151,6 +175,16 @@ mod tests {
                     finished: 2,
                     backing: Backing::Agent("abc".into()),
                     thread: Some("t1".into()),
+                    modes: vec![crate::ModeChoice {
+                        id: "planPlus".into(),
+                        label: "Plan+".into(),
+                        symbol: None,
+                        section: 0,
+                        checked: true,
+                        enabled: true,
+                    }],
+                    command: Some("c-1".into()),
+                    tab: Some("t-1".into()),
                 }],
                 unsaved: vec!["/w/app/src/main.rs".into()],
                 ..ReportedWorkspace::default()

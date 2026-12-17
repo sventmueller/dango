@@ -112,11 +112,12 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    hosts; a release carries it, a debug bundle the last one built; needs rustup, zig and
                                    cargo-zigbuild
   acknowledgements                 target/Acknowledgements.txt, the license texts the distribution carries
-  companion [--check] [--demo] [--device] [--testflight] [--screenshot] [--show] [--open <workspace>[/<session>]]
+  companion [--check] [--demo] [--device] [--testflight] [--screenshot] [--show] [--open <workspace>[/<session>]] [-- <app arguments>]
                                    build the iPhone companion app for the simulator into target/companion/, install
                                    and start it on a booted iPhone simulator (booting one if none is); --screenshot
                                    saves its screen to target/companion/screen.png, --show opens the Simulator window,
-                                   --open starts on a workspace's sessions or on one session; --check only runs
+                                   --open starts on a workspace's sessions or on one session, -- passes the rest to
+                                   the app (such as -rows or -stale with --demo); --check only runs
                                    clippy on it for the simulator, --demo shows sample data instead of iCloud's, --device installs and starts it on the first
                                    paired iPhone, --testflight signs it for the App Store and uploads it to TestFlight
   claude-latest [--signed-in]      install the newest Claude CLI into target/claude-latest and check the contract the

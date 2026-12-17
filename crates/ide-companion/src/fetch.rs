@@ -570,6 +570,10 @@ pub struct Receipt {
     pub outcome: Outcome,
     /// When, in milliseconds since 1970.
     pub at: u64,
+    /// The refusal leaves open whether the command took effect, so the iPhone sends it again only under its id
+    /// (E412); an older iPhone reads the plain refusal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclear: bool,
 }
 
 /// Whether file `path` is one a Mac never hands out, as its name or a folder it lies in says it holds keys or
@@ -718,7 +722,12 @@ mod tests {
             command: "c1".into(),
             outcome: Outcome::Refused("HEAD moved".into()),
             at: 1,
+            unclear: false,
         };
+        assert!(
+            !to_json(&receipt).contains("unclear"),
+            "an older iPhone reads it as before"
+        );
         assert_eq!(from_json::<Receipt>(&to_json(&receipt)), Some(receipt));
         assert_eq!(detail_record("c1"), "detail-c1");
         assert_eq!(receipt_record("c1"), "receipt-c1");

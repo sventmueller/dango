@@ -4,9 +4,10 @@
 use std::rc::Rc;
 
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_foundation::{NSBundle, NSString};
-use objc2_ui_kit::{UIColor, UIListContentConfiguration, UIViewController};
+use objc2_foundation::{NSArray, NSBundle, NSString, NSURL};
+use objc2_ui_kit::{UIActivityViewController, UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::t;
 
 use crate::list::{ListController, Row, Screen, Section};
@@ -96,6 +97,16 @@ fn sections(mtm: MainThreadMarker) -> Vec<Section> {
             Some(crate::voice::key_form(list.mtm(), changed))
         },
     );
+    let log = Row {
+        tap: Some(Rc::new(share_log)),
+        ..Row::plain(look(
+            mtm,
+            "doc.text.magnifyingglass",
+            UIColor::systemGrayColor(),
+            t("Diagnoseprotokoll teilen"),
+            None,
+        ))
+    };
     let version = Row::plain(look(
         mtm,
         "info",
@@ -130,10 +141,42 @@ fn sections(mtm: MainThreadMarker) -> Vec<Section> {
             ..Section::default()
         },
         Section {
+            footer: Some(
+                t("Das Protokoll nennt für jeden Befehl, wann er gesendet, angenommen oder zurückgehalten wurde, ohne seinen Inhalt.")
+                    .to_owned(),
+            ),
+            rows: vec![log],
+            ..Section::default()
+        },
+        Section {
             rows: vec![version],
             ..Section::default()
         },
     ]
+}
+
+/// Opens the share sheet with the diagnostic log (E422), or says there is none yet.
+fn share_log(list: &ListController) {
+    let mtm = list.mtm();
+    let Some(path) = crate::diag::path().filter(|path| path.exists()) else {
+        crate::tap::alert(list, t("Diagnoseprotokoll teilen"), t("Noch kein Eintrag."));
+        return;
+    };
+    let url = NSURL::fileURLWithPath(&ns(&path.to_string_lossy()));
+    let item: &AnyObject = &url;
+    let items = NSArray::from_slice(&[item]);
+    // SAFETY: the items are a file URL, which the share sheet takes.
+    let sheet = unsafe {
+        UIActivityViewController::initWithActivityItems_applicationActivities(
+            UIActivityViewController::alloc(mtm),
+            &items,
+            None,
+        )
+    };
+    if let Some(popover) = sheet.popoverPresentationController() {
+        popover.setSourceView(list.view().as_deref());
+    }
+    list.presentViewController_animated_completion(&sheet, true, None);
 }
 
 /// The app's version with its build, as the iPhone's settings show an app's.

@@ -119,8 +119,10 @@ fn head(view: &ThreadView) -> ThreadView {
         effort: view.effort.clone(),
         models: view.models.clone(),
         efforts: view.efforts.clone(),
+        modes: view.modes.clone(),
         tasks: view.tasks.clone(),
         compacting: view.compacting,
+        trimmed: view.trimmed,
     }
 }
 
@@ -133,17 +135,26 @@ pub struct ThreadCopy {
     base: Option<(u64, ThreadView)>,
     /// The Mac wrote no tail, as one before tails, so only the whole thread tells.
     legacy: bool,
+    /// The revision of the thread last handed out, `0` where its writer names none; one read either way, directly or
+    /// from iCloud, never hands out an older one (E419).
+    shown: Option<u64>,
 }
 
 /// What reading a thread came to.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Taken {
-    /// Nothing changed since the last read, or the thread could not be read.
+    /// Nothing changed since the last read.
     Unchanged,
     /// The thread as it is now.
     Changed(Box<ThreadView>),
     /// The tail needs the whole thread, which the read did not ask for: read again with it.
     Whole,
+    /// The read found an older revision than the one handed out before, which stays.
+    Older,
+    /// Neither record is there: the thread is not written yet, or no longer.
+    Missing,
+    /// The records are there but cannot be read, as those of a newer format.
+    Unreadable,
 }
 
 /// A read of a thread's records: the text of each, `None` when it is missing or was not read.
@@ -171,7 +182,10 @@ impl ThreadCopy {
             }
             self.forget();
             self.legacy = true;
-            return thread().map_or(Taken::Unchanged, |whole| Taken::Changed(Box::new(whole.view)));
+            return match thread() {
+                Some(whole) => self.hand_out(whole.revision, whole.view),
+                None => unread(read, false),
+            };
         };
         self.legacy = false;
         if self.revision == Some(tail.revision) {
@@ -185,7 +199,7 @@ impl ThreadCopy {
                 self.base = Some((tail.revision, view.clone()));
             }
             self.revision = Some(tail.revision);
-            return Taken::Changed(Box::new(view));
+            return self.hand_out(tail.revision, view);
         }
         if !read.whole {
             self.forget();
@@ -193,7 +207,7 @@ impl ThreadCopy {
         }
         let Some(WholeRead { revision: at, view }) = thread() else {
             self.forget();
-            return Taken::Unchanged;
+            return unread(read, true);
         };
         let now = if tail.rebased && tail.revision == at {
             Some(view.clone())
@@ -206,12 +220,34 @@ impl ThreadCopy {
         // thread as the whole record has it, and the next read looks again.
         self.revision = now.is_some().then_some(tail.revision);
         self.base = Some((at, view.clone()));
-        Taken::Changed(Box::new(now.unwrap_or(view)))
+        match now {
+            Some(now) => self.hand_out(tail.revision, now),
+            None => self.hand_out(at, view),
+        }
+    }
+
+    /// Hands out `view` of revision `revision` unless an older one than the last handed out.
+    fn hand_out(&mut self, revision: u64, view: ThreadView) -> Taken {
+        if self.shown.is_some_and(|shown| revision < shown) {
+            return Taken::Older;
+        }
+        self.shown = Some(revision);
+        Taken::Changed(Box::new(view))
     }
 
     fn forget(&mut self) {
         self.revision = None;
         self.base = None;
+    }
+}
+
+/// What whole read `read` that found no thread to take came to, its tail read as one when `tail_read`.
+fn unread(read: &ThreadRead, tail_read: bool) -> Taken {
+    match (&read.thread, &read.tail) {
+        (Some(_), _) => Taken::Unreadable,
+        (None, Some(_)) if !tail_read => Taken::Unreadable,
+        (None, Some(_)) => Taken::Unchanged,
+        (None, None) => Taken::Missing,
     }
 }
 
@@ -228,6 +264,7 @@ mod tests {
             text: text.into(),
             tool: None,
             streaming: false,
+            command: None,
         }
     }
 
@@ -324,6 +361,65 @@ mod tests {
         assert_eq!(copy.take(&read(&tail, Some((&old, 99)))), changed(&old));
         assert!(!copy.needs_whole());
         assert_ne!(copy.take(&read(&tail, None)), Taken::Unchanged);
+    }
+
+    #[test]
+    fn an_older_revision_read_the_other_way_never_replaces_a_newer_one() {
+        let mut copy = ThreadCopy::default();
+        let old = thread(vec![line(1, "a")], Status::Running);
+        let new = thread(vec![line(1, "ab")], Status::Idle);
+        let direct = |view: &ThreadView, at: u64| ThreadRead {
+            thread: Some(whole_json(view, at)),
+            whole: true,
+            ..ThreadRead::default()
+        };
+        assert_eq!(copy.take(&direct(&new, 200)), changed(&new));
+        let icloud = ThreadTail::whole(150, &old);
+        assert_eq!(copy.take(&read(&icloud, Some((&old, 150)))), Taken::Older);
+        let newer = thread(vec![line(1, "abc")], Status::Idle);
+        let tail = ThreadTail::between(&old, 150, &newer, 210);
+        assert_eq!(
+            copy.take(&read(&tail, None)),
+            changed(&newer),
+            "the iCloud base serves the newer tail"
+        );
+        assert_eq!(
+            copy.take(&direct(&old, 0)),
+            Taken::Older,
+            "a writer without revisions after one with"
+        );
+        assert_eq!(
+            copy.take(&direct(&newer, 210)),
+            changed(&newer),
+            "the same revision again"
+        );
+    }
+
+    #[test]
+    fn a_read_tells_a_missing_thread_from_one_it_cannot_read() {
+        let mut copy = ThreadCopy::default();
+        let whole = |thread: Option<&str>, tail: Option<&str>| ThreadRead {
+            thread: thread.map(str::to_owned),
+            tail: tail.map(str::to_owned),
+            whole: true,
+        };
+        assert_eq!(copy.take(&whole(None, None)), Taken::Missing);
+        assert_eq!(copy.take(&whole(Some("{\"lines\":7}"), None)), Taken::Unreadable);
+        assert_eq!(copy.take(&whole(None, Some("not a tail"))), Taken::Unreadable);
+        let view = thread(vec![line(1, "a")], Status::Idle);
+        let tail = to_json(&ThreadTail::whole(5, &view));
+        assert_eq!(
+            copy.take(&whole(None, Some(&tail))),
+            Taken::Unchanged,
+            "the whole record is not there yet"
+        );
+        let mut fresh = ThreadCopy::default();
+        assert_eq!(fresh.take(&whole(Some(&to_json(&view)), None)), changed(&view));
+        assert_eq!(
+            fresh.take(&whole(Some(&to_json(&view)), None)),
+            changed(&view),
+            "no revision, none to compare"
+        );
     }
 
     #[test]

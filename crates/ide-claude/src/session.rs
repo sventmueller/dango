@@ -217,6 +217,7 @@ impl Session {
         };
         let weak = Arc::downgrade(&self.shared);
         let remote = launch.remote_control;
+        let launched = launch.model.clone();
         let reply: Reply<InitializeResult> = self.request(
             request,
             Some(Box::new(move |payload, state| {
@@ -237,7 +238,12 @@ impl Session {
                         shared.emit_later(Event::RemoteControl);
                     }
                 }
-                vec![result.billing()]
+                let mut updates = vec![result.billing()];
+                if state.thread.model().is_none() {
+                    let model = crate::capabilities::opening_model(&result, launched.as_deref());
+                    updates.extend(model.map(Update::Model));
+                }
+                updates
             })),
         );
         let weak = Arc::downgrade(&self.shared);

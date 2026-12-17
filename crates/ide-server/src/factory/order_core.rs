@@ -68,6 +68,9 @@ fn draft_session(draft: &Draft, workspace: &str) -> Session {
         status: Status::Idle,
         agent: None,
         finished: 0,
+        thread: None,
+        command: None,
+        tab: None,
     }
 }
 
@@ -183,6 +186,9 @@ fn session(row: &Row, workspace: &str) -> Option<Session> {
         status: status_of(row.station(), row.condition()),
         agent: row.agent().map(str::to_owned),
         finished: 0,
+        thread: None,
+        command: None,
+        tab: None,
     })
 }
 

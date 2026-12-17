@@ -41,7 +41,7 @@ use objc2_app_kit::NSMenuItem;
 
 pub use host::{
     CommandsHost, DescriptionField, DraftsHost, FieldOwner, FolderNotices, Host, KeptFile, Notification, OpenHost,
-    OrdersHost, SettingsHost, SetupHost, SpecAction, State, ViewsHost, install,
+    OrdersHost, SettingsHost, SetupHost, SpecAction, State, Then, ViewsHost, install,
 };
 pub use project::roles::fill as fill_choices;
 
@@ -170,7 +170,8 @@ pub fn new_order_from_issue(window: Workspace, state: &Rc<State>, prefill: model
     let Some(panel) = state.panels.of(window) else {
         return false;
     };
-    draft::new(&panel.target(), Some(prefill))
+    draft::new(&panel.target(), Some(prefill));
+    true
 }
 
 /// Opens the tab of the draft `id` in `window`, or brings it to the front; whether it shows.

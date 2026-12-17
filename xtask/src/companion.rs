@@ -11,6 +11,7 @@ use ide_product::{COMPANION_BUNDLE_ID, ICLOUD_CONTAINER, NAME, TEAM_ID, VERSION}
 use crate::*;
 
 mod device;
+mod entry;
 mod testflight;
 mod widget;
 
@@ -20,7 +21,7 @@ pub(crate) const MINIMUM_IOS: &str = "18.0";
 
 /// Builds, bundles and starts the app on a booted iPhone simulator, booting one if none is; `--screenshot` saves the
 /// screen to `target/companion/screen.png`, `--show` opens the Simulator app's window and `--open <workspace>[/<session>]`
-/// starts on that workspace's sessions or that session; `--check` only runs clippy for the simulator, `--demo` shows fixed sample data instead of iCloud's, `--device` puts the app on the first paired iPhone instead and `--testflight` uploads it to App Store Connect for TestFlight.
+/// starts on that workspace's sessions or that session, and what follows `--` goes to the app's launch as it is; `--check` only runs clippy for the simulator, `--demo` shows fixed sample data instead of iCloud's, `--device` puts the app on the first paired iPhone instead and `--testflight` uploads it to App Store Connect for TestFlight.
 /// What the app prints goes to `target/companion/app.log`.
 pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     companion_with(&mut System, &target_dir(), args)
@@ -28,6 +29,10 @@ pub(crate) fn companion(args: &[String]) -> Result<(), String> {
 
 /// `companion` with the programs started by `sh` and cargo building into `target`.
 fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<(), String> {
+    let (args, extra) = match args.iter().position(|a| a == "--") {
+        Some(at) => (&args[..at], &args[at + 1..]),
+        None => (args, &[][..]),
+    };
     let (open, args) = match args.iter().position(|a| a == "--open") {
         Some(at) => {
             let path = args
@@ -87,6 +92,7 @@ fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<
     if let Some(path) = &open {
         launch.args(["-open", path]);
     }
+    launch.args(extra);
     sh.run(&mut launch)?;
     println!("{}", app.display());
     if screenshot {

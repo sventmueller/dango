@@ -170,7 +170,7 @@ fn a_report_updates_the_list_but_never_adds_to_it() {
         accounts: None,
     };
     let before = setup.tabs.list().revision;
-    setup.tabs.report(1, report);
+    setup.tabs.report(1, ide_wire::SESSIONS_PROTOCOL, report);
     let list = setup.tabs.list();
     assert_eq!(list.revision, before, "a report changes no name and adds nothing");
     assert_eq!(list.workspaces[0].name, "app");

@@ -1,8 +1,8 @@
 //! The model and reasoning effort of a server session as the iPhone shows and switches them (`Action::Configure`),
 //! listed as the Mac's model pill lists them: Claude's from what its CLI offers, an ACP agent's from its settings,
-//! whose ids join the setting and its value as the app's do.
+//! whose ids join the setting and its value as the app's do. The permission modes come along (`modes`).
 
-use ide_companion::{Setting, ThreadView};
+use ide_companion::{ModeChoice, Setting, ThreadView};
 use ide_session::{Command, HandleCall, Offer, Reply as SessionReply};
 use ide_thread::{Capabilities, ConfigOption, OptionValue, Thread};
 use splat_i18n::t;
@@ -13,6 +13,8 @@ use crate::hub::Hub;
 
 /// What joins an ACP setting's id and its value's in a choice's id.
 const JOIN: char = '\u{1f}';
+/// The value of the model entry Claude's CLI runs when none was chosen.
+const CLAUDE_DEFAULT: &str = "default";
 /// The efforts Claude takes where its CLI names none for the model.
 const CLAUDE_EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -23,8 +25,9 @@ pub(crate) struct Offered {
     pub(crate) effort: Option<Setting>,
     pub(crate) models: Vec<Setting>,
     pub(crate) efforts: Vec<Setting>,
+    pub(crate) modes: Vec<ModeChoice>,
     /// The choices are an ACP agent's settings.
-    acp: bool,
+    pub(crate) acp: bool,
 }
 
 impl Offered {
@@ -34,6 +37,7 @@ impl Offered {
         view.effort = self.effort;
         view.models = self.models;
         view.efforts = self.efforts;
+        view.modes = self.modes;
     }
 }
 
@@ -44,15 +48,29 @@ fn setting(id: &str, label: &str) -> Setting {
     }
 }
 
-/// What session `id`, whose thread is `thread`, runs with and offers; a released session offers nothing until it runs
-/// again, only the model its thread names.
-pub(crate) fn offered(hub: &Hub, id: u64, thread: &Thread) -> Offered {
+/// What session `agent` runs with and offers, with the modes its client's tab reports where one shows it; a released
+/// session offers what it offered when it was released.
+pub(crate) fn offered(hub: &Hub, agent: &state::Agent) -> Offered {
+    let (id, thread) = (agent.id, &agent.thread);
+    let client = super::snapshot::client_modes(hub, agent);
     if let Some(SessionReply::Offer(Some(offer))) = state::command(hub, id, &Command::Offer) {
-        return of_claude(&offer, thread);
+        let mut offered = of_claude(&offer, thread);
+        offered.modes = client.unwrap_or_else(|| super::modes::of_claude(thread));
+        return offered;
     }
     if let Some(SessionReply::Settings(Some(caps))) = state::command(hub, id, &Command::Settings) {
-        return of_acp(&caps);
+        let mut offered = of_acp(&caps);
+        offered.modes = client.unwrap_or_else(|| super::modes::of_acp(thread, &caps));
+        return offered;
     }
+    Offered {
+        modes: client.unwrap_or_default(),
+        ..current(thread)
+    }
+}
+
+/// The model and effort `thread` names, without choices, as for a session whose agent offers none.
+pub(crate) fn current(thread: &Thread) -> Offered {
     Offered {
         model: thread.model().map(|model| setting(model, model)),
         effort: thread
@@ -68,11 +86,13 @@ pub(crate) fn of_claude(offer: &Offer, thread: &Thread) -> Offered {
         .map(|model| setting(&model.value, &model.name))
         .collect();
     // The running model's id is the full one, an offer's often its alias, such as `opus`.
-    let chosen = current.and_then(|current| {
-        (offer.models.iter())
+    let chosen = match current {
+        Some(current) => (offer.models.iter())
             .find(|model| model.value == current)
-            .or_else(|| (offer.models.iter()).find(|model| !model.value.is_empty() && current.contains(&model.value)))
-    });
+            .or_else(|| (offer.models.iter()).find(|model| !model.value.is_empty() && current.contains(&model.value))),
+        // Before its first turn names it, a session runs the entry Claude's `initialize` calls its default.
+        None => (offer.models.iter()).find(|model| model.value == CLAUDE_DEFAULT),
+    };
     let levels: Vec<String> = chosen
         .map(|model| model.efforts.clone())
         .filter(|levels| !levels.is_empty())
@@ -87,6 +107,7 @@ pub(crate) fn of_claude(offer: &Offer, thread: &Thread) -> Offered {
         effort: thread.effort().map(effort_of),
         models,
         efforts: levels.iter().map(|level| effort_of(level)).collect(),
+        modes: Vec::new(),
         acp: false,
     }
 }
@@ -106,8 +127,10 @@ pub(crate) fn of_acp(caps: &Capabilities) -> Offered {
             )
         };
         let all: Vec<Setting> = choices.iter().map(|choice| of(&choice.value, &choice.name)).collect();
-        let chosen =
-            (choices.iter().find(|choice| choice.value == *current)).map(|choice| of(&choice.value, &choice.name));
+        let chosen = match choices.iter().find(|choice| choice.value == *current) {
+            Some(choice) => Some(of(&choice.value, &choice.name)),
+            None => (!current.is_empty()).then(|| of(current, current)),
+        };
         (chosen, all)
     };
     let (model, models) = list(caps.model());
@@ -117,6 +140,7 @@ pub(crate) fn of_acp(caps: &Capabilities) -> Offered {
         effort,
         models,
         efforts,
+        modes: Vec::new(),
         acp: true,
     }
 }
@@ -124,10 +148,10 @@ pub(crate) fn of_acp(caps: &Capabilities) -> Offered {
 /// Has session `id` run with `model` and `effort`, ids the iPhone read from [`offered`]; `None` keeps what it runs
 /// with, one no longer offered is refused.
 pub(crate) fn configure(hub: &Hub, id: u64, model: Option<&str>, effort: Option<&str>) -> Handled {
-    let Some(state::Agent { thread, .. }) = state::agent(hub, id) else {
+    let Some(agent) = state::agent(hub, id) else {
         return refused(t("Die Sitzung gibt es auf dem Server nicht mehr."));
     };
-    let offered = offered(hub, id, &thread);
+    let offered = offered(hub, &agent);
     let fits =
         |wanted: Option<&str>, among: &[Setting]| wanted.is_none_or(|wanted| among.iter().any(|s| s.id == wanted));
     if !fits(model, &offered.models) || !fits(effort, &offered.efforts) {
@@ -135,6 +159,7 @@ pub(crate) fn configure(hub: &Hub, id: u64, model: Option<&str>, effort: Option<
     }
     for (wanted, is_effort) in [(model, false), (effort, true)] {
         let Some(wanted) = wanted else { continue };
+        let applied = |reply: &SessionReply| matches!(reply, SessionReply::Applied(Ok(())));
         let took = if offered.acp {
             let Some((option, value)) = wanted.split_once(JOIN) else {
                 return refused(t("Der Agent bietet diese Wahl nicht mehr an."));
@@ -143,15 +168,20 @@ pub(crate) fn configure(hub: &Hub, id: u64, model: Option<&str>, effort: Option<
                 option: option.to_owned(),
                 value: value.to_owned(),
             };
-            matches!(state::command(hub, id, &command), Some(SessionReply::Applied(Ok(()))))
+            super::carry::took_by(state::ask_command(hub, id, &command), applied)
         } else if is_effort {
-            state::handle(hub, id, &HandleCall::SetEffort(wanted.to_owned())).is_some()
+            match state::ask_handle(hub, id, &HandleCall::SetEffort(wanted.to_owned())) {
+                state::HandleAsked::Reply(_) => Handled::Done,
+                state::HandleAsked::Unknown => super::carry::unknown(),
+                state::HandleAsked::NotRun => refused(t("Der Agent hat den Befehl nicht angenommen.")),
+            }
         } else {
             let command = Command::SetModel(wanted.to_owned());
-            matches!(state::command(hub, id, &command), Some(SessionReply::Applied(Ok(()))))
+            super::carry::took_by(state::ask_command(hub, id, &command), applied)
         };
-        if !took {
-            return refused(t("Der Agent hat den Befehl nicht angenommen."));
+        // A switch whose answer did not come is unclear rather than refused, as it may have taken effect (F18).
+        if took != Handled::Done {
+            return took;
         }
     }
     Handled::Done
@@ -234,5 +264,41 @@ mod tests {
         assert_eq!(offered.models.len(), 2);
         assert_eq!(offered.effort.map(|s| s.id), Some(format!("effort{JOIN}high")));
         assert!(offered.acp);
+        let mut off_list = caps.clone();
+        off_list.options[0].value = OptionValue::Select {
+            current: "gpt-5-preview".into(),
+            choices: vec![choice("gpt", "GPT")],
+        };
+        let offered = of_acp(&off_list);
+        assert_eq!(
+            offered.model,
+            Some(setting(&format!("model{JOIN}gpt-5-preview"), "gpt-5-preview")),
+            "the running model shows though the agent does not list it"
+        );
+    }
+
+    #[test]
+    fn a_claude_session_before_its_first_turn_shows_the_default_entry() {
+        let offer = Offer {
+            models: vec![ModelChoice {
+                value: "default".into(),
+                name: "Default (recommended)".into(),
+                description: String::new(),
+                efforts: Vec::new(),
+            }],
+            ..Offer::default()
+        };
+        let fresh = Thread::new(ThreadId::from("f"), "claude", "/w");
+        assert_eq!(
+            of_claude(&offer, &fresh).model,
+            Some(setting("default", "Default (recommended)"))
+        );
+        let mut named = fresh.clone();
+        named.apply(Update::Model("claude-sonnet-4-5".into()));
+        named.apply(Update::Effort(Some("high".into())));
+        let current = current(&named);
+        assert_eq!(current.model, Some(setting("claude-sonnet-4-5", "claude-sonnet-4-5")));
+        assert_eq!(current.effort.map(|effort| effort.id).as_deref(), Some("high"));
+        assert!(current.models.is_empty());
     }
 }

@@ -122,11 +122,48 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
     }
 }
 
-/// Hands `input` to the factory and shows what it refused; then every view of the folder shows the result.
+/// Hands `input` to the factory and shows what it refused once it answered; then every view of the folder shows the
+/// result.
 pub(crate) fn send(target: &Target, input: InputKind) {
-    let refused = host().send(target.root(), input);
+    host().send(target.root(), input, told(target));
+}
+
+/// What hears what the factory of `target`'s folder refused of a command, and tells the user.
+pub(crate) fn told(target: &Target) -> crate::Then<Vec<Refusal>> {
+    under_way(target, |target, refused: Vec<Refusal>| refusals(target, &refused))
+}
+
+/// What hears the outcome of a command to the factory of `target`'s folder: until it comes, the folder's views say
+/// that a command is under way; then `then` takes the outcome and every view of the folder reads the factory again.
+pub(crate) fn under_way<T: 'static>(target: &Target, then: impl FnOnce(&Target, T) + 'static) -> crate::Then<T> {
+    if let Some(state) = target.state() {
+        *state.under_way.borrow_mut().entry(target.root.clone()).or_default() += 1;
+    }
     target.refresh();
-    refusals(target, &refused);
+    let target = target.clone();
+    Box::new(move |outcome| {
+        if let Some(state) = target.state() {
+            let mut under_way = state.under_way.borrow_mut();
+            if let Some(count) = under_way.get_mut(&target.root) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    under_way.remove(&target.root);
+                }
+            }
+        }
+        target.refresh();
+        then(&target, outcome);
+    })
+}
+
+/// Whether a command to the factory of `root` has no outcome yet.
+pub(crate) fn is_under_way(state: &State, root: &Path) -> bool {
+    state.under_way.borrow().contains_key(root)
+}
+
+/// What the views say while a command to the factory has no outcome yet.
+pub(crate) fn under_way_words() -> &'static str {
+    t("Ein Befehl an die Software Factory läuft …")
 }
 
 /// Tells the user why the factory refused, if it did.

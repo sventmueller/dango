@@ -144,22 +144,13 @@ impl Source {
         self.handle().is_some_and(|handle| handle.kind() == PathKind::Codex)
     }
 
-    pub(crate) fn authenticate(&self, method: &str) -> Result<(), Explained> {
-        self.handle()
-            .map_or_else(|| Err(ide_session::no_session_to_sign_in()), |s| s.authenticate(method))
-            .map_err(|e| Explained::of(&e))
-    }
-
-    /// Sets the setting `option` of a session on another path than Claude to `value`.
-    pub(crate) fn set_option(&self, option: &str, value: &str) -> Result<(), Explained> {
-        self.tab_session()
-            .map_or_else(|| Err(crate::driven::gone()), |driven| driven.set_option(option, value))
-    }
-
-    /// Switches a session on another path than Claude to the mode `mode`.
-    pub(crate) fn set_acp_mode(&self, mode: &str) -> Result<(), Explained> {
-        self.tab_session()
-            .map_or_else(|| Err(crate::driven::gone()), |driven| driven.set_mode(mode))
+    /// Signs in with the agent's method `method`; `done` hears how it went, from another thread where a server runs
+    /// the session (E430).
+    pub(crate) fn authenticate_then(&self, method: &str, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
+        let Some(handle) = self.handle() else {
+            return done(Err(Explained::of(&ide_session::no_session_to_sign_in())));
+        };
+        handle.authenticate_then(method, move |signed| done(signed.map_err(|e| Explained::of(&e))));
     }
 
     /// Answers the permission request `request` with the option at `option` in its list, or dismisses it.
@@ -170,20 +161,38 @@ impl Source {
         }
     }
 
-    /// Runs the agent's own command `name` with `text`; none where the source has no way to run commands, so the
+    /// Runs the agent's own command `name` with `text`, `done` hearing how it went, from another thread where a server
+    /// runs the session (E430); false, without running it, where the source has no way to run commands, so the
     /// command goes to the agent as typed text.
-    pub(crate) fn send_command(&self, name: &str, text: &str) -> Option<Result<(), Explained>> {
-        self.handle()?.run_command(name, text)
+    pub(crate) fn send_command_then(
+        &self,
+        name: &str,
+        text: &str,
+        done: impl FnOnce(Result<(), Explained>) + Send + 'static,
+    ) -> bool {
+        let Some(handle) = self.handle().filter(ide_session::Handle::runs_commands) else {
+            return false;
+        };
+        handle.run_command_then(name, text, move |ran| {
+            done(ran.unwrap_or_else(|| Err(ide_session::words::gone())))
+        });
+        true
     }
 
-    /// Sends `message` as a prompt, into the turn that runs for Claude; the CLI's id for it, which an ACP agent does
-    /// not give.
-    pub(crate) fn send(&self, message: UserMessage) -> Result<Option<String>, Explained> {
+    /// What sends the tab's messages: its own session, into the turn that runs, or the one it follows.
+    pub(crate) fn sender(&self) -> Option<Sender> {
         match self {
-            Source::Session(driven) => driven.steer(message),
-            Source::Driven(driven) => driven.send(message).map(|()| None),
-            _ => Err(ide_session::words::gone()),
+            Source::Session(driven) => Some(Sender::Steer(driven.clone())),
+            Source::Driven(driven) => Some(Sender::Send(driven.clone())),
+            _ => None,
         }
+    }
+
+    /// How the tab reaches its session, where one runs.
+    pub(crate) fn link(&self) -> crate::Link {
+        self.tab_session()
+            .or_else(|| self.driven())
+            .map_or_else(crate::Link::default, Driven::link)
     }
 
     pub(crate) fn interrupt(&self) {
@@ -278,6 +287,37 @@ impl Source {
         match self {
             Source::Starting(cancel) => Some(cancel.clone()),
             _ => None,
+        }
+    }
+}
+
+/// What sends a tab's message, apart from the tab's state, so the reply may come while the tab takes in another.
+pub(crate) enum Sender {
+    /// The tab's own session, into the turn that runs where its agent takes that.
+    Steer(Driven),
+    /// A session the tab follows, into its driver's queue.
+    Send(Driven),
+}
+
+impl Sender {
+    /// Whether the registry runs a message sent again under the same id at most once (E424).
+    pub(crate) fn runs_once(&self) -> bool {
+        match self {
+            Sender::Steer(driven) | Sender::Send(driven) => driven.runs_once(),
+        }
+    }
+
+    /// Sends `message`; `done` hears the agent's id for it, which an ACP agent does not give, on the main thread
+    /// (E430). `once` names it for a server that runs it at most once (E424).
+    pub(crate) fn send_then(
+        self,
+        message: UserMessage,
+        once: Option<String>,
+        done: impl FnOnce(Result<Option<String>, crate::Unsent>) + 'static,
+    ) {
+        match self {
+            Sender::Steer(driven) => driven.steer_then(message, once, done),
+            Sender::Send(driven) => driven.send_then(message, once, move |sent| done(sent.map(|()| None))),
         }
     }
 }

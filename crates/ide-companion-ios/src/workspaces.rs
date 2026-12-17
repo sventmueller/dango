@@ -1,7 +1,7 @@
 //! The first screen: what needs the user across every Mac (E256) and what works, then the workspaces open on the user's Macs, one
 //! section per Mac.
 
-mod manage;
+pub(crate) mod manage;
 mod rows;
 mod servers;
 
@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
+use ide_cloud::CloudError;
 
 use ide_companion::{
     Attention, Demo, Device, Notice, Publication, Snapshots, Source, Status, Workspace, attention, working,
@@ -415,28 +416,41 @@ impl WorkspacesController {
         false
     }
 
-    fn show(&self, found: Option<Vec<Publication>>) {
+    /// Shows why iCloud could not be read while nothing was read yet: the account, or what iCloud said.
+    fn unread(&self, why: &CloudError) {
+        footer::keep_current(self);
+        self.expire();
+        if !self.ivars().loaded.get() {
+            let account = t(
+                "Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist.",
+            );
+            let said = crate::icloud_error::say(why);
+            let detail = if why.cause() == ide_cloud::Cause::NoAccount {
+                account
+            } else {
+                &said
+            };
+            screen::empty(
+                self.as_super().as_super(),
+                "icloud.slash",
+                t("iCloud nicht erreichbar"),
+                Some(detail),
+            );
+        }
+        let pending = self.ivars().pending.borrow_mut().take();
+        if let Some(Opening::Notice(notice)) = pending {
+            self.open_directly(&notice);
+        }
+    }
+
+    /// Shows the snapshots `found`, or, when iCloud could not be read, why (E422).
+    fn show(&self, found: Result<Vec<Publication>, CloudError>) {
         if let Some(control) = self.refreshControl() {
             control.endRefreshing();
         }
-        let Some(mut found) = found else {
-            footer::keep_current(self);
-            self.expire();
-            if !self.ivars().loaded.get() {
-                screen::empty(
-                    self.as_super().as_super(),
-                    "icloud.slash",
-                    t("iCloud nicht erreichbar"),
-                    Some(t(
-                        "Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist.",
-                    )),
-                );
-            }
-            let pending = self.ivars().pending.borrow_mut().take();
-            if let Some(Opening::Notice(notice)) = pending {
-                self.open_directly(&notice);
-            }
-            return;
+        let mut found = match found {
+            Ok(found) => found,
+            Err(why) => return self.unread(&why),
         };
         self.ivars().footer.read();
         footer::keep_current(self);
@@ -464,6 +478,15 @@ impl WorkspacesController {
                 .map(|session| (session.id, Vec::new()))
                 .collect(),
         );
+        let sessions = (found.workspaces().iter())
+            .flat_map(|workspace| found.sessions(&workspace.id))
+            .collect();
+        if !self.ivars().demo {
+            let answering = (found.workspaces().iter())
+                .map(|workspace| ide_companion::mac_prefix(&workspace.id).to_owned())
+                .collect();
+            crate::outbox::send::readdress(self.mtm(), sessions, answering);
+        }
         let active = Rc::new(found);
         *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
         let source: Rc<dyn Source> = active.clone();
@@ -479,6 +502,8 @@ impl WorkspacesController {
             for shown in navigation.viewControllers() {
                 if let Some(sessions) = shown.downcast_ref::<SessionsController>() {
                     sessions.update(&*source);
+                } else if let Some(thread) = shown.downcast_ref::<ThreadController>() {
+                    thread.snapshot_changed(&*source);
                 } else if let Some(list) = shown.downcast_ref::<crate::list::ListController>() {
                     list.snapshots_changed(&active);
                 }
@@ -619,12 +644,18 @@ impl WorkspacesController {
         };
         navigation.pushViewController_animated(&next, false);
         next.open(session);
-        // The sessions screen pushes the session without animation; setting the whole stack again animates it in.
         let stack = navigation.viewControllers();
-        if let Some(root) = stack.firstObject() {
-            navigation.setViewControllers_animated(&NSArray::from_retained_slice(&[root]), false);
-            navigation.setViewControllers_animated(&stack, true);
+        let Some(root) = stack.firstObject() else {
+            return;
+        };
+        // Back from a session opened here leads to this list, so the workspace's screen leaves the stack once the
+        // session lies on it; setting the stack again also animates the session in.
+        let mut kept: Vec<Retained<UIViewController>> = stack.to_vec();
+        if kept.len() > 2 {
+            kept.remove(1);
         }
+        navigation.setViewControllers_animated(&NSArray::from_retained_slice(&[root]), false);
+        navigation.setViewControllers_animated(&NSArray::from_retained_slice(&kept), true);
     }
 
     /// How many sections come before the Macs: what needs the user and what works, each while there is any.

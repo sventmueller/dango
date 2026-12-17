@@ -167,3 +167,65 @@ fn a_compaction_counts_as_work_from_the_ask_to_its_end() {
         "the ask ended with the compaction it started"
     );
 }
+
+#[test]
+fn the_outbox_keeps_queue_and_unclear_prompts_and_restores_before_what_came_since() {
+    let mut state = state();
+    state.enqueue(message("queued"));
+    state.outbox_sending(&message("flying"), Some("c1".into()), Vec::new());
+    state.outbox_sending(&message("lost"), Some("c2".into()), Vec::new());
+    state.outbox_unclear(&message("flying"));
+    state.outbox_settled(&message("lost"));
+    let saved = state.outbox(outbox::Draft::default());
+    let stages: Vec<_> = (saved.pending.iter())
+        .map(|p| (p.message.text.as_str(), p.command.as_deref(), p.stage))
+        .collect();
+    assert_eq!(
+        stages,
+        [
+            ("flying", Some("c1"), outbox::Stage::Unclear),
+            ("queued", None, outbox::Stage::Queued)
+        ]
+    );
+    let mut after = super::tests::state();
+    after.enqueue(message("typed since"));
+    let (give_back, _) = after.restore_outbox(saved);
+    assert!(give_back.is_empty());
+    let queue: Vec<_> = after.queue().iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(queue, ["queued", "typed since"]);
+    let unclear: Vec<_> = (after.outbox_unclear_list().into_iter())
+        .map(|pending| (pending.message, pending.command))
+        .collect();
+    assert_eq!(unclear, [(message("flying"), Some("c1".to_string()))]);
+    assert!(after.has_room(&message("one more")));
+}
+
+#[test]
+fn a_picked_mode_is_kept_only_once_the_session_reports_it() {
+    let mut state = state();
+    let now = std::time::Instant::now();
+    state.pick_mode("plan".into());
+    state.ask(settings::Setting::Mode, "plan", "plan", now);
+    assert!(!state.mode_waiting(), "a session not running takes it as it starts");
+    assert!(state.take_confirmed().is_empty());
+    let mut thread = (**state.thread()).clone();
+    thread.apply(ide_thread::Update::Mode("plan".into()));
+    state.absorbed(Arc::new(thread));
+    assert_eq!(state.take_confirmed(), [(settings::Setting::Mode, "plan".to_string())]);
+    assert_eq!(state.mode_pill().0, t("Plan"));
+}
+
+#[test]
+fn a_session_taken_off_the_tab_leaves_no_turn_running_even_without_its_end() {
+    let mut state = state();
+    let mut running = (*state.thread).clone();
+    running.apply(ide_thread::Update::Status(Status::Running));
+    state.absorbed(Arc::new(running));
+    assert!(state.running());
+    let _ = state.end();
+    assert!(
+        !state.running(),
+        "no spinner stays once the server that ran the turn stopped (F1)"
+    );
+    assert_eq!(state.thread().status(), Status::Idle);
+}

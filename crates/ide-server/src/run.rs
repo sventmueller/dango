@@ -1,5 +1,6 @@
 //! `ide-server run` and `ide-server close`: what a client on another machine runs over ssh for a terminal the server
-//! there holds (docs/phase-22.md, E296), so the shell outlives the connection and a later connection joins it by name.
+//! there holds (docs/phase-22.md, E296), so the shell outlives the connection and a later connection joins it by name,
+//! or by id for a terminal of one of the server's tabs (docs/phase-30.md, E440).
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -22,6 +23,9 @@ const COMEBACK: Duration = Duration::from_secs(10);
 /// to a new one running the program; the exit code. When the server ends under it, as in a restart after an update,
 /// it opens the terminal again in the next server instead of ending.
 pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, CliError> {
+    if let Some(id) = by_id(args)? {
+        return join(endpoint, id);
+    }
     let (name, command) = named(args);
     let Some((program, arguments)) = command.split_first() else {
         return Err(CliError::Usage(
@@ -37,6 +41,42 @@ pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, CliError>
         }
         drop(client);
         wait_for_comeback(endpoint);
+    }
+}
+
+/// `run --id <id>`: joins this terminal to the server's terminal of that id while it runs, again in the next server
+/// when the server ends under it; never opens one.
+fn join(endpoint: &Endpoint, id: u64) -> Result<i32, CliError> {
+    loop {
+        let client = running(endpoint, crate::service::start, id)?;
+        let heard = watch(&client, id);
+        let code = ide_server::attach::run(endpoint, id);
+        if heard.recv_timeout(SETTLE) != Ok(Heard::ServerGone) {
+            return Ok(code);
+        }
+        drop(client);
+        wait_for_comeback(endpoint);
+    }
+}
+
+/// The terminal id after `--id`, where the words start with it.
+fn by_id(args: &[String]) -> Result<Option<u64>, CliError> {
+    match args {
+        [flag, id] if flag == "--id" => id.parse().map(Some).map_err(|_| CliError::Usage(BY_ID)),
+        [flag, ..] if flag == "--id" => Err(CliError::Usage(BY_ID)),
+        _ => Ok(None),
+    }
+}
+
+const BY_ID: &str = "usage: ide-server run --id <terminal id>";
+
+/// The connection to the server at `endpoint`, started by `start` where none answers, when its terminal `id` runs.
+fn running(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>, id: u64) -> Result<Client, CliError> {
+    let client = connect_or_start(endpoint, start)?;
+    match client.call(Call::Terminals, ASK)? {
+        Reply::Terminals(list) if list.iter().any(|terminal| terminal.id == id && terminal.running) => Ok(client),
+        Reply::Terminals(_) => Err(CliError::Refused(format!("the server runs no terminal {id}"))),
+        _ => Err(CliError::Unexpected),
     }
 }
 

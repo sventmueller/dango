@@ -408,7 +408,11 @@ impl BoardTab {
             .iter()
             .flat_map(|loosening| [crate::model::words::loosening(loosening), loosening.hash()]);
         let unreachable = (notices.blocked.clone()).or_else(|| notices.unreachable.then(unreachable_words));
-        let said: Vec<String> = (unreachable.iter().cloned())
+        let busy = (self.ivars().target.state())
+            .is_some_and(|state| crate::actions::is_under_way(&state, self.root()))
+            .then(|| crate::actions::under_way_words().to_string());
+        let said: Vec<String> = (busy.iter().cloned())
+            .chain(unreachable.iter().cloned())
             .chain(errors)
             .chain(problems)
             .chain(loosenings)
@@ -421,6 +425,9 @@ impl BoardTab {
         let me: &AnyObject = self.as_ref();
         let ui = self.ui();
         ui::clear(&ui.notices);
+        if let Some(words) = &busy {
+            ui.notices.addArrangedSubview(&ui::note(mtm, words, 640.0));
+        }
         if let Some(words) = &unreachable {
             ui.notices.addArrangedSubview(&ui::note(mtm, words, 640.0));
         }
@@ -443,7 +450,8 @@ impl BoardTab {
         }
         *self.ivars().loosenings.borrow_mut() = notices.loosenings.iter().map(Loosening::hash).collect();
         ui.notices.setHidden(
-            unreachable.is_none()
+            busy.is_none()
+                && unreachable.is_none()
                 && notices.errors.is_empty()
                 && notices.problems.is_empty()
                 && notices.loosenings.is_empty(),

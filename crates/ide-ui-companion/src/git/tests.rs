@@ -53,7 +53,10 @@ fn a_files_diff_shows_its_lines_and_a_key_file_none() {
         panic!("a diff")
     };
     assert!(unchanged.lines.is_empty() && unchanged.reason.is_some());
-    std::fs::write(work.join(".env"), "KEY=1\n").unwrap();
+    // A token gitleaks recognises, so the check refuses it with and without the `secrets` feature; split so the
+    // repository's own scan passes this file.
+    let token = format!("GITHUB_TOKEN=ghp_{}\n", "R7mK2pQ9xV4nL8sT3wZ6yB1cF5hJ0dG2aE7u");
+    std::fs::write(work.join(".env"), token).unwrap();
     assert_eq!(read_diff(&at, ".env").unwrap(), Detail::Diff(diff::view(".env", None)));
     let outside = At::of_folder(crate::testing::scratch("git-diff-none"), true);
     assert!(read_diff(&outside, "a.txt").is_err());
@@ -91,7 +94,10 @@ fn a_commit_leaves_an_index_prepared_on_the_mac_alone() {
 fn a_commit_with_a_key_file_is_refused_and_unstaged() {
     let work = repository("git-secret");
     let head = git(&work, &["rev-parse", "HEAD"]);
-    std::fs::write(work.join(".env"), "KEY=1\n").unwrap();
+    // A token gitleaks recognises, so the check refuses it with and without the `secrets` feature; split so the
+    // repository's own scan passes this file.
+    let token = format!("GITHUB_TOKEN=ghp_{}\n", "R7mK2pQ9xV4nL8sT3wZ6yB1cF5hJ0dG2aE7u");
+    std::fs::write(work.join(".env"), token).unwrap();
     let at = At::of_folder(work.clone(), true);
     assert!(commit_all(&at, "keys", &head).is_err());
     assert_eq!(git(&work, &["rev-parse", "HEAD"]), head);

@@ -171,7 +171,16 @@ impl Replay {
                 };
                 match request.get("subtype").and_then(Value::as_str) {
                     Some("initialize") => InitializeResult::read(payload)
-                        .map(|result| vec![result.billing()])
+                        .map(|result| {
+                            let model = self
+                                .thread
+                                .model()
+                                .is_none()
+                                .then(|| crate::capabilities::opening_model(&result, None));
+                            std::iter::once(result.billing())
+                                .chain(model.flatten().map(Update::Model))
+                                .collect()
+                        })
                         .unwrap_or_default(),
                     Some("get_task_output") => TaskOutput::read(payload)
                         .map(|output| self.mapper.task_output(&field("task_id"), &output))

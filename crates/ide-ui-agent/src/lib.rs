@@ -46,8 +46,11 @@ mod driven;
 mod enlarge;
 mod field;
 mod figures;
+mod flow;
 mod format;
 mod header;
+#[cfg(feature = "headless")]
+pub mod headless;
 mod host;
 mod in_view;
 mod links;
@@ -84,7 +87,9 @@ mod tab_driven;
 mod tab_parking;
 #[cfg(feature = "selftest")]
 mod tab_probe;
+mod tab_ref;
 mod tab_session;
+mod tab_shell;
 mod tab_trust;
 mod target;
 mod task_output;
@@ -114,7 +119,7 @@ pub use cards::{notice_text, window_name};
 #[cfg(feature = "checkpoints")]
 pub use checkpoint::{checkpoints_of, restore_checkpoint, with_checkpoints};
 pub use dialogs::remove_claude_rule;
-pub use driven::{Attach, Sessions};
+pub use driven::{Attach, Link, Sessions, Then, Unreached, Unsent, mismatch};
 pub use field::{ComposeField, ComposerOwner, ComposerSetup};
 pub use format::{age, elapsed, percent, tokens};
 pub(crate) use format::{iso_time, short_age, time_of_day};
@@ -130,11 +135,12 @@ pub use requests::hears_reasons;
 pub use source::Resume;
 pub use steer::{
     PlanReply, Refused, Reply, Setting, Settings, answer_questions, answer_request, answer_request_text, configure,
-    declinable, decline_request, finished, send_remote, settings,
+    declinable, decline_request, finished, hear_answer, modes, prompt_commands, send_remote_then, set_mode, settings,
 };
 pub use stop::Stop;
 pub use tab::AgentTab;
-pub use tab_driven::{attach, session_fed};
+pub use tab_driven::{attach, retry_unclear, session_changed, session_fed, session_link_changed, session_resynced};
+pub use tab_parking::server_tab_runs;
 pub use text_size::{CHAT_FONT_MAX, CHAT_FONT_MIN, CHAT_FONT_SIZE, current as text_size, set_text_size};
 pub use ui::{framed, icon, insets, separator};
 pub use usage::{Window as UsageWindowShare, account_usage, ask_usage, learn_usage, learn_usage_soon};
@@ -578,6 +584,15 @@ fn remove(state: &State, key: AgentKey) {
         }
         ide_core::memory::give_back_soon();
     }
+}
+
+/// Whether `tab` works or holds prompts back that may still go out: queued, handed to its session or unclear.
+pub fn holds_prompts(tab: &AgentTab) -> bool {
+    let state = tab.state.borrow();
+    state.running()
+        || !state.queue().is_empty()
+        || state.handed_turn().is_some()
+        || !state.outbox_unclear_list().is_empty()
 }
 
 /// The agent tabs of the workspace that work now, by title: a turn, a subagent or background work that runs.

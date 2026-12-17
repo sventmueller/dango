@@ -95,6 +95,21 @@ impl ide_terminal::Front for Front {
     }
 }
 
+/// [`relay`] for the program of view `view`: one whose server tab answered runs as its terminal (docs/phase-30.md,
+/// E437).
+pub(crate) fn relay_view(
+    cx: &AppContext,
+    view: u64,
+    options: &Options,
+    env: &[(String, String)],
+    known: Option<u64>,
+) -> Option<ide_ui_terminal::Relay> {
+    match crate::server_tabs::prepared(cx, view) {
+        Some(terminal) => joined(cx, options, terminal, 0),
+        None => relay(cx, options, env, known),
+    }
+}
+
 /// Starts `options` in the server, or joins its terminal `known` while that still runs; `None` without a server.
 pub(crate) fn relay(
     cx: &AppContext,
@@ -117,6 +132,12 @@ pub(crate) fn relay(
             Ok(_) | Err(_) => return None,
         },
     };
+    joined(cx, options, terminal, pid)
+}
+
+/// The view's way into the server's terminal `terminal`, whose shell is `pid` where known.
+fn joined(cx: &AppContext, options: &Options, terminal: u64, pid: u32) -> Option<ide_ui_terminal::Relay> {
+    let client = cx.server().client()?;
     cx.server().fronts().started(terminal, pid);
     let program = attach_program(terminal, ide_server::endpoint().dir())?;
     Some(ide_ui_terminal::Relay {
@@ -156,7 +177,8 @@ fn program_name(program: &Program) -> String {
         .into_owned()
 }
 
-fn spec(options: &Options, env: &[(String, String)]) -> TerminalSpec {
+/// What the server starts for `options` with `env`.
+pub(crate) fn spec(options: &Options, env: &[(String, String)]) -> TerminalSpec {
     TerminalSpec {
         program: match &options.program {
             Program::LoginShell(shell) => TerminalProgram::LoginShell(shell.clone()),

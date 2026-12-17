@@ -8,9 +8,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use dispatch2::{DispatchQueue, DispatchTime, MainThreadBound};
-use ide_cloud::{Cloud, Value};
+use ide_cloud::{Cloud, CloudError, Value};
 use ide_companion::{
-    Action, DETAIL_ASSET, DETAIL_FIELD, Demo, Detail, Kind, Outcome, RECEIPT_FIELD, Receipt, Source, Want,
+    Action, Command, DETAIL_ASSET, DETAIL_FIELD, Demo, Detail, Kind, Outcome, RECEIPT_FIELD, Receipt, Source, Want,
     detail_record, from_json, mac_prefix, receipt_record,
 };
 use objc2::rc::Weak;
@@ -37,6 +37,17 @@ const DEMO_DELAY: Duration = Duration::from_millis(400);
 
 /// A callback for the main thread that need not be `Send`.
 pub(crate) type Done<T> = Box<dyn FnOnce(MainThreadMarker, Result<T, String>)>;
+
+/// Why a command was not carried out, as the deliverer of `ide_companion` reads it.
+pub(crate) use ide_companion::deliver::Failure;
+
+/// [`Done`] that tells a refusal from a command that got lost.
+type Reply<T> = Box<dyn FnOnce(MainThreadMarker, Result<T, Failure>)>;
+
+/// `done` for a [`Reply`].
+fn reasoned<T: 'static>(done: Done<T>) -> Reply<T> {
+    Box::new(move |mtm, answered| done(mtm, answered.map_err(Failure::into_reason)))
+}
 
 /// Whether whoever waits for an answer still does; the looks for it stop once it says no.
 pub(crate) type Alive = Box<dyn Fn() -> bool>;
@@ -75,7 +86,7 @@ pub(crate) fn fetch_while(
         return after(mtm, DEMO_DELAY, move |mtm| done(mtm, detail));
     }
     send(mtm, Action::Fetch(want), (true, alive), move |mtm, answered| {
-        done(mtm, answered.and_then(readable))
+        done(mtm, answered.map_err(Failure::into_reason).and_then(readable))
     });
 }
 
@@ -101,7 +112,7 @@ pub(crate) fn act_while(
         return after(mtm, DEMO_DELAY, move |mtm| done(mtm, Ok(())));
     }
     send(mtm, action, (false, alive), move |mtm, answered| {
-        done(mtm, answered.map(|_| ()))
+        done(mtm, answered.map(|_| ()).map_err(Failure::into_reason))
     });
 }
 
@@ -130,7 +141,7 @@ pub(crate) fn ask_while(
         return after(mtm, DEMO_DELAY, move |mtm| done(mtm, detail));
     }
     send(mtm, action, (true, alive), move |mtm, answered| {
-        done(mtm, answered.and_then(readable))
+        done(mtm, answered.map_err(Failure::into_reason).and_then(readable))
     });
 }
 
@@ -146,7 +157,19 @@ pub(crate) fn request_while(
     if demo {
         return after(mtm, DEMO_DELAY, move |mtm| done(mtm, Ok(None)));
     }
-    send(mtm, action, (true, alive), done);
+    send(mtm, action, (true, alive), reasoned(done));
+}
+
+/// Has the Mac carry out `command` as it is, with the files of `assets` in the fields their images name, so a prompt
+/// sent again keeps its id (E408, E410); `done` runs on the main thread once the Mac did or refused it.
+pub(crate) fn deliver(
+    mtm: MainThreadMarker,
+    command: Command,
+    assets: Vec<(String, PathBuf)>,
+    done: impl FnOnce(MainThreadMarker, Result<(), Failure>) + 'static,
+) {
+    let done: Reply<Option<Detail>> = Box::new(move |mtm, answered| done(mtm, answered.map(|_| ())));
+    send_command(mtm, command, assets, (false, always()), done);
 }
 
 /// The demo's answer to `action`: a new terminal is the first of its workspace's.
@@ -180,98 +203,105 @@ fn send(
     mtm: MainThreadMarker,
     action: Action,
     (detail, alive): (bool, Alive),
-    done: impl FnOnce(MainThreadMarker, Result<Option<Detail>, String>) + 'static,
+    done: impl FnOnce(MainThreadMarker, Result<Option<Detail>, Failure>) + 'static,
 ) {
-    let done: Done<Option<Detail>> = Box::new(done);
-    let prefix = mac_prefix(action.target()).to_owned();
-    if let Some(server) = crate::direct::route(&prefix) {
-        return send_direct(mtm, server, action, (detail, alive), done);
-    }
-    send_icloud(mtm, action, (detail, alive), done);
+    send_command(mtm, link::command(action), Vec::new(), (detail, alive), Box::new(done));
 }
 
-/// Writes `action` as a command to iCloud and waits for its receipt.
-fn send_icloud(mtm: MainThreadMarker, action: Action, (detail, alive): (bool, Alive), done: Done<Option<Detail>>) {
-    let prefix = mac_prefix(action.target()).to_owned();
-    let back = MainThreadBound::new((done, alive), mtm);
+/// [`send`] of `command` with the files of `assets`; directly first where its server answers, and over iCloud under
+/// the same id where it does not.
+fn send_command(
+    mtm: MainThreadMarker,
+    command: Command,
+    assets: Vec<(String, PathBuf)>,
+    (detail, alive): (bool, Alive),
+    done: Reply<Option<Detail>>,
+) {
+    if let Some(server) = crate::direct::route(mac_prefix(command.action.target())) {
+        return send_direct(mtm, server, (command, assets), (detail, alive), done);
+    }
+    send_icloud(mtm, (command, assets), (detail, alive), done);
+}
+
+/// Writes `command` with the files of `assets` to iCloud and waits for its receipt.
+fn send_icloud(
+    mtm: MainThreadMarker,
+    (command, assets): (Command, Vec<(String, PathBuf)>),
+    (detail, alive): (bool, Alive),
+    done: Reply<Option<Detail>>,
+) {
+    let prefix = mac_prefix(command.action.target()).to_owned();
     let here = crate::app::sender(mtm);
-    let mut sent = false;
+    let mut unsent = Some((done, alive));
     with_cloud(mtm, |cloud| {
-        sent = true;
-        link::send(cloud, here, action, Vec::new(), move |stored| {
+        let Some(waits) = unsent.take() else { return };
+        let back = MainThreadBound::new(waits, mtm);
+        link::store(cloud, here, command, assets, move |stored| {
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 let (done, alive) = back.into_inner(mtm);
                 match stored {
-                    Ok(id) => wait(mtm, id, (detail, alive), (prefix, Instant::now()), done),
-                    Err(why) => {
-                        eprintln!("companion: command not stored: {why}");
-                        guarded((), || {
-                            done(mtm, Err(t("iCloud hat den Befehl nicht angenommen.").to_owned()))
-                        });
+                    Ok(id) => {
+                        crate::diag::note(&id, "stored-icloud");
+                        wait(mtm, id, (detail, alive), (prefix, Instant::now()), done);
                     }
+                    // `link::store` names iCloud's reason in the user's words (E422).
+                    Err(why) => guarded((), || done(mtm, Err(Failure::Lost(why.to_string())))),
                 }
             });
         });
     });
-    if !sent {
+    if let Some((done, _)) = unsent {
         eprintln!("companion: no iCloud yet");
+        let why = t("iCloud hat den Befehl nicht angenommen.").to_owned();
+        guarded((), || done(mtm, Err(Failure::Lost(why.to_string()))));
     }
 }
 
-/// Sends `action` to `server` over the network and hands its answer to `done`; iCloud takes it when the server does
-/// not answer.
+/// Sends `command` with the files of `assets` to `server` over the network and hands its answer to `done`; iCloud
+/// takes it under the same id when the server does not answer.
 fn send_direct(
     mtm: MainThreadMarker,
     server: crate::direct::Server,
-    action: Action,
+    (command, assets): (Command, Vec<(String, PathBuf)>),
     (detail, alive): (bool, Alive),
-    done: Done<Option<Detail>>,
+    done: Reply<Option<Detail>>,
 ) {
     let back = MainThreadBound::new((done, alive), mtm);
-    let sent = link::now();
-    let command = ide_companion::Command {
-        id: format!("direct-{:016x}", sent.to_bits()),
-        sent,
-        action,
-    };
-    let spawned = std::thread::Builder::new()
-        .name("companion-direct".into())
-        .spawn(move || {
-            let answered = crate::direct::command(&server, ide_product::VERSION, &command).map(|answered| {
-                let id = command.id.clone();
-                with_file(answered, &id)
-            });
-            DispatchQueue::main().exec_async(move || {
-                let Some(mtm) = MainThreadMarker::new() else { return };
-                let (done, alive) = back.into_inner(mtm);
-                let answered = match answered {
-                    Ok(answered) => answered,
-                    Err(why) if crate::direct::too_old(&why) => {
-                        let why = t("Der Server ist zu alt dafür.").to_owned();
-                        return guarded((), || done(mtm, Err(why)));
-                    }
-                    Err(why) => {
-                        eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
-                        return send_icloud(mtm, command.action, (detail, alive), done);
-                    }
-                };
-                if lacks_file(&answered) {
-                    return send_icloud(mtm, command.action, (detail, alive), done);
+    crate::worker::run("companion-direct", move || {
+        let answered = link::carried(&command, &assets)
+            .and_then(|carried| crate::direct::command(&server, ide_product::VERSION, &carried))
+            .map(|answered| with_file(answered, &command.id));
+        DispatchQueue::main().exec_async(move || {
+            let Some(mtm) = MainThreadMarker::new() else { return };
+            let (done, alive) = back.into_inner(mtm);
+            let answered = match answered {
+                Ok(answered) => answered,
+                Err(why) if crate::direct::too_old(&why) => {
+                    let why = t("Der Server ist zu alt dafür.").to_owned();
+                    return guarded((), || done(mtm, Err(Failure::Refused(why))));
                 }
-                if !alive() {
-                    return discard(answered.detail);
+                Err(why) => {
+                    eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
+                    return send_icloud(mtm, (command, assets), (detail, alive), done);
                 }
-                let answer = match answered.outcome {
-                    Outcome::Done => Ok(answered.detail),
-                    Outcome::Refused(why) => Err(why),
-                };
-                guarded((), || done(mtm, answer));
-            });
+            };
+            if lacks_file(&answered) {
+                return send_icloud(mtm, (command, assets), (detail, alive), done);
+            }
+            if !alive() {
+                return discard(answered.detail);
+            }
+            let answer = match Failure::of(answered.outcome, answered.unclear) {
+                None => Ok(answered.detail),
+                Some(failure) => {
+                    discard(answered.detail);
+                    Err(failure)
+                }
+            };
+            guarded((), || done(mtm, answer));
         });
-    if let Err(error) = spawned {
-        eprintln!("companion: cannot reach the server directly: {error}");
-    }
+    });
 }
 
 /// `answered` with a preview's file, which the direct way brings inline, kept as a file of its own like iCloud's
@@ -316,7 +346,7 @@ struct Waiting {
     /// A read of the receipt is under way.
     reading: Cell<bool>,
     /// What gets the answer; `None` once it got it.
-    done: RefCell<Option<Done<Option<Detail>>>>,
+    done: RefCell<Option<Reply<Option<Detail>>>>,
 }
 
 /// Looks for command `id`'s receipt, and its detail when `detail` is set, spaced by [`POLLS`] since `sent` to the Mac
@@ -327,7 +357,7 @@ fn wait(
     id: String,
     (detail, alive): (bool, Alive),
     sent: (String, Instant),
-    done: Done<Option<Detail>>,
+    done: Reply<Option<Detail>>,
 ) {
     let waiting = Rc::new(Waiting {
         id,
@@ -364,7 +394,7 @@ fn read(mtm: MainThreadMarker, waiting: Rc<Waiting>) {
     let mut asked = false;
     with_cloud(mtm, |cloud| {
         asked = true;
-        answer(cloud, &id, detail, move |found| {
+        receipt(cloud, &id, detail, move |found| {
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 let waiting = back.into_inner(mtm);
@@ -379,20 +409,23 @@ fn read(mtm: MainThreadMarker, waiting: Rc<Waiting>) {
 }
 
 /// Hands the answer `found` to the wait, once there is one or no more patience.
-fn settle(mtm: MainThreadMarker, waiting: &Waiting, found: Result<Option<(Outcome, Option<Detail>)>, String>) {
+fn settle(mtm: MainThreadMarker, waiting: &Waiting, found: Result<Option<(Receipt, Option<Detail>)>, CloudError>) {
     let answer = match found {
-        Ok(Some((Outcome::Done, detail))) => Ok(detail),
-        Ok(Some((Outcome::Refused(why), detail))) => {
-            discard(detail);
-            Err(why)
-        }
+        Ok(Some((receipt, detail))) => match Failure::of(receipt.outcome, receipt.unclear) {
+            None => Ok(detail),
+            Some(failure) => {
+                discard(detail);
+                Err(failure)
+            }
+        },
         // The Mac may well have answered: iCloud failed to hand its answer to this iPhone.
-        Err(why) if waiting.sent.1.elapsed() >= PATIENCE => {
-            Err(tf("iCloud gibt die Antwort des Macs nicht heraus: {}", &[&why]))
-        }
-        Ok(None) if gone(mtm, &waiting.sent) => {
-            Err(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?").to_owned())
-        }
+        Err(why) if waiting.sent.1.elapsed() >= PATIENCE => Err(Failure::Lost(tf(
+            "iCloud gibt die Antwort des Macs nicht heraus: {}",
+            &[&why.to_string()],
+        ))),
+        Ok(None) if gone(mtm, &waiting.sent) => Err(Failure::Lost(
+            t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?").to_owned(),
+        )),
         Err(_) | Ok(None) => return,
     };
     let done = waiting.done.borrow_mut().take().filter(|_| (waiting.alive)());
@@ -433,11 +466,27 @@ fn gone(mtm: MainThreadMarker, (prefix, at): &(String, Instant)) -> bool {
 
 /// Reads command `id`'s receipt, and its detail when `detail` is set, in one request; `None` until the receipt is
 /// there. The Mac writes both in one request, so a receipt without the detail asked for means it could not be read.
-fn answer(
+pub(crate) fn answer(
     cloud: &Cloud,
     id: &str,
     detail: bool,
     done: impl FnOnce(Result<Option<(Outcome, Option<Detail>)>, String>) + Send + 'static,
+) {
+    receipt(cloud, id, detail, move |found| {
+        done(
+            found
+                .map(|found| found.map(|(receipt, detail)| (receipt.outcome, detail)))
+                .map_err(|why| why.to_string()),
+        );
+    });
+}
+
+/// [`answer`] with the whole receipt, which says whether a refusal leaves it open if the command took effect (E412).
+fn receipt(
+    cloud: &Cloud,
+    id: &str,
+    detail: bool,
+    done: impl FnOnce(Result<Option<(Receipt, Option<Detail>)>, CloudError>) + Send + 'static,
 ) {
     let mut names = vec![receipt_record(id)];
     if detail {
@@ -448,7 +497,7 @@ fn answer(
             Ok(fields) => fields,
             Err(why) => {
                 eprintln!("companion: answer not read: {why}");
-                return done(Err(why.to_string()));
+                return done(Err(why));
             }
         };
         let (mut receipt, mut detail, mut asset) = (None::<Receipt>, None, None);
@@ -460,7 +509,7 @@ fn answer(
                 _ => {}
             }
         }
-        done(Ok(receipt.map(|receipt| (receipt.outcome, with_asset(detail, asset)))));
+        done(Ok(receipt.map(|receipt| (receipt, with_asset(detail, asset)))));
     });
 }
 

@@ -18,16 +18,18 @@ mod endpoint;
 mod message;
 mod network;
 mod peer;
+mod tabs;
 mod workspaces;
 
 pub use endpoint::{Endpoint, Listening, MAX_SOCKET_PATH};
 pub use message::{
     Ask, Call, ClientInfo, ClientKind, CloudInfo, Event, Hello, Message, NoCommonProtocol, OLDEST_PROTOCOL, PROTOCOL,
-    Reach, Reply, SERVER_SESSIONS, Status, TerminalFront, TerminalInfo, TerminalProgram, TerminalSpec, Welcome,
-    negotiate,
+    Reach, Reply, SERVER_SESSIONS, SESSIONS_PROTOCOL, SessionEntry, Status, TerminalFront, TerminalInfo,
+    TerminalProgram, TerminalSpec, Welcome, negotiate, unreadable_call, unreadable_reply,
 };
 pub use network::{
     DeviceCredentials, DeviceInfo, Listen, NetworkSettings, NetworkState, PairingCode, is_tailnet, listen_addresses,
 };
 pub use peer::same_user;
+pub use tabs::{KnownTab, NewTab, Opening, TABS_PROTOCOL, TabEntry, TabKind, TabList};
 pub use workspaces::{FolderList, NewWorkspace, WORKSPACES_PROTOCOL, WorkspaceEntry, WorkspaceList};

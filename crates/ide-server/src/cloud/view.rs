@@ -93,12 +93,17 @@ fn user_text(message: &UserMessage) -> String {
     let images = (message.attachments.iter())
         .filter(|attachment| matches!(attachment, Attachment::Image { .. }))
         .count();
+    shown_user_text(&message.text, images)
+}
+
+/// How a user line with `text` and that many `images` shows, which a prompt's line is found by (C20).
+pub(crate) fn shown_user_text(text: &str, images: usize) -> String {
     let note = match images {
-        0 => return message.text.clone(),
+        0 => return text.to_owned(),
         1 => t("1 Bild").to_owned(),
         n => tf("{} Bilder", &[&n.to_string()]),
     };
-    ide_companion::with_images(&message.text, &note)
+    ide_companion::with_images(text, &note)
 }
 
 /// A to-do list as the iPhone draws it, a checklist.
@@ -151,6 +156,7 @@ fn line(id: u64, kind: &EntryKind) -> Option<Line> {
         text,
         tool,
         streaming,
+        command: None,
     })
 }
 

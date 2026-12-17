@@ -57,13 +57,13 @@ fn a_permission_request_offers_its_options_and_takes_them_back() {
             ..
         })
     ));
+    let EntryKind::PermissionRequest(asked) = entry.kind else {
+        panic!("a permission request");
+    };
     let only_allows = Entry {
         kind: EntryKind::PermissionRequest(PermissionRequest {
             options: vec![PermissionOption::AllowOnce],
-            ..match entry.kind {
-                EntryKind::PermissionRequest(asked) => asked,
-                _ => unreachable!(),
-            }
+            ..asked
         }),
         ..entry
     };

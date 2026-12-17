@@ -266,6 +266,9 @@ impl Timeline {
     }
 }
 
+#[cfg(feature = "selftest")]
+mod selftest_probe;
+
 #[cfg(test)]
 mod tests {
     use super::*;

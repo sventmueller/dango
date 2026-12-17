@@ -33,6 +33,8 @@ pub(crate) struct Footer {
     label: Retained<UILabel>,
     /// The text the footer shows, `None` while it is not in the table.
     shown: RefCell<Option<String>>,
+    /// Why the last read did not confirm what shows, said after the age (E419).
+    reason: RefCell<Option<String>>,
     ticking: Cell<bool>,
 }
 
@@ -57,6 +59,7 @@ impl Footer {
             holder,
             label,
             shown: RefCell::new(None),
+            reason: RefCell::new(None),
             ticking: Cell::new(false),
         }
     }
@@ -66,12 +69,17 @@ impl Footer {
         self.read.set(Some(link::now()));
     }
 
+    /// Notes why the last read did not confirm what shows, `None` once one did.
+    pub(crate) fn set_reason(&self, reason: Option<String>) {
+        *self.reason.borrow_mut() = reason;
+    }
+
     /// Shows the age in `table`'s footer once it is old enough, or takes the footer away; whether the table's content
     /// changed its height.
     pub(crate) fn update(&self, table: &UITableView) -> bool {
         let text = (self.read.get())
             .and_then(|read| age(read, link::now()))
-            .map(|age| line(age, !pulled_once()));
+            .map(|age| line(age, self.reason.borrow().as_deref(), !pulled_once()));
         let Some(text) = text else {
             return self.clear(table);
         };
@@ -140,15 +148,19 @@ fn pulled_once() -> bool {
     NSUserDefaults::standardUserDefaults().boolForKey(&NSString::from_str(PULLED))
 }
 
-fn line(age: Age, hint: bool) -> String {
+/// The footer's text: the age, then why the last read failed, if it did, then the hint, which goes on a line of its
+/// own after a reason so the reason does not break across lines.
+fn line(age: Age, reason: Option<&str>, hint: bool) -> String {
     let stand = match age {
         Age::Seconds(n) => tf("Stand vor {} s", &[&n.to_string()]),
         Age::Minutes(n) => tf("Stand vor {} min", &[&n.to_string()]),
         Age::Hours(n) => tf("Stand vor {} h", &[&n.to_string()]),
     };
-    if hint {
-        format!("{stand} · {}", t("Zum Aktualisieren nach unten ziehen"))
-    } else {
-        stand
+    let hint = hint.then(|| t("Zum Aktualisieren nach unten ziehen"));
+    match (reason, hint) {
+        (Some(reason), Some(hint)) => format!("{stand} · {reason}\n{hint}"),
+        (Some(reason), None) => format!("{stand} · {reason}"),
+        (None, Some(hint)) => format!("{stand} · {hint}"),
+        (None, None) => stand,
     }
 }

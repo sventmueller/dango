@@ -5,6 +5,7 @@
 //! their ACP adapter. An agent missing from the PATH runs from the version the app installed on the user's word
 //! (`acp_install`).
 
+use crate::tab_ref::TabRef;
 pub use ide_session::agents::{AcpAgent, Agent, SandboxEffect, agent_name, set_offer};
 use ide_session::{LaunchError, PathKind};
 use ide_thread::{OptionValue, Thread};
@@ -13,6 +14,7 @@ use objc2_app_kit::NSColor;
 use splat_i18n::{t, tf};
 
 use super::acp_install::Availability;
+use super::model::settings::Setting;
 use super::source::{Problem, Source};
 use super::tab::AgentTab;
 use ide_ui_common::util::{main_soon, ns};
@@ -143,60 +145,134 @@ pub(crate) fn refresh_acp_pills(tab: &AgentTab, agent: &AcpAgent) {
     tab.composer.sandbox.setToolTip(Some(&ns(&tip)));
 }
 
-/// Sets the agent's option `option`, its model or how much it thinks, to `value`, and remembers it for the
-/// agent's next sessions.
+/// Sets the agent's option `option`, its model or how much it thinks, to `value`, which wins over the pick of the
+/// agent's last session still to be put on this one (E432); the agent's next sessions start with it once this one
+/// took it (E431).
 pub(crate) fn acp_set_option(tab: &AgentTab, option: &str, value: &str) {
-    let result = tab.state.borrow().source().set_option(option, value);
-    if let Err(error) = result {
-        return ide_core::diag::report("choosing a model", &error);
-    }
     let caps = tab.state.borrow().acp_caps().cloned().unwrap_or_default();
     let effort = caps.thought_level().is_some_and(|o| o.id == option);
-    super::choices::remember(tab.agent.id(), |choice| {
-        let slot = if effort { &mut choice.effort } else { &mut choice.model };
-        *slot = Some(value.to_string());
+    tab.state
+        .borrow_mut()
+        .pick_applied(if effort { Setting::Effort } else { Setting::Model }, true);
+    let Some(driven) = tab.state.borrow().source().tab_session().cloned() else {
+        return ide_core::diag::report("choosing a model", crate::driven::gone());
+    };
+    let (back, value) = (TabRef::of(tab), value.to_string());
+    driven.set_option_then(option, &value.clone(), move |result| {
+        if let Err(error) = result {
+            return ide_core::diag::report("choosing a model", &error);
+        }
+        if let Some(tab) = back.get() {
+            super::choices::remember(tab.agent.id(), |choice| {
+                let slot = if effort { &mut choice.effort } else { &mut choice.model };
+                *slot = Some(value);
+            });
+        }
     });
 }
 
-/// Puts a session that just told its options on the model, thought level and mode the user picked last for the
-/// agent, those it offers; once per session.
-pub(crate) fn acp_apply_choice(tab: &AgentTab) {
-    let Some(caps) = tab.state.borrow_mut().apply_picks() else {
-        return;
-    };
-    let choice = super::choices::of(tab.agent.id());
-    for (option, wanted) in [(caps.model(), choice.model), (caps.thought_level(), choice.effort)] {
-        let (Some(option), Some(wanted)) = (option, wanted) else {
-            continue;
-        };
-        let OptionValue::Select { current, choices } = &option.value else {
-            continue;
-        };
-        if *current != wanted && choices.iter().any(|c| c.value == wanted) {
-            let result = tab.state.borrow().source().set_option(&option.id, &wanted);
-            if let Err(error) = result {
-                ide_core::diag::report("choosing the model picked last", &error);
+/// What putting the user's last picks on a session asks of it.
+#[derive(Debug, PartialEq, Eq)]
+enum Put {
+    Option { id: String, value: String },
+    Mode(String),
+}
+
+/// What putting `choice` on a session that offers `caps` asks of it for the settings `open`, and the settings that
+/// hold already or have no pick; a setting the agent does not offer yet, or not with the picked value, stays open.
+fn puts(
+    caps: &ide_thread::Capabilities,
+    choice: &crate::AgentChoice,
+    open: &[Setting],
+) -> (Vec<(Setting, Put)>, Vec<Setting>) {
+    let (mut puts, mut hold) = (Vec::new(), Vec::new());
+    for &setting in open {
+        let (option, wanted) = match setting {
+            Setting::Model => (caps.model(), &choice.model),
+            Setting::Effort => (caps.thought_level(), &choice.effort),
+            Setting::Mode => {
+                match &choice.mode {
+                    None => hold.push(setting),
+                    Some(mode) if caps.mode.as_ref() == Some(mode) => hold.push(setting),
+                    Some(mode) if caps.modes.iter().any(|m| &m.id == mode) => {
+                        puts.push((setting, Put::Mode(mode.clone())));
+                    }
+                    Some(_) => {}
+                }
+                continue;
             }
+        };
+        let Some(wanted) = wanted else {
+            hold.push(setting);
+            continue;
+        };
+        let Some(option) = option else { continue };
+        let OptionValue::Select { current, choices } = &option.value else {
+            hold.push(setting);
+            continue;
+        };
+        if current == wanted {
+            hold.push(setting);
+        } else if choices.iter().any(|c| &c.value == wanted) {
+            let id = option.id.clone();
+            puts.push((
+                setting,
+                Put::Option {
+                    id,
+                    value: wanted.clone(),
+                },
+            ));
         }
     }
-    if let Some(mode) = choice.mode
-        && caps.mode.as_ref() != Some(&mode)
-        && caps.modes.iter().any(|m| m.id == mode)
-    {
-        let result = tab.state.borrow().source().set_acp_mode(&mode);
-        if let Err(error) = result {
-            ide_core::diag::report("choosing the mode picked last", &error);
+    (puts, hold)
+}
+
+/// Puts a session on the model, thought level and mode the user picked last for the agent, each as soon as the agent
+/// offers it; a pick the agent did not take is tried again the next time it tells what it offers or rests (E432).
+pub(crate) fn acp_apply_choice(tab: &AgentTab) {
+    let Some((caps, open)) = tab.state.borrow().apply_picks() else {
+        return;
+    };
+    let (puts, hold) = puts(&caps, &super::choices::of(tab.agent.id()), &open);
+    for setting in hold {
+        tab.state.borrow_mut().pick_applied(setting, true);
+    }
+    let Some(driven) = tab.state.borrow().source().tab_session().cloned() else {
+        return;
+    };
+    for (setting, put) in puts {
+        let back = TabRef::of(tab);
+        let done = move |result: Result<(), ide_core::explain::Explained>| {
+            if let Err(error) = &result {
+                ide_core::diag::report("choosing what was picked last", error);
+            }
+            if let Some(tab) = back.get() {
+                tab.state.borrow_mut().pick_applied(setting, result.is_ok());
+            }
+        };
+        match put {
+            Put::Option { id, value } => driven.set_option_then(&id, &value, done),
+            Put::Mode(mode) => driven.set_mode_then(&mode, done),
         }
     }
 }
 
-/// Switches the agent to the mode `mode` and remembers it for the agent's next sessions.
+/// Switches the agent to the mode `mode`, which wins over the mode of the agent's last session still to be put on
+/// this one (E432); the agent's next sessions start with it once this one took it (E431).
 pub(crate) fn acp_set_mode(tab: &AgentTab, mode: String) {
-    let result = tab.state.borrow().source().set_acp_mode(&mode);
-    if let Err(error) = result {
-        return ide_core::diag::report("choosing a mode", &error);
-    }
-    super::choices::remember(tab.agent.id(), |choice| choice.mode = Some(mode));
+    tab.state.borrow_mut().pick_applied(Setting::Mode, true);
+    let Some(driven) = tab.state.borrow().source().tab_session().cloned() else {
+        return ide_core::diag::report("choosing a mode", crate::driven::gone());
+    };
+    let back = TabRef::of(tab);
+    driven.set_mode_then(&mode.clone(), move |result| {
+        if let Err(error) = result {
+            return ide_core::diag::report("choosing a mode", &error);
+        }
+        if let Some(tab) = back.get() {
+            super::choices::remember(tab.agent.id(), |choice| choice.mode = Some(mode));
+        }
+    });
 }
 
 /// What a session on the path `kind` that did not start shows: an agent that refuses an untrusted workspace offers to
@@ -269,6 +345,80 @@ mod colour_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn select(id: &str, category: ide_thread::Category, current: &str, choices: &[&str]) -> ide_thread::ConfigOption {
+        ide_thread::ConfigOption {
+            id: id.into(),
+            name: id.into(),
+            description: None,
+            category,
+            value: OptionValue::Select {
+                current: current.into(),
+                choices: (choices.iter())
+                    .map(|value| ide_thread::OptionChoice {
+                        value: (*value).into(),
+                        name: (*value).into(),
+                        description: None,
+                        group: None,
+                    })
+                    .collect(),
+            },
+        }
+    }
+
+    #[test]
+    fn each_last_pick_goes_onto_the_session_once_its_agent_offers_it() {
+        let choice = crate::AgentChoice {
+            model: Some("big".into()),
+            effort: Some("high".into()),
+            mode: Some("plan".into()),
+            remote: None,
+        };
+        let all = Setting::ALL;
+        let mut caps = ide_thread::Capabilities::default();
+        assert_eq!(
+            puts(&caps, &choice, &all),
+            (Vec::new(), Vec::new()),
+            "nothing offered, all stay open"
+        );
+        caps.options = vec![select("m", ide_thread::Category::Model, "small", &["small", "big"])];
+        assert_eq!(
+            puts(&caps, &choice, &all),
+            (
+                vec![(
+                    Setting::Model,
+                    Put::Option {
+                        id: "m".into(),
+                        value: "big".into()
+                    }
+                )],
+                Vec::new()
+            ),
+            "the model offered first goes on alone"
+        );
+        caps.options.push(select(
+            "t",
+            ide_thread::Category::ThoughtLevel,
+            "high",
+            &["low", "high"],
+        ));
+        caps.modes = vec![ide_thread::Mode {
+            id: "plan".into(),
+            name: "Plan".into(),
+            description: None,
+        }];
+        assert_eq!(
+            puts(&caps, &choice, &[Setting::Effort, Setting::Mode]),
+            (vec![(Setting::Mode, Put::Mode("plan".into()))], vec![Setting::Effort]),
+            "an effort in effect holds, a mode offered later goes on"
+        );
+        let none = crate::AgentChoice::default();
+        assert_eq!(
+            puts(&caps, &none, &all),
+            (Vec::new(), all.to_vec()),
+            "without picks all hold"
+        );
+    }
 
     #[test]
     fn colours_of_the_register_are_read_as_six_hex_digits() {

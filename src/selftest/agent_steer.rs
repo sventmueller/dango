@@ -29,6 +29,7 @@ fn run(key: AgentKey) {
         before.model.is_some() && !(before.models.is_empty() && before.efforts.is_empty()) && before == after,
         format!("{before:?} → {after:?}"),
     );
+    modes(&tab);
     let prompts = tab
         .probe()
         .entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
@@ -46,5 +47,22 @@ fn run(key: AgentKey) {
         "an answer from the iPhone to an entry that waits for none is refused",
         refused.iter().all(|r| *r == Err(Refused::NotWaiting)),
         format!("{refused:?}, finished {}", ide_ui_agent::finished(&tab)),
+    );
+}
+
+/// The mode pill's offer reads the same from outside, Plan+ included, and a mode it does not offer is refused.
+fn modes(tab: &ide_ui_agent::AgentTab) {
+    let offered = ide_ui_agent::modes(tab);
+    let running: Vec<&str> = (offered.iter()).filter(|m| m.checked).map(|m| m.id.as_str()).collect();
+    let refused = ide_ui_agent::set_mode(tab, "no-such-mode");
+    let again = running.first().map(|id| ide_ui_agent::set_mode(tab, id));
+    check(
+        "the iPhone reads the mode pill's offer with Plan+, picks the running mode again and cannot pick one it lacks",
+        ide_session::modes::offers(&offered, ide_session::modes::PLAN_PLUS)
+            && running.len() == 1
+            && refused.is_err()
+            && again == Some(Ok(()))
+            && ide_ui_agent::modes(tab) == offered,
+        format!("{offered:?}, {refused:?}, {again:?}"),
     );
 }

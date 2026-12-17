@@ -50,7 +50,8 @@ impl ReviewOwner for Reviewer {
                 tab.edited();
             }
         });
-        let (view, height) = host().excerpt(tab.window().id(), (tab.root(), tab.order()), file, lines, saved)?;
+        let worktree = PathBuf::from(tab.detail()?.worktree()?);
+        let (view, height) = host().excerpt(tab.window().id(), (tab.root(), &worktree), file, lines, saved)?;
         Some(ReviewExcerpt { view, height })
     }
 
@@ -129,9 +130,7 @@ impl OrderTab {
     /// commits the new state and reviews it again (E368).
     fn edited(&self) {
         self.ivars().viewed.borrow_mut().clear();
-        let refused = host().send(self.root(), InputKind::Edited(self.order().clone()));
-        crate::actions::refusals(&self.ivars().target, &refused);
-        self.reload();
+        crate::actions::send(&self.ivars().target, InputKind::Edited(self.order().clone()));
     }
 
     fn hunk_toggled(&self, id: &str, accepted: bool) {
@@ -158,8 +157,7 @@ impl OrderTab {
             .detail()
             .is_some_and(|d| d.accept_block() == Some(AcceptBlock::OpenDiffFirst));
         if viewed && waits && self.review().all_viewed() {
-            let refused = host().send(self.root(), InputKind::DiffOpened(self.order().clone()));
-            crate::actions::refusals(&self.ivars().target, &refused);
+            crate::actions::send(&self.ivars().target, InputKind::DiffOpened(self.order().clone()));
         }
     }
 }

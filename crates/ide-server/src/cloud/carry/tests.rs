@@ -20,6 +20,7 @@ fn shown_hub() -> Arc<Hub> {
     let hub = Hub::new("9.9.9", |_| {});
     hub.tabs().report(
         1,
+        ide_wire::SESSIONS_PROTOCOL,
         report(vec![
             tab("t-1", Kind::Terminal, Backing::Terminal(999)),
             tab("a-1", Kind::Agent, Backing::Agent("conv-1".into())),
@@ -306,7 +307,7 @@ fn a_switch_of_accounts_goes_to_the_client_that_offers_them_and_leaves_with_it()
         target: "local-accounts".into(),
         agents: Vec::new(),
     });
-    hub.tabs().report(2, offered);
+    hub.tabs().report(2, ide_wire::SESSIONS_PROTOCOL, offered);
     let snapshot = crate::cloud::snapshot::snapshot(&hub, &[], &mac());
     assert_eq!(snapshot.accounts.map(|accounts| accounts.target), Some(target.clone()));
     assert_eq!(
@@ -320,7 +321,7 @@ fn a_switch_of_accounts_goes_to_the_client_that_offers_them_and_leaves_with_it()
             }
         }
     );
-    hub.tabs().report(3, report(Vec::new()));
+    hub.tabs().report(3, ide_wire::SESSIONS_PROTOCOL, report(Vec::new()));
     assert!(
         hub.tabs().kept().accounts.is_some(),
         "another client without accounts leaves them"
@@ -473,4 +474,98 @@ fn a_server_without_workspaces_names_itself_and_what_it_can() {
         assert_eq!(snapshot.prefix().as_deref(), Some(identity(device).prefix.as_str()));
         assert!(snapshot.can.iter().any(|can| can == ide_companion::CAN_CREATE));
     }
+}
+
+fn set_mode(session: &str, mode: &str) -> Action {
+    Action::SetMode {
+        session: session.into(),
+        mode: mode.into(),
+    }
+}
+
+fn mode_ids(view: &ide_companion::ThreadView) -> Vec<&str> {
+    view.modes.iter().map(|mode| mode.id.as_str()).collect()
+}
+
+#[test]
+fn a_session_no_client_shows_lists_and_switches_its_modes_without_plan_plus() {
+    let dir = ide_core::testing::Scratch::new("carry-modes");
+    let hub = Hub::new("9.9.9", |_| {});
+    let id = start_claude(&hub, dir.path());
+    let ids = mac().ids();
+    let session = ids.agent(id);
+    let agents = state::agents(&hub);
+    let view = crate::bridge::thread_view(&hub, &ids, &agents[0]);
+    assert_eq!(
+        mode_ids(&view),
+        ["default", "acceptEdits", "plan", "auto", "bypassPermissions"]
+    );
+    assert!(view.modes[0].checked, "a thread without a mode runs in the default");
+    assert_eq!(
+        carry(
+            &hub,
+            &mac(),
+            &agents,
+            &set_mode(&session, ide_session::modes::PLAN_PLUS)
+        ),
+        refused(t("Dafür muss Dango auf dem Mac geöffnet sein."))
+    );
+    assert_eq!(
+        carry(&hub, &mac(), &agents, &set_mode(&session, "yolo")),
+        refused(t("Der Agent bietet diese Wahl nicht mehr an."))
+    );
+    assert!(
+        hub.tabs().kept().modes.is_empty(),
+        "nothing switched, nothing remembered"
+    );
+    assert_eq!(
+        carry(&hub, &mac(), &agents, &set_mode(&session, "auto")),
+        super::unknown(),
+        "the stand-in never confirms the switch, so it stays unclear (C9, F18)"
+    );
+    assert_eq!(
+        super::super::modes::remembered(&hub, "claude"),
+        None,
+        "only a confirmed mode is remembered"
+    );
+    let close = Action::Close { session };
+    assert_eq!(carry(&hub, &mac(), &agents, &close), Handled::Done);
+    assert_eq!(carry(&hub, &mac(), &[], &set_mode(&ids.agent(id), "auto")), gone_text());
+}
+
+#[test]
+fn a_shown_session_lists_its_clients_modes_and_hands_the_switch_to_it() {
+    let dir = ide_core::testing::Scratch::new("carry-modes-shown");
+    let hub = Hub::new("9.9.9", |_| {});
+    let id = start_claude(&hub, dir.path());
+    let ids = mac().ids();
+    let agents = state::agents(&hub);
+    let modes: Vec<ide_companion::ModeChoice> = (ide_session::modes::claude("planPlus", true).into_iter())
+        .map(|mode| ide_companion::ModeChoice {
+            id: mode.id,
+            label: mode.label,
+            symbol: mode.symbol.map(str::to_owned),
+            section: mode.section,
+            checked: mode.checked,
+            enabled: mode.enabled,
+        })
+        .collect();
+    let mut shown = tab("a-9", Kind::Agent, Backing::Client);
+    shown.thread = Some(agents[0].thread.id().to_string());
+    shown.modes = modes.clone();
+    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report(vec![shown]));
+    let view = crate::bridge::thread_view(&hub, &ids, &agents[0]);
+    assert_eq!(view.modes, modes, "the tab's list, with Plan+");
+    let switch = set_mode(&ids.agent(id), ide_session::modes::PLAN_PLUS);
+    assert_eq!(
+        carry(&hub, &mac(), &agents, &switch),
+        Handled::Forward {
+            connection: 1,
+            action: set_mode("a-9", ide_session::modes::PLAN_PLUS)
+        }
+    );
+    assert!(hub.tabs().kept().modes.is_empty(), "the client remembers its own");
+    hub.tabs().client_gone(1);
+    let close = Action::Close { session: ids.agent(id) };
+    assert_eq!(carry(&hub, &mac(), &agents, &close), Handled::Done);
 }

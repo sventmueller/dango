@@ -15,13 +15,14 @@ mod connection;
 pub mod factory;
 pub mod grant;
 mod hub;
+mod journal;
 pub mod net;
 mod serve;
 pub mod tabs;
 mod terminals;
 mod workspaces;
 
-pub use client::{CallError, Client, ConnectError};
+pub use client::{AskError, CallError, Client, ConnectError, SessionOutcome, TabChange, TabOpening};
 pub use hub::{Ending, Hub};
 pub use serve::serve;
 

@@ -227,6 +227,36 @@ impl PortableLaunch {
         self.env = env;
     }
 
+    /// Takes in the model, effort and mode the session runs with as its agent confirmed them, in `thread`'s head or,
+    /// for an ACP agent, in its reported `settings`, so a session that starts again runs with them (E433); what the
+    /// agent does not say stays as it was.
+    pub fn confirm(&mut self, thread: &Thread, settings: Option<&ide_thread::Capabilities>) {
+        let (model, effort, mode) = match (&self.path, settings) {
+            (PortablePath::Acp(_), Some(caps)) => {
+                let current = |option: Option<&ide_thread::ConfigOption>| match option.map(|option| &option.value) {
+                    Some(ide_thread::OptionValue::Select { current, .. }) => Some(current.clone()),
+                    _ => None,
+                };
+                (current(caps.model()), current(caps.thought_level()), caps.mode.clone())
+            }
+            (PortablePath::Acp(_), None) => (None, None, None),
+            _ => (
+                thread.model().map(str::to_string),
+                thread.effort().map(str::to_string),
+                thread.mode().map(str::to_string),
+            ),
+        };
+        if model.is_some() {
+            self.model = model;
+        }
+        if effort.is_some() {
+            self.effort = effort;
+        }
+        if mode.is_some() {
+            self.choices.mode = mode;
+        }
+    }
+
     /// The launch again, in the process that runs the session, whose processes start through `supervisor`; the own
     /// agent's tools read no diagnostics.
     pub fn into_launch(self, supervisor: &ide_process::Supervisor) -> Result<Launch, LaunchError> {
@@ -336,6 +366,35 @@ mod tests {
             UserChoices::default(),
         );
         assert!(scripted.portable().is_none());
+    }
+
+    #[test]
+    fn a_confirmed_change_of_model_effort_and_mode_is_kept_for_the_next_start() {
+        let mut launch = Launch::new(
+            AgentPath::claude("/bin/claude"),
+            "/tmp/work",
+            Vec::new(),
+            UserChoices::default(),
+        );
+        launch.model = Some("sonnet".into());
+        let mut portable = launch.portable().expect("Claude crosses");
+        let mut thread = Thread::new(ide_thread::ThreadId::from("t"), "claude", "/tmp/work");
+        portable.confirm(&thread, None);
+        assert_eq!(
+            portable.model.as_deref(),
+            Some("sonnet"),
+            "nothing confirmed, nothing changes"
+        );
+        thread.apply(ide_thread::Update::Model("opus".into()));
+        thread.apply(ide_thread::Update::Effort(Some("high".into())));
+        thread.apply(ide_thread::Update::Mode("acceptEdits".into()));
+        portable.confirm(&thread, None);
+        assert_eq!(portable.model.as_deref(), Some("opus"));
+        assert_eq!(portable.effort.as_deref(), Some("high"));
+        assert_eq!(portable.choices.mode.as_deref(), Some("acceptEdits"));
+        let again = portable.into_launch(&ide_process::Supervisor::new()).expect("rebuilds");
+        assert_eq!(again.model.as_deref(), Some("opus"));
+        assert_eq!(again.choices.mode.as_deref(), Some("acceptEdits"));
     }
 
     #[test]

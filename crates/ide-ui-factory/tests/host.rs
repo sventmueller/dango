@@ -49,7 +49,7 @@ fn main() {
     let counted = Rc::clone(&saves);
     let excerpt = host.excerpt(
         WorkspaceId::new(1),
-        (Path::new("/p"), &OrderId("o-1".into())),
+        (Path::new("/p"), Path::new("/p/.worktrees/o-1")),
         Path::new("src/lib.rs"),
         1..4,
         Box::new(move || counted.set(counted.get() + 1)),

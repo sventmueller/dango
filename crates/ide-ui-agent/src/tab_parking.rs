@@ -28,6 +28,9 @@ pub(super) struct Parking {
     deferred: Cell<bool>,
     watching: Cell<bool>,
     waking: Cell<bool>,
+    /// Whether the tab's session was lost as its server no longer runs it, as after the server started again, so the
+    /// tab starts it again as the server's tab and joins it once the server runs that tab (F1).
+    lost: Cell<bool>,
 }
 
 impl Parking {
@@ -55,6 +58,7 @@ impl Parking {
     pub(super) fn unpark(&self) {
         self.process.take();
         self.released.set(false);
+        self.lost.set(false);
     }
 
     /// Has a tab whose remote workspace's connection went away start its CLI only once it is back.
@@ -259,6 +263,34 @@ impl Parking {
                 }),
             );
         }
+    }
+}
+
+/// The server no longer runs the session of `tab`, as after it started again (F1): the session ends in the tab, which
+/// shows it as resting, and starts again as the server's tab, at once where prompts wait or one's outcome is unclear,
+/// else once the tab comes to the front or gets a prompt. A prompt the server took is its own: it keeps it over its
+/// restart and sends it in the session it starts again (C2), so it does not go back to the queue to go out twice.
+pub(crate) fn lost(tab: &AgentTab) {
+    let Some(own) = tab.state.borrow().source().tab_session().cloned() else {
+        return;
+    };
+    tab.persist();
+    let waiting = crate::flow::lose(tab, &own);
+    tab.parking.released.set(true);
+    tab.parking.lost.set(true);
+    tab.refresh();
+    if crate::flow::starts_now(waiting, tab.is_shown()) {
+        tab.launcher.start(tab);
+    } else {
+        tab.parking.deferred.set(true);
+    }
+}
+
+/// The server runs the server's tab `tab` shows, as another device started it again: a tab that lost its session
+/// joins it now (F1).
+pub fn server_tab_runs(tab: &AgentTab) {
+    if tab.parking.lost.get() && !tab.state.borrow().source().is_live() {
+        tab.launcher.start(tab);
     }
 }
 

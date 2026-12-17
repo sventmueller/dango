@@ -45,6 +45,7 @@ fn key(session: &str) -> (Arc<Thread>, Key) {
         status: Status::Idle,
         reasons: false,
         declinable: Vec::new(),
+        commands: Vec::new(),
     };
     let key = Key::new(&thread, head, ide_ui_agent::Settings::default(), "Workspace".to_owned());
     (thread, key)
@@ -316,6 +317,21 @@ fn records_an_earlier_run_left_go_unless_a_tab_or_a_notice_still_writes_them() {
     assert_eq!(fake.names("delete"), [thread_record("old"), "wait-old".to_owned()]);
     swept(&State::default(), names.to_vec());
     assert_eq!(fake.names("delete").len(), 2);
+}
+
+#[test]
+fn a_record_the_sweep_removed_after_a_tab_wrote_it_is_written_whole_again() {
+    let (_stage, cx, _) = linked();
+    cx.threads
+        .written
+        .borrow_mut()
+        .insert("s".to_owned(), written(7, Vec::new()));
+    unswept(&cx, &thread_record("old"));
+    assert!(cx.threads.written.borrow()["s"].base.is_some());
+    assert!(!cx.threads.settle.pending());
+    unswept(&cx, &tail_record("s"));
+    assert!(cx.threads.written.borrow()["s"].base.is_none());
+    assert!(cx.threads.settle.pending(), "and a round follows");
 }
 
 #[test]

@@ -16,12 +16,24 @@ use ide_wire::{Event, Reply};
 use crate::hub::Hub;
 
 mod asking;
+mod calls;
 mod checkpoints;
+mod choice;
 mod git;
+mod kept;
+mod once;
 mod queue;
+mod waiting;
 mod watch;
 mod worker;
 
+pub(crate) use kept::{count_prints, print, print_of};
+pub(crate) use queue::UNKNOWN;
+
+/// Whether a request was refused for `reason` that passes, so it did not run and may come again under its id.
+pub(crate) fn passing(reason: &str) -> bool {
+    [kept::FULL, kept::UNKEPT, once::FULL, once::UNKEPT, queue::BUSY].contains(&reason)
+}
 use queue::{Kind, Pending, Poster, Queue, Queued};
 
 type Job = Box<dyn FnOnce(&mut Book) + Send>;
@@ -31,6 +43,9 @@ pub(crate) type Threads = Box<dyn FnOnce(Vec<(u64, ide_thread::Thread)>) + Send>
 
 /// Where an answer goes once the registry's thread has it.
 pub(crate) type Answer = Box<dyn FnOnce(Reply) + Send>;
+
+/// Why a released session's command was not run: it did not start again, and stays released.
+pub(crate) const NOT_WOKEN: &str = "the released session did not start again";
 
 /// How the server tells the user that an agent finished or waits while no Mac client is connected.
 type SharedNotifier = Arc<Mutex<Arc<dyn Notifier>>>;
@@ -56,6 +71,8 @@ struct Book {
     parked: HashMap<SessionId, watch::Parked>,
     /// The checkpoints each session took, as its feed told them.
     checkpoints: HashMap<SessionId, Vec<ide_git::Checkpoint>>,
+    /// The model and effort new sessions still wait to be offered (E420).
+    choices: HashMap<SessionId, choice::Wanted>,
     hub: Weak<Hub>,
     jobs: Poster,
     notifier: SharedNotifier,
@@ -66,7 +83,12 @@ struct Book {
     generation: u64,
     /// The highest session number any book gave.
     numbered: Arc<AtomicU64>,
+    /// The prompts answered for that wait for their agent (C1).
+    kept: Arc<Mutex<kept::Kept>>,
 }
+
+/// How long a question about the sessions' threads waits by default.
+const PATIENCE_MS: u64 = 5_000;
 
 /// How often each session finished (E285), by number, which the iPhone's notices count.
 type Finishes = Arc<Mutex<HashMap<u64, u64>>>;
@@ -82,6 +104,14 @@ pub(crate) struct Agents {
     numbered: Arc<AtomicU64>,
     /// Lives as long as the process, as the checkpoint store wants its git source.
     git: &'static git::LoginGit,
+    /// How long a question about the sessions' threads waits for the registry's thread, in milliseconds.
+    patience: AtomicU64,
+    /// The calls clients sent under ids of their own (E424, E428).
+    once: Arc<once::Once>,
+    /// The prompts answered for that wait for their agent (C1).
+    kept: Arc<Mutex<kept::Kept>>,
+    /// The thread that starts the tabs whose prompts waited over a restart.
+    resuming: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl Agents {
@@ -94,7 +124,53 @@ impl Agents {
             finishes: Arc::default(),
             numbered: Arc::default(),
             git: Box::leak(Box::default()),
+            patience: AtomicU64::new(PATIENCE_MS),
+            once: Arc::default(),
+            kept: Arc::default(),
+            resuming: Mutex::default(),
         }
+    }
+
+    /// Writes the ends of the calls clients sent once that wait for the disk, as before the server ends.
+    pub(crate) fn flush_once(&self) {
+        self.once.flush();
+    }
+
+    /// Keeps the calls clients sent under ids of their own in `file` from now on, `now` in milliseconds since 1970.
+    pub(crate) fn keep_once_in(&self, file: std::path::PathBuf, now: f64) {
+        self.once.keep_in(file, now);
+    }
+
+    /// The hub the sessions belong to, for work that outlives the call that started it.
+    pub(crate) fn hub(&self) -> Weak<Hub> {
+        Weak::clone(&self.hub)
+    }
+
+    /// How long a question about the sessions' threads waits for the registry's thread before it counts as unanswered.
+    pub(crate) fn patience(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.patience.load(Ordering::Relaxed))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_patience(&self, patience: std::time::Duration) {
+        let millis = u64::try_from(patience.as_millis()).unwrap_or(u64::MAX);
+        self.patience.store(millis, Ordering::Relaxed);
+    }
+
+    /// Holds the registry's thread in a job until the returned sender is dropped.
+    #[cfg(test)]
+    pub(crate) fn hold(&self) -> std::sync::mpsc::Sender<()> {
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let (started, running) = std::sync::mpsc::channel();
+        self.post(Queued::plain(
+            Kind::Internal,
+            Box::new(move |_| {
+                let _ = started.send(());
+                let _ = gate.recv();
+            }),
+        ));
+        (running.recv_timeout(std::time::Duration::from_secs(10))).expect("the registry's thread runs");
+        release
     }
 
     /// The git the checkpoints of the server's sessions are read and restored with.
@@ -105,6 +181,12 @@ impl Agents {
     /// The login shell's environment, as the server's git and the CI's `gh` and `glab` take it.
     pub(crate) fn login_environment(&self) -> Vec<(String, String)> {
         self.git.environment()
+    }
+
+    /// Takes `env` as the login shell's environment from now on, for tests.
+    #[cfg(test)]
+    pub(crate) fn assume_login_environment(&self, env: Vec<(String, String)>) {
+        self.git.assume(env);
     }
 
     /// How often session `id` finished since the server started it.
@@ -153,6 +235,7 @@ impl Agents {
             notifier: Arc::clone(&self.notifier),
             finishes: Arc::clone(&self.finishes),
             numbered: Arc::clone(&self.numbered),
+            kept: Arc::clone(&self.kept),
         }
     }
 
@@ -163,13 +246,22 @@ impl Agents {
             Ok(portable) => portable,
             Err(error) => return answer(refused(&format!("not a launch: {error}"))),
         };
-        self.answered(Kind::Request(launch.len()), answer, move |book, answer| {
+        self.run_start(launch.len(), portable, answer);
+    }
+
+    fn run_start(&self, bytes: usize, portable: PortableLaunch, answer: Answer) {
+        self.answered(Kind::Request(bytes), answer, move |book, answer| {
             let started = asking::launch(portable.clone(), &book.hub, &mut book.login)
                 .and_then(|launch| book.registry.start(launch, Box::new(UserRule)));
             if let Ok(session) = started {
                 book.numbered.fetch_max(session.get(), Ordering::Relaxed);
+                if let Some(hub) = book.hub.upgrade() {
+                    hub.tabs().numbered(session.get());
+                }
+                let place = waiting::place_of(&portable);
                 book.launches.insert(session, portable);
                 watch::keep(book, session);
+                waiting::requeue(book, session, &place);
             }
             answer.send(Reply::Answer(serde_json::to_string(&started.map(SessionId::get)).ok()));
         });
@@ -182,6 +274,19 @@ impl Agents {
             Ok(command) => command,
             Err(error) => return answer(refused(&format!("not a session command: {error}"))),
         };
+        self.run_command(client, id, bytes, (command, None), answer);
+    }
+
+    /// Runs `command`, a prompt under the call's `key` kept until its agent takes it (C1), on session `id`.
+    fn run_command(
+        &self,
+        client: u64,
+        id: u64,
+        bytes: usize,
+        keyed: (Command, Option<waiting::Keyed>),
+        answer: Answer,
+    ) {
+        let (command, key) = keyed;
         let kind = match command {
             Command::StopTurn | Command::StopTask(_) | Command::Unsubscribe(_) => Kind::Control,
             _ => Kind::Request(bytes),
@@ -192,16 +297,18 @@ impl Agents {
             if let Some(parked) = book.parked.get(&session) {
                 let asleep = match &command {
                     Command::Thread => parked.thread().map(|thread| SessionReply::Thread(Box::new(thread))),
-                    // What the agent offers waits until it runs again, which reading it must not cause.
-                    Command::Offer => Some(SessionReply::Offer(None)),
-                    Command::Settings => Some(SessionReply::Settings(None)),
+                    // What the agent offered when it was released, as reading it must not start it again.
+                    Command::Offer => Some(SessionReply::Offer(parked.offer())),
+                    Command::Settings => Some(SessionReply::Settings(parked.settings())),
                     _ => None,
                 };
                 if let Some(reply) = asleep {
                     return answer.send(Reply::Answer(serde_json::to_string(&reply).ok()));
                 }
             }
-            watch::wake(book, session);
+            if !watch::wake(book, session) && book.parked.contains_key(&session) {
+                return answer.send(refused(NOT_WOKEN));
+            }
             let there = book.launches.get(&session).and_then(|launch| launch.there.clone());
             let command = match (command, there) {
                 (Command::Send(prompt), Some(there)) => Command::Send(on_this_machine(prompt, there)),
@@ -211,7 +318,19 @@ impl Agents {
                 Command::Unsubscribe(subscriber) => Some(*subscriber),
                 _ => None,
             };
+            let keyed = matches!(command, Command::SubscribeAs(_));
+            let sent = match (&command, key) {
+                (Command::Send(prompt), Some(key)) => Some(waiting::before(book, session, key, prompt)),
+                _ => None,
+            };
             let reply = book.registry.get_mut(session).map(|driver| driver.apply(command));
+            let reply = match sent {
+                Some(sent) => match waiting::keep(book, session, sent, reply) {
+                    Ok(reply) => reply,
+                    Err(why) => return answer.refuse(why),
+                },
+                None => reply,
+            };
             let followed = book.followers.entry(client).or_default();
             if let Some(SessionReply::Subscribed {
                 subscriber: Some(subscriber),
@@ -219,8 +338,13 @@ impl Agents {
             }) = &reply
             {
                 followed.insert((session, *subscriber));
+                if keyed {
+                    calls::take_over(&mut book.followers, client, (session, *subscriber));
+                }
             }
-            if let Some(subscriber) = unsubscribed {
+            if let Some(subscriber) = unsubscribed
+                && let Some(followed) = book.followers.get_mut(&client)
+            {
                 followed.remove(&(session, subscriber));
             }
             answer.send(Reply::Answer(
@@ -237,13 +361,19 @@ impl Agents {
             Ok(call) => call,
             Err(error) => return answer(refused(&format!("not a handle call: {error}"))),
         };
+        self.run_handle(id, bytes, call, answer);
+    }
+
+    fn run_handle(&self, id: u64, bytes: usize, call: HandleCall, answer: Answer) {
         self.answered(Kind::Request(bytes), answer, move |book, answer| {
             let session = SessionId::new(id);
             if let (HandleCall::SessionId, Some(parked)) = (&call, book.parked.get(&session)) {
                 let reply = HandleReply::Text(parked.session_id());
                 return answer.send(Reply::Answer(serde_json::to_string(&reply).ok()));
             }
-            watch::wake(book, session);
+            if !watch::wake(book, session) && book.parked.contains_key(&session) {
+                return answer.send(refused(NOT_WOKEN));
+            }
             let Some(driver) = book.registry.get(session) else {
                 return answer.send(Reply::Answer(None));
             };
@@ -259,18 +389,42 @@ impl Agents {
         });
     }
 
+    /// Puts session `id` on `model` and `effort` where its agent offers them, now or once it does; `offered` hears the
+    /// agent's first offer.
+    pub(crate) fn choose(
+        &self,
+        id: u64,
+        model: Option<String>,
+        effort: Option<String>,
+        offered: std::sync::mpsc::Sender<()>,
+    ) {
+        self.post(Queued::plain(
+            Kind::Request(0),
+            Box::new(move |book| {
+                let session = SessionId::new(id);
+                (book.choices).insert(session, choice::Wanted::new(model, effort, offered));
+                choice::settle(book, session);
+            }),
+        ));
+    }
+
     /// Ends the session and lets it go.
     pub(crate) fn end(&self, id: u64, answer: Answer) {
         self.answered(Kind::Control, answer, move |book, answer| {
             let session = SessionId::new(id);
+            if let Some(hub) = book.hub.upgrade() {
+                hub.tabs().session_ended(id);
+            }
             if let Some(mut driver) = book.registry.remove(session) {
                 driver.stop();
             }
+            kept::lock(&book.kept).ended(id);
             book.keepers.remove(&session);
             book.launches.remove(&session);
             book.watches.remove(&session);
             book.parked.remove(&session);
             book.checkpoints.remove(&session);
+            book.choices.remove(&session);
             for followed in book.followers.values_mut() {
                 followed.retain(|(followed, _)| *followed != session);
             }
@@ -368,7 +522,13 @@ fn flush(book: &mut Book, session: SessionId, hub: &Weak<Hub>) {
         checkpoints::heard(book, session, &batch.signals);
     }
     watch::observe(book, session);
+    choice::settle(book, session);
+    calls::confirm(book, session);
+    waiting::heard(book, session);
     if let Some(hub) = hub.upgrade() {
+        if let Some(named) = book.registry.get(session).and_then(|driver| driver.session_id()) {
+            hub.tabs().named(session.get(), named);
+        }
         hub.broadcast(&Event::SessionFed { id: session.get() });
     }
 }

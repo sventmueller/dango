@@ -1,7 +1,9 @@
 //! What an agent tab does on a command from outside its window, such as the iPhone companion's (E241): a message
 //! sent without taking the focus, and an answer to a request that still waits.
 
+use ide_core::explain::Explained;
 use ide_thread::{Attachment, EntryKind, PermissionOption, UserMessage};
+use splat_i18n::{t, tf};
 
 use super::cards::request::{ALLOW_ONCE, DENY, DENY_ALWAYS, PLAN_APPROVE, PLAN_REJECT, PLAN_REVISE};
 use super::tab::AgentTab;
@@ -40,13 +42,61 @@ pub enum Refused {
 }
 
 /// Sends `text` with `attachments` to `tab` as the user's message without moving the keyboard focus, queued while a
-/// turn runs.
-pub fn send_remote(tab: &AgentTab, text: &str, attachments: Vec<Attachment>) {
-    tab.dispatch(UserMessage {
+/// turn runs or the session starts; `command` is the iPhone's command that sent it, which the message's line names
+/// (E409). `done` hears on the main thread once it is settled: queued, or gone out; refused, with why, when the
+/// session failed or ended or the message did not go out (E408); unclear when its registry did not answer in time
+/// (E412), which a server in another process may say only later (E430).
+pub fn send_remote_then(
+    tab: &AgentTab,
+    text: &str,
+    attachments: Vec<Attachment>,
+    command: Option<&str>,
+    done: impl FnOnce(Result<(), crate::Unsent>) + 'static,
+) {
+    if let Some(why) = refusal(tab) {
+        return done(Err(why.into()));
+    }
+    let message = UserMessage {
         text: text.to_string(),
         attachments,
         message_id: None,
-    });
+    };
+    {
+        let mut state = tab.state.borrow_mut();
+        let commands = state.commands_mut();
+        if let Some(command) = command {
+            commands.wait(&message, command);
+        }
+        commands.answer_when(&message, crate::model::commands::Owed::new(done));
+    }
+    tab.dispatch(message.clone());
+    let queued = tab.state.borrow_mut().commands_mut().queued(&message);
+    if let Some(owed) = queued {
+        owed.pay(Ok(()));
+    }
+}
+
+/// Why `tab` takes no message now: its session failed to start or ended, and nothing starts it again.
+fn refusal(tab: &AgentTab) -> Option<Explained> {
+    let state = tab.state.borrow();
+    if let Some(problem) = state.problem() {
+        let why = problem.words().filter(|words| !words.is_empty()).map_or_else(
+            || t("Die Sitzung läuft nicht.").to_owned(),
+            |words| tf("Die Sitzung ist nicht gestartet: {}", &[words]),
+        );
+        return Some(Explained(why));
+    }
+    let source = state.source();
+    let starts = !tab.is_driven() && (source.starting().is_some() || tab.parking.waits());
+    (!source.is_live() && !starts).then(|| Explained(t("Die Sitzung ist beendet.").to_owned()))
+}
+
+/// The iPhone's command that sent each message of `tab` that came from it, by the message's id in the thread (E409).
+pub fn prompt_commands(tab: &AgentTab) -> Vec<(String, String)> {
+    let state = tab.state.borrow();
+    (state.commands().all())
+        .map(|(id, command)| (id.to_owned(), command.to_owned()))
+        .collect()
 }
 
 /// The request of entry `entry` in `tab` while it waits for an answer.
@@ -57,6 +107,27 @@ fn waiting(tab: &AgentTab, entry: u64) -> Result<std::sync::Arc<ide_thread::Entr
     } else {
         Err(Refused::NotWaiting)
     }
+}
+
+/// Has `heard` learn whether the agent took the next answer to the request of entry `entry` in `tab`, where the tab's
+/// session in the registry tells it, if need be after the answering call returned (E283, E430); nothing tells where
+/// the session runs in the tab or the answer takes another way.
+pub fn hear_answer(tab: &AgentTab, entry: u64, heard: impl FnOnce(Result<(), crate::Unsent>) + 'static) {
+    let Ok(found) = waiting(tab, entry) else {
+        return;
+    };
+    let request = match &found.kind {
+        EntryKind::PermissionRequest(asked) => Some(asked.request_id.as_str()),
+        EntryKind::Question(asked) => asked.request_id.as_deref(),
+        EntryKind::PlanApproval(asked) => asked.request_id.as_deref(),
+        _ => None,
+    };
+    let state = tab.state.borrow();
+    let source = state.source();
+    let (Some(request), Some(driven)) = (request, source.tab_session().or_else(|| source.driven())) else {
+        return;
+    };
+    driven.on_answered(request, Box::new(heard));
 }
 
 /// Answers the request of entry `entry` in `tab` with `reply`, with the input the agent asked with rather than one
@@ -196,6 +267,8 @@ pub struct Settings {
     pub effort: Option<Setting>,
     pub models: Vec<Setting>,
     pub efforts: Vec<Setting>,
+    /// The permission modes the mode pill offers, empty for an order's session.
+    pub modes: Vec<ide_session::modes::Mode>,
 }
 
 /// An entry of the model pill's menu.
@@ -210,7 +283,47 @@ struct Offer {
 
 /// What the model pill of `tab` offers, read from the menu the Mac shows, so both list the same.
 pub fn settings(tab: &AgentTab) -> Settings {
-    settings_of(&offers(tab), || tab.state.borrow().thread().model().map(str::to_owned))
+    Settings {
+        modes: modes(tab),
+        ..settings_of(&offers(tab), || {
+            // The model pill falls back to the pick as well, so the iPhone names a model whenever the Mac does (E407).
+            let state = tab.state.borrow();
+            let running = state.thread().model().or_else(|| state.picks().model());
+            running.map(str::to_owned)
+        })
+    }
+}
+
+/// The modes the mode pill of `tab` offers, with the one it runs in checked; none for an order's session, which takes
+/// its mode from the order.
+pub fn modes(tab: &AgentTab) -> Vec<ide_session::modes::Mode> {
+    if tab.is_driven() {
+        return Vec::new();
+    }
+    if tab.agent.is_acp() {
+        let caps = tab.state.borrow().acp_caps().cloned().unwrap_or_default();
+        return ide_session::modes::reported(tab.agent.id(), &caps);
+    }
+    #[cfg(feature = "own-agent")]
+    if tab.agent.is_own() {
+        return crate::own::own_modes(tab);
+    }
+    let current = tab.state.borrow().mode_id();
+    ide_session::modes::claude(&current, true)
+}
+
+/// Has `tab` run in mode `id` of [`modes`] as its mode pill would, remembered for new threads (E27); a refusal of the
+/// agent shows in the thread's state, not on this Mac (E400).
+pub fn set_mode(tab: &AgentTab, id: &str) -> Result<(), &'static str> {
+    if !ide_session::modes::offers(&modes(tab), id) {
+        return Err(splat_i18n::t("Der Thread bietet diesen Modus nicht an."));
+    }
+    tab.menus.mode_items(tab);
+    let index = tab.menus.offered().modes.iter().position(|offered| offered == id);
+    let index = index.ok_or(splat_i18n::t("Der Thread bietet diesen Modus nicht an."))?;
+    tab.menus.pick_mode_from(tab, index, false);
+    crate::host::host().thread_changed(tab);
+    Ok(())
 }
 
 /// The settings `offers` stand for, with the model the session runs, read by `running`, when no offer is checked.
@@ -235,6 +348,7 @@ fn settings_of(offers: &[Offer], running: impl FnOnce() -> Option<String>) -> Se
         effort,
         models: models.into_iter().map(|o| o.setting.clone()).collect(),
         efforts: efforts.into_iter().map(|o| o.setting.clone()).collect(),
+        modes: Vec::new(),
     }
 }
 

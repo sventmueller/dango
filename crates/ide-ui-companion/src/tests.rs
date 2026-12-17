@@ -188,3 +188,20 @@ fn work_spawned_runs_on_a_thread_of_its_name() {
     let (cx, _) = stage.linked("mac");
     assert_eq!(cx.back().with(|state| state.prefix()), Some(Some("mac".to_owned())));
 }
+
+#[test]
+fn a_server_that_went_away_is_taken_over_only_when_it_stayed_away() {
+    let cx = State::default();
+    let (told, _) = reporter();
+    cx.bridged.set(true);
+    serve_through(&cx, Some(Rc::clone(&told)), true);
+    server_gone(&cx);
+    assert!(
+        cx.bridged.get(),
+        "the server's record stays the only one through a restart (F13)"
+    );
+    let gone = cx.gone.get();
+    assert!(takes_over(&cx, gone), "still away once the grace is over");
+    serve_through(&cx, Some(told), true);
+    assert!(!takes_over(&cx, gone), "back in time: nothing to take over");
+}

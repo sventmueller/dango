@@ -67,6 +67,15 @@ pub(crate) fn with<T>(
     with_opened(server, || Connection::open(server, version), call)
 }
 
+/// Runs `call` on a connection to `server` at `version` opened for it alone and closed after it.
+pub(crate) fn alone<T>(
+    server: &Server,
+    version: &str,
+    call: impl FnOnce(&mut Connection) -> io::Result<T>,
+) -> io::Result<T> {
+    call(&mut Connection::open(server, version)?)
+}
+
 /// `with`, opening a connection with `open` where none is kept.
 fn with_opened<T>(
     server: &Server,

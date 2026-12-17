@@ -36,7 +36,9 @@ struct Access {
     secrets: Secrets,
     remotes: ide_ui_remote::Remotes,
     server: crate::server_link::Link,
+    server_agents: Rc<crate::server_agents::Agents>,
     server_workspaces: crate::server_workspaces::Lists,
+    server_tabs: crate::server_tabs::ServerTabs,
     servers: crate::servers::Servers,
 }
 
@@ -270,9 +272,19 @@ impl AppContext {
         &self.access.server
     }
 
+    /// What the app keeps of the agent sessions servers run for its tabs (E425, E426, E430).
+    pub(crate) fn server_agents(&self) -> &Rc<crate::server_agents::Agents> {
+        &self.access.server_agents
+    }
+
     /// The workspaces of this Mac's server, as the app read them last (E378).
     pub(crate) fn server_workspaces(&self) -> &crate::server_workspaces::Lists {
         &self.access.server_workspaces
+    }
+
+    /// The agent and terminal tabs of this Mac's server as the windows show them (docs/phase-30.md, E439).
+    pub(crate) fn server_tabs(&self) -> &crate::server_tabs::ServerTabs {
+        &self.access.server_tabs
     }
 
     /// The servers on other machines the user added (E385).

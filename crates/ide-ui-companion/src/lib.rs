@@ -28,7 +28,7 @@ mod threads;
 mod view;
 mod viewers;
 
-pub use answer::{Answer, Off};
+pub use answer::{Answer, Failed, Off};
 #[cfg(feature = "selftest")]
 pub use commands::carry_out_here;
 pub use commands::{find_tab, find_workspace, latency, no_workspace, not_trusted, pushed};
@@ -62,6 +62,9 @@ const SETTLE_AWAY: Duration = Duration::from_secs(10);
 /// Renew the snapshot's server timestamp even when its contents have not changed.
 const HEARTBEAT: Duration = Duration::from_secs(60);
 const RETRY: Duration = Duration::from_secs(10);
+/// How long the server may be gone before this app writes its own record again: longer than the server takes to start
+/// again, so the iPhone does not list this Mac twice meanwhile (F13).
+pub const TAKEOVER_GRACE: Duration = Duration::from_secs(45);
 
 /// What the Mac last wrote and whether a write is due; the app keeps one and hands it out through [`Host::state`].
 #[derive(Default)]
@@ -90,6 +93,10 @@ pub struct State {
     bridged: Cell<bool>,
     /// Takes what the app tells its server about its windows, while one is connected.
     reporter: RefCell<Option<Reporter>>,
+    /// [`report::modes_now`] as of the last report, so a tab's new mode goes to the server at once.
+    modes_reported: Cell<u64>,
+    /// Counts the times a server went away and came back, so a takeover after the grace runs only for the last.
+    gone: Cell<u64>,
 }
 
 /// What takes this app's reports for its server.
@@ -136,8 +143,32 @@ fn writes(enabled: bool, bridged: bool) -> bool {
 /// The app's server connected with `reporter` taking the reports of the windows, or went away with `None`; with
 /// `bridged` it writes to iCloud from now on and this app stops, without it this app writes as before.
 pub fn serve_through(cx: &State, reporter: Option<Reporter>, bridged: bool) {
+    cx.gone.set(cx.gone.get() + 1);
     cx.reporter.replace(reporter);
     bridge(cx, bridged);
+}
+
+/// The app's server went away: its reports stop, but where its bridge wrote to iCloud this app takes over only after
+/// [`TAKEOVER_GRACE`] without a server, since the server's record outlives a restart and the iPhone would list this
+/// Mac twice meanwhile (F13).
+pub fn server_gone(cx: &State) {
+    cx.reporter.replace(None);
+    let gone = cx.gone.get() + 1;
+    cx.gone.set(gone);
+    if !cx.bridged.get() {
+        return bridge(cx, false);
+    }
+    main_after(TAKEOVER_GRACE, move || {
+        let cx = state();
+        if takes_over(&cx, gone) {
+            bridge(&cx, false);
+        }
+    });
+}
+
+/// Whether the server that went away as the `gone`th time is still away, so this app writes to iCloud again.
+fn takes_over(cx: &State, gone: u64) -> bool {
+    cx.gone.get() == gone && cx.reporter.borrow().is_none()
 }
 
 /// The connected server's iCloud bridge started or stopped writing, so this app stops or writes again.
@@ -251,7 +282,9 @@ fn opened(cx: &State, prepared: Option<io::Result<Instance>>, container: String)
     }
     match prepared {
         Some(Ok(instance)) => {
-            let _ = cx.link.set(instance.open(&container));
+            let (link, kept) = instance.open(&container);
+            let _ = cx.link.set(link);
+            commands::keep_ran_in(cx, kept);
             if let Some(mtm) = MainThreadMarker::new() {
                 start(cx, mtm);
             }
@@ -285,27 +318,36 @@ struct Instance {
     prefix: String,
     mac: String,
     slot: InstanceSlot,
+    kept: commands::KeptCommands,
 }
 
 impl Instance {
     fn prepare() -> io::Result<Self> {
         let id = host_id().ok_or_else(|| io::Error::other("no hardware UUID"))?;
-        let slot = InstanceSlot::reserve(&ide_core::paths::data_dir().join("companion"))?;
+        let dir = ide_core::paths::data_dir().join("companion");
+        let slot = InstanceSlot::reserve(&dir)?;
+        let kept = commands::read_ran(&dir, slot.number);
         let bundle = &ide_core::identity::identity().bundle_id;
         let bundle: String = bundle.bytes().map(|byte| format!("{byte:02x}")).collect();
         let prefix = format!("{id}.{bundle}.{}", slot.number);
         let mac = objc2::rc::autoreleasepool(|_| computer_name()).unwrap_or_else(|| "Mac".to_owned());
-        Ok(Self { prefix, mac, slot })
+        Ok(Self {
+            prefix,
+            mac,
+            slot,
+            kept,
+        })
     }
 
-    fn open(self, container: &str) -> Link {
-        Link {
+    fn open(self, container: &str) -> (Link, commands::KeptCommands) {
+        let link = Link {
             cloud: Store::Cloud(Cloud::new(container)),
             _slot: self.slot,
             record: format!("mac-{}", self.prefix),
             mac: self.mac,
             prefix: self.prefix,
-        }
+        };
+        (link, self.kept)
     }
 }
 
@@ -363,7 +405,11 @@ fn soon_or_after(wait: Duration, then: impl FnOnce() + Send + 'static) {
 /// An agent tab changed or closed; its record follows a moment later.
 pub fn thread_changed() {
     if let Some(host) = host::installed() {
-        threads::changed(&host.state());
+        let cx = host.state();
+        threads::changed(&cx);
+        if cx.reporter.borrow().is_some() && report::modes_now() != cx.modes_reported.get() {
+            changed();
+        }
     }
 }
 
@@ -454,8 +500,8 @@ impl State {
     }
 }
 
-fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> io::Result<()> {
-    std::thread::Builder::new().name(name.to_owned()).spawn(work).map(drop)
+fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<(), ide_core::explain::Explained> {
+    ide_ui_common::util::spawn(name, work)
 }
 
 #[cfg(test)]

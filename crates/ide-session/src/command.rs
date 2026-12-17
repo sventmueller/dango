@@ -6,7 +6,7 @@ use ide_agent_core::{AgentError, PermissionAnswer, PlanAnswer};
 use ide_thread::{Answer, Capabilities, Thread, ThreadPatch, UserMessage};
 use serde::{Deserialize, Serialize};
 
-use crate::{AnswerError, Batch, Driver, Offer, PathKind, Prompt, SendError, SubscriberId, TurnId};
+use crate::{AnswerError, Batch, Delivery, Driver, FeedMark, Offer, PathKind, Prompt, SendError, SubscriberId, TurnId};
 
 /// A request to a session's driver, carrying everything it needs by value.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +23,16 @@ pub enum Command {
     TakeDelta(SubscriberId),
     /// Ends the feed of the subscriber; answered with [`Reply::Done`].
     Unsubscribe(SubscriberId),
+    /// The subscriber of the caller's key, a new one unless the key has one, so asking again after a lost answer adds
+    /// none (E428); answered with [`Reply::Subscribed`].
+    SubscribeAs(String),
+    /// [`Command::TakeDelta`] with where the batch stands in the feed; answered with [`Reply::Marked`].
+    TakeMarked(SubscriberId),
+    /// The whole thread with the control events that wait, for a copy that missed a batch (E427); answered with
+    /// [`Reply::Marked`].
+    TakeWhole(SubscriberId),
+    /// Where the prompt of the turn stands; answered with [`Reply::Delivery`].
+    Delivery(TurnId),
     /// The thread as of the last flush; answered with [`Reply::Thread`].
     Thread,
     /// What Claude Code offers in the session; answered with [`Reply::Offer`].
@@ -101,6 +111,22 @@ pub enum Delta {
     },
 }
 
+/// A [`Delta`] with where it stands in the session's feed, which [`crate::Mirror::lay`] checks.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Marked {
+    pub delta: Delta,
+    pub mark: FeedMark,
+}
+
+impl Marked {
+    pub(crate) fn of(batch: Batch, mark: FeedMark) -> Marked {
+        Marked {
+            delta: Delta::of(batch),
+            mark,
+        }
+    }
+}
+
 impl Delta {
     fn of(batch: Batch) -> Delta {
         match batch.thread.patch(&batch.changes) {
@@ -176,6 +202,10 @@ pub enum Reply {
     Steered(Result<Option<String>, SendError>),
     /// Whether the answer reached the request.
     Answered(Result<(), AnswerError>),
+    /// What waited in the feed with where it stands; `None` for a subscriber the driver does not know.
+    Marked(Option<Box<Marked>>),
+    /// Where a prompt stands.
+    Delivery(Delivery),
     /// The own agent's policy, where the command read it.
     #[cfg(feature = "own-agent")]
     Policy(Option<ide_agent::Policy>),
@@ -198,6 +228,13 @@ impl Driver {
                 self.unsubscribe(subscriber);
                 Reply::Done
             }
+            Command::SubscribeAs(key) => Reply::Subscribed {
+                subscriber: (!self.is_ended()).then(|| self.subscribe_as(&key)),
+                kind: self.kind(),
+            },
+            Command::TakeMarked(subscriber) => Reply::Marked(self.take_marked(subscriber).map(Box::new)),
+            Command::TakeWhole(subscriber) => Reply::Marked(self.take_whole(subscriber).map(Box::new)),
+            Command::Delivery(turn) => Reply::Delivery(self.delivery(turn)),
             Command::Thread => Reply::Thread(Box::new(self.thread().clone())),
             Command::Offer => Reply::Offer(self.offer()),
             Command::Settings => Reply::Settings(self.settings()),

@@ -1,0 +1,425 @@
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::sync::Arc;
+
+use ide_companion::{Action, Device};
+use ide_wire::{Call, NewTab, Opening, Reply, TabEntry, TerminalProgram, TerminalSpec};
+
+use super::*;
+use crate::cloud::carry::{self, Handled};
+use crate::cloud::snapshot::tests::{claude_stand_in, identity};
+use crate::cloud::state;
+use crate::tabs::owned::{Asker, Remembered, Trust};
+
+/// A program that runs until its terminal closes.
+fn cat(dir: &Path) -> TerminalSpec {
+    TerminalSpec {
+        program: TerminalProgram::Command {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), "exec cat".into()],
+        },
+        cwd: dir.to_path_buf(),
+        columns: 80,
+        rows: 24,
+        env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        shell_integration: false,
+        ssh_integration: false,
+        scrollback: 1000,
+        name: None,
+    }
+}
+
+fn new_tab(key: &str, workspace: &str, opening: Opening) -> NewTab {
+    NewTab {
+        key: key.into(),
+        workspace: workspace.into(),
+        opening,
+        title: None,
+        at: None,
+    }
+}
+
+fn tab_of(reply: Reply) -> TabEntry {
+    match reply {
+        Reply::Tab(entry) => entry,
+        other => panic!("no tab: {other:?}"),
+    }
+}
+
+fn kept_ids(hub: &Hub, workspace: &str) -> Vec<String> {
+    let lists = hub.tabs().tab_lists(Some(workspace)).expect("listed");
+    lists[0].tabs.iter().map(|tab| tab.id.clone()).collect()
+}
+
+#[test]
+fn opening_twice_under_one_key_opens_one_tab_and_closing_ends_its_terminal() {
+    let dir = ide_core::testing::Scratch::new("serve-terminal");
+    let hub = Hub::new("9.9.9", |_| {});
+    let workspace = hub.tabs().list_for_test(dir.path(), true);
+    let new = new_tab(
+        "k-1",
+        &workspace,
+        Opening::Terminal {
+            spec: Some(cat(dir.path())),
+        },
+    );
+    let first = tab_of(answer(&hub, Call::OpenTab(new.clone())));
+    assert_eq!(first.title, "sh");
+    let terminal = first.terminal.expect("its terminal runs");
+    let again = tab_of(answer(&hub, Call::OpenTab(new)));
+    assert_eq!(again, first, "a repeated key gets the first answer (E437)");
+    assert_eq!(hub.terminals().list().len(), 1, "and starts nothing more");
+    assert_eq!(kept_ids(&hub, &workspace), std::slice::from_ref(&first.id));
+
+    assert_eq!(answer(&hub, Call::CloseTab { tab: first.id.clone() }), Reply::Done);
+    assert!(
+        hub.terminals().list().iter().all(|info| info.id != terminal),
+        "closing ended the terminal (E438)"
+    );
+    assert!(kept_ids(&hub, &workspace).is_empty());
+    assert_eq!(
+        answer(&hub, Call::CloseTab { tab: first.id }),
+        Reply::Done,
+        "a tab that is gone counts as closed"
+    );
+}
+
+#[test]
+fn an_agent_tab_runs_the_clients_launch_and_closing_ends_its_session() {
+    let dir = ide_core::testing::Scratch::new("serve-agent");
+    let hub = Hub::new("9.9.9", |_| {});
+    let workspace = hub.tabs().list_for_test(dir.path(), true);
+    let launch = serde_json::to_string(&claude_stand_in(dir.path())).expect("serializes");
+    let opening = Opening::Agent {
+        agent: "claude".into(),
+        launch: Some(launch),
+    };
+    let entry = tab_of(answer(&hub, Call::OpenTab(new_tab("k-agent", &workspace, opening))));
+    let session = entry.session.expect("its session runs");
+    assert_eq!(entry.title, "Claude");
+    assert_eq!(
+        state::agents(&hub).iter().map(|agent| agent.id).collect::<Vec<_>>(),
+        [session]
+    );
+    let (_, kept) = hub.tabs().tab(&entry.id).expect("kept");
+    let Some(Start::Agent(value)) = kept.start else {
+        panic!("the launch is kept to start it again");
+    };
+    let launch: PortableLaunch = serde_json::from_value(value).expect("a launch");
+    assert!(launch.env.is_empty(), "the client's environment is not written down");
+    assert!(launch.there.is_some(), "the server's login shell gives it instead");
+
+    close(&hub, &entry.id);
+    assert!(state::agents(&hub).is_empty(), "closing ended the session (E438)");
+    assert!(kept_ids(&hub, &workspace).is_empty());
+}
+
+#[test]
+fn a_tab_in_an_untrusted_folder_starts_nothing_until_the_folder_is_trusted() {
+    let dir = ide_core::testing::Scratch::new("serve-untrusted");
+    let hub = Hub::new("9.9.9", |_| {});
+    let workspace = hub.tabs().list_for_test(dir.path(), false);
+    let new = new_tab(
+        "k-locked",
+        &workspace,
+        Opening::Terminal {
+            spec: Some(cat(dir.path())),
+        },
+    );
+    let locked = tab_of(answer(&hub, Call::OpenTab(new)));
+    assert!(!locked.trusted && !locked.runs(), "listed, locked (E441)");
+    assert!(hub.terminals().list().is_empty(), "nothing started (E22)");
+    let start = || Call::StartTab {
+        key: "k-start".into(),
+        tab: locked.id.clone(),
+        launch: None,
+    };
+    assert_eq!(
+        answer(&hub, start()),
+        refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut.")),
+        "a refusal before it ran"
+    );
+
+    hub.tabs()
+        .set_trusted(&workspace, true, Asker::Client)
+        .expect("trusted");
+    let started = tab_of(answer(&hub, start()));
+    assert!(
+        started.trusted && started.terminal.is_some(),
+        "the same key runs once it may"
+    );
+    assert_eq!(started.id, locked.id);
+    close(&hub, &started.id);
+}
+
+#[test]
+fn after_a_restart_the_tab_is_there_and_starts_again() {
+    let dir = ide_core::testing::Scratch::new("serve-restart");
+    let folder = dir.path().join("app");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let file = dir.path().join("server-state.json");
+    let before = Hub::new("9.9.9", |_| {});
+    before.keep_tabs(file.clone());
+    let workspace = before.tabs().list_for_test(&folder, true);
+    let opening = Opening::Agent {
+        agent: "claude".into(),
+        launch: Some(serde_json::to_string(&claude_stand_in(&folder)).expect("serializes")),
+    };
+    let opened = tab_of(answer(&before, Call::OpenTab(new_tab("k-1", &workspace, opening))));
+    close_session(&before, opened.session.expect("runs"));
+    drop(before);
+
+    let after = Hub::new("9.9.9", |_| {});
+    let trust = Arc::new(Remembered::default());
+    trust.trust(&folder).expect("trusted");
+    after.tabs().use_trust(trust);
+    after.keep_tabs(file);
+    let lists = after.tabs().tab_lists(Some(&workspace)).expect("listed");
+    let kept = &lists[0].tabs;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].id, opened.id, "the tab outlived the server (E436)");
+    assert!(!kept[0].runs());
+    let call = Call::StartTab {
+        key: "k-2".into(),
+        tab: opened.id.clone(),
+        launch: None,
+    };
+    let started = tab_of(answer(&after, call));
+    assert_eq!(started.id, opened.id);
+    assert!(started.session.is_some(), "started again from the kept launch");
+    close(&after, &opened.id);
+}
+
+fn close_session(hub: &Hub, session: u64) {
+    let (tell, heard) = std::sync::mpsc::channel();
+    hub.agents().end(
+        session,
+        Box::new(move |reply| {
+            let _ = tell.send(reply);
+        }),
+    );
+    assert_eq!(heard.recv_timeout(END).ok(), Some(Reply::Done));
+}
+
+#[test]
+fn the_iphone_sees_a_new_tab_at_once_by_its_id_and_closes_it_everywhere() {
+    let dir = ide_core::testing::Scratch::new("serve-iphone");
+    let hub = Hub::new("9.9.9", |_| {});
+    let mac = identity(Device::Mac);
+    let ids = mac.ids();
+    let workspace = hub.tabs().list_for_test(dir.path(), false);
+    let place = Place::for_test(dir.path(), false);
+    let opened = open_in(
+        &hub,
+        &place,
+        Opening::Agent {
+            agent: "claude".into(),
+            launch: None,
+        },
+        (None, None),
+        None,
+    )
+    .expect("opened");
+    assert_eq!(opened.session, None, "nothing runs in an untrusted folder");
+    let snapshot = crate::cloud::snapshot::snapshot(&hub, &[], &mac);
+    let shown = snapshot
+        .sessions
+        .iter()
+        .find(|session| session.tab.as_deref() == Some(opened.entry.id.as_str()));
+    let shown = shown.expect("a new thread shows at once, before its agent named a session (E442, B13)");
+    assert_eq!(shown.id, ids.tab(&opened.entry.id));
+    assert_eq!(shown.workspace, ids.workspace(dir.path()));
+
+    let close = Action::Close {
+        session: shown.id.clone(),
+    };
+    assert_eq!(carry::carry_out(&hub, &mac, &[], &close, Vec::new()), Handled::Done);
+    assert!(
+        kept_ids(&hub, &workspace).is_empty(),
+        "closed on the server, so on every device"
+    );
+}
+
+#[test]
+fn a_second_start_of_a_tab_joins_the_one_under_way_instead_of_starting_another() {
+    let dir = ide_core::testing::Scratch::new("serve-join");
+    let hub = Hub::new("9.9.9", |_| {});
+    let workspace = hub.tabs().list_for_test(dir.path(), true);
+    let tab = Tab::kept_new(
+        ide_companion::Kind::Terminal,
+        "sh",
+        None,
+        Some(Start::Terminal(cat(dir.path()))),
+    );
+    let id = tab.id.clone();
+    hub.tabs().insert(dir.path(), tab, None).expect("kept");
+    let gate = hub.tabs().starting().of(&id);
+    let under_way = gate.lock_repairing("the test's start", |_| {});
+    let second = {
+        let (hub, id) = (Arc::clone(&hub), id.clone());
+        std::thread::spawn(move || start(&hub, &id, None))
+    };
+    let first = hub
+        .terminals()
+        .open(cat(dir.path()))
+        .expect("the first start's terminal");
+    hub.tabs().started(&id, Backing::Terminal(first), None, None);
+    drop(under_way);
+    let joined = second.join().expect("the second start ends").expect("it joined");
+    assert_eq!(joined.terminal, Some(first), "the terminal of the start under way");
+    assert_eq!(
+        hub.terminals().list().len(),
+        1,
+        "no second terminal (or agent) for the same tab"
+    );
+    close(&hub, &id);
+    assert!(kept_ids(&hub, &workspace).is_empty());
+}
+
+/// A hub that keeps its state in `file` and trusts `folder`, as a server started again.
+fn restarted(file: &Path, folder: &Path) -> Arc<Hub> {
+    let hub = Hub::new("9.9.9", |_| {});
+    let trust = Arc::new(Remembered::default());
+    trust.trust(folder).expect("trusted");
+    hub.tabs().use_trust(trust);
+    hub.keep_tabs(file.to_path_buf());
+    hub
+}
+
+#[test]
+fn a_repeated_open_after_a_restart_gets_the_tab_as_it_runs_now_and_never_a_second() {
+    let dir = ide_core::testing::Scratch::new("serve-open-again");
+    let folder = dir.path().join("app");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let file = dir.path().join("server-state.json");
+    let before = restarted(&file, &folder);
+    let workspace = before.tabs().list_for_test(&folder, true);
+    let new = new_tab(
+        "k-1",
+        &workspace,
+        Opening::Terminal {
+            spec: Some(cat(&folder)),
+        },
+    );
+    let first = tab_of(answer(&before, Call::OpenTab(new.clone())));
+    assert!(first.terminal.is_some(), "runs");
+    assert_eq!(first.key.as_deref(), Some("k-1"), "the open's key is listed (F4)");
+    drop(before);
+
+    let after = restarted(&file, &folder);
+    let again = tab_of(answer(&after, Call::OpenTab(new.clone())));
+    assert_eq!(again.id, first.id, "the same tab (C7, C8)");
+    let terminal = again
+        .terminal
+        .expect("started again rather than naming the old terminal");
+    assert!(
+        after
+            .terminals()
+            .list()
+            .iter()
+            .any(|info| info.id == terminal && info.running)
+    );
+    assert_eq!(kept_ids(&after, &workspace), std::slice::from_ref(&first.id));
+
+    assert_eq!(answer(&after, Call::CloseTab { tab: first.id.clone() }), Reply::Done);
+    drop(after);
+    let late = restarted(&file, &folder);
+    assert!(
+        matches!(answer(&late, Call::OpenTab(new)), Reply::Refused { .. }),
+        "a late repeat of the open does not bring the closed tab back, also after a restart"
+    );
+    assert!(kept_ids(&late, &workspace).is_empty());
+}
+
+#[test]
+fn an_open_cut_off_before_its_start_is_finished_by_its_repeat() {
+    let dir = ide_core::testing::Scratch::new("serve-open-cut");
+    let folder = dir.path().join("app");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let file = dir.path().join("server-state.json");
+    let before = restarted(&file, &folder);
+    let workspace = before.tabs().list_for_test(&folder, true);
+    let mut tab = Tab::kept_new(Kind::Terminal, "sh", None, Some(Start::Terminal(cat(&folder))));
+    tab.key = Some("k-cut".into());
+    let id = tab.id.clone();
+    before
+        .tabs()
+        .insert(&folder, tab, None)
+        .expect("kept, then the server stopped");
+    drop(before);
+
+    let after = restarted(&file, &folder);
+    let new = new_tab(
+        "k-cut",
+        &workspace,
+        Opening::Terminal {
+            spec: Some(cat(&folder)),
+        },
+    );
+    let opened = tab_of(answer(&after, Call::OpenTab(new)));
+    assert_eq!(opened.id, id, "the repeat finishes the open it made (C8)");
+    assert!(opened.terminal.is_some());
+    assert_eq!(kept_ids(&after, &workspace), std::slice::from_ref(&id));
+    close(&after, &id);
+}
+
+#[test]
+fn a_close_while_the_tab_starts_ends_what_the_start_started() {
+    let dir = ide_core::testing::Scratch::new("serve-close-starting");
+    let hub = Hub::new("9.9.9", |_| {});
+    let workspace = hub.tabs().list_for_test(dir.path(), true);
+    let launch = serde_json::to_string(&claude_stand_in(dir.path())).expect("serializes");
+    let opening = Opening::Agent {
+        agent: "claude".into(),
+        launch: Some(launch),
+    };
+    let held = hub.agents().hold();
+    let mut tab = Tab::kept_new(Kind::Agent, "Claude", Some("claude".into()), None);
+    tab.key = Some("k-race".into());
+    let id = tab.id.clone();
+    hub.tabs().insert(dir.path(), tab, None).expect("kept");
+    std::thread::scope(|scope| {
+        let starting = scope.spawn(|| answer(&hub, Call::OpenTab(new_tab("k-race", &workspace, opening))));
+        let closing = scope.spawn(|| close(&hub, &id));
+        drop(held);
+        closing.join().expect("closed");
+        let _ = starting.join().expect("the start ended");
+    });
+    assert!(kept_ids(&hub, &workspace).is_empty(), "the tab stays closed");
+    assert!(
+        state::agents(&hub).is_empty(),
+        "and nothing it started runs on (C13, F10)"
+    );
+}
+
+#[test]
+fn a_rename_the_server_could_not_keep_is_refused_and_taken_back() {
+    let dir = ide_core::testing::Scratch::new("serve-unsaved");
+    let folder = dir.path().join("app");
+    let state = dir.path().join("state");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::create_dir_all(&state).expect("a folder");
+    let hub = restarted(&state.join("server-state.json"), &folder);
+    let workspace = hub.tabs().list_for_test(&folder, false);
+    let new = new_tab("k-1", &workspace, Opening::Terminal { spec: None });
+    let tab = tab_of(answer(&hub, Call::OpenTab(new)));
+    let heard = Arc::new(std::sync::Mutex::new(0));
+    let hearing = Arc::clone(&heard);
+    hub.tabs()
+        .on_tabs_changed(move |_, _| *hearing.lock().expect("counted") += 1);
+    let before = hub.tabs().tab_lists(Some(&workspace)).expect("listed");
+    let locked = std::fs::Permissions::from_mode(0o500);
+    std::fs::set_permissions(&state, locked).expect("locked");
+    let renamed = hub.tabs().rename_tab(&tab.id, "other", before[0].revision);
+    std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
+    assert!(matches!(renamed, Err(Refusal::Refused(_))), "not acknowledged (C15)");
+    assert_eq!(
+        hub.tabs().tab_lists(Some(&workspace)).expect("listed"),
+        before,
+        "taken back"
+    );
+    assert_eq!(*heard.lock().expect("counted"), 0, "and not published");
+    hub.tabs()
+        .rename_tab(&tab.id, "other", before[0].revision)
+        .expect("kept once it can be");
+}

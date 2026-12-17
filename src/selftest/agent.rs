@@ -655,7 +655,7 @@ fn dark(root: PathBuf, key: AgentKey) {
         window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
     }
     let key = tab.key;
-    when_drawn(root, move |root| {
+    when_at_rest(root, key, 20, move |root| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
@@ -680,6 +680,24 @@ fn dark(root: PathBuf, key: AgentKey) {
                 controller.sidebar().activate_panel(Panel::Files);
                 requests(root, key);
             });
+        });
+    });
+}
+
+/// Runs `then` once the window is drawn with the timeline of `key` at rest, as the cards built for a frame correct
+/// their rows' heights and the timeline glides to its end after it.
+fn when_at_rest(root: PathBuf, key: AgentKey, tries: u32, then: impl FnOnce(PathBuf) + 'static) {
+    let resting = move || tab_of(key).is_some_and(|tab| tab.timeline().at_rest());
+    helpers::wait_until(resting, move |rested| {
+        if !rested || tries == 0 {
+            return give_up(NAME, "the AI tab's timeline comes to rest");
+        }
+        when_drawn(root, move |root| {
+            if tab_of(key).is_some_and(|tab| tab.timeline().at_rest()) {
+                then(root);
+            } else {
+                when_at_rest(root, key, tries - 1, then);
+            }
         });
     });
 }

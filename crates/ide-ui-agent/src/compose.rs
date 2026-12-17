@@ -13,6 +13,9 @@ use super::suggest::Item;
 use super::tab::AgentTab;
 use ide_ui_common::util::main_soon;
 
+mod outbox;
+pub(crate) use outbox::OutboxFile;
+
 /// The message `typed` with `attached`: the line ranges of its file mentions as attachments, and what lies outside
 /// the project at `cwd` as outside text.
 fn resolve(typed: &str, attached: Vec<Attachment>, cwd: &std::path::Path) -> (String, Vec<Attachment>) {
@@ -37,7 +40,7 @@ fn reads_files(typed: &str, attached: &[Attachment]) -> bool {
 
 /// Whether a message sent now goes into the turn that runs: Claude Code reads it as soon as its running tool calls
 /// finish, within the turn, as its own prompt does; ACP agents take one prompt at a time and wait in the queue.
-fn reaches_turn(status: Status, sending: bool, claude: bool) -> bool {
+pub(crate) fn reaches_turn(status: Status, sending: bool, claude: bool) -> bool {
     claude && status == Status::Running && !sending
 }
 
@@ -142,33 +145,23 @@ impl AgentTab {
     /// Sends `message` now, into the running turn where Claude Code takes it there, or queues it while a turn runs or
     /// the session is not there yet.
     pub(crate) fn dispatch(&self, message: UserMessage) {
-        if self.is_driven() {
-            self.deliver(message);
-            return;
-        }
-        let (busy, into_turn) = {
-            let state = self.state.borrow();
-            let claude = state.source().session().is_some() && state.source().is_live();
-            (
-                state.running() || !state.source().is_live(),
-                reaches_turn(state.status(), state.is_sending(), claude),
-            )
-        };
-        if into_turn {
-            self.deliver(message);
-            return;
-        }
-        if busy {
-            if self.launcher.waits_for_start(self) {
-                self.launcher.wait_for_start(self, message);
-            } else {
-                self.state.borrow_mut().enqueue(message);
+        let route = crate::flow::route(&self.state.borrow());
+        match route {
+            crate::flow::Route::Deliver => self.deliver(message),
+            crate::flow::Route::Send => self.send_message(message),
+            crate::flow::Route::Queue => {
+                if !self.makes_room(&message) {
+                    return;
+                }
+                if self.launcher.waits_for_start(self) {
+                    self.launcher.wait_for_start(self, message);
+                } else {
+                    self.state.borrow_mut().enqueue(message);
+                }
+                self.refresh_queue();
+                self.parking.resume(self);
             }
-            self.refresh_queue();
-            self.parking.resume(self);
-            return;
         }
-        self.send_message(message);
     }
 
     /// Offers the selection of the editor as context, as the composer gets the focus.
@@ -200,10 +193,12 @@ impl AgentTab {
 impl Hooks for AgentTab {
     fn text_changed(&self) {
         self.refresh_send(&self.composer.text());
+        self.composer.outbox.draft_changed(self);
     }
 
     fn attachments_changed(&self) {
         self.refresh_composer();
+        self.composer.outbox.draft_changed(self);
     }
 
     fn submit(&self) {

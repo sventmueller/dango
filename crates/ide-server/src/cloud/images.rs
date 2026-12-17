@@ -7,6 +7,9 @@ use base64::Engine;
 use ide_cloud::{Fields, Value};
 use ide_companion::{Action, Image, MAX_IMAGES};
 use ide_thread::Attachment;
+use splat_i18n::t;
+
+use super::carry::Handled;
 
 /// Files by the field of the image they belong to.
 pub(crate) type Files = Vec<(String, Vec<u8>)>;
@@ -24,14 +27,33 @@ pub(crate) fn fields(action: &Action) -> Vec<String> {
     images_of(action).iter().map(|image| image.field.clone()).collect()
 }
 
-/// The files of the record's `found` fields by field, whose asset copies it deletes.
-pub(crate) fn from_record(found: Fields) -> Files {
-    (found.into_iter())
-        .filter_map(|(key, value)| match value {
-            Value::Asset(path) => ide_cloud::take_asset(&path).ok().map(|data| (key, data)),
-            _ => None,
-        })
-        .collect()
+/// The files of the record's `found` fields by field, whose asset copies it deletes; `None` when one of them could not
+/// be read now, so the prompt waits for the next round rather than counting an image as lost (F21).
+pub(crate) fn from_record(found: Fields) -> Option<Files> {
+    let mut files = Files::new();
+    for (key, value) in found {
+        let Value::Asset(path) = value else {
+            continue;
+        };
+        match ide_cloud::take_asset(&path) {
+            Ok(data) => files.push((key, data)),
+            Err(error) => {
+                eprintln!("ide-server: iCloud: an image of a prompt was not read: {error}");
+                return None;
+            }
+        }
+    }
+    Some(files)
+}
+
+/// Whether `files` holds a file for every image `action` announces (E418).
+pub(crate) fn complete(action: &Action, files: &Files) -> bool {
+    (images_of(action).iter()).all(|image| files.iter().any(|(field, _)| *field == image.field))
+}
+
+/// The refusal of a prompt one of whose images did not come, which the iPhone keeps as a draft (E418).
+pub(crate) fn lost() -> Handled {
+    Handled::Refused(t("Ein Bild des Prompts kam nicht an.").to_owned())
 }
 
 /// The files of the images `action` carries itself, by field.
@@ -123,8 +145,14 @@ mod tests {
             ("image0".to_owned(), Value::Asset(asset.clone())),
             ("image1".to_owned(), Value::Text("not a file".into())),
         ];
-        let files = from_record(found);
+        let files = from_record(found).expect("every asset reads");
         assert!(!asset.exists(), "the asset's copy is gone");
+        let unread = vec![("image2".to_owned(), Value::Asset(scratch.path().join("not-yet")))];
+        assert_eq!(
+            from_record(unread),
+            None,
+            "an asset that does not read now waits for the next round (F21)"
+        );
         let read = attachments(&action, files.clone());
         assert_eq!(read.len(), 1, "the HTML and the missing file are left out");
         assert_eq!(bytes(&read[0]), b"jpeg");
@@ -141,5 +169,21 @@ mod tests {
         assert_eq!(read.len(), 1);
         assert_eq!(bytes(&read[0]), b"inline");
         assert!(inline(&Action::Stop { session: "p-a1".into() }).is_empty());
+    }
+
+    #[test]
+    fn a_prompt_is_complete_only_with_a_file_for_every_image_it_announces() {
+        let action = prompt(vec![
+            image("image0", "image/jpeg", Some(b"a")),
+            image("image1", "image/jpeg", None),
+        ]);
+        assert!(!complete(&action, &inline(&action)), "the second image has no bytes");
+        let both = vec![
+            ("image0".to_owned(), b"a".to_vec()),
+            ("image1".to_owned(), b"b".to_vec()),
+        ];
+        assert!(complete(&action, &both));
+        assert!(complete(&prompt(Vec::new()), &Vec::new()));
+        assert!(complete(&Action::Stop { session: "p-a1".into() }, &Vec::new()));
     }
 }

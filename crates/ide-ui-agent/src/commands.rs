@@ -58,13 +58,16 @@ pub(crate) fn run_typed(tab: &AgentTab, typed: &str) -> bool {
 /// Hands the agent's own command `name` with `text` to the agent; false where the source has no way for
 /// commands, so it goes as text.
 fn send_command(tab: &AgentTab, name: &str, text: &str) -> bool {
-    let sent = tab.state.borrow().source().send_command(name, text);
-    let Some(sent) = sent else { return false };
-    tab.composer.clear();
-    if let Err(why) = sent {
-        tell(tab, &why.0);
+    let done = on_main(tab, |tab, sent: Result<(), Explained>| {
+        if let Err(why) = sent {
+            tell(tab, &why.0);
+        }
+    });
+    let runs = tab.state.borrow().source().send_command_then(name, text, done);
+    if runs {
+        tab.composer.clear();
     }
-    true
+    runs
 }
 
 /// Runs `action` with `rest`, what was typed after its command.

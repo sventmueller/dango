@@ -2,13 +2,14 @@
 //! missing, its sign-in, and its end.
 
 use super::*;
+use crate::tab_ref::TabRef;
 use crate::tab_session::Launcher;
 
 impl Launcher {
     /// Finds how the agent starts on a thread of its own, then starts it: Codex and OpenCode over their own protocols
     /// where the installed release speaks them, else over ACP.
     pub(crate) fn start_acp(&self, tab: &AgentTab, thread: Thread, cancel: ide_core::Cancel) {
-        let key = tab.key;
+        let back = TabRef::of(tab);
         let cwd = tab.cwd.clone();
         let agent = tab.agent.clone();
         let trusted = crate::tab_trust::trusted(tab);
@@ -31,7 +32,7 @@ impl Launcher {
                 ide_session::prepare::prepare(&agent, &env, &cwd, trusted, remote, &*crate::host::host().mcp_store());
             let git = crate::checkpoint::Git::find();
             main_soon(move || {
-                if let Some(tab) = crate::get(key) {
+                if let Some(tab) = back.get() {
                     tab.launcher.launch_prepared(&tab, prepared, thread, git);
                 }
             });
@@ -87,15 +88,25 @@ impl Launcher {
         };
         let mut launch = prepared.launch(resume, thread, crate::tab_trust::trusted(tab));
         git.hand_to(&mut launch);
-        match crate::driven::Driven::start(&sessions, launch) {
-            Ok((driven, first)) => {
-                tab.launcher.run(tab, driven.clone());
-                if let Some(first) = first {
-                    crate::tab_driven::take_first(tab, &driven, first);
+        let back = TabRef::of(tab);
+        crate::driven::Driven::start_then(&sessions, launch, move |started| {
+            let Some(tab) = back.get() else {
+                if let Ok((driven, _)) = started {
+                    driven.leave();
                 }
+                return;
+            };
+            match started {
+                Ok((driven, first)) => {
+                    tab.launcher.run(&tab, driven.clone());
+                    if let Some(first) = first {
+                        crate::tab_driven::take_first(&tab, &driven, first);
+                    }
+                    tab.show_link();
+                }
+                Err(error) => tab.start_failed(launch_problem(error, kind)),
             }
-            Err(error) => tab.start_failed(launch_problem(error, kind)),
-        }
+        });
     }
 
     /// The agent's program ended without the app stopping it: a session that had opened says the agent was ended,
@@ -122,12 +133,11 @@ impl Launcher {
             return;
         };
         match &method.terminal {
-            None => {
-                let result = tab.state.borrow().source().authenticate(&method.id);
-                if let Err(error) = result {
+            None => tab.state.borrow().source().authenticate_then(&method.id, |signed| {
+                if let Err(error) = signed {
                     ide_core::diag::report("signing in to an agent", &error);
                 }
-            }
+            }),
             Some(terminal) => {
                 let program = match tab.state.borrow().source() {
                     Source::Session(driven) if driven.kind() == PathKind::Acp => self.launch_program(tab),

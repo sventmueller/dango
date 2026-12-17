@@ -15,8 +15,9 @@ use ide_wire::{NewWorkspace, WorkspaceEntry, WorkspaceList};
 
 use super::{Kept, Tabs, Workspace, folder_name};
 
-/// The version of `server-state.json` whose workspaces have ids.
-pub(crate) const VERSION: u32 = 2;
+/// The version of `server-state.json` whose workspaces have ids (2) and whose agent and terminal tabs the server keeps
+/// have ids as well (3, docs/phase-30.md, E436).
+pub(crate) const VERSION: u32 = 3;
 
 /// Where trust is kept: `trust.json`, which the server alone writes (E382), or a stand-in in tests.
 pub(crate) trait Trust: Send + Sync {
@@ -74,7 +75,7 @@ pub(super) fn listed(kept: &Kept) -> Vec<(&str, &Path, &str, bool, bool)> {
 }
 
 /// A new id: 128 random bits in hex.
-fn new_id() -> String {
+pub(super) fn new_id() -> String {
     let mut bytes = [0_u8; 16];
     if let Err(error) = getrandom::fill(&mut bytes) {
         ide_core::diag::report("server", format!("no random bytes for a workspace id: {error}"));
@@ -91,55 +92,32 @@ fn resolved(folder: &Path) -> PathBuf {
     std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
 }
 
-/// Reads the server's file: a damaged one is put aside and the last good copy taken; one of an older version gets ids
-/// for the workspaces of this machine, which become the list (E388).
-pub(super) fn read(file: &Path) -> Kept {
-    let backup = file.with_extension("json.bak");
-    let mut kept = match std::fs::read(file) {
-        Ok(bytes) => match serde_json::from_slice::<Kept>(&bytes) {
-            Ok(kept) => {
-                if let Err(error) = std::fs::write(&backup, &bytes) {
-                    ide_core::diag::report("server", format!("the workspaces have no backup: {error}"));
-                }
-                kept
-            }
-            Err(error) => {
-                let aside = file.with_extension(format!("damaged-{}.json", now()));
-                ide_core::diag::report(
-                    "server",
-                    format!("server-state.json was damaged ({error}), kept as {}", aside.display()),
-                );
-                if let Err(error) = std::fs::rename(file, &aside) {
-                    ide_core::diag::report("server", format!("the damaged state was not put aside: {error}"));
-                }
-                std::fs::read(&backup)
-                    .ok()
-                    .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-                    .unwrap_or_default()
-            }
-        },
-        Err(_) => Kept::default(),
-    };
-    if kept.version < VERSION {
-        if file.exists()
-            && let Err(error) = std::fs::copy(file, file.with_extension(format!("v{}.json", kept.version)))
-        {
-            ide_core::diag::report("server", format!("the older state was not kept: {error}"));
-        }
-        migrate(&mut kept);
+/// Brings a file of an older version up to [`VERSION`].
+pub(super) fn migrate(kept: &mut Kept) {
+    if kept.version < 2 {
+        give_ids(kept);
     }
-    kept
+    keep_pending_tabs(kept);
+    kept.version = VERSION;
+    kept.revision += 1;
 }
 
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+/// Makes the tabs the server opened for the iPhone and no client adopted yet its own; one whose agent never named its
+/// session cannot be resumed and goes.
+fn keep_pending_tabs(kept: &mut Kept) {
+    for workspace in &mut kept.workspaces {
+        workspace
+            .tabs
+            .retain(|tab| tab.kept() || !(tab.pending && tab.backing == ide_companion::Backing::Agent(String::new())));
+        for tab in workspace.tabs.iter_mut().filter(|tab| tab.pending && !tab.kept()) {
+            tab.id = new_id();
+        }
+    }
 }
 
 /// Gives every workspace of this machine an id, once per folder; remote workspaces a Mac showed from other servers stay
 /// passing entries.
-fn migrate(kept: &mut Kept) {
+fn give_ids(kept: &mut Kept) {
     let mut folders: Vec<PathBuf> = Vec::new();
     for workspace in kept.workspaces.iter_mut().filter(|w| w.remote.is_none() && !w.owned()) {
         let folder = resolved(&workspace.folder);
@@ -162,8 +140,6 @@ fn migrate(kept: &mut Kept) {
         seen.push(w.folder.clone());
         first
     });
-    kept.version = VERSION;
-    kept.revision += 1;
 }
 
 fn entry(workspace: &Workspace) -> WorkspaceEntry {
@@ -178,15 +154,17 @@ fn entry(workspace: &Workspace) -> WorkspaceEntry {
 }
 
 impl Tabs {
-    /// Keeps the workspaces in `file` from now on, starting with what it holds.
+    /// Keeps the workspaces in `file` from now on, starting with what it holds; a file that exists but cannot be read
+    /// is left alone, and this run keeps nothing.
     pub(crate) fn keep_in(&self, file: PathBuf) {
-        let read = read(&file);
-        let migrated = read.version != self.kept.lock_repairing(KEPT_LOCK, |_| {}).version || !file.exists();
+        let loaded = super::stored::read(&file);
+        let mut read = loaded.kept;
+        super::after_restart(&mut read);
         *self.kept.lock_repairing(KEPT_LOCK, |_| {}) = read;
-        *self.file.lock_repairing(KEPT_LOCK, |_| {}) = Some(file);
-        if migrated {
-            let kept = self.kept.lock_repairing(KEPT_LOCK, |_| {}).clone();
-            self.save(&kept);
+        *self.file.lock_repairing(KEPT_LOCK, |_| {}) = loaded.writable.then_some(file);
+        let kept = self.kept.lock_repairing(KEPT_LOCK, |_| {}).clone();
+        if let Err(error) = self.save(&kept) {
+            ide_core::diag::report("server", format!("the workspaces were not kept: {error}"));
         }
     }
 
@@ -237,7 +215,7 @@ impl Tabs {
         let name = (new.name.as_deref().map(str::trim))
             .filter(|name| !name.is_empty())
             .map_or_else(|| folder_name(&folder), str::to_owned);
-        let entry = self.change(|kept| {
+        let entry = self.commit(|kept| {
             let found = (kept.workspaces.iter_mut())
                 .filter(|w| w.owned())
                 .find(|w| resolved(&w.folder) == folder);
@@ -245,7 +223,7 @@ impl Tabs {
                 if new.trust {
                     found.trusted_on_phone = from == Asker::Phone;
                 }
-                return entry(found);
+                return Ok(entry(found));
             }
             let passing = kept.workspaces.iter().position(|w| !w.owned() && w.folder == folder);
             let workspace = Workspace {
@@ -269,15 +247,15 @@ impl Tabs {
                 }
                 None => kept.workspaces.push(workspace),
             }
-            made
-        });
+            Ok(made)
+        })?;
         let found = self.find(&entry.id).map_or(entry, |workspace| self::entry(&workspace));
         Ok((found, untrusted))
     }
 
     /// Takes the workspace `id` off the list and gives what it was; its folder stays as it is (E381).
     pub(crate) fn remove(&self, id: &str) -> Result<Workspace, Refusal> {
-        self.change(|kept| {
+        self.commit(|kept| {
             let at = (kept.workspaces.iter())
                 .position(|w| w.owned() && w.id == id)
                 .ok_or(Refusal::Unknown)?;
@@ -298,7 +276,7 @@ impl Tabs {
         if name.is_empty() {
             return Err(Refusal::Refused("a workspace needs a name".into()));
         }
-        self.change(|kept| {
+        self.commit(|kept| {
             if kept.revision != revision {
                 return Err(Refusal::Stale(kept.revision));
             }
@@ -312,7 +290,7 @@ impl Tabs {
 
     /// Puts the workspace `id` at place `to` among the workspaces of the list, as long as it is still at `revision`.
     pub(crate) fn move_to(&self, id: &str, to: usize, revision: u64) -> Result<(), Refusal> {
-        self.change(|kept| {
+        self.commit(|kept| {
             if kept.revision != revision {
                 return Err(Refusal::Stale(kept.revision));
             }
@@ -340,11 +318,12 @@ impl Tabs {
             trust.revoke(&workspace.folder)
         };
         done.map_err(|error| Refusal::Refused(error.0))?;
-        self.change(|kept| {
+        self.commit(|kept| {
             if let Some(workspace) = kept.workspaces.iter_mut().find(|w| w.owned() && w.id == id) {
                 workspace.trusted_on_phone = trusted && from == Asker::Phone;
             }
-        });
+            Ok(())
+        })?;
         Ok(workspace.folder)
     }
 }

@@ -18,22 +18,6 @@ fn this_mac_seals_once_an_iphone_did() {
 }
 
 #[test]
-fn a_command_runs_once_and_is_forgotten_after_its_lifetime() {
-    let command = |id: &str, sent: f64| Command {
-        id: id.into(),
-        sent,
-        action: Action::Stop { session: "s".into() },
-    };
-    let mut done = HashMap::new();
-    assert!(remember(&mut done, &command("a", 0.0), 1_000.0));
-    assert!(!remember(&mut done, &command("a", 0.0), 2_000.0));
-    let later = COMMAND_LIFETIME_MS + 1_000.0;
-    assert!(remember(&mut done, &command("b", later - 10.0), later));
-    assert_eq!(done.len(), 1, "the expired one is forgotten");
-    assert!(!remember(&mut done, &command("b", later - 10.0), later + 5.0));
-}
-
-#[test]
 fn only_commands_sent_around_or_before_the_launch_and_not_done_look_for_an_earlier_answer() {
     let command = |id: &str, sent: f64, session: &str| {
         let command = Command {
@@ -54,72 +38,18 @@ fn only_commands_sent_around_or_before_the_launch_and_not_done_look_for_an_earli
         command("other", launched - 1.0, "else-1"),
         ("cmd-unreadable".to_owned(), None),
     ];
-    let done = HashMap::from([("done".to_owned(), launched - 1.0)]);
+    let mut ran = ran::Ran::default();
+    let taken = commands[3].1.clone().unwrap();
+    assert_eq!(ran.begin(&taken, launched), ran::Begun::New);
     assert_eq!(
-        earlier(&commands, "mac", &done, launched),
+        earlier(&commands, "mac", &ran, launched),
         [receipt_record("before"), receipt_record("ahead")]
-    );
-}
-
-#[test]
-fn a_prompts_images_become_attachments_from_their_fields() {
-    let image = |field: &str, media_type: &str| Image {
-        name: None,
-        media_type: media_type.into(),
-        field: field.into(),
-        data: None,
-    };
-    let images = [
-        image("image0", "image/jpeg"),
-        image("image1", "image/jpeg"),
-        image("image2", "text/html"),
-    ];
-    let files = vec![
-        ("image2".to_string(), b"html".to_vec()),
-        ("image0".to_string(), b"jpeg".to_vec()),
-    ];
-    assert_eq!(
-        attachments(&images, files),
-        [Attachment::Image {
-            name: None,
-            media_type: "image/jpeg".into(),
-            data: Arc::from(&b"jpeg"[..]),
-        }]
-    );
-}
-
-#[test]
-fn a_prompt_the_server_handed_on_brings_its_images_along() {
-    use base64::Engine;
-    let action = Action::Prompt {
-        session: "local-1".into(),
-        text: "look".into(),
-        images: vec![Image {
-            name: Some("a.jpg".into()),
-            media_type: "image/jpeg".into(),
-            field: "image0".into(),
-            data: Some(base64::engine::general_purpose::STANDARD.encode(b"jpeg")),
-        }],
-    };
-    assert_eq!(
-        carried(&action),
-        [Attachment::Image {
-            name: Some("a.jpg".into()),
-            media_type: "image/jpeg".into(),
-            data: Arc::from(&b"jpeg"[..]),
-        }]
-    );
-    assert!(
-        carried(&Action::Stop {
-            session: "local-1".into()
-        })
-        .is_empty()
     );
 }
 
 mod carried {
     use ide_companion::{
-        ALIVE_PREFIX, COMMAND_FIELD, COMMAND_TYPE, Forwarded, Outcome, RECEIPT_FIELD, Receipt, SEEN_FIELD, Want,
+        ALIVE_PREFIX, COMMAND_FIELD, COMMAND_TYPE, Forwarded, Image, Outcome, RECEIPT_FIELD, Receipt, SEEN_FIELD, Want,
         from_json, hint_json, receipt_record,
     };
 
@@ -198,7 +128,11 @@ mod carried {
         assert!(!in_front(&cx));
         let now = millis_now();
         let mine = command("mine", now, stop("mac-1-2"));
-        let late = command("late", now - COMMAND_LIFETIME_MS - 1_000.0, stop("mac-1-2"));
+        let late = command(
+            "late",
+            now - ide_companion::COMMAND_LIFETIME_MS - 1_000.0,
+            stop("mac-1-2"),
+        );
         let other = command("other", now, stop("else-1-2"));
         let commands = vec![
             (mine.record(), Some(mine.clone())),
@@ -226,6 +160,45 @@ mod carried {
     }
 
     #[test]
+    fn a_lasting_command_runs_only_once_the_commands_file_says_it_runs() {
+        let stage = stage(Vec::new());
+        let (cx, fake) = stage.linked("mac");
+        let dir = ide_core::testing::scratch("ran-first");
+        keep_ran_in(&cx, read_ran(dir.path(), 1));
+        cx.commands.keeps_at_once.set(false);
+        let now = millis_now();
+        let stopped = command("stop", now, stop("mac-1-2"));
+        carry_out(&cx, vec![(stopped.record(), Some(stopped.clone()))]);
+        assert_eq!(receipt(&fake, "stop"), None, "not carried out before it is kept (C17)");
+        assert!(fake.names("delete").is_empty(), "its record stays until it ran");
+        assert!(
+            cx.commands.ran.borrow().taken("stop"),
+            "taken, so a read meanwhile does not run it twice"
+        );
+    }
+
+    #[test]
+    fn a_lasting_command_waits_in_icloud_until_the_commands_file_is_known() {
+        let stage = stage(Vec::new());
+        let (cx, fake) = stage.linked("mac");
+        cx.commands.ran.borrow_mut().forget_file();
+        let now = millis_now();
+        let stopped = command("early", now, stop("mac-1-2"));
+        carry_out(&cx, vec![(stopped.record(), Some(stopped.clone()))]);
+        assert_eq!(
+            receipt(&fake, "early"),
+            None,
+            "not run without a file to keep it in (C17)"
+        );
+        assert!(fake.names("delete").is_empty(), "its record stays for a later read");
+        assert!(!cx.commands.ran.borrow().taken("early"), "so that read takes it anew");
+        let dir = ide_core::testing::scratch("ran-later");
+        keep_ran_in(&cx, read_ran(dir.path(), 1));
+        carry_out(&cx, vec![(stopped.record(), Some(stopped.clone()))]);
+        assert!(receipt(&fake, "early").is_some(), "carried out once the file is known");
+    }
+
+    #[test]
     fn commands_sent_before_the_launch_look_for_an_earlier_answer_first() {
         let stage = stage(Vec::new());
         let (cx, fake) = stage.linked("mac");
@@ -240,6 +213,36 @@ mod carried {
         carry_out_queried(&cx, vec![(after.record(), Some(after.clone()))]);
         assert_eq!(fake.names("delete"), [after.record()]);
         assert_eq!(fake.names("fetch").len(), 1);
+    }
+
+    #[test]
+    fn a_command_read_again_after_it_ended_is_answered_as_it_ended_and_its_record_deleted() {
+        let stage = stage(Vec::new());
+        let (cx, fake) = stage.linked("mac");
+        let now = millis_now();
+        let again = command("again", now, stop("mac-1-2"));
+        carry_out(&cx, vec![(again.record(), Some(again.clone()))]);
+        assert_eq!(fake.names("delete"), [again.record()]);
+        assert_eq!(
+            receipt(&fake, "again"),
+            refused(t("Den Thread gibt es auf dem Mac nicht mehr."))
+        );
+        carry_out(&cx, vec![(again.record(), Some(again.clone()))]);
+        assert_eq!(
+            fake.names("delete").len(),
+            1,
+            "a read right after the answer waits for the record to go"
+        );
+        let late = Err(Failed::Unclear(Explained("late".into())));
+        cx.commands.ran.borrow_mut().end("again", &late, now - 10_000.0);
+        carry_out(&cx, vec![(again.record(), Some(again.clone()))]);
+        assert_eq!(fake.names("delete"), [again.record(), again.record()]);
+        let fields = fake.saved(&receipt_record("again")).unwrap();
+        let answered = from_json::<Receipt>(fields[0].1.text().unwrap()).unwrap();
+        assert_eq!(
+            (answered.outcome, answered.unclear),
+            (Outcome::Refused("late".into()), true)
+        );
     }
 
     #[test]

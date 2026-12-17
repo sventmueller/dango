@@ -22,11 +22,12 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use crate::compose;
-use crate::look::{Drawn, cell, guarded, kind_title, ns, session_image, status_colour, status_word};
+use crate::look::{Drawn, cell, guarded, kind_title, lowercase_first, ns, session_image, status_colour, status_word};
 use crate::order::OrderController;
 use crate::pending::{MARK, PATIENCE, Placeholders};
 use crate::project;
 use crate::screen;
+use crate::standing::{self, Standing};
 use crate::thread::ThreadController;
 
 pub(crate) struct Ivars {
@@ -37,6 +38,10 @@ pub(crate) struct Ivars {
     listed: RefCell<Vec<Session>>,
     /// Threads asked for that the Mac does not list yet.
     pending: RefCell<Placeholders>,
+    /// The row of a thread asked for that the user tapped, which opens once its thread is there.
+    wanted: RefCell<Option<String>>,
+    /// The workspace starts new work, so its server tabs are not locked (E441).
+    runs: Cell<bool>,
     /// Sessions the user closed or deleted, hidden while the Mac still lists them.
     closed: RefCell<HashSet<String>>,
     sections: RefCell<Vec<(Kind, Vec<Session>)>>,
@@ -55,7 +60,11 @@ pub(crate) struct Ivars {
 }
 
 mod header;
+mod opening;
+mod tabs;
 use header::Header;
+pub(crate) use opening::{not_kept, title};
+use tabs::opens_at;
 
 /// The project's section comes first, the sessions' sections after it.
 const PROJECT: NSInteger = 0;
@@ -163,14 +172,8 @@ define_class!(
                 if path.section() == PROJECT {
                     return self.open_row(path);
                 }
-                match self.session(path) {
-                    Some(session) if session.id.starts_with(MARK) => {
-                        if session.status == ide_companion::Status::Failed {
-                            self.not_opened(&session.id);
-                        }
-                    }
-                    Some(session) => self.push(&session, true),
-                    None => {}
+                if let Some(session) = self.session(path) {
+                    self.tapped(&session);
                 }
             });
         }
@@ -196,6 +199,8 @@ impl SessionsController {
             sections: RefCell::new(sections(&listed)),
             listed: RefCell::new(listed),
             pending: RefCell::new(Placeholders::default()),
+            wanted: RefCell::new(None),
+            runs: Cell::new(workspace.runs()),
             closed: RefCell::new(HashSet::new()),
             project: RefCell::new(project::rows(workspace)),
             header: OnceCell::new(),
@@ -223,6 +228,9 @@ impl SessionsController {
         };
         item.setAccessibilityLabel(Some(&ns(t("Neu anlegen"))), mtm);
         this.navigationItem().setRightBarButtonItem(Some(&item));
+        if !demo {
+            this.take_outbox();
+        }
         this
     }
 
@@ -276,6 +284,7 @@ impl SessionsController {
         let id = &self.ivars().workspace.id;
         let mut project_before = None;
         if let Some(workspace) = source.workspaces().into_iter().find(|w| w.id == *id) {
+            self.ivars().runs.set(workspace.runs());
             let previous = self.ivars().git_summary.replace(workspace.git.clone());
             let previous_ci = self.ivars().ci_summary.replace(workspace.ci.clone());
             if previous != workspace.git || previous_ci != workspace.ci {
@@ -288,10 +297,11 @@ impl SessionsController {
                 self.load_git();
             }
         }
-        self.ivars().pending.borrow_mut().settle(&listed);
+        let found = self.ivars().pending.borrow_mut().settle(&listed);
         (self.ivars().closed.borrow_mut()).retain(|id| listed.iter().any(|session| session.id == *id));
         *self.ivars().listed.borrow_mut() = listed;
         self.redraw_with(project_before);
+        self.open_wanted(&found);
     }
 
     /// A thread of `agent` titled `title` was asked for: its row shows until the Mac lists it; gives the row's id.
@@ -314,9 +324,19 @@ impl SessionsController {
         id
     }
 
+    /// Row `id`'s thread is opened by command `command`, which goes out now.
+    pub(crate) fn opening_sent(&self, id: &str, command: &str) {
+        self.ivars().pending.borrow_mut().sent(id, command);
+    }
+
     /// Row `id` goes: its command was not stored, or the user tapped it after it failed.
     pub(crate) fn not_opened(&self, id: &str) {
         self.ivars().pending.borrow_mut().remove(id);
+        let mut wanted = self.ivars().wanted.borrow_mut();
+        if wanted.as_deref() == Some(id) {
+            *wanted = None;
+        }
+        drop(wanted);
         self.redraw();
     }
 
@@ -328,8 +348,9 @@ impl SessionsController {
     /// `project_before` is the project section's former row count when its rows were made anew.
     fn redraw_with(&self, project_before: Option<usize>) {
         let closed = self.ivars().closed.borrow();
+        let hidden = self.ivars().pending.borrow().hidden();
         let mut all: Vec<Session> = (self.ivars().listed.borrow().iter())
-            .filter(|session| !closed.contains(&session.id))
+            .filter(|session| !closed.contains(&session.id) && !hidden.contains(&session.id))
             .cloned()
             .collect();
         drop(closed);
@@ -376,15 +397,26 @@ impl SessionsController {
         };
         let mtm = self.mtm();
         let next: Retained<UIViewController> = match session.kind {
-            Kind::Agent => ThreadController::new(
-                mtm,
-                &session.id,
-                &self.ivars().workspace.name,
-                &session.title,
-                session.agent.as_deref(),
-                self.ivars().demo,
-            )
-            .into_super(),
+            Kind::Agent => {
+                let thread = ThreadController::new(
+                    mtm,
+                    &session.id,
+                    &self.ivars().workspace.name,
+                    &session.title,
+                    session.agent.as_deref(),
+                    self.ivars().demo,
+                );
+                let listed = self.ivars().listed.borrow();
+                thread.listed(
+                    session,
+                    listed.iter().map(|s| s.id.clone()).collect(),
+                    self.ivars().runs.get(),
+                );
+                if self.ivars().pending.borrow().hidden().contains(&session.id) {
+                    thread.starting();
+                }
+                thread.into_super()
+            }
             Kind::Order => OrderController::new(mtm, &session.id, &session.title, self.ivars().demo)
                 .into_super()
                 .into_super(),
@@ -501,7 +533,12 @@ impl SessionsController {
                 .secondaryTextProperties()
                 .setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
             let placeholder = session.id.starts_with(MARK);
-            opens = !placeholder;
+            let standing = standing::of(&session, self.ivars().runs.get());
+            opens = if placeholder {
+                self.ivars().pending.borrow().bound(&session.id).is_some()
+            } else {
+                opens_at(&session, standing)
+            };
             let server = self.ivars().workspace.remote.as_deref();
             let line = match (placeholder, session.status, server) {
                 (true, ide_companion::Status::Failed, Some(server)) => tf(
@@ -513,6 +550,8 @@ impl SessionsController {
                 }
                 (true, _, Some(server)) => tf("Wird auf {} erstellt …", &[server]),
                 (true, _, None) => t("Wird auf dem Mac erstellt …").to_owned(),
+                (false, _, _) if standing == Standing::Locked => t("Ordner nicht vertraut").to_owned(),
+                (false, _, _) if standing == Standing::Stopped => lowercase_first(t("Gestoppt")),
                 (false, status, _) if session.detail.is_empty() => status_word(status),
                 // The Mac's line of an order starts with where it stands, such as "Erledigt".
                 (false, _, _) if session.kind == ide_companion::Kind::Order => session.detail.clone(),

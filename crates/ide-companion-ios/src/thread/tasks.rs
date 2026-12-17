@@ -299,7 +299,7 @@ impl super::ThreadController {
 
     fn stop_task(&self, id: &str) {
         let action = ide_companion::Action::StopTask {
-            session: self.ivars().session.clone(),
+            session: self.session(),
             task: id.to_owned(),
         };
         let id = id.to_owned();

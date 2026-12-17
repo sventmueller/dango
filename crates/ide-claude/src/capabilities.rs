@@ -158,9 +158,41 @@ impl Capabilities {
     }
 }
 
+/// The model a session runs with before its first turn names one (E407): `launched`, else the model the CLI's default
+/// entry stands for.
+pub(crate) fn opening_model(result: &InitializeResult, launched: Option<&str>) -> Option<String> {
+    if let Some(model) = launched.filter(|m| !m.is_empty()) {
+        return Some(model.to_string());
+    }
+    let models = &result.models;
+    let entry = models.iter().find(|m| m.value == "default").or(models.first())?;
+    let model = entry.resolved_model.as_deref().filter(|m| !m.is_empty());
+    Some(model.unwrap_or(&entry.value).to_string()).filter(|m| !m.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::control::Answer;
+
+    #[test]
+    fn the_opening_model_is_the_launched_one_else_the_default_entry() {
+        let recorded = include_str!("../tests/fixtures/recorded_question.ndjson");
+        let answer = recorded
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .find_map(|v| {
+                let payload = v["response"]["response"].clone();
+                payload.get("models").is_some().then_some(payload)
+            })
+            .expect("the recording answers initialize");
+        let result = InitializeResult::read(answer).unwrap();
+        assert_eq!(opening_model(&result, None).as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(opening_model(&result, Some("haiku")).as_deref(), Some("haiku"));
+        let aliased = InitializeResult::read(serde_json::json!({"models": [{"value": "sonnet"}]})).unwrap();
+        assert_eq!(opening_model(&aliased, None).as_deref(), Some("sonnet"));
+        assert_eq!(opening_model(&InitializeResult::default(), None), None);
+    }
 
     #[test]
     fn capabilities_are_read_from_init_and_initialize() {

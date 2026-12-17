@@ -62,20 +62,13 @@ impl AgentTab {
         }
     }
 
-    pub(super) fn deliver(&self, mut message: UserMessage) {
-        let app_ids = app_ids(&self.agent);
-        if app_ids && message.message_id.is_none() {
-            message.message_id = Some(format!("app-{}", ide_thread::ThreadId::new()));
-        }
-        let own_id = message.message_id.clone().filter(|_| app_ids);
-        self.state.borrow_mut().delivering(&message);
-        let text = message.text.clone();
-        let sent = self.state.borrow().source().send(message);
-        self.delivered(&text, sent.map(|uuid| uuid.or(own_id)), None);
+    pub(super) fn deliver(&self, message: UserMessage) {
+        crate::flow::deliver(self, message);
     }
 
     /// Hands `message` to the tab's own session in the registry, which takes the checkpoint before it where the app
-    /// takes them and tells with `Signal::Delivered` that it went out.
+    /// takes them and tells with `Signal::Delivered` that it went out; the session's answer comes after the commands
+    /// before it, off the main thread where a server runs it (E430).
     fn hand_over(&self, driven: &crate::driven::Driven, mut message: UserMessage) {
         if app_ids(&self.agent) && message.message_id.is_none() {
             message.message_id = Some(format!("app-{}", ide_thread::ThreadId::new()));
@@ -83,46 +76,17 @@ impl AgentTab {
         self.state.borrow_mut().begin_send();
         self.refresh_composer();
         let prompt = ide_session::Prompt {
-            message: message.clone(),
+            message,
             #[cfg(feature = "checkpoints")]
             buffers: crate::host::host().unsaved_buffers(&self.cwd),
             ..ide_session::Prompt::default()
         };
-        match driven.prompt(prompt) {
-            Ok(turn) => self.state.borrow_mut().handed_over(turn, message),
-            Err(error) => {
-                self.launcher.not_sent(self, &message);
-                self.state.borrow_mut().delivering(&message);
-                self.delivered(&message.text, Err(error), None);
-            }
-        }
-    }
-
-    /// Takes in that a message of `text` went out, or did not.
-    pub(super) fn delivered(
-        &self,
-        text: &str,
-        sent: Result<Option<String>, ide_core::explain::Explained>,
-        checkpoint: Option<crate::checkpoint::Checkpoint>,
-    ) {
-        match sent {
-            Ok(id) => {
-                self.state.borrow_mut().sent(id, checkpoint);
-                #[cfg(feature = "checkpoints")]
-                crate::checkpoint::review::turn_started(self);
-            }
-            Err(error) => {
-                ide_core::diag::report("sending to the agent", &error);
-                if self.composer.text().is_empty() {
-                    self.composer.set_text(text);
-                }
-            }
-        }
-        self.refresh_composer();
+        crate::flow::hand_over(self, driven, prompt);
     }
 
     /// The pills, the send button, the queue and the warning, as the state is.
     pub(super) fn refresh_composer(&self) {
+        self.composer.outbox.save(self);
         #[cfg(feature = "own-agent")]
         if self.agent.is_own() {
             return crate::own::refresh_own_composer(self);
@@ -163,6 +127,12 @@ impl AgentTab {
             self.composer.mode.setToolTip(Some(&ns(tip)));
             self.composer.sandbox.setToolTip(Some(&ns(tip)));
         }
+        if !locked {
+            let waiting = state
+                .mode_waiting()
+                .then(|| ns(t("Der Agent hat den Wechsel noch nicht bestätigt")));
+            self.composer.mode.setToolTip(waiting.as_deref());
+        }
         self.composer.set_placeholder(state.placeholder());
         drop(state);
         self.refresh_send(&self.composer.text());
@@ -181,6 +151,7 @@ impl AgentTab {
 
     /// The queued messages above the composer, each with a button that drops it.
     pub(super) fn refresh_queue(&self) {
+        self.composer.outbox.save(self);
         for view in self.queue_view.arrangedSubviews().iter() {
             self.queue_view.removeArrangedSubview(&view);
             view.removeFromSuperview();
@@ -300,7 +271,7 @@ impl AgentTab {
     }
 
     /// Names the session `name` in the tab and in the index.
-    pub(crate) fn set_title(&self, name: &str) {
+    pub fn set_title(&self, name: &str) {
         self.state.borrow_mut().set_custom_title(name.to_string());
         crate::agent_panel::rename(&self.thread_id, name);
         self.persist();

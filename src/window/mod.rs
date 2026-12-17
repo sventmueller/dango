@@ -59,7 +59,7 @@ use crate::util::{FlagGuard, guarded, main_soon};
 #[cfg(feature = "selftest")]
 pub(crate) use activity_bar::choosable as choosable_panels;
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
-pub(crate) use documents::{holds_tab, open_palette, rekey_tab};
+pub(crate) use documents::{holds_tab, open_palette, order_documents, rekey_tab};
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;

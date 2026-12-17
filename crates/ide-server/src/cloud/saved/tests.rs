@@ -14,6 +14,10 @@ fn ids() -> Ids {
 
 fn tab(client: &str, conversation: &str, agent: &str) -> Tab {
     Tab {
+        id: String::new(),
+        stopped: false,
+        start: None,
+        key: None,
         kind: Kind::Agent,
         title: "Fix the parser".into(),
         backing: Backing::Agent(conversation.into()),
@@ -26,6 +30,8 @@ fn tab(client: &str, conversation: &str, agent: &str) -> Tab {
             status: Status::Idle,
             finished: 0,
             thread: None,
+            modes: Vec::new(),
+            command: None,
         }),
     }
 }
@@ -72,7 +78,8 @@ fn a_claude_tab_without_a_session_shows_its_transcript_and_reads_it_again_once_i
     transcript(config.path(), folder.path(), "c1", "Done.");
     let workspaces = [workspace(folder.path(), vec![tab("local-7.1-2", "c1", "claude")])];
     let ids = ids();
-    let waiting: Vec<Waiting<'_>> = waiting(&workspaces, &ids, &[]).collect();
+    let hub = crate::hub::Hub::new("9.9.9", |_| {});
+    let waiting: Vec<Waiting<'_>> = waiting(&hub, &workspaces, &ids, &[]).collect();
     let saved = Saved::default();
     let found = saved.all(&env(config.path()), &ids, &waiting);
     assert_eq!(found.len(), 1);
@@ -121,7 +128,8 @@ fn only_a_shown_local_claude_tab_without_a_session_and_with_a_transcript_counts(
         finished: 0,
     }];
     let ids = ids();
-    let waiting: Vec<Waiting<'_>> = waiting(&workspaces, &ids, &agents).collect();
+    let hub = crate::hub::Hub::new("9.9.9", |_| {});
+    let waiting: Vec<Waiting<'_>> = waiting(&hub, &workspaces, &ids, &agents).collect();
     let sessions: Vec<&str> = waiting.iter().map(|waiting| waiting.conversation).collect();
     assert_eq!(
         sessions,
@@ -132,4 +140,25 @@ fn only_a_shown_local_claude_tab_without_a_session_and_with_a_transcript_counts(
         Saved::default().all(&env(config.path()), &ids, &waiting).is_empty(),
         "a tab whose transcript is gone has no thread"
     );
+}
+
+#[test]
+fn a_kept_claude_tab_with_nothing_running_shows_its_transcript_under_its_tab_id() {
+    let config = scratch("saved-kept-config");
+    let folder = scratch("saved-kept-folder");
+    transcript(config.path(), folder.path(), "c9", "Done.");
+    let mut kept = tab("unused", "c9", "claude");
+    kept.id = "t9".into();
+    kept.client = None;
+    kept.stopped = true;
+    let mut alone = workspace(folder.path(), vec![kept]);
+    alone.live = None;
+    let workspaces = [alone];
+    let ids = ids();
+    let hub = crate::hub::Hub::new("9.9.9", |_| {});
+    let waiting: Vec<Waiting<'_>> = waiting(&hub, &workspaces, &ids, &[]).collect();
+    let found = Saved::default().all(&env(config.path()), &ids, &waiting);
+    assert_eq!(found.len(), 1, "no client needs to show it (docs/phase-30.md, E442)");
+    assert_eq!(found[0].0, ids.tab("t9"));
+    assert_eq!(texts(&found[0].1), ["Fix the parser", "Done."]);
 }

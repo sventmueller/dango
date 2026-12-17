@@ -228,6 +228,7 @@ impl Terminals {
             Ending::Code(code) => Some(code),
             Ending::Signal(_) | Ending::Unknown => None,
         };
+        hub.tabs().terminal_ended(id);
         hub.broadcast(&Event::TerminalEnded { id, code });
     }
 

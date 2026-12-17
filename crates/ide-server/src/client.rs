@@ -7,6 +7,12 @@ use ide_rpc::{Receiver, RequestId, Transport};
 use ide_wire::{Call, ClientKind, Event, Hello, Message, Reply, Welcome};
 use splat_i18n::t;
 
+mod session;
+mod tabs;
+
+pub use session::SessionOutcome;
+pub use tabs::{TabChange, TabOpening};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallError {
     /// The connection ended first.
@@ -28,6 +34,49 @@ impl std::fmt::Display for CallError {
 }
 
 impl std::error::Error for CallError {}
+
+/// Why a call of [`Client::ask`] got no answer it can use, told apart further than [`CallError`] (E428, E434).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AskError {
+    /// The connection was closed before the call went out, so it did not reach the server.
+    NotSent,
+    /// The connection ended after the call went out; whether it took effect is unknown.
+    Closed,
+    /// The deadline passed first; whether it took effect is unknown.
+    Expired,
+    /// The server refused, with its reason.
+    Refused(String),
+    /// The server could not read the call, as its protocol or format differs.
+    Unsupported(String),
+    /// The server's answer could not be read here, as one of a newer server's.
+    Unreadable(String),
+}
+
+impl std::fmt::Display for AskError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AskError::NotSent => f.write_str("the connection to the server is closed"),
+            AskError::Closed => CallError::Closed.fmt(f),
+            AskError::Expired => CallError::Expired.fmt(f),
+            AskError::Refused(reason) => write!(f, "the server refused: {reason}"),
+            AskError::Unsupported(reason) => write!(f, "the server cannot read the call: {reason}"),
+            AskError::Unreadable(reason) => write!(f, "the server's answer cannot be read: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for AskError {}
+
+impl From<AskError> for CallError {
+    /// The error as a caller of [`Client::call`] knows it: an answer that cannot be read counts as none in time.
+    fn from(error: AskError) -> CallError {
+        match error {
+            AskError::NotSent | AskError::Closed => CallError::Closed,
+            AskError::Expired | AskError::Unreadable(_) => CallError::Expired,
+            AskError::Refused(reason) | AskError::Unsupported(reason) => CallError::Refused(reason),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum ConnectError {
@@ -80,14 +129,14 @@ impl From<std::io::Error> for ConnectError {
     }
 }
 
-struct Waiting(Sender<Result<Reply, CallError>>);
+struct Waiting(Sender<Result<Reply, AskError>>);
 
 impl ide_rpc::Call for Waiting {
     fn closed(self) {
-        let _ = self.0.send(Err(CallError::Closed));
+        let _ = self.0.send(Err(AskError::Closed));
     }
     fn expired(self, _: RequestId, _: &Transport<Self>) {
-        let _ = self.0.send(Err(CallError::Expired));
+        let _ = self.0.send(Err(AskError::Expired));
     }
 }
 
@@ -128,7 +177,15 @@ impl Receiver<Waiting> for Incoming {
             Ok(Message::Event { event, .. }) => {
                 self.events.lock_ignoring_poison().hear(Some(event));
             }
-            Ok(Message::Call { .. }) | Err(_) => transport.close(),
+            Ok(Message::Call { .. }) => transport.close(),
+            Err(_) => match ide_wire::unreadable_reply(body) {
+                Some((id, reason)) => {
+                    if let Some(waiting) = transport.take(RequestId::new(id)) {
+                        let _ = waiting.0.send(Err(AskError::Unreadable(reason)));
+                    }
+                }
+                None => transport.close(),
+            },
         }
     }
 
@@ -158,6 +215,23 @@ impl Client {
         kind: ClientKind,
         version: &str,
     ) -> Result<Client, ConnectError> {
+        Client::greet(stream, Hello::new(kind, version))
+    }
+
+    /// Connects as [`Client::connect`] does, offering protocols only up to `newest`, as an older client would; the
+    /// server then answers it as one of that protocol (E443).
+    pub fn connect_speaking(
+        endpoint: &ide_wire::Endpoint,
+        kind: ClientKind,
+        version: &str,
+        newest: u32,
+    ) -> Result<Client, ConnectError> {
+        let mut hello = Hello::new(kind, version);
+        hello.protocols.1 = newest;
+        Client::greet(endpoint.connect()?, hello)
+    }
+
+    fn greet(stream: std::os::unix::net::UnixStream, hello: Hello) -> Result<Client, ConnectError> {
         let input = stream.try_clone()?;
         let output = stream.try_clone()?;
         let incoming = Arc::new(Incoming {
@@ -165,11 +239,10 @@ impl Client {
         });
         let receiver: Arc<dyn Receiver<Waiting>> = incoming.clone();
         let transport = Transport::start(input, output, receiver, "server", "link")?;
-        let reply =
-            call(&transport, Call::Hello(Hello::new(kind, version)), HANDSHAKE).map_err(|error| match error {
-                CallError::Refused(reason) => ConnectError::Refused(reason),
-                error => ConnectError::Handshake(error),
-            })?;
+        let reply = call(&transport, Call::Hello(hello), HANDSHAKE).map_err(|error| match error {
+            AskError::Refused(reason) => ConnectError::Refused(reason),
+            error => ConnectError::Handshake(error.into()),
+        })?;
         let Reply::Welcome(welcome) = reply else {
             transport.close();
             return Err(ConnectError::NoWelcome);
@@ -189,7 +262,18 @@ impl Client {
 
     /// Sends `call` and waits up to `timeout` for its answer.
     pub fn call(&self, call: Call, timeout: Duration) -> Result<Reply, CallError> {
+        self::call(&self.transport, call, timeout).map_err(CallError::from)
+    }
+
+    /// [`Client::call`] with the reasons for no usable answer told apart.
+    pub fn ask(&self, call: Call, timeout: Duration) -> Result<Reply, AskError> {
         self::call(&self.transport, call, timeout)
+    }
+
+    /// Whether the protocol agreed in the handshake is `protocol` or later, such as
+    /// [`ide_wire::SESSIONS_PROTOCOL`] for the calls with a client's id.
+    pub fn speaks(&self, protocol: u32) -> bool {
+        self.welcome.protocol >= protocol
     }
 
     /// Hands every event to `listener`, on the connection's reader thread; `None` once the connection ended.
@@ -218,7 +302,7 @@ impl Drop for Client {
 /// How long the server may take to answer the handshake.
 const HANDSHAKE: Duration = Duration::from_secs(5);
 
-fn call(transport: &Transport<Waiting>, call: Call, timeout: Duration) -> Result<Reply, CallError> {
+fn call(transport: &Transport<Waiting>, call: Call, timeout: Duration) -> Result<Reply, AskError> {
     let (tx, rx) = mpsc::channel();
     let id = transport.next_id();
     let ends = matches!(
@@ -231,9 +315,10 @@ fn call(transport: &Transport<Waiting>, call: Call, timeout: Duration) -> Result
     } else {
         transport.call(id, frame, timeout, Waiting(tx))
     };
-    queued.map_err(|_| CallError::Closed)?;
-    match rx.recv().map_err(|_| CallError::Closed)?? {
-        Reply::Refused { reason } => Err(CallError::Refused(reason)),
+    queued.map_err(|_| AskError::NotSent)?;
+    match rx.recv().map_err(|_| AskError::Closed)?? {
+        Reply::Refused { reason } => Err(AskError::Refused(reason)),
+        Reply::Malformed { reason } => Err(AskError::Unsupported(reason)),
         reply => Ok(reply),
     }
 }

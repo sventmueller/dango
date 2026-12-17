@@ -39,6 +39,7 @@ pub(crate) struct Delegate {
     push: RefCell<Option<Arc<PushWait>>>,
     abilities: RefCell<ide_companion::Abilities>,
     watching: RefCell<Watching>,
+    outbox: crate::outbox::send::Store,
 }
 
 /// How long a background push may wait for its reads; iOS ends the app after about 30 seconds.
@@ -70,6 +71,7 @@ define_class!(
                 push: RefCell::new(None),
                 abilities: RefCell::default(),
                 watching: RefCell::default(),
+                outbox: crate::outbox::send::Store::default(),
             });
             // SAFETY: `init` is UIResponder's designated initializer and the ivars are set.
             unsafe { msg_send![super(this), init] }
@@ -200,7 +202,12 @@ define_class!(
         fn will_connect(&self, scene: &UIScene, _session: &UISceneSession, options: &UISceneConnectionOptions) {
             guarded((), || {
                 self.open(scene);
-                self.follow(&options.URLContexts());
+                // UIKit returns nil here when the app was not opened by a link, which the generated binding rejects.
+                // SAFETY: `URLContexts` takes no arguments and returns an optional set of contexts.
+                let contexts: Option<Retained<NSSet<UIOpenURLContext>>> = unsafe { msg_send![options, URLContexts] };
+                if let Some(contexts) = contexts {
+                    self.follow(&contexts);
+                }
             });
         }
 
@@ -224,6 +231,8 @@ define_class!(
                     });
                     present(self.mtm(), round);
                     crate::reach::start(self.mtm(), round, is_current);
+                    crate::outbox::deliver::foreground(self.mtm());
+                    crate::sent_images::sweep_soon();
                 }
             });
         }
@@ -355,6 +364,11 @@ pub(crate) fn with_cloud(mtm: MainThreadMarker, f: impl FnOnce(&Cloud)) {
 /// What is known about the Macs' reachability.
 pub(crate) fn with_reach<T>(mtm: MainThreadMarker, f: impl FnOnce(&crate::reach::Reach) -> T) -> Option<T> {
     with_delegate(mtm, |d| Some(f(&d.ivars().reach)))
+}
+
+/// The outbox and its deliverer.
+pub(crate) fn with_outbox<T>(mtm: MainThreadMarker, f: impl FnOnce(&crate::outbox::send::Store) -> T) -> Option<T> {
+    with_delegate(mtm, |d| Some(f(&d.ivars().outbox)))
 }
 
 /// Whether round `round` of presence still lasts.

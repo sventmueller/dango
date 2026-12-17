@@ -275,6 +275,8 @@ ide-core = { workspace = true, features = ["testing"] }
 ide-mirror.workspace = true
 # The scripted session (F61), which the Leitstand's tests drive instead of an agent's CLI.
 ide-session = { workspace = true, features = ["selftest"] }
+# The agent tab without its window, which the fault test of the server's sessions drives (E435).
+ide-ui-agent = { workspace = true, features = ["own-agent", "headless"] }
 splat-i18n.workspace = true
 
 [features]

@@ -272,6 +272,14 @@ pub(crate) fn terminal_program(remote: &Remote, name: u64, folder: &str) -> Prog
     Program::Command { program, args }
 }
 
+/// The program that joins the terminal `id` of the server on `remote`'s host, as one of its tabs runs it; it ends with
+/// a word why where that terminal does not run (docs/phase-30.md, E440).
+pub(crate) fn attach_program(remote: &Remote, id: u64) -> Program {
+    let script = ide_remote::with_server(&format!(r#"exec "$_ide_server" run --id {id}"#));
+    let (program, args) = remote.terminal_program(&script);
+    Program::Command { program, args }
+}
+
 /// Ends the terminal named `name` in the server of `remote`'s host, as closing its tab does; nothing without one.
 pub(crate) fn close_terminal(remote: &Remote, name: u64) {
     let script = ide_remote::with_server(&format!(r#""$_ide_server" close --name dango-{name:x}"#));

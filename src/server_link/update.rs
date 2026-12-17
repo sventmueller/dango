@@ -120,6 +120,7 @@ mod tests {
             icloud: None,
             factory_off: None,
             running,
+            now_ms: None,
         }
     }
 
