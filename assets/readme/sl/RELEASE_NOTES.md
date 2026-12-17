@@ -1,12 +1,11 @@
 ## iPhone
-- Pripomoček za začetni zaslon in zaklenjeni zaslon prikazuje, kaj vas čaka, kaj ni uspelo in kaj trenutno dela; dotik vrstice odpre njeno nit.
-- Prvi zaslon zdaj pod tem, kar potrebuje vas, navaja vse agente in delovne naloge, ki trenutno delajo.
-- Nastavitve so videti kot nastavitve samega iPhona: združene vrstice s svojimi simboli vodijo do računov agentov, strežnikov in ključa OpenAI, različica aplikacije pa je čisto spodaj.
-- Gumb za zapiranje znova zavrne vprašanje, dovoljenje ali načrt za delovne prostore na strežniku, ne da bi ustavil agenta; tudi vprašanje delovnega naloga ga ima.
-- Aplikacija za iPhone ob zagonu ne ostane več črna.
+- Pripomoček se zdaj zažene in se prikaže v galeriji pripomočkov. Imenuje se Dango Agents, pred naslovom nosi D aplikacije in ostane posodobljen, dokler je aplikacija odprta; po petih minutah brez novic pokaže, kako stari so njegovi podatki.
+- Vrstice prvega zaslona so videti kot vrstice delovnega prostora: simbol agenta v njegovi barvi, stanje v eni vrstici v pripadajoči barvi in pod njim delovni prostor in Mac.
+- Nov delovni prostor ustvarite iz vrstice na koncu skupine vsakega Maca.
+- Besedila, ki na iPhonu pomenijo nekaj drugega kot na Macu, imajo svoj prevod, prevodi pa sledijo nagovoru in izrazom iz glosarja.
 
 ## Agenti
-- Preverjeno s Claude Code 2.1.350, Codex 0.178.0 in OpenCode 2.5.1.
+- Preverjeno s Claude Code 2.1.351, Codex 0.178.0 in OpenCode 2.5.1.
 
-## Zanesljivost
-- Obnovljena postavitev oken se prebere natanko tako, kot je bila shranjena.
+## Prevodi
+- Francoščina, italijanščina in poljščina razlikujejo med »Uveljavi« in »Povrni«, danščina, grščina in turščina pa imena vlog znotraj stavka pišejo z malo začetnico.

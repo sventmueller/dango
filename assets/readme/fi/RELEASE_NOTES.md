@@ -1,12 +1,11 @@
 ## iPhone
-- Koti-valikon ja lukitusnäytön widget näyttää, mikä odottaa sinua, mikä epäonnistui ja mikä on juuri nyt työn alla; rivin napauttaminen avaa sen ketjun.
-- Ensimmäinen näkymä luettelee nyt kaikki työssä olevat agentit ja työtilaukset sen alla, mikä tarvitsee sinua.
-- Asetukset näyttävät iPhonen omilta: ryhmitellyt rivit symboleineen vievät agenttien tileihin, palvelimiin ja OpenAI-avaimeen, ja sovelluksen versio on alimpana.
-- Sulkemispainike hylkää taas kysymyksen, luvan tai suunnitelman palvelimella olevissa työtiloissa pysäyttämättä agenttia; myös työtilauksen kysymyksessä on sellainen.
-- iPhone-sovellus ei enää jää mustaksi käynnistettäessä.
+- Widget käynnistyy nyt ja näkyy widgetgalleriassa. Sen nimi on Dango Agents, sen otsikon edessä on sovelluksen D, ja se pysyy ajan tasalla niin kauan kuin sovellus on auki; kun uutta tietoa ei ole tullut viiteen minuuttiin, se näyttää tietojensa iän.
+- Ensimmäisen näkymän rivit näyttävät samalta kuin työtilan rivit: agentin symboli sen omassa värissä, tila yhdellä rivillä siihen kuuluvassa värissä ja sen alla työtila ja Mac.
+- Uuden työtilan luot jokaisen Macin ryhmän lopussa olevasta rivistä.
+- Teksteillä, jotka tarkoittavat iPhonessa eri asiaa kuin Macissa, on oma käännöksensä, ja käännökset noudattavat sanaston puhuttelumuotoa ja termejä.
 
 ## Agentit
-- Tarkistettu versioilla Claude Code 2.1.350, Codex 0.178.0 ja OpenCode 2.5.1.
+- Tarkistettu versioilla Claude Code 2.1.351, Codex 0.178.0 ja OpenCode 2.5.1.
 
-## Luotettavuus
-- Palautettu ikkunoiden asettelu luetaan takaisin täsmälleen sellaisena kuin se tallennettiin.
+## Käännökset
+- Ranska, italia ja puola erottavat toisistaan ”Tee sittenkin” ja ”Palauta”, ja tanska, kreikka ja turkki kirjoittavat roolien nimet virkkeen sisällä pienellä alkukirjaimella.

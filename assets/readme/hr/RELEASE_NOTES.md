@@ -1,12 +1,11 @@
 ## iPhone
-- Widget za početni zaslon i zaključani zaslon prikazuje što te čeka, što nije uspjelo i što upravo radi; dodir na redak otvara njegovu nit.
-- Prvi zaslon sada ispod onoga što treba tebe navodi svakog agenta i svaki radni nalog koji upravo radi.
-- Postavke izgledaju kao one samog iPhonea: grupirani retci sa svojim simbolima vode do računa agenata, poslužitelja i OpenAI ključa, a verzija aplikacije nalazi se na dnu.
-- Tipka za zatvaranje ponovno odbija pitanje, dozvolu ili plan za radne prostore na poslužitelju, a da ne zaustavi agenta; i pitanje radnog naloga ima takvu tipku.
-- Aplikacija za iPhone više ne ostaje crna pri pokretanju.
+- Widget se sada pokreće i pojavljuje se u galeriji widgeta. Zove se Dango Agents, ispred naslova nosi D aplikacije i ostaje ažuran dok je aplikacija otvorena; nakon pet minuta bez novosti pokazuje koliko su njegovi podaci stari.
+- Retci prvog zaslona izgledaju kao retci radnog prostora: simbol agenta u njegovoj boji, status u jednom retku u boji koja mu pripada, a ispod njega radni prostor i Mac.
+- Novi radni prostor stvarate iz retka na kraju grupe svakog Maca.
+- Tekstovi koji na iPhoneu znače nešto drugo nego na Macu imaju vlastiti prijevod, a prijevodi slijede oslovljavanje i pojmove iz pojmovnika.
 
 ## Agenti
-- Provjereno s Claude Code 2.1.350, Codex 0.178.0 i OpenCode 2.5.1.
+- Provjereno s Claude Code 2.1.351, Codex 0.178.0 i OpenCode 2.5.1.
 
-## Pouzdanost
-- Vraćeni raspored prozora čita se točno onako kako je bio spremljen.
+## Prijevodi
+- Francuski, talijanski i poljski razlikuju “Ponovi” i “Vrati”, a danski, grčki i turski pišu nazive uloga malim slovom unutar rečenice.

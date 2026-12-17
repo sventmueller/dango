@@ -25,6 +25,7 @@ pub(super) fn upload(sh: &mut dyn Shell, target: &Path) -> Result<(), String> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let named = (std::env::var(KEY_ID).ok(), std::env::var(ISSUER_ID).ok());
     let credentials = home.and_then(|home| credentials(&home, named));
+    super::starts(sh, target)?;
     upload_with(sh, target, credentials, &build_number())
 }
 

@@ -1,12 +1,11 @@
 ## iPhone
-- Widget untuk Layar Utama dan Layar Terkunci menampilkan apa yang menunggu Anda, apa yang gagal, dan apa yang sedang bekerja saat ini; mengetuk sebuah baris akan membuka thread-nya.
-- Layar pertama kini mencantumkan setiap agen dan order kerja yang sedang berjalan, di bawah hal-hal yang memerlukan Anda.
-- Pengaturan kini tampak seperti milik iPhone sendiri: baris yang dikelompokkan beserta simbolnya mengarah ke akun agen, server, dan kunci OpenAI, dan versi app ada di bagian paling bawah.
-- Tombol tutup kembali menolak pertanyaan, izin, atau rencana untuk ruang kerja di server, tanpa menghentikan agen; pertanyaan dari order kerja juga memilikinya.
-- App iPhone tidak lagi tetap hitam saat dibuka.
+- Widget kini dapat dimulai dan muncul di galeri widget. Namanya Dango Agents, huruf D milik app ada di depan judulnya, dan widget tetap terbaru selama app terbuka; setelah lima menit tanpa kabar baru, widget menampilkan usia datanya.
+- Baris di layar pertama tampak seperti baris di ruang kerja: simbol agen dalam warnanya, status dalam satu baris dengan warna yang sesuai, dan di bawahnya ruang kerja serta Mac.
+- Anda membuat ruang kerja baru dari baris di akhir grup setiap Mac.
+- Teks yang di iPhone bermakna lain daripada di Mac kini memiliki terjemahan sendiri, dan terjemahan mengikuti bentuk sapaan dan istilah dalam glosarium.
 
 ## Agen
-- Diperiksa terhadap Claude Code 2.1.350, Codex 0.178.0, dan OpenCode 2.5.1.
+- Diperiksa terhadap Claude Code 2.1.351, Codex 0.178.0, dan OpenCode 2.5.1.
 
-## Keandalan
-- Tata letak jendela yang dipulihkan terbaca kembali persis seperti saat disimpan.
+## Terjemahan
+- Bahasa Prancis, Italia, dan Polandia membedakan “Ulang” dan “Kembalikan”, dan bahasa Denmark, Yunani, dan Turki menulis nama peran dengan huruf kecil di dalam kalimat.

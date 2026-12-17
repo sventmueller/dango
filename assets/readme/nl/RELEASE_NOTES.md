@@ -1,12 +1,11 @@
 ## iPhone
-- Een widget voor het beginscherm en het toegangsscherm toont wat op je wacht, wat is mislukt en wat er nu bezig is; een tik op een rij opent de bijbehorende thread.
-- Het eerste scherm toont nu elke agent en elke werkorder die bezig is, onder wat jou nodig heeft.
-- De instellingen zien eruit als die van de iPhone zelf: gegroepeerde rijen met hun symbolen leiden naar de accounts van de agents, de servers en de OpenAI-sleutel, en de versie van de app staat onderaan.
-- De sluitknop wijst weer een vraag, een toestemming of een plan af voor werkruimtes op een server, zonder de agent te stoppen; ook de vraag van een werkorder heeft er een.
-- De iPhone-app blijft bij het starten niet meer zwart.
+- De widget start nu en verschijnt in de widgetgalerij. Hij heet Dango Agents, draagt de D van de app voor zijn titel en blijft actueel zolang de app open is; na vijf minuten zonder nieuws toont hij hoe oud zijn gegevens zijn.
+- De rijen van het eerste scherm zien eruit als die van een werkruimte: het symbool van de agent in zijn kleur, de status op één regel in de bijbehorende kleur en daaronder de werkruimte en de Mac.
+- Een nieuwe werkruimte maak je via de rij aan het eind van de groep van elke Mac.
+- Teksten die op de iPhone iets anders betekenen dan op de Mac hebben een eigen vertaling, en de vertalingen volgen de aanspreekvorm en de termen van de woordenlijst.
 
 ## Agents
-- Gecontroleerd met Claude Code 2.1.350, Codex 0.178.0 en OpenCode 2.5.1.
+- Gecontroleerd met Claude Code 2.1.351, Codex 0.178.0 en OpenCode 2.5.1.
 
-## Betrouwbaarheid
-- Een herstelde vensterindeling wordt precies zo teruggelezen als ze is bewaard.
+## Vertalingen
+- Frans, Italiaans en Pools houden 'Opnieuw' en 'Zet terug' uit elkaar, en Deens, Grieks en Turks schrijven namen van rollen binnen een zin met een kleine letter.

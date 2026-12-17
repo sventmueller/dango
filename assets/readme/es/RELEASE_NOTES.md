@@ -1,12 +1,11 @@
 ## iPhone
-- Un widget para la pantalla de inicio y la pantalla bloqueada muestra lo que te espera, lo que ha fallado y lo que está trabajando ahora mismo; al tocar una fila se abre su hilo.
-- La primera pantalla ahora muestra todos los agentes y órdenes de trabajo en marcha, debajo de lo que te necesita.
-- Los ajustes se parecen a los del propio iPhone: filas agrupadas con sus símbolos llevan a las cuentas de los agentes, a los servidores y a la clave de OpenAI, y la versión de la app aparece abajo del todo.
-- El botón de cerrar vuelve a rechazar una pregunta, un permiso o un plan en los espacios de trabajo de un servidor, sin detener al agente; la pregunta de una orden de trabajo también tiene uno.
-- La app del iPhone ya no se queda en negro al abrirse.
+- El widget ahora se inicia y aparece en la galería de widgets. Se llama Dango Agents, lleva la D de la app delante de su título y se mantiene al día mientras la app está abierta; tras cinco minutos sin novedades, muestra la antigüedad de sus datos.
+- Las filas de la primera pantalla se ven como las de un espacio de trabajo: el símbolo del agente en su color, el estado en una sola línea con el color que le corresponde y, debajo, el espacio de trabajo y el Mac.
+- Creas un espacio de trabajo nuevo desde la fila que hay al final del grupo de cada Mac.
+- Los textos que en el iPhone significan algo distinto que en el Mac tienen su propia traducción, y las traducciones siguen el tratamiento y los términos del glosario.
 
 ## Agentes
-- Comprobado con Claude Code 2.1.350, Codex 0.178.0 y OpenCode 2.5.1.
+- Comprobado con Claude Code 2.1.351, Codex 0.178.0 y OpenCode 2.5.1.
 
-## Fiabilidad
-- Una disposición de ventanas restaurada se lee exactamente como se guardó.
+## Traducciones
+- El francés, el italiano y el polaco distinguen «Rehacer» y «Restaurar», y el danés, el griego y el turco escriben los nombres de los roles en minúscula dentro de una frase.

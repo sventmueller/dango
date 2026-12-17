@@ -1,12 +1,11 @@
 ## iPhone
-- Widget pro plochu a zamčenou obrazovku ukazuje, co na tebe čeká, co selhalo a co právě pracuje; klepnutím na řádek otevřeš jeho vlákno.
-- První obrazovka teď pod tím, co potřebuje tebe, uvádí všechny agenty a zakázky, které právě pracují.
-- Nastavení vypadá jako nastavení samotného iPhonu: seskupené řádky s jejich symboly vedou k účtům agentů, serverům a klíči OpenAI a verze aplikace je úplně dole.
-- Tlačítko zavření u pracovních prostorů na serveru znovu odmítne dotaz, povolení nebo plán, aniž by zastavilo agenta; dotaz zakázky ho má také.
-- Aplikace pro iPhone už při spuštění nezůstává černá.
+- Widget se nyní spustí a objeví se v galerii widgetů. Jmenuje se Dango Agents, před názvem nese D aplikace a zůstává aktuální, dokud je aplikace otevřená; po pěti minutách bez novinek ukazuje, jak staré jsou jeho údaje.
+- Řádky první obrazovky vypadají jako řádky pracovního prostoru: symbol agenta v jeho barvě, stav na jednom řádku v barvě, která mu odpovídá, a pod ním pracovní prostor a Mac.
+- Nový pracovní prostor vytvoříte z řádku na konci skupiny každého Macu.
+- Texty, které na iPhonu znamenají něco jiného než na Macu, mají vlastní překlad a překlady se řídí oslovením a termíny glosáře.
 
 ## Agenti
-- Ověřeno s Claude Code 2.1.350, Codex 0.178.0 a OpenCode 2.5.1.
+- Ověřeno s Claude Code 2.1.351, Codex 0.178.0 a OpenCode 2.5.1.
 
-## Spolehlivost
-- Obnovené rozvržení oken se načte přesně tak, jak bylo uloženo.
+## Překlady
+- Francouzština, italština a polština rozlišují „Opakovat akci“ a „Vrátit“ a dánština, řečtina a turečtina píší názvy rolí uvnitř věty malými písmeny.

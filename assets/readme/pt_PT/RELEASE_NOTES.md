@@ -1,12 +1,11 @@
 ## iPhone
-- Um widget para o ecrã principal e o ecrã bloqueado mostra o que está à sua espera, o que falhou e o que está a trabalhar neste momento; um toque numa linha abre a respetiva thread.
-- O primeiro ecrã passa a listar cada agente e ordem de trabalho em curso, abaixo do que precisa de si.
-- As definições têm o aspeto das do próprio iPhone: linhas agrupadas com os respetivos símbolos levam às contas dos agentes, aos servidores e à chave da OpenAI, e a versão da aplicação aparece no fundo.
-- O botão de fechar volta a recusar uma pergunta, uma permissão ou um plano em espaços de trabalho num servidor, sem parar o agente; a pergunta de uma ordem de trabalho também tem um.
-- A aplicação para iPhone já não fica preta ao arrancar.
+- O widget passa a arrancar e a aparecer na galeria de widgets. Chama-se Dango Agents, tem o D da aplicação antes do título e mantém-se atualizado enquanto a aplicação estiver aberta; após cinco minutos sem novidades, mostra a idade dos dados.
+- As linhas do primeiro ecrã têm o aspeto das de um espaço de trabalho: o símbolo do agente na respetiva cor, o estado numa só linha na cor correspondente e, por baixo, o espaço de trabalho e o Mac.
+- Cria um novo espaço de trabalho a partir da linha no fim do grupo de cada Mac.
+- Os textos que no iPhone significam algo diferente do que no Mac têm tradução própria, e as traduções seguem o tratamento e os termos do glossário.
 
 ## Agentes
-- Verificado com o Claude Code 2.1.350, o Codex 0.178.0 e o OpenCode 2.5.1.
+- Verificado com o Claude Code 2.1.351, o Codex 0.178.0 e o OpenCode 2.5.1.
 
-## Fiabilidade
-- Uma disposição de janelas restaurada é lida exatamente como foi guardada.
+## Traduções
+- O francês, o italiano e o polaco distinguem “Refazer” e “Reverter”, e o dinamarquês, o grego e o turco escrevem os nomes das funções em minúsculas dentro de uma frase.

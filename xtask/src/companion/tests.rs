@@ -312,3 +312,12 @@ fn entitlements_name_the_container_its_environment_and_the_push_environment() {
     assert_ne!(hash(&development), hash(&production));
     assert_eq!(hash(&development), hash(&entitlements_plist(false, "development")));
 }
+
+#[test]
+fn the_launched_process_is_read_from_what_simctl_printed() {
+    assert_eq!(
+        process_of(&format!("{COMPANION_BUNDLE_ID}: 4711\n")).as_deref(),
+        Some("4711")
+    );
+    assert_eq!(process_of("An error was encountered"), None);
+}
