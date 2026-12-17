@@ -63,11 +63,7 @@ fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<
     if check {
         return lint(sh, target);
     }
-    let program = build(sh, target)?;
-    let app = assemble(target, &program)?;
-    widget::embed(sh, target, &app, &widget::Platform::Simulator, &|plist| plist)?;
-    // The simulator runs as a Mac process, whose signature may not carry iCloud entitlements without a profile.
-    sh.run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
+    let app = simulator_app(sh, target)?;
     let device = device(sh)?;
     if show {
         // Xcode 27 replaced the Simulator app with DeviceHub; older ones still have it.
@@ -101,6 +97,53 @@ fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<
         println!("{}", picture.display());
     }
     Ok(())
+}
+
+/// The app built, bundled and signed for the simulator.
+fn simulator_app(sh: &mut dyn Shell, target: &Path) -> Result<PathBuf, String> {
+    let program = build(sh, target)?;
+    let app = assemble(target, &program)?;
+    widget::embed(sh, target, &app, &widget::Platform::Simulator, &|plist| plist)?;
+    // The simulator runs as a Mac process, whose signature may not carry iCloud entitlements without a profile.
+    sh.run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
+    Ok(app)
+}
+
+/// How long the app has to keep running in the simulator before an upload.
+const START: Duration = Duration::from_secs(5);
+
+/// Starts the app with its sample data in the simulator and fails when it stopped running within `START`, since objc2
+/// checks a class against UIKit only when the running app first uses it, which no compiler run sees.
+fn starts(sh: &mut dyn Shell, target: &Path) -> Result<(), String> {
+    let app = simulator_app(sh, target)?;
+    let device = device(sh)?;
+    sh.run(simctl().args(["install", &device]).arg(&app))?;
+    let log = dir(target).join("app.log");
+    let launched = sh.stdout(
+        simctl()
+            .args(["launch", "--terminate-running-process"])
+            .arg(format!("--stderr={}", log.display()))
+            .args([&device, COMPANION_BUNDLE_ID, "-demo"]),
+    )?;
+    let process = process_of(&launched).ok_or(format!("simctl launch named no process: {launched}"))?;
+    std::thread::sleep(START);
+    let running = sh
+        .output(Command::new("ps").args(["-p", &process]))
+        .is_ok_and(|out| out.status.success());
+    if !running {
+        return Err(format!(
+            "the app stopped within {} s of its start in the simulator, so it is not uploaded; its output is in {}",
+            START.as_secs(),
+            log.display()
+        ));
+    }
+    sh.run(simctl().args(["terminate", &device, COMPANION_BUNDLE_ID]))
+}
+
+/// The process id in what `simctl launch` printed, `<bundle id>: <pid>`.
+fn process_of(launched: &str) -> Option<String> {
+    let (_, id) = launched.trim().rsplit_once(": ")?;
+    id.parse::<u32>().ok().map(|n| n.to_string())
 }
 
 fn dir(target: &Path) -> PathBuf {

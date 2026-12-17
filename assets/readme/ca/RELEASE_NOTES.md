@@ -1,12 +1,11 @@
 ## iPhone
-- Un giny per a la pantalla d’inici i la pantalla bloquejada mostra què t’espera, què ha fallat i què està treballant ara mateix; en tocar una fila s’obre el seu fil.
-- La primera pantalla ara mostra tots els agents i ordres de treball en marxa, a sota del que necessita la teva atenció.
-- La configuració s’assembla a la del mateix iPhone: files agrupades amb els seus símbols porten als comptes dels agents, als servidors i a la clau d’OpenAI, i la versió de l’app és a baix de tot.
-- El botó de tancar torna a rebutjar una pregunta, un permís o un pla per als espais de treball d’un servidor, sense aturar l’agent; la pregunta d’una ordre de treball també en té un.
-- L’app de l’iPhone ja no es queda en negre en obrir-se.
+- El giny ara s’inicia i apareix a la galeria de ginys. Es diu Dango Agents, porta la D de l’app davant del títol i es manté actualitzat mentre l’app està oberta; després de cinc minuts sense novetats, mostra l’antiguitat de les seves dades.
+- Les files de la primera pantalla tenen l’aspecte de les d’un espai de treball: el símbol de l’agent en el seu color, l’estat en una sola línia amb el color que li correspon i, a sota, l’espai de treball i el Mac.
+- Crees un espai de treball nou des de la fila del final del grup de cada Mac.
+- Els textos que a l’iPhone volen dir una altra cosa que al Mac tenen la seva pròpia traducció, i les traduccions segueixen el tractament i els termes del glossari.
 
 ## Agents
-- Comprovat amb Claude Code 2.1.350, Codex 0.178.0 i OpenCode 2.5.1.
+- Comprovat amb Claude Code 2.1.351, Codex 0.178.0 i OpenCode 2.5.1.
 
-## Fiabilitat
-- Una disposició de finestres restaurada es llegeix exactament tal com es va desar.
+## Traduccions
+- El francès, l’italià i el polonès distingeixen “Refés” i “Reverteix”, i el danès, el grec i el turc escriuen els noms dels rols en minúscula dins d’una frase.

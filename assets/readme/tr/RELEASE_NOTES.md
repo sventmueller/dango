@@ -1,12 +1,11 @@
 ## iPhone
-- Ana Ekran ve Kilitli Ekran için bir araç takımı, sizi neyin beklediğini, neyin başarısız olduğunu ve şu anda neyin çalıştığını gösterir; bir satıra dokunmak onun sohbetini açar.
-- İlk ekran artık sizi bekleyenlerin altında, çalışan her ajanı ve her iş emrini listeler.
-- Ayarlar iPhone’un kendi ayarlarına benziyor: simgeleriyle gruplanmış satırlar ajan hesaplarına, sunuculara ve OpenAI anahtarına götürür, uygulamanın sürümü de en altta yer alır.
-- Kapat düğmesi, bir sunucudaki çalışma alanları için bir soruyu, bir izni veya bir planı ajanı durdurmadan yeniden reddeder; bir iş emrinin sorusunda da bu düğme vardır.
-- iPhone uygulaması açılışta artık siyah kalmaz.
+- Araç takımı artık başlıyor ve araç takımı galerisinde görünüyor. Dango Agents adını taşır, başlığının önünde uygulamanın D harfi bulunur ve uygulama açık olduğu sürece güncel kalır; beş dakika boyunca yeni bilgi gelmezse verilerinin ne kadar eski olduğunu gösterir.
+- İlk ekranın satırları bir çalışma alanının satırlarına benziyor: ajanın simgesi kendi renginde, durum tek satırda ona karşılık gelen renkte ve altında çalışma alanı ile Mac.
+- Yeni bir çalışma alanını her Mac’in grubunun sonundaki satırdan oluşturursunuz.
+- iPhone’da Mac’tekinden farklı bir anlam taşıyan metinlerin artık kendi çevirisi var ve çeviriler sözlükteki hitap şeklini ve terimleri izliyor.
 
 ## Ajanlar
-- Claude Code 2.1.350, Codex 0.178.0 ve OpenCode 2.5.1 ile denetlendi.
+- Claude Code 2.1.351, Codex 0.178.0 ve OpenCode 2.5.1 ile denetlendi.
 
-## Güvenilirlik
-- Geri yüklenen bir pencere yerleşimi, tam olarak kaydedildiği gibi geri okunur.
+## Çeviriler
+- Fransızca, İtalyanca ve Lehçe “Yinele” ile “Geri Döndür” komutlarını birbirinden ayırıyor; Danca, Yunanca ve Türkçe ise rol adlarını cümle içinde küçük harfle yazıyor.

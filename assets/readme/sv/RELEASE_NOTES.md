@@ -1,12 +1,11 @@
 ## iPhone
-- En widget för hemskärmen och låsskärmen visar vad som väntar på dig, vad som misslyckades och vad som arbetar just nu; ett tryck på en rad öppnar dess tråd.
-- Den första skärmen listar nu alla agenter och arbetsordrar som är igång, under det som behöver dig.
-- Inställningarna ser ut som iPhones egna: grupperade rader med sina symboler leder till agenternas konton, servrarna och OpenAI-nyckeln, och appens version står längst ned.
-- Stängningsknappen avvisar åter en fråga, en behörighet eller en plan för arbetsytor på en server, utan att stoppa agenten; även en arbetsorders fråga har en.
-- iPhone-appen förblir inte längre svart vid start.
+- Widgeten startar nu och visas i widgetgalleriet. Den heter Dango Agents, har appens D framför sin titel och håller sig aktuell så länge appen är öppen; efter fem minuter utan nyheter visar den hur gamla dess data är.
+- Raderna på den första skärmen ser ut som en arbetsytas: agentens symbol i sin färg, statusen på en rad i den färg som hör till och under den arbetsytan och Macen.
+- Du skapar en ny arbetsyta från raden i slutet av varje Macs grupp.
+- Texter som betyder något annat på iPhone än på Mac har en egen översättning, och översättningarna följer ordlistans tilltal och termer.
 
 ## Agenter
-- Kontrollerad mot Claude Code 2.1.350, Codex 0.178.0 och OpenCode 2.5.1.
+- Kontrollerad mot Claude Code 2.1.351, Codex 0.178.0 och OpenCode 2.5.1.
 
-## Tillförlitlighet
-- En återställd fönsterlayout läses tillbaka exakt som den sparades.
+## Översättningar
+- Franska, italienska och polska skiljer på ”Gör om” och ”Återställ”, och danska, grekiska och turkiska skriver rollnamn med liten bokstav inuti en mening.

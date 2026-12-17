@@ -1,12 +1,11 @@
 ## iPhone
-- Widget untuk Skrin Utama dan Skrin Kunci menunjukkan perkara yang menunggu anda, yang gagal dan yang sedang berjalan sekarang; ketikan pada satu baris membuka thread-nya.
-- Skrin pertama kini menyenaraikan setiap ejen dan pesanan kerja yang sedang bekerja, di bawah perkara yang memerlukan anda.
-- Tetapan kini kelihatan seperti tetapan iPhone sendiri: baris berkumpulan dengan simbolnya membawa ke akaun ejen, pelayan dan kunci OpenAI, dan versi app berada di bahagian paling bawah.
-- Butang tutup sekali lagi menolak soalan, keizinan atau pelan untuk ruang kerja pada pelayan, tanpa menghentikan ejen; soalan pesanan kerja juga mempunyai butang itu.
-- App iPhone tidak lagi kekal hitam semasa dilancarkan.
+- Widget kini bermula dan muncul dalam galeri widget. Namanya Dango Agents, ia membawa huruf D app di hadapan tajuknya dan kekal terkini selagi app dibuka; selepas lima minit tanpa berita baharu, ia menunjukkan usia datanya.
+- Baris pada skrin pertama kelihatan seperti baris ruang kerja: simbol ejen dalam warnanya, status pada satu baris dalam warna yang sepadan, dan di bawahnya ruang kerja serta Mac.
+- Anda mencipta ruang kerja baharu daripada baris di hujung kumpulan setiap Mac.
+- Teks yang membawa maksud lain pada iPhone berbanding pada Mac mempunyai terjemahan tersendiri, dan terjemahan mengikut bentuk sapaan dan istilah glosari.
 
 ## Ejen
-- Disemak dengan Claude Code 2.1.350, Codex 0.178.0 dan OpenCode 2.5.1.
+- Disemak dengan Claude Code 2.1.351, Codex 0.178.0 dan OpenCode 2.5.1.
 
-## Kebolehpercayaan
-- Susun atur tetingkap yang dipulihkan dibaca semula tepat seperti yang disimpan.
+## Terjemahan
+- Bahasa Perancis, Itali dan Poland membezakan “Buat Semula” dan “Kembalikan”, dan bahasa Denmark, Greek dan Turki menulis nama peranan dalam huruf kecil di dalam ayat.

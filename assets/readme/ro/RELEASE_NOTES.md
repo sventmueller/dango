@@ -1,12 +1,11 @@
 ## iPhone
-- Un widget pentru ecranul principal și ecranul de blocare arată ce vă așteaptă, ce a eșuat și ce lucrează chiar acum; o atingere pe un rând îi deschide conversația.
-- Primul ecran listează acum fiecare agent și ordin de lucru aflat în lucru, sub ceea ce are nevoie de dumneavoastră.
-- Configurările arată ca ale iPhone-ului: rânduri grupate, cu simbolurile lor, duc la conturile agenților, la servere și la cheia OpenAI, iar versiunea aplicației se află în partea de jos.
-- Butonul de închidere respinge din nou o întrebare, o permisiune sau un plan pentru spațiile de lucru de pe un server, fără a opri agentul; și întrebarea unui ordin de lucru are unul.
-- Aplicația pentru iPhone nu mai rămâne neagră la pornire.
+- Widgetul pornește acum și apare în galeria de widgeturi. Se numește Dango Agents, poartă litera D a aplicației în fața titlului și rămâne actualizat cât timp aplicația este deschisă; după cinci minute fără noutăți arată cât de vechi sunt datele sale.
+- Rândurile primului ecran arată ca acelea ale unui spațiu de lucru: simbolul agentului în culoarea sa, starea pe un singur rând în culoarea corespunzătoare și, dedesubt, spațiul de lucru și Mac-ul.
+- Creați un spațiu de lucru nou din rândul de la sfârșitul grupului fiecărui Mac.
+- Textele care pe iPhone înseamnă altceva decât pe Mac au propria traducere, iar traducerile urmează forma de adresare și termenii din glosar.
 
 ## Agenți
-- Verificat cu Claude Code 2.1.350, Codex 0.178.0 și OpenCode 2.5.1.
+- Verificat cu Claude Code 2.1.351, Codex 0.178.0 și OpenCode 2.5.1.
 
-## Fiabilitate
-- Un aranjament al ferestrelor restaurat este citit înapoi exact așa cum a fost salvat.
+## Traduceri
+- Franceza, italiana și poloneza fac diferența între „Refaceți” și „Reveniți”, iar daneza, greaca și turca scriu numele rolurilor cu literă mică în interiorul propoziției.

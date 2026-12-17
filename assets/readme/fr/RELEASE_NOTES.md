@@ -1,12 +1,11 @@
 ## iPhone
-- Un widget pour l’écran d’accueil et l’écran verrouillé affiche ce qui vous attend, ce qui a échoué et ce qui travaille en ce moment ; toucher une ligne ouvre son fil.
-- Le premier écran liste désormais chaque agent et chaque ordre de travail en cours, sous ce qui requiert votre attention.
-- Les réglages ressemblent à ceux de l’iPhone : des lignes groupées avec leurs symboles mènent aux comptes des agents, aux serveurs et à la clé d’OpenAI, et la version de l’app figure tout en bas.
-- Le bouton de fermeture refuse de nouveau une question, une autorisation ou un plan pour les espaces de travail situés sur un serveur, sans arrêter l’agent ; la question d’un ordre de travail en a un aussi.
-- L’app iPhone ne reste plus noire au lancement.
+- Le widget démarre désormais et apparaît dans la galerie de widgets. Il s’appelle Dango Agents, porte le D de l’app devant son titre et reste à jour tant que l’app est ouverte ; après cinq minutes sans nouvelles, il indique l’âge de ses données.
+- Les lignes du premier écran ressemblent à celles d’un espace de travail : le symbole de l’agent dans sa couleur, l’état sur une seule ligne dans la couleur qui lui correspond et, en dessous, l’espace de travail et le Mac.
+- Vous créez un nouvel espace de travail depuis la ligne située à la fin du groupe de chaque Mac.
+- Les textes qui signifient autre chose sur l’iPhone que sur le Mac ont leur propre traduction, et les traductions suivent la manière de s’adresser à l’utilisateur et les termes du glossaire.
 
 ## Agents
-- Vérifié avec Claude Code 2.1.350, Codex 0.178.0 et OpenCode 2.5.1.
+- Vérifié avec Claude Code 2.1.351, Codex 0.178.0 et OpenCode 2.5.1.
 
-## Fiabilité
-- Une disposition de fenêtres restaurée se relit exactement telle qu’elle a été enregistrée.
+## Traductions
+- Le français, l’italien et le polonais distinguent « Rétablir » et « Revenir », et le danois, le grec et le turc écrivent les noms de rôles en minuscules au sein d’une phrase.
