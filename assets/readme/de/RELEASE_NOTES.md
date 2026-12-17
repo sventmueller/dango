@@ -1,11 +1,12 @@
+## Server
+- Der Server behält jetzt die Agenten- und Terminal-Tabs der Arbeitsbereiche, die er betreibt. Ein auf dem Mac oder dem iPhone geöffneter Tab ist überall derselbe, auch für Arbeitsbereiche auf entfernten Servern, und ein Tab in einem Ordner, dem du noch nicht vertraust, erscheint gesperrt, bis du ihm vertraust.
+- Mac und iPhone bleiben bei Netzwechseln, Neustarts und erneuten Verbindungen beim Server: Ein Prompt geht genau einmal hinaus, keine Aktualisierung geht verloren, und wo unklar bleibt, ob eine Nachricht angekommen ist, sagt die App das, statt sie erneut zu senden.
+
 ## iPhone
-- Das Widget startet jetzt und erscheint in der Widget-Galerie. Es heißt Dango Agents, trägt das D der App vor seinem Titel und bleibt aktuell, solange die App offen ist; nach fünf Minuten ohne Neuigkeiten zeigt es sein Alter.
-- Die Zeilen des ersten Bildschirms sehen aus wie die eines Arbeitsbereichs: das Symbol des Agenten in seiner Farbe, der Status in einer Zeile in der Farbe seines Zustands und darunter Arbeitsbereich und Mac.
-- Einen neuen Arbeitsbereich legst du über die Zeile am Ende der Gruppe jedes Macs an.
-- Texte, die auf dem iPhone etwas anderes meinen als auf dem Mac, haben eine eigene Übersetzung, und die Übersetzungen folgen Anrede und Begriffen des Glossars.
+- Das iPhone liest die Tabs vom Server, sodass ein auf dem Mac geöffneter Thread sofort erscheint.
+
+## Unter der Haube
+- Die App ruft das System an mehr Stellen über geprüfte Schnittstellen auf, und CloudKit und die Bedienungshilfen über überprüfte Anbindungen.
 
 ## Agenten
-- Geprüft mit Claude Code 2.1.351, Codex 0.178.0 und OpenCode 2.5.1.
-
-## Übersetzungen
-- Französisch, Italienisch und Polnisch unterscheiden Wiederholen und Zurücksetzen, und Dänisch, Griechisch und Türkisch schreiben Rollennamen im Satz klein.
+- Geprüft mit Claude Code 2.1.352, Codex 0.179.0 und OpenCode 2.6.3.

@@ -1,11 +1,12 @@
+## Máy chủ
+- Máy chủ giờ đây giữ các tab tác nhân và terminal của những không gian làm việc mà nó chạy. Một tab được mở trên Mac hoặc iPhone là cùng một tab ở mọi nơi, kể cả với các không gian làm việc trên máy chủ từ xa, và một tab trong thư mục mà bạn chưa tin cậy sẽ hiển thị bị khóa cho đến khi bạn tin cậy thư mục đó.
+- Mac và iPhone vẫn kết nối với máy chủ qua các lần đổi mạng, khởi động lại và kết nối lại: một prompt chỉ được gửi đi một lần, không bản cập nhật nào bị mất, và khi vẫn chưa rõ một tin nhắn đã đến hay chưa, ứng dụng sẽ cho biết điều đó thay vì gửi lại.
+
 ## iPhone
-- Tiện ích giờ khởi động được và xuất hiện trong thư viện tiện ích. Tiện ích có tên Dango Agents, mang chữ D của ứng dụng trước tiêu đề và luôn được cập nhật khi ứng dụng đang mở; sau năm phút không có tin mới, tiện ích cho biết dữ liệu đã cũ bao lâu.
-- Các hàng trên màn hình đầu tiên trông giống các hàng của một không gian làm việc: biểu tượng của tác nhân theo màu của tác nhân, trạng thái trên một dòng theo màu tương ứng, và bên dưới là không gian làm việc và máy Mac.
-- Bạn tạo không gian làm việc mới từ hàng ở cuối nhóm của mỗi máy Mac.
-- Những văn bản có nghĩa khác trên iPhone so với trên Mac có bản dịch riêng, và các bản dịch tuân theo cách xưng hô và thuật ngữ của bảng thuật ngữ.
+- iPhone đọc các tab từ máy chủ, nên một luồng được mở trên Mac sẽ xuất hiện ngay lập tức.
+
+## Bên trong
+- Ứng dụng gọi hệ thống qua các giao diện đã được kiểm tra ở nhiều chỗ hơn, và gọi CloudKit cùng Trợ năng qua các liên kết đã được rà soát.
 
 ## Tác nhân
-- Đã kiểm tra với Claude Code 2.1.351, Codex 0.178.0 và OpenCode 2.5.1.
-
-## Bản dịch
-- Tiếng Pháp, tiếng Ý và tiếng Ba Lan phân biệt “Làm lại” và “Hoàn nguyên”, còn tiếng Đan Mạch, tiếng Hy Lạp và tiếng Thổ Nhĩ Kỳ viết tên vai trò bằng chữ thường trong câu.
+- Đã kiểm tra với Claude Code 2.1.352, Codex 0.179.0 và OpenCode 2.6.3.

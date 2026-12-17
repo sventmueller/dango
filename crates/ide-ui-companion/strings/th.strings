@@ -63,3 +63,5 @@
 "Immer ablehnen" = "ปฏิเสธเสมอ";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "แอปบน Mac ไม่รู้จักคำสั่งนี้";
 "Das Konto gibt es auf dem Mac nicht mehr." = "บัญชีนี้ไม่มีอยู่บน Mac แล้ว";
+"Ein Bild des Prompts kam nicht an." = "ภาพหนึ่งของพรอมต์ไม่มาถึง";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "ไม่ชัดเจนว่าคำสั่งถูกดำเนินการแล้วหรือไม่";

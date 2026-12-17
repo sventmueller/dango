@@ -63,3 +63,5 @@
 "Immer ablehnen" = "हमेशा अस्वीकार करें";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Mac पर ऐप इस कमांड को नहीं जानता।";
 "Das Konto gibt es auf dem Mac nicht mehr." = "यह खाता अब Mac पर मौजूद नहीं है।";
+"Ein Bild des Prompts kam nicht an." = "प्रॉम्प्ट की एक छवि नहीं पहुँची।";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "यह साफ़ नहीं है कि कमांड चलाई गई या नहीं।";

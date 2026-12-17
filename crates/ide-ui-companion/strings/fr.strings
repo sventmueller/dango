@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Toujours refuser";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "L’app sur le Mac ne connaît pas cette commande.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Le compte n’existe plus sur le Mac.";
+"Ein Bild des Prompts kam nicht an." = "Une image du prompt n’est pas arrivée.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "On ne sait pas si la commande a été exécutée.";

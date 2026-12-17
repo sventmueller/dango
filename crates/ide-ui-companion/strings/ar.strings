@@ -63,3 +63,5 @@
 "Immer ablehnen" = "الرفض دائمًا";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "لا يعرف التطبيق على Mac هذا الأمر.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "لم يعد الحساب موجودًا على Mac.";
+"Ein Bild des Prompts kam nicht an." = "لم تصل إحدى صور الموجّه.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "ليس واضحًا ما إذا كان الأمر قد نُفِّذ.";

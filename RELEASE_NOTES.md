@@ -1,11 +1,12 @@
+## Server
+- The server now keeps the agent and terminal tabs of the workspaces it runs. A tab opened on the Mac or the iPhone is the same tab everywhere, also for workspaces on remote servers, and a tab in a folder you have not trusted yet shows locked until you trust it.
+- The Mac and the iPhone stay with the server through network changes, restarts and reconnects: a prompt goes out once, no update is lost, and where it stays unclear whether a message arrived, the app says so instead of sending it again.
+
 ## iPhone
-- The widget now starts and appears in the widget gallery. It is called Dango Agents, carries the app's D in front of its title and stays current while the app is open; after five minutes without news it shows its age.
-- The first screen's rows look like those of a workspace: the agent's symbol in its colour, the status on one line in the colour of its state, and below it the workspace and the Mac.
-- A new workspace is made from the row at the end of each Mac's group.
-- Texts that mean something else on the iPhone than on the Mac have their own translation, and the translations follow the glossary's address and terms.
+- The iPhone reads the tabs from the server, so a thread opened on the Mac appears at once.
+
+## Under the hood
+- The app calls the system through checked interfaces in more places, and CloudKit and Accessibility through reviewed bindings.
 
 ## Agents
-- Checked against Claude Code 2.1.351, Codex 0.178.0 and OpenCode 2.5.1.
-
-## Translations
-- French, Italian and Polish keep Redo and Revert apart, and Danish, Greek and Turkish write role names in lowercase inside a sentence.
+- Checked against Claude Code 2.1.352, Codex 0.179.0 and OpenCode 2.6.3.

@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Hylkää aina";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Macin appi ei tunne tätä komentoa.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Tiliä ei ole enää Macissa.";
+"Ein Bild des Prompts kam nicht an." = "Yksi kehotteen kuvista ei saapunut.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "On epäselvää, suoritettiinko komento.";

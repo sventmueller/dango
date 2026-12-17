@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Vždy zamietnuť";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Aplikácia na Macu tento príkaz nepozná.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Účet už na Macu neexistuje.";
+"Ein Bild des Prompts kam nicht an." = "Jeden obrázok promptu nedorazil.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Nie je jasné, či bol príkaz vykonaný.";

@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Запрещать всегда";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Приложение на Mac не знает эту команду.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Этой учетной записи на Mac больше нет.";
+"Ein Bild des Prompts kam nicht an." = "Одно из изображений промпта не пришло.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Неясно, была ли выполнена команда.";

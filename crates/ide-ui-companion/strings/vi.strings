@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Luôn từ chối";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "Ứng dụng trên Mac không biết lệnh này.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "Tài khoản này không còn trên máy Mac.";
+"Ein Bild des Prompts kam nicht an." = "Một hình ảnh của prompt không đến nơi.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Không rõ lệnh đã được thực hiện hay chưa.";

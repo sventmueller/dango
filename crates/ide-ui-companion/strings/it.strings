@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Rifiuta sempre";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "L’app sul Mac non conosce questo comando.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "L’account non esiste più sul Mac.";
+"Ein Bild des Prompts kam nicht an." = "Un’immagine del prompt non è arrivata.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Non è chiaro se il comando sia stato eseguito.";

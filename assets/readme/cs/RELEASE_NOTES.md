@@ -1,11 +1,12 @@
+## Server
+- Server teď uchovává panely agentů a terminálů pracovních prostorů, které provozuje. Panel otevřený na Macu nebo iPhonu je všude týž panel, i u pracovních prostorů na vzdálených serverech, a panel ve složce, které ještě nedůvěřujete, se zobrazuje zamčený, dokud jí nebudete důvěřovat.
+- Mac a iPhone zůstávají se serverem při změnách sítě, restartech i opětovných připojeních: prompt odejde jen jednou, žádná aktualizace se neztratí, a kde zůstává nejasné, zda zpráva dorazila, aplikace to řekne, místo aby ji poslala znovu.
+
 ## iPhone
-- Widget se nyní spustí a objeví se v galerii widgetů. Jmenuje se Dango Agents, před názvem nese D aplikace a zůstává aktuální, dokud je aplikace otevřená; po pěti minutách bez novinek ukazuje, jak staré jsou jeho údaje.
-- Řádky první obrazovky vypadají jako řádky pracovního prostoru: symbol agenta v jeho barvě, stav na jednom řádku v barvě, která mu odpovídá, a pod ním pracovní prostor a Mac.
-- Nový pracovní prostor vytvoříte z řádku na konci skupiny každého Macu.
-- Texty, které na iPhonu znamenají něco jiného než na Macu, mají vlastní překlad a překlady se řídí oslovením a termíny glosáře.
+- iPhone čte panely ze serveru, takže vlákno otevřené na Macu se objeví hned.
+
+## Pod kapotou
+- Aplikace volá systém na více místech přes ověřená rozhraní a CloudKit a Zpřístupnění přes zkontrolované vazby.
 
 ## Agenti
-- Ověřeno s Claude Code 2.1.351, Codex 0.178.0 a OpenCode 2.5.1.
-
-## Překlady
-- Francouzština, italština a polština rozlišují „Opakovat akci“ a „Vrátit“ a dánština, řečtina a turečtina píší názvy rolí uvnitř věty malými písmeny.
+- Ověřeno s Claude Code 2.1.352, Codex 0.179.0 a OpenCode 2.6.3.

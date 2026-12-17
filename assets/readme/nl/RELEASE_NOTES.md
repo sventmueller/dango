@@ -1,11 +1,12 @@
+## Server
+- De server bewaart nu de agent- en terminaltabbladen van de werkruimtes die hij draait. Een tabblad dat je op de Mac of de iPhone opent, is overal hetzelfde tabblad, ook voor werkruimtes op externe servers, en een tabblad in een map die je nog niet vertrouwt, verschijnt vergrendeld tot je die map vertrouwt.
+- De Mac en de iPhone blijven bij de server tijdens netwerkwisselingen, herstarts en nieuwe verbindingen: een prompt gaat precies één keer de deur uit, er gaat geen update verloren, en waar onduidelijk blijft of een bericht is aangekomen, zegt de app dat in plaats van het opnieuw te sturen.
+
 ## iPhone
-- De widget start nu en verschijnt in de widgetgalerij. Hij heet Dango Agents, draagt de D van de app voor zijn titel en blijft actueel zolang de app open is; na vijf minuten zonder nieuws toont hij hoe oud zijn gegevens zijn.
-- De rijen van het eerste scherm zien eruit als die van een werkruimte: het symbool van de agent in zijn kleur, de status op één regel in de bijbehorende kleur en daaronder de werkruimte en de Mac.
-- Een nieuwe werkruimte maak je via de rij aan het eind van de groep van elke Mac.
-- Teksten die op de iPhone iets anders betekenen dan op de Mac hebben een eigen vertaling, en de vertalingen volgen de aanspreekvorm en de termen van de woordenlijst.
+- De iPhone leest de tabbladen van de server, zodat een thread die op de Mac is geopend meteen verschijnt.
+
+## Onder de motorkap
+- De app roept het systeem op meer plekken aan via gecontroleerde interfaces, en CloudKit en Toegankelijkheid via nagekeken koppelingen.
 
 ## Agents
-- Gecontroleerd met Claude Code 2.1.351, Codex 0.178.0 en OpenCode 2.5.1.
-
-## Vertalingen
-- Frans, Italiaans en Pools houden 'Opnieuw' en 'Zet terug' uit elkaar, en Deens, Grieks en Turks schrijven namen van rollen binnen een zin met een kleine letter.
+- Gecontroleerd met Claude Code 2.1.352, Codex 0.179.0 en OpenCode 2.6.3.

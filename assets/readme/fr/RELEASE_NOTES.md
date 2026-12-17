@@ -1,11 +1,12 @@
+## Serveur
+- Le serveur conserve désormais les onglets d’agent et de terminal des espaces de travail qu’il exécute. Un onglet ouvert sur le Mac ou l’iPhone est le même onglet partout, y compris pour les espaces de travail sur des serveurs distants, et un onglet situé dans un dossier auquel vous ne faites pas encore confiance apparaît verrouillé jusqu’à ce que vous lui fassiez confiance.
+- Le Mac et l’iPhone restent avec le serveur malgré les changements de réseau, les redémarrages et les reconnexions : un prompt n’est envoyé qu’une seule fois, aucune mise à jour n’est perdue et, lorsqu’on ne sait pas si un message est arrivé, l’app vous le dit au lieu de l’envoyer de nouveau.
+
 ## iPhone
-- Le widget démarre désormais et apparaît dans la galerie de widgets. Il s’appelle Dango Agents, porte le D de l’app devant son titre et reste à jour tant que l’app est ouverte ; après cinq minutes sans nouvelles, il indique l’âge de ses données.
-- Les lignes du premier écran ressemblent à celles d’un espace de travail : le symbole de l’agent dans sa couleur, l’état sur une seule ligne dans la couleur qui lui correspond et, en dessous, l’espace de travail et le Mac.
-- Vous créez un nouvel espace de travail depuis la ligne située à la fin du groupe de chaque Mac.
-- Les textes qui signifient autre chose sur l’iPhone que sur le Mac ont leur propre traduction, et les traductions suivent la manière de s’adresser à l’utilisateur et les termes du glossaire.
+- L’iPhone lit les onglets depuis le serveur, si bien qu’un fil ouvert sur le Mac apparaît aussitôt.
+
+## Sous le capot
+- L’app appelle le système au travers d’interfaces vérifiées à davantage d’endroits, et CloudKit et Accessibilité au travers de liaisons relues.
 
 ## Agents
-- Vérifié avec Claude Code 2.1.351, Codex 0.178.0 et OpenCode 2.5.1.
-
-## Traductions
-- Le français, l’italien et le polonais distinguent « Rétablir » et « Revenir », et le danois, le grec et le turc écrivent les noms de rôles en minuscules au sein d’une phrase.
+- Vérifié avec Claude Code 2.1.352, Codex 0.179.0 et OpenCode 2.6.3.

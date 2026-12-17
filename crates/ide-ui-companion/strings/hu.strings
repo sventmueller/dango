@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Elutasítás mindig";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "A Macen futó app nem ismeri ezt a parancsot.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "A fiók már nem létezik a Macen.";
+"Ein Bild des Prompts kam nicht an." = "A prompt egyik képe nem érkezett meg.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "Nem egyértelmű, hogy a parancs végrehajtódott-e.";

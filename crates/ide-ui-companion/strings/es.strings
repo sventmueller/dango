@@ -63,3 +63,5 @@
 "Immer ablehnen" = "Denegar siempre";
 "Die App auf dem Mac kennt diesen Befehl nicht." = "La app del Mac no conoce este comando.";
 "Das Konto gibt es auf dem Mac nicht mehr." = "La cuenta ya no existe en el Mac.";
+"Ein Bild des Prompts kam nicht an." = "No ha llegado una imagen del prompt.";
+"Ob der Befehl ausgeführt wurde, ist unklar." = "No está claro si se ha ejecutado el comando.";
