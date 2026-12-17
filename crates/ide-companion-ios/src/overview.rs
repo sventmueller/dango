@@ -2,13 +2,16 @@
 //! works.
 
 use ide_companion::{Attention, Kind};
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_foundation::NSMutableAttributedString;
-use objc2_ui_kit::{UIColor, UIListContentConfiguration, UITableView, UITableViewCell};
+use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2_ui_kit::{
+    NSDirectionalEdgeInsets, NSLineBreakMode, UIColor, UILabel, UIListContentConfiguration, UIListContentView,
+    UITableView, UITableViewCell, UITableViewCellAccessoryType, UITableViewCellStyle, UIView,
+};
 use splat_i18n::{t, tf};
 
-use crate::look::{Drawn, cell, coloured, ns, session_image, status_colour, status_word, symbol};
+use crate::kit::{Text, activate, label};
+use crate::look::{Drawn, ns, session_image, status_colour, status_word, symbol};
 
 pub(crate) fn title_of(item: &Attention) -> String {
     match &item.session {
@@ -42,8 +45,8 @@ pub(crate) fn place_of(item: &Attention) -> String {
     format!("{} · {}", item.workspace.name, item.workspace.mac)
 }
 
-/// The row of `item`: its title, where it stands in that colour and what it is about, then where it is, with the
-/// symbol of its agent as in the workspace's own list.
+/// The row of `item` as in the workspace's own list, its title and where it stands in that colour on one line with
+/// the symbol of its agent, then where it is on a line of its own.
 pub(crate) fn row(
     table: &UITableView,
     item: &Attention,
@@ -53,17 +56,82 @@ pub(crate) fn row(
     let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
     content.setText(Some(&ns(&title_of(item))));
     content.textProperties().setNumberOfLines(2);
-    let lines = NSMutableAttributedString::new();
-    lines.appendAttributedString(&coloured(&about_of(item), &status_colour(item.status())));
-    lines.appendAttributedString(&coloured(
-        &format!("\n{}", place_of(item)),
-        &UIColor::secondaryLabelColor(),
-    ));
-    content.setSecondaryAttributedText(Some(&lines));
-    content.secondaryTextProperties().setNumberOfLines(3);
+    content.setSecondaryText(Some(&ns(&about_of(item))));
+    let status = content.secondaryTextProperties();
+    status.setNumberOfLines(1);
+    status.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    status.setColor(&status_colour(item.status()));
     match &item.session {
         Some(session) => session_image(&content, session, drawn),
         None => symbol(&content, "xmark.seal.fill", &UIColor::systemRedColor()),
     }
-    cell(table, &content, true, mtm)
+    let margins = content.directionalLayoutMargins();
+    content.setDirectionalLayoutMargins(NSDirectionalEdgeInsets { bottom: GAP, ..margins });
+    let (cell, list, place) = parts(table, &content, margins.bottom, mtm);
+    list.setConfiguration(&content);
+    place.setText(Some(&ns(&place_of(item))));
+    // SAFETY: the font is a valid object the label retains.
+    unsafe { place.setFont(Some(&status.font())) };
+    cell
+}
+
+/// The space between the status line and the place below it.
+const GAP: f64 = 2.0;
+
+const LIST: isize = 1;
+const PLACE: isize = 2;
+
+/// A reused row cell of `table` with its list content and the place label below it, whose bottom keeps `bottom`.
+fn parts(
+    table: &UITableView,
+    content: &UIListContentConfiguration,
+    bottom: f64,
+    mtm: MainThreadMarker,
+) -> (
+    Retained<UITableViewCell>,
+    Retained<UIListContentView>,
+    Retained<UILabel>,
+) {
+    let id = ns("overview");
+    if let Some(cell) = table.dequeueReusableCellWithIdentifier(&id) {
+        let found = |tag| cell.contentView().viewWithTag(tag);
+        let list = found(LIST).and_then(|v| v.downcast::<UIListContentView>().ok());
+        let place = found(PLACE).and_then(|v| v.downcast::<UILabel>().ok());
+        if let (Some(list), Some(place)) = (list, place) {
+            return (cell, list, place);
+        }
+    }
+    let cell = UITableViewCell::initWithStyle_reuseIdentifier(
+        UITableViewCell::alloc(mtm),
+        UITableViewCellStyle::Default,
+        Some(&id),
+    );
+    cell.setAccessoryType(UITableViewCellAccessoryType::DisclosureIndicator);
+    let list = UIListContentView::initWithConfiguration(UIListContentView::alloc(mtm), content);
+    list.setTag(LIST);
+    let place = label(mtm, "", &Text::Subheadline.font(), &UIColor::secondaryLabelColor(), 1);
+    place.setTag(PLACE);
+    place.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    let view = cell.contentView();
+    for part in [&*list as &UIView, &place] {
+        part.setTranslatesAutoresizingMaskIntoConstraints(false);
+        view.addSubview(part);
+    }
+    let mut constraints = vec![
+        list.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
+        list.leadingAnchor().constraintEqualToAnchor(&view.leadingAnchor()),
+        list.trailingAnchor().constraintEqualToAnchor(&view.trailingAnchor()),
+        place.topAnchor().constraintEqualToAnchor(&list.bottomAnchor()),
+        place
+            .trailingAnchor()
+            .constraintEqualToAnchor(&view.layoutMarginsGuide().trailingAnchor()),
+        place
+            .bottomAnchor()
+            .constraintEqualToAnchor_constant(&view.bottomAnchor(), -bottom),
+    ];
+    if let Some(text) = list.textLayoutGuide() {
+        constraints.push(place.leadingAnchor().constraintEqualToAnchor(&text.leadingAnchor()));
+    }
+    activate(&constraints);
+    (cell, list, place)
 }
