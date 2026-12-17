@@ -1968,10 +1968,10 @@
 "In der Software Factory zeigen" = "Software Factory’de Göster";
 "Bei hoher Risikoklasse zuerst den Diff öffnen." = "Risk sınıfı yüksekse önce farkı açın.";
 "„{}“ zurück an den Builder" = "Builder’a Geri Gönder: “{}”";
-"Der Kommentar geht mit dem nächsten Zug an den Builder." = "Yorum, sonraki turla birlikte Builder’a gider.";
+"Der Kommentar geht mit dem nächsten Zug an den Builder." = "Yorum, sonraki turla birlikte builder’a gider.";
 "Zurückgeben" = "Geri Gönder";
 "Kriterien von „{}“ ändern" = "Ölçütleri Değiştir: “{}”";
-"Ein Kriterium je Zeile. Die Änderung macht den Prüfbericht ungültig und geht an Builder und Prüfer." = "Her satıra bir ölçüt. Değişiklik test raporunu geçersiz kılar ve Builder’a ve inceleyiciye gider.";
+"Ein Kriterium je Zeile. Die Änderung macht den Prüfbericht ungültig und geht an Builder und Prüfer." = "Her satıra bir ölçüt. Değişiklik test raporunu geçersiz kılar ve builder’a ve inceleyiciye gider.";
 "Ändern" = "Değiştir";
 "Die Software Factory hat den Befehl nicht ausgeführt" = "Software Factory Komutu Yürütmedi";
 "{} Abschnitte verwerfen und den Rest abnehmen?" = "{} parça atılsın ve kalanı kabul edilsin mi?";
@@ -2187,7 +2187,7 @@
 "Das Projekt erlaubt keine Spezifikation ohne Freigabe." = "Proje onaysız belirtime izin vermiyor.";
 "Die Workflow-Datei ist ungültig." = "İş akışı dosyası geçersiz.";
 "Die Arbeitskopie hat uncommittete Änderungen; der Auftrag beginnt ohne sie bei HEAD." = "Çalışma kopyasında commit edilmemiş değişiklikler var; iş emri bunlar olmadan HEAD’den başlar.";
-"Ohne Herstellerwechsel: Der Prüfer stammt vom Hersteller eines Builders." = "Üretici değişikliği yok: inceleyici, bir Builder’ın üreticisinden.";
+"Ohne Herstellerwechsel: Der Prüfer stammt vom Hersteller eines Builders." = "Üretici değişikliği yok: inceleyici, bir builder’ın üreticisinden.";
 "Kein gültiges TOML: {}" = "Geçerli TOML değil: {}";
 "Unbekannter Schlüssel" = "Bilinmeyen anahtar";
 "Erwartet: {}" = "Beklenen: {}";

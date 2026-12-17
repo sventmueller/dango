@@ -432,7 +432,7 @@
 "Stand im letzten Commit" = "Come nell’ultimo commit";
 "Tabs: {}" = "Tabulazioni: {}";
 "Zeichensatz laut .editorconfig: {}" = "Set di caratteri secondo .editorconfig: {}";
-"Zurücksetzen" = "Ripristina";
+"Zurücksetzen" = "Annulla modifiche";
 "< {}" = "< {}";
 "Anhänge" = "Allegati";
 "Antworten" = "Risposte";
