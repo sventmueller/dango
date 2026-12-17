@@ -234,6 +234,8 @@ pub struct CommandInfo {
 pub struct ModelInfo {
     /// What `set_model` takes.
     pub value: String,
+    /// The model an alias such as `default` currently stands for.
+    pub resolved_model: Option<String>,
     /// What the user reads.
     pub display_name: String,
     pub description: String,

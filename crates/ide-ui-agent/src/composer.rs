@@ -30,6 +30,8 @@ pub(crate) struct Composer {
     pub(crate) send: Retained<NSButton>,
     /// Whether the send button shows a running turn and something to send, once it was set.
     send_look: std::cell::Cell<Option<(bool, bool)>>,
+    /// The prompts that have not gone out for sure and the draft, as last handed to the disk (E429).
+    pub(crate) outbox: crate::compose::OutboxFile,
 }
 
 /// The composer's card around `column`, which VoiceOver reads as the input.
@@ -95,6 +97,7 @@ impl Composer {
             sandbox: parts.sandbox,
             send: parts.send,
             send_look: std::cell::Cell::new(None),
+            outbox: crate::compose::OutboxFile::default(),
         }
     }
 

@@ -6,6 +6,7 @@
 #[cfg(feature = "checkpoints")]
 mod checkpoints;
 mod claude;
+mod delivery;
 #[cfg(feature = "orders")]
 mod orders;
 mod paths;
@@ -33,6 +34,7 @@ use crate::registry::Wake;
 use crate::rule::RequestRule;
 use crate::turn::{self, Outcome, TurnEnd};
 
+pub use delivery::Delivery;
 pub use requests::AnswerError;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -66,6 +68,8 @@ pub enum SendError {
     NoSchema(PathKind),
     /// The path refused the message, in its own words.
     Refused(String),
+    /// Too many prompts wait already (E435).
+    Full,
 }
 
 impl std::fmt::Display for SendError {
@@ -74,6 +78,7 @@ impl std::fmt::Display for SendError {
             SendError::Ended => f.write_str("the session has ended"),
             SendError::NoSchema(path) => write!(f, "{path:?} takes no schema for its answer"),
             SendError::Refused(why) => f.write_str(why),
+            SendError::Full => f.write_str("too many prompts wait for the session"),
         }
     }
 }
@@ -184,6 +189,8 @@ pub struct Driver {
     outbox: Vec<Signal>,
     /// Whether a later try of a prompt the path was busy for is set; any flush before it tries as well.
     retry_set: Arc<AtomicBool>,
+    deliveries: delivery::Deliveries,
+    generation: u64,
 }
 
 impl Driver {
@@ -215,6 +222,7 @@ impl Driver {
             crate::checkpoint::Checkpointer::new(git, folder.clone(), name)
         });
         inbox.poke();
+        let generation = delivery::new_generation();
         Ok(Driver {
             id,
             kind,
@@ -223,7 +231,7 @@ impl Driver {
             backend,
             inbox,
             thread,
-            feeds: Feeds::default(),
+            feeds: Feeds::new(generation),
             rule,
             #[cfg(feature = "orders")]
             order,
@@ -241,6 +249,8 @@ impl Driver {
             stopping: false,
             outbox: Vec::new(),
             retry_set: Arc::new(AtomicBool::new(false)),
+            deliveries: delivery::Deliveries::default(),
+            generation,
         })
     }
 
@@ -326,8 +336,12 @@ impl Driver {
         if prompt.schema.is_some() && !self.backend.takes_schema() {
             return Err(SendError::NoSchema(self.kind));
         }
+        if !self.has_room(&prompt) {
+            return Err(SendError::Full);
+        }
         self.next_turn += 1;
         let turn = TurnId(self.next_turn);
+        self.deliveries.waiting(turn);
         self.queue.push_back((turn, prompt));
         let mut signals = Vec::new();
         self.advance(&mut signals);
@@ -478,7 +492,7 @@ impl Driver {
         self.retry(&mut signals);
         self.advance(&mut signals);
         let changes = pending.changes.take();
-        self.feeds.publish(&changes, &signals)
+        self.publish(&changes, &signals)
     }
 
     /// Publishes `signals` with the next flush.

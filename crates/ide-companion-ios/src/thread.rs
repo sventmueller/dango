@@ -7,10 +7,15 @@ mod bar;
 mod card;
 mod cells;
 mod chip;
+mod demo;
 mod load;
+mod mode;
+mod outgoing;
+mod rebind;
 mod reply;
 mod tasks;
 pub(crate) mod text;
+mod unclear;
 mod update;
 
 use std::cell::{Cell, OnceCell, RefCell};
@@ -20,7 +25,7 @@ use std::ptr::NonNull;
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use ide_companion::{Action, Image, Line, Request, Role, Status, ThreadCopy, image_field, tail_record, thread_record};
+use ide_companion::{Action, Line, Request, Role, Status, ThreadCopy, tail_record, thread_record};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -28,15 +33,15 @@ use objc2_core_foundation::{CGFloat, CGRect};
 use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSNotification, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIAction, UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle,
-    UIColor, UIContentUnavailableConfiguration, UIContentUnavailableView, UIControlEvents, UIImage,
-    UINavigationItemLargeTitleDisplayMode, UIRefreshControl, UIResponder, UIScrollView, UIScrollViewDelegate,
-    UIScrollViewKeyboardDismissMode, UITableView, UITableViewCell, UITableViewCellSeparatorStyle,
-    UITableViewDataSource, UITableViewDelegate, UITableViewRowAnimation, UITableViewStyle, UITextView,
-    UITextViewDelegate, UIViewController,
+    UIColor, UIControlEvents, UIImage, UINavigationItemLargeTitleDisplayMode, UIRefreshControl, UIResponder,
+    UIScrollView, UIScrollViewDelegate, UIScrollViewKeyboardDismissMode, UITableView, UITableViewCell,
+    UITableViewCellSeparatorStyle, UITableViewDataSource, UITableViewDelegate, UITableViewRowAnimation,
+    UITableViewStyle, UITextView, UITextViewDelegate, UIViewController,
 };
 use splat_i18n::t;
 
 use self::attach::Attacher;
+pub(crate) use self::attach::shrink;
 use self::bar::Bar;
 use crate::app::with_cloud;
 use crate::feed::{Feed, Row, Sending};
@@ -51,7 +56,10 @@ const POLL: Duration = Duration::from_secs(1);
 const CATCH_UP: Duration = Duration::from_secs(20);
 
 pub(crate) struct Ivars {
-    session: String,
+    /// The thread's session id, which changes only where its server renames the thread (E404).
+    session: RefCell<String>,
+    /// What the snapshots say of the thread's session (E404, E442).
+    listing: rebind::Listing,
     demo: bool,
     /// The name of the workspace the thread belongs to, empty when it is not known.
     workspace: String,
@@ -72,10 +80,16 @@ pub(crate) struct Ivars {
     height: Cell<f64>,
     /// The poll's clock runs.
     polling: Cell<bool>,
+    /// The reads in a row that found the thread at rest, which space the next further apart.
+    quiet: Cell<u32>,
+    /// The poll's clock, counted up when it starts anew, so an older clock stops.
+    round: Cell<u64>,
     /// When the thread last appeared, which starts its catching up.
     appeared: Cell<Option<Instant>>,
     /// What was read of the thread's record, so a read asks only for what changed.
     copy: RefCell<ThreadCopy>,
+    /// The generation reads are tagged with and what the last one came to (E417, E419).
+    reads: RefCell<ide_companion::reading::Reads>,
     /// A read is under way, and another was asked for meanwhile.
     loading: Cell<bool>,
     again: Cell<bool>,
@@ -130,10 +144,10 @@ define_class!(
             guarded((), || {
                 let record = notification.object();
                 let record = record.as_deref().and_then(|record| record.downcast_ref::<NSString>());
-                let session = &self.ivars().session;
+                let session = self.session();
                 if record.is_some_and(|record| {
                     let record = record.to_string();
-                    record == thread_record(session) || record == tail_record(session)
+                    record == thread_record(&session) || record == tail_record(&session)
                 }) {
                     self.load();
                 }
@@ -153,7 +167,7 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
             guarded((), || {
                 if !self.ivars().demo {
-                    crate::app::shown(self.mtm(), &self.ivars().session, true);
+                    crate::app::shown(self.mtm(), &self.session(), true);
                     self.ivars().appeared.set(Some(Instant::now()));
                 }
                 self.poll();
@@ -168,10 +182,10 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), viewDidDisappear: animated] };
             guarded((), || {
                 if !self.ivars().demo {
-                    crate::app::shown(self.mtm(), &self.ivars().session, false);
+                    crate::app::shown(self.mtm(), &self.session(), false);
                 }
                 if self.isMovingFromParentViewController() {
-                    crate::voice::cancel_dictation(self.mtm(), &self.ivars().session);
+                    crate::voice::cancel_dictation(self.mtm(), &self.session());
                 }
             });
         }
@@ -210,9 +224,14 @@ define_class!(
                 let Some(row) = self.row(path) else {
                     return UITableViewCell::new(mtm);
                 };
+                if let Row::Line(line) = &row
+                    && line.role == Role::User
+                {
+                    self.cache_photos(line);
+                }
                 let expanded = match &row {
                     Row::Line(Line { id, .. }) | Row::Tools { id, .. } => self.ivars().feed.borrow().expanded(*id),
-                    Row::Prompt { .. } | Row::Compacting => false,
+                    Row::Prompt { .. } | Row::Compacting | Row::Trimmed => false,
                 };
                 cells::cell(mtm, &row, expanded, &self.ivars().thumbs.borrow())
             })
@@ -262,13 +281,14 @@ define_class!(
     }
 );
 
-/// Thoughts and groups of tool calls open and close on a tap, a prompt that did not reach the Mac is sent again.
+/// Thoughts and groups of tool calls open and close on a tap, a prompt that did not reach the Mac is sent again or put
+/// back into the input field.
 fn tappable(row: &Row) -> bool {
     match row {
         Row::Line(line) => line.role == Role::Thought,
         Row::Tools { .. } => true,
-        Row::Prompt { state, .. } => matches!(state, Sending::Failed | Sending::Unanswered),
-        Row::Compacting => false,
+        Row::Prompt { state, .. } => state.retries() || state.recalls(),
+        Row::Compacting | Row::Trimmed => false,
     }
 }
 
@@ -284,7 +304,8 @@ impl ThreadController {
         demo: bool,
     ) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
-            session: session.to_owned(),
+            session: RefCell::new(session.to_owned()),
+            listing: rebind::Listing::default(),
             demo,
             workspace: workspace.to_owned(),
             agent: RefCell::new(agent.map(agent_name)),
@@ -298,8 +319,11 @@ impl ThreadController {
             stuck: Cell::new(true),
             height: Cell::new(0.0),
             polling: Cell::new(false),
+            quiet: Cell::new(0),
+            round: Cell::new(0),
             appeared: Cell::new(None),
             copy: RefCell::new(ThreadCopy::default()),
+            reads: RefCell::default(),
             loading: Cell::new(false),
             again: Cell::new(false),
             attacher: OnceCell::new(),
@@ -318,6 +342,7 @@ impl ThreadController {
         this.navigationItem().setRightBarButtonItem(Some(&changes));
         this.build(mtm);
         if !demo {
+            this.take_outbox();
             // SAFETY: the controller answers `refresh:`; the center holds observers weakly since iOS 9.
             unsafe {
                 objc2_foundation::NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
@@ -362,8 +387,8 @@ impl ThreadController {
         }
     }
 
-    pub(crate) fn session(&self) -> &str {
-        &self.ivars().session
+    pub(crate) fn session(&self) -> String {
+        self.ivars().session.borrow().clone()
     }
 
     fn build(&self, mtm: MainThreadMarker) {
@@ -430,7 +455,7 @@ impl ThreadController {
         let changed = weak.clone();
         let button = crate::voice::dictation_button(
             mtm,
-            self.ivars().session.clone(),
+            self.session(),
             move |text, send| {
                 if let Some(this) = weak.load() {
                     this.dictated(text, send);
@@ -475,16 +500,27 @@ impl ThreadController {
 
     fn show_title(&self) {
         let feed = self.ivars().feed.borrow();
-        let Some(view) = feed.view() else { return };
+        let tab = self.tab_word(feed.view().map(|view| view.status));
+        let workspace = &self.ivars().workspace;
+        let Some(view) = feed.view() else {
+            if let Some(tab) = tab {
+                self.show_subtitle(&if workspace.is_empty() {
+                    tab
+                } else {
+                    format!("{workspace} · {tab}")
+                });
+            }
+            return;
+        };
         if !view.title.is_empty() {
             self.setTitle(Some(&ns(&view.title)));
         }
         let agent = agent_name(&view.agent);
-        let status = match view.status {
-            Status::Running => lowercase_first(t("Arbeitet")),
-            other => status_word(other),
+        let status = match (tab, view.status) {
+            (Some(tab), _) => tab,
+            (None, Status::Running) => lowercase_first(t("Arbeitet")),
+            (None, other) => status_word(other),
         };
-        let workspace = &self.ivars().workspace;
         let place = if workspace.is_empty() { &agent } else { workspace };
         let subtitle = if place.is_empty() {
             status.to_owned()
@@ -492,32 +528,17 @@ impl ThreadController {
             format!("{place} · {status}")
         };
         *self.ivars().agent.borrow_mut() = Some(agent).filter(|a| !a.is_empty());
+        self.show_subtitle(&subtitle);
+    }
+
+    fn show_subtitle(&self, subtitle: &str) {
         let item = self.navigationItem();
         if item.respondsToSelector(sel!(setSubtitle:)) {
             // SAFETY: iOS 26 added `subtitle` to UINavigationItem as an optional string, which the check confirmed.
-            let _: () = unsafe { msg_send![&*item, setSubtitle: &*ns(&subtitle)] };
+            let _: () = unsafe { msg_send![&*item, setSubtitle: &*ns(subtitle)] };
         } else {
-            item.setPrompt(Some(&ns(&subtitle)));
+            item.setPrompt(Some(&ns(subtitle)));
         }
-    }
-
-    fn show_empty(&self, table: &UITableView) {
-        let feed = self.ivars().feed.borrow();
-        let mtm = self.mtm();
-        let state = if !feed.loaded() || (feed.view().is_none() && self.catching_up()) {
-            Some(UIContentUnavailableConfiguration::loadingConfiguration(mtm))
-        } else if feed.view().is_none() && self.ivars().rows.borrow().is_empty() {
-            let empty = UIContentUnavailableConfiguration::emptyConfiguration(mtm);
-            empty.setImage(UIImage::systemImageNamed(&ns("bubble.left.and.bubble.right")).as_deref());
-            empty.setText(Some(&ns(t("Kein Verlauf"))));
-            Some(empty)
-        } else {
-            None
-        };
-        let background = state.map(|state| {
-            UIContentUnavailableView::initWithConfiguration(UIContentUnavailableView::alloc(mtm), &state).into_super()
-        });
-        table.setBackgroundView(background.as_deref());
     }
 
     fn show_cards(&self) {
@@ -564,6 +585,7 @@ impl ThreadController {
             }
         });
         bar.update(feed.working(), feed.stopping(), self.ivars().dictating.get(), &hint);
+        bar.set_takes_prompts(self.takes_prompts());
     }
 
     fn row(&self, path: &NSIndexPath) -> Option<Row> {
@@ -585,12 +607,12 @@ impl ThreadController {
             }
             Some(Row::Tools { id, .. }) => self.toggle_tools(id, path),
             Some(Row::Prompt {
-                text,
-                images,
-                state: Sending::Failed | Sending::Unanswered,
-            }) => {
-                self.retry(&text, images);
-            }
+                id,
+                state: Sending::Unclear,
+                ..
+            }) => self.offer_unclear(&id, path),
+            Some(Row::Prompt { id, state, .. }) if state.retries() => self.retry(&id),
+            Some(Row::Prompt { id, state, .. }) if state.recalls() => self.recall(&id),
             _ => {}
         }
     }
@@ -626,7 +648,10 @@ impl ThreadController {
 
     /// The bar's button: sends what is typed and attached, or stops the agent while nothing is.
     fn primary(&self) {
-        if self.ivars().dictating.get() && crate::voice::send_dictation(self.mtm(), &self.ivars().session) {
+        if !self.takes_prompts() {
+            return;
+        }
+        if self.ivars().dictating.get() && crate::voice::send_dictation(self.mtm(), &self.session()) {
             return;
         }
         let Some(bar) = self.ivars().bar.get() else { return };
@@ -646,45 +671,6 @@ impl ThreadController {
         } else if self.ivars().feed.borrow().working() {
             self.stop();
         }
-    }
-
-    fn prompt(&self, text: String, images: Vec<(PathBuf, Option<String>)>) {
-        let paths: Vec<PathBuf> = images.iter().map(|(path, _)| path.clone()).collect();
-        let key = self.ivars().feed.borrow_mut().prompt(&text, paths, link::now());
-        self.ivars().stuck.set(true);
-        self.redraw();
-        let assets: Vec<(String, PathBuf)> = images
-            .iter()
-            .enumerate()
-            .map(|(at, (path, _))| (image_field(at), path.clone()))
-            .collect();
-        let action = Action::Prompt {
-            session: self.ivars().session.clone(),
-            text,
-            images: images
-                .into_iter()
-                .enumerate()
-                .map(|(at, (_, name))| Image {
-                    name,
-                    media_type: "image/jpeg".into(),
-                    field: image_field(at),
-                    data: None,
-                })
-                .collect(),
-        };
-        self.send(action, assets, move |this, result| match result {
-            Ok(()) => this.poll(),
-            Err(_) => {
-                this.ivars().feed.borrow_mut().failed(key);
-                this.redraw();
-            }
-        });
-    }
-
-    /// Sends the text and images of a prompt that did not reach the Mac once more.
-    fn retry(&self, text: &str, images: Vec<PathBuf>) {
-        self.ivars().feed.borrow_mut().forget(text, &images);
-        self.prompt(text.to_owned(), images.into_iter().map(|path| (path, None)).collect());
     }
 
     /// How many more images the next prompt takes.
@@ -735,22 +721,12 @@ impl ThreadController {
         self.update_bar();
     }
 
-    /// Has the Mac run the thread with the model or effort chosen in the chip's menu, which shows it at once.
+    /// Has the Mac run the thread with the model, effort or permission mode chosen in a chip's menu, which shows it at
+    /// once.
     fn configure(&self, choice: chip::Choice) {
-        let (model, effort) = match choice {
-            chip::Choice::Model(id) => (Some(id), None),
-            chip::Choice::Effort(id) => (None, Some(id)),
-        };
-        self.ivars()
-            .feed
-            .borrow_mut()
-            .configure(model.as_deref(), effort.as_deref(), link::now());
+        let session = self.session();
+        let action = choice.note(session, &mut self.ivars().feed.borrow_mut(), link::now());
         self.update_bar();
-        let action = Action::Configure {
-            session: self.ivars().session.clone(),
-            model,
-            effort,
-        };
         self.send(action, Vec::new(), |this, result| match result {
             Ok(()) => this.poll(),
             Err(why) => {
@@ -775,7 +751,9 @@ impl ThreadController {
         let done = later(self, done);
         let here = crate::app::sender(self.mtm());
         with_cloud(self.mtm(), move |cloud| {
-            link::send(cloud, here, action, assets, move |stored| done(stored.map(|_| ())));
+            link::send(cloud, here, action, assets, move |stored| {
+                done(stored.map(|_| ()).map_err(|why| why.to_string()))
+            });
         });
     }
 

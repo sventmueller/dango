@@ -232,6 +232,7 @@ mod tests {
             text: (*text).into(),
             tool: None,
             streaming: streaming && id + 1 == texts.len() as u64,
+            command: None,
         });
         ThreadView {
             session: "a-1".into(),

@@ -12,16 +12,21 @@ use std::time::Duration;
 use ide_leitstand::wire::{Account, Ask, Call, Event, Forge};
 use ide_leitstand::{OwnAgentHost, WindowsHost};
 use ide_session::SessionId;
+use ide_ui_agent::Unreached;
 use ide_wire::{Call as WireCall, Reply as WireReply};
 use serde::de::DeserializeOwned;
 
 use crate::context::AppContext;
 
+mod calls;
 mod hosts;
 mod sessions;
 
+pub(crate) use calls::{Read, call_then, read};
 pub(crate) use hosts::{There, is_remote, runs_orders, session_of as host_session};
-pub(crate) use sessions::{FACTORY_SESSIONS, factory_sessions, host_factory_sessions};
+pub(crate) use sessions::{
+    FACTORY_SESSIONS, factory_sessions, factory_way, host_factory_sessions, is_factory, is_host_factory,
+};
 
 /// How long a call the main thread waits for may take.
 const ASK: Duration = Duration::from_secs(2);
@@ -31,12 +36,18 @@ const ASK: Duration = Duration::from_secs(2);
 pub(crate) struct Remote {
     served: Cell<Option<bool>>,
     hosts: hosts::Hosts,
+    calls: calls::Calls,
 }
 
 impl Remote {
     /// The servers of the remote workspaces' machines, which run their orders (E305).
     pub(crate) fn hosts(&self) -> &hosts::Hosts {
         &self.hosts
+    }
+
+    /// The views' calls to the factories, off the main thread (E430).
+    pub(crate) fn calls(&self) -> &calls::Calls {
+        &self.calls
     }
 
     /// Whether this app's orders run in the server.
@@ -101,27 +112,26 @@ pub(crate) fn there(cx: &AppContext, root: &Path) -> Option<There> {
     cx.leitstand_runtime().remote().hosts().there(root, &cx.back())
 }
 
-/// The answer to `call`, read as `T`, from the server that runs the orders of the folder it names; `None` while that
-/// server does not answer.
-pub(crate) fn ask<T: DeserializeOwned>(cx: &AppContext, call: &Call) -> Option<T> {
-    match root_of(call) {
-        Some(root) if is_remote(root) => hosts::ask_there(&there(cx, root)?, call),
-        _ => ask_own(cx, call),
+/// Why `reply`, which brought no answer, did not: a call the server did not answer leaves open whether it took
+/// effect.
+pub(crate) fn unreached(reply: Result<WireReply, ide_server::CallError>) -> Unreached {
+    match reply {
+        Err(ide_server::CallError::Expired | ide_server::CallError::Closed) => Unreached::Unanswered,
+        _ => Unreached::Gone,
     }
 }
 
-/// Sends `call`, whose answer is nothing, to the factory `there`.
-pub(crate) fn tell_there(there: &There, call: &Call) {
-    let _: Option<serde_json::Value> = hosts::ask_there(there, call);
+/// Sends `call`, whose answer is nothing, to the factory `there` after the calls before it.
+pub(crate) fn tell_there(cx: &AppContext, there: There, call: Call) {
+    calls::tell_there(cx, there, call);
 }
 
-/// The own server's answer to `call`.
-fn ask_own<T: DeserializeOwned>(cx: &AppContext, call: &Call) -> Option<T> {
-    let client = cx.server().client()?;
-    let text = serde_json::to_string(call).ok()?;
+/// The answer of the own server, which `client` reaches, to `call`.
+fn reply_with<T: DeserializeOwned>(client: &ide_server::Client, call: &Call) -> Result<T, Unreached> {
+    let text = serde_json::to_string(call).map_err(|_| Unreached::Gone)?;
     match client.call(WireCall::Factory(text), ASK) {
-        Ok(WireReply::Answer(Some(answer))) => serde_json::from_str(&answer).ok(),
-        _ => None,
+        Ok(WireReply::Answer(Some(answer))) => serde_json::from_str(&answer).map_err(|_| Unreached::Gone),
+        reply => Err(unreached(reply)),
     }
 }
 
@@ -171,7 +181,7 @@ fn root_of(call: &Call) -> Option<&Path> {
 
 /// Sends `call`, whose answer is nothing, in order with the views' other calls.
 pub(crate) fn tell(cx: &AppContext, call: &Call) {
-    let _: Option<serde_json::Value> = ask(cx, call);
+    calls::tell(cx, call.clone());
 }
 
 /// The server is connected: every trusted folder of a window attaches, after the user's defaults.
@@ -179,6 +189,7 @@ pub(crate) fn connected(cx: &AppContext) {
     if !served(cx) {
         return;
     }
+    cx.leitstand_runtime().remote().calls().forget();
     send_settings(cx);
     for root in shown(cx) {
         tell(cx, &Call::Attach(root.clone()));
@@ -191,6 +202,7 @@ pub(crate) fn lost(cx: &AppContext) {
     if !served(cx) {
         return;
     }
+    cx.leitstand_runtime().remote().calls().forget();
     for root in shown(cx) {
         cx.leitstand().changed_elsewhere(&root);
     }
@@ -218,7 +230,7 @@ pub(crate) fn send_settings(cx: &AppContext) {
         tell(cx, &call);
     }
     for there in cx.leitstand_runtime().remote().hosts().connected(cx) {
-        let _: Option<serde_json::Value> = hosts::ask_there(&there, &call);
+        calls::tell_there(cx, there, call.clone());
     }
 }
 
@@ -263,7 +275,7 @@ fn took(cx: &AppContext, event: Event) {
     match event {
         Event::Changed(root) => cx.leitstand().changed_elsewhere(&root),
         Event::Activity(root) => cx.refresh_activity(&root),
-        Event::SessionFed(id) => ide_ui_agent::session_fed(cx.agent(), SessionId::new(id + FACTORY_SESSIONS)),
+        Event::SessionFed(id) => crate::server_agents::factory_fed(cx, SessionId::new(id + FACTORY_SESSIONS)),
         Event::DraftStarted { root, draft, outcome } => {
             ide_ui_factory::draft_started(cx.factory_ui(), &root, &draft, outcome);
         }

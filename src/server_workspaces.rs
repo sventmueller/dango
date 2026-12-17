@@ -212,6 +212,9 @@ fn took(cx: &Rc<AppContext>, list: WorkspaceList) {
         migrate::start(cx);
     }
     refresh_panels(cx);
+    if first {
+        crate::server_tabs::follow(cx);
+    }
 }
 
 /// Closes the windows of `entry`, which is no longer on the server's list, as removing it here would.

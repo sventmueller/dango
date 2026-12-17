@@ -133,6 +133,18 @@ fn a_booted_iphone_is_used_as_it_is_and_a_screenshot_follows_the_launch() {
 }
 
 #[test]
+fn what_follows_the_separator_goes_to_the_apps_launch_after_the_flags() {
+    let target = scratch("companion-extra");
+    let mut sh = simulator(&target, BOOTED, true);
+    companion_with(&mut sh, &target, &args(&["--demo", "--", "-rows", "--open"])).unwrap();
+    let launch = sh.of("xcrun").into_iter().find(|l| l.contains(" launch ")).unwrap();
+    assert!(
+        launch.ends_with(&format!("ON {COMPANION_BUNDLE_ID} -demo -rows --open")),
+        "{launch}"
+    );
+}
+
+#[test]
 fn showing_the_simulator_fails_when_xcode_has_neither_app() {
     let target = scratch("companion-no-simulator");
     let mut sh = simulator(&target, BOOTED, false);

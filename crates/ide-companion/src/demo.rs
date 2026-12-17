@@ -3,8 +3,8 @@
 mod details;
 
 use crate::{
-    AgentOffer, Asked, Choice, CiEnd, CiSummary, GitSummary, Kind, Line, Offered, Request, RequestKind, Role, Session,
-    Setting, Source, Status, Step, Task, TaskKind, TaskState, ThreadView, Workspace,
+    AgentOffer, Asked, Choice, CiEnd, CiSummary, GitSummary, Kind, Line, ModeChoice, Offered, Request, RequestKind,
+    Role, Session, Setting, Source, Status, Step, Task, TaskKind, TaskState, ThreadView, Workspace,
 };
 
 /// A fixed set of workspaces on two Macs, with terminals, agent threads and orders.
@@ -76,9 +76,12 @@ fn session(workspace: &str, n: usize, kind: Kind, (title, detail): (&str, &str),
         kind,
         title: title.into(),
         detail: detail.into(),
+        thread: agent.as_ref().map(|_| format!("thread-{workspace}-{n}")),
         status,
         agent,
         finished: 0,
+        command: None,
+        tab: None,
     }
 }
 
@@ -112,6 +115,7 @@ fn line(id: u64, role: Role, text: &str, tool: Option<Step>) -> Line {
         text: text.into(),
         tool,
         streaming: false,
+        command: None,
     }
 }
 
@@ -122,6 +126,28 @@ fn choice(id: &str, label: &str, allows: bool) -> Choice {
         allows,
         always: false,
     }
+}
+
+/// The demo's Claude modes, running in Auto.
+fn demo_modes() -> Vec<ModeChoice> {
+    [
+        ("default", "Manual", "hand.raised"),
+        ("acceptEdits", "Accept edits", "pencil.and.outline"),
+        ("plan", "Plan", "list.bullet.clipboard"),
+        ("planPlus", "Plan+", "list.bullet.clipboard.fill"),
+        ("auto", "Auto", "wand.and.stars"),
+        ("bypassPermissions", "Bypass", "exclamationmark.shield"),
+    ]
+    .into_iter()
+    .map(|(id, label, symbol)| ModeChoice {
+        id: id.into(),
+        label: label.into(),
+        symbol: Some(symbol.into()),
+        section: 0,
+        checked: id == "auto",
+        enabled: true,
+    })
+    .collect()
 }
 
 fn settings(pairs: &[(&str, &str)]) -> Vec<Setting> {
@@ -303,19 +329,29 @@ impl Demo {
         if let Some(request) = requests.first() {
             lines.push(line(request.entry, Role::Request, &request.title, None));
         }
-        let models = settings(&[("opus", "Opus 5.5"), ("sonnet", "Sonnet 5"), ("haiku", "Haiku 4.5")]);
-        let efforts = settings(&[
+        let mut models = settings(&[("opus", "Opus 5.5"), ("sonnet", "Sonnet 5"), ("haiku", "Haiku 4.5")]);
+        let mut efforts = settings(&[
             ("low", "Low"),
             ("medium", "Medium"),
             ("high", "High"),
             ("xhigh", "Extra high"),
             ("max", "Max"),
         ]);
+        let (model, effort) = (models.first().cloned(), efforts.get(1).cloned());
+        // A parked thread with a long history: older entries left out, a model it runs but offers no choice of.
+        let parked = found.title == "Release notes";
+        if parked {
+            lines[0].text = format!("… {}", lines[0].text);
+            models.clear();
+            efforts.clear();
+        }
         Some(ThreadView {
-            model: models.first().cloned(),
-            effort: efforts.get(1).cloned(),
+            model,
+            effort,
             models,
             efforts,
+            trimmed: parked,
+            modes: demo_modes(),
             session: found.id,
             workspace: found.workspace,
             title: found.title,
@@ -398,10 +434,20 @@ impl Source for Demo {
             ],
             _ => &[],
         };
-        rows.iter()
-            .enumerate()
+        let mut sessions: Vec<Session> = (rows.iter().enumerate())
             .map(|(n, (kind, text, status))| session(workspace, n, *kind, *text, *status))
-            .collect()
+            .collect();
+        if workspace == "site" {
+            // A tab its server keeps with nothing running behind it, as after a restart (E442).
+            let stopped = session(workspace, rows.len(), Kind::Agent, ("Contact form", ""), Status::Idle);
+            sessions.push(Session {
+                id: "site-x1".into(),
+                thread: None,
+                tab: Some("1".into()),
+                ..stopped
+            });
+        }
+        sessions
     }
 }
 

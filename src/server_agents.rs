@@ -1,7 +1,14 @@
 //! The AI tabs' sessions in the server (E291, docs/phase-22.md): a session whose launch can cross starts there and
-//! runs on when the app quits; the rest, and every session while no server answers, stays in the app's registry. A
-//! tab that comes back with a session the server still runs joins it instead of starting the agent again. A remote
-//! workspace's session runs in the server on its machine where there is one (`remote`).
+//! runs on when the app quits; the rest, and every session while no server answers, stays in the app's registry,
+//! which the tab then shows (E434). A tab that comes back with a session the server still runs joins it instead of
+//! starting the agent again. A remote workspace's session runs in the server on its machine where there is one
+//! (`remote`).
+//!
+//! The main thread never waits for a server (E430, docs/phase-29.md): what a tab reads of a session comes from what
+//! the app keeps of it (`mirror`), and every call runs on the session's lane, in the order the tab made it, with the
+//! answer handed back on the main thread. A prompt carries the id the tab made before sending it, under which the
+//! server runs it at most once (E424). After the connection came back, every session is joined again with a whole
+//! snapshot (E425, E426).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -9,37 +16,74 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_server::Client;
-use ide_session::{
-    Command, Driver, Handle, HandleCall, HandleLink, HandleReply, Launch, LaunchError, Reply, SessionId,
-};
-use ide_thread::{Thread, ThreadId};
-use ide_wire::{Call, Reply as WireReply, SERVER_SESSIONS};
+use dispatch2::MainThreadBound;
+use ide_core::explain::Explained;
+use ide_session::{Offer, SessionId, SessionState};
+use ide_thread::Capabilities;
+use ide_ui_agent::{Link, Unreached};
+use ide_wire::{Call, SERVER_SESSIONS};
+use objc2::MainThreadMarker;
 
-use crate::leitstand::Back;
+use crate::context::AppContext;
 
+mod calls;
+#[cfg(test)]
+mod fault;
+mod handle;
+mod health;
+mod index;
+mod lane;
+mod mirror;
 mod remote;
+mod routed;
+mod served;
+mod tabbed;
+mod way;
 
-pub(crate) use remote::connect as connect_host;
+pub(crate) use health::watch as watch_health;
+pub(crate) use mirror::Opened;
+pub(crate) use remote::{connect as connect_host, host_client, with_host};
+#[cfg(feature = "selftest")]
+pub(crate) use routed::kept;
+pub(crate) use served::Served;
+pub(crate) use tabbed::{Answered, TerminalAsk, terminal as terminal_tab};
+pub(crate) use way::Way;
 
-/// How long a call the main thread waits for may take.
+/// The agent's offer and settings with the session's flags, as a worker read them.
+pub(crate) type Learned = ((Option<Offer>, Option<Capabilities>), Option<SessionState>);
+
+/// How long a call made for the server's own questions may take.
 const ASK: Duration = Duration::from_secs(2);
-/// How long an agent may take for what it answers later, such as rewinding files.
-const LATER: Duration = Duration::from_secs(120);
+
+/// What the app keeps of the sessions servers run for its tabs.
+#[derive(Default)]
+pub(crate) struct Agents {
+    mirrors: mirror::Mirrors,
+    lanes: lane::Lanes,
+    /// The sessions the app's server runs by the agent's id of each.
+    index: index::Index,
+    /// The server's sessions this app run started, joined or ended; a start joins only one that outlived an earlier
+    /// run, since another tab may follow the same agent session and an ended one may not have stopped yet.
+    known: RefCell<HashSet<SessionId>>,
+    /// The sessions in the app's registry because no server took them (E434).
+    fallback: RefCell<HashSet<SessionId>>,
+    /// The app's server's number of a session that changed it as the server started again (E426).
+    moved: RefCell<HashMap<SessionId, u64>>,
+    /// The servers of remote workspaces' machines and their sessions.
+    hosts: remote::Hosts,
+    health: health::Watch,
+}
 
 /// The sessions the AI tabs start, in the server where they can be.
-pub(crate) fn tab_sessions(back: Back) -> Rc<dyn ide_ui_agent::Sessions> {
-    Rc::new(Routed {
-        local: crate::leitstand::tab_sessions(back.clone()),
-        back,
-        copies: RefCell::default(),
-        known: RefCell::default(),
-        hosts: remote::Hosts::default(),
+pub(crate) fn tab_sessions(cx: &AppContext) -> Rc<dyn ide_ui_agent::Sessions> {
+    Rc::new(routed::Routed {
+        local: crate::leitstand::tab_sessions(cx.back()),
+        served: Served::new(cx),
     })
 }
 
 /// Answers the server's question `id` with what this app's editor knows (E291), sending it off the main thread.
-pub(crate) fn asked(cx: &crate::context::AppContext, id: i64, ask: ide_wire::Ask) {
+pub(crate) fn asked(cx: &AppContext, id: i64, ask: ide_wire::Ask) {
     let Some(client) = cx.server().client() else {
         return;
     };
@@ -53,235 +97,320 @@ pub(crate) fn asked(cx: &crate::context::AppContext, id: i64, ask: ide_wire::Ask
     });
 }
 
-/// Hands the tabs on the server's session `id` what it published, once the server said there is something.
-pub(crate) fn fed(cx: &crate::context::AppContext, id: u64) {
-    ide_ui_agent::session_fed(cx.agent(), SessionId::new(id));
+/// Reads what the server's session `id` published, once the server said there is something.
+pub(crate) fn fed(cx: &AppContext, id: u64) {
+    let session = cx.server_agents().app_id(id);
+    read(cx, session, Vec::new());
 }
 
-struct Routed {
-    local: Rc<dyn ide_ui_agent::Sessions>,
-    back: Back,
-    /// The threads of the servers' sessions as the tabs here know them.
-    copies: RefCell<HashMap<SessionId, Thread>>,
-    /// The server's sessions this app run started, joined or ended; a start joins only one that outlived an earlier
-    /// run, since another tab may follow the same agent session and an ended one may not have stopped yet.
-    known: RefCell<HashSet<SessionId>>,
-    /// The servers of remote workspaces' machines and their sessions.
-    hosts: remote::Hosts,
+/// A new feed of session `id` there under `key`, with its first batch, and the path the session takes.
+pub(crate) fn open(way: &dyn Way, id: u64, key: &str) -> Result<(Opened, ide_session::PathKind), Unreached> {
+    calls::open(way, id, key)
 }
 
+/// What the agent of session `id` there offers, with the session's flags.
+pub(crate) fn learn(way: &dyn Way, id: u64) -> Learned {
+    (calls::learn(way, id), calls::state(way, id).ok())
+}
+
+/// Reads what `session`, one of the factory's there, published, once its registry said there is something (E430).
+pub(crate) fn factory_fed(cx: &AppContext, session: SessionId) {
+    read(cx, session, Vec::new());
+}
+
+/// The app found its server again: every session the tabs follow there is joined again (E426).
+pub(crate) fn connected(cx: &AppContext) {
+    let agents = cx.server_agents();
+    agents.index.reset();
+    for session in agents.mirrors.sessions(of_own_server) {
+        rejoin(cx, session);
+    }
+}
+
+/// The connection to the app's server ended: the tabs on its sessions show that the app connects again.
+pub(crate) fn disconnected(cx: &AppContext) {
+    cx.server_agents().index.reset();
+    relink(cx, |_| Link::Reconnecting);
+}
+
+/// The app found no server to talk to: the tabs on its sessions show that, or that it speaks another protocol (E434).
+pub(crate) fn unreachable(cx: &AppContext, mismatch: Option<Explained>) {
+    relink(cx, |link| match (&mismatch, link) {
+        (_, Link::Missing) => Link::Missing,
+        (Some(why), _) => Link::Mismatch(why.clone()),
+        (None, _) => Link::Lost,
+    });
+}
+
+/// Sets how the tabs reach each session of the app's server to what `to` makes of it.
+fn relink(cx: &AppContext, to: impl Fn(&Link) -> Link) {
+    let agents = cx.server_agents();
+    for session in agents.mirrors.sessions(of_own_server) {
+        agents.mirrors.with(session, |mirror| mirror.link = to(&mirror.link));
+        ide_ui_agent::session_link_changed(cx.agent(), session);
+    }
+}
+
+/// Whether tabs wait for the app's server to answer again.
+fn waits_for_server(cx: &AppContext) -> bool {
+    let agents = cx.server_agents();
+    let waiting = |session: SessionId| {
+        agents
+            .mirrors
+            .with(session, |mirror| matches!(mirror.link, Link::Lost | Link::Reconnecting))
+            .unwrap_or(false)
+    };
+    !agents
+        .mirrors
+        .sessions(|session| of_own_server(session) && waiting(session))
+        .is_empty()
+}
+
+/// Whether `session` is one of the servers' agent sessions rather than the app's own.
 fn on_server(session: SessionId) -> bool {
     session.get() > SERVER_SESSIONS
 }
 
-impl Routed {
-    fn client(&self) -> Option<Arc<Client>> {
-        self.back.with(|cx| cx.server().client()).flatten()
+/// Whether `session` runs in the app's own server: one of its agent sessions or of its factory's (E289).
+fn of_own_server(session: SessionId) -> bool {
+    let factory = crate::leitstand::remote::is_factory(session) && !crate::leitstand::remote::is_host_factory(session);
+    (on_server(session) && !remote::is_remote(session)) || factory
+}
+
+impl Agents {
+    /// The app's id of the session the app's server numbers `id`.
+    fn app_id(&self, id: u64) -> SessionId {
+        (self.moved.borrow().iter())
+            .find(|(_, there)| **there == id)
+            .map_or_else(|| SessionId::new(id), |(session, _)| *session)
     }
 
-    /// The server that runs `session` and its id there.
-    fn link(&self, session: SessionId) -> Option<(Arc<Client>, u64)> {
+    /// The way to the process that runs `session` and its number there.
+    fn link(&self, cx: &AppContext, session: SessionId) -> Result<(Arc<dyn Way>, u64), Unreached> {
         if remote::is_remote(session) {
-            return self.hosts.link(session);
+            let (client, id) = self.hosts.link(session)?;
+            return Ok((client, id));
         }
-        Some((self.client()?, session.get()))
+        if crate::leitstand::remote::is_factory(session) {
+            return crate::leitstand::remote::factory_way(cx, session).ok_or(Unreached::Unreachable);
+        }
+        let client = cx.server().client().ok_or(Unreached::Unreachable)?;
+        let id = self.moved.borrow().get(&session).copied().unwrap_or(session.get());
+        Ok((client, id))
     }
 
-    fn ask(&self, session: SessionId, command: &Command) -> Option<Reply> {
-        let (client, id) = self.link(session)?;
-        let command = serde_json::to_string(command).ok()?;
-        answer(client.call(Call::Session { id, command }, ASK))
+    /// How the tabs reach `session`.
+    fn link_of(&self, session: SessionId) -> Link {
+        if !on_server(session) {
+            return match self.fallback.borrow().contains(&session) {
+                true => Link::Fallback,
+                false => Link::Here,
+            };
+        }
+        self.mirrors
+            .with(session, |mirror| mirror.link.clone())
+            .unwrap_or(Link::Missing)
     }
 
-    fn take(&self, session: SessionId, subscriber: ide_session::SubscriberId) -> Option<Reply> {
-        let Reply::Delta(delta) = self.ask(session, &Command::TakeDelta(subscriber))? else {
-            return Some(Reply::Batch(None));
-        };
-        let mut copies = self.copies.borrow_mut();
-        let copy = copies
-            .entry(session)
-            .or_insert_with(|| Thread::new(ThreadId::new(), "", ""));
-        Some(Reply::Batch(delta.map(|delta| delta.into_batch(copy))))
-    }
-
-    /// Starts `launch` in the server; `None` when no server answers, so the app's registry takes it.
-    fn start_there(&self, launch: &Launch) -> Option<Result<SessionId, LaunchError>> {
-        let portable = launch.portable()?;
-        let client = self.client()?;
-        let found = portable.resume.as_deref().and_then(|resume| running(&client, resume));
-        if let Some(found) = found.filter(|found| self.known.borrow_mut().insert(*found)) {
-            return Some(Ok(found));
+    /// The session's server numbers it `there` now.
+    fn moved_to(&self, session: SessionId, there: u64) {
+        if remote::is_remote(session) {
+            return self.hosts.moved(session, there);
         }
-        let text = serde_json::to_string(&portable).ok()?;
-        let started: Result<u64, LaunchError> = answer(client.call(Call::StartSession(text), ASK))?;
-        let started = started.map(SessionId::new);
-        if let Ok(session) = started {
-            self.known.borrow_mut().insert(session);
+        let mut moved = self.moved.borrow_mut();
+        if there == session.get() {
+            moved.remove(&session);
+        } else {
+            moved.insert(session, there);
         }
-        Some(started)
     }
 }
 
-/// The agent's ids of the server's sessions, for the self-test's report.
-#[cfg(feature = "selftest")]
-pub(crate) fn kept(cx: &crate::context::AppContext) -> Vec<(u64, Option<String>)> {
-    let Some(client) = cx.server().client() else {
-        return Vec::new();
+/// `then` on the main thread, for a worker to call with what it found; dropped unrun where nothing runs the main
+/// thread, as in a unit test.
+pub(crate) fn on_main<T: Send + 'static>(then: impl FnOnce(T) + 'static) -> Box<dyn FnOnce(T) + Send> {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Box::new(drop);
     };
-    let Ok(WireReply::Sessions(ids)) = client.call(Call::Sessions, ASK) else {
-        return Vec::new();
-    };
-    ids.into_iter()
-        .map(|id| match ask_handle(&client, id, &HandleCall::SessionId, ASK) {
-            Some(HandleReply::Text(text)) => (id, text),
-            _ => (id, None),
-        })
-        .collect()
-}
-
-/// The server's session whose agent knows it as `resume`, which a tab coming back joins.
-fn running(client: &Client, resume: &str) -> Option<SessionId> {
-    let Ok(WireReply::Sessions(ids)) = client.call(Call::Sessions, ASK) else {
-        return None;
-    };
-    ids.into_iter().map(SessionId::new).find(|session| {
-        matches!(
-            ask_handle(client, session.get(), &HandleCall::SessionId, ASK),
-            Some(HandleReply::Text(Some(id))) if id == resume
-        )
+    let then: Box<dyn FnOnce(T)> = Box::new(then);
+    let bound = MainThreadBound::new(then, mtm);
+    Box::new(move |value| {
+        ide_core::main_thread::main_soon(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                let then = bound.into_inner(mtm);
+                ide_core::main_thread::guarded((), || then(value));
+            }
+        });
     })
 }
 
-fn answer<T: serde::de::DeserializeOwned>(reply: Result<WireReply, ide_server::CallError>) -> Option<T> {
-    match reply {
-        Ok(WireReply::Answer(Some(text))) => serde_json::from_str(&text).ok(),
-        _ => None,
+type After<R> = Box<dyn FnOnce(&AppContext, Result<R, Unreached>)>;
+
+/// Runs `work` with the way to `session`'s other process on the session's lane, after the calls before it; `then` gets
+/// what it found on the main thread, or at once why it did not run. A message one side could not read shows in the
+/// tabs.
+fn run<R: Send + 'static>(
+    cx: &AppContext,
+    session: SessionId,
+    work: impl FnOnce(&dyn Way, u64) -> Result<R, Unreached> + Send + 'static,
+    then: impl FnOnce(&AppContext, Result<R, Unreached>) + 'static,
+) {
+    let job = move |way: Arc<dyn Way>, id, hop: Hop<R>| {
+        hop(work(&*way, id));
+        lane::Step::Done
+    };
+    run_job(cx, session, job, then);
+}
+
+/// As [`run`] for `ask`, which is asked again a pause apart while it does not settle, at most [`calls::ASKS`] times,
+/// the calls after it waiting (E424).
+fn run_asking<R: Send + 'static>(
+    cx: &AppContext,
+    session: SessionId,
+    mut ask: impl FnMut(&dyn Way, u64) -> Option<Result<R, Unreached>> + Send + 'static,
+    then: impl FnOnce(&AppContext, Result<R, Unreached>) + 'static,
+) {
+    let job = move |way: Arc<dyn Way>, id, hop: Hop<R>| calls::asking(move || ask(&*way, id), hop, calls::ASKS);
+    run_job(cx, session, job, then);
+}
+
+/// What hands a worker's result back to the main thread.
+type Hop<R> = Box<dyn FnOnce(Result<R, Unreached>) + Send>;
+
+fn run_job<R: Send + 'static>(
+    cx: &AppContext,
+    session: SessionId,
+    job: impl FnOnce(Arc<dyn Way>, u64, Hop<R>) -> lane::Step + Send + 'static,
+    then: impl FnOnce(&AppContext, Result<R, Unreached>) + 'static,
+) {
+    let agents = cx.server_agents();
+    let then: Rc<RefCell<Option<After<R>>>> = Rc::new(RefCell::new(Some(Box::new(then))));
+    let finish = {
+        let then = Rc::clone(&then);
+        move |cx: &AppContext, result: Result<R, Unreached>| {
+            if matches!(result, Err(Unreached::Mismatch)) {
+                misunderstood(cx, session);
+            }
+            if let Some(then) = then.borrow_mut().take() {
+                then(cx, result);
+            }
+        }
+    };
+    let (way, id) = match agents.link(cx, session) {
+        Ok(link) => link,
+        Err(why) => return finish(cx, Err(why)),
+    };
+    let hop: Hop<R> = {
+        let (back, finish) = (cx.back(), finish.clone());
+        on_main(move |result| {
+            back.with(|cx| finish(cx, result));
+        })
+    };
+    if agents.lanes.run(session, Box::new(move || job(way, id, hop))).is_err() {
+        finish(cx, Err(Unreached::Unreachable));
     }
 }
 
-fn ask_handle(client: &Client, id: u64, call: &HandleCall, wait: Duration) -> Option<HandleReply> {
-    let call = serde_json::to_string(call).ok()?;
-    answer(client.call(Call::SessionHandle { id, call }, wait))
-}
-
-impl ide_ui_agent::Sessions for Routed {
-    fn command(&self, session: SessionId, command: Command) -> Option<Reply> {
-        if !on_server(session) {
-            return self.local.command(session, command);
-        }
-        match command {
-            Command::Take(subscriber) => self.take(session, subscriber),
-            command => self.ask(session, &command),
-        }
-    }
-
-    fn with_local_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool {
-        !on_server(session) && self.local.with_local_driver(session, f)
-    }
-
-    fn handle(&self, session: SessionId) -> Option<Handle> {
-        if !on_server(session) {
-            return self.local.handle(session);
-        }
-        let Reply::State(state) = self.ask(session, &Command::State)? else {
-            return None;
-        };
-        let (client, id) = self.link(session)?;
-        let link = ServerHandle { client, id };
-        Some(Handle::remote(state.kind, Arc::new(link)))
-    }
-
-    fn when_ready(&self, then: Box<dyn FnOnce()>) {
-        let ran = self
-            .back
-            .with(|cx| crate::server_link::when_settled(cx, move |_| then()));
-        if ran.is_none() {
-            ide_core::diag::report("server", "the app context is gone before a tab came back");
-        }
-    }
-
-    fn keeps(&self, resume: &str) -> bool {
-        self.client().is_some_and(|client| running(&client, resume).is_some())
-    }
-
-    fn outlives_app(&self, session: SessionId) -> bool {
-        on_server(session)
-    }
-
-    fn start(&self, launch: Launch) -> Result<SessionId, LaunchError> {
-        if let Some(bin) = ide_remote::registry::bin_for(&launch.folder) {
-            return match self.hosts.start(&launch, &bin, &self.back) {
-                Some(started) => started,
-                None => self.local.start(launch),
-            };
-        }
-        match self.start_there(&launch) {
-            Some(started) => started,
-            None => self.local.start(launch),
-        }
-    }
-
-    fn end(&self, session: SessionId) {
-        if !on_server(session) {
-            return self.local.end(session);
-        }
-        self.copies.borrow_mut().remove(&session);
-        self.known.borrow_mut().insert(session);
-        let quitting = self.back.with(|cx| crate::session::is_quitting(cx)).unwrap_or(true);
-        let link = match remote::is_remote(session) {
-            true => self.hosts.forget(session),
-            false => self.client().map(|client| (client, session.get())),
-        };
-        if let Some((client, id)) = link.filter(|_| !quitting) {
-            crate::server_link::off_main(move || {
-                let _ = client.call(Call::EndSession { id }, ASK);
-            });
-        }
-    }
-
-    fn intervened(&self, session: SessionId) {
-        if !on_server(session) {
-            self.local.intervened(session);
-        }
-    }
-
-    fn model_switched(&self, session: SessionId, model: &str) {
-        if !on_server(session) {
-            self.local.model_switched(session, model);
-        }
-    }
-
-    fn answered(&self, session: SessionId, request: &str) {
-        if !on_server(session) {
-            self.local.answered(session, request);
-        }
+/// The server could not read the app's message about `session`, or the app the server's: the tabs show it (E434).
+fn misunderstood(cx: &AppContext, session: SessionId) {
+    let why = ide_ui_agent::mismatch();
+    let changed = (cx.server_agents().mirrors)
+        .with(session, |mirror| mirror.link = Link::Mismatch(why))
+        .is_some();
+    if changed {
+        ide_ui_agent::session_link_changed(cx.agent(), session);
     }
 }
 
-/// The way from a handle to the server's session.
-struct ServerHandle {
-    client: Arc<Client>,
-    id: u64,
+/// Reads what `session`'s feeds hold, the whole thread for those in `whole` (E427); news while it runs reads once
+/// more after it, so a burst of news costs one read at a time (E430).
+fn read(cx: &AppContext, session: SessionId, whole: Vec<ide_session::SubscriberId>) {
+    let agents = cx.server_agents();
+    if !agents
+        .mirrors
+        .with(session, |mirror| mirror.begin_read())
+        .unwrap_or(false)
+    {
+        return;
+    }
+    let feeds = agents
+        .mirrors
+        .with(session, |mirror| mirror.feeds())
+        .unwrap_or_default();
+    let resynced = !whole.is_empty();
+    let work = move |way: &dyn Way, id| Ok(calls::read(way, id, &feeds, &whole));
+    run(cx, session, work, move |cx, found| {
+        let next = (cx.server_agents().mirrors).with(session, |mirror| mirror.end_read(found.unwrap_or_default()));
+        ide_ui_agent::session_fed(cx.agent(), session);
+        if resynced || next.as_ref().is_some_and(|next| next.lost) {
+            ide_ui_agent::session_resynced(cx.agent(), session);
+        }
+        match next {
+            Some(next) if next.unknown => rejoin(cx, session),
+            Some(next) if next.again || !next.gaps.is_empty() => read(cx, session, next.gaps),
+            _ => {}
+        }
+    });
 }
 
-impl HandleLink for ServerHandle {
-    fn call(&self, call: HandleCall) -> Option<HandleReply> {
-        ask_handle(&self.client, self.id, &call, ASK)
-    }
+/// Joins `session` again on its server's new connection: each feed subscribed again with a whole snapshot in place of
+/// what the tab had, or the session shown as missing there (E425, E426).
+fn rejoin(cx: &AppContext, session: SessionId) {
+    let agents = cx.server_agents();
+    let Some((resume, keys, left)) = agents.mirrors.with(session, |mirror| {
+        mirror.link = Link::Reconnecting;
+        let left: Vec<_> = mirror.feeds().into_iter().map(|(_, there)| there).collect();
+        (mirror.resume(), mirror.keys(), left)
+    }) else {
+        return;
+    };
+    ide_ui_agent::session_link_changed(cx.agent(), session);
+    let work = move |way: &dyn Way, id| {
+        let older = !way.keeps_ids() && on_server(session);
+        calls::rejoin(way, id, resume.as_deref(), &keys, &left).map(|(id, rejoined)| (id, rejoined, older))
+    };
+    run(cx, session, work, move |cx, found| {
+        let agents = cx.server_agents();
+        match found {
+            Ok((there, rejoined, older)) => {
+                agents.moved_to(session, there);
+                agents.mirrors.with(session, |mirror| mirror.rejoined(rejoined, older));
+            }
+            Err(Unreached::Gone) => {
+                agents.mirrors.with(session, mirror::Mirror::missing);
+            }
+            Err(Unreached::Mismatch) => {}
+            Err(_) => {
+                agents.mirrors.with(session, |mirror| mirror.link = Link::Lost);
+            }
+        }
+        ide_ui_agent::session_link_changed(cx.agent(), session);
+        ide_ui_agent::session_fed(cx.agent(), session);
+    });
+}
 
-    fn call_then(&self, call: HandleCall, done: Box<dyn FnOnce(Option<HandleReply>) + Send>) {
-        let client = Arc::clone(&self.client);
-        let id = self.id;
-        crate::server_link::off_main(move || done(ask_handle(&client, id, &call, LATER)));
+/// Runs `then` once the app knows the sessions its server runs, read once per connection off the main thread (E430).
+fn ready(cx: &AppContext, then: Box<dyn FnOnce()>) {
+    let Some(client) = cx.server().client() else {
+        return then();
+    };
+    if !cx.server_agents().index.when_read(then) {
+        return;
     }
+    let back = cx.back();
+    let read = on_main(move |sessions| {
+        back.with(|cx| cx.server_agents().index.read(sessions));
+    });
+    crate::server_link::off_main(move || read(index::list(&client)));
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use ide_server::Client;
 
     /// A served hub without sessions and a client of it; the folder must outlive both.
-    pub(super) fn served(name: &str) -> (ide_core::testing::Scratch, Arc<ide_server::Hub>, Arc<Client>) {
+    pub(crate) fn served(name: &str) -> (ide_core::testing::Scratch, Arc<ide_server::Hub>, Arc<Client>) {
         let dir = ide_core::testing::Scratch::new(name);
         let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
         let hub = ide_server::Hub::new("9.9.9", |_| {});
@@ -298,33 +427,27 @@ mod tests {
     }
 
     #[test]
-    fn only_an_answer_the_server_gave_is_read() {
-        assert_eq!(answer::<u64>(Ok(WireReply::Answer(Some("5".into())))), Some(5));
-        assert_eq!(answer::<u64>(Ok(WireReply::Answer(Some("five".into())))), None);
-        assert_eq!(answer::<u64>(Ok(WireReply::Answer(None))), None);
-        assert_eq!(answer::<u64>(Ok(WireReply::Done)), None);
-        assert_eq!(answer::<u64>(Err(ide_server::CallError::Closed)), None);
-    }
-
-    #[test]
-    fn a_tab_coming_back_starts_anew_when_the_server_runs_no_session_of_its_agent() {
-        let (_dir, _hub, client) = served("sa-running");
-        assert_eq!(running(&client, "agent-session-1"), None);
-    }
-
-    #[test]
-    fn a_handle_of_a_session_the_server_does_not_run_gets_no_answer() {
-        let (_dir, _hub, client) = served("sa-handle");
-        assert_eq!(ask_handle(&client, 9, &HandleCall::SessionId, ASK), None);
-        let link = ServerHandle { client, id: 9 };
-        assert_eq!(link.call(HandleCall::SessionId), None);
-        let (tell, heard) = std::sync::mpsc::channel();
-        link.call_then(
-            HandleCall::SessionId,
-            Box::new(move |reply| {
-                let _ = tell.send(reply);
-            }),
+    fn a_session_a_restarted_server_numbers_anew_keeps_the_apps_id() {
+        let agents = Agents::default();
+        let session = SessionId::new(SERVER_SESSIONS + 4);
+        assert_eq!(agents.app_id(SERVER_SESSIONS + 4), session);
+        agents.moved_to(session, SERVER_SESSIONS + 9);
+        assert_eq!(
+            agents.app_id(SERVER_SESSIONS + 9),
+            session,
+            "its news reach the same tab"
         );
-        assert_eq!(heard.recv_timeout(Duration::from_secs(5)).ok(), Some(None));
+        agents.moved_to(session, SERVER_SESSIONS + 4);
+        assert!(agents.moved.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_session_no_server_took_shows_so_and_one_the_app_lost_shows_missing() {
+        let agents = Agents::default();
+        let here = SessionId::new(3);
+        assert_eq!(agents.link_of(here), Link::Here);
+        agents.fallback.borrow_mut().insert(here);
+        assert_eq!(agents.link_of(here), Link::Fallback);
+        assert_eq!(agents.link_of(SessionId::new(SERVER_SESSIONS + 1)), Link::Missing);
     }
 }

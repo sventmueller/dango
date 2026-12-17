@@ -92,7 +92,7 @@ fn hub() -> Arc<Hub> {
         companion: true,
         accounts: None,
     };
-    hub.tabs().report(1, report);
+    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report);
     hub
 }
 
@@ -136,6 +136,9 @@ fn the_orders_of_a_trusted_local_folder_come_from_the_factory() {
         status: Status::Running,
         agent: None,
         finished: 0,
+        thread: None,
+        command: None,
+        tab: None,
     };
     let local = workspace(LOCAL, true, None);
     assert_eq!(

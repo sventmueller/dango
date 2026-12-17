@@ -10,7 +10,8 @@ use ide_agent_host::notify::Notice;
 use ide_agent_host::parking::{CHECK_AFTER, Quiet};
 use ide_core::LockIgnoringPoison;
 use ide_session::agents::Agent;
-use ide_session::{Command, PortableLaunch, PortablePath, Reply as SessionReply, SessionId, UserRule};
+use ide_session::{Command, Offer, PortableLaunch, PortablePath, Reply as SessionReply, SessionId, UserRule};
+use ide_thread::Capabilities;
 
 use super::{Book, Job};
 
@@ -21,12 +22,25 @@ pub(super) struct Watched {
     quiet: Quiet,
 }
 
-/// A released session: how it starts again, resuming the agent's own session with the thread it had.
+/// A released session: how it starts again, resuming the agent's own session with the thread it had, and what its
+/// agent offered then, which the iPhone's picker shows while it sleeps (E407).
 pub(super) struct Parked {
     launch: PortableLaunch,
+    offer: Option<Offer>,
+    settings: Option<Capabilities>,
 }
 
 impl Parked {
+    /// What Claude's CLI offered when the session was released.
+    pub(super) fn offer(&self) -> Option<Offer> {
+        self.offer.clone()
+    }
+
+    /// The modes and settings an ACP agent reported when the session was released.
+    pub(super) fn settings(&self) -> Option<Capabilities> {
+        self.settings.clone()
+    }
+
     /// The agent's id of the session, which a client coming back looks for.
     pub(super) fn session_id(&self) -> Option<String> {
         self.launch.resume.clone()
@@ -141,16 +155,32 @@ pub(super) fn park(book: &mut Book, session: SessionId) {
     if let PortablePath::Claude { rewind, .. } = &mut launch.path {
         *rewind = None;
     }
+    let (mut offer, mut settings) = (None, None);
+    if let Some(driver) = book.registry.get_mut(session) {
+        if let SessionReply::Offer(offered) = driver.apply(Command::Offer) {
+            offer = offered;
+        }
+        if let SessionReply::Settings(reported) = driver.apply(Command::Settings) {
+            settings = reported;
+        }
+    }
     book.registry.remove(session);
     book.keepers.remove(&session);
     if let Some(watched) = book.watches.get_mut(&session) {
         watched.quiet.reset();
     }
-    book.parked.insert(session, Parked { launch });
+    book.parked.insert(
+        session,
+        Parked {
+            launch,
+            offer,
+            settings,
+        },
+    );
 }
 
 /// Starts a released session again under its id, as a client turns to it; false when it was not released or did not
-/// start, in which case it is gone.
+/// start, in which case it stays released with its thread, so a later turn may start it.
 pub(super) fn wake(book: &mut Book, session: SessionId) -> bool {
     let Some(parked) = book.parked.remove(&session) else {
         return false;
@@ -159,8 +189,14 @@ pub(super) fn wake(book: &mut Book, session: SessionId) -> bool {
         .and_then(|launch| book.registry.start_at(session, launch, Box::new(UserRule)));
     if let Err(error) = started {
         ide_core::diag::report("server", format!("a released session did not start again: {error}"));
-        book.launches.remove(&session);
+        book.parked.insert(session, parked);
         return false;
+    }
+    if matches!(parked.launch.path, PortablePath::Acp(_)) {
+        let launch = &parked.launch;
+        let wanted =
+            super::choice::Wanted::again(launch.model.clone(), launch.effort.clone(), launch.choices.mode.clone());
+        book.choices.insert(session, wanted);
     }
     book.launches.insert(session, parked.launch);
     keep(book, session);

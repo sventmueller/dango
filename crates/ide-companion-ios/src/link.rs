@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, MainThreadBound};
 
-use ide_cloud::{Cloud, DatedRecord, Push, Value, record_of_push};
+use ide_cloud::{Cloud, CloudError, DatedRecord, Push, Value, record_of_push};
 use ide_companion::{
     ASK_ALLOW, ASK_CATEGORY, ASK_ENTRY, ASK_TYPE, Action, COMMAND_FIELD, COMMAND_TYPE, Command, DETAIL_AT,
     DETAIL_FIELD, Detail, FIELD, GRANT_FIELD, GRANT_TYPE, HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshot,
@@ -52,6 +52,7 @@ pub(crate) fn now() -> f64 {
 pub(crate) fn open() -> Cloud {
     let cloud = Cloud::new(ICLOUD_CONTAINER);
     cloud.account(|account| eprintln!("companion: iCloud account {account:?}"));
+    crate::icloud_account::check(&cloud);
     let wait = Push::Alert {
         title: WAIT_TITLE,
         body: WAIT_TEXT,
@@ -88,9 +89,12 @@ pub(crate) fn announce() {
     post(CHANGED);
 }
 
-/// Tells the screens the app came to the front.
+/// Tells the screens the app came to the front, and looks whether the iCloud account changed while it was away.
 pub(crate) fn became_active() {
     post(BECAME_ACTIVE);
+    if let Some(mtm) = MainThreadMarker::new() {
+        crate::app::with_cloud(mtm, crate::icloud_account::check);
+    }
 }
 
 pub(crate) fn refresh_macs() {
@@ -125,12 +129,27 @@ fn post(name: &str) {
 }
 
 /// Writes that the app on device `device` is in front now, which has the Macs read its commands every few seconds:
-/// macOS holds a silent push back to a few an hour, so a command's push alone often comes late.
+/// macOS holds a silent push back to a few an hour, so a command's push alone often comes late. When due, the time
+/// iCloud gives the record measures this iPhone's clock against iCloud's (E422).
 pub(crate) fn here(cloud: &Cloud, device: &str) {
-    let fields = [(SEEN_FIELD, Value::Number(now()))];
-    cloud.save(COMMAND_TYPE, &format!("{HERE_PREFIX}{device}"), &fields, |done| {
-        if let Err(why) = done {
-            eprintln!("companion: presence not written: {why}");
+    let record = format!("{HERE_PREFIX}{device}");
+    let fields = [(SEEN_FIELD, Value::Number(crate::clock::now()))];
+    let (before, again, saved) = (crate::clock::start(), cloud.clone(), record.clone());
+    cloud.save(COMMAND_TYPE, &record, &fields, move |done| match done {
+        Err(why) => eprintln!("companion: presence not written: {why}"),
+        Ok(()) if crate::clock::due(before) => measure(&again, saved, before),
+        Ok(()) => {}
+    });
+}
+
+/// Measures this iPhone's clock by the time iCloud gives record `record`, which a save that began at `before` wrote.
+fn measure(cloud: &Cloud, record: String, before: f64) {
+    cloud.fetch_modified(&[record], &[SEEN_FIELD], move |found| {
+        let modified = found
+            .ok()
+            .and_then(|records| records.into_iter().find_map(|record| record.modified));
+        if let Some(modified) = modified {
+            crate::clock::measured(before, modified * 1000.0);
         }
     });
 }
@@ -138,20 +157,24 @@ pub(crate) fn here(cloud: &Cloud, device: &str) {
 /// Reads recently active instances for callers that do not keep a local copy.
 pub(crate) fn snapshots(cloud: &Cloud, done: impl FnOnce(Option<Snapshots>) + Send + 'static) {
     publications(cloud, move |records| {
-        done(records.map(|records| Snapshots::active(&records, now() / 1000.0, ide_product::NAME)));
+        done(
+            records
+                .ok()
+                .map(|records| Snapshots::active(&records, now() / 1000.0, ide_product::NAME)),
+        );
     });
 }
 
 /// Reads each instance's snapshot and the time CloudKit received its last update.
-pub(crate) fn publications(cloud: &Cloud, done: impl FnOnce(Option<Vec<Publication>>) + Send + 'static) {
+pub(crate) fn publications(cloud: &Cloud, done: impl FnOnce(Result<Vec<Publication>, CloudError>) + Send + 'static) {
     let hold = crate::app::push_hold();
     cloud.query_modified(RECORD_TYPE, &[FIELD], move |found| {
         let _hold = hold;
         match found {
-            Ok(records) => done(Some(records.into_iter().filter_map(publication_of).collect())),
+            Ok(records) => done(Ok(records.into_iter().filter_map(publication_of).collect())),
             Err(why) => {
                 eprintln!("companion: snapshots not read: {why}");
-                done(None);
+                done(Err(why));
             }
         }
     });
@@ -261,6 +284,24 @@ pub(crate) struct Sender {
     pub(crate) abilities: ide_companion::Abilities,
 }
 
+/// Why a command did not reach its Mac.
+#[derive(Debug)]
+pub(crate) enum NotSent {
+    /// The server took it directly and refused it, in its words.
+    Refused(String),
+    /// iCloud did not store it.
+    Cloud(CloudError),
+}
+
+impl std::fmt::Display for NotSent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refused(why) => f.write_str(why),
+            Self::Cloud(error) => f.write_str(&crate::icloud_error::say(error)),
+        }
+    }
+}
+
 /// Writes `action` as a command for its Mac, with the files of `assets` in the record's fields of those names, and in
 /// the same request into the presence record of device `here`, which the Macs read without the delay of a query;
 /// `done` gets the command's id once CloudKit stored it.
@@ -269,16 +310,20 @@ pub(crate) fn send(
     from: Sender,
     action: Action,
     assets: Vec<(String, PathBuf)>,
-    done: impl FnOnce(Result<String, String>) + Send + 'static,
+    done: impl FnOnce(Result<String, NotSent>) + Send + 'static,
 ) {
-    let sent = now();
-    let id = command_id(sent);
-    let sealed = from.abilities.seals(action.target());
-    let command = Command {
-        id: id.clone(),
-        sent,
-        action,
-    };
+    dispatch(cloud, from, command(action), assets, done);
+}
+
+/// [`send`] of a command already built, so its id can be noted before it leaves (E417).
+pub(crate) fn dispatch(
+    cloud: &Cloud,
+    from: Sender,
+    command: Command,
+    assets: Vec<(String, PathBuf)>,
+    done: impl FnOnce(Result<String, NotSent>) + Send + 'static,
+) {
+    let id = command.id.clone();
     if let Some(server) = crate::direct::route(ide_companion::mac_prefix(command.action.target())) {
         let cloud = cloud.clone();
         return in_background(move || {
@@ -287,20 +332,30 @@ pub(crate) fn send(
             match answered {
                 Ok(answered) => done(match answered.outcome {
                     ide_companion::Outcome::Done => Ok(id),
-                    ide_companion::Outcome::Refused(why) => Err(why),
+                    ide_companion::Outcome::Refused(why) => Err(NotSent::Refused(why)),
                 }),
                 Err(why) => {
                     eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
-                    send_icloud(&cloud, from, command, assets, sealed, done);
+                    store(&cloud, from, command, assets, done);
                 }
             }
         });
     }
-    send_icloud(cloud, from, command, assets, sealed, done);
+    store(cloud, from, command, assets, done);
+}
+
+/// `action` as a new command sent now, on iCloud's clock (E422).
+pub(crate) fn command(action: Action) -> Command {
+    let sent = crate::clock::now();
+    Command {
+        id: command_id(sent),
+        sent,
+        action,
+    }
 }
 
 /// `command` with the files of `assets` in the images that name their fields, as the direct way carries them.
-fn carried(command: &Command, assets: &[(String, PathBuf)]) -> std::io::Result<Command> {
+pub(crate) fn carried(command: &Command, assets: &[(String, PathBuf)]) -> std::io::Result<Command> {
     use base64::Engine;
     let mut carried = command.clone();
     if let Action::Prompt { images, .. } = &mut carried.action {
@@ -314,15 +369,16 @@ fn carried(command: &Command, assets: &[(String, PathBuf)]) -> std::io::Result<C
     Ok(carried)
 }
 
-/// Writes `command` with `assets` as its record, and its hint into the presence record of the device `from` names.
-fn send_icloud(
+/// Writes `command` with `assets` as its record, and its hint into the presence record of the device `from` names;
+/// `done` gets the command's id once CloudKit stored it.
+pub(crate) fn store(
     cloud: &Cloud,
     from: Sender,
     command: Command,
     assets: Vec<(String, PathBuf)>,
-    sealed: bool,
-    done: impl FnOnce(Result<String, String>) + Send + 'static,
+    done: impl FnOnce(Result<String, NotSent>) + Send + 'static,
 ) {
+    let sealed = from.abilities.seals(command.action.target());
     let id = command.id.clone();
     let text = to_json(&command);
     let json = (COMMAND_FIELD.to_owned(), Value::Private { text, sealed });
@@ -338,7 +394,7 @@ fn send_icloud(
                 sealed: from.abilities.seal_all(),
             },
         ),
-        (SEEN_FIELD, Value::Number(now())),
+        (SEEN_FIELD, Value::Number(crate::clock::now())),
     ];
     let (record, presence) = (
         command.record(),
@@ -350,27 +406,25 @@ fn send_icloud(
     }
     cloud.save_all(&records, move |stored| match stored {
         Ok(()) => done(Ok(id)),
-        Err(why) => stored_after_all(id, why.to_string(), done),
+        Err(why) => {
+            eprintln!("companion: command {id} not stored: {why}");
+            crate::diag::note(&id, crate::icloud_error::word(&why));
+            stored_after_all(id, NotSent::Cloud(why), done);
+        }
     });
 }
 
 /// Runs `work` on a thread of its own, as a request over the network waits for the server.
 fn in_background(work: impl FnOnce() + Send + 'static) {
-    if let Err(error) = std::thread::Builder::new().name("companion-direct".into()).spawn(work) {
-        eprintln!("companion: cannot reach the server directly: {error}");
-    }
+    crate::worker::run("companion-direct", work);
 }
 
 /// Writes into the presence record of the device `from` names that the app is in front and shows the threads of
 /// `sessions` (E277); the command goes only there, among the hints, and replaces the `Watch` before it.
 pub(crate) fn watch(cloud: &Cloud, from: Sender, sessions: Vec<String>) {
     let Some(device) = from.device else { return };
-    let sent = now();
-    let command = Command {
-        id: command_id(sent),
-        sent,
-        action: Action::Watch { sessions },
-    };
+    let command = command(Action::Watch { sessions });
+    let sent = command.sent;
     let fields = [
         (
             COMMAND_FIELD,
@@ -413,7 +467,7 @@ fn remember(command: &Command) -> String {
 
 /// A failed request can still have stored the command when only its presence record lost against another command's;
 /// the command or the receipt of a Mac that already carried it out tells.
-fn stored_after_all(id: String, why: String, done: impl FnOnce(Result<String, String>) + Send + 'static) {
+fn stored_after_all(id: String, why: NotSent, done: impl FnOnce(Result<String, NotSent>) + Send + 'static) {
     DispatchQueue::main().exec_async(move || {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let names = [ide_companion::command_record(&id), ide_companion::receipt_record(&id)];
@@ -434,7 +488,7 @@ fn stored_after_all(id: String, why: String, done: impl FnOnce(Result<String, St
 /// Reads the thread of session `session` whole; `done` gets `None` when it is missing or could not be read.
 pub(crate) fn thread(cloud: &Cloud, session: &str, done: impl FnOnce(Option<ThreadView>) + Send + 'static) {
     thread_read(cloud, session, true, move |read| {
-        done(match read.map(|read| ThreadCopy::default().take(&read)) {
+        done(match read.ok().map(|read| ThreadCopy::default().take(&read)) {
             Some(Taken::Changed(view)) => Some(*view),
             _ => None,
         });
@@ -442,24 +496,39 @@ pub(crate) fn thread(cloud: &Cloud, session: &str, done: impl FnOnce(Option<Thre
 }
 
 /// Reads the tail record of session `session`'s thread, and the thread record too when `whole`, in one request; `done`
-/// gets `None` when they could not be read.
+/// gets why they could not be read, iCloud's error when it gave one.
 pub(crate) fn thread_read(
     cloud: &Cloud,
     session: &str,
     whole: bool,
-    done: impl FnOnce(Option<ThreadRead>) + Send + 'static,
+    done: impl FnOnce(Result<ThreadRead, Option<CloudError>>) + Send + 'static,
 ) {
     if let Some(server) = crate::direct::route(ide_companion::mac_prefix(session)) {
-        let session = session.to_owned();
-        return in_background(move || {
-            let read = crate::direct::thread(&server, ide_product::VERSION, &session).ok();
-            done(read.map(|thread| ThreadRead {
-                tail: None,
-                thread: Some(thread),
-                whole: true,
-            }));
-        });
+        let (cloud, session) = (cloud.clone(), session.to_owned());
+        return in_background(
+            move || match crate::direct::thread(&server, ide_product::VERSION, &session) {
+                Ok(thread) => done(Ok(ThreadRead {
+                    tail: None,
+                    thread: Some(thread),
+                    whole: true,
+                })),
+                Err(why) => {
+                    eprintln!("companion: the server did not hand the thread over directly, iCloud takes over: {why}");
+                    thread_read_icloud(&cloud, &session, whole, done);
+                }
+            },
+        );
     }
+    thread_read_icloud(cloud, session, whole, done);
+}
+
+/// [`thread_read`] from iCloud.
+fn thread_read_icloud(
+    cloud: &Cloud,
+    session: &str,
+    whole: bool,
+    done: impl FnOnce(Result<ThreadRead, Option<CloudError>>) + Send + 'static,
+) {
     let (tail, thread) = (tail_record(session), thread_record(session));
     let mut names = vec![tail.clone()];
     if whole {
@@ -472,7 +541,7 @@ pub(crate) fn thread_read(
             Ok(records) => records,
             Err(why) => {
                 eprintln!("companion: thread not read: {why}");
-                return done(None);
+                return done(Err(Some(why)));
             }
         };
         let mut read = ThreadRead {
@@ -490,7 +559,7 @@ pub(crate) fn thread_read(
                 read.thread = text;
             }
         }
-        done(Some(read));
+        done(Ok(read));
     });
 }
 

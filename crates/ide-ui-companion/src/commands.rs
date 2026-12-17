@@ -4,15 +4,14 @@
 //! only when it is carried out.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 use ide_cloud::{Push, Value};
 use ide_companion::{
-    ALIVE_EVERY_MS, ALIVE_PREFIX, Action, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Command,
-    HERE_LIFETIME_MS, HERE_PREFIX, Image, MAX_IMAGES, RECEIPT_FIELD, SEEN_FIELD, from_json, receipt_record,
+    ALIVE_EVERY_MS, ALIVE_PREFIX, Action, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_TYPE, Command, HERE_LIFETIME_MS,
+    HERE_PREFIX, RECEIPT_FIELD, SEEN_FIELD, from_json, receipt_record,
 };
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
@@ -22,10 +21,15 @@ use objc2_app_kit::NSApplication;
 
 use splat_i18n::t;
 
-use super::answer::Answer;
+use super::answer::{Answer, Failed};
 use ide_ui_common::workspace_host::{Tabs, Trust, Workspace};
 
+mod images;
+mod ran;
 mod reply;
+mod taking;
+
+pub(crate) use images::carried;
 
 use crate::snapshot::{agent_session, workspace_id};
 use crate::viewers::{Viewers, Want, is_watch};
@@ -34,11 +38,17 @@ use crate::{Back, State, host};
 /// How often the Mac reads the commands that wait, in case a push did not come.
 const POLL: Duration = Duration::from_secs(30);
 
-/// The commands carried out, by id, so that one read twice before its record is gone runs once.
+/// What this Mac knows of the iPhone's commands and who sends them.
 #[derive(Default)]
 pub(super) struct Commands {
-    /// When each was sent, in milliseconds since 1970; one past its lifetime is forgotten, as it is refused anyway.
-    done: RefCell<HashMap<String, f64>>,
+    /// The commands taken, so that one read again runs once and is answered as it ended.
+    ran: RefCell<ran::Ran>,
+    /// Whether a test keeps a lasting command on the calling thread before it runs, where no run loop hands the
+    /// disk lane's answer back.
+    #[cfg(test)]
+    pub(crate) keeps_at_once: Cell<bool>,
+    /// When a prompt whose images could not be read is tried again.
+    backoff: RefCell<images::Backoff>,
     /// When the iPhone app was last seen in front or a command last arrived, in milliseconds since 1970.
     seen: Cell<f64>,
     /// When the poll last read the commands, in milliseconds since 1970.
@@ -67,6 +77,15 @@ pub(super) struct Commands {
     reread: Cell<bool>,
     /// What keeps App Nap from slowing the poll's timers while the iPhone app is in front.
     activity: crate::awake::Awake,
+    /// The threads the iPhone's commands opened, by thread id (E417).
+    born: RefCell<ide_companion::Born>,
+}
+
+impl Commands {
+    /// The iPhone command that opened the thread with id `thread`, while the iPhone may still wait for it.
+    pub(crate) fn opened_by(&self, thread: &str) -> Option<String> {
+        self.born.borrow().command(thread, millis_now())
+    }
 }
 
 /// How often the Mac reads the iPhones' presence records while the app is in front there; unlike a query, such a read
@@ -406,7 +425,7 @@ fn carry_out_queried(cx: &State, commands: Vec<(String, Option<Command>)>) {
     let receipts = earlier(
         &commands,
         &link.prefix,
-        &cx.commands.done.borrow(),
+        &cx.commands.ran.borrow(),
         cx.commands.launched.get(),
     );
     if receipts.is_empty() {
@@ -439,65 +458,93 @@ fn carry_out_queried(cx: &State, commands: Vec<(String, Option<Command>)>) {
     });
 }
 
-/// The receipt records to look for before carrying out `commands` for the Mac `prefix` starts: of those not `done`
+/// The receipt records to look for before carrying out `commands` for the Mac `prefix` starts: of those not taken
 /// yet that were sent before `launched`, or so shortly after it that the iPhone's clock may be ahead.
-fn earlier(
-    commands: &[(String, Option<Command>)],
-    prefix: &str,
-    done: &HashMap<String, f64>,
-    launched: f64,
-) -> Vec<String> {
+fn earlier(commands: &[(String, Option<Command>)], prefix: &str, ran: &ran::Ran, launched: f64) -> Vec<String> {
     (commands.iter())
         .filter_map(|(_, command)| command.as_ref())
-        .filter(|c| c.is_for(prefix) && !done.contains_key(&c.id) && c.sent < launched + COMMAND_AHEAD_MS)
+        .filter(|c| c.is_for(prefix) && !ran.taken(&c.id) && c.sent < launched + COMMAND_AHEAD_MS)
         .map(|c| receipt_record(&c.id))
         .collect()
 }
 
-/// Carries out those of `commands` that are for this Mac and not done yet, deleting each.
+/// Carries out those of `commands` that are for this Mac and new, deleting each; one that ended already is answered
+/// again as it ended (E412).
 fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
-    let publisher = cx;
-    let Some(link) = publisher.link() else {
+    let Some(link) = cx.link() else {
         return;
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_secs_f64() * 1000.0);
+    let now = millis_now();
     for (record, command) in commands {
         let Some(command) = command.filter(|c| c.is_for(&link.prefix)) else {
             continue;
         };
-        let fresh = remember(&mut publisher.commands.done.borrow_mut(), &command, now);
-        if fresh {
-            seen(cx, now);
-            latency(&format!(
-                "carry out {} sent {:.0} ms ago",
-                command.id,
-                now - command.sent
-            ));
-        }
-        if !fresh {
+        if cx.commands.backoff.borrow().waits(&command.id, now) {
             continue;
         }
-        if command.expired(now) {
-            Answer::new(&command.id).refuse(t("Der Befehl kam zu spät auf dem Mac an."));
-            delete(cx, &record);
-            continue;
-        }
-        match &command.action {
-            Action::Prompt { images, .. } if !images.is_empty() => with_images(cx, record, command),
-            action => {
-                execute(cx, &link.prefix, action, Vec::new(), Answer::new(&command.id));
+        let begun = cx.commands.ran.borrow_mut().begin(&command, now);
+        match begun {
+            ran::Begun::New => {}
+            ran::Begun::Busy => continue,
+            ran::Begun::Ended(result) => {
+                Answer::new(&command.id).finish(result);
                 delete(cx, &record);
+                continue;
+            }
+            ran::Begun::Read => {
+                delete(cx, &record);
+                continue;
+            }
+            ran::Begun::Reconcile(noted) => {
+                taking::reconcile(cx, &link.prefix, record, command, &noted);
+                continue;
             }
         }
+        taking::take(cx, &link.prefix, record, command, now);
     }
 }
 
-/// Notes `command` as carried out at `now`, forgetting those past their lifetime; false when it was carried out before.
-fn remember(done: &mut HashMap<String, f64>, command: &Command, now: f64) -> bool {
-    done.retain(|_, sent| now - *sent <= COMMAND_LIFETIME_MS);
-    done.insert(command.id.clone(), command.sent).is_none()
+/// Writes the commands taken to their file on the disk lane, when `changed`; a later write holds all an earlier one
+/// would.
+fn keep_ran(cx: &State, changed: bool) {
+    let Some((file, kept)) = changed.then(|| cx.commands.ran.borrow().to_keep()).flatten() else {
+        return;
+    };
+    let queued = ide_core::lane::DISK.try_run(move || {
+        if let Err(error) = ide_core::atomic_write::write_json(&file, &kept) {
+            ide_core::diag::report("keeping the commands this Mac took", &error);
+        }
+    });
+    if queued.is_err() {
+        ide_core::diag::report("keeping the commands this Mac took", "the disk lane is full");
+    }
+}
+
+/// Records that command `id` of the iPhone ended with `result`.
+pub(crate) fn ended(cx: &State, id: &str, result: &Result<(), Failed>) {
+    let changed = cx.commands.ran.borrow_mut().end(id, result, millis_now());
+    keep_ran(cx, changed);
+}
+
+/// The file that keeps the commands an instance took, with what it held when the instance was reserved.
+pub(crate) struct KeptCommands(std::path::PathBuf, Vec<ran::KeptEntry>);
+
+/// Keeps the commands taken in the file of `kept` from now on, with those it held; one that ran when the app quit is
+/// answered unclear now (E412).
+pub(crate) fn keep_ran_in(cx: &State, kept: KeptCommands) {
+    let KeptCommands(file, read) = kept;
+    let owed = cx.commands.ran.borrow_mut().keep_in(file, read, millis_now());
+    keep_ran(cx, true);
+    for id in owed {
+        Answer::new(&id).finish(Err(Failed::Unclear(ran::unknown())));
+    }
+}
+
+/// The commands file of the instance numbered `slot` in `dir`, and what it holds; on the disk lane.
+pub(crate) fn read_ran(dir: &std::path::Path, slot: u32) -> KeptCommands {
+    let file = ran::file_in(dir, slot);
+    let read = ran::read(&file);
+    KeptCommands(file, read)
 }
 
 /// How large the latency log grows before it starts anew, keeping one older log.
@@ -530,91 +577,22 @@ fn delete(cx: &State, record: &str) {
     });
 }
 
-/// Reads the images of prompt `command` from its record, then carries it out and deletes the record.
-fn with_images(cx: &State, record: String, command: Command) {
-    let Some(link) = cx.link() else {
-        return;
-    };
-    let Action::Prompt { images, .. } = &command.action else {
-        return;
-    };
-    let images: Vec<Image> = images.iter().take(MAX_IMAGES).cloned().collect();
-    let fields: Vec<String> = images.iter().map(|image| image.field.clone()).collect();
-    let keys: Vec<&str> = fields.iter().map(String::as_str).collect();
-    let back = crate::Back;
-    let prefix = link.prefix.clone();
-    let name = record.clone();
-    link.cloud.fetch(&name, &keys, move |found| {
-        let files: Vec<(String, Vec<u8>)> = match found {
-            Ok(fields) => fields
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|(key, value)| match value {
-                    Value::Asset(path) => ide_cloud::take_asset(&path).ok().map(|data| (key, data)),
-                    _ => None,
-                })
-                .collect(),
-            Err(why) => {
-                ide_core::diag::report("reading the images of the iPhone's prompt", why);
-                Vec::new()
-            }
-        };
-        let attachments = attachments(&images, files);
-        main_soon(move || {
-            back.with(|cx| {
-                execute(cx, &prefix, &command.action, attachments, Answer::new(&command.id));
-                delete(cx, &record);
-            });
-        });
+/// Sends the iPhone's `text` with `attachments` to `tab`, answering once the session said whether it went out (E408,
+/// E430).
+fn prompt(tab: &ide_ui_agent::AgentTab, text: &str, attachments: Vec<Attachment>, answer: Answer) {
+    let command = answer.command().map(str::to_owned);
+    ide_ui_agent::send_remote_then(tab, text, attachments, command.as_deref(), move |sent| {
+        answer.finish(sent.map_err(Failed::from));
     });
-}
-
-/// The images of a prompt as attachments, their bytes taken from `files` by field; those of another media type or
-/// without bytes are left out.
-fn attachments(images: &[Image], mut files: Vec<(String, Vec<u8>)>) -> Vec<Attachment> {
-    images
-        .iter()
-        .filter(|image| image.media_type.starts_with("image/"))
-        .filter_map(|image| {
-            let at = files.iter().position(|(field, _)| *field == image.field)?;
-            let (_, data) = files.swap_remove(at);
-            Some(Attachment::Image {
-                name: image.name.clone(),
-                media_type: image.media_type.clone(),
-                data: Arc::from(data),
-            })
-        })
-        .collect()
-}
-
-/// The images a prompt the server handed on carries itself, as attachments.
-pub(crate) fn carried(action: &Action) -> Vec<Attachment> {
-    use base64::Engine;
-    let Action::Prompt { images, .. } = action else {
-        return Vec::new();
-    };
-    let images: Vec<Image> = images.iter().take(MAX_IMAGES).cloned().collect();
-    let files = (images.iter())
-        .filter_map(|image| {
-            let data = base64::engine::general_purpose::STANDARD
-                .decode(image.data.as_deref()?)
-                .ok()?;
-            Some((image.field.clone(), data))
-        })
-        .collect();
-    attachments(&images, files)
 }
 
 pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
     let gone = || Explained(t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned());
     match action {
-        Action::Prompt { session, text, .. } => {
-            let tab = find_tab(cx, prefix, session).map(|(_, tab)| tab);
-            if let Some(tab) = &tab {
-                ide_ui_agent::send_remote(tab, text, attachments);
-            }
-            answer.done(tab.map(|_| ()).ok_or_else(gone));
-        }
+        Action::Prompt { session, text, .. } => match find_tab(cx, prefix, session) {
+            Some((_, tab)) => prompt(&tab, text, attachments, answer),
+            None => answer.finish(Err(Failed::Refused(gone()))),
+        },
         Action::Answer {
             session,
             entry,
@@ -654,11 +632,21 @@ pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Ve
             }
             answer.done(tab.map(|_| ()).ok_or_else(gone));
         }
+        Action::SetMode { session, mode } => {
+            let tab = find_tab(cx, prefix, session).map(|(_, tab)| tab);
+            answer.done(match &tab {
+                Some(tab) => ide_ui_agent::set_mode(tab, mode).map_err(|why| Explained(why.to_owned())),
+                None => Err(gone()),
+            });
+        }
         Action::NewThread {
             workspace,
             agent,
             prompt,
-        } => answer.done(new_thread(cx, prefix, workspace, agent, prompt.as_deref())),
+        } => {
+            let made = new_thread(cx, prefix, workspace, agent, prompt.as_deref(), answer.command());
+            answer.done(made);
+        }
         Action::Fetch(want) => super::fetch::fetch(cx, prefix, want, answer),
         #[cfg(feature = "checkpoints")]
         Action::Restore {
@@ -711,15 +699,30 @@ fn close(cx: &State, prefix: &str, session: &str) {
 }
 
 /// Opens a thread of `agent` in workspace `workspace` and sends it `prompt`, only in a folder the user trusts (E22).
-fn new_thread(cx: &State, prefix: &str, workspace: &str, agent: &str, prompt: Option<&str>) -> Result<(), Explained> {
+fn new_thread(
+    cx: &State,
+    prefix: &str,
+    workspace: &str,
+    agent: &str,
+    prompt: Option<&str>,
+    command: Option<&str>,
+) -> Result<(), Explained> {
     let workspace = find_workspace(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
     if !runs(workspace) {
         return Err(Explained(not_trusted().to_owned()));
     }
     let tab = ide_ui_agent::open_agent(&workspace, ide_ui_agent::Agent::of_thread(agent), None)
         .ok_or_else(|| Explained(t("Der Mac konnte den Thread nicht öffnen.").to_owned()))?;
+    if let Some(command) = command {
+        let thread = tab.view_snapshot().id().to_string();
+        cx.commands.born.borrow_mut().note(&thread, command, millis_now());
+    }
     if let Some(prompt) = prompt.filter(|p| !p.trim().is_empty()) {
-        ide_ui_agent::send_remote(&tab, prompt, Vec::new());
+        ide_ui_agent::send_remote_then(&tab, prompt, Vec::new(), command, |sent| {
+            if let Err(why) = sent {
+                ide_core::diag::report("sending the first prompt of a thread from the iPhone", why.why());
+            }
+        });
     }
     Ok(())
 }

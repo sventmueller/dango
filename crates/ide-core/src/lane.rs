@@ -8,9 +8,11 @@ use std::time::{Duration, Instant};
 use crate::sync::{IgnoringPoison, LockIgnoringPoison};
 
 mod in_order;
+mod serial;
 mod timings;
 
 pub use in_order::InOrder;
+pub use serial::{Serial, SerialJob, Step, Unqueued, alone};
 pub use timings::{BUCKETS, Spread, Timings};
 
 type Job = Box<dyn FnOnce() + Send>;

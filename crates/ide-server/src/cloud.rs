@@ -1,6 +1,7 @@
 //! The server's state as the iPhone sees it through iCloud, which the server app on a Mac writes with its own CloudKit
 //! container (stage 5); a Linux server keeps its workspaces here for the iPhone that reaches it directly (E304).
 
+pub(crate) mod born;
 pub(crate) mod bridge;
 pub(crate) mod carry;
 pub(crate) mod catalogue;
@@ -11,14 +12,22 @@ pub(crate) mod fresh;
 mod git;
 pub(crate) mod images;
 mod list;
-mod open;
+pub(crate) mod modes;
+pub(crate) mod names;
+pub(crate) mod once;
+pub(crate) mod open;
 pub(crate) mod orders;
+pub(crate) mod prompted;
+pub(crate) mod revisions;
 pub(crate) mod saved;
 pub(crate) mod settings;
 pub(crate) mod snapshot;
 pub(crate) mod state;
 mod store;
 pub(crate) mod view;
+
+#[cfg(test)]
+mod e2e;
 
 pub use store::{Cadence, Error, Found, Save, Store};
 

@@ -185,7 +185,14 @@ fn fix(
         source: format!("an excerpt of the log of the CI job \"{}\" ({title})", job.name),
         text: excerpt,
     };
-    super::open::agent_with(hub, identity, agents, workspace, "claude", Some(&draft), vec![log])
+    let new = super::open::NewThread {
+        workspace,
+        agent: "claude",
+        prompt: Some(&draft),
+        attachments: vec![log],
+        key: None,
+    };
+    super::open::agent_with(hub, identity, agents, new)
 }
 
 /// The iPhone's view of `runs` of `branch`, each with its jobs.

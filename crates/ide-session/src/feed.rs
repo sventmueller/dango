@@ -1,8 +1,9 @@
 //! The fan-out to the views and the orchestrator that follow a session (C71): each has a feed of its own, the
 //! control events complete and in order, the invalidations coalesced, and a redraw from the snapshot when they pile
-//! up. A view that comes later starts with the snapshot.
+//! up. A view that comes later starts with the snapshot. Each batch is marked with the feed's generation and revision
+//! (E427), so a copy in another process sees a batch it missed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use ide_agent_core::FailureKind;
@@ -120,15 +121,57 @@ impl Batch {
     }
 }
 
-#[derive(Default)]
+/// Where a batch stands in its session's feed (E427): a copy at revision `base` of the same generation takes it and is
+/// at `revision` then; one at another revision missed a batch and takes the whole thread instead.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedMark {
+    /// Changes with every start of the session's driver, also when a released session starts again.
+    pub generation: u64,
+    /// The revision the subscriber's previous batch brought it to.
+    pub base: u64,
+    /// The revision this batch brings it to.
+    pub revision: u64,
+    /// How many control events the feed dropped since the previous batch, as more piled up than it keeps.
+    pub lost_signals: u64,
+}
+
+/// How many control events a feed keeps for a subscriber that does not take them; past it, the oldest go and the next
+/// batch redraws from the snapshot (E435).
+pub(crate) const MAX_SIGNALS: usize = 1024;
+
 struct Feed {
     changes: Coalesced,
     signals: Vec<Signal>,
+    /// The revision the last batch brought the subscriber to.
+    seen: u64,
+    /// The control events dropped since the last batch.
+    lost: u64,
 }
 
 impl Feed {
+    fn new(seen: u64) -> Feed {
+        Feed {
+            changes: Coalesced::cleared(),
+            signals: Vec::new(),
+            seen,
+            lost: 0,
+        }
+    }
+
     fn is_empty(&self) -> bool {
         self.changes.is_empty() && self.signals.is_empty()
+    }
+
+    fn push(&mut self, signal: &Signal) {
+        if *signal == Signal::Capabilities && self.signals.last() == Some(signal) {
+            return;
+        }
+        if self.signals.len() >= MAX_SIGNALS {
+            self.signals.remove(0);
+            self.lost += 1;
+            self.changes.add([Change::Cleared]);
+        }
+        self.signals.push(signal.clone());
     }
 }
 
@@ -136,24 +179,46 @@ impl Feed {
 pub(crate) struct Feeds {
     next: u64,
     feeds: BTreeMap<SubscriberId, Feed>,
+    /// The subscribers taken under a key of their own, which taking one again under it finds.
+    keys: HashMap<String, SubscriberId>,
+    generation: u64,
+    /// Rises with every publication that brought something.
+    revision: u64,
 }
 
 impl Feeds {
+    /// The feeds of a driver of `generation`.
+    pub(crate) fn new(generation: u64) -> Feeds {
+        Feeds {
+            generation,
+            ..Feeds::default()
+        }
+    }
+
     /// A new subscriber, whose first batch is the snapshot.
     pub(crate) fn subscribe(&mut self) -> SubscriberId {
         self.next += 1;
         let id = SubscriberId(self.next);
-        self.feeds.insert(
-            id,
-            Feed {
-                changes: Coalesced::cleared(),
-                signals: Vec::new(),
-            },
-        );
+        self.feeds.insert(id, Feed::new(self.revision));
+        id
+    }
+
+    /// The subscriber taken under `key`, made now unless it is there; a repeated one starts again from the snapshot,
+    /// as its caller may have missed what it took before (E428).
+    pub(crate) fn subscribe_as(&mut self, key: &str) -> SubscriberId {
+        if let Some(id) = self.keys.get(key).copied()
+            && let Some(feed) = self.feeds.get_mut(&id)
+        {
+            feed.changes.add([Change::Cleared]);
+            return id;
+        }
+        let id = self.subscribe();
+        self.keys.insert(key.to_owned(), id);
         id
     }
 
     pub(crate) fn unsubscribe(&mut self, id: SubscriberId) -> bool {
+        self.keys.retain(|_, keyed| *keyed != id);
         self.feeds.remove(&id).is_some()
     }
 
@@ -165,14 +230,14 @@ impl Feeds {
     /// tells that a batch waits.
     pub(crate) fn publish(&mut self, changes: &[Change], signals: &[Signal]) -> Vec<SubscriberId> {
         let mut woken = Vec::new();
+        if !changes.is_empty() || !signals.is_empty() {
+            self.revision += 1;
+        }
         for (id, feed) in &mut self.feeds {
             let was_empty = feed.is_empty();
             feed.changes.add(changes.iter().cloned());
             for signal in signals {
-                let repeated = *signal == Signal::Capabilities && feed.signals.last() == Some(signal);
-                if !repeated {
-                    feed.signals.push(signal.clone());
-                }
+                feed.push(signal);
             }
             if was_empty && !feed.is_empty() {
                 woken.push(*id);
@@ -183,12 +248,31 @@ impl Feeds {
 
     /// What waits for `id`, emptied; `None` for a subscriber that is not there.
     pub(crate) fn take(&mut self, id: SubscriberId, thread: &Arc<Thread>) -> Option<Batch> {
+        self.take_marked(id, thread).map(|(batch, _)| batch)
+    }
+
+    /// What waits for `id`, emptied, with where it stands; `None` for a subscriber that is not there.
+    pub(crate) fn take_marked(&mut self, id: SubscriberId, thread: &Arc<Thread>) -> Option<(Batch, FeedMark)> {
         let feed = self.feeds.get_mut(&id)?;
-        Some(Batch {
+        let mark = FeedMark {
+            generation: self.generation,
+            base: std::mem::replace(&mut feed.seen, self.revision),
+            revision: self.revision,
+            lost_signals: std::mem::take(&mut feed.lost),
+        };
+        let batch = Batch {
             thread: Arc::clone(thread),
             changes: feed.changes.take(),
             signals: std::mem::take(&mut feed.signals),
-        })
+        };
+        Some((batch, mark))
+    }
+
+    /// Everything for `id` again, the whole thread with the control events that wait, as for a copy that missed a
+    /// batch; `None` for a subscriber that is not there.
+    pub(crate) fn take_whole(&mut self, id: SubscriberId, thread: &Arc<Thread>) -> Option<(Batch, FeedMark)> {
+        self.feeds.get_mut(&id)?.changes.add([Change::Cleared]);
+        self.take_marked(id, thread)
     }
 }
 
@@ -220,5 +304,68 @@ mod tests {
         assert!(feeds.unsubscribe(late));
         assert!(feeds.take(late, &thread).is_none());
         assert_eq!(feeds.len(), 1);
+    }
+
+    #[test]
+    fn each_batch_says_the_revision_it_starts_from_and_brings_the_subscriber_to() {
+        let thread = Arc::new(Thread::new(ThreadId::from("t"), "x", "/w"));
+        let mut feeds = Feeds::new(7);
+        let one = feeds.subscribe();
+        let (first, mark) = feeds.take_marked(one, &thread).unwrap();
+        assert!(first.is_redraw());
+        assert_eq!((mark.generation, mark.base, mark.revision), (7, 0, 0));
+        feeds.publish(&[Change::Usage], &[]);
+        feeds.publish(&[], &[]);
+        feeds.publish(&[Change::Todos], &[Signal::Ready]);
+        let (_, mark) = feeds.take_marked(one, &thread).unwrap();
+        assert_eq!((mark.base, mark.revision), (0, 2), "an empty publication moves nothing");
+        let (_, mark) = feeds.take_marked(one, &thread).unwrap();
+        assert_eq!((mark.base, mark.revision), (2, 2));
+        feeds.publish(&[Change::Usage], &[Signal::Capabilities]);
+        let (whole, mark) = feeds.take_whole(one, &thread).unwrap();
+        assert!(whole.is_redraw(), "a copy that missed a batch takes everything");
+        assert_eq!(whole.signals, [Signal::Capabilities]);
+        assert_eq!((mark.base, mark.revision), (2, 3));
+        assert!(feeds.take_whole(SubscriberId(99), &thread).is_none());
+    }
+
+    #[test]
+    fn a_key_finds_its_subscriber_again_and_restarts_it_from_the_snapshot() {
+        let thread = Arc::new(Thread::new(ThreadId::from("t"), "x", "/w"));
+        let mut feeds = Feeds::default();
+        let first = feeds.subscribe_as("tab-1");
+        assert!(feeds.take(first, &thread).unwrap().is_redraw());
+        feeds.publish(&[Change::Usage], &[]);
+        assert_eq!(
+            feeds.subscribe_as("tab-1"),
+            first,
+            "a lost answer leaves no second subscriber"
+        );
+        assert_eq!(feeds.len(), 1);
+        assert!(feeds.take(first, &thread).unwrap().is_redraw());
+        assert_ne!(feeds.subscribe_as("tab-2"), first);
+        assert!(feeds.unsubscribe(first));
+        let again = feeds.subscribe_as("tab-1");
+        assert_ne!(again, first, "an ended subscriber is not handed out again");
+    }
+
+    #[test]
+    fn a_feed_nobody_takes_keeps_a_bounded_number_of_signals_and_then_redraws() {
+        let thread = Arc::new(Thread::new(ThreadId::from("t"), "x", "/w"));
+        let mut feeds = Feeds::default();
+        let idle = feeds.subscribe();
+        let _ = feeds.take(idle, &thread);
+        for _ in 0..MAX_SIGNALS + 5 {
+            feeds.publish(&[], &[Signal::StreamGap]);
+        }
+        let (batch, mark) = feeds.take_marked(idle, &thread).unwrap();
+        assert_eq!(batch.signals.len(), MAX_SIGNALS);
+        assert_eq!(mark.lost_signals, 5);
+        assert!(
+            batch.is_redraw(),
+            "what the lost signals said is read from the snapshot"
+        );
+        let (_, mark) = feeds.take_marked(idle, &thread).unwrap();
+        assert_eq!(mark.lost_signals, 0);
     }
 }

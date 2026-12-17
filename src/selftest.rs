@@ -167,6 +167,7 @@ mod stored_rules;
 mod user_flow;
 pub(crate) use ending::{finish, finish_by};
 mod server_detach;
+mod server_tabs;
 mod window_commands;
 mod workspaces;
 mod workspaces_full_screen;

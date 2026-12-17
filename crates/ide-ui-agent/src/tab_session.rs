@@ -1,6 +1,7 @@
 //! How an agent tab's session runs: starting it, the events that come from it, and what changes of its status set
 //! off.
 
+use crate::tab_ref::TabRef;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -14,7 +15,7 @@ use ide_thread::{Change, Thread};
 use splat_i18n::tf;
 
 use super::driven::Driven;
-use super::source::{Problem, Source};
+use super::source::Problem;
 use super::tab::AgentTab;
 use ide_ui_common::util::main_soon;
 
@@ -97,7 +98,7 @@ impl Launcher {
             .borrow()
             .resume()
             .map_or((None, None), |r| (r.transcript.clone(), Some(r.session.clone())));
-        let key = tab.key;
+        let back = TabRef::of(tab);
         let cwd = tab.cwd.clone();
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
         let chosen = (!crate::remote_transcript::is_remote(&cwd))
@@ -134,7 +135,7 @@ impl Launcher {
                 _ => thread,
             };
             main_soon(move || {
-                if let Some(tab) = super::get(key) {
+                if let Some(tab) = back.get() {
                     tab.launcher.launch(&tab, exe, env, thread, git);
                 }
             });
@@ -163,37 +164,34 @@ impl Launcher {
         };
         let mut launch = self.claude_launch(tab, exe, env, thread);
         git.hand_to(&mut launch);
-        match Driven::start(&sessions, launch) {
-            Ok((driven, first)) => {
-                self.run(tab, driven);
-                if let Some(first) = first {
-                    tab.absorb(first.thread, &[Change::Cleared]);
+        let back = TabRef::of(tab);
+        Driven::start_then(&sessions, launch, move |started| {
+            let Some(tab) = back.get() else {
+                if let Ok((driven, _)) = started {
+                    driven.leave();
                 }
-                tab.send_queued();
+                return;
+            };
+            match started {
+                Ok((driven, first)) => {
+                    tab.launcher.run(&tab, driven);
+                    if let Some(first) = first {
+                        tab.absorb(first.thread, &[Change::Cleared]);
+                    }
+                    tab.show_link();
+                    tab.send_queued();
+                }
+                Err(error) => tab.start_failed(launch_problem(error)),
             }
-            Err(error) => {
-                let problem = match error {
-                    LaunchError::NotFound(_) => Problem::NotFound,
-                    LaunchError::Start(why) => Problem::Start(why),
-                    LaunchError::Untrusted(why) => Problem::Untrusted(why),
-                    #[expect(
-                        clippy::allow_attributes,
-                        reason = "only ide-session's feature `orders`, which this crate cannot name, makes it reachable"
-                    )]
-                    #[allow(unreachable_patterns, reason = "a work order's launch fails in more ways")]
-                    other => Problem::Start(other.to_string()),
-                };
-                tab.start_failed(problem);
-            }
-        }
+        });
     }
 
     /// Runs `driven`, the tab's own session the registry started, on any path; one a start that overtook this one
-    /// began ends.
+    /// began ends. The prompts whose outcome stayed unclear are asked after in it under their ids, as after the server
+    /// that ran the session before started again (F1).
     pub(super) fn run(&self, tab: &AgentTab, driven: Driven) {
         let claude = driven.kind() == ide_session::PathKind::Claude;
-        let replaced = tab.state.borrow_mut().started(Source::Session(driven));
-        replaced.end();
+        crate::flow::run(tab, driven);
         if claude {
             tab.parking.watch(tab);
         }
@@ -244,6 +242,21 @@ impl Launcher {
             ide_core::diag::report("a request to the agent", &message);
         }
         problem
+    }
+}
+
+/// What keeps the tab's Claude session from starting, as the registry said.
+fn launch_problem(error: LaunchError) -> Problem {
+    match error {
+        LaunchError::NotFound(_) => Problem::NotFound,
+        LaunchError::Start(why) => Problem::Start(why),
+        LaunchError::Untrusted(why) => Problem::Untrusted(why),
+        #[expect(
+            clippy::allow_attributes,
+            reason = "only ide-session's feature `orders`, which this crate cannot name, makes it reachable"
+        )]
+        #[allow(unreachable_patterns, reason = "a work order's launch fails in more ways")]
+        other => Problem::Start(other.to_string()),
     }
 }
 

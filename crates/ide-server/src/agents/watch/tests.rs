@@ -31,6 +31,7 @@ fn book(hub: Weak<Hub>, told: &Arc<Told>) -> (Book, Arc<super::super::Queue>) {
         watches: HashMap::new(),
         parked: HashMap::new(),
         checkpoints: HashMap::new(),
+        choices: HashMap::new(),
         hub,
         jobs,
         notifier: Arc::new(Mutex::new(notifier)),
@@ -38,6 +39,7 @@ fn book(hub: Weak<Hub>, told: &Arc<Told>) -> (Book, Arc<super::super::Queue>) {
         login: None,
         generation: 0,
         numbered: Arc::default(),
+        kept: Arc::default(),
     };
     (book, inbox)
 }
@@ -92,7 +94,7 @@ fn without_the_hub_nothing_is_told() {
 }
 
 #[test]
-fn a_released_session_that_cannot_start_again_is_gone() {
+fn a_released_session_that_cannot_start_again_stays_released() {
     let dir = ide_core::testing::Scratch::new("server-wake-missing");
     let told = Arc::new(Told::default());
     let (mut book, _inbox) = book(Weak::new(), &told);
@@ -103,15 +105,24 @@ fn a_released_session_that_cannot_start_again_is_gone() {
     if let PortablePath::Acp(agent) = &mut launch.path {
         agent.program = missing;
     }
-    let parked = Parked { launch: launch.clone() };
+    let parked = Parked {
+        launch: launch.clone(),
+        offer: None,
+        settings: None,
+    };
     assert_eq!(parked.session_id().as_deref(), Some("agent-session"));
     assert!(parked.thread().is_none());
     book.parked.insert(session, parked);
     book.launches.insert(session, launch);
     assert!(!wake(&mut book, session));
-    assert!(book.parked.is_empty());
-    assert!(book.launches.is_empty());
+    assert!(
+        book.parked.contains_key(&session),
+        "it keeps its thread and is not lost"
+    );
+    assert!(book.launches.contains_key(&session));
     assert!(book.registry.ids().is_empty());
+    assert!(!wake(&mut book, session), "each turn tries again");
+    assert!(book.parked.contains_key(&session));
 }
 
 #[test]
@@ -153,4 +164,32 @@ fn a_session_without_a_mac_client_is_told_parked_and_woken_under_its_id() {
     assert!(book.keepers.contains_key(&session));
     assert!(book.launches.contains_key(&session));
     book.registry.remove(session);
+}
+
+#[test]
+fn a_released_session_keeps_what_its_agent_offered() {
+    let dir = ide_core::testing::Scratch::new("server-park-offer");
+    let told = Arc::new(Told::default());
+    let (mut book, _inbox) = book(Weak::new(), &told);
+    let (woke, batches) = std::sync::mpsc::channel();
+    book.registry = Registry::new(
+        Supervisor::global().clone(),
+        Arc::new(move |_: SessionId| {
+            let _ = woke.send(());
+        }),
+    )
+    .numbered_after(ide_wire::SERVER_SESSIONS);
+    let session = start(&mut book, crate::cloud::snapshot::tests::claude_stand_in(dir.path()));
+    let offered = |book: &mut Book| {
+        book.registry.flush(session);
+        let driver = book.registry.get_mut(session).expect("runs");
+        matches!(driver.apply(Command::Offer), SessionReply::Offer(Some(_)))
+    };
+    while !offered(&mut book) {
+        (batches.recv_timeout(std::time::Duration::from_secs(10))).expect("Claude's initialize was not heard");
+    }
+    park(&mut book, session);
+    let parked = book.parked.get(&session).expect("released");
+    assert!(parked.offer().is_some(), "the picker shows while it sleeps");
+    assert!(parked.settings().is_none(), "Claude lists no ACP settings");
 }

@@ -80,6 +80,11 @@ pub trait Host {
         let _ = (workspace, tab);
         None
     }
+    /// The server's id of the agent or terminal tab `tab`, where the server keeps it (docs/phase-30.md, E436).
+    fn server_tab(&self, workspace: Workspace, tab: TabId) -> Option<String> {
+        let _ = (workspace, tab);
+        None
+    }
     /// Whether the user trusts `folder`, where an agent tab of the workspace works.
     fn folder_trusted(&self, workspace: Workspace, folder: &Path) -> bool {
         let _ = folder;

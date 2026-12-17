@@ -110,6 +110,18 @@ impl ide_ui_terminal::Host for TerminalHost {
             .flatten()
     }
 
+    fn relay_view(
+        &self,
+        view: u64,
+        options: &ide_terminal::Options,
+        env: &[(String, String)],
+        known: Option<u64>,
+    ) -> Option<ide_ui_terminal::Relay> {
+        self.0
+            .with(|cx| crate::server_terminal::relay_view(cx, view, options, env, known))
+            .flatten()
+    }
+
     fn config(&self) -> Rc<ide_terminal_config::Config> {
         self.0.with(|cx| cx.terminals().config()).unwrap_or_default()
     }

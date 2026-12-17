@@ -32,7 +32,7 @@ fn times_become_whole_milliseconds() {
 use std::sync::Mutex;
 use std::sync::mpsc;
 
-use ide_companion::{Backing, Device, Image, Kind, Want};
+use ide_companion::{Backing, COMMAND_LIFETIME_MS, Device, Image, Kind, Want};
 use ide_core::LockIgnoringPoison;
 
 use crate::cloud::snapshot::tests::{agent, identity, open_terminal, report, tab};
@@ -43,6 +43,8 @@ struct Script {
     ready: bool,
     assets: bool,
     failure: Option<Error>,
+    /// Saves fail while set.
+    unsaved: bool,
     found: Vec<Found>,
     looked_up: Vec<Found>,
     lookups: Vec<Vec<String>>,
@@ -96,6 +98,9 @@ impl Store for Fake {
 
     fn save_all(&self, priority: Priority, records: &[Save]) -> Result<(), Error> {
         let mut script = self.script();
+        if script.unsaved {
+            return Err(Error::Failed("offline".into()));
+        }
         script
             .saves
             .extend(records.iter().map(|record| (priority, record.clone())));
@@ -158,8 +163,11 @@ fn receipts(store: &Fake) -> Vec<(String, Outcome)> {
 #[test]
 fn a_round_publishes_the_state_once_and_then_only_as_a_heartbeat() {
     let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs()
-        .report(1, report(vec![tab("t-1", Kind::Terminal, Backing::Client)]));
+    hub.tabs().report(
+        1,
+        ide_wire::SESSIONS_PROTOCOL,
+        report(vec![tab("t-1", Kind::Terminal, Backing::Client)]),
+    );
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
     assert_eq!(bridge.round(&hub), Duration::from_secs(60), "no iPhone in front");
@@ -220,6 +228,36 @@ fn a_command_for_this_server_is_carried_out_answered_and_deleted_once() {
 }
 
 #[test]
+fn without_an_answer_from_the_agents_thread_a_round_keeps_the_commands_and_the_published_state() {
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().report(
+        1,
+        ide_wire::SESSIONS_PROTOCOL,
+        report(vec![tab("t-1", Kind::Terminal, Backing::Client)]),
+    );
+    let store = Fake::ready();
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    bridge.round(&hub);
+    assert_eq!(store.saved(RECORD_TYPE).len(), 1);
+
+    let release = hub.agents().hold();
+    hub.agents().set_patience(Duration::from_millis(10));
+    let ours = command("c1", now_ms(), close(ids().terminal(4)));
+    store.script().found = vec![command_found(&ours)];
+    bridge.published -= HEARTBEAT_MS;
+    bridge.round(&hub);
+    assert!(receipts(&store).is_empty(), "the command waits for the next round");
+    assert!(store.deleted().is_empty());
+    assert_eq!(store.saved(RECORD_TYPE).len(), 1, "no answer is no list of sessions");
+
+    drop(release);
+    hub.agents().set_patience(Duration::from_secs(10));
+    bridge.round(&hub);
+    assert_eq!(receipts(&store), [("c1".to_owned(), Outcome::Done)]);
+    assert_eq!(store.saved(RECORD_TYPE).len(), 2, "the heartbeat follows");
+}
+
+#[test]
 fn a_command_an_earlier_run_answered_is_only_deleted() {
     let hub = Hub::new("9.9.9", |_| {});
     let store = Fake::ready();
@@ -241,7 +279,7 @@ fn a_command_that_came_too_late_is_refused() {
     bridge.launched = 0.0;
     store.script().found = vec![command_found(&late)];
     let found = store.script().found.clone();
-    let commands = bridge.commands(found, now_ms()).expect("read");
+    let commands = bridge.commands(&hub, found).expect("read");
     assert_eq!(commands.len(), 1);
     assert!(store.script().lookups.is_empty(), "sent after this run started");
     let agents = Vec::new();
@@ -288,7 +326,7 @@ fn the_iphones_presence_carries_its_commands_and_keeps_the_server_alive() {
 #[test]
 fn what_only_the_mac_can_do_is_handed_on_and_answered_through_the_wakes() {
     let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs().report(1, report(Vec::new()));
+    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report(Vec::new()));
     let store = Fake::ready();
     let (mut bridge, wakes) = bridge(&store, Device::Mac);
     let push = command(
@@ -300,18 +338,21 @@ fn what_only_the_mac_can_do_is_handed_on_and_answered_through_the_wakes() {
         },
     );
     bridge.carry_out(&hub, &[], &push.record(), &push).expect("handed on");
-    assert_eq!(store.deleted(), [(Priority::Control, vec![push.record()])]);
+    assert!(store.deleted().is_empty(), "the command stays until the Mac answered");
     let Ok(Wake::Answered { command, handled }) = wakes.recv_timeout(Duration::from_secs(10)) else {
         panic!("no answer came back");
     };
     assert_eq!(command, "c1");
     assert!(matches!(*handled, Handled::Refused(_)), "the client is gone");
-    bridge.answer(&command, *handled).expect("written");
+    bridge.answered(&hub, &command, *handled).expect("written");
     assert!(matches!(&receipts(&store)[..], [(id, Outcome::Refused(_))] if id == "c1"));
+    assert_eq!(store.deleted(), [(Priority::Control, vec![push.record()])]);
+    bridge.carry_out(&hub, &[], &push.record(), &push).expect("found again");
+    assert_eq!(receipts(&store).len(), 1, "answered once, not handed on again");
 }
 
 #[test]
-fn a_prompts_images_are_read_from_its_record() {
+fn a_prompt_runs_only_with_all_its_images_and_waits_while_its_record_is_not_read() {
     let hub = Hub::new("9.9.9", |_| {});
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
@@ -334,9 +375,68 @@ fn a_prompts_images_are_read_from_its_record() {
         .expect("carried out");
     assert_eq!(store.script().lookups, [vec![prompt.record()]]);
     assert!(
-        matches!(&receipts(&store)[..], [(_, Outcome::Refused(_))]),
-        "the session is gone"
+        receipts(&store).is_empty(),
+        "a record not read now is read again next round"
     );
+    assert!(!hub.companion().once().taken("c1"));
+
+    store.script().looked_up = vec![found(&prompt.record(), Vec::new())];
+    bridge
+        .carry_out(&hub, &[], &prompt.record(), &prompt)
+        .expect("carried out");
+    let lost = match images::lost() {
+        Handled::Refused(why) => Outcome::Refused(why),
+        other => panic!("a refusal, not {other:?}"),
+    };
+    assert_eq!(
+        receipts(&store),
+        [("c1".to_owned(), lost)],
+        "a missing image refuses the prompt"
+    );
+
+    let scratch = ide_core::testing::Scratch::new("server-bridge-prompt-image");
+    let asset = scratch.path().join("asset");
+    std::fs::write(&asset, b"png").unwrap();
+    let again = command("c2", now_ms(), prompt.action.clone());
+    store.script().looked_up = vec![found(
+        &again.record(),
+        vec![(ide_companion::image_field(0), Value::Asset(asset.clone()))],
+    )];
+    bridge
+        .carry_out(&hub, &[], &again.record(), &again)
+        .expect("carried out");
+    assert!(!asset.exists(), "the image was taken");
+    let (id, outcome) = receipts(&store).pop().expect("a receipt");
+    assert_eq!(id, "c2");
+    assert!(
+        matches!(outcome, Outcome::Refused(why) if !why.contains("Bild")),
+        "with its image it goes to the session, which is gone"
+    );
+}
+
+#[test]
+fn an_unclear_end_is_a_refusal_marked_unclear() {
+    let store = Fake::ready();
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    bridge.answer("u", carry::unknown()).expect("written");
+    bridge.answer("r", Handled::Refused("no".into())).expect("written");
+    let unclear: Vec<(String, bool)> = (store.saved(RECEIPT_TYPE).into_iter())
+        .filter_map(|(_, (_, _, fields))| {
+            let json = fields
+                .iter()
+                .find(|(key, _)| key == RECEIPT_FIELD)?
+                .1
+                .text()?
+                .to_owned();
+            let receipt: Receipt = from_json(&json)?;
+            assert!(
+                matches!(receipt.outcome, Outcome::Refused(_)),
+                "an older iPhone reads a refusal"
+            );
+            Some((receipt.command, receipt.unclear))
+        })
+        .collect();
+    assert_eq!(unclear, [("u".to_owned(), true), ("r".to_owned(), false)]);
 }
 
 #[test]
@@ -427,11 +527,23 @@ fn threads_and_waiting_requests_are_written_when_they_change_and_deleted_when_th
         }),
     });
     let agents = vec![working];
+    store.script().unsaved = true;
+    assert!(bridge.write_threads(&hub, &agents).is_err());
+    assert!(
+        bridge.threads.is_empty() && bridge.waits.is_empty() && bridge.written.is_empty(),
+        "nothing counts as written before the save succeeded"
+    );
+    store.script().unsaved = false;
     bridge.write_threads(&hub, &agents).expect("written");
     let session = ids().agent(5);
     let threads = store.saved(THREAD_TYPE);
     assert_eq!(threads.len(), 1);
     assert_eq!(threads[0].1.1, thread_record(&session));
+    let json = threads[0].1.2[0].1.text().expect("the thread's JSON").to_owned();
+    assert!(
+        json.starts_with("{\"revision\":"),
+        "the record carries its revision (E419)"
+    );
     let waits = store.saved(WAIT_TYPE);
     assert_eq!(waits.len(), 1);
     let fields = &waits[0].1.2;
@@ -466,7 +578,7 @@ fn turned_off_the_server_leaves_the_iphone_at_once() {
     assert!(!mac.allowed(&hub), "only after its app said so");
     let mut off = report(Vec::new());
     off.companion = false;
-    hub.tabs().report(1, off);
+    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, off);
     mac.last_snapshot = "{}".into();
     assert!(!mac.allowed(&hub));
     assert_eq!(store.deleted(), [(Priority::State, vec!["mac-abc.def.0".to_owned()])]);
@@ -580,4 +692,38 @@ fn a_server_without_its_app_tells_the_iphone_that_a_pipeline_failed_once() {
     let saved = store.saved(WAIT_TYPE);
     assert_eq!(saved.len(), 1);
     assert!(saved[0].1.1.starts_with("ci-l-1-"), "{}", saved[0].1.1);
+}
+
+#[test]
+fn the_records_an_earlier_run_left_are_taken_over_and_deleted_in_time() {
+    let store = Fake::ready();
+    let record = |name: &str, kind: &str, at: f64| Found {
+        name: name.into(),
+        kind: kind.into(),
+        modified: None,
+        fields: vec![(DETAIL_AT.to_owned(), Value::Number(at))],
+    };
+    let long_ago = now_ms() - DETAIL_LIFETIME_MS - 1_000.0;
+    store.script().found = vec![
+        record("thread-abc.def.0-a3", THREAD_TYPE, 0.0),
+        record("thread-other.0-a3", THREAD_TYPE, 0.0),
+        record("receipt-c-1", RECEIPT_TYPE, long_ago),
+        record("wait-abc.def.0-a3-t1", WAIT_TYPE, long_ago),
+        record("detail-c-2", DETAIL_TYPE, now_ms()),
+    ];
+    let hub = Hub::new("9.9.9", |_| {});
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    bridge.take_over().expect("taken over");
+    bridge.write_threads(&hub, &[]).expect("written");
+    bridge.sweep(now_ms()).expect("swept");
+    let deleted: Vec<String> = store.deleted().into_iter().flat_map(|(_, names)| names).collect();
+    for gone in ["thread-abc.def.0-a3", "receipt-c-1", "wait-abc.def.0-a3-t1"] {
+        assert!(
+            deleted.iter().any(|name| name == gone),
+            "{gone} goes (F14): {deleted:?}"
+        );
+    }
+    for kept in ["thread-other.0-a3", "detail-c-2"] {
+        assert!(!deleted.iter().any(|name| name == kept), "{kept} stays: {deleted:?}");
+    }
 }

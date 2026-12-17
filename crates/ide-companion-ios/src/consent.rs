@@ -81,13 +81,14 @@ pub(crate) fn said_yes(transcript: &str) -> bool {
 }
 
 /// Whether function `name` with `args` acts in the user's name and so needs their yes: answers that allow or say
-/// something, and prompts.
+/// something, prompts, and every change of an agent's permission mode (E401).
 pub(crate) fn needed(name: &str, args: &Value) -> bool {
     let has = |key: &str| args[key].as_str().is_some_and(|text| !text.trim().is_empty());
     match name {
         "answer_request" | "send_prompt" | "fix_ci" => true,
         "answer_order" => args["allow"].as_bool() == Some(true) || has("text"),
         "new_thread" => has("prompt"),
+        "configure_session" => has("mode"),
         _ => false,
     }
 }
@@ -232,6 +233,18 @@ mod tests {
         assert!(needed("new_thread", &json!({"prompt": "fix it"})));
         assert!(!needed("new_thread", &json!({"workspace": "w"})));
         assert!(!needed("read_thread", &json!({"session": "s"})));
+    }
+
+    #[test]
+    fn a_change_of_permission_mode_needs_a_yes_and_one_of_model_does_not() {
+        assert!(needed(
+            "configure_session",
+            &json!({"session": "s", "mode": "bypassPermissions"})
+        ));
+        assert!(needed("configure_session", &json!({"model": "opus", "mode": "plan"})));
+        assert!(!needed("configure_session", &json!({"session": "s", "model": "opus"})));
+        assert!(!needed("configure_session", &json!({"session": "s", "mode": " "})));
+        assert!(!needed("configure_session", &json!({"session": "s"})));
     }
 
     #[test]

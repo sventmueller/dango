@@ -3,12 +3,13 @@
 
 use dispatch2::DispatchQueue;
 use ide_cloud::Cloud;
-use ide_companion::{Action, Setting, Source, Status};
+use ide_companion::{Action, Source, Status};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
 
 use super::realtime::Call;
 use crate::app::with_cloud;
+use crate::configure::{Wanted, configured};
 use crate::digest::{Page, digest, short, speakable};
 use crate::{link, remote};
 
@@ -109,12 +110,14 @@ pub(crate) fn schema() -> Value {
         ),
         function(
             "configure_session",
-            "Chooses the model or the reasoning effort an agent thread runs with. Called with neither, it lists \
-             those the thread offers.",
+            "Chooses the model, the reasoning effort or the permission mode an agent thread runs with. Called with \
+             none of them, it lists those the thread offers and the ones it runs with. A mode only after naming it \
+             and the thread and hearing an explicit yes; otherwise it refuses.",
             json!({
                 "session": session,
                 "model": {"type": "string", "description": "The id or label of an offered model."},
                 "effort": {"type": "string", "description": "The id or label of an offered effort."},
+                "mode": {"type": "string", "description": "The id or label of an offered, enabled permission mode."},
             }),
             &["session"],
         ),
@@ -172,20 +175,25 @@ pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome)
             },
             ("answer_request", Some(session)) => answer(cloud, session, args, finish),
             ("stop", Some(session)) => command(cloud, Action::Stop { session }, finish),
-            ("configure_session", Some(session)) => configure(cloud, session, text("model"), text("effort"), finish),
+            ("configure_session", Some(session)) => {
+                let wanted = Wanted {
+                    model: text("model"),
+                    effort: text("effort"),
+                    mode: text("mode"),
+                };
+                configure(cloud, session, wanted, finish);
+            }
             ("new_thread", _) => match text("workspace") {
                 Some(workspace) => {
                     let agent = text("agent").unwrap_or_else(|| "claude".into());
                     let prompt = text("prompt");
-                    command(
-                        cloud,
-                        Action::NewThread {
-                            workspace,
-                            agent,
-                            prompt,
-                        },
-                        finish,
-                    );
+                    let built = link::command(Action::NewThread {
+                        workspace,
+                        agent,
+                        prompt,
+                    });
+                    crate::diag::note(&built.id, "new-thread");
+                    dispatch(cloud, built, finish);
                 }
                 None => finish(Outcome::refused("no workspace")),
             },
@@ -199,8 +207,13 @@ pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome)
 }
 
 pub(super) fn command(cloud: &Cloud, action: Action, finish: impl FnOnce(Outcome) + Send + 'static) {
+    dispatch(cloud, link::command(action), finish);
+}
+
+/// [`command`] of a command already built, whose id the outcome carries.
+fn dispatch(cloud: &Cloud, built: ide_companion::Command, finish: impl FnOnce(Outcome) + Send + 'static) {
     let here = MainThreadMarker::new().map(crate::app::sender).unwrap_or_default();
-    link::send(cloud, here, action, Vec::new(), move |sent| {
+    link::dispatch(cloud, here, built, Vec::new(), move |sent| {
         finish(match sent {
             Ok(id) => Outcome {
                 result: json!({"sent": true, "note": "The Mac carries it out within seconds when it is awake."}),
@@ -282,49 +295,39 @@ fn receipted(receipt: Result<(), String>) -> Outcome {
     }
 }
 
-/// Has thread `session` run with `model` and `effort`, each named by id or label, once the thread offers them.
-fn configure(
-    cloud: &Cloud,
-    session: String,
-    model: Option<String>,
-    effort: Option<String>,
-    finish: impl FnOnce(Outcome) + Send + 'static,
-) {
+/// Has thread `session` run with what `wanted` names, once the thread offers it.
+fn configure(cloud: &Cloud, session: String, wanted: Wanted, finish: impl FnOnce(Outcome) + Send + 'static) {
     link::thread(cloud, &session.clone(), move |view| {
         let Some(view) = view else {
             finish(Outcome::refused("no such thread, or iCloud could not be read"));
             return;
         };
-        let find = |wanted: &Option<String>, offered: &[Setting]| {
-            let wanted = wanted.as_deref()?;
-            offered
-                .iter()
-                .find(|s| s.id == wanted || s.label.eq_ignore_ascii_case(wanted))
-                .map(|s| s.id.clone())
-        };
-        let (model_id, effort_id) = (find(&model, &view.models), find(&effort, &view.efforts));
-        let unknown = model.is_some() != model_id.is_some() || effort.is_some() != effort_id.is_some();
-        if unknown || (model_id.is_none() && effort_id.is_none()) {
-            let offered =
-                |all: &[Setting]| -> Vec<Value> { all.iter().map(|s| json!({"id": s.id, "label": s.label})).collect() };
-            finish(Outcome::result(json!({
-                "error": if unknown { Some("not offered") } else { None },
-                "model": view.model.as_ref().map(|s| &s.label),
-                "effort": view.effort.as_ref().map(|s| &s.label),
-                "models": offered(&view.models),
-                "efforts": offered(&view.efforts),
-            })));
-            return;
-        }
-        let action = Action::Configure {
-            session,
-            model: model_id,
-            effort: effort_id,
+        let actions = match configured(&view, session, &wanted) {
+            Ok(actions) => actions,
+            Err(offered) => return finish(Outcome::result(offered)),
         };
         DispatchQueue::main().exec_async(move || {
             let Some(mtm) = MainThreadMarker::new() else { return };
-            with_cloud(mtm, |cloud| command(cloud, action, finish));
+            with_cloud(mtm, |cloud| send_all(cloud, actions, finish));
         });
+    });
+}
+
+/// Sends `actions` one after another, stopping at the first that fails; the outcome is the last one's.
+fn send_all(cloud: &Cloud, mut actions: Vec<Action>, finish: impl FnOnce(Outcome) + Send + 'static) {
+    if actions.len() <= 1 {
+        return match actions.pop() {
+            Some(action) => command(cloud, action, finish),
+            None => finish(Outcome::refused("nothing to change")),
+        };
+    }
+    let first = actions.remove(0);
+    let next = cloud.clone();
+    command(cloud, first, move |outcome| {
+        if outcome.command.is_none() {
+            return finish(outcome);
+        }
+        send_all(&next, actions, finish);
     });
 }
 

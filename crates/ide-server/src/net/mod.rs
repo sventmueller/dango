@@ -10,7 +10,7 @@ mod listen;
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
@@ -70,6 +70,7 @@ pub struct Network {
     hub: OnceLock<Weak<Hub>>,
     live: Mutex<Vec<(String, UnixStream)>>,
     openings: AtomicUsize,
+    loopback_only: AtomicBool,
 }
 
 impl Network {
@@ -82,13 +83,16 @@ impl Network {
             hub: OnceLock::new(),
             live: Mutex::new(Vec::new()),
             openings: AtomicUsize::new(0),
+            loopback_only: AtomicBool::new(false),
         }
     }
 
-    /// Keeps the certificate, the devices and the settings in `dir` rather than in the data folder; only before the
-    /// server serves, as tests do.
+    /// Keeps the certificate, the devices and the settings in `dir` rather than in the data folder and listens on the
+    /// loopback only; only before the server serves, as tests do.
     pub fn place(&self, dir: PathBuf) {
         let _ = self.dir.set(dir);
+        // A test build listening on the tailnet makes the macOS firewall ask again after every build.
+        self.loopback_only.store(true, Ordering::Relaxed);
     }
 
     fn dir(&self) -> &Path {
@@ -134,6 +138,14 @@ impl Network {
         }
     }
 
+    fn addresses(&self) -> Vec<std::net::IpAddr> {
+        let mut addresses = ide_wire::listen_addresses();
+        if self.loopback_only.load(Ordering::Relaxed) {
+            addresses.retain(std::net::IpAddr::is_loopback);
+        }
+        addresses
+    }
+
     /// Binds and unbinds until the listener matches what is wanted now.
     fn reconcile(&self) {
         let Some(hub) = self.hub.get().cloned() else { return };
@@ -142,7 +154,7 @@ impl Network {
             book.wants_listener().then(|| book.settings().port)
         };
         let want = want.and_then(|port| match self.tls() {
-            Ok(_) => Some((ide_wire::listen_addresses(), port)),
+            Ok(_) => Some((self.addresses(), port)),
             Err(error) => {
                 ide_core::diag::report("server", format!("no certificate for the network: {error}"));
                 None

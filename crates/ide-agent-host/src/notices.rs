@@ -193,6 +193,9 @@ mod tests {
             status,
             agent: None,
             finished: 0,
+            thread: None,
+            command: None,
+            tab: None,
         }
     }
 

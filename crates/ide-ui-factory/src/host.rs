@@ -33,6 +33,8 @@ pub struct State {
     /// The drafts, by folder, whose tabs came back with a window's layout before the folder's drafts were read (E64,
     /// E219).
     pub(crate) waiting_drafts: RefCell<Vec<(PathBuf, String)>>,
+    /// How many of the user's commands to the factory of each folder have no outcome yet, which the views show.
+    pub(crate) under_way: RefCell<HashMap<PathBuf, usize>>,
 }
 
 /// A notification about an order (E175), which the app posts as its other notifications (I9), never as a Dock
@@ -79,17 +81,21 @@ pub trait OrdersHost {
     fn notices(&self, root: &Path) -> FolderNotices;
 }
 
+/// What hears the outcome of a call to the factory, on the main thread, later where a server runs the factory (E430).
+pub type Then<T> = Box<dyn FnOnce(T)>;
+
 /// The user's commands to the factory of a folder.
 pub trait CommandsHost {
-    /// Starts the order `order` in `root`, with an id and base commit the app chooses; its id, or why the factory
-    /// refused it.
-    fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>>;
-    /// Hands the user's command `command`, one of `InputKind`'s user commands, to the factory of `root`; what it
-    /// refused, empty when it took the command.
-    fn send(&self, root: &Path, command: InputKind) -> Vec<Refusal>;
+    /// Starts the order `order` in `root`, with an id and base commit the app chooses; `then` hears its id, or why
+    /// the factory refused it.
+    fn new_order(&self, root: &Path, order: NewOrder, then: Then<Result<OrderId, Vec<Refusal>>>);
+    /// Hands the user's command `command`, one of `InputKind`'s user commands, to the factory of `root`; `then` hears
+    /// what it refused, nothing when it took the command.
+    fn send(&self, root: &Path, command: InputKind, then: Then<Vec<Refusal>>);
     /// Allows or refuses the permission request `request` of the order's session that waits for the user, since
-    /// without automatic approvals (O1) requests beyond an order's bounds reach the user (C72); what the factory refused.
-    fn decide(&self, root: &Path, order: &OrderId, request: &RequestId, allow: bool) -> Vec<Refusal>;
+    /// without automatic approvals (O1) requests beyond an order's bounds reach the user (C72); `then` hears what the
+    /// factory refused.
+    fn decide(&self, root: &Path, order: &OrderId, request: &RequestId, allow: bool, then: Then<Vec<Refusal>>);
     /// Confirms `loosening` for `root` on this Mac (E190).
     fn confirm_loosening(&self, root: &Path, loosening: &Loosening);
     /// Reads the issue of `order` again, if it came from one, to tell whether its text changed since the order came
@@ -106,11 +112,12 @@ pub trait DraftsHost {
     fn drafts(&self, root: &Path) -> Vec<Draft>;
     /// The drafts of `root` as [`DraftsHost::drafts`] reads them, `None` while they cannot be read.
     fn read_drafts(&self, root: &Path) -> Option<Vec<Draft>>;
-    fn new_draft_id(&self, root: &Path) -> String;
+    /// A new draft's id in `root`, for `then`.
+    fn new_draft_id(&self, root: &Path, then: Then<String>);
     /// Keeps `draft` of `root` as it reads now, across restarts.
     fn save_draft(&self, root: &Path, draft: Draft);
-    /// Copies `file` into the folder of the draft `draft` of `root`; the copy's path.
-    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile) -> Option<PathBuf>;
+    /// Copies `file` into the folder of the draft `draft` of `root`; `then` hears the copy's path.
+    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile, then: Then<Option<PathBuf>>);
     /// Throws the draft `draft` of `root` away with its copies.
     fn discard_draft(&self, root: &Path, draft: &str);
     /// Starts `draft` of `root` as an order once its files are frozen; the outcome comes through
@@ -174,18 +181,19 @@ pub trait ViewsHost {
         placeholder: &str,
         owner: std::rc::Weak<dyn FieldOwner>,
     ) -> std::rc::Rc<dyn DescriptionField>;
-    /// Lines `lines` of `file` in the worktree of `order` of `root`, counted from 1, as an editable excerpt for the
-    /// order's review in `window` (E368), with how tall it stands; `saved` runs after each save. `None` where none can
-    /// be made, as for an order on a remote workspace's machine or a file open with unsaved changes.
+    /// Lines `lines` of `file` in `worktree`, the worktree of an order of `root`, counted from 1, as an editable
+    /// excerpt for the order's review in `window` (E368), with how tall it stands; `saved` runs after each save.
+    /// `None` where none can be made, as for an order on a remote workspace's machine or a file open with unsaved
+    /// changes.
     fn excerpt(
         &self,
         window: WorkspaceId,
-        (root, order): (&Path, &OrderId),
+        (root, worktree): (&Path, &Path),
         file: &Path,
         lines: std::ops::Range<usize>,
         saved: Box<dyn Fn()>,
     ) -> Option<(Retained<objc2_app_kit::NSView>, f64)> {
-        let _ = (window, root, order, file, lines, saved);
+        let _ = (window, root, worktree, file, lines, saved);
         None
     }
     /// Whether the excerpt `view` may close, told to `then` once the user was asked about its unsaved changes and a

@@ -12,14 +12,15 @@ use ide_ui_agent::plan::{Spec, SpecAnswer};
 use ide_ui_agent::{ComposeField, ComposerOwner, ComposerSetup};
 use ide_ui_common::workbench::window_of;
 use ide_ui_common::workspace_host::WorkspaceId;
-use ide_ui_factory::KeptFile;
 use ide_ui_factory::model::detail::Detail;
 use ide_ui_factory::model::draft::{Draft, DraftContext};
 use ide_ui_factory::model::settings::ProjectFile;
+use ide_ui_factory::{KeptFile, Then};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
+use crate::leitstand::remote::Read;
 use crate::leitstand::{Back, Command};
 use crate::window::WindowController;
 use ide_leitstand::wire::Call;
@@ -146,19 +147,55 @@ fn not_now() -> Vec<Refusal> {
 }
 
 impl Orders {
-    /// The server's answer to `call` while the orders run there, `None` while they run here.
-    fn served<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> Call) -> Option<Option<T>> {
+    /// What the server last answered to the read `call` while the orders run there, asking it again off the main
+    /// thread (E430); `None` while they run here.
+    fn read<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> Call) -> Option<Read<T>> {
         let call = call();
-        self.0
+        (self.0)
             .with(|cx| {
-                crate::leitstand::remote::served_for(cx, &call).then(|| crate::leitstand::remote::ask(cx, &call))
+                crate::leitstand::remote::served_for(cx, &call).then(|| crate::leitstand::remote::read(cx, &call))
             })
             .flatten()
     }
 
-    /// Sends `call` while the orders run in the server; false while they run here.
+    /// As [`Orders::read`], `Some(None)` while no answer came.
+    fn served<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> Call) -> Option<Option<T>> {
+        self.read(call).map(Read::answer)
+    }
+
+    /// Sends the command `call` while the orders run in the server, off the main thread (E430), and hands `then` its
+    /// answer, `None` where none came; gives `then` back while they run here.
+    fn commanded<T, F>(&self, call: impl FnOnce() -> Call, then: F) -> Option<F>
+    where
+        T: serde::de::DeserializeOwned + 'static,
+        F: FnOnce(Option<T>) + 'static,
+    {
+        let call = call();
+        let mut then = Some(then);
+        self.0.with(|cx| {
+            if crate::leitstand::remote::served_for(cx, &call)
+                && let Some(then) = then.take()
+            {
+                crate::leitstand::remote::call_then(cx, call, move |_, answer| {
+                    then(answer.ok().and_then(|value| serde_json::from_value(value).ok()));
+                });
+            }
+        });
+        then
+    }
+
+    /// Sends `call` while the orders run in the server, without waiting for it; false while they run here.
     fn told(&self, call: impl FnOnce() -> Call) -> bool {
-        self.served::<serde_json::Value>(call).is_some()
+        let call = call();
+        (self.0)
+            .with(|cx| {
+                let served = crate::leitstand::remote::served_for(cx, &call);
+                if served {
+                    crate::leitstand::remote::tell(cx, &call);
+                }
+                served
+            })
+            .unwrap_or(false)
     }
 }
 
@@ -224,20 +261,21 @@ impl ide_ui_factory::OrdersHost for Orders {
                 ..ide_ui_factory::FolderNotices::default()
             };
         }
-        if let Some(notices) = self.served::<ide_leitstand::wire::Notices>(|| Call::Notices(root.into())) {
-            return notices.map_or_else(
-                || ide_ui_factory::FolderNotices {
+        if let Some(notices) = self.read::<ide_leitstand::wire::Notices>(|| Call::Notices(root.into())) {
+            return match notices {
+                Read::Waiting => ide_ui_factory::FolderNotices::default(),
+                Read::Unreached => ide_ui_factory::FolderNotices {
                     unreachable: true,
                     ..ide_ui_factory::FolderNotices::default()
                 },
-                |n| ide_ui_factory::FolderNotices {
+                Read::Answer(n) => ide_ui_factory::FolderNotices {
                     errors: n.errors,
                     loosenings: n.loosenings,
                     problems: n.problems,
                     unreachable: false,
                     blocked: None,
                 },
-            );
+            };
         }
         self.0
             .with(|cx| {
@@ -255,34 +293,43 @@ impl ide_ui_factory::OrdersHost for Orders {
 }
 
 impl ide_ui_factory::CommandsHost for Orders {
-    fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>> {
-        if let Some(started) = self.served(|| Call::New(root.into(), Box::new(order.clone()))) {
-            return started.unwrap_or_else(|| Err(not_now()));
-        }
-        self.0
-            .with(|cx| cx.leitstand().command(&**cx, root, Command::New(order)))
-            .flatten()
-            .ok_or_else(not_now)
-    }
-
-    fn send(&self, root: &Path, kind: InputKind) -> Vec<Refusal> {
-        let Some(command) = command(kind) else {
-            return not_now();
+    fn new_order(&self, root: &Path, order: NewOrder, then: Then<Result<OrderId, Vec<Refusal>>>) {
+        let then =
+            move |started: Option<Result<OrderId, Vec<Refusal>>>| then(started.unwrap_or_else(|| Err(not_now())));
+        let Some(then) = self.commanded(|| Call::New(root.into(), Box::new(order.clone())), then) else {
+            return;
         };
-        self.run(root, command)
+        let started = (self.0)
+            .with(|cx| cx.leitstand().command(&**cx, root, Command::New(order)))
+            .flatten();
+        then(Some(started.ok_or_else(not_now)));
     }
 
-    fn decide(&self, root: &Path, order: &OrderId, request: &ide_factory::RequestId, allow: bool) -> Vec<Refusal> {
+    fn send(&self, root: &Path, kind: InputKind, then: Then<Vec<Refusal>>) {
+        let Some(command) = command(kind) else {
+            return then(not_now());
+        };
+        self.run(root, command, then);
+    }
+
+    fn decide(
+        &self,
+        root: &Path,
+        order: &OrderId,
+        request: &ide_factory::RequestId,
+        allow: bool,
+        then: Then<Vec<Refusal>>,
+    ) {
         let decide = Command::Decide {
             order: order.clone(),
             request: request.clone(),
             allow,
         };
-        self.run(root, decide)
+        self.run(root, decide, then);
     }
 
     fn confirm_loosening(&self, root: &Path, loosening: &ide_factory::workflow::rules::Loosening) {
-        self.run(root, Command::ConfirmLoosening(loosening.clone()));
+        self.run(root, Command::ConfirmLoosening(loosening.clone()), Box::new(drop));
     }
 
     fn check_issue(&self, root: &Path, order: &OrderId) {
@@ -293,19 +340,19 @@ impl ide_ui_factory::CommandsHost for Orders {
 }
 
 impl Orders {
-    /// Runs the user's `command` on the factory of `root`, wherever it runs; what its step refused.
-    fn run(&self, root: &Path, command: Command) -> Vec<Refusal> {
-        if let Some(refused) = self.served(|| Call::Command(root.into(), command.clone())) {
-            return refused.unwrap_or_else(not_now);
-        }
-        self.0
-            .with(|cx| {
-                let leitstand = cx.leitstand();
-                let command = leitstand.confirming_gates(root, command);
-                leitstand.command(&**cx, root, command);
-                leitstand.refusals(root)
-            })
-            .unwrap_or_default()
+    /// Runs the user's `command` on the factory of `root`, wherever it runs; `then` hears what its step refused.
+    fn run(&self, root: &Path, command: Command, then: Then<Vec<Refusal>>) {
+        let then = move |refused: Option<Vec<Refusal>>| then(refused.unwrap_or_else(not_now));
+        let Some(then) = self.commanded(|| Call::Command(root.into(), command.clone()), then) else {
+            return;
+        };
+        let refused = (self.0).with(|cx| {
+            let leitstand = cx.leitstand();
+            let command = leitstand.confirming_gates(root, command);
+            leitstand.command(&**cx, root, command);
+            leitstand.refusals(root)
+        });
+        then(Some(refused.unwrap_or_default()));
     }
 }
 
@@ -335,13 +382,12 @@ impl ide_ui_factory::DraftsHost for Orders {
         self.0.with(|cx| crate::leitstand::drafts(cx.leitstand(), root))
     }
 
-    fn new_draft_id(&self, root: &Path) -> String {
-        if let Some(id) = self.served(|| Call::DraftId(root.into())) {
-            return id.unwrap_or_default();
-        }
-        self.0
-            .with(|cx| crate::leitstand::draft_id(cx.leitstand(), root))
-            .unwrap_or_default()
+    fn new_draft_id(&self, root: &Path, then: Then<String>) {
+        let then = move |id: Option<String>| then(id.unwrap_or_default());
+        let Some(then) = self.commanded(|| Call::DraftId(root.into()), then) else {
+            return;
+        };
+        then((self.0).with(|cx| crate::leitstand::draft_id(cx.leitstand(), root)));
     }
 
     fn save_draft(&self, root: &Path, draft: Draft) {
@@ -351,13 +397,13 @@ impl ide_ui_factory::DraftsHost for Orders {
         }
     }
 
-    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile) -> Option<std::path::PathBuf> {
-        if let Some(kept) = self.served(|| Call::KeepFile(root.into(), draft.to_string(), file.clone())) {
-            return kept.flatten();
-        }
-        self.0
-            .with(|cx| crate::leitstand::keep_file(cx.leitstand(), root, draft, &file))
-            .flatten()
+    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile, then: Then<Option<std::path::PathBuf>>) {
+        let then = move |kept: Option<Option<std::path::PathBuf>>| then(kept.flatten());
+        let Some(then) = self.commanded(|| Call::KeepFile(root.into(), draft.to_string(), file.clone()), then) else {
+            return;
+        };
+        let kept = (self.0).with(|cx| crate::leitstand::keep_file(cx.leitstand(), root, draft, &file));
+        then(kept);
     }
 
     fn discard_draft(&self, root: &Path, draft: &str) {
@@ -417,18 +463,28 @@ impl ide_ui_factory::OpenHost for Orders {
         if crate::leitstand::remote::is_remote(root) {
             return false;
         }
-        self.0.with(|cx| {
-            let controller = cx.windows().get(window_of(window).get());
-            let tree = match crate::leitstand::remote::served(cx) {
-                true => crate::leitstand::remote::ask(cx, &Call::Worktree(root.into(), order.clone())).flatten(),
-                false => cx.leitstand().worktree(root, order),
-            };
-            if let (Some(controller), Some(tree)) = (controller, tree) {
+        let reveal = move |cx: &crate::context::AppContext, tree: Option<std::path::PathBuf>| {
+            if let (Some(controller), Some(tree)) = (cx.windows().get(window_of(window).get()), tree) {
                 controller
                     .sidebar()
                     .activate_panel(ide_ui_common::workbench::Panel::Git);
                 ide_ui_git::reveal_tree(cx.git(), &*controller, &tree);
             }
+        };
+        self.0.with(|cx| {
+            if !crate::leitstand::remote::served(cx) {
+                return reveal(cx, cx.leitstand().worktree(root, order));
+            }
+            let call = Call::Worktree(root.into(), order.clone());
+            crate::leitstand::remote::call_then(cx, call, move |cx, answer| {
+                reveal(
+                    cx,
+                    answer
+                        .ok()
+                        .and_then(|value| serde_json::from_value(value).ok())
+                        .flatten(),
+                );
+            });
         });
         true
     }
@@ -468,12 +524,17 @@ impl ide_ui_factory::OpenHost for Orders {
     }
 
     fn open_session(&self, window: WorkspaceId, root: &Path, order: &OrderId) {
-        let opened = self
+        // A session on a path the AI tab does not follow yet, or none that runs: the worktree is what there is.
+        let orders = Orders(self.0.clone());
+        let (diff_root, diff_order) = (root.to_path_buf(), order.clone());
+        let missed = move || {
+            let _ = orders.open_diff(window, &diff_root, &diff_order);
+        };
+        let opening = self
             .0
-            .with(|cx| crate::leitstand::open_tab(cx, window_of(window), root, order));
-        if opened != Some(true) {
-            // A session on a path the AI tab does not follow yet, or none that runs: the worktree is what there is.
-            let _ = self.open_diff(window, root, order);
+            .with(|cx| crate::leitstand::open_tab(cx, window_of(window), root, order, missed));
+        if opening.is_none() {
+            ide_core::diag::report("factory", "the app context is gone before an order's tab opened");
         }
     }
 
@@ -499,7 +560,7 @@ impl ide_ui_factory::ViewsHost for Orders {
     fn excerpt(
         &self,
         window: WorkspaceId,
-        (root, order): (&Path, &OrderId),
+        (root, worktree): (&Path, &Path),
         file: &Path,
         lines: std::ops::Range<usize>,
         saved: Box<dyn Fn()>,
@@ -508,11 +569,7 @@ impl ide_ui_factory::ViewsHost for Orders {
         if crate::leitstand::remote::is_remote(root) {
             return None;
         }
-        let tree = self.0.with(|cx| match crate::leitstand::remote::served(cx) {
-            true => crate::leitstand::remote::ask(cx, &Call::Worktree(root.into(), order.clone())).flatten(),
-            false => cx.leitstand().worktree(root, order),
-        })??;
-        let (view, height) = crate::host::excerpt(window, &tree.join(file), lines)?;
+        let (view, height) = crate::host::excerpt(window, &worktree.join(file), lines)?;
         crate::editor::on_excerpt_saved(&view, saved);
         Some((view, height))
     }

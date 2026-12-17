@@ -6,12 +6,18 @@
 #![forbid(unsafe_code)]
 
 mod accounts;
+mod born;
 mod control;
+pub mod deliver;
 mod demo;
 mod fetch;
+pub mod follow;
 mod grant;
+pub mod outbox;
 mod overview;
 mod preview;
+pub mod prompts;
+pub mod reading;
 mod report;
 mod servers;
 mod snapshot;
@@ -19,12 +25,13 @@ mod tail;
 mod widget;
 
 pub use accounts::{ACCOUNTS_TARGET, AccountShown, Accounts, AgentAccounts, UsageShown};
+pub use born::Born;
 pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ANSWERS_CHOICE, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY,
     ASK_TOKEN, ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS,
     COMMAND_TYPE, Choice, Command, DECLINED_ANSWER, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES, HINT_KEEP, HINT_KEEP_MS,
-    IMAGES_MARK, Image, Line, MAX_IMAGES, Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting, Step,
-    TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION,
+    IMAGES_MARK, Image, Line, MAX_IMAGES, ModeChoice, Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting,
+    Step, TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION,
     WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS, WATCH_MOST, command_record, fit, from_json,
     hint_json, hinted, image_field, mac_prefix, request_token, thread_record, to_json, wait_record, with_images,
     without_images,
@@ -188,6 +195,18 @@ pub struct Session {
     /// background work rested long enough (E285); the iPhone tells the user it is done when this grows.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub finished: u64,
+    /// The id of an agent thread's conversation, which stays when the session behind it, and with it [`Self::id`],
+    /// changes; the iPhone follows an open thread by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+    /// The id of the iPhone's command that opened the session, for as long as [`Born`] keeps it; the iPhone's row for
+    /// the thread it asked for gives way to the session that names its command (E417).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The server's id of the tab, for an agent or terminal tab its server keeps (docs/phase-30.md, E442); it stays
+    /// while the session behind the tab changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
 }
 
 fn is_zero(count: &u64) -> bool {
@@ -275,6 +294,9 @@ mod tests {
             status,
             agent: None,
             finished: 0,
+            thread: None,
+            command: None,
+            tab: None,
         }
     }
 

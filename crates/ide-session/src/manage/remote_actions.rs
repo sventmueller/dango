@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::mpsc::channel;
 
 use ide_core::explain::Explained;
@@ -45,20 +45,20 @@ pub struct Acted {
 /// The action commands of a tab whose session runs in another process.
 pub(crate) struct RemoteActions {
     remote: Remote,
-    tab: Weak<dyn ActionTab>,
     thread_id: ThreadId,
     cwd: PathBuf,
     forget: fn(&ThreadId, bool),
+    reach: fn(&ThreadId) -> Option<Rc<dyn ActionTab>>,
 }
 
 impl RemoteActions {
     pub(crate) fn new(remote: Remote, place: ActionPlace) -> RemoteActions {
         RemoteActions {
             remote,
-            tab: place.tab,
             thread_id: place.thread_id,
             cwd: place.cwd,
             forget: place.forget,
+            reach: place.reach,
         }
     }
 
@@ -74,22 +74,18 @@ impl RemoteActions {
         });
     }
 
-    /// Sends `call`, which concerns the tab, and waits for it; then tells and sends in the tab what it would have.
+    /// Sends `call`, which concerns the tab, without waiting for it; once it answered, tells and sends in the tab, on
+    /// the main thread, what it would have.
     fn ask(&self, call: ActCall, done: Done<()>) {
-        let acted = acted(self.remote.call(HandleCall::Act(call)));
-        if let Some(tab) = self.tab.upgrade() {
-            for notice in &acted.notices {
-                tab.notice(notice);
-            }
-            for text in acted.prompts {
-                tab.dispatch(UserMessage {
-                    text,
-                    attachments: Vec::new(),
-                    message_id: None,
-                });
-            }
-        }
-        done(acted.result.map(drop));
+        let (thread_id, reach) = (self.thread_id.clone(), self.reach);
+        self.remote.then(HandleCall::Act(call), acted, move |acted| {
+            main_soon(move || {
+                if let Some(tab) = reach(&thread_id) {
+                    told(&*tab, acted.notices, acted.prompts);
+                }
+                done(acted.result.map(drop));
+            });
+        });
     }
 
     /// Archives or deletes the stored thread there, then forgets it here as `CodexActions` does.
@@ -110,6 +106,20 @@ impl RemoteActions {
                 done(result);
             }),
         );
+    }
+}
+
+/// Tells `tab` the `notices` and sends it the `prompts` an action in the process that runs the session would have.
+fn told(tab: &dyn ActionTab, notices: Vec<String>, prompts: Vec<String>) {
+    for notice in &notices {
+        tab.notice(notice);
+    }
+    for text in prompts {
+        tab.dispatch(UserMessage {
+            text,
+            attachments: Vec::new(),
+            message_id: None,
+        });
     }
 }
 
@@ -200,6 +210,7 @@ pub(crate) fn serve(call: ActCall, handle: &Handle, done: Box<dyn FnOnce(HandleR
         thread_id: ThreadId::new(),
         cwd: PathBuf::new(),
         forget: |_, _| {},
+        reach: |_| None,
     };
     let actions: Box<dyn Actions> = match handle.inner() {
         Inner::Codex(session) => Box::new(super::codex_actions::CodexActions::serving(session.clone(), place)),

@@ -65,6 +65,10 @@ impl Process {
         self.rejoin.set(Some(id));
     }
 
+    pub(crate) fn rejoins(&self) -> Option<u64> {
+        self.rejoin.get()
+    }
+
     pub(crate) fn server_terminal(&self) -> Option<u64> {
         self.relayed.get()
     }
@@ -124,13 +128,11 @@ impl Process {
         self.spawn(view, env, Vec::new());
     }
 
-    fn spawn(&self, view: &TerminalView, env: &[(String, String)], restored: Vec<String>) {
+    /// What the session of `view` starts with now, before the app's server may take its program.
+    pub(crate) fn options(&self, view: &TerminalView) -> Options {
         let config = crate::host().config();
-        let ivars = view.ivars();
-        ivars.blocks.new_session();
         let mut options = Options::new(self.cwd());
-        options.restored = restored;
-        options.palette = ivars.appearance.theme().palette.clone();
+        options.palette = view.ivars().appearance.theme().palette.clone();
         options.scrollback = config.terminal.scrollback;
         options.allow_clipboard_read = config.terminal.allow_clipboard_read;
         options.kitty_keyboard = config.terminal.kitty_keyboard;
@@ -143,9 +145,19 @@ impl Process {
         }
         if let Some(size) = Grid::fit(view) {
             options.size = size;
+        }
+        options
+    }
+
+    fn spawn(&self, view: &TerminalView, env: &[(String, String)], restored: Vec<String>) {
+        let ivars = view.ivars();
+        ivars.blocks.new_session();
+        let mut options = self.options(view);
+        options.restored = restored;
+        if let Some(size) = Grid::fit(view) {
             ivars.state.size.set(Some(size));
         }
-        self.relay(&mut options, env);
+        self.relay(view.id(), &mut options, env);
         match Session::spawn(&crate::host().spawner(), env, options, crate::listener(view.id())) {
             Ok(session) => {
                 session.focus(ivars.state.focused.get());
@@ -173,14 +185,14 @@ impl Process {
     }
 
     /// Moves the program into the app's server where it has one, the view then running what joins it.
-    fn relay(&self, options: &mut Options, env: &[(String, String)]) {
+    fn relay(&self, view: u64, options: &mut Options, env: &[(String, String)]) {
         let known = self.rejoin.take();
         self.relayed.set(None);
         // A remote workspace's shell runs on its machine through helpers of this app, which end with it.
         if self.remote.get() {
             return;
         }
-        let Some(relay) = crate::host().relay(options, env, known) else {
+        let Some(relay) = crate::host().relay_view(view, options, env, known) else {
             return;
         };
         if known.is_some() {
@@ -465,4 +477,14 @@ impl TerminalView {
 pub fn release_session(view: &TerminalView) {
     let session = view.ivars().process.session.borrow_mut().take();
     drop(session);
+}
+
+/// What the shell of `view` would start with now, for a host that starts it elsewhere first, as in its server.
+pub fn spawn_options(view: &TerminalView) -> Options {
+    view.ivars().process.options(view)
+}
+
+/// The server's terminal `view` joins when it starts, as a restored one does.
+pub fn rejoins(view: &TerminalView) -> Option<u64> {
+    view.ivars().process.rejoins()
 }

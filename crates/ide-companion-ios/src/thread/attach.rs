@@ -284,14 +284,31 @@ fn prepare(image: &UIImage) -> Option<(PathBuf, Shared)> {
     }
 }
 
-/// `image` drawn at most 2048 px on its long side and saved as a JPEG of quality 0.8 in the temporary folder.
+/// `image` drawn at most 2048 px on its long side and saved as a JPEG of quality 0.8 with the app's data.
 fn encode(image: &UIImage) -> Option<PathBuf> {
+    let data = jpeg(image, LONGEST)?;
+    let path = kept_file()?;
+    std::fs::write(&path, data).ok()?;
+    crate::remote::protect(&path);
+    Some(path)
+}
+
+/// The JPEG file at `from` drawn at most `longest` px on its long side into `to`; whether it was written.
+pub(crate) fn shrink(from: &Path, to: &Path, longest: CGFloat) -> bool {
+    let Some(image) = UIImage::imageWithContentsOfFile(&ns(&from.to_string_lossy())) else {
+        return false;
+    };
+    jpeg(&image, longest).is_some_and(|data| std::fs::write(to, data).is_ok())
+}
+
+/// `image` drawn at most `longest` px on its long side, as a JPEG of quality 0.8.
+fn jpeg(image: &UIImage, longest: CGFloat) -> Option<Vec<u8>> {
     // SAFETY: reading the size of a valid image.
     let size = unsafe { image.size() };
     if size.width <= 0.0 || size.height <= 0.0 {
         return None;
     }
-    let scale = (LONGEST / size.width.max(size.height)).min(1.0);
+    let scale = (longest / size.width.max(size.height)).min(1.0);
     let target = CGSize {
         width: (size.width * scale).round().max(1.0),
         height: (size.height * scale).round().max(1.0),
@@ -315,17 +332,17 @@ fn encode(image: &UIImage) -> Option<PathBuf> {
     });
     // SAFETY: the block is valid for the call, which runs it before returning.
     let data = unsafe { renderer.JPEGDataWithCompressionQuality_actions(QUALITY, RcBlock::as_ptr(&draw)) };
-    let path = temporary();
-    std::fs::write(&path, data.to_vec()).ok()?;
-    Some(path)
+    Some(data.to_vec())
 }
 
-fn temporary() -> PathBuf {
+/// A new file for a picked image, with the app's data rather than the temporary folder, so the outbox can send it
+/// again after a relaunch (E413).
+fn kept_file() -> Option<PathBuf> {
     static FILES: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    std::env::temp_dir().join(format!(
+    crate::outbox::send::image_file(&format!(
         "prompt-{nanos:x}-{}.jpg",
         FILES.fetch_add(1, Ordering::Relaxed)
     ))

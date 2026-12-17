@@ -49,5 +49,5 @@ use host::{forget, host, listener, next_id, option_as_meta, register};
 pub use input::chord_of;
 #[cfg(feature = "selftest")]
 pub use mouse::link_target;
-pub use session::release_session;
+pub use session::{rejoins, release_session, spawn_options};
 pub use view::{Joined, TerminalView};

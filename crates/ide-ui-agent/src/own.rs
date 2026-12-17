@@ -14,6 +14,7 @@ use splat_i18n::{t, tf};
 
 use super::cards::request::ALLOW_ALWAYS;
 use super::driven::Driven;
+use super::model::settings::Setting;
 use super::source::Problem;
 use super::tab::AgentTab;
 use crate::own_agent::{self, ModelChoice};
@@ -354,7 +355,8 @@ pub(crate) fn own_pick_model(tab: &AgentTab, index: usize) {
         .own_choice()
         .is_some_and(|c| c.endpoint == choice.endpoint);
     tab.state.borrow_mut().pick_own(Some(choice.clone()));
-    super::choices::remember(tab.agent.id(), |remembered| remembered.model = Some(picked.clone()));
+    // Kept for the next sessions once the session reports the model (E431).
+    crate::menus::asked(tab, Setting::Model, model, &picked);
     let session = tab.state.borrow().source().own_agent();
     match session {
         Some(session) if same_endpoint => {
@@ -377,9 +379,7 @@ pub(crate) fn own_pick_effort(tab: &AgentTab, index: usize) {
     if let Some(session) = tab.state.borrow().source().own_agent() {
         session.set_effort(Some(level.as_str()).filter(|l| !l.is_empty()));
     }
-    super::choices::remember(tab.agent.id(), |choice| {
-        choice.effort = Some(level.clone()).filter(|l| !l.is_empty());
-    });
+    crate::menus::asked(tab, Setting::Effort, &level, &level);
     tab.refresh_composer();
 }
 
@@ -391,6 +391,41 @@ pub(crate) fn restart_own(tab: &AgentTab) {
     let source = tab.state.borrow_mut().end();
     source.end();
     tab.launcher.start(tab);
+}
+
+/// The pill's profiles and approvals as modes in two sections; the approvals can be picked only while it writes.
+pub(crate) fn own_modes(tab: &AgentTab) -> Vec<ide_session::modes::Mode> {
+    let policy = tab
+        .state
+        .borrow()
+        .source()
+        .own_agent()
+        .and_then(|session| session.policy());
+    let (profile, approval) = policy.map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
+    let mode = |id: &str, label: &str, symbol, section, checked, enabled| ide_session::modes::Mode {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        symbol: Some(symbol),
+        section,
+        checked,
+        enabled,
+    };
+    let mut modes = vec![
+        mode("ask", t("Nur fragen"), "eye", 0, profile == Profile::Ask, true),
+        mode(
+            "write",
+            t("Schreiben"),
+            "square.and.pencil",
+            0,
+            profile == Profile::Write,
+            true,
+        ),
+    ];
+    for (item, title, symbol) in approvals() {
+        let id = ide_agent::session::mode_id(item);
+        modes.push(mode(id, title, symbol, 1, item == approval, profile == Profile::Write));
+    }
+    modes
 }
 
 /// The mode pill's menu: the profile, then how much runs without asking.

@@ -1,7 +1,9 @@
 //! The tab's pop-up menus: the slash commands, the model and its effort, the mode, the past sessions and Remote
 //! Control, and what each offered, so that the picked item's tag reads back.
 
+use crate::tab_ref::TabRef;
 use std::cell::RefCell;
+use std::time::{Duration, Instant};
 
 use ide_session::{Handle, RemoteControl};
 use objc2::rc::Retained;
@@ -14,10 +16,44 @@ use splat_i18n::{t, tf};
 use super::acp::Agent;
 use super::actions::{REMOTE_COPY, REMOTE_END, REMOTE_OPEN, copy_text, index_tag, pop_up};
 use super::format;
+use super::model::settings::{ANSWER_WITHIN, Setting};
 use super::model::{effort_name, model_name, modes};
 use super::tab::AgentTab;
 use ide_thread::OptionValue;
-use ide_ui_common::util::{item, ns, set_target};
+use ide_ui_common::util::{item, main_after, ns, set_target};
+
+/// Notes that the session was asked to run with `wire` for `setting`, which the user's choice keeps as `keep`, and has
+/// the tab show the value in effect again when the session leaves the change unanswered (E431).
+pub(crate) fn asked(tab: &AgentTab, setting: Setting, wire: &str, keep: &str) {
+    tab.state.borrow_mut().ask(setting, wire, keep, Instant::now());
+    let back = TabRef::of(tab);
+    main_after(ANSWER_WITHIN + Duration::from_millis(100), move || {
+        if let Some(tab) = back.get()
+            && tab.state.borrow_mut().expire_asks(Instant::now())
+        {
+            tab.refresh_composer();
+        }
+    });
+}
+
+/// Keeps for the agent's next sessions the changes of model, effort and mode its session confirmed (E431).
+pub(crate) fn keep_confirmed(tab: &AgentTab) {
+    let confirmed = tab.state.borrow_mut().take_confirmed();
+    if confirmed.is_empty() {
+        return;
+    }
+    super::choices::remember(tab.agent.id(), |choice| {
+        for (setting, value) in confirmed {
+            let slot = match setting {
+                Setting::Model => &mut choice.model,
+                Setting::Effort => &mut choice.effort,
+                Setting::Mode => &mut choice.mode,
+            };
+            // The own agent keeps no effort of its own as an empty one: its provider's.
+            *slot = Some(value).filter(|value| !value.is_empty());
+        }
+    });
+}
 
 /// What the menus offered, so the picked item's tag can be read.
 #[derive(Debug, Default)]
@@ -233,10 +269,10 @@ impl Menus {
             return;
         };
         tab.state.borrow().source().set_model(&model);
+        tab.state.borrow_mut().pick_model(model.clone());
         if !tab.is_driven() {
-            super::choices::remember(tab.agent.id(), |choice| choice.model = Some(model.clone()));
+            asked(tab, Setting::Model, &model, &model);
         }
-        tab.state.borrow_mut().pick_model(model);
         tab.refresh_composer();
     }
 
@@ -252,8 +288,8 @@ impl Menus {
             return;
         };
         tab.state.borrow().source().set_effort(&level);
-        super::choices::remember(tab.agent.id(), |choice| choice.effort = Some(level.clone()));
-        tab.state.borrow_mut().pick_effort(level);
+        tab.state.borrow_mut().pick_effort(level.clone());
+        asked(tab, Setting::Effort, &level, &level);
         tab.refresh_composer();
     }
 
@@ -291,6 +327,12 @@ impl Menus {
     }
 
     pub(crate) fn pick_mode(&self, tab: &AgentTab, index: usize) {
+        self.pick_mode_from(tab, index, true);
+    }
+
+    /// Picks mode `index` of the pill's menu as a click does; `alert` has a refusal of the CLI shown on this Mac, which
+    /// a pick from the iPhone leaves to the thread's state (E400).
+    pub(crate) fn pick_mode_from(&self, tab: &AgentTab, index: usize, alert: bool) {
         if tab.agent.is_acp() {
             return self.acp_pick_mode(tab, index);
         }
@@ -304,19 +346,20 @@ impl Menus {
         let Some(mode) = self.offered.borrow().modes.get(index).cloned() else {
             return;
         };
-        self.switch_mode(tab, super::plan_plus::wire(&mode));
-        super::choices::remember(tab.agent.id(), |choice| choice.mode = Some(mode.clone()));
-        tab.state.borrow_mut().pick_mode(mode);
+        let wire = super::plan_plus::wire(&mode);
+        self.switch_mode(tab, wire, alert);
+        tab.state.borrow_mut().pick_mode(mode.clone());
+        asked(tab, Setting::Mode, wire, &mode);
         tab.refresh_composer();
     }
 
-    /// Asks the session to run in `mode`, as the CLI names it.
-    pub(super) fn switch_mode(&self, tab: &AgentTab, mode: &str) {
-        let key = tab.key;
+    /// Asks the session to run in `mode`, as the CLI names it; `alert` shows a refusal.
+    pub(super) fn switch_mode(&self, tab: &AgentTab, mode: &str, alert: bool) {
+        let back = TabRef::of(tab);
         tab.state.borrow().source().set_mode(mode, move |why| {
             ide_ui_common::util::main_soon(move || {
-                if let Some(tab) = super::get(key) {
-                    tab.menus.mode_refused(&tab, &why);
+                if let Some(tab) = back.get() {
+                    tab.menus.mode_refused(&tab, &why, alert);
                 }
             });
         });
@@ -324,15 +367,19 @@ impl Menus {
 
     /// The CLI kept its mode instead of the one picked: the composer shows the mode it runs in, the next sessions start
     /// with that one, and an alert gives the CLI's reason.
-    pub(super) fn mode_refused(&self, tab: &AgentTab, why: &str) {
+    pub(super) fn mode_refused(&self, tab: &AgentTab, why: &str, alert: bool) {
         let now = match tab.state.borrow().thread().mode() {
             None | Some("manual") => "default".to_string(),
             Some(mode) => mode.to_string(),
         };
         super::choices::remember(tab.agent.id(), |choice| choice.mode = Some(now.clone()));
+        tab.state.borrow_mut().refuse(Setting::Mode);
         tab.state.borrow_mut().pick_mode(now);
         tab.refresh_composer();
-        ide_ui_common::alert::warn(tab.mtm, t("Freigabemodus nicht gewechselt"), why);
+        crate::host::host().thread_changed(tab);
+        if alert {
+            ide_ui_common::alert::warn(tab.mtm, t("Freigabemodus nicht gewechselt"), why);
+        }
     }
 
     /// The clock: sessions of this folder from the index and, experimentally, from the CLI's own transcripts.

@@ -4,7 +4,9 @@ use ide_companion::{Action, CAN_REMOVE, CAN_TRUST, Detail, Device, Host, Workspa
 use objc2::rc::{Retained, Weak};
 use objc2::{ClassType, DefinedClass, MainThreadOnly};
 use objc2_foundation::{NSIndexPath, NSInteger};
-use objc2_ui_kit::{NSIndexPathUIKitAdditions, UIContentUnavailableConfiguration, UIContextMenuConfiguration};
+use objc2_ui_kit::{
+    NSIndexPathUIKitAdditions, UIContentUnavailableConfiguration, UIContextMenuConfiguration, UIViewController,
+};
 use splat_i18n::{t, tf};
 
 use super::WorkspacesController;
@@ -95,7 +97,7 @@ impl WorkspacesController {
                 Some("checkmark.shield"),
                 move || {
                     if let Some(this) = weak.load() {
-                        this.ask_trust(&shown);
+                        ask_trust(this.as_super().as_super(), &shown, this.ivars().demo);
                     }
                 },
             ));
@@ -116,34 +118,18 @@ impl WorkspacesController {
         screen::menu(mtm, actions)
     }
 
-    /// Asks whether to trust `workspace`'s folder and has the owner confirm it.
-    fn ask_trust(&self, workspace: &Workspace) {
-        let shown = workspace.clone();
-        let weak = Weak::from(self);
-        let alert_title = tf("„{}“ vertrauen?", &[&workspace.name]);
-        screen::confirm(
-            self,
-            &alert_title,
-            crate::create::trust_text(),
-            t("Vertrauen"),
-            false,
-            move || {
-                let Some(this) = weak.load() else { return };
-                let shown = shown.clone();
-                let demo = this.ivars().demo;
-                crate::create::confirm_owner(&*this, demo, move |this| {
-                    let action = Action::TrustWorkspace {
-                        workspace: shown.id.clone(),
-                        trusted: true,
-                    };
-                    screen::perform(this, action, demo, |_, done| {
-                        if done {
-                            crate::link::announce();
-                        }
-                    });
-                });
-            },
-        );
+    /// Whether the server of `workspace` trusts its folder when the iPhone asks, as the list's menu offers.
+    pub(crate) fn can_trust(&self, workspace: &str) -> bool {
+        let groups = self.ivars().groups.borrow();
+        let Some(at) = groups
+            .iter()
+            .position(|(_, shown)| shown.iter().any(|w| w.id == workspace))
+        else {
+            return false;
+        };
+        let shown = groups[at].1.iter().find(|w| w.id == workspace);
+        let host = self.ivars().hosts.borrow().get(at).cloned().unwrap_or_default();
+        shown.is_some_and(|w| !w.trusted && w.remote.is_none()) && host.can(CAN_TRUST)
     }
 
     /// Asks whether to take `workspace` off its server's list, saying its files stay.
@@ -210,4 +196,33 @@ impl WorkspacesController {
             },
         );
     }
+}
+
+/// Asks whether to trust `workspace`'s folder and has the owner confirm it, then has its server trust it.
+pub(crate) fn ask_trust(from: &UIViewController, workspace: &Workspace, demo: bool) {
+    let shown = workspace.clone();
+    let weak = Weak::from(from);
+    let alert_title = tf("„{}“ vertrauen?", &[&workspace.name]);
+    screen::confirm(
+        from,
+        &alert_title,
+        crate::create::trust_text(),
+        t("Vertrauen"),
+        false,
+        move || {
+            let Some(from) = weak.load() else { return };
+            let shown = shown.clone();
+            crate::create::confirm_owner(&*from, demo, move |from| {
+                let action = Action::TrustWorkspace {
+                    workspace: shown.id.clone(),
+                    trusted: true,
+                };
+                screen::perform(from, action, demo, |_, done| {
+                    if done {
+                        crate::link::announce();
+                    }
+                });
+            });
+        },
+    );
 }

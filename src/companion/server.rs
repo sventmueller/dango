@@ -31,31 +31,38 @@ pub(crate) fn connected(cx: &AppContext) {
     super::grant::local(Arc::clone(&client), name);
     let back = cx.back();
     let reporter: Reporter = Rc::new(move |report: Report| {
+        back.with(|cx| crate::server_tabs::follow(cx));
         let (client, back) = (Arc::clone(&client), back.clone());
         crate::server_link::off_main(move || reported(&client, &back, &report));
     });
     ide_ui_companion::serve_through(cx.companion(), Some(reporter), bridged);
 }
 
-/// The server went away: this app writes to iCloud itself again, if the link is on.
+/// The server went away: this app writes to iCloud itself again, if the link is on, once the server stayed away
+/// longer than a restart takes (F13).
 pub(crate) fn disconnected(cx: &AppContext) {
-    ide_ui_companion::serve_through(cx.companion(), None, false);
+    ide_ui_companion::server_gone(cx.companion());
 }
 
 /// Handles `event` if it is the iPhone's, and says whether it was.
 pub(crate) fn heard(cx: &AppContext, event: Option<&Event>) -> bool {
     match event {
-        Some(Event::CompanionAsk { id, action }) => {
+        Some(Event::CompanionAsk { id, action, command }) => {
             let Some(client) = cx.server().client() else {
                 return true;
             };
             let id = *id;
-            ide_ui_companion::carry_out_forwarded(cx.companion(), action, move |forwarded: Forwarded| {
-                crate::server_link::off_main(move || {
-                    let answer = Some(to_json(&forwarded));
-                    let _ = client.call(Call::Answer { id, answer }, ASK);
-                });
-            });
+            ide_ui_companion::carry_out_forwarded(
+                cx.companion(),
+                action,
+                command.clone(),
+                move |forwarded: Forwarded| {
+                    crate::server_link::off_main(move || {
+                        let answer = Some(to_json(&forwarded));
+                        let _ = client.call(Call::Answer { id, answer }, ASK);
+                    });
+                },
+            );
             true
         }
         Some(Event::TabsPending) => {
@@ -198,6 +205,7 @@ mod tests {
         let ask = Event::CompanionAsk {
             id: 1,
             action: "{}".to_owned(),
+            command: Some("c1".to_owned()),
         };
         assert!(
             heard(&cx, Some(&ask)),

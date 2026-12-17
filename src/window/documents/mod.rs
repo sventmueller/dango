@@ -8,7 +8,7 @@ mod regroup;
 mod restored;
 mod split_mode;
 
-pub(crate) use front::open_palette;
+pub(crate) use front::{open_palette, order_documents};
 pub(super) use pane_commands::side_with_option;
 #[cfg(feature = "selftest")]
 pub(crate) use pane_commands::*;
@@ -346,6 +346,7 @@ impl WindowController {
         crate::editor::closing(self, id);
         crate::preview::closing(self, id);
         crate::debug::closing(self, id);
+        crate::server_tabs::closing(self, id);
         crate::terminal::closing(self, id);
         tab.remove(id);
     }

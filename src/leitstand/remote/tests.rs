@@ -2,6 +2,9 @@ use std::sync::Arc;
 
 use super::*;
 
+/// How long a test's call may take.
+const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 fn services() -> crate::host::LeitstandServices {
     crate::host::LeitstandServices {
         secrets: Arc::new(ide_secrets::Memory::default()),
@@ -40,7 +43,8 @@ impl ide_server::factory::Factory for Heard {
 
 #[test]
 fn the_handle_of_an_orders_session_forwards_its_calls_to_the_factory() {
-    use ide_session::{HandleCall, HandleLink, HandleReply};
+    use crate::server_agents::Way;
+    use ide_session::{HandleCall, HandleReply};
     let dir = ide_core::testing::Scratch::new("lr-handle");
     let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
     let hub = ide_server::Hub::new("9.9.9", |_| {});
@@ -48,9 +52,9 @@ fn the_handle_of_an_orders_session_forwards_its_calls_to_the_factory() {
     hub.set_factory(heard.clone());
     ide_server::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
     let client = Arc::new(ide_server::Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap());
-    let link = sessions::FactoryHandle { client, id: 7 };
+    let link = sessions::Factory { client, map: None };
     let background = HandleCall::Background("toolu_1".into());
-    assert_eq!(link.call(background.clone()), Some(HandleReply::Done));
+    assert_eq!(link.handle(7, &background, WAIT), Some(HandleReply::Done));
     let calls = heard.0.lock().unwrap().clone();
     let call: Call = serde_json::from_str(&calls[0]).unwrap();
     assert!(
@@ -85,30 +89,40 @@ fn factory_client(
 }
 
 #[test]
-fn a_later_handle_call_answers_off_the_main_thread() {
-    use ide_session::{HandleCall, HandleLink, HandleReply};
+fn a_command_of_an_orders_session_goes_to_the_factory_under_its_number_there() {
+    use crate::server_agents::Way;
     let heard = Arc::new(Heard::default());
-    let (_dir, client) = factory_client("lr-later", heard.clone());
-    let link = sessions::FactoryHandle { client, id: 9 };
-    let (tell, answered) = std::sync::mpsc::channel();
-    link.call_then(
-        HandleCall::Background("toolu_2".into()),
-        Box::new(move |reply| {
-            let _ = tell.send(reply);
-        }),
-    );
-    let reply = answered.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
-    assert_eq!(reply, Some(HandleReply::Done));
+    let (_dir, client) = factory_client("lr-command", heard.clone());
+    let link = sessions::Factory { client, map: None };
+    assert!(!link.keeps_ids(), "the factory runs no command at most once");
+    let _ = link.plain(9, &ide_session::Command::State, WAIT);
     let call: Call = serde_json::from_str(&heard.0.lock().unwrap()[0]).unwrap();
-    assert!(matches!(call, Call::Handle(9, _)), "{call:?}");
+    assert!(
+        matches!(call, Call::Session(9, ide_session::Command::State)),
+        "{call:?}"
+    );
 }
 
 #[test]
-fn a_factory_without_an_answer_gives_the_handle_none() {
-    use ide_session::{HandleCall, HandleLink};
+fn a_factory_without_an_answer_gives_the_handle_none_and_runs_no_such_session() {
+    use crate::server_agents::Way;
+    use ide_session::HandleCall;
     let (_dir, client) = factory_client("lr-silent", Arc::new(Silent));
-    let link = sessions::FactoryHandle { client, id: 1 };
-    assert_eq!(link.call(HandleCall::Background("toolu_3".into())), None);
+    let link = sessions::Factory { client, map: None };
+    assert_eq!(link.handle(1, &HandleCall::Background("toolu_3".into()), WAIT), None);
+    assert_eq!(
+        link.plain(1, &ide_session::Command::State, WAIT).err(),
+        Some(ide_ui_agent::Unreached::Gone)
+    );
+}
+
+#[test]
+fn the_factorys_sessions_lie_between_the_apps_and_the_servers_agents() {
+    assert!(sessions::is_factory(SessionId::new(FACTORY_SESSIONS + 1)));
+    assert!(!sessions::is_factory(SessionId::new(7)));
+    assert!(!sessions::is_factory(SessionId::new(ide_wire::SERVER_SESSIONS + 1)));
+    assert!(!sessions::is_host_factory(SessionId::new(FACTORY_SESSIONS + 1)));
+    assert!(sessions::is_host_factory(hosts::session_of(2, 5)));
 }
 
 #[test]
@@ -118,38 +132,6 @@ fn a_started_session_takes_the_tabs_number_and_no_answer_means_no_server() {
     let refused = LaunchError::Untrusted("trust it".into());
     assert_eq!(sessions::started(Some(Err(refused.clone()))), Err(refused));
     assert!(matches!(sessions::started(None), Err(LaunchError::Start(_))));
-}
-
-#[test]
-fn a_delta_lays_onto_the_sessions_copy_and_anything_else_is_no_batch() {
-    use std::collections::HashMap;
-
-    use ide_session::{Batch, Delta, Reply};
-    use ide_thread::{Thread, ThreadId};
-    let session = SessionId::new(FACTORY_SESSIONS + 1);
-    let mut copies = HashMap::new();
-    assert!(matches!(
-        sessions::laid_onto(&mut copies, session, Reply::Done),
-        Reply::Batch(None)
-    ));
-    assert!(copies.is_empty(), "a reply that is no delta keeps no copy");
-    assert!(matches!(
-        sessions::laid_onto(&mut copies, session, Reply::Delta(None)),
-        Reply::Batch(None)
-    ));
-    assert!(copies.contains_key(&session), "the copy waits for the first delta");
-    let thread = Thread::new(ThreadId::new(), "claude", "/w");
-    let whole = Delta::Whole(Batch {
-        thread: Arc::new(thread.clone()),
-        changes: Vec::new(),
-        signals: Vec::new(),
-    });
-    let Reply::Batch(Some(batch)) = sessions::laid_onto(&mut copies, session, Reply::Delta(Some(whole))) else {
-        panic!("a delta is a batch");
-    };
-    assert_eq!(batch.thread.id(), thread.id());
-    assert_eq!(copies[&session].id(), thread.id());
-    assert_eq!(copies[&session].agent(), "claude");
 }
 
 #[test]
@@ -171,7 +153,10 @@ fn a_call_names_the_folder_that_decides_its_server_and_without_one_the_app_keeps
 fn without_a_server_a_call_has_no_answer_and_its_coming_and_going_changes_nothing() {
     let cx = AppContext::default();
     let here = PathBuf::from("/work/app");
-    assert_eq!(ask::<serde_json::Value>(&cx, &Call::Panel(here.clone())), None);
+    assert!(matches!(
+        read::<serde_json::Value>(&cx, &Call::Panel(here.clone())),
+        Read::Waiting
+    ));
     tell(&cx, &Call::Attach(here));
     connected(&cx);
     lost(&cx);

@@ -25,6 +25,7 @@ pub(super) struct Setup {
     pub(super) finishes: Finishes,
     /// The highest session number given, which a later book numbers after so no client meets an id again.
     pub(super) numbered: Arc<AtomicU64>,
+    pub(super) kept: Arc<Mutex<super::kept::Kept>>,
 }
 
 /// What a failed book leaves its successor: the released sessions, which hold no process.
@@ -94,7 +95,10 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
             flush(book, session, &hub);
         }));
     };
-    let numbered = setup.numbered.load(Ordering::Relaxed).max(ide_wire::SERVER_SESSIONS);
+    let earlier = setup.hub.upgrade().map_or(0, |hub| hub.tabs().kept().sessions);
+    let numbered = (setup.numbered.load(Ordering::Relaxed))
+        .max(earlier)
+        .max(ide_wire::SERVER_SESSIONS);
     poster.send(watch::parking(generation));
     Book {
         registry: Registry::new(Supervisor::global().clone(), Arc::new(wake)).numbered_after(numbered),
@@ -104,6 +108,7 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
         watches: HashMap::new(),
         parked: carried.parked,
         checkpoints: carried.checkpoints,
+        choices: HashMap::new(),
         hub: setup.hub.clone(),
         jobs: poster,
         notifier: Arc::clone(&setup.notifier),
@@ -111,6 +116,7 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
         login: carried.login,
         generation,
         numbered: Arc::clone(&setup.numbered),
+        kept: Arc::clone(&setup.kept),
     }
 }
 

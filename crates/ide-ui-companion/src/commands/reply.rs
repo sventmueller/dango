@@ -1,6 +1,7 @@
 //! The iPhone's answer to a request of an agent (E283): carried out only for the request its token names, and its
 //! receipt says whether the agent took it, which the Mac sees once the request no longer waits.
 
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use ide_companion::{ANSWERS_CHOICE, CANCEL_CHOICE, TEXT_CHOICE};
@@ -11,7 +12,7 @@ use ide_ui_agent::{AgentTab, Refused};
 use splat_i18n::t;
 
 use super::find_tab;
-use crate::answer::Answer;
+use crate::answer::{Answer, Failed};
 use crate::view::{reply_of, token};
 use crate::{Back, State};
 
@@ -41,6 +42,11 @@ pub(super) fn answer(cx: &State, prefix: &str, asked: &Asked<'_>, answer: Answer
     }
     // One option of several questions is only noted; the request waits on until each has its answer.
     let noted = asked.choice.starts_with('q') && several_questions(&thread, asked.entry);
+    let heard = Arc::new(OnceLock::new());
+    let told = Arc::clone(&heard);
+    ide_ui_agent::hear_answer(&tab, asked.entry, move |receipt| {
+        let _ = told.set(receipt.map_err(Failed::from));
+    });
     match give(&tab, asked) {
         Err(refused) => answer.done(Err(Explained(refusal(refused).to_owned()))),
         Ok(()) if noted => answer.done(Ok(())),
@@ -51,6 +57,7 @@ pub(super) fn answer(cx: &State, prefix: &str, asked: &Asked<'_>, answer: Answer
                 entry: asked.entry,
                 token: asked.token.to_owned(),
                 until: Instant::now() + WATCH_FOR,
+                heard,
             };
             watch.look(cx, answer);
         }
@@ -139,10 +146,15 @@ struct Watch {
     entry: u64,
     token: String,
     until: Instant,
+    /// What the agent's session said of the answer, where it says it, which beats what the thread shows.
+    heard: Arc<OnceLock<Result<(), Failed>>>,
 }
 
 impl Watch {
     fn look(self, cx: &State, answer: Answer) {
+        if let Some(receipt) = self.heard.get() {
+            return answer.finish(receipt.clone());
+        }
         let Some((_, tab)) = find_tab(cx, &self.prefix, &self.session) else {
             return answer.refuse(t("Den Thread gibt es auf dem Mac nicht mehr."));
         };

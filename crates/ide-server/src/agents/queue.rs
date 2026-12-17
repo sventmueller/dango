@@ -22,7 +22,7 @@ pub(super) const BUSY: &str = "the server's agents are busy; the request did not
 /// Why a request that waited did not run.
 pub(super) const NOT_RUN: &str = "the server's agents stopped before the request ran; it did not run";
 /// Why a request that ran has no answer.
-pub(super) const UNKNOWN: &str =
+pub(crate) const UNKNOWN: &str =
     "the server's agents stopped while the request ran; whether it took effect is unknown, so it is not run again";
 /// Why a request found no thread to run on.
 pub(super) const NO_WORKER: &str = "the server's agents could not start; the request did not run";

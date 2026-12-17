@@ -77,6 +77,11 @@ impl Connection {
         }
     }
 
+    /// The protocol agreed in the handshake, 0 before it.
+    pub(crate) fn protocol(&self) -> u32 {
+        self.protocol.load(Ordering::Relaxed)
+    }
+
     /// Who the client is, once its handshake succeeded.
     pub(crate) fn info(&self) -> Option<ClientInfo> {
         self.info.lock_ignoring_poison().clone()
@@ -201,9 +206,18 @@ impl Connection {
                 self.reply(id, Reply::Done);
                 None
             }
+            Call::Ping => {
+                let instance = hub.instance().to_string();
+                self.reply(id, Reply::Pong { instance });
+                None
+            }
             Call::StartSession(_)
             | Call::Session { .. }
             | Call::SessionHandle { .. }
+            | Call::StartSessionOnce { .. }
+            | Call::SessionOnce { .. }
+            | Call::SessionHandleOnce { .. }
+            | Call::SessionList
             | Call::EndSession { .. }
             | Call::Sessions => {
                 self.answer_session(hub, id, call);
@@ -234,7 +248,14 @@ impl Connection {
             | Call::CompanionSnapshot
             | Call::CompanionThread { .. }
             | Call::CompanionCommand(_)
-            | Call::CompanionBridge => {
+            | Call::CompanionBridge
+            | Call::Tabs { .. }
+            | Call::OpenTab(_)
+            | Call::StartTab { .. }
+            | Call::CloseTab { .. }
+            | Call::RenameTab { .. }
+            | Call::MoveTab { .. }
+            | Call::RegisterTab(_) => {
                 self.answer_companion(id, call);
                 None
             }
@@ -282,6 +303,10 @@ impl Connection {
             Call::StartSession(launch) => agents.start(launch, answer),
             Call::Session { id, command } => agents.command(self.id(), id, command, answer),
             Call::SessionHandle { id, call } => agents.handle(id, call, answer),
+            Call::StartSessionOnce { key, launch } => agents.start_once(&key, launch, answer),
+            Call::SessionOnce { id, command, once } => agents.command_once(self.id(), id, command, &once, answer),
+            Call::SessionHandleOnce { id, call, once } => agents.handle_once(id, call, &once, answer),
+            Call::SessionList => agents.session_list(answer),
             Call::EndSession { id } => agents.end(id, answer),
             _ => agents.list(answer),
         }
@@ -345,9 +370,15 @@ impl Connection {
         }
     }
 
-    /// Asks the Mac client to carry out the iPhone's `action` and hands its answer to `done`, `None` when none came
-    /// within `wait`.
-    pub(crate) fn ask_companion(&self, action: String, wait: Duration, done: Box<dyn FnOnce(Option<String>) + Send>) {
+    /// Asks the Mac client to carry out the iPhone's `action`, sent as the iPhone's command `command`, and hands its
+    /// answer to `done`, `None` when none came within `wait`.
+    pub(crate) fn ask_companion(
+        &self,
+        action: String,
+        command: Option<String>,
+        wait: Duration,
+        done: Box<dyn FnOnce(Option<String>) + Send>,
+    ) {
         let Some(transport) = self.transport.get().filter(|_| self.info().is_some()) else {
             return done(None);
         };
@@ -355,7 +386,11 @@ impl Connection {
         let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
         let frame = Message::Event {
             seq,
-            event: Event::CompanionAsk { id: id.get(), action },
+            event: Event::CompanionAsk {
+                id: id.get(),
+                action,
+                command,
+            },
         }
         .to_frame();
         if transport.call(id, frame, wait, Asked(done)).is_err() {
@@ -396,11 +431,34 @@ impl Receiver<Asked> for Connection {
                     hub.end(ending);
                 }
             }
-            Ok(_) | Err(_) => self.close(transport),
+            Ok(_) => self.close(transport),
+            Err(error) => self.unreadable(transport, body, &error),
         }
     }
 
     fn ended(&self) {
+        self.forget_connection();
+    }
+}
+
+impl Connection {
+    /// Answers a call it cannot read with why, to a client that knows the answer (E434); anything else that cannot
+    /// be read ends the connection.
+    fn unreadable(&self, transport: &Transport<Asked>, body: &[u8], error: &serde_json::Error) {
+        let greeted = self.protocol.load(Ordering::Relaxed);
+        match ide_wire::unreadable_call(body) {
+            Some((id, reason)) if greeted >= ide_wire::SESSIONS_PROTOCOL => self.reply(id, Reply::Malformed { reason }),
+            Some((id, reason)) if greeted > 0 => {
+                self.reply(id, refused(&format!("the server cannot read the call: {reason}")))
+            }
+            _ => {
+                ide_core::diag::report("server", format!("a client sent what the server cannot read: {error}"));
+                self.close(transport);
+            }
+        }
+    }
+
+    fn forget_connection(&self) {
         if let (Some(hub), Some(id)) = (self.hub.upgrade(), self.id.get()) {
             hub.remove(*id);
         }

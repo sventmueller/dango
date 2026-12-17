@@ -101,6 +101,12 @@ impl ide_ui_companion::Host for AppHost {
             .server
     }
 
+    fn server_tab(&self, workspace: Workspace, tab: TabId) -> Option<String> {
+        let controller = self.window(workspace.id())?;
+        let local = crate::server_tabs::local_of(&controller, tab)?;
+        controller.context().server_tabs().tab_of(&local)
+    }
+
     fn running(&self, _workspace: Workspace, tab: TabId) -> Option<String> {
         self.try_context()?
             .terminals()

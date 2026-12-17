@@ -54,6 +54,7 @@ pub(crate) fn actions_of(tab: &AgentTab) -> Box<dyn Actions> {
         thread_id: tab.thread_id.clone(),
         cwd: tab.cwd.clone(),
         forget,
+        reach,
     };
     ide_session::manage::actions(handle.as_ref(), place)
 }
@@ -67,6 +68,7 @@ fn no_actions(tab: &AgentTab) -> ActionPlace {
         thread_id: tab.thread_id.clone(),
         cwd: tab.cwd.clone(),
         forget,
+        reach,
     }
 }
 
@@ -77,6 +79,12 @@ fn forget(id: &ThreadId, archived: bool) {
     } else {
         crate::agent_panel::remove(id);
     }
+}
+
+/// The open tab of the conversation `id`.
+fn reach(id: &ThreadId) -> Option<std::rc::Rc<dyn ActionTab>> {
+    let tab = crate::all().into_iter().find(|tab| tab.thread_id == *id)?;
+    Some(tab)
 }
 
 impl ActionTab for AgentTab {

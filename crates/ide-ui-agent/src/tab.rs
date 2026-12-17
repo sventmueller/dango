@@ -356,6 +356,7 @@ impl AgentTab {
         tab.turn_bar.attach(Rc::downgrade(&tab));
         *tab.text_size.borrow_mut() = Some(crate::text_size::follow(&tab));
         crate::timeline::Timeline::watch(&tab);
+        super::compose::OutboxFile::restore(&tab);
         tab
     }
 
@@ -585,6 +586,10 @@ impl AgentTab {
         let title_changed = snapshot.title() != self.state.borrow().thread().title();
         let (busy_before, compacting_before) = (self.state.borrow().busy(), self.state.borrow().compacting());
         self.state.borrow_mut().absorbed(snapshot.clone());
+        super::menus::keep_confirmed(self);
+        if before != now && now == Status::Idle && self.agent.is_acp() {
+            super::acp::acp_apply_choice(self);
+        }
         let (busy_now, compacting_now) = (self.state.borrow().busy(), self.state.borrow().compacting());
         let had_rows = self.timeline.count() > 0;
         self.timeline.inputs().borrow_mut().forget_answered(&snapshot, changes);
@@ -776,6 +781,7 @@ impl AgentTab {
     /// Ends the session, as the tab closes, and lets go of the timeline's cards.
     pub(crate) fn close(&self) {
         self.persist();
+        self.composer.outbox.close(self);
         let source = self.state.borrow_mut().end();
         source.end();
         self.timeline().closed();

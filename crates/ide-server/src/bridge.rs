@@ -9,8 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_companion::{
-    Action, Answered, Command, Detail, Device, Forwarded, Outcome, Report, THREAD_BYTES, ThreadView, fit, from_json,
-    to_json,
+    Action, Answered, Command, Detail, Device, Forwarded, Outcome, Report, ThreadView, fit, from_json, to_json,
 };
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
@@ -19,6 +18,8 @@ use ide_wire::{Call, ClientKind, Reply};
 use splat_i18n::t;
 
 use crate::cloud::carry::{self, Handled};
+use crate::cloud::once::Begun;
+use crate::cloud::prompted::Again;
 use crate::cloud::state::{self, Agent, Ids};
 use crate::cloud::{images, settings, snapshot, view};
 use crate::hub::Hub;
@@ -76,6 +77,19 @@ pub(crate) struct Companion {
     agents: crate::cloud::fresh::Fresh<Vec<ide_companion::AgentOffer>>,
     /// The threads of Claude tabs whose session the server does not run yet.
     saved: crate::cloud::saved::Saved,
+    /// The id each thread was first shown by (E404).
+    names: crate::cloud::names::Names,
+    /// The commands taken by either way (E410).
+    once: crate::cloud::once::Once,
+    /// The sessions the iPhone's commands opened (E417).
+    opened: crate::cloud::born::Opened,
+    /// The revision of each thread either way gives (E419).
+    revisions: crate::cloud::revisions::Revisions,
+    /// The lines the iPhone's prompts became (E409, E412).
+    prompted: crate::cloud::prompted::Prompted,
+    /// The launch new agent threads start with in tests, in place of the agent installed on this machine.
+    #[cfg(test)]
+    stand_in: Mutex<Option<ide_session::PortableLaunch>>,
 }
 
 impl Default for Companion {
@@ -88,11 +102,33 @@ impl Default for Companion {
             ci: crate::cloud::fresh::Fresh::new(std::time::Duration::from_secs(60)),
             agents: crate::cloud::fresh::Fresh::new(crate::cloud::catalogue::KEPT),
             saved: crate::cloud::saved::Saved::default(),
+            names: crate::cloud::names::Names::default(),
+            once: crate::cloud::once::Once::default(),
+            opened: crate::cloud::born::Opened::default(),
+            revisions: crate::cloud::revisions::Revisions::default(),
+            prompted: crate::cloud::prompted::Prompted::default(),
+            #[cfg(test)]
+            stand_in: Mutex::default(),
         }
     }
 }
 
 impl Companion {
+    /// Has new agent threads start `launch` in their folder, for tests.
+    #[cfg(test)]
+    pub(crate) fn use_stand_in(&self, launch: ide_session::PortableLaunch) {
+        *ide_core::LockRepairing::lock_repairing(&self.stand_in, "the stand-in launch", |_| {}) = Some(launch);
+    }
+
+    /// The launch of [`Self::use_stand_in`] moved to `folder`.
+    #[cfg(test)]
+    pub(crate) fn stand_in(&self, folder: &std::path::Path) -> Option<ide_session::PortableLaunch> {
+        let mut launch =
+            ide_core::LockRepairing::lock_repairing(&self.stand_in, "the stand-in launch", |_| {}).clone()?;
+        launch.folder = folder.to_path_buf();
+        Some(launch)
+    }
+
     /// The agents installed on this machine.
     pub(crate) fn agents(&self) -> &crate::cloud::fresh::Fresh<Vec<ide_companion::AgentOffer>> {
         &self.agents
@@ -106,6 +142,31 @@ impl Companion {
     /// The threads of Claude tabs whose session the server does not run yet.
     pub(crate) fn saved(&self) -> &crate::cloud::saved::Saved {
         &self.saved
+    }
+
+    /// The id each thread was first shown by.
+    pub(crate) fn names(&self) -> &crate::cloud::names::Names {
+        &self.names
+    }
+
+    /// The commands taken by either way.
+    pub(crate) fn once(&self) -> &crate::cloud::once::Once {
+        &self.once
+    }
+
+    /// The sessions the iPhone's commands opened.
+    pub(crate) fn opened(&self) -> &crate::cloud::born::Opened {
+        &self.opened
+    }
+
+    /// The revision of each thread either way gives.
+    pub(crate) fn revisions(&self) -> &crate::cloud::revisions::Revisions {
+        &self.revisions
+    }
+
+    /// The lines the iPhone's prompts became.
+    pub(crate) fn prompted(&self) -> &crate::cloud::prompted::Prompted {
+        &self.prompted
     }
 
     /// The Git lines of workspaces no client reports.
@@ -156,7 +217,10 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
             let Some(report) = from_json::<Report>(&json) else {
                 return refused("not a report");
             };
-            let adopt = hub.tabs().report(connection, report);
+            let protocol = hub
+                .client(connection)
+                .map_or(ide_wire::OLDEST_PROTOCOL, |client| client.protocol());
+            let adopt = hub.tabs().report(connection, protocol, report);
             hub.companion().changed();
             Reply::Companion(to_json(&adopt))
         }
@@ -168,13 +232,23 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
         | Call::MoveWorkspace { .. }
         | Call::TrustWorkspace { .. }
         | Call::BrowseFolders { .. } => crate::workspaces::answer(hub, call),
+        Call::Tabs { .. }
+        | Call::OpenTab(_)
+        | Call::StartTab { .. }
+        | Call::CloseTab { .. }
+        | Call::RenameTab { .. }
+        | Call::MoveTab { .. }
+        | Call::RegisterTab(_) => crate::tabs::serve::answer(hub, call),
         Call::CompanionBridge => {
             let companion = hub.companion();
             let prefix = companion.bridging().then(|| companion.identity().prefix);
             Reply::Companion(to_json(&prefix))
         }
         Call::CompanionSnapshot => {
-            let agents = state::agents(hub);
+            // Without an answer from the agents' thread the snapshot would drop every session (E405).
+            let Some(agents) = state::running(hub) else {
+                return refused(t("Der Server antwortet nicht."));
+            };
             snapshot::name_pending(hub, &agents);
             let identity = hub.companion().identity();
             Reply::Companion(snapshot::snapshot(hub, &agents, &identity).to_json())
@@ -193,23 +267,28 @@ pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call:
 
 /// Whether `call` is answered by [`answer`] and may take long, so it runs off the connection's reader.
 pub(crate) fn is_slow(call: &Call) -> bool {
-    matches!(
-        call,
-        Call::CompanionSnapshot
-            | Call::CompanionThread { .. }
-            | Call::CompanionCommand(_)
-            | Call::CreateWorkspace(_)
-            | Call::RemoveWorkspace { .. }
-            | Call::TrustWorkspace { .. }
-    )
+    crate::tabs::serve::is_slow(call)
+        || matches!(
+            call,
+            Call::CompanionSnapshot
+                | Call::CompanionThread { .. }
+                | Call::CompanionCommand(_)
+                | Call::CreateWorkspace(_)
+                | Call::RemoveWorkspace { .. }
+                | Call::TrustWorkspace { .. }
+        )
 }
 
-/// The thread record's JSON of agent session `session`, as the iCloud bridge writes it.
+/// The thread record's JSON of agent session `session` with its revision, as the iCloud bridge writes it (E419); an
+/// id the server named the thread by earlier reads what runs now (E404).
 fn thread(hub: &Hub, session: &str) -> Option<String> {
     let identity = hub.companion().identity();
     let ids = identity.ids();
-    let Some(id) = ids.agent_of(session) else {
-        return hub.companion().saved().thread(hub, &ids, &state::agents(hub), session);
+    let agents = state::running(hub)?;
+    let now = crate::cloud::names::resolve(hub, &ids, &agents, session);
+    let Some(id) = ids.agent_of(&now) else {
+        let json = hub.companion().saved().thread(hub, &ids, &agents, session)?;
+        return Some(crate::cloud::revisions::stamped(hub, session, &json));
     };
     let SessionReply::Thread(thread) = state::command(hub, id, &SessionCommand::Thread)? else {
         return None;
@@ -219,15 +298,25 @@ fn thread(hub: &Hub, session: &str) -> Option<String> {
         thread: *thread,
         finished: 0,
     };
-    let mut shown = thread_view(hub, &ids, &agent);
-    Some(fit(&mut shown, THREAD_BYTES))
+    let mut shown = thread_view_as(hub, session, &ids, &agent);
+    let json = fit(&mut shown, crate::cloud::revisions::FIT_BYTES);
+    Some(crate::cloud::revisions::stamped(hub, session, &json))
 }
 
-/// Agent session `agent` as the iPhone shows it, with the model and effort it runs with and offers.
+/// Agent session `agent` as the iPhone shows it, with the model, effort and mode it runs with and offers.
 pub(crate) fn thread_view(hub: &Hub, ids: &Ids, agent: &Agent) -> ThreadView {
+    let session = crate::cloud::names::of_agent(hub, ids, agent, None);
+    thread_view_as(hub, &session, ids, agent)
+}
+
+/// [`thread_view`] under the id `session` the iPhone asked by.
+fn thread_view_as(hub: &Hub, session: &str, ids: &Ids, agent: &Agent) -> ThreadView {
     let workspace = workspace_of_agent(hub, ids, agent);
-    let mut shown = view::view(&ids.agent(agent.id), &workspace, &agent.thread);
-    settings::offered(hub, agent.id, &agent.thread).fill(&mut shown);
+    let mut shown = view::view(session, &workspace, &agent.thread);
+    settings::offered(hub, agent).fill(&mut shown);
+    hub.companion()
+        .prompted()
+        .name_lines(agent.id, &agent.thread, &mut shown);
     shown
 }
 
@@ -244,22 +333,56 @@ pub(crate) fn workspace_of_agent(hub: &Hub, ids: &Ids, agent: &Agent) -> String 
     ids.workspace(named.map_or(agent.thread.cwd(), |workspace| &workspace.folder))
 }
 
-/// Carries out `command` and waits for it, as the direct way answers at once.
+/// Carries out `command` and waits for it, as the direct way answers at once; one that came before, either way, is
+/// answered as it ended, not run again (E410).
 fn carry_out_now(hub: &Hub, command: &Command) -> Answered {
     let identity = hub.companion().identity();
     if !command.is_for(&identity.prefix) {
         return answered(carry::refused(t("Der Befehl ist für ein anderes Gerät.")));
     }
-    let agents = state::agents(hub);
-    let images = images::attachments(&command.action, images::inline(&command.action));
-    let handled = match carry::carry_out(hub, &identity, &agents, &command.action, images) {
-        Handled::Forward { connection, action } => forward(hub, &identity, connection, action),
+    let now = crate::cloud::bridge::now_ms();
+    if command.expired(now) {
+        return answered(carry::refused(t("Der Befehl kam zu spät auf dem Server an.")));
+    }
+    let once = hub.companion().once();
+    let lasting = crate::cloud::once::lasting(&command.action);
+    match once.begin(&command.id, command.sent, now, lasting) {
+        Begun::New => {}
+        Begun::Ended(handled, _) => match crate::cloud::prompted::again(hub, &identity.ids(), command, *handled) {
+            Again::Answer(handled) => return answered(*handled),
+            Again::Run => {}
+            Again::Busy => return answered(once.wait(&command.id, FORWARD_WAIT).unwrap_or_else(carry::unknown)),
+        },
+        Begun::Running => return answered(once.wait(&command.id, FORWARD_WAIT).unwrap_or_else(carry::unknown)),
+        Begun::Refused(why) => return answered(Handled::NotRun(why)),
+    }
+    let files = images::inline(&command.action);
+    if !images::complete(&command.action, &files) {
+        once.drop_it(&command.id);
+        return answered(images::lost());
+    }
+    let Some(agents) = state::running(hub) else {
+        once.drop_it(&command.id);
+        return answered(carry::refused(t("Der Server antwortet nicht.")));
+    };
+    let images = images::attachments(&command.action, files);
+    let sent = images.clone();
+    let noted = (command.id.as_str(), &command.action, sent.as_slice());
+    let carried = crate::cloud::prompted::noting(hub, &identity.ids(), &agents, noted, || {
+        crate::cloud::born::noting(hub, &command.id, &command.action, || {
+            carry::carry_out_keyed(hub, &identity, &agents, &command.action, images, Some(&command.id))
+        })
+    });
+    let handled = match carried {
+        Handled::Forward { connection, action } => forward(hub, &identity, connection, action, &command.id),
         handled => handled,
     };
+    once.end(&command.id, &handled);
     answered(handled)
 }
 
 fn answered(handled: Handled) -> Answered {
+    let unclear = matches!(handled, Handled::Unclear(_));
     let (outcome, detail, asset) = match handled {
         Handled::Done | Handled::Silent => (Outcome::Done, None, None),
         Handled::Detail(detail) => (Outcome::Done, Some(detail), None),
@@ -267,14 +390,19 @@ fn answered(handled: Handled) -> Answered {
             Ok(asset) => (Outcome::Done, Some(detail), Some(asset)),
             Err(why) => (Outcome::Refused(why.0), None, None),
         },
-        Handled::Refused(why) => (Outcome::Refused(why), None, None),
+        Handled::Refused(why) | Handled::Unclear(why) | Handled::NotRun(why) => (Outcome::Refused(why), None, None),
         Handled::Forward { .. } => (
             Outcome::Refused(t("Der Mac hat nicht geantwortet.").to_owned()),
             None,
             None,
         ),
     };
-    Answered { outcome, detail, asset }
+    Answered {
+        outcome,
+        detail,
+        asset,
+        unclear,
+    }
 }
 
 /// File `file` in base64 for the direct way, which has no assets.
@@ -288,15 +416,16 @@ fn inline_asset(file: &std::path::Path) -> Result<String, Explained> {
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
-/// Hands `action`, addressed with the client's ids, to the Mac client of hub connection `connection` and waits for its
-/// answer; a terminal it opened is named back as the iPhone knows it.
-pub(crate) fn forward(hub: &Hub, identity: &Identity, connection: u64, action: Action) -> Handled {
+/// Hands `action` of the iPhone's command `command`, addressed with the client's ids, to the Mac client of hub
+/// connection `connection` and waits for its answer; a terminal it opened is named back as the iPhone knows it.
+pub(crate) fn forward(hub: &Hub, identity: &Identity, connection: u64, action: Action, command: &str) -> Handled {
     let Some(client) = hub.client(connection) else {
         return carry::refused(t("Dafür muss Dango auf dem Mac geöffnet sein."));
     };
     let (tell, heard) = mpsc::channel();
     client.ask_companion(
         to_json(&action),
+        Some(command.to_owned()),
         FORWARD_WAIT,
         Box::new(move |answer| {
             let _ = tell.send(answer);
@@ -308,10 +437,12 @@ pub(crate) fn forward(hub: &Hub, identity: &Identity, connection: u64, action: A
         .flatten()
         .and_then(|json| from_json::<Forwarded>(&json))
     else {
-        return carry::refused(t("Der Mac hat nicht rechtzeitig geantwortet."));
+        // The Mac may have carried the command out before its answer was lost.
+        return Handled::Unclear(t("Der Mac hat nicht rechtzeitig geantwortet.").to_owned());
     };
     let detail = forwarded.detail.as_deref().and_then(from_json::<Detail>);
     match (forwarded.outcome, detail) {
+        (Outcome::Refused(why), _) if forwarded.unclear => Handled::Unclear(why),
         (Outcome::Refused(why), _) => Handled::Refused(why),
         (Outcome::Done, None) if forwarded.detail.is_some() => {
             carry::refused(t("Die Antwort des Macs ließ sich nicht lesen."))

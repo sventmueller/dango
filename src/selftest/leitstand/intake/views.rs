@@ -34,31 +34,29 @@ pub(super) fn run(flow: Flow, id: OrderId) {
             why: Refused::NotNow,
         }]
     };
-    let tick = host.send(root, InputKind::Tick);
-    let resumed = host.send(root, InputKind::Continue(id.clone()));
+    let tick = at_once(|then| host.send(root, InputKind::Tick, then));
+    let resumed = at_once(|then| host.send(root, InputKind::Continue(id.clone()), then));
     check(
         "what is no user command is refused as not now, and so is Weiter on an order that does not wait",
-        tick == not_now(None) && resumed == not_now(Some(id.clone())),
+        tick == Some(not_now(None)) && resumed == Some(not_now(Some(id.clone()))),
         format!("{tick:?}, {resumed:?}"),
     );
     let before = cx.leitstand().refusals(root);
-    let decided = host.decide(root, &id, &RequestId("selftest-none".into()), true);
+    let decided = at_once(|then| host.decide(root, &id, &RequestId("selftest-none".into()), true, then));
     check(
         "a decision on a request no session asked for changes nothing",
-        decided == before,
+        decided == Some(before),
         format!("{decided:?}"),
     );
     project_file(&host, root);
-    let new = host.new_order(
-        root,
-        NewOrder {
-            title: "Zweiter Auftrag".into(),
-            goal: "Nothing to change.".into(),
-            criteria: "- nothing changes\n".into(),
-            ..NewOrder::default()
-        },
-    );
-    let second = new.as_ref().ok().cloned();
+    let order = NewOrder {
+        title: "Zweiter Auftrag".into(),
+        goal: "Nothing to change.".into(),
+        criteria: "- nothing changes\n".into(),
+        ..NewOrder::default()
+    };
+    let new = at_once(|then| host.new_order(root, order, then));
+    let second = new.as_ref().and_then(|new| new.as_ref().ok()).cloned();
     // The runtime reads the folder's branch on the git lane before the order comes in.
     let (probe, root) = (second.clone(), root.to_path_buf());
     wait_within(
@@ -236,4 +234,12 @@ fn abort(flow: Flow, orders: Vec<OrderId>) {
             finish(SCENARIO);
         },
     );
+}
+
+/// What `call` hands its callback, which the runtime in the app does at once.
+fn at_once<T: 'static>(call: impl FnOnce(ide_ui_factory::Then<T>)) -> Option<T> {
+    let heard = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let into = std::rc::Rc::clone(&heard);
+    call(Box::new(move |value| *into.borrow_mut() = Some(value)));
+    heard.borrow_mut().take()
 }

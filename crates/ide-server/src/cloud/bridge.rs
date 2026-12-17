@@ -11,13 +11,15 @@ use super::store::{Cadence, Error, Found, Save};
 use ide_cloud::{Priority, Value};
 use ide_companion::{
     ALIVE_EVERY_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TOKEN, ASK_TYPE, Action, COMMAND_AHEAD_MS,
-    COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Command, DETAIL_AT, DETAIL_FIELD, DETAIL_LIFETIME_MS,
-    DETAIL_TYPE, Detail, FIELD, HERE_LIFETIME_MS, HERE_PREFIX, LIVE_WATCH_MS, Outcome, RECEIPT_FIELD, RECEIPT_TYPE,
-    RECORD_TYPE, Receipt, SEEN_FIELD, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE,
-    WAIT_TYPE, Want, detail_record, fit, from_json, live_record, receipt_record, thread_record, to_json, wait_record,
+    COMMAND_FIELD, COMMAND_TYPE, Command, DETAIL_AT, DETAIL_FIELD, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, FIELD,
+    HERE_LIFETIME_MS, HERE_PREFIX, LIVE_WATCH_MS, Outcome, RECEIPT_FIELD, RECEIPT_TYPE, RECORD_TYPE, Receipt,
+    SEEN_FIELD, THREAD_FIELD, THREAD_TYPE, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, Want, detail_record, fit,
+    from_json, live_record, receipt_record, thread_record, to_json, wait_record,
 };
 
 use super::carry::{self, Handled};
+use super::once::Begun;
+use super::prompted::Again;
 use super::state::{self, Ids};
 use super::store::Store;
 use super::{images, snapshot};
@@ -34,6 +36,7 @@ const HEARTBEAT_MS: f64 = 50_000.0;
 const COMMAND_KEYS: [&str; 3] = [COMMAND_FIELD, "commandSealed", SEEN_FIELD];
 
 mod notices;
+mod swept;
 
 /// How long changes gather before the round they wake.
 const GATHER: Duration = Duration::from_millis(500);
@@ -48,8 +51,6 @@ pub(super) struct Bridge<S: Store> {
     record: String,
     cadence: Cadence,
     launched: f64,
-    /// The commands carried out, by id, with when they were sent.
-    done: HashMap<String, f64>,
     last_snapshot: String,
     published: f64,
     alive: f64,
@@ -63,6 +64,22 @@ pub(super) struct Bridge<S: Store> {
     written: Vec<(String, f64)>,
     /// The snapshot before and how long each agent works, for the notices beyond a waiting request.
     notices: notices::Notices,
+    /// The command records this round found, as against the commands only a presence record hints at.
+    stored: HashSet<String>,
+    /// The records an earlier run left were taken over (`swept.rs`).
+    taken_over: bool,
+}
+
+/// What one write of the threads saves, and what the bridge takes as written once the save succeeded.
+#[derive(Default)]
+struct Staged {
+    saves: Vec<Save>,
+    /// The thread records of this round.
+    current: HashSet<String>,
+    /// The JSON of each thread record that changed.
+    threads: Vec<(String, String)>,
+    /// The notices of requests that newly wait.
+    waits: Vec<String>,
 }
 
 /// The `Wait` record `name` of `request` in session `session`, an `Ask` with its buttons for a permission (E251).
@@ -83,7 +100,7 @@ fn wait_save(name: String, title: String, session: &str, request: &ide_companion
     (ASK_TYPE.to_owned(), name, fields)
 }
 
-pub(super) fn now_ms() -> f64 {
+pub(crate) fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
@@ -119,7 +136,8 @@ pub(crate) fn run<S: Store>(
         };
         match wakes.recv_timeout(wait) {
             Ok(Wake::Answered { command, handled }) => {
-                if let Err(error) = bridge.answer(&command, *handled) {
+                let written = hub.upgrade().map(|hub| bridge.answered(&hub, &command, *handled));
+                if let Some(Err(error)) = written {
                     eprintln!("ide-server: iCloud: an answer was not written: {error:?}");
                 }
             }
@@ -131,7 +149,7 @@ pub(crate) fn run<S: Store>(
 }
 
 impl<S: Store> Bridge<S> {
-    fn new(cloud: S, identity: Identity, answers: Sender<Wake>) -> Bridge<S> {
+    pub(super) fn new(cloud: S, identity: Identity, answers: Sender<Wake>) -> Bridge<S> {
         Bridge {
             cloud,
             record: format!("mac-{}", identity.prefix),
@@ -140,7 +158,6 @@ impl<S: Store> Bridge<S> {
             answers,
             cadence: Cadence::new(Duration::from_secs_f64(HERE_LIFETIME_MS / 1000.0)),
             launched: now_ms(),
-            done: HashMap::new(),
             last_snapshot: String::new(),
             published: 0.0,
             alive: 0.0,
@@ -149,6 +166,8 @@ impl<S: Store> Bridge<S> {
             live: HashMap::new(),
             written: Vec::new(),
             notices: notices::Notices::default(),
+            stored: HashSet::new(),
+            taken_over: false,
         }
     }
 
@@ -169,7 +188,7 @@ impl<S: Store> Bridge<S> {
     }
 
     /// One round; how long until the next.
-    fn round(&mut self, hub: &Arc<Hub>) -> Duration {
+    pub(super) fn round(&mut self, hub: &Arc<Hub>) -> Duration {
         match self.try_round(hub) {
             Ok(wait) => wait,
             Err(Error::Failed(why)) => {
@@ -180,14 +199,19 @@ impl<S: Store> Bridge<S> {
     }
 
     fn try_round(&mut self, hub: &Arc<Hub>) -> Result<Duration, Error> {
+        if let Err(error) = self.take_over() {
+            eprintln!("ide-server: iCloud: the records of an earlier run were not taken over: {error:?}");
+        }
         let found = self.cloud.query(Priority::Control, COMMAND_TYPE, &COMMAND_KEYS)?;
         let now = now_ms();
         let seen = presence(&found);
         let fresh = self.cadence.is_fresh(seen, now);
-        let commands = self.commands(found, now)?;
-        let agents = state::agents(hub);
-        for (record, command) in commands {
-            self.carry_out(hub, &agents, &record, &command)?;
+        let commands = self.commands(hub, found)?;
+        // Without an answer from the agents' thread the commands wait for the next round (E405).
+        if let Some(agents) = state::running(hub).filter(|_| !commands.is_empty()) {
+            for (record, command) in commands {
+                self.carry_out(hub, &agents, &record, &command)?;
+            }
         }
         if fresh && now - self.alive >= ALIVE_EVERY_MS {
             self.alive = now;
@@ -199,11 +223,13 @@ impl<S: Store> Bridge<S> {
                 vec![(SEEN_FIELD, Value::Number(now))],
             )?;
         }
-        let agents = state::agents(hub);
-        snapshot::prune(hub, &agents);
-        snapshot::name_pending(hub, &agents);
-        self.publish(hub, &agents, now)?;
-        self.write_threads(hub, &agents)?;
+        // No answer is no list of sessions: what the iPhone has of them stays for a round rather than going (E405).
+        if let Some(agents) = state::running(hub) {
+            snapshot::prune(hub, &agents);
+            snapshot::name_pending(hub, &agents);
+            self.publish(hub, &agents, now)?;
+            self.write_threads(hub, &agents)?;
+        }
         self.write_live(hub, now)?;
         self.sweep(now)?;
         Ok(self.cadence.next(seen, now))
@@ -211,26 +237,28 @@ impl<S: Store> Bridge<S> {
 
     /// The commands of `found` and of the presence records' hints that are for this server and new, oldest first;
     /// one an earlier run may have answered already is looked up by its receipt first.
-    fn commands(&mut self, found: Vec<Found>, now: f64) -> Result<Vec<(String, Command)>, Error> {
+    fn commands(&mut self, hub: &Hub, found: Vec<Found>) -> Result<Vec<(String, Command)>, Error> {
         let mut commands: Vec<(String, Command)> = Vec::new();
+        self.stored.clear();
         for record in found {
             let text = text_of(&record, COMMAND_FIELD);
             let carried: Vec<Command> = if record.name.starts_with(HERE_PREFIX) {
                 text.map(ide_companion::hinted).unwrap_or_default()
             } else {
+                self.stored.insert(record.name.clone());
                 text.and_then(from_json::<Command>).into_iter().collect()
             };
             for command in carried {
-                let fresh = !self.done.contains_key(&command.id) && !commands.iter().any(|(_, c)| c.id == command.id);
+                let fresh = !commands.iter().any(|(_, c)| c.id == command.id);
                 if fresh && command.is_for(&self.ids.prefix) && !matches!(command.action, Action::Watch { .. }) {
                     commands.push((command.record(), command));
                 }
             }
         }
         commands.sort_by(|(_, a), (_, b)| a.sent.total_cmp(&b.sent));
-        self.done.retain(|_, sent| now - *sent <= COMMAND_LIFETIME_MS);
+        let once = hub.companion().once();
         let earlier: Vec<String> = (commands.iter())
-            .filter(|(_, c)| c.sent < self.launched + COMMAND_AHEAD_MS)
+            .filter(|(_, c)| c.sent < self.launched + COMMAND_AHEAD_MS && !once.taken(&c.id))
             .map(|(_, c)| receipt_record(&c.id))
             .collect();
         if !earlier.is_empty() {
@@ -255,41 +283,111 @@ impl<S: Store> Bridge<S> {
         command: &Command,
     ) -> Result<(), Error> {
         let now = now_ms();
-        self.done.insert(command.id.clone(), command.sent);
-        let files = self.images(record, &command.action);
-        let done = if command.expired(now) {
-            Handled::Refused(splat_i18n::t("Der Befehl kam zu spät auf dem Server an.").to_owned())
+        // One command runs once, whichever way it came first (E410).
+        let lasting = super::once::lasting(&command.action);
+        match hub.companion().once().begin(&command.id, command.sent, now, lasting) {
+            Begun::New => {}
+            // Another way runs it, or the hub cannot keep it now: the record stays for the next round.
+            Begun::Running => return Ok(()),
+            Begun::Refused(why) => {
+                eprintln!("ide-server: iCloud: a command waits for the next round: {why}");
+                return Ok(());
+            }
+            Begun::Ended(handled, written) => {
+                let unclear = matches!(*handled, Handled::Unclear(_));
+                match super::prompted::again(hub, &self.ids, command, *handled) {
+                    Again::Run => {}
+                    Again::Busy => return Ok(()),
+                    Again::Answer(now) if written && (!unclear || matches!(*now, Handled::Unclear(_))) => {
+                        // Sent again after its receipt, as by an app launched again: the record goes, or it would stay
+                        // until the command expires and then be answered as too late.
+                        if self.stored.contains(record) {
+                            return self.cloud.delete_all(Priority::Control, &[record.to_owned()]);
+                        }
+                        return Ok(());
+                    }
+                    Again::Answer(now) => return self.answered(hub, &command.id, *now),
+                }
+            }
+        }
+        let (done, files) = if command.expired(now) {
+            let late = splat_i18n::t("Der Befehl kam zu spät auf dem Server an.").to_owned();
+            (Handled::Refused(late), Vec::new())
         } else {
-            let attachments = images::attachments(&command.action, files.clone());
-            carry::carry_out(hub, &self.identity, agents, &command.action, attachments)
+            let Some(files) = self.images(record, &command.action) else {
+                // A prompt runs only with all its images (E418); this one waits for the next round.
+                hub.companion().once().drop_it(&command.id);
+                return Ok(());
+            };
+            let done = if images::complete(&command.action, &files) {
+                let attachments = images::attachments(&command.action, files.clone());
+                let sent = attachments.clone();
+                let noted = (command.id.as_str(), &command.action, sent.as_slice());
+                super::prompted::noting(hub, &self.ids, agents, noted, || {
+                    super::born::noting(hub, &command.id, &command.action, || {
+                        carry::carry_out_keyed(
+                            hub,
+                            &self.identity,
+                            agents,
+                            &command.action,
+                            attachments,
+                            Some(&command.id),
+                        )
+                    })
+                })
+            } else {
+                images::lost()
+            };
+            (done, files)
         };
+        if let Handled::NotRun(why) = &done {
+            // The server could not take it now; the record stays for the next round.
+            eprintln!("ide-server: iCloud: a command waits for the next round: {why}");
+            hub.companion().once().drop_it(&command.id);
+            return Ok(());
+        }
         if let Handled::Forward { connection, mut action } = done {
             images::carry(&mut action, &files);
+            // The record stays until the Mac answered, so a command another round finds is not lost meanwhile.
             self.hand_on(hub, &command.id, connection, action);
-            return self.cloud.delete_all(Priority::Control, &[record.to_owned()]);
+            return Ok(());
         }
         if let Action::Fetch(Want::Terminal { session }) = &command.action
             && matches!(done, Handled::Detail(_))
         {
             self.live.insert(session.clone(), (now + LIVE_WATCH_MS, String::new()));
         }
-        self.answer(&command.id, done)?;
-        self.cloud.delete_all(Priority::Control, &[record.to_owned()])
+        hub.companion().once().end(&command.id, &done);
+        self.answered(hub, &command.id, done)
+    }
+
+    /// Writes the receipt of command `id`, which ended as `done`, and deletes the command's record.
+    fn answered(&mut self, hub: &Hub, id: &str, done: Handled) -> Result<(), Error> {
+        self.answer(id, done)?;
+        hub.companion().once().written(id);
+        self.cloud
+            .delete_all(Priority::Control, &[ide_companion::command_record(id)])
     }
 
     /// The files of the images a prompt's record holds as assets, which the record goes with once carried out; none
-    /// for another command or when they cannot be read, so the prompt goes without them.
-    fn images(&self, record: &str, action: &Action) -> images::Files {
+    /// for another command, `None` while the record cannot be read.
+    fn images(&self, record: &str, action: &Action) -> Option<images::Files> {
         let fields = images::fields(action);
         if fields.is_empty() {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let keys: Vec<&str> = fields.iter().map(String::as_str).collect();
         match self.cloud.lookup(Priority::Control, &[record.to_owned()], &keys) {
-            Ok(found) => images::from_record(found.into_iter().flat_map(|record| record.fields).collect()),
+            Ok(found) if !found.is_empty() => {
+                images::from_record(found.into_iter().flat_map(|record| record.fields).collect())
+            }
+            Ok(_) => {
+                eprintln!("ide-server: iCloud: the record of a prompt with images was not found");
+                None
+            }
             Err(error) => {
                 eprintln!("ide-server: iCloud: the images of a prompt were not read: {error:?}");
-                Vec::new()
+                None
             }
         }
     }
@@ -306,7 +404,8 @@ impl<S: Store> Bridge<S> {
         let spawned = std::thread::Builder::new()
             .name("server-cloud-forward".into())
             .spawn(move || {
-                let handled = crate::bridge::forward(&hub, &identity, connection, action);
+                let handled = crate::bridge::forward(&hub, &identity, connection, action, &command);
+                hub.companion().once().end(&command, &handled);
                 let _ = answers.send(Wake::Answered {
                     command,
                     handled: Box::new(handled),
@@ -320,12 +419,13 @@ impl<S: Store> Bridge<S> {
     /// Writes the receipt of command `id`, after the detail it fetched in the same request.
     pub(super) fn answer(&mut self, id: &str, done: Handled) -> Result<(), Error> {
         let now = now_ms();
+        let unclear = matches!(done, Handled::Unclear(_));
         let (outcome, detail, asset) = match done {
             Handled::Silent => return Ok(()),
             Handled::Done => (Outcome::Done, None, None),
             Handled::Detail(detail) => (Outcome::Done, Some(detail), None),
             Handled::DetailAsset(detail, file) => (Outcome::Done, Some(detail), Some(file)),
-            Handled::Refused(why) => (Outcome::Refused(why), None, None),
+            Handled::Refused(why) | Handled::Unclear(why) | Handled::NotRun(why) => (Outcome::Refused(why), None, None),
             Handled::Forward { .. } => (
                 Outcome::Refused(splat_i18n::t("Der Mac hat nicht geantwortet.").to_owned()),
                 None,
@@ -336,6 +436,7 @@ impl<S: Store> Bridge<S> {
             command: id.to_owned(),
             outcome,
             at: millis(now),
+            unclear,
         };
         let mut saves: Vec<Save> = Vec::new();
         if let Some(detail) = detail {
@@ -375,31 +476,35 @@ impl<S: Store> Bridge<S> {
     }
 
     /// Writes the threads that changed, a notice for each request that newly waits, and deletes those of sessions
-    /// that ended.
+    /// that ended; what was written counts as written only once the save succeeded (E405).
     fn write_threads(&mut self, hub: &Hub, agents: &[state::Agent]) -> Result<(), Error> {
-        let mut saves: Vec<Save> = Vec::new();
-        let mut current = HashSet::new();
+        let mut staged = Staged::default();
         for agent in agents {
-            let session = self.ids.agent(agent.id);
             let mut shown = crate::bridge::thread_view(hub, &self.ids, agent);
+            let session = shown.session.clone();
             // A question still streaming in has no answers yet, and its notice would stay without its text.
             for request in shown.requests.iter().filter(|request| !request.choices.is_empty()) {
                 let name = wait_record(&session, &request.token);
-                if self.waits.insert(name.clone()) {
-                    self.written.push((name.clone(), now_ms()));
+                if !self.waits.contains(&name) && !staged.waits.contains(&name) {
+                    staged.waits.push(name.clone());
                     let title = format!("{} · {}", self.identity.name, shown.title);
-                    saves.push(wait_save(name, title, &session, request));
+                    staged.saves.push(wait_save(name, title, &session, request));
                 }
             }
-            let json = fit(&mut shown, THREAD_BYTES);
-            self.stage_thread(&session, json, &mut current, &mut saves);
+            let json = fit(&mut shown, super::revisions::FIT_BYTES);
+            self.stage_thread(&session, super::revisions::stamped(hub, &session, &json), &mut staged);
         }
         for (session, json) in hub.companion().saved().threads(hub, &self.ids, agents) {
-            self.stage_thread(&session, json, &mut current, &mut saves);
+            self.stage_thread(&session, super::revisions::stamped(hub, &session, &json), &mut staged);
         }
-        if !saves.is_empty() {
-            self.cloud.save_all(Priority::State, &saves)?;
+        if !staged.saves.is_empty() {
+            self.cloud.save_all(Priority::State, &staged.saves)?;
         }
+        let now = now_ms();
+        self.written.extend(staged.waits.iter().map(|name| (name.clone(), now)));
+        self.waits.extend(staged.waits);
+        self.threads.extend(staged.threads);
+        let current = staged.current;
         let ended: Vec<String> = self
             .threads
             .keys()
@@ -414,16 +519,16 @@ impl<S: Store> Bridge<S> {
     }
 
     /// Counts session `session`'s thread record as current and has it saved when its JSON changed.
-    fn stage_thread(&mut self, session: &str, json: String, current: &mut HashSet<String>, saves: &mut Vec<Save>) {
+    fn stage_thread(&self, session: &str, json: String, staged: &mut Staged) {
         let record = thread_record(session);
-        current.insert(record.clone());
+        staged.current.insert(record.clone());
         if self.threads.get(&record) != Some(&json) {
-            saves.push((
+            staged.saves.push((
                 THREAD_TYPE.to_owned(),
                 record.clone(),
                 vec![(THREAD_FIELD.to_owned(), sealed(json.clone()))],
             ));
-            self.threads.insert(record, json);
+            staged.threads.push((record, json));
         }
     }
 

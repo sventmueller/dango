@@ -334,7 +334,7 @@ impl AppDelegate {
         crate::host::AppHost::install(context.back());
         context
             .agent()
-            .install_sessions(crate::server_agents::tab_sessions(context.back()));
+            .install_sessions(crate::server_agents::tab_sessions(&context));
         crate::leitstand_ui::Orders::install(context.back());
         crate::host::TerminalHost::install(context.back());
         crate::window::FilesHost::install(context.back());

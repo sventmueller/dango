@@ -113,6 +113,18 @@ pub trait Host {
         let _ = (options, env, known);
         None
     }
+    /// [`Host::relay`] for the program of view `view`, which an app that keeps track of its views' places in the
+    /// server tells apart.
+    fn relay_view(
+        &self,
+        view: u64,
+        options: &ide_terminal::Options,
+        env: &[(String, String)],
+        known: Option<u64>,
+    ) -> Option<Relay> {
+        let _ = view;
+        self.relay(options, env, known)
+    }
     /// Entries the app adds below the terminal's own in the context menu of view `view`.
     fn context_items(&self, view: u64) -> Vec<ContextItem> {
         let _ = view;

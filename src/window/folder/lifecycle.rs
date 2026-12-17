@@ -123,6 +123,10 @@ const PARTS: &[Part] = &[
         ..Part::NONE
     },
     Part {
+        trust_changed: |cx, root| crate::terminal::trust_changed(cx, root),
+        ..Part::NONE
+    },
+    Part {
         trust_changed: |_, root| ide_ui_lsp::trust_changed(root),
         closed: |controller| {
             if let Some(root) = controller.folder().project_root() {

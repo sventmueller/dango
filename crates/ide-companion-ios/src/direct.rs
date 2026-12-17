@@ -19,13 +19,13 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ide_companion::{Answered, Command, Detail, Device, Kind, Publication, Session, Snapshot, Workspace};
+use ide_companion::{Action, Answered, Command, Detail, Device, Kind, Publication, Session, Snapshot, Workspace};
 use ide_wire_net::Credentials;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// The `ide-wire` protocol this app speaks; it follows `ide_wire::PROTOCOL`, which a test on the Mac compares.
-pub(crate) const PROTOCOL: u32 = 2;
+pub(crate) const PROTOCOL: u32 = 4;
 
 /// The oldest protocol it still speaks, so it reaches a server that was not updated yet (R120).
 const OLDEST_PROTOCOL: u32 = 1;
@@ -33,6 +33,10 @@ const OLDEST_PROTOCOL: u32 = 1;
 const DIAL: Duration = Duration::from_secs(4);
 /// How long a server may take to answer a call.
 const ASK: Duration = Duration::from_secs(5);
+/// How long a server may take for a command that starts or wakes an agent, which it gives 30 s (E410).
+const START: Duration = Duration::from_secs(35);
+/// How long a server may take for any other command that acts on a session, which it may hand to a Mac client.
+const ACT: Duration = Duration::from_secs(15);
 /// The largest frame the app takes from a server.
 const MAX_FRAME: usize = 32 * 1024 * 1024;
 
@@ -82,6 +86,9 @@ pub(crate) struct Status {
     pub(crate) instance: String,
     pub(crate) version: String,
     pub(crate) started: u64,
+    /// The server's clock when it answered, in milliseconds since 1970; an older server does not say.
+    #[serde(default)]
+    pub(crate) now_ms: Option<u64>,
 }
 
 /// One terminal, as much of `ide_wire::TerminalInfo` as the app shows.
@@ -157,11 +164,14 @@ impl Connection {
         self.companion(json!({ "call": "companion_thread", "with": { "session": session } }))
     }
 
-    /// Has the server carry out `command`, answered as its receipt and detail would.
+    /// Has the server carry out `command`, answered as its receipt and detail would, waiting as long as
+    /// [`patience`] gives it.
     pub(crate) fn companion_command(&mut self, command: &Command) -> io::Result<Answered> {
         let text = ide_companion::to_json(command);
-        let json = self.companion(json!({ "call": "companion_command", "with": text }))?;
-        ide_companion::from_json(&json).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not an answer"))
+        self.stream.set_read_timeout(Some(patience(&command.action)))?;
+        let json = self.companion(json!({ "call": "companion_command", "with": text }));
+        self.stream.set_read_timeout(Some(ASK))?;
+        ide_companion::from_json(&json?).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not an answer"))
     }
 
     /// Sends `call` and waits for its reply, which must be `expected`; events in between are passed over.
@@ -268,13 +278,9 @@ pub(crate) fn read_all(servers: &[Server], version: &str, now: f64) -> Vec<Publi
     let mut found = Vec::new();
     let mut answered = Vec::new();
     for server in servers {
-        let read = pool::with(server, version, |connection| match connection.companion_snapshot() {
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                // An older server, which knows only its terminals.
-                let status = connection.status()?;
-                Ok(snapshot(&server.name, &status, &connection.terminals()?))
-            }
-            read => read,
+        let read = pool::with(server, version, |connection| {
+            measure(connection);
+            read_one(server, connection)
         });
         let Ok(snapshot) = read else { continue };
         let (prefix, publication) = publication(&server.name, snapshot, now);
@@ -287,13 +293,55 @@ pub(crate) fn read_all(servers: &[Server], version: &str, now: f64) -> Vec<Publi
     found
 }
 
+/// Measures this iPhone's clock against the server's when a measure is due (E422).
+#[cfg(target_os = "ios")]
+fn measure(connection: &mut Connection) {
+    let before = crate::clock::start();
+    if !crate::clock::due(before) {
+        return;
+    }
+    if let Ok(Status {
+        now_ms: Some(server), ..
+    }) = connection.status()
+    {
+        crate::clock::measured(before, server as f64);
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+fn measure(_connection: &mut Connection) {}
+
+/// The snapshot of `server` on `connection`; an older server knows only its terminals.
+fn read_one(server: &Server, connection: &mut Connection) -> io::Result<Snapshot> {
+    match connection.companion_snapshot() {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            let status = connection.status()?;
+            Ok(snapshot(&server.name, &status, &connection.terminals()?))
+        }
+        read => read,
+    }
+}
+
 /// Whether `error` is a server's refusal of a command it does not know, which an older server gives.
 pub(crate) fn too_old(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::PermissionDenied && error.to_string() == "not a command"
 }
 
-/// Has `server` carry out `command`.
+/// How long the server may take to answer `action` before the iPhone sends it again over iCloud.
+pub(crate) fn patience(action: &Action) -> Duration {
+    match action {
+        Action::NewThread { .. } | Action::NewTerminal { .. } | Action::Prompt { .. } => START,
+        Action::Fetch(_) | Action::Watch { .. } => ASK,
+        _ => ACT,
+    }
+}
+
+/// Has `server` carry out `command`; one that may take longer than a read goes on a connection of its own, so the
+/// reads of the open thread do not wait behind it.
 pub(crate) fn command(server: &Server, version: &str, command: &Command) -> io::Result<Answered> {
+    if patience(&command.action) > ASK {
+        return pool::alone(server, version, |connection| connection.companion_command(command));
+    }
     pool::with(server, version, |connection| connection.companion_command(command))
 }
 
@@ -338,6 +386,9 @@ pub(crate) fn snapshot(server: &str, status: &Status, terminals: &[Terminal]) ->
             },
             agent: None,
             finished: 0,
+            thread: None,
+            command: None,
+            tab: None,
         });
     }
     let mut snapshot = Snapshot {
@@ -418,6 +469,7 @@ mod tests {
             instance: "7-1".into(),
             version: "1".into(),
             started: 1,
+            now_ms: None,
         };
         let terminal = |id, cwd: &str| Terminal {
             id,
@@ -492,6 +544,57 @@ mod tests {
             "not a command"
         )));
         assert!(!too_old(&io::Error::new(io::ErrorKind::PermissionDenied, "refused")));
+    }
+
+    /// The read timeout `command` runs under on a connection whose server reads the call, reports the timeout its
+    /// socket has then and refuses it; with the timeout the connection has afterwards. The server's end stays open,
+    /// as macOS refuses a socket option on a socket whose peer closed.
+    fn timeouts_of(action: Action) -> (Option<Duration>, Option<Duration>) {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        ours.set_read_timeout(Some(ASK)).unwrap();
+        let watched = ours.try_clone().unwrap();
+        let server = std::thread::spawn(move || {
+            let mut theirs = theirs;
+            let body = ide_wire_net::read_frame_up_to(&mut theirs, MAX_FRAME).unwrap().unwrap();
+            let during = watched.read_timeout().unwrap();
+            let id = serde_json::from_slice::<Value>(&body).unwrap()["id"].clone();
+            let refused =
+                json!({ "type": "reply", "id": id, "reply": { "reply": "refused", "with": { "reason": "no" } } });
+            ide_wire_net::write_frame(&mut theirs, &serde_json::to_vec(&refused).unwrap()).unwrap();
+            (during, theirs)
+        });
+        let mut connection = Connection {
+            stream: ours,
+            next: 0,
+            address: "test".into(),
+        };
+        let command = Command {
+            id: "c-1".into(),
+            sent: 0.0,
+            action,
+        };
+        let answered = connection.companion_command(&command);
+        let (during, _open) = server.join().unwrap();
+        assert_eq!(answered.unwrap_err().to_string(), "no", "the server refused it");
+        (during, connection.stream.read_timeout().unwrap())
+    }
+
+    #[test]
+    fn a_command_waits_as_long_as_its_kind_needs_and_the_connection_then_reads_quickly_again() {
+        let session = || "s-1".to_string();
+        let start = Action::NewTerminal {
+            workspace: "w".into(),
+            command: None,
+        };
+        let fetch = Action::Fetch(ide_companion::Want::Terminal { session: session() });
+        let act = Action::Stop { session: session() };
+        for (action, wanted) in [(start, START), (fetch, ASK), (act, ACT)] {
+            assert_eq!(timeouts_of(action), (Some(wanted), Some(ASK)));
+        }
+        assert!(
+            START > Duration::from_secs(30),
+            "longer than the server waits for an agent to start"
+        );
     }
 
     fn publication_of_older() -> (Option<String>, Publication) {

@@ -30,6 +30,8 @@ pub(super) struct Head {
     pub(super) reasons: bool,
     /// The entries of the waiting requests the agent can decline without stopping its turn (E284).
     pub(super) declinable: Vec<u64>,
+    /// The iPhone's command that sent each message of the user that came from it, by the message's id (E409).
+    pub(super) commands: Vec<(String, String)>,
 }
 
 /// `thread` with every entry of its main lane and the requests that wait.
@@ -45,7 +47,11 @@ pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
         lines: thread
             .entries(&Lane::Main)
             .iter()
-            .filter_map(|entry| line(entry.id.get(), &entry.kind))
+            .filter_map(|entry| {
+                let mut line = line(entry.id.get(), &entry.kind)?;
+                line.command = sent_by(&head.commands, &entry.kind);
+                Some(line)
+            })
             .collect(),
         requests: thread
             .pending_requests()
@@ -68,6 +74,17 @@ pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
             .collect(),
         ..ThreadView::default()
     }
+}
+
+/// The iPhone's command among `commands` that sent `kind`, when it is a message of the user.
+fn sent_by(commands: &[(String, String)], kind: &EntryKind) -> Option<String> {
+    let EntryKind::UserMessage(UserMessage {
+        message_id: Some(id), ..
+    }) = kind
+    else {
+        return None;
+    };
+    (commands.iter().find(|(sent, _)| sent == id)).map(|(_, command)| command.clone())
 }
 
 /// The [`Request::token`] of request `entry` of the thread with id `thread`, `None` while the agent has not asked it.
@@ -124,6 +141,19 @@ pub(super) fn with_settings(view: &mut ThreadView, settings: ide_ui_agent::Setti
     view.effort = settings.effort.map(setting);
     view.models = settings.models.into_iter().map(setting).collect();
     view.efforts = settings.efforts.into_iter().map(setting).collect();
+    view.modes = settings.modes.into_iter().map(mode_choice).collect();
+}
+
+/// A mode of the pill as the iPhone gets it.
+pub(super) fn mode_choice(mode: ide_session::modes::Mode) -> ide_companion::ModeChoice {
+    ide_companion::ModeChoice {
+        id: mode.id,
+        label: mode.label,
+        symbol: mode.symbol.map(str::to_owned),
+        section: mode.section,
+        checked: mode.checked,
+        enabled: mode.enabled,
+    }
 }
 
 /// Entry `id` of kind `kind` as a line, `None` for a thought the agent kept to itself and for a hook that runs or ran
@@ -171,6 +201,7 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
         text,
         tool,
         streaming,
+        command: None,
     })
 }
 
@@ -642,6 +673,7 @@ mod tests {
             status: Status::Running,
             reasons: false,
             declinable: vec![2],
+            commands: Vec::new(),
         };
         let shown = view(head, &thread);
         let requests: Vec<_> = (shown.requests.iter())
@@ -660,6 +692,31 @@ mod tests {
         assert!(!view(shown_head(), &thread).compacting);
     }
 
+    #[test]
+    fn a_message_from_the_iphone_names_its_command() {
+        let mut thread = Thread::new(ide_thread::ThreadId::from("t1"), "claude", "/work");
+        for (key, id) in [("a", "m1"), ("b", "m2")] {
+            thread.apply(Update::Put {
+                lane: Lane::Main,
+                key: Some(key.into()),
+                at: UNIX_EPOCH,
+                entry: EntryKind::UserMessage(UserMessage {
+                    text: "same".into(),
+                    attachments: Vec::new(),
+                    message_id: Some(id.into()),
+                }),
+            });
+        }
+        let head = Head {
+            commands: vec![("m2".into(), "cmd-7".into())],
+            ..shown_head()
+        };
+        let commands: Vec<_> = (view(head, &thread).lines.into_iter())
+            .map(|line| line.command)
+            .collect();
+        assert_eq!(commands, [None, Some("cmd-7".to_owned())]);
+    }
+
     fn shown_head() -> Head {
         Head {
             session: "s".into(),
@@ -668,6 +725,7 @@ mod tests {
             status: Status::Idle,
             reasons: false,
             declinable: Vec::new(),
+            commands: Vec::new(),
         }
     }
 

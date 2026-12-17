@@ -23,6 +23,7 @@ fn line(id: u64, text: &str) -> Line {
         text: text.into(),
         tool: None,
         streaming: false,
+        command: None,
     }
 }
 
@@ -150,6 +151,35 @@ fn threads_offer_settings_and_older_records_read_without() {
 }
 
 #[test]
+fn threads_offer_modes_that_older_records_and_macs_leave_out() {
+    let choice = |id: &str, checked: bool, enabled: bool| ModeChoice {
+        id: id.into(),
+        label: id.to_uppercase(),
+        symbol: Some("hand.raised".into()),
+        section: u8::from(id == "all"),
+        checked,
+        enabled,
+    };
+    let view = ThreadView {
+        session: "a-1".into(),
+        modes: vec![choice("ask", true, true), choice("all", false, false)],
+        ..ThreadView::default()
+    };
+    let json = to_json(&view);
+    assert_eq!(from_json::<ThreadView>(&json), Some(view));
+    assert!(!to_json(&ThreadView::default()).contains("modes"));
+    let lean = r#"{"id":"plan","label":"Plan"}"#;
+    let read: ModeChoice = from_json(lean).expect("reads with defaults");
+    assert!(read.enabled && !read.checked && read.section == 0 && read.symbol.is_none());
+    let set = Action::SetMode {
+        session: "abcd1234-7-3".into(),
+        mode: "plan".into(),
+    };
+    assert_eq!(set.target(), "abcd1234-7-3");
+    assert_eq!(from_json::<Action>(&to_json(&set)), Some(set));
+}
+
+#[test]
 fn a_messages_image_line_comes_off_again() {
     let both = with_images("look at this ", "2 images");
     assert_eq!(both, "look at this\n📷 2 images");
@@ -186,7 +216,29 @@ fn a_long_thread_keeps_its_newest_lines() {
     assert!(json.len() <= 2_000);
     assert_eq!(view.lines.last().map(|l| l.id), Some(99));
     assert!(view.lines.len() < 100);
+    assert!(view.trimmed);
     assert_eq!(thread_record("a-1"), "thread-a-1");
+    let mut short = ThreadView {
+        lines: vec![line(1, "a")],
+        ..ThreadView::default()
+    };
+    fit(&mut short, 2_000);
+    assert!(!short.trimmed && !to_json(&short).contains("trimmed"));
+}
+
+#[test]
+fn a_newest_line_too_large_on_its_own_keeps_its_end() {
+    let mut view = ThreadView {
+        session: "s".into(),
+        lines: vec![line(1, "old"), line(2, &format!("{}ende", "ä".repeat(5_000)))],
+        ..ThreadView::default()
+    };
+    let json = fit(&mut view, 2_000);
+    assert!(json.len() <= 2_000, "{}", json.len());
+    assert_eq!(view.lines.len(), 1);
+    let kept = &view.lines[0].text;
+    assert!(kept.starts_with("… ") && kept.ends_with("ende"), "{kept}");
+    assert!(view.trimmed);
 }
 
 #[test]

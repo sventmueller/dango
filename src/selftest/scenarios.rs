@@ -186,6 +186,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("workspaces", workspaces::run),
     launched("workspaces-restore", workspaces_restore::run, Launches::Quit),
     launched("server-detach", server_detach::run, Launches::Quit),
+    plain("server-tabs", server_tabs::run),
     Scenario {
         alone: true,
         ..plain("workspaces-full-screen", workspaces_full_screen::run)

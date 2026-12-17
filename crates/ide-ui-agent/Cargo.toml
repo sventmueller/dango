@@ -62,5 +62,7 @@ checkpoints = [
 ]
 # The app's own agent (E6), which only Dango has (phase 15 G5); its sessions take checkpoints.
 own-agent = ["dep:ide-agent", "ide-session/own-agent", "checkpoints"]
+# A tab without its window, for tests that drive its prompts through a registry in another process.
+headless = []
 # What the self-test reads of a tab and the panel and does with them, and the recordings and stand-ins it plays.
 selftest = ["ide-session/selftest", "splat-decoder/selftest", "ide-agent?/testing"]

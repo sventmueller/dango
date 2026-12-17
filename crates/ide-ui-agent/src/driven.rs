@@ -4,63 +4,20 @@
 //! the registry's owner hears of each such step, and closing the tab ends its feed, never the session; the tab's own
 //! session ends with the tab.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use ide_core::explain::Explained;
 use ide_session::{
-    Batch, Command, Driver, Handle, Launch, LaunchError, Offer, PathKind, PermissionAnswer, PlanAnswer, Prompt, Reply,
-    SessionId, SessionState, SubscriberId, TurnId,
+    Batch, Command, Delivery, Driver, Handle, Launch, LaunchError, Offer, PathKind, PermissionAnswer, PlanAnswer,
+    Prompt, Reply, SessionId, SessionState, SubscriberId, TurnId,
 };
 use ide_thread::{Answer, Thread, UserMessage};
 
-/// The registry as an agent tab reaches it, by the session's id; the calls after `end` tell the registry's owner what
-/// the user did in a session the tab did not start, which Dango records for its order (E184).
-pub trait Sessions {
-    /// Runs `command` on `session`; `None` once the registry let the session go.
-    fn command(&self, session: SessionId, command: Command) -> Option<Reply>;
-    /// Runs `f` with the driver of `session` in this process; false, without running it, once the registry let the
-    /// session go. Only for what hands out objects of this process, the handle of a session of the app's own
-    /// registry, its idle CLI to release and the self-test's recordings; a session in the server is parked there
-    /// (E291).
-    fn with_local_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool;
-    /// The handle of `session`, for what only some paths do; a registry in another process hands one that reaches
-    /// across.
-    fn handle(&self, session: SessionId) -> Option<Handle> {
-        let mut handle = None;
-        self.with_local_driver(session, &mut |driver| handle = driver.handle());
-        handle
-    }
-    /// Runs `then` once the registry can say what it holds, such as after the app found its server at launch.
-    fn when_ready(&self, then: Box<dyn FnOnce()>) {
-        then();
-    }
-    /// Whether the registry runs a session the agent knows as `resume`, which a tab coming back joins.
-    fn keeps(&self, resume: &str) -> bool {
-        let _ = resume;
-        false
-    }
-    /// Whether `session` runs on when the app quits, as the server's sessions do (E287), so quitting need not ask.
-    fn outlives_app(&self, session: SessionId) -> bool {
-        let _ = session;
-        false
-    }
-    /// Starts the session `launch` describes, whose requests all go to the user.
-    fn start(&self, launch: Launch) -> Result<SessionId, LaunchError>;
-    /// Ends `session` and lets it go.
-    fn end(&self, session: SessionId);
-    /// The user wrote a message into `session`, which the driver queued: an intervention.
-    fn intervened(&self, session: SessionId) {
-        let _ = session;
-    }
-    /// The user switched the model of `session` to `model`.
-    fn model_switched(&self, session: SessionId, model: &str) {
-        let _ = (session, model);
-    }
-    /// The user answered the request `request` of `session` in the agent tab.
-    fn answered(&self, session: SessionId, request: &str) {
-        let _ = (session, request);
-    }
-}
+mod sessions;
+
+pub use sessions::{Link, Sessions, Then, Unreached, Unsent};
 
 /// What an agent tab attaches to: a running session of the registry, the badge that says whom it works for, and the
 /// title the tab shows.
@@ -73,6 +30,12 @@ pub struct Attach {
     pub sessions: Rc<dyn Sessions>,
 }
 
+/// Who learns whether the agent took an answer.
+type Receipt = Then<Result<(), Unsent>>;
+
+/// A tab's own session as it started, with the first batch, or why it did not.
+type Started = Result<(Driven, Option<Batch>), LaunchError>;
+
 /// An agent tab's subscription to its session in the registry.
 #[derive(Clone)]
 pub(crate) struct Driven {
@@ -83,40 +46,89 @@ pub(crate) struct Driven {
     kind: PathKind,
     /// Whether the tab started the session for the user, so it ends with the tab and nobody logs what happens in it.
     own: bool,
+    /// The prompts handed out under an id whose outcome is not settled, by the id, so one sent again under it carries
+    /// what it carried the first time, as the editor's unsaved contents for its checkpoint (E424).
+    unsettled: Rc<RefCell<HashMap<String, Prompt>>>,
+    /// Who waits for what came of the answer to a request, by the request's id (E283).
+    receipts: Rc<RefCell<HashMap<String, Receipt>>>,
 }
 
 impl Driven {
-    /// Subscribes to the session `attach` names; `None` when it is gone or has ended.
-    pub(crate) fn subscribe(attach: &Attach) -> Option<Driven> {
-        let (subscriber, kind) = subscribe(attach.sessions.as_ref(), attach.session)?;
-        Some(Driven {
-            session: attach.session,
-            subscriber,
-            sessions: attach.sessions.clone(),
-            badge: attach.badge.clone(),
-            kind,
-            own: false,
-        })
+    /// Subscribes to the session `attach` names; `done` gets the subscription on the main thread, later where the
+    /// registry is in another process (E430), `None` when the session is gone or has ended.
+    pub(crate) fn subscribe_then(attach: &Attach, done: impl FnOnce(Option<Driven>) + 'static) {
+        let (session, sessions, badge) = (attach.session, attach.sessions.clone(), attach.badge.clone());
+        let then = move |subscribed: Option<(SubscriberId, PathKind)>| {
+            done(subscribed.map(|(subscriber, kind)| Driven {
+                session,
+                subscriber,
+                sessions,
+                badge,
+                kind,
+                own: false,
+                unsettled: Rc::default(),
+                receipts: Rc::default(),
+            }));
+        };
+        attach.sessions.subscribe_then(attach.session, Box::new(then));
     }
 
-    /// Starts the tab's own session `launch` describes in `sessions` and subscribes to it; with the first batch, the
-    /// snapshot.
+    /// Starts the tab's own session `launch` describes in `sessions` and subscribes to it; `done` gets it with the
+    /// first batch, the snapshot, on the main thread, later where the registry is in another process (E430).
+    pub(crate) fn start_then(sessions: &Rc<dyn Sessions>, launch: Launch, done: impl FnOnce(Started) + 'static) {
+        let registry = Rc::clone(sessions);
+        let then = move |started: Result<SessionId, LaunchError>| match started {
+            Ok(session) => Driven::own_then(&registry, session, done),
+            Err(error) => done(Err(error)),
+        };
+        sessions.start_then(launch, Box::new(then));
+    }
+
+    /// Starts the tab's own session `launch` describes in this process's registry, as the own agent and a played
+    /// recording run, and subscribes to it; with the first batch, the snapshot.
+    #[cfg(any(feature = "own-agent", feature = "selftest", test))]
     pub(crate) fn start(sessions: &Rc<dyn Sessions>, launch: Launch) -> Result<(Driven, Option<Batch>), LaunchError> {
         let session = sessions.start(launch)?;
-        let Some((subscriber, kind)) = subscribe(sessions.as_ref(), session) else {
-            sessions.end(session);
-            return Err(LaunchError::Start(String::new()));
+        let found: Rc<RefCell<Option<Started>>> = Rc::default();
+        let into = Rc::clone(&found);
+        Driven::own_then(sessions, session, move |own| *into.borrow_mut() = Some(own));
+        let own = found.borrow_mut().take();
+        own.unwrap_or_else(|| Err(LaunchError::Start(String::new())))
+    }
+
+    /// The tab's own `session`, which `sessions` just started, subscribed to, with the first batch, for `done` on the
+    /// main thread.
+    fn own_then(sessions: &Rc<dyn Sessions>, session: SessionId, done: impl FnOnce(Started) + 'static) {
+        let registry = Rc::clone(sessions);
+        let then = move |subscribed: Option<(SubscriberId, PathKind)>| {
+            let Some((subscriber, kind)) = subscribed else {
+                registry.end(session);
+                return done(Err(LaunchError::Start(String::new())));
+            };
+            let driven = Driven {
+                session,
+                subscriber,
+                sessions: registry,
+                badge: String::new(),
+                kind,
+                own: true,
+                unsettled: Rc::default(),
+                receipts: Rc::default(),
+            };
+            let first = driven.take();
+            done(Ok((driven, first)));
         };
-        let driven = Driven {
-            session,
-            subscriber,
-            sessions: sessions.clone(),
-            badge: String::new(),
-            kind,
-            own: true,
-        };
-        let first = driven.take();
-        Ok((driven, first))
+        sessions.subscribe_then(session, Box::new(then));
+    }
+
+    /// How the tab reaches the session.
+    pub(crate) fn link(&self) -> Link {
+        self.sessions.link(self.session)
+    }
+
+    /// Whether a prompt whose outcome was unclear can go out again under its id (E424).
+    pub(crate) fn runs_once(&self) -> bool {
+        self.sessions.runs_once(self.session)
     }
 
     /// The session's reply to `command`; `None` once the registry let it go.
@@ -236,123 +248,257 @@ impl Driven {
         }
     }
 
-    pub(crate) fn set_mode(&self, mode: &str) -> Result<(), Explained> {
-        applied(self.command(Command::SetMode(mode.to_string())))
+    /// Switches the mode and hands `done` whether it took, on the main thread.
+    pub(crate) fn set_mode_then(&self, mode: &str, done: impl FnOnce(Result<(), Explained>) + 'static) {
+        let command = Command::SetMode(mode.to_string());
+        self.sessions.ask_then(
+            self.session,
+            command,
+            None,
+            Box::new(move |reply| done(applied(reply.ok()))),
+        );
     }
 
-    pub(crate) fn set_option(&self, option: &str, value: &str) -> Result<(), Explained> {
-        applied(self.command(Command::SetOption {
+    /// Sets the setting `option` to `value` and hands `done` whether it took, on the main thread.
+    pub(crate) fn set_option_then(
+        &self,
+        option: &str,
+        value: &str,
+        done: impl FnOnce(Result<(), Explained>) + 'static,
+    ) {
+        let command = Command::SetOption {
             option: option.to_string(),
             value: value.to_string(),
-        }))
+        };
+        self.sessions.ask_then(
+            self.session,
+            command,
+            None,
+            Box::new(move |reply| done(applied(reply.ok()))),
+        );
     }
 
-    /// Hands `message` to the driver's queue, which sends it after the turn that runs.
-    pub(crate) fn send(&self, message: UserMessage) -> Result<(), Explained> {
+    /// The reply to `command` where the registry gives it at once; `None` while it is under way, and `late` gets it
+    /// when it comes (E430).
+    fn ask_now(
+        &self,
+        command: Command,
+        once: Option<String>,
+        late: impl FnOnce(Result<Reply, Unreached>) + 'static,
+    ) -> Option<Result<Reply, Unreached>> {
+        let now: Rc<std::cell::RefCell<Option<Result<Reply, Unreached>>>> = Rc::default();
+        let waiting = Rc::new(std::cell::Cell::new(true));
+        let (heard, asking) = (Rc::clone(&now), Rc::clone(&waiting));
+        let done = move |reply| match asking.get() {
+            true => *heard.borrow_mut() = Some(reply),
+            false => late(reply),
+        };
+        self.sessions.ask_then(self.session, command, once, Box::new(done));
+        waiting.set(false);
+        now.borrow_mut().take()
+    }
+
+    /// Hands `message` to the driver's queue, which sends it after the turn that runs; `done` hears whether it did,
+    /// on the main thread. `once` names it for a server that runs it at most once (E424).
+    pub(crate) fn send_then(
+        &self,
+        message: UserMessage,
+        once: Option<String>,
+        done: impl FnOnce(Result<(), Unsent>) + 'static,
+    ) {
         let prompt = Prompt {
             message,
             ..Prompt::default()
         };
-        self.prompt(prompt).map(|_| ())
+        self.prompt_then(prompt, once, move |sent| done(sent.map(|_| ())));
     }
 
-    /// Hands `prompt` to the driver, which sends it once no turn runs; the turn it begins.
-    pub(crate) fn prompt(&self, prompt: Prompt) -> Result<TurnId, Explained> {
-        match self.command(Command::Send(prompt)) {
-            Some(Reply::Sent(Ok(turn))) => {
-                if !self.own {
-                    self.sessions.intervened(self.session);
-                }
-                Ok(turn)
+    /// Hands `prompt` to the driver, which sends it once no turn runs; `done` hears the turn it begins, on the main
+    /// thread, after the commands sent before it (E430), or `None` where a server that runs `once` at most once says
+    /// it holds the prompt already from before it started again, keeping it until it goes out (E424, C2).
+    pub(crate) fn prompt_then(
+        &self,
+        prompt: Prompt,
+        once: Option<String>,
+        done: impl FnOnce(Result<Option<TurnId>, Unsent>) + 'static,
+    ) {
+        if let Some(once) = &once {
+            self.unsettled.borrow_mut().insert(once.clone(), prompt.clone());
+        }
+        let (sessions, session, own) = (Rc::clone(&self.sessions), self.session, self.own);
+        let (unsettled, kept) = (Rc::clone(&self.unsettled), once.clone());
+        let then = move |asked: Result<Reply, Unreached>| {
+            if let Some(once) = kept.filter(|_| !matches!(asked, Err(Unreached::Unanswered))) {
+                unsettled.borrow_mut().remove(&once);
             }
-            Some(Reply::Sent(Err(error))) => Err(Explained(error.to_string())),
-            _ => Err(gone()),
-        }
+            sent_as(asked, &sessions, session, own, done);
+        };
+        self.sessions
+            .ask_then(self.session, Command::Send(prompt), once, Box::new(then));
     }
 
-    /// Hands `message` to the turn that runs, at once; the agent's id of it.
-    pub(crate) fn steer(&self, message: UserMessage) -> Result<Option<String>, Explained> {
-        match self.command(Command::Steer(message)) {
-            Some(Reply::Steered(Ok(id))) => Ok(id),
-            Some(Reply::Steered(Err(error))) => Err(Explained(error.to_string())),
-            _ => Err(gone()),
-        }
+    /// Sends again under `once` the prompt first handed out under it, as it was then, or `message` with the editors'
+    /// unsaved `buffers` it kept where this tab does not hold it any more, as after the app started again (E424).
+    pub(crate) fn prompt_again(
+        &self,
+        message: UserMessage,
+        buffers: Vec<(std::path::PathBuf, Vec<u8>)>,
+        once: String,
+        done: impl FnOnce(Result<Option<TurnId>, Unsent>) + 'static,
+    ) {
+        let kept = self.unsettled.borrow().get(&once).cloned();
+        #[cfg(not(feature = "checkpoints"))]
+        drop(buffers);
+        let prompt = kept.unwrap_or(Prompt {
+            message,
+            #[cfg(feature = "checkpoints")]
+            buffers,
+            ..Prompt::default()
+        });
+        self.prompt_then(prompt, Some(once), done);
+    }
+
+    /// Hands `message` to the turn that runs, at once; `done` hears the agent's id of it, on the main thread.
+    pub(crate) fn steer_then(
+        &self,
+        message: UserMessage,
+        once: Option<String>,
+        done: impl FnOnce(Result<Option<String>, Unsent>) + 'static,
+    ) {
+        let then = move |asked: Result<Reply, Unreached>| match asked {
+            Ok(Reply::Steered(Ok(id))) => done(Ok(id)),
+            Ok(Reply::Steered(Err(error))) => done(Err(Unsent::Refused(Explained(error.to_string())))),
+            asked => done(Err(not_sent(asked))),
+        };
+        self.sessions
+            .ask_then(self.session, Command::Steer(message), once, Box::new(then));
+    }
+
+    /// Asks where the prompt of `turn` stands, as the session keeps it apart from its feed (E427); `done` hears it on
+    /// the main thread, `None` where the registry did not say.
+    pub(crate) fn delivery_then(&self, turn: TurnId, done: impl FnOnce(Option<Delivery>) + 'static) {
+        let then = move |reply: Result<Reply, Unreached>| match reply {
+            Ok(Reply::Delivery(delivery)) => done(Some(delivery)),
+            _ => done(None),
+        };
+        self.sessions
+            .ask_then(self.session, Command::Delivery(turn), None, Box::new(then));
+    }
+
+    /// Runs `command`, whose reply says nothing the tab needs, after the commands before it.
+    fn tell(&self, command: Command) {
+        self.sessions.ask_then(self.session, command, None, Box::new(drop));
     }
 
     /// Stops the turn that runs; the station's work goes on.
     pub(crate) fn stop_turn(&self) {
-        self.command(Command::StopTurn);
+        self.tell(Command::StopTurn);
     }
 
     /// Stops the subagent or background item `task`.
     pub(crate) fn stop_task(&self, task: &str) {
-        self.command(Command::StopTask(task.to_string()));
+        self.tell(Command::StopTask(task.to_string()));
     }
 
     /// Switches the session's model, where the path can while it runs.
     pub(crate) fn set_model(&self, model: &str) {
-        match self.command(Command::SetModel(model.to_string())) {
-            Some(Reply::Applied(Ok(()))) if !self.own => self.sessions.model_switched(self.session, model),
-            Some(Reply::Applied(Err(why))) => ide_core::diag::report("switching the model", why),
+        let (sessions, session, own) = (Rc::clone(&self.sessions), self.session, self.own);
+        let switched = model.to_string();
+        let then = move |reply: Result<Reply, Unreached>| match reply {
+            Ok(Reply::Applied(Ok(()))) if !own => sessions.model_switched(session, &switched),
+            Ok(Reply::Applied(Err(why))) => ide_core::diag::report("switching the model", why),
             _ => {}
-        }
+        };
+        let command = Command::SetModel(model.to_string());
+        self.sessions.ask_then(self.session, command, None, Box::new(then));
     }
 
     /// Answers the permission request `request` with the input the user edited and the rules to keep.
     pub(crate) fn answer_permission_as(&self, request: &str, answer: PermissionAnswer) -> Result<(), Explained> {
-        let answered = self.command(Command::AnswerPermissionAs {
-            request: request.to_string(),
-            answer,
-        });
-        self.after_answer(request, answered)
+        self.answer(
+            request,
+            Command::AnswerPermissionAs {
+                request: request.to_string(),
+                answer,
+            },
+        )
     }
 
     /// Answers the permission request `request` with the option at `option` in its list, or dismisses it.
     pub(crate) fn answer_option(&self, request: &str, option: Option<usize>) -> Result<(), Explained> {
-        let answered = self.command(Command::AnswerOption {
-            request: request.to_string(),
-            option,
-        });
-        self.after_answer(request, answered)
+        self.answer(
+            request,
+            Command::AnswerOption {
+                request: request.to_string(),
+                option,
+            },
+        )
     }
 
     pub(crate) fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), Explained> {
-        let answered = self.command(Command::AnswerQuestions {
-            request: request.to_string(),
-            answers,
-        });
-        self.after_answer(request, answered)
+        self.answer(
+            request,
+            Command::AnswerQuestions {
+                request: request.to_string(),
+                answers,
+            },
+        )
     }
 
     pub(crate) fn answer_plan(&self, request: &str, reply: PlanAnswer) -> Result<(), Explained> {
-        let answered = self.command(Command::AnswerPlan {
-            request: request.to_string(),
-            reply,
-        });
-        self.after_answer(request, answered)
+        self.answer(
+            request,
+            Command::AnswerPlan {
+                request: request.to_string(),
+                reply,
+            },
+        )
     }
 
     /// Allows the permission request `request` once or refuses it, telling the agent `reason`.
     pub(crate) fn answer_permission(&self, request: &str, allow: bool, reason: Option<&str>) -> Result<(), Explained> {
-        let answered = self.command(Command::AnswerPermission {
-            request: request.to_string(),
-            allow,
-            reason: reason.map(str::to_string),
-        });
-        self.after_answer(request, answered)
+        self.answer(
+            request,
+            Command::AnswerPermission {
+                request: request.to_string(),
+                allow,
+                reason: reason.map(str::to_string),
+            },
+        )
     }
 
-    fn after_answer(&self, request: &str, answered: Option<Reply>) -> Result<(), Explained> {
-        match answered {
-            Some(Reply::Answered(Ok(()))) => {
-                if !self.own {
-                    self.sessions.answered(self.session, request);
-                }
-                Ok(())
+    /// Hands `command`, an answer to `request`, to the session; where the registry answers later, `Ok` says the answer
+    /// is under way and a refusal shows in the tabs on the session then, the request still waiting in the thread.
+    fn answer(&self, request: &str, command: Command) -> Result<(), Explained> {
+        let (sessions, session, own, asked) = (Rc::clone(&self.sessions), self.session, self.own, request.to_string());
+        let receipts = Rc::clone(&self.receipts);
+        let took = move |reply: Result<Reply, Unreached>| {
+            let result = answered(reply);
+            if result.is_ok() && !own {
+                sessions.answered(session, &asked);
             }
-            Some(Reply::Answered(Err(error))) => Err(Explained(error.to_string())),
-            _ => Err(gone()),
-        }
+            let heard = receipts.borrow_mut().remove(&asked);
+            if let Some(heard) = heard {
+                heard(result.clone());
+            }
+            result.map_err(|unsent| unsent.why().clone())
+        };
+        let late = {
+            let took = took.clone();
+            move |reply| {
+                if let Err(why) = took(reply) {
+                    ide_core::diag::report("answering a request", &why);
+                    let refused = splat_i18n::t("Der Agent hat die Antwort nicht angenommen.");
+                    crate::tab_driven::tell_tabs(session, &format!("{refused} {why}"));
+                }
+            }
+        };
+        self.ask_now(command, None, late).map_or(Ok(()), took)
+    }
+
+    /// Has `heard` learn what came of the next answer to `request`, which may be later than the call that gives it.
+    pub(crate) fn on_answered(&self, request: &str, heard: Receipt) {
+        self.receipts.borrow_mut().insert(request.to_string(), heard);
     }
 
     /// Leaves the session: the tab's own ends, one it did not start runs on without the tab's feed.
@@ -360,7 +506,7 @@ impl Driven {
         if self.own {
             self.sessions.end(self.session);
         } else {
-            self.command(Command::Unsubscribe(self.subscriber));
+            self.tell(Command::Unsubscribe(self.subscriber));
         }
     }
 }
@@ -398,11 +544,19 @@ pub(crate) struct OwnAgent(Driven);
 
 #[cfg(feature = "own-agent")]
 impl OwnAgent {
-    fn run(&self, command: ide_session::OwnCommand) -> Option<ide_agent::Policy> {
-        match self.0.command(Command::Own(command)) {
-            Some(Reply::Policy(policy)) => policy,
-            _ => None,
-        }
+    /// Hands `command` to the session after the commands before it (E430); where it did not take it, the tabs on the
+    /// session say so.
+    fn run(&self, command: ide_session::OwnCommand) {
+        let session = self.0.session;
+        let then = move |reply: Result<Reply, Unreached>| {
+            if let Err(why) = applied_own(reply) {
+                ide_core::diag::report("a setting of the own agent", &why);
+                crate::tab_driven::tell_tabs(session, &why.0);
+            }
+        };
+        self.0
+            .sessions
+            .ask_then(session, Command::Own(command), None, Box::new(then));
     }
 
     /// Switches the model, with its price and context window as its endpoint lists them.
@@ -437,20 +591,48 @@ impl OwnAgent {
         self.run(ide_session::OwnCommand::RevokeGrants);
     }
 
-    /// The session's policy; `None` once it is gone.
+    /// The session's policy; `None` once it is gone, or while a registry in another process has not told it yet.
     pub(crate) fn policy(&self) -> Option<ide_agent::Policy> {
-        self.run(ide_session::OwnCommand::Policy)
+        match self.0.command(Command::Own(ide_session::OwnCommand::Policy)) {
+            Some(Reply::Policy(policy)) => policy,
+            _ => None,
+        }
     }
 }
 
-/// A new subscriber to `session`, with the path it takes, unless it is gone or has ended.
-fn subscribe(sessions: &dyn Sessions, session: SessionId) -> Option<(SubscriberId, PathKind)> {
-    match sessions.command(session, Command::Subscribe)? {
-        Reply::Subscribed {
-            subscriber: Some(subscriber),
-            kind,
-        } => Some((subscriber, kind)),
-        _ => None,
+/// Hands `done` what the registry's reply `asked` to a prompt says: the turn it begins, or why it did not go out; a
+/// session the tab did not start hears of the user's message.
+fn sent_as(
+    asked: Result<Reply, Unreached>,
+    sessions: &Rc<dyn Sessions>,
+    session: SessionId,
+    own: bool,
+    done: impl FnOnce(Result<Option<TurnId>, Unsent>),
+) {
+    match asked {
+        Ok(Reply::Sent(Ok(turn))) => {
+            if !own {
+                sessions.intervened(session);
+            }
+            done(Ok(Some(turn)));
+        }
+        Ok(Reply::Done) => done(Ok(None)),
+        Ok(Reply::Sent(Err(error))) => done(Err(Unsent::Refused(Explained(error.to_string())))),
+        asked => done(Err(not_sent(asked))),
+    }
+}
+
+/// What came of a command to the own agent, as the user reads it.
+#[cfg(feature = "own-agent")]
+fn applied_own(reply: Result<Reply, Unreached>) -> Result<(), Explained> {
+    match reply {
+        Ok(Reply::Policy(_)) => Ok(()),
+        Err(Unreached::Unreachable) => Err(unreachable()),
+        Err(Unreached::Mismatch) => Err(mismatch()),
+        Err(Unreached::Unanswered) => Err(Explained(
+            splat_i18n::t("Die Sitzung hat nicht rechtzeitig geantwortet.").to_owned(),
+        )),
+        _ => Err(gone()),
     }
 }
 
@@ -463,7 +645,47 @@ fn applied(reply: Option<Reply>) -> Result<(), Explained> {
     }
 }
 
+/// What came of an answer to a request, as the user reads it.
+fn answered(reply: Result<Reply, Unreached>) -> Result<(), Unsent> {
+    match reply {
+        Ok(Reply::Answered(Ok(()))) => Ok(()),
+        Ok(Reply::Answered(Err(error))) => Err(Unsent::Refused(Explained(error.to_string()))),
+        unanswered @ Err(Unreached::Unanswered) => Err(not_sent(unanswered)),
+        Err(Unreached::Unreachable) => Err(Unsent::Refused(unreachable())),
+        Err(Unreached::Mismatch) => Err(Unsent::Refused(mismatch())),
+        _ => Err(Unsent::Refused(gone())),
+    }
+}
+
+/// Why a message the registry answered `asked` to did not go out, or may not have.
+fn not_sent(asked: Result<Reply, Unreached>) -> Unsent {
+    match asked {
+        Err(Unreached::Unanswered) => Unsent::Unclear(Explained(
+            splat_i18n::t("Die Sitzung hat nicht rechtzeitig geantwortet.").to_owned(),
+        )),
+        Err(Unreached::Unknowable) => Unsent::Unknowable(Explained(
+            splat_i18n::t("Ob die Nachricht ankam, bleibt unklar.").to_owned(),
+        )),
+        Err(Unreached::Unreachable) => Unsent::Refused(unreachable()),
+        Err(Unreached::Mismatch) => Unsent::Refused(mismatch()),
+        _ => Unsent::Refused(gone()),
+    }
+}
+
+/// Why a call did not take effect: the server and the app did not understand each other.
+pub fn mismatch() -> Explained {
+    Explained(splat_i18n::t("Der Server spricht eine andere Protokollversion als diese App.").to_owned())
+}
+
+/// Why a call did not reach the session: the server that runs it is not connected.
+pub(crate) fn unreachable() -> Explained {
+    Explained(splat_i18n::t("Der Server ist nicht erreichbar.").to_owned())
+}
+
 /// Why a call did not reach the session: it has ended.
 pub(crate) fn gone() -> Explained {
     ide_session::words::gone()
 }
+
+#[cfg(test)]
+mod tests;

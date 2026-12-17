@@ -301,6 +301,8 @@ mod tests {
                 "xcrun --sdk iphoneos --show-sdk-version" => (0, "27.2\n".into()),
                 "xcrun --sdk iphoneos --show-sdk-build-version" => (0, "24B8118\n".into()),
                 "sw_vers -buildVersion" => (0, "26B131\n".into()),
+                l if l.starts_with("xcrun otool -l") => (0, super::super::entry::tests::LINKED.into()),
+                l if l.starts_with("xcrun dyld_info -fixups") => (0, super::super::entry::tests::FIXUPS.into()),
                 _ => (0, String::new()),
             }
         })

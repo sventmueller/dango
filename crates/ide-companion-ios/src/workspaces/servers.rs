@@ -114,6 +114,7 @@ impl WorkspacesController {
             }
         }
         self.ivars().direct_read.set(true);
+        let answered: std::collections::HashSet<String> = found.iter().map(|p| p.record.clone()).collect();
         for publication in found {
             let record = publication.record.clone();
             self.take_in(&record, Some(publication));
@@ -123,5 +124,6 @@ impl WorkspacesController {
         {
             table.reloadData();
         }
+        crate::outbox::deliver::servers(self.mtm(), answered);
     }
 }

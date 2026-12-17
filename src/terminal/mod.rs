@@ -11,6 +11,7 @@ mod commands;
 mod config;
 mod dev_server;
 mod dock;
+mod held;
 pub(crate) mod keys;
 mod problems;
 mod processes;
@@ -176,20 +177,41 @@ pub(crate) fn reopen_tab(controller: &WindowController, cwd: Option<&Path>, serv
 /// Opens a terminal tab of `controller`'s remote workspace whose shell starts in `folder` on the machine there, a
 /// folder outside its copy such as an order's worktree (E305).
 pub(crate) fn open_there(controller: &WindowController, folder: &Path) {
-    open_in(controller, None, None, Some(folder));
+    open_in(controller, None, None, Opening::There(folder));
+}
+
+/// Opens a terminal tab in `cwd` for a tab the app's server keeps, `bind` hearing its view's number before its shell
+/// starts, which then runs as that tab's (docs/phase-30.md, E439).
+pub(crate) fn open_kept(
+    controller: &WindowController,
+    cwd: Option<&Path>,
+    bind: &dyn Fn(u64),
+) -> Retained<TerminalView> {
+    open_in(controller, cwd, None, Opening::Kept(bind))
 }
 
 /// `open_tab`, which hands back the view it opened.
 fn open(controller: &WindowController, cwd: Option<&Path>, server: Option<u64>) -> Retained<TerminalView> {
-    open_in(controller, cwd, server, None)
+    open_in(controller, cwd, server, Opening::Own)
 }
 
-/// `open`, whose shell in a remote workspace starts in `there` on the machine there instead of its folder.
+/// How [`open_in`] opens a terminal.
+enum Opening<'a> {
+    /// As the Mac's own.
+    Own,
+    /// As the Mac's own, in a remote workspace with its shell in this folder on the machine there.
+    There(&'a Path),
+    /// For a tab a server keeps, which hears the view's number before its shell starts and runs its program as that
+    /// tab's; in a remote workspace the shell is the server's there, which the tab's start names.
+    Kept(&'a dyn Fn(u64)),
+}
+
+/// `open`, opened as `opening` says.
 fn open_in(
     controller: &WindowController,
     cwd: Option<&Path>,
     server: Option<u64>,
-    there: Option<&Path>,
+    opening: Opening<'_>,
 ) -> Retained<TerminalView> {
     let cwd = cwd
         .map(Path::to_path_buf)
@@ -202,18 +224,30 @@ fn open_in(
     let mtm = controller.mtm();
     let window = ide_ui_common::workspace_host::WindowId::new(controller.id().get());
     let (view, root) = TerminalView::new(mtm, window, cwd.clone());
+    if let Opening::Kept(bind) = opening {
+        bind(view.id());
+    }
     if let Some(server) = server {
         view.rejoin(server);
     }
     // A remote workspace's shell runs on its machine, never on this Mac (E209).
-    if let Some(remote) = crate::window::remote_of(controller).filter(|remote| cwd.starts_with(&remote.base)) {
-        let name = server.unwrap_or_else(new_remote_name);
+    let remote = crate::window::remote_of(controller).filter(|remote| cwd.starts_with(&remote.base));
+    // A remote server's tab opens again from its list, not from the window's layout.
+    let mirrored_there = remote.is_some() && matches!(opening, Opening::Kept(_));
+    if remote.is_some() {
         view.set_remote();
+    }
+    if let Some(remote) = remote.filter(|_| !matches!(opening, Opening::Kept(_))) {
+        let name = server.unwrap_or_else(new_remote_name);
         view.set_remote_name(name);
-        let folder = there.map_or_else(|| remote.target().folder, |there| there.to_string_lossy().into_owned());
+        let folder = match opening {
+            Opening::There(there) => there.to_string_lossy().into_owned(),
+            _ => remote.target().folder,
+        };
         view.set_program(crate::remote::terminal_program(&remote, name, &folder));
     }
     let banner = dev_server::DevServerBanner::new(mtm, controller);
+    let cover = held::HeldCover::over(mtm, controller, &root);
     let content = dev_server::above(mtm, &banner, &root);
     let restored = controller.restoring().restoring_editor_tabs();
     if restored {
@@ -226,7 +260,10 @@ fn open_in(
         });
     }
     let tab = controller.add_tab(TabKind::Terminal, None, t("Terminal"), content);
-    cx.terminals().add(view.id(), tab, &banner, cwd, cx.back());
+    cx.terminals().add(view.id(), tab, (&banner, &cover), cwd, cx.back());
+    if mirrored_there {
+        cx.terminals().set_passing(view.id());
+    }
     if let Some(window) = controller.window() {
         window.makeFirstResponder(Some(&view));
     }
@@ -341,24 +378,25 @@ pub(crate) fn wake(cx: &AppContext, view: &TerminalView) {
 /// Starts the shell once the app knows whether it has a server, then as `start_now`.
 fn start(cx: &AppContext, view: &TerminalView) {
     let id = view.id();
-    crate::server_link::when_settled(cx, move |_| {
+    crate::server_link::when_settled(cx, move |cx| {
         if let Some(view) = find(id).filter(|view| !view.is_started()) {
-            start_now(&view);
+            start_now(cx, &view);
         }
     });
 }
 
 /// Starts the shell with the environment of its folder, which may wait for the login shell or run the folder's direnv
 /// or mise off the main thread first (E376).
-fn start_now(view: &TerminalView) {
+fn start_now(cx: &AppContext, view: &TerminalView) {
     let cwd = view.cwd();
     if let Some(env) = crate::environment::known_in(&cwd) {
-        view.spawn(&env);
+        spawn(cx, view, &env);
         return;
     }
     let id = view.id();
     let cancel = ide_core::Cancel::new();
     let asked = cancel.clone();
+    let back = cx.back();
     let waiting = crate::util::spawn("terminal-environment", move || {
         let env = crate::environment::in_folder_until(&cwd, ENVIRONMENT_WAIT, Some(&asked));
         main_soon(move || {
@@ -366,7 +404,9 @@ fn start_now(view: &TerminalView) {
             asked.cancel();
             let Some(view) = find(id) else { return };
             match env {
-                Some(env) => view.spawn(&env),
+                Some(env) => {
+                    let _ = back.with(|cx| spawn(cx, &view, &env));
+                }
                 None => view.notify(&tf(
                     "Das Terminal konnte nicht starten: {}",
                     &[t("Die Umgebung der Login-Shell fehlt.")],
@@ -378,6 +418,39 @@ fn start_now(view: &TerminalView) {
         Ok(_) => cancel_when_closed(id, cancel),
         Err(error) => view.notify(&tf("Das Terminal konnte nicht starten: {}", &[&error.to_string()])),
     }
+}
+
+/// Starts the shell of `view` with `env`, through the server's tab where the server keeps them.
+fn spawn(cx: &AppContext, view: &TerminalView, env: &[(String, String)]) {
+    if !crate::server_tabs::start_terminal(cx, view, env) {
+        view.spawn(env);
+    }
+}
+
+/// Shows over terminal `id` that its shell starts in the server.
+pub(crate) fn show_starting(cx: &AppContext, id: u64) {
+    if let Some(cover) = cx.terminals().cover_of(id) {
+        cover.starting();
+    }
+}
+
+/// Shows over terminal `id` that its shell waits for its folder to be trusted (E441).
+pub(crate) fn show_locked(cx: &AppContext, id: u64) {
+    if let Some(cover) = cx.terminals().cover_of(id) {
+        cover.locked();
+    }
+}
+
+/// Takes what [`show_starting`] or [`show_locked`] showed off terminal `id`.
+pub(crate) fn show_started(cx: &AppContext, id: u64) {
+    if let Some(cover) = cx.terminals().cover_of(id) {
+        cover.hide();
+    }
+}
+
+/// The user trusts `root` now: terminals there that waited for it start (E441).
+pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
+    crate::server_tabs::trust_changed(cx, root);
 }
 
 /// Cancels `cancel` once terminal `id` closed, so that its direnv or mise stop (E376); looks until `cancel` is.

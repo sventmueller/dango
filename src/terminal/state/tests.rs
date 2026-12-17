@@ -17,6 +17,7 @@ fn terminals() -> Terminals {
             tab: TAB,
             passing: false,
             banner: Weak::default(),
+            cover: Weak::default(),
             folder: PathBuf::from("/work"),
             branch: None,
             running: None,

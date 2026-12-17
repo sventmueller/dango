@@ -284,3 +284,42 @@ fn a_remote_management_whose_process_is_gone_says_so() {
     remote.status(done);
     assert_eq!(rx.recv().unwrap().unwrap_err().0, crate::words::gone().0);
 }
+
+/// A link whose process answers only once `answers` is set, as one that reads its answers later does.
+struct Later {
+    answers: std::sync::atomic::AtomicBool,
+    inner: Loop,
+}
+
+impl HandleLink for Later {
+    fn call(&self, call: HandleCall) -> Option<HandleReply> {
+        self.answers
+            .load(std::sync::atomic::Ordering::SeqCst)
+            .then(|| self.inner.answer(call))
+            .flatten()
+    }
+
+    fn call_then(&self, call: HandleCall, done: Box<dyn FnOnce(Option<HandleReply>) + Send>) {
+        done(self.call(call));
+    }
+}
+
+#[test]
+fn facts_that_did_not_come_yet_are_asked_again_and_kept_once_they_did() {
+    let link = Arc::new(Later {
+        answers: std::sync::atomic::AtomicBool::new(false),
+        inner: Loop {
+            manage: Arc::new(Fake::default()),
+            places: Mutex::default(),
+        },
+    });
+    let remote = forward(link.clone());
+    assert_eq!(remote.hooks_blocked(), cannot(), "nothing known yet");
+    link.answers.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        remote.hooks_blocked(),
+        Some(t("Codex ändert Hooks nur in seinen Dateien."))
+    );
+    link.answers.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(remote.feedback_sends(), Fake::default().feedback_sends(), "kept");
+}

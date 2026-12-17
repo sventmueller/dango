@@ -15,8 +15,8 @@ use crate::launch::PathKind;
 mod remote;
 
 pub(crate) use remote::Remote;
-use remote::outcome;
 pub use remote::{HandleCall, HandleLink, HandleReply};
+use remote::{outcome, signed_in};
 
 /// A running session of one of the four paths; clones share it.
 #[derive(Clone)]
@@ -219,6 +219,15 @@ impl Handle {
         }
     }
 
+    /// As [`Handle::authenticate`], with the outcome for `done`: at once in this process, from another thread where
+    /// the server runs the session, so the main thread never waits for it (E430).
+    pub fn authenticate_then(&self, method: &str, done: impl FnOnce(Result<(), AgentError>) + Send + 'static) {
+        match &self.0 {
+            Inner::Remote(remote) => remote.then(HandleCall::Authenticate(method.to_string()), signed_in, done),
+            _ => done(self.authenticate(method)),
+        }
+    }
+
     /// Whether the session may be released while it rests and resumed later.
     pub(crate) fn can_park(&self) -> bool {
         matches!(&self.0, Inner::Claude(session) if session.can_park())
@@ -347,6 +356,37 @@ impl Handle {
             return None;
         };
         Some(session.run_command(name, text).map_err(|error| Explained::of(&error)))
+    }
+
+    /// Whether the agent's own commands run through [`Handle::run_command_then`] rather than as typed text.
+    pub fn runs_commands(&self) -> bool {
+        match &self.0 {
+            Inner::OpenCode(_) => true,
+            Inner::Remote(remote) => remote.kind == PathKind::OpenCode,
+            _ => false,
+        }
+    }
+
+    /// As [`Handle::run_command`], with the outcome for `done`: at once in this process, from another thread where
+    /// the server runs the session (E430); none where the path has no way for commands.
+    pub fn run_command_then(
+        &self,
+        name: &str,
+        text: &str,
+        done: impl FnOnce(Option<Result<(), Explained>>) + Send + 'static,
+    ) {
+        let Inner::Remote(remote) = &self.0 else {
+            return done(self.run_command(name, text));
+        };
+        let call = HandleCall::RunCommand {
+            name: name.to_string(),
+            text: text.to_string(),
+        };
+        let read = |reply| match reply {
+            Some(HandleReply::Ran(ran)) => ran,
+            _ => Some(Err(crate::words::gone())),
+        };
+        remote.then(call, read, done);
     }
 
     /// Has the agent drop the turn `turn` and every later one from the thread it keeps, as Codex and OpenCode do;

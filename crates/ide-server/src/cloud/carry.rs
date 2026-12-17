@@ -1,7 +1,8 @@
 //! The iPhone's commands for this server, mapped onto the hub: lines and Ctrl-C for its terminals, prompts, stops and
 //! answers for its agent sessions, the last lines of a terminal as a detail, and new threads and terminals in a
 //! workspace no client has open (`open`); orders go to the server app's factory (`orders`). While no client shows an
-//! agent session, the server also switches its model (`settings`) and reads and restores its checkpoints (`changes`).
+//! agent session, the server also switches its model (`settings`) and its mode (`modes`) and reads and restores its
+//! checkpoints (`changes`).
 //! A workspace's Git (`git`), files (`files`) and CI (`ci`) the server reads and changes itself while no client has the workspace open; what only a
 //! Mac client can do goes to the client that has the workspace or tab open, without one it is refused with a reason.
 
@@ -27,8 +28,14 @@ pub(crate) enum Handled {
     DetailAsset(Detail, std::path::PathBuf),
     /// Not carried out, with why in one sentence.
     Refused(String),
+    /// Maybe carried out, with why that is open; the receipt is a refusal marked unclear, so the iPhone sends the
+    /// command again only under its id (E412).
+    Unclear(String),
     /// Nothing to answer, as for what only says which sessions an iPhone shows.
     Silent,
+    /// Not carried out for a passing reason, as the server could not keep a prompt; the receipt is a refusal, and the
+    /// command's id is not kept, so it may come again under it.
+    NotRun(String),
     /// For the Mac client of hub connection `connection`, with the action readdressed to its ids.
     Forward { connection: u64, action: Action },
 }
@@ -41,8 +48,34 @@ fn gone() -> Handled {
     refused(t("Die Sitzung gibt es auf dem Server nicht mehr."))
 }
 
+/// The answer to a command whose outcome is unknown, as when the agent's answer did not come in time; the command may
+/// have taken effect, so the session is not called gone (E410).
+pub(crate) fn unknown() -> Handled {
+    Handled::Unclear(t("Ob der Befehl ausgeführt wurde, ist unklar.").to_owned())
+}
+
+/// The answer to a prompt or another command as session `id` took it, `took` telling a reply that carried it out
+/// (E408); a session that ended or did not start again refuses, one whose answer did not come is unknown.
+pub(crate) fn took_by(asked: state::Asked, took: impl FnOnce(&SessionReply) -> bool) -> Handled {
+    match asked {
+        state::Asked::Reply(reply) if took(&reply) => Handled::Done,
+        state::Asked::Reply(reply) if matches!(*reply, SessionReply::Sent(Err(ide_session::SendError::Ended))) => {
+            refused(t("Die Sitzung ist beendet."))
+        }
+        state::Asked::Reply(_) => refused(t("Der Agent hat den Befehl nicht angenommen.")),
+        state::Asked::NotRun(reason) if crate::agents::passing(&reason) => Handled::NotRun(reason),
+        state::Asked::NotRun(reason) if reason == crate::agents::NOT_WOKEN => {
+            refused(t("Der Agent ist auf dem Server nicht gestartet."))
+        }
+        state::Asked::NotRun(_) => refused(t("Der Agent hat den Befehl nicht angenommen.")),
+        state::Asked::Gone => gone(),
+        state::Asked::Unknown => unknown(),
+    }
+}
+
 /// Carries out `action` on `hub`, whose ids `identity` gives, or names the client that does; `images` are the files of
 /// a prompt's images, which came beside the command.
+#[cfg(test)]
 pub(crate) fn carry_out(
     hub: &Hub,
     identity: &Identity,
@@ -50,14 +83,29 @@ pub(crate) fn carry_out(
     action: &Action,
     images: Vec<Attachment>,
 ) -> Handled {
+    carry_out_keyed(hub, identity, agents, action, images, None)
+}
+
+/// [`carry_out`] for the iPhone's command `command`, whose id a new thread or terminal is opened under, so a repeat
+/// of it opens no second tab (C8).
+pub(crate) fn carry_out_keyed(
+    hub: &Hub,
+    identity: &Identity,
+    agents: &[Agent],
+    action: &Action,
+    images: Vec<Attachment>,
+    command: Option<&str>,
+) -> Handled {
     if matches!(action, Action::UseAccount { .. } | Action::ReadUsage { .. }) {
         return accounts(hub, action);
     }
     let ids = identity.ids();
+    let resolved = resolved(hub, &ids, agents, action);
+    let action = resolved.as_ref().unwrap_or(action);
     if let Some(handled) = super::list::carry_out(hub, &ids, action) {
         return handled;
     }
-    if let Some(handled) = on_server(hub, identity, agents, action, images) {
+    if let Some(handled) = on_server(hub, identity, agents, action, (images, command)) {
         return handled;
     }
     match client_target(hub, agents, &ids, action.target()) {
@@ -69,9 +117,25 @@ pub(crate) fn carry_out(
             Handled::Forward { connection, action }
         }
         None if identity.device == ide_companion::Device::Linux => refused(t("Das kann der Linux-Server nicht.")),
-        None if ids.terminal_of(action.target()).is_some() || ids.agent_of(action.target()).is_some() => gone(),
+        None if ids.terminal_of(action.target()).is_some()
+            || ids.agent_of(action.target()).is_some()
+            || ids.tab_of(action.target()).is_some() =>
+        {
+            gone()
+        }
         None => refused(t("Dafür muss Dango auf dem Mac geöffnet sein.")),
     }
+}
+
+/// `action` addressed to what runs now where its target is an id the server named a thread by earlier (E404).
+fn resolved(hub: &Hub, ids: &Ids, agents: &[Agent], action: &Action) -> Option<Action> {
+    let now = super::names::resolve(hub, ids, agents, action.target());
+    if now == action.target() {
+        return None;
+    }
+    let mut action = action.clone();
+    *action.target_mut()? = now;
+    Some(action)
 }
 
 /// Hands a command about the agent accounts to the Mac client that offers them, readdressed to its target (E238).
@@ -92,9 +156,12 @@ fn on_server(
     identity: &Identity,
     agents: &[Agent],
     action: &Action,
-    images: Vec<Attachment>,
+    (images, command): (Vec<Attachment>, Option<&str>),
 ) -> Option<Handled> {
     let ids = identity.ids();
+    if ids.tab_of(action.target()).is_some() {
+        return on_kept_tab(hub, &ids, action, (images, command));
+    }
     if let Some(handled) = super::orders::carry_out(hub, &ids, action) {
         return Some(handled);
     }
@@ -113,7 +180,8 @@ fn on_server(
     let target = action.target();
     let terminal = ids.terminal_of(target).is_some();
     let agent = ids.agent_of(target).is_some();
-    let shown = || client_target(hub, agents, &ids, target).is_some();
+    // A client of protocol 4 or later follows the server's tabs, so the server opens and closes them (E437, E438).
+    let shown = || super::snapshot::reporting_target(hub, agents, &ids, target).is_some();
     Some(match action {
         Action::TypeLine { session, text, running } if terminal => {
             type_line(hub, &ids, session, text, running.as_deref())
@@ -128,9 +196,12 @@ fn on_server(
         },
         Action::Close { session } if (terminal || agent) && !shown() => close(hub, &ids, agents, session),
         Action::Prompt { session, text, .. } if agent => {
+            let Some(id) = ids.agent_of(session) else {
+                return Some(gone());
+            };
             let mut prompt = Prompt::new(text.clone());
             prompt.message.attachments = images;
-            on_agent(hub, &ids, session, &Command::Send(prompt), |reply| {
+            took_by(state::ask_send(hub, id, prompt, command), |reply| {
                 matches!(reply, SessionReply::Sent(Ok(_)))
             })
         }
@@ -157,10 +228,20 @@ fn on_server(
             workspace,
             agent,
             prompt,
-        } if !shown() => super::open::agent(hub, identity, agents, workspace, agent, prompt.as_deref()),
-        Action::NewTerminal { workspace, command } if !shown() => {
-            super::open::terminal(hub, identity, agents, workspace, command.as_deref())
+        } if !shown() => {
+            let new = super::open::NewThread {
+                workspace,
+                agent,
+                prompt: prompt.as_deref(),
+                attachments: Vec::new(),
+                key: command,
+            };
+            super::open::agent_with(hub, identity, agents, new)
         }
+        Action::NewTerminal {
+            workspace,
+            command: typed,
+        } if !shown() => super::open::terminal(hub, identity, agents, workspace, (typed.as_deref(), command)),
         Action::Watch { .. } => Handled::Silent,
         _ => return None,
     })
@@ -177,10 +258,45 @@ fn alone(hub: &Hub, ids: &Ids, agents: &[Agent], action: &Action) -> Option<Hand
         Action::Configure { model, effort, .. } => {
             super::settings::configure(hub, id, model.as_deref(), effort.as_deref())
         }
+        Action::SetMode { mode, .. } => super::modes::set(hub, id, mode),
         Action::Fetch(Want::Changes { .. }) => super::changes::changes(hub, id),
         Action::Fetch(Want::CheckpointDiff { checkpoint, file, .. }) => super::changes::diff(hub, id, checkpoint, file),
         Action::Restore { checkpoint, head, .. } => super::changes::restore(hub, id, checkpoint, head),
         _ => return None,
+    })
+}
+
+/// What the iPhone does with a tab of the server's own while nothing of it runs (E442): a prompt starts it again, as
+/// after a restart, and closing closes it everywhere.
+fn on_kept_tab(
+    hub: &Hub,
+    ids: &Ids,
+    action: &Action,
+    (images, command): (Vec<Attachment>, Option<&str>),
+) -> Option<Handled> {
+    let tab = ids.tab_of(action.target())?;
+    Some(match action {
+        Action::Close { .. } => {
+            crate::tabs::serve::close(hub, tab);
+            Handled::Done
+        }
+        Action::Prompt { text, .. } => {
+            let session = match crate::tabs::serve::start(hub, tab, None) {
+                Ok(opened) => opened.session,
+                Err(crate::tabs::serve::NotOpened::Unclear(_)) => return Some(unknown()),
+                Err(why) => return Some(Handled::Refused(why.reason().to_owned())),
+            };
+            let Some(session) = session else {
+                return Some(refused(t("Der Agent hat den Befehl nicht angenommen.")));
+            };
+            let mut prompt = Prompt::new(text.clone());
+            prompt.message.attachments = images;
+            took_by(state::ask_send(hub, session, prompt, command), |reply| {
+                matches!(reply, SessionReply::Sent(Ok(_)))
+            })
+        }
+        Action::Watch { .. } => Handled::Silent,
+        _ => refused(t("Der Agent ist auf dem Server nicht gestartet.")),
     })
 }
 
@@ -249,11 +365,7 @@ fn on_agent(hub: &Hub, ids: &Ids, session: &str, command: &Command, took: fn(&Se
     let Some(id) = ids.agent_of(session) else {
         return gone();
     };
-    match state::command(hub, id, command) {
-        Some(reply) if took(&reply) => Handled::Done,
-        Some(_) => refused(t("Der Agent hat den Befehl nicht angenommen.")),
-        None => gone(),
-    }
+    took_by(state::ask_command(hub, id, command), took)
 }
 
 /// Gives the answer to request `entry` of agent session `session`, only while it waits under `token` (E283).
@@ -273,14 +385,19 @@ fn answer(hub: &Hub, ids: &Ids, session: &str, entry: u64, token: &str, given: &
     let Some(command) = view::answer(waiting, thread.agent(), given) else {
         return refused(t("Die Antwort passt nicht zur Anfrage."));
     };
-    match state::command(hub, id, &command) {
-        Some(SessionReply::Answered(Ok(()))) => Handled::Done,
-        Some(SessionReply::Answered(Err(error))) => {
-            ide_core::diag::report("answering a request from the iPhone", &error);
-            refused(t("Der Agent hat die Antwort nicht angenommen."))
-        }
-        Some(_) => refused(t("Der Agent hat die Antwort nicht angenommen.")),
-        None => gone(),
+    let not_taken = || refused(t("Der Agent hat die Antwort nicht angenommen."));
+    match state::ask_command(hub, id, &command) {
+        state::Asked::Reply(reply) => match *reply {
+            SessionReply::Answered(Ok(())) => Handled::Done,
+            SessionReply::Answered(Err(error)) => {
+                ide_core::diag::report("answering a request from the iPhone", &error);
+                not_taken()
+            }
+            _ => not_taken(),
+        },
+        state::Asked::NotRun(_) => not_taken(),
+        state::Asked::Gone => gone(),
+        state::Asked::Unknown => unknown(),
     }
 }
 

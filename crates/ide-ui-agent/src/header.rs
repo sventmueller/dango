@@ -107,6 +107,42 @@ pub(crate) enum Reach {
     Codex,
 }
 
+/// The words, the tooltip and whether it is an error, for `link` where it is to be shown.
+fn link_look(link: &crate::Link) -> Option<(&'static str, String, bool)> {
+    use crate::Link;
+    let look = match link {
+        Link::Here => return None,
+        Link::Reconnecting => (
+            t("Verbindet …"),
+            t("Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her.").to_owned(),
+            false,
+        ),
+        Link::Lost => (
+            t("Nicht verbunden"),
+            t("Der Server ist nicht erreichbar.").to_owned(),
+            false,
+        ),
+        Link::Missing => (
+            t("Sitzung fehlt auf dem Server"),
+            t("Der Server führt diese Sitzung nicht mehr.").to_owned(),
+            false,
+        ),
+        Link::Mismatch(why) => (t("Server passt nicht zur App"), why.0.clone(), true),
+        Link::Older => (
+            t("Älterer Server"),
+            t("Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet.")
+                .to_owned(),
+            false,
+        ),
+        Link::Fallback => (
+            t("Ohne Server"),
+            t("Kein Server hat die Sitzung übernommen: sie läuft in der App und endet mit ihr.").to_owned(),
+            false,
+        ),
+    };
+    Some(look)
+}
+
 /// Puts the title's text on the left edge of the window's tab bar, which AppKit insets 8 points from the content.
 const TITLE_INSET: f64 = 8.0;
 /// The head's height at the default text size.
@@ -121,6 +157,8 @@ pub(crate) struct Header {
     title: Retained<NSTextField>,
     /// Whom the session works for, when it is a work order's (E184).
     badge: Retained<NSTextField>,
+    /// How the session is reached where a server runs it, while that is not as it should be (E425, E434).
+    link: Retained<NSTextField>,
     bookmark: Retained<NSButton>,
     focus: Retained<NSButton>,
     /// Opens the list of the session's subagents.
@@ -137,6 +175,8 @@ impl Header {
         let title = title(mtm, target);
         let badge = ui::label(mtm, "", &style::small(), &NSColor::systemOrangeColor());
         badge.setHidden(true);
+        let link = ui::label(mtm, "", &style::small(), &NSColor::secondaryLabelColor());
+        link.setHidden(true);
         let bookmark = ui::symbol_button(
             mtm,
             "bookmark",
@@ -192,6 +232,7 @@ impl Header {
             &[
                 &title,
                 &badge,
+                &link,
                 &spacer,
                 &remote,
                 &subagents,
@@ -216,6 +257,7 @@ impl Header {
             height,
             title,
             badge,
+            link,
             bookmark,
             focus,
             subagents,
@@ -233,6 +275,7 @@ impl Header {
     pub(crate) fn text_size_changed(&self) {
         self.title.setFont(Some(&style::bold(style::chat(style::BODY))));
         self.badge.setFont(Some(&style::chat_small()));
+        self.link.setFont(Some(&style::chat_small()));
         let symbols = NSImageSymbolConfiguration::configurationWithPointSize_weight(
             style::chat(ide_ui_common::style::symbol::SMALL),
             ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
@@ -324,6 +367,24 @@ impl Header {
         self.badge.setHidden(badge.is_none());
     }
 
+    /// Shows how the session is reached, hidden while it is as it should be; red only where the app and the server do
+    /// not understand each other.
+    pub(crate) fn set_link(&self, link: &crate::Link) {
+        let Some((words, tip, error)) = link_look(link) else {
+            self.link.setHidden(true);
+            return;
+        };
+        let tint = if error {
+            NSColor::systemRedColor()
+        } else {
+            NSColor::secondaryLabelColor()
+        };
+        self.link.setStringValue(&ns(words));
+        self.link.setTextColor(Some(&tint));
+        self.link.setToolTip(Some(&ns(&tip)));
+        self.link.setHidden(false);
+    }
+
     pub(crate) fn set_focus_view(&self, on: bool) {
         let (name, tint) = model::toggled("text.bubble", "text.bubble.fill", on);
         self.focus
@@ -348,5 +409,29 @@ fn color(tint: Tint) -> Retained<NSColor> {
         Tint::Secondary => NSColor::secondaryLabelColor(),
         Tint::Accent => NSColor::controlAccentColor(),
         Tint::Warning => NSColor::systemOrangeColor(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Link;
+
+    #[test]
+    fn the_head_shows_a_link_only_while_it_is_not_as_it_should_be_and_red_only_for_a_mismatch() {
+        assert!(link_look(&Link::Here).is_none());
+        for link in [
+            Link::Reconnecting,
+            Link::Lost,
+            Link::Missing,
+            Link::Fallback,
+            Link::Older,
+        ] {
+            let (words, tip, error) = link_look(&link).unwrap_or_else(|| panic!("{link:?} shows"));
+            assert!(!words.is_empty() && !tip.is_empty() && !error, "{link:?}");
+        }
+        let why = ide_core::explain::Explained("other protocol".into());
+        let (_, tip, error) = link_look(&Link::Mismatch(why)).unwrap_or_else(|| panic!("a mismatch shows"));
+        assert!(error && tip == "other protocol");
     }
 }

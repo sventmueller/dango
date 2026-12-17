@@ -32,6 +32,8 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>, switched: bool) {
         trust: trusted,
     };
     let (base, connection) = (remote.base.clone(), remote.connection());
+    let target = remote.target();
+    let back = cx.back();
     ide_core::thread::detach_or_run("listing a remote workspace on its server", move || {
         let Some(client) = crate::server_agents::connect_host(&bin, store.as_ref()) else {
             return;
@@ -43,6 +45,10 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>, switched: bool) {
                 return;
             }
         };
+        let (listed, workspace, then) = (base.clone(), entry.id.clone(), back.clone());
+        ide_core::main_thread::main_soon(move || {
+            then.with(|cx| crate::server_tabs::listed_there(cx, &listed, target, workspace));
+        });
         if entry.trusted != trusted && (trusted || switched) {
             let trust = Call::TrustWorkspace {
                 id: entry.id.clone(),
@@ -51,6 +57,13 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>, switched: bool) {
             if let Err(error) = client.call(trust, ASK) {
                 ide_core::diag::report("trusting a remote workspace on its server", error.to_string());
             }
+        }
+        if trusted {
+            // Terminal tabs there that waited for it start now (E441).
+            let (back, base) = (back.clone(), base.clone());
+            ide_core::main_thread::main_soon(move || {
+                let _ = back.with(|cx| crate::server_tabs::trust_changed(cx, &base));
+            });
         }
         if !iphone {
             return;

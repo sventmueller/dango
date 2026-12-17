@@ -192,6 +192,7 @@ fn publish(cx: &State) {
                 status: agent_status(&tab),
                 reasons: ide_ui_agent::hears_reasons(&tab),
                 declinable,
+                commands: ide_ui_agent::prompt_commands(&tab),
             };
             later |= look_at(cx, &tab, head, &name, &want);
         }
@@ -603,12 +604,32 @@ fn swept(cx: &State, names: Vec<String>) {
         .collect();
     for name in names {
         if !live.contains(&name) && !threads.waits.borrow().contains(&name) {
-            delete(
-                link,
-                &name,
-                "removing an agent thread an earlier run left for the iPhone",
-            );
+            let back = cx.back();
+            let gone = name.clone();
+            link.cloud.at(Priority::Bulk).delete(&name, move |done| {
+                if let Err(why) = done {
+                    ide_core::diag::report("removing an agent thread an earlier run left for the iPhone", why);
+                }
+                main_soon(move || {
+                    back.with(|cx| unswept(cx, &gone));
+                });
+            });
         }
+    }
+}
+
+/// The sweep removed record `name`; a tab that wrote it since, whose save the bulk delete may have overtaken, writes
+/// its whole thread again.
+fn unswept(cx: &State, name: &str) {
+    let mut rewrite = false;
+    for (session, written) in cx.threads.written.borrow_mut().iter_mut() {
+        if thread_record(session) == name || tail_record(session) == name {
+            forget(written);
+            rewrite = true;
+        }
+    }
+    if rewrite {
+        changed(cx);
     }
 }
 

@@ -18,6 +18,8 @@ pub(super) struct Forward {
     remote: Remote,
     place: PlaceSpec,
     facts: OnceLock<Facts>,
+    /// What stands in while the process that runs the session has not told its facts yet.
+    unknown: OnceLock<Facts>,
 }
 
 impl Forward {
@@ -26,6 +28,7 @@ impl Forward {
             remote,
             place,
             facts: OnceLock::new(),
+            unknown: OnceLock::new(),
         }
     }
 
@@ -47,11 +50,16 @@ impl Forward {
         });
     }
 
+    /// The facts of the session's management; a link that answers later keeps none of a miss, so they are asked
+    /// again until the answer came.
     fn facts(&self) -> &Facts {
-        self.facts.get_or_init(|| {
-            self.wait::<Box<Facts>>(ManageCall::Facts)
-                .map_or_else(|| Facts::of(&Unavailable), |facts| *facts)
-        })
+        if let Some(facts) = self.facts.get() {
+            return facts;
+        }
+        match self.wait::<Box<Facts>>(ManageCall::Facts) {
+            Some(facts) => self.facts.get_or_init(|| *facts),
+            None => self.unknown.get_or_init(|| Facts::of(&Unavailable)),
+        }
     }
 }
 

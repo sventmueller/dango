@@ -9,7 +9,7 @@ use ide_companion::{Backing, Device, Kind, Session, Snapshot, Status, Workspace 
 use ide_wire::TerminalInfo;
 
 use super::state::{Agent, Ids, folder_name, shown};
-use super::view;
+use super::{names, view};
 use crate::bridge::Identity;
 use crate::hub::Hub;
 use crate::tabs::{Tab, Workspace};
@@ -46,7 +46,23 @@ fn backs(agent: &Agent, tab: &Tab) -> bool {
 
 /// Whether a session of `agents` runs behind `tab`.
 pub(crate) fn runs(agents: &[Agent], tab: &Tab) -> bool {
-    agents.iter().any(|agent| backs(agent, tab))
+    backing(agents, tab).is_some()
+}
+
+/// The session of `agents` that runs behind `tab`.
+pub(crate) fn backing<'a>(agents: &'a [Agent], tab: &Tab) -> Option<&'a Agent> {
+    agents.iter().find(|agent| backs(agent, tab))
+}
+
+/// The permission modes the client that shows `agent` reports for its tab, which alone knows Plan+ (E397).
+pub(crate) fn client_modes(hub: &Hub, agent: &Agent) -> Option<Vec<ide_companion::ModeChoice>> {
+    let kept = hub.tabs().kept();
+    let shown = (kept.workspaces.into_iter())
+        .filter(|workspace| workspace.live.is_some())
+        .flat_map(|workspace| workspace.tabs);
+    shown
+        .filter(|tab| backs(agent, tab))
+        .find_map(|tab| tab.client.map(|client| client.modes).filter(|modes| !modes.is_empty()))
 }
 
 /// The server's snapshot under `identity`.
@@ -71,7 +87,7 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
     for workspace in &kept.workspaces {
         let id = ids.workspace(&workspace.folder);
         let mut shown = shown_workspace(hub, workspace, &id, identity);
-        let sessions = (workspace.tabs.iter()).filter_map(|tab| session(tab, workspace, &id, &ids, &mut running));
+        let sessions = (workspace.tabs.iter()).filter_map(|tab| session(hub, tab, workspace, &id, &ids, &mut running));
         let sessions: Vec<Session> = sessions.collect();
         snapshot.sessions.extend(sessions);
         if let Some(orders) = super::orders::sessions(hub, workspace, &id) {
@@ -81,7 +97,7 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
         snapshot.workspaces.push(shown);
     }
     let folders: Vec<PathBuf> = kept.workspaces.iter().map(|w| w.folder.clone()).collect();
-    for (folder, sessions) in orphans(&running, &ids, &folders) {
+    for (folder, sessions) in orphans(hub, &running, &ids, &folders) {
         let id = ids.workspace(&folder);
         if !snapshot.workspaces.iter().any(|shown| shown.id == id) {
             snapshot.workspaces.push(orphan_workspace(hub, &folder, &id, identity));
@@ -95,7 +111,14 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
     snapshot
 }
 
-fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut Running<'_>) -> Option<Session> {
+fn session(
+    hub: &Hub,
+    tab: &Tab,
+    workspace: &Workspace,
+    id: &str,
+    ids: &Ids,
+    running: &mut Running<'_>,
+) -> Option<Session> {
     let client = tab.client.as_ref();
     let mut session = Session {
         id: String::new(),
@@ -106,9 +129,15 @@ fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut 
         status: client.map_or(Status::Idle, |c| c.status),
         agent: tab.agent.clone(),
         finished: client.map_or(0, |c| c.finished),
+        thread: (tab.kind == Kind::Agent)
+            .then(|| client.and_then(|c| c.thread.clone()))
+            .flatten(),
+        // The key a tab was opened under names the iPhone's command for a tab it opened, also after a restart.
+        command: client.and_then(|c| c.command.clone()).or_else(|| tab.key.clone()),
+        tab: tab.kept().then(|| tab.id.clone()),
     };
     match &tab.backing {
-        Backing::Terminal(number) if running.terminals.contains_key(number) => {
+        Backing::Terminal(number) if !tab.stopped && running.terminals.contains_key(number) => {
             running.used_terminals.insert(*number);
             let info = running.terminals.get(number)?;
             session.id = ids.terminal(*number);
@@ -122,10 +151,14 @@ fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut 
         Backing::Agent(_) | Backing::Client if running.agent(tab).is_some() => {
             let agent = running.agent(tab)?;
             let number = agent.id;
-            session.id = ids.agent(number);
+            session.id = names::of_agent(hub, ids, agent, Some(tab));
             session.status = view::status(&agent.thread);
             session.agent = Some(agent.thread.agent().to_owned());
             session.finished = session.finished.max(agent.finished);
+            session.thread = Some(agent.thread.id().to_string());
+            if let Some(command) = hub.companion().opened().command(number) {
+                session.command = Some(command);
+            }
             if client.is_none() {
                 session.detail = ide_agent_host::notices::masked(ide_agent_host::notices::step(&agent.thread));
             }
@@ -136,9 +169,16 @@ fn session(tab: &Tab, workspace: &Workspace, id: &str, ids: &Ids, running: &mut 
             Some(session)
         }
         _ => {
-            // Only the client that shows it has it, so it lasts as long as that client.
-            let client = client.filter(|_| workspace.live.is_some())?;
-            session.id = ids.client(&client.client);
+            if let Some(client) = client.filter(|_| workspace.live.is_some()) {
+                session.id = names::of_client_tab(hub, ids, tab, &client.client);
+                return Some(session);
+            }
+            // Only the client that shows it has it, so it lasts as long as that client; the server's own tab shows
+            // before and after what it runs (E442).
+            if !tab.kept() {
+                return None;
+            }
+            session.id = names::of_kept_tab(hub, ids, tab);
             Some(session)
         }
     }
@@ -154,7 +194,7 @@ fn home_of(cwd: &Path, kept: &[PathBuf]) -> PathBuf {
 }
 
 /// The server's terminals and sessions no tab names, by the kept workspace or the folder they run in.
-fn orphans(running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTreeMap<PathBuf, Vec<Session>> {
+fn orphans(hub: &Hub, running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTreeMap<PathBuf, Vec<Session>> {
     let mut folders: BTreeMap<PathBuf, Vec<Session>> = BTreeMap::new();
     let mut terminals: Vec<&TerminalInfo> = running.terminals.values().collect();
     terminals.sort_by_key(|terminal| terminal.id);
@@ -176,12 +216,15 @@ fn orphans(running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTreeMap<PathB
             },
             agent: None,
             finished: 0,
+            thread: None,
+            command: None,
+            tab: None,
         });
     }
     for agent in running.agents.iter().filter(|a| !running.used_agents.contains(&a.id)) {
         let folder = home_of(agent.thread.cwd(), kept);
         folders.entry(folder.clone()).or_default().push(Session {
-            id: ids.agent(agent.id),
+            id: names::of_agent(hub, ids, agent, None),
             workspace: ids.workspace(&folder),
             kind: Kind::Agent,
             title: agent.thread.title().to_owned(),
@@ -189,6 +232,9 @@ fn orphans(running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTreeMap<PathB
             status: view::status(&agent.thread),
             agent: Some(agent.thread.agent().to_owned()),
             finished: agent.finished,
+            thread: Some(agent.thread.id().to_string()),
+            command: hub.companion().opened().command(agent.id),
+            tab: None,
         });
     }
     folders
@@ -260,9 +306,22 @@ fn orphan_workspace(hub: &Hub, folder: &Path, id: &str, identity: &Identity) -> 
 
 /// The client and its id of what the iPhone knows as `target`, if a connected client has it open.
 pub(crate) fn client_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str) -> Option<(u64, String)> {
+    target_of(hub, agents, ids, target, false)
+}
+
+/// [`client_target`] where the client reports its tabs itself, as one older than protocol 4 does, which opens and
+/// closes them (E443); a newer client follows the server's tabs.
+pub(crate) fn reporting_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str) -> Option<(u64, String)> {
+    target_of(hub, agents, ids, target, true)
+}
+
+fn target_of(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str, reporting: bool) -> Option<(u64, String)> {
     let kept = hub.tabs().kept();
     for workspace in &kept.workspaces {
         let Some(live) = &workspace.live else { continue };
+        if reporting && !live.reports_tabs() {
+            continue;
+        }
         if ids.workspace(&workspace.folder) == target {
             return Some((live.connection, live.client.clone()));
         }
@@ -295,9 +354,10 @@ pub(crate) fn shown_id(hub: &Hub, agents: &[Agent], ids: &Ids, client: &str) -> 
     };
     Some(match &tab.backing {
         Backing::Terminal(number) => ids.terminal(*number),
-        Backing::Agent(_) | Backing::Client => running
-            .agent(tab)
-            .map_or_else(|| ids.client(client), |agent| ids.agent(agent.id)),
+        Backing::Agent(_) | Backing::Client => match running.agent(tab) {
+            Some(agent) => names::of_agent(hub, ids, agent, Some(tab)),
+            None => names::of_client_tab(hub, ids, tab, client),
+        },
     })
 }
 
@@ -338,4 +398,4 @@ pub(crate) fn name_pending(hub: &Hub, agents: &[Agent]) {
 }
 
 #[cfg(test)]
-pub(super) mod tests;
+pub(crate) mod tests;

@@ -1,7 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol this build speaks best.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 4;
+
+/// The first protocol that knows [`Call::Ping`], [`Call::SessionList`], the calls with a client's id
+/// ([`Call::StartSessionOnce`], [`Call::SessionOnce`], [`Call::SessionHandleOnce`]) and their replies, and that
+/// answers a call it cannot read with [`Reply::Malformed`] (docs/phase-29.md, E424, E428, E434).
+pub const SESSIONS_PROTOCOL: u32 = 3;
 
 /// The oldest protocol this build still speaks, so that a client and a server of neighbouring versions agree after an
 /// update until the server restarts (R120).
@@ -76,6 +81,31 @@ pub enum Call {
         id: u64,
         command: String,
     },
+    /// [`Call::StartSession`] under the client's id `key`, made before the first try: a repeated key starts no second
+    /// session but gets the first one's answer, or [`Reply::Running`] while it still starts (E428).
+    StartSessionOnce {
+        key: String,
+        launch: String,
+    },
+    /// [`Call::Session`] under the client's id `once`, which the server runs at most once and keeps with its answer
+    /// over a restart (E424): a repeat gets the recorded answer, [`Reply::Running`] while it runs, or
+    /// [`Reply::Unclear`] when it was running as the server stopped.
+    SessionOnce {
+        id: u64,
+        command: String,
+        once: String,
+    },
+    /// [`Call::SessionHandle`] under the client's id `once`, as [`Call::SessionOnce`].
+    SessionHandleOnce {
+        id: u64,
+        call: String,
+        once: String,
+    },
+    /// Every session the server runs, the released ones included, with the agent's id of each; answered with
+    /// [`Reply::SessionList`].
+    SessionList,
+    /// The client's sign of life; answered with [`Reply::Pong`].
+    Ping,
     /// Runs an `ide_session::HandleCall` on the session's handle; answered with [`Reply::Answer`].
     SessionHandle {
         id: u64,
@@ -168,6 +198,45 @@ pub enum Call {
     /// Asks the Software Factory in the server an `ide_leitstand::wire::Call` in JSON text (stage 4); answered with
     /// [`Reply::Answer`] carrying the call's JSON value, `None` where the server runs no factory, as under Linux.
     Factory(String),
+    /// The tabs of the workspace `workspace`, of every workspace of the list when `None`; answered with
+    /// [`Reply::Tabs`] (docs/phase-30.md, E436).
+    Tabs {
+        #[serde(default)]
+        workspace: Option<String>,
+    },
+    /// Opens a tab and starts what it runs, once per key (E437); answered with [`Reply::Tab`], with
+    /// [`Reply::Running`] or [`Reply::Unclear`] like [`Call::StartSessionOnce`]. In an untrusted folder the tab is
+    /// opened and nothing starts (E22).
+    OpenTab(crate::NewTab),
+    /// Starts the session or terminal of tab `tab` where none runs, as after a restart of the server or once its folder
+    /// is trusted: an agent resumes its conversation. A client may give the launch, the tab's own is taken otherwise;
+    /// answered like [`Call::OpenTab`].
+    StartTab {
+        key: String,
+        tab: String,
+        #[serde(default)]
+        launch: Option<String>,
+    },
+    /// Closes the tab on every device and ends its session or terminal (E438); a tab that is gone already counts as
+    /// closed.
+    CloseTab {
+        tab: String,
+    },
+    /// Answered with [`Reply::Stale`] when the workspace's tabs moved past `revision`, the one the client saw.
+    RenameTab {
+        tab: String,
+        title: String,
+        revision: u64,
+    },
+    /// Puts the tab at place `to` among its workspace's tabs; answered like [`Call::RenameTab`].
+    MoveTab {
+        tab: String,
+        to: usize,
+        revision: u64,
+    },
+    /// Puts a tab a client opened without the server on the list, or finds the one it has (R162); answered with
+    /// [`Reply::Tab`].
+    RegisterTab(crate::KnownTab),
 }
 
 /// Whether a call may come over the server's network listener, where paired devices connect (E293, E321).
@@ -197,6 +266,11 @@ impl Call {
             | Call::StartSession(_)
             | Call::Session { .. }
             | Call::SessionHandle { .. }
+            | Call::StartSessionOnce { .. }
+            | Call::SessionOnce { .. }
+            | Call::SessionHandleOnce { .. }
+            | Call::SessionList
+            | Call::Ping
             | Call::EndSession { .. }
             | Call::Sessions
             | Call::Answer { .. }
@@ -213,7 +287,14 @@ impl Call {
             | Call::CompanionThread { .. }
             | Call::CompanionCommand(_)
             | Call::CompanionBridge
-            | Call::Factory(_) => Reach::Anywhere,
+            | Call::Factory(_)
+            | Call::Tabs { .. }
+            | Call::OpenTab(_)
+            | Call::StartTab { .. }
+            | Call::CloseTab { .. }
+            | Call::RenameTab { .. }
+            | Call::MoveTab { .. }
+            | Call::RegisterTab(_) => Reach::Anywhere,
             Call::PairingCode | Call::PairDevice { .. } => Reach::Local("pairing"),
             Call::Devices => Reach::Local("the list of devices"),
             Call::RevokeDevice { .. } => Reach::Local("revoking a device"),
@@ -268,6 +349,52 @@ pub enum Reply {
     Stale(u64),
     /// The answer to [`Call::BrowseFolders`].
     Folders(crate::FolderList),
+    /// The answer to [`Call::Ping`], with the server's instance, which changes with every start.
+    Pong { instance: String },
+    /// The answer to [`Call::SessionList`].
+    SessionList(Vec<SessionEntry>),
+    /// The call of that client's id still runs; asking again under the same id gets its answer once it has one.
+    Running,
+    /// The call of that client's id may or may not have taken effect, as the server stopped while it ran; it is not
+    /// run again.
+    Unclear { reason: String },
+    /// The server could not read the call, as its protocol or format differs from the client's.
+    Malformed { reason: String },
+    /// The answer to [`Call::Tabs`].
+    Tabs(Vec<crate::TabList>),
+    /// The tab a call opened, started, found or registered.
+    Tab(crate::TabEntry),
+}
+
+/// One session in [`Reply::SessionList`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionEntry {
+    pub id: u64,
+    /// The agent's id of the conversation, which a tab coming back looks for.
+    pub resume: Option<String>,
+    /// Whether the agent was released while idle; a call to the session starts it again.
+    pub parked: bool,
+}
+
+/// The id of call `body` and why it cannot be read, where the body is a call with a readable id that does not fit
+/// [`Message`]; the server answers such a call with [`Reply::Malformed`] instead of ending the connection.
+pub fn unreadable_call(body: &[u8]) -> Option<(i64, String)> {
+    unreadable(body, "call")
+}
+
+/// The id of reply `body` and why it cannot be read, where it is a reply with a readable id that does not fit
+/// [`Message`], as one of a newer server's.
+pub fn unreadable_reply(body: &[u8]) -> Option<(i64, String)> {
+    unreadable(body, "reply")
+}
+
+fn unreadable(body: &[u8], kind: &str) -> Option<(i64, String)> {
+    let error = Message::from_body(body).err()?;
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    if value.get("type")?.as_str()? != kind {
+        return None;
+    }
+    Some((value.get("id")?.as_i64()?, error.to_string()))
 }
 
 /// What the server reports on its own.
@@ -297,7 +424,14 @@ pub enum Event {
     Ask { id: i64, ask: Ask },
     /// A command of the iPhone only a Mac client can carry out, an `ide_companion::Action` in JSON text addressed with
     /// the client's ids; the client answers with [`Call::Answer`] of the same id carrying an `ide_companion::Forwarded`.
-    CompanionAsk { id: i64, action: String },
+    CompanionAsk {
+        id: i64,
+        action: String,
+        /// The iPhone's id of the command, which the client ties to the message it sends; absent from an older
+        /// server.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        command: Option<String>,
+    },
     /// The server started a session or a terminal while no client was connected, which a client reports its windows
     /// for, to hear what it opens.
     TabsPending,
@@ -312,6 +446,9 @@ pub enum Event {
     /// A question of the Software Factory to a Mac client, an `ide_leitstand::wire::Ask` in JSON text, for what the
     /// server never reads itself (R126); the client answers with [`Call::Answer`] of the same id.
     FactoryAsk { id: i64, ask: String },
+    /// The tabs of workspace `workspace` changed and are now at this revision; only to clients of
+    /// [`crate::TABS_PROTOCOL`] or later.
+    TabsChanged { workspace: String, revision: u64 },
 }
 
 impl Event {
@@ -319,6 +456,7 @@ impl Event {
     pub fn protocol(&self) -> u32 {
         match self {
             Event::WorkspacesChanged { .. } => crate::WORKSPACES_PROTOCOL,
+            Event::TabsChanged { .. } => crate::TABS_PROTOCOL,
             _ => OLDEST_PROTOCOL,
         }
     }
@@ -463,6 +601,10 @@ pub struct Status {
     /// a server too old to say.
     #[serde(default)]
     pub running: Option<Vec<String>>,
+    /// The server's clock when it answered, in milliseconds since 1970, so a client can tell how far its own is off;
+    /// `None` from a server too old to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

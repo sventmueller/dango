@@ -72,6 +72,16 @@ impl Hub {
                 hub.companion.changed();
             }
         });
+        let listening = Arc::downgrade(&hub);
+        hub.tabs.on_tabs_changed(move |workspace, revision| {
+            if let Some(hub) = listening.upgrade() {
+                hub.broadcast(&Event::TabsChanged {
+                    workspace: workspace.to_owned(),
+                    revision,
+                });
+                hub.companion.changed();
+            }
+        });
         hub
     }
 
@@ -95,6 +105,10 @@ impl Hub {
             icloud: self.cloud.lock_ignoring_poison().as_ref().map(|report| report()),
             factory_off: self.factory_off_why().map(str::to_owned),
             running: None,
+            now_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .and_then(|since| u64::try_from(since.as_millis()).ok()),
         }
     }
 
@@ -137,6 +151,8 @@ impl Hub {
 
     /// Tells every client, then ends the server.
     pub fn end(&self, ending: Ending) {
+        self.agents.flush_once();
+        self.companion.once().flush();
         self.broadcast(&Event::Ending);
         (self.end)(ending);
     }
@@ -166,9 +182,15 @@ impl Hub {
     }
 
     /// Keeps the workspaces and tabs Mac clients report in `file`, the server's own state (E294), starting with what
-    /// it holds.
+    /// it holds, and beside it the commands the iPhone sent (E416).
     pub fn keep_tabs(&self, file: std::path::PathBuf) {
+        let commands = file.with_file_name("server-commands.json");
+        self.companion.once().keep_in(commands, crate::cloud::bridge::now_ms());
+        let calls = file.with_file_name("server-session-calls.json");
+        self.agents.keep_once_in(calls, crate::cloud::bridge::now_ms());
+        let prompts = file.with_file_name("server-prompts");
         self.tabs.keep_in(file);
+        self.agents.keep_prompts_in(prompts);
     }
 
     /// Gives the iPhone's bridge who the server is, as the server app finds it on a Mac.

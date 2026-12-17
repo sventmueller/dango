@@ -76,7 +76,7 @@ fn show_field(cx: &AppContext, view: u64) {
     }
 }
 
-/// Names the tab of view `view` after `title`, or the terminal when the program set none.
+/// Names the tab of view `view` after `title`, else after the server's tab it shows, else the terminal.
 fn show_title(cx: &AppContext, view: u64, title: Option<String>) {
     let (Some(tab), Some(window)) = (
         cx.terminals().tab_of(view),
@@ -84,6 +84,7 @@ fn show_title(cx: &AppContext, view: u64, title: Option<String>) {
     ) else {
         return;
     };
+    let title = title.or_else(|| crate::server_tabs::title_of(cx, view));
     if let Some(controller) = cx.windows().get(window.get()) {
         controller.set_tab_title(tab, title.as_deref().unwrap_or_else(|| t("Terminal")));
     }

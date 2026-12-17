@@ -1,7 +1,6 @@
 //! What the server holds, read through the hub: its agent sessions with their threads, the ids the iPhone knows its
 //! workspaces and sessions by, and the name and prefix of this machine.
 
-use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -15,7 +14,7 @@ use crate::hub::Hub;
 /// How long a question to the agents' thread may take.
 const ASK: Duration = Duration::from_secs(5);
 /// The client number the bridge asks the agents' thread with; real clients count up from 1.
-const CLIENT: u64 = u64::MAX;
+pub(crate) const CLIENT: u64 = u64::MAX;
 
 /// An agent session of the server with its thread.
 pub(crate) struct Agent {
@@ -32,15 +31,11 @@ pub(crate) struct Ids {
     pub(crate) prefix: String,
 }
 
-fn hash(value: impl Hash) -> u64 {
-    let mut hasher = std::hash::DefaultHasher::new();
-    value.hash(&mut hasher);
-    hasher.finish()
-}
+mod stable;
 
 impl Ids {
     pub(crate) fn workspace(&self, folder: &Path) -> String {
-        format!("{}-w{:016x}", self.prefix, hash(folder))
+        format!("{}-w{:016x}", self.prefix, stable::of_path(folder))
     }
 
     pub(crate) fn terminal(&self, id: u64) -> String {
@@ -51,9 +46,22 @@ impl Ids {
         format!("{}-a{id}", self.prefix)
     }
 
+    /// The session id of a tab the server keeps while nothing of it runs, by the server's id of the tab.
+    pub(crate) fn tab(&self, id: &str) -> String {
+        format!("{}-x{id}", self.prefix)
+    }
+
+    /// The server's tab `session` names, if it is one of this server's.
+    pub(crate) fn tab_of<'a>(&self, session: &'a str) -> Option<&'a str> {
+        session
+            .strip_prefix(&self.prefix)?
+            .strip_prefix("-x")
+            .filter(|id| !id.is_empty())
+    }
+
     /// The session id of a tab only the client that shows it has, by the client's id of it.
     pub(crate) fn client(&self, client: &str) -> String {
-        format!("{}-c{:016x}", self.prefix, hash(client))
+        format!("{}-c{:016x}", self.prefix, stable::of_str(client))
     }
 
     /// Whether `session` names the tab the client knows as `client`.
@@ -80,21 +88,84 @@ fn ask(post: impl FnOnce(crate::agents::Answer)) -> Option<Reply> {
     receiver.recv_timeout(ASK).ok()
 }
 
-/// Runs `command` on agent session `id`; `None` when the session is gone or did not answer in time.
-pub(crate) fn command(hub: &Hub, id: u64, command: &Command) -> Option<SessionReply> {
-    let json = serde_json::to_string(command).ok()?;
-    match ask(|answer| hub.agents().command(CLIENT, id, json, answer))? {
-        Reply::Answer(Some(json)) => serde_json::from_str(&json).ok(),
-        _ => None,
+/// How a command to an agent session ended.
+#[derive(Debug)]
+pub(crate) enum Asked {
+    Reply(Box<SessionReply>),
+    /// The server does not run the session.
+    Gone,
+    /// The command did not run, for the reason the agents' thread gave.
+    NotRun(String),
+    /// Whether the command took effect is unknown: its answer did not come in time, or the agents' thread stopped
+    /// while it ran.
+    Unknown,
+}
+
+impl Asked {
+    pub(crate) fn reply(self) -> Option<SessionReply> {
+        match self {
+            Asked::Reply(reply) => Some(*reply),
+            Asked::Gone | Asked::NotRun(_) | Asked::Unknown => None,
+        }
     }
 }
 
-/// Runs `call` on the handle of agent session `id`; `None` when the session is gone or did not answer in time.
-pub(crate) fn handle(hub: &Hub, id: u64, call: &HandleCall) -> Option<HandleReply> {
-    let json = serde_json::to_string(call).ok()?;
-    match ask(|answer| hub.agents().handle(id, json, answer))? {
-        Reply::Answer(Some(json)) => serde_json::from_str(&json).ok(),
-        _ => None,
+/// Runs `command` on agent session `id`; `None` when the session is gone or did not answer in time.
+pub(crate) fn command(hub: &Hub, id: u64, command: &Command) -> Option<SessionReply> {
+    ask_command(hub, id, command).reply()
+}
+
+/// Runs `command` on agent session `id`, telling a session that is gone from an answer that did not come.
+pub(crate) fn ask_command(hub: &Hub, id: u64, command: &Command) -> Asked {
+    let Ok(json) = serde_json::to_string(command) else {
+        return Asked::NotRun(String::new());
+    };
+    asked(ask(|answer| hub.agents().command(CLIENT, id, json, answer)))
+}
+
+/// What the agents' thread's answer `reply` says of a command.
+fn asked(reply: Option<Reply>) -> Asked {
+    match reply {
+        None => Asked::Unknown,
+        Some(Reply::Answer(Some(json))) => {
+            serde_json::from_str(&json).map_or(Asked::Unknown, |reply| Asked::Reply(Box::new(reply)))
+        }
+        Some(Reply::Answer(None)) => Asked::Gone,
+        Some(Reply::Refused { reason }) if reason == crate::agents::UNKNOWN => Asked::Unknown,
+        Some(Reply::Refused { reason }) => Asked::NotRun(reason),
+        Some(_) => Asked::Unknown,
+    }
+}
+
+/// Sends `prompt` to agent session `id` under the iPhone's command `key`, so the server keeps it until its agent
+/// takes it (C1); without a key as [`ask_command`] does.
+pub(crate) fn ask_send(hub: &Hub, id: u64, prompt: ide_session::Prompt, key: Option<&str>) -> Asked {
+    let Some(key) = key else {
+        return ask_command(hub, id, &Command::Send(prompt));
+    };
+    asked(ask(|answer| hub.agents().send_keyed(id, prompt, key, answer)))
+}
+
+/// How a call to the handle of an agent session ended.
+#[derive(Debug)]
+pub(crate) enum HandleAsked {
+    Reply(HandleReply),
+    /// The server does not run the session, or the call did not run.
+    NotRun,
+    /// Its answer did not come in time, so whether it took effect is unknown.
+    Unknown,
+}
+
+/// Runs `call` on the handle of agent session `id`, telling an answer that did not come from one that says no.
+pub(crate) fn ask_handle(hub: &Hub, id: u64, call: &HandleCall) -> HandleAsked {
+    let Ok(json) = serde_json::to_string(call) else {
+        return HandleAsked::NotRun;
+    };
+    match ask(|answer| hub.agents().handle(id, json, answer)) {
+        None => HandleAsked::Unknown,
+        Some(Reply::Answer(Some(json))) => serde_json::from_str(&json).map_or(HandleAsked::Unknown, HandleAsked::Reply),
+        Some(Reply::Refused { reason }) if reason == crate::agents::UNKNOWN => HandleAsked::Unknown,
+        Some(_) => HandleAsked::NotRun,
     }
 }
 
@@ -112,15 +183,21 @@ pub(crate) fn checkpoints(hub: &Hub, id: u64) -> Option<crate::agents::Kept> {
 
 /// Agent session `id` with its thread, while the server runs it.
 pub(crate) fn agent(hub: &Hub, id: u64) -> Option<Agent> {
-    threads(hub, Some(vec![id])).pop()
+    threads(hub, Some(vec![id]))?.pop()
 }
 
-/// The agent sessions the server runs, with their threads.
+/// The agent sessions the server runs, with their threads; none when the agents' thread did not answer in time.
 pub(crate) fn agents(hub: &Hub) -> Vec<Agent> {
+    running(hub).unwrap_or_default()
+}
+
+/// The agent sessions the server runs, with their threads; `None` when the agents' thread did not answer in time,
+/// which says nothing about which run (E405).
+pub(crate) fn running(hub: &Hub) -> Option<Vec<Agent>> {
     threads(hub, None)
 }
 
-fn threads(hub: &Hub, ids: Option<Vec<u64>>) -> Vec<Agent> {
+fn threads(hub: &Hub, ids: Option<Vec<u64>>) -> Option<Vec<Agent>> {
     let (sender, receiver) = mpsc::channel();
     hub.agents().threads(
         ids,
@@ -128,14 +205,13 @@ fn threads(hub: &Hub, ids: Option<Vec<u64>>) -> Vec<Agent> {
             let _ = sender.send(threads);
         }),
     );
-    let threads = receiver.recv_timeout(ASK).unwrap_or_default();
-    (threads.into_iter())
-        .map(|(id, thread)| Agent {
-            id,
-            thread,
-            finished: hub.agents().finished(id),
-        })
-        .collect()
+    let threads = receiver.recv_timeout(hub.agents().patience()).ok()?;
+    let agents = (threads.into_iter()).map(|(id, thread)| Agent {
+        id,
+        thread,
+        finished: hub.agents().finished(id),
+    });
+    Some(agents.collect())
 }
 
 pub(crate) fn folder_name(folder: &Path) -> String {
@@ -173,11 +249,7 @@ pub(crate) fn prefix() -> String {
         .ok()
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()))
-        .unwrap_or_else(|| {
-            let mut hasher = std::hash::DefaultHasher::new();
-            host_name().hash(&mut hasher);
-            format!("{:016x}", hasher.finish())
-        });
+        .unwrap_or_else(|| format!("{:016x}", stable::of_str(&host_name())));
     let bundle: String = (ide_core::identity::identity().bundle_id.bytes())
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -241,7 +313,10 @@ mod tests {
     fn a_session_the_server_does_not_run_answers_nothing() {
         let hub = Hub::new("9.9.9", |_| {});
         assert!(command(&hub, 41, &Command::Thread).is_none());
-        assert!(handle(&hub, 41, &HandleCall::SessionId).is_none());
+        assert!(matches!(
+            ask_handle(&hub, 41, &HandleCall::SessionId),
+            HandleAsked::Reply(_) | HandleAsked::NotRun
+        ));
         assert!(checkpoints(&hub, 41).is_none());
         assert!(agent(&hub, 41).is_none());
         assert!(agents(&hub).is_empty());

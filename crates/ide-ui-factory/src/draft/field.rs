@@ -3,7 +3,7 @@
 //! in the draft's folder.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -62,6 +62,12 @@ pub(super) struct Description {
     owner: Rc<Owner>,
     /// The draft's file of each attachment seen, by its key.
     kept: RefCell<BTreeMap<String, DraftFile>>,
+    /// The attachments the app copies into the draft's folder now, by their key (E430).
+    copying: RefCell<BTreeSet<String>>,
+    /// The attachments the app could not copy, which are not tried again.
+    failed: RefCell<BTreeSet<String>>,
+    /// The files are being read for the draft, which takes in a copy that came at once itself.
+    reading: Cell<bool>,
 }
 
 impl Description {
@@ -103,6 +109,9 @@ impl Description {
             frame,
             owner,
             kept: RefCell::new(BTreeMap::new()),
+            copying: RefCell::default(),
+            failed: RefCell::default(),
+            reading: Cell::new(false),
         }
     }
 
@@ -137,8 +146,28 @@ impl Description {
         self.owner.quiet.set(false);
     }
 
+    /// Whether files are still read into the field or copied into the draft's folder, which a start waits for.
     pub(super) fn arriving(&self) -> bool {
-        self.field.arriving()
+        self.field.arriving() || self.copying()
+    }
+
+    /// Whether the app still copies files into the draft's folder.
+    pub(super) fn copying(&self) -> bool {
+        !self.copying.borrow().is_empty()
+    }
+
+    /// The copy of the attachment `key` came, or none could be made; whether the draft is to read its files again.
+    pub(super) fn copied(&self, key: &str, path: Option<PathBuf>) -> bool {
+        self.copying.borrow_mut().remove(key);
+        match path {
+            Some(path) => {
+                self.kept.borrow_mut().insert(key.to_string(), DraftFile::Copy { path });
+            }
+            None => {
+                self.failed.borrow_mut().insert(key.to_string());
+            }
+        }
+        !self.reading.get()
     }
 
     #[cfg(feature = "selftest")]
@@ -156,44 +185,71 @@ impl Description {
         self.field.set_attachments(Vec::new());
     }
 
-    /// The draft's files for the field's attachments, copying what comes from outside the project into the draft's
-    /// folder the first time it shows up.
+    /// The draft's files for the field's attachments; what comes from outside the project is copied into the draft's
+    /// folder the first time it shows up, and joins once the copy came.
     pub(super) fn files(&self, tab: &DraftTab) -> Vec<DraftFile> {
         let root = tab.root();
         let mut files = Vec::new();
+        self.reading.set(true);
         for attachment in self.field.attachments() {
             let Some(key) = key(&attachment) else { continue };
             if let Some(file) = self.kept.borrow().get(&key) {
                 files.push(file.clone());
                 continue;
             }
-            let Some(file) = kept(&attachment, root, tab.id()) else {
-                continue;
-            };
-            self.kept.borrow_mut().insert(key, file.clone());
-            files.push(file);
+            match placed(&attachment, root) {
+                Ok(file) => {
+                    self.kept.borrow_mut().insert(key, file.clone());
+                    files.push(file);
+                }
+                Err(Some(copy)) => {
+                    self.copy(tab, key.clone(), copy);
+                    files.extend(self.kept.borrow().get(&key).cloned());
+                }
+                Err(None) => {}
+            }
         }
+        self.reading.set(false);
         files.dedup();
         files
     }
+
+    /// Has the app copy `file`, the attachment `key`, into the draft's folder, once.
+    fn copy(&self, tab: &DraftTab, key: String, file: KeptFile) {
+        if self.failed.borrow().contains(&key) || !self.copying.borrow_mut().insert(key.clone()) {
+            return;
+        }
+        let back = objc2::rc::Weak::from(tab);
+        let then = Box::new(move |path: Option<PathBuf>| {
+            if let Some(tab) = back.load() {
+                tab.copied(&key, path);
+            }
+        });
+        host().keep_file(tab.root(), tab.id(), file, then);
+    }
 }
 
-/// The draft's file for `attachment`, a copy kept by the app where it does not lie in the project at `root`.
-fn kept(attachment: &Attachment, root: &Path, draft: &str) -> Option<DraftFile> {
-    let keep = |file: KeptFile| host().keep_file(root, draft, file);
+/// The draft's file for `attachment` where it lies in the project at `root`; else what the app is to copy into the
+/// draft's folder, none for what cannot come along.
+fn placed(attachment: &Attachment, root: &Path) -> Result<DraftFile, Option<KeptFile>> {
     match attachment {
         Attachment::File { path, .. } | Attachment::Selection { path, .. } => {
-            DraftFile::of(path, root, || keep(KeptFile::File(path.clone())))
+            let mut copy = None;
+            DraftFile::of(path, root, || {
+                copy = Some(KeptFile::File(path.clone()));
+                None
+            })
+            .ok_or(copy)
         }
         Attachment::Image { name, media_type, data } => {
             let name = name.clone().unwrap_or_else(|| picture_name(media_type));
-            keep(KeptFile::Picture(name, data.to_vec())).map(|path| DraftFile::Copy { path })
+            Err(Some(KeptFile::Picture(name, data.to_vec())))
         }
         Attachment::External { label, text, .. } => {
-            keep(KeptFile::Picture(text_name(label), text.clone().into_bytes())).map(|path| DraftFile::Copy { path })
+            Err(Some(KeptFile::Picture(text_name(label), text.clone().into_bytes())))
         }
         #[expect(unreachable_patterns, reason = "the enum may grow")]
-        _ => None,
+        _ => Err(None),
     }
 }
 

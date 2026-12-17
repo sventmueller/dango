@@ -187,40 +187,73 @@ fn shown_elsewhere(cx: &AppContext, controller: &WindowController, root: &Path) 
 }
 
 /// Opens the session of the current role of `order` in `root` as an AI tab of `window`, or brings it to the front;
-/// false when the order has no running session the AI tab can follow.
-pub(crate) fn open_tab(cx: &AppContext, window: WindowId, root: &Path, order: &OrderId) -> bool {
+/// `missed` runs where the order has no running session the AI tab can follow, later where a server runs it (E430).
+pub(crate) fn open_tab(
+    cx: &AppContext,
+    window: WindowId,
+    root: &Path,
+    order: &OrderId,
+    missed: impl FnOnce() + 'static,
+) {
     let Some(controller) = cx.windows().get(window.get()) else {
-        return false;
+        return missed();
     };
     if remote::served_at(cx, root) {
-        return attach_server_tab(cx, &controller, root, order);
+        return attach_server_tab(cx, window, root, order, missed);
     }
     let Some(found) = cx.leitstand().order_session(root, order) else {
-        return false;
+        return missed();
     };
-    attach_tab(cx, &controller, found)
+    attach_tab(cx, &controller, found, missed);
 }
 
-fn attach_tab(cx: &AppContext, controller: &WindowController, found: Found) -> bool {
+fn attach_tab(cx: &AppContext, controller: &WindowController, found: Found, missed: impl FnOnce() + 'static) {
     let attach = ide_ui_agent::Attach {
         session: found.id,
         badge: found.badge,
         title: found.title,
         sessions: tab_sessions(cx.back()),
     };
-    ide_ui_agent::attach(controller, cx.agent(), attach).is_some()
+    ide_ui_agent::attach(controller, cx.agent(), attach, opened_or(missed));
 }
 
-/// Opens the AI tab on the session of `order` in the server's factory.
-fn attach_server_tab(cx: &AppContext, controller: &WindowController, root: &Path, order: &OrderId) -> bool {
+/// What hands an attach's outcome on: nothing once the tab opened, `missed` where it did not.
+fn opened_or(missed: impl FnOnce() + 'static) -> impl FnOnce(Option<std::rc::Rc<ide_ui_agent::AgentTab>>) + 'static {
+    move |tab| {
+        if tab.is_none() {
+            missed();
+        }
+    }
+}
+
+/// Opens the AI tab on the session of `order` in the server's factory, once the factory named it (E430).
+fn attach_server_tab(cx: &AppContext, window: WindowId, root: &Path, order: &OrderId, missed: impl FnOnce() + 'static) {
     let call = ide_leitstand::wire::Call::OrderSession(root.to_path_buf(), order.clone());
-    let Some(found) = remote::ask::<Option<ide_leitstand::wire::FoundSession>>(cx, &call).flatten() else {
-        return false;
-    };
+    let root = root.to_path_buf();
+    remote::call_then(cx, call, move |cx, answer| {
+        let found = answer
+            .ok()
+            .and_then(|value| serde_json::from_value(value).ok())
+            .flatten();
+        let controller = cx.windows().get(window.get());
+        match (found, controller) {
+            (Some(found), Some(controller)) => attach_found(cx, &controller, &root, found, missed),
+            _ => missed(),
+        }
+    });
+}
+
+fn attach_found(
+    cx: &AppContext,
+    controller: &WindowController,
+    root: &Path,
+    found: ide_leitstand::wire::FoundSession,
+    missed: impl FnOnce() + 'static,
+) {
     let (session, sessions) = match remote::is_remote(root) {
         true => {
             let Some(there) = remote::there(cx, root) else {
-                return false;
+                return missed();
             };
             let slot = there.slot;
             (
@@ -239,13 +272,15 @@ fn attach_server_tab(cx: &AppContext, controller: &WindowController, root: &Path
         title: found.title,
         sessions,
     };
-    ide_ui_agent::attach(controller, cx.agent(), attach).is_some()
+    ide_ui_agent::attach(controller, cx.agent(), attach, opened_or(missed));
 }
 
 /// The panel's list of `root`'s orders, from the runtime that runs them.
 pub(crate) fn panel(cx: &AppContext, root: &Path) -> Option<ide_factory::panel::Panel> {
     if remote::served_at(cx, root) {
-        return remote::ask::<Option<_>>(cx, &ide_leitstand::wire::Call::Panel(root.to_path_buf())).flatten();
+        return remote::read::<Option<_>>(cx, &ide_leitstand::wire::Call::Panel(root.to_path_buf()))
+            .answer()
+            .flatten();
     }
     cx.leitstand().panel(root)
 }
@@ -253,7 +288,9 @@ pub(crate) fn panel(cx: &AppContext, root: &Path) -> Option<ide_factory::panel::
 /// Whether the factory of `root` read its logs, in the runtime that runs its orders.
 pub(crate) fn has(cx: &AppContext, root: &Path) -> bool {
     if remote::served_at(cx, root) {
-        return remote::ask(cx, &ide_leitstand::wire::Call::Has(root.to_path_buf())).unwrap_or(false);
+        return remote::read(cx, &ide_leitstand::wire::Call::Has(root.to_path_buf()))
+            .answer()
+            .unwrap_or(false);
     }
     cx.leitstand().has(root)
 }
@@ -261,7 +298,9 @@ pub(crate) fn has(cx: &AppContext, root: &Path) -> bool {
 /// Whether a session of an order works in `folder` or below it.
 pub(crate) fn working_in(cx: &AppContext, folder: &Path) -> bool {
     if remote::served_at(cx, folder) {
-        return remote::ask(cx, &ide_leitstand::wire::Call::WorkingIn(folder.to_path_buf())).unwrap_or(false);
+        return remote::read(cx, &ide_leitstand::wire::Call::WorkingIn(folder.to_path_buf()))
+            .answer()
+            .unwrap_or(false);
     }
     ide_leitstand::SessionAccess(cx.leitstand()).working_in(folder)
 }
@@ -269,7 +308,9 @@ pub(crate) fn working_in(cx: &AppContext, folder: &Path) -> bool {
 /// The sessions of `root`'s orders that work now, for the activity view.
 pub(crate) fn activity(cx: &AppContext, root: &Path) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
     if remote::served_at(cx, root) {
-        return remote::ask(cx, &ide_leitstand::wire::Call::Activity(root.to_path_buf())).unwrap_or_default();
+        return remote::read(cx, &ide_leitstand::wire::Call::Activity(root.to_path_buf()))
+            .answer()
+            .unwrap_or_default();
     }
     ide_leitstand::SessionAccess(cx.leitstand()).activity(root)
 }
@@ -279,7 +320,7 @@ pub(crate) fn stop_turn(cx: &AppContext, root: &Path, key: &ide_factory::Session
     let call = ide_leitstand::wire::Call::StopTurn(key.clone());
     if remote::is_remote(root) {
         if let Some(there) = remote::there(cx, root) {
-            remote::tell_there(&there, &call);
+            remote::tell_there(cx, there, call);
         }
         return;
     }
@@ -382,10 +423,12 @@ mod tests {
         assert!(!working_in(&cx, root));
         assert!(activity(&cx, root).is_empty());
         stop_turn(&cx, root, &ide_factory::SessionKey("s1".into()));
-        assert!(
-            !open_tab(&cx, WindowId::new(1), root, &OrderId("o1".into())),
-            "no such window"
-        );
+        let missed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let heard = std::rc::Rc::clone(&missed);
+        open_tab(&cx, WindowId::new(1), root, &OrderId("o1".into()), move || {
+            heard.set(true)
+        });
+        assert!(missed.get(), "no such window");
     }
 }
 

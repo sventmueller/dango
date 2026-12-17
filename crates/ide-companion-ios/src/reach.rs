@@ -103,6 +103,7 @@ fn read(cloud: &Cloud) {
                 changed
             });
             if flipped == Some(true) {
+                crate::outbox::deliver::kick(mtm);
                 // SAFETY: posting a named notification without object or user info has no further requirements.
                 unsafe {
                     NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(REACH), None);

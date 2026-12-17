@@ -357,18 +357,39 @@ impl Talk {
         }
     }
 
-    /// Looks after a while whether the Mac took command `id`; it deletes what it carried out (E241).
+    /// Looks after a while whether the Mac took command `id`, which it deletes once carried out (E241), and whether
+    /// its receipt refused it (E408).
     fn watch(&self, id: String) {
         self.back.later(MAC_WAIT, move |talk| {
             let back = talk.back.clone();
             with_cloud(talk.mtm, |cloud| {
+                let receipts = cloud.clone();
                 cloud.fetch(&format!("cmd-{id}"), &[], move |found| {
                     if matches!(found, Ok(Some(_))) {
-                        back.run(|talk| talk.mac_silent());
+                        return back.run(|talk| talk.mac_silent());
                     }
+                    crate::remote::answer(&receipts, &id, false, move |read| {
+                        if let Ok(Some((ide_companion::Outcome::Refused(why), _))) = read {
+                            back.run(move |talk| talk.mac_refused(&why));
+                        }
+                    });
                 });
             });
         });
+    }
+
+    fn mac_refused(&self, why: &str) {
+        if self.ended.get() {
+            return;
+        }
+        self.send(&realtime::note(&format!(
+            "The Mac refused the last command: {why} Tell the user briefly that it was not carried out and why."
+        )));
+        if self.responding.get() || self.calls.get() > 0 {
+            self.tell_when_done.set(true);
+        } else {
+            self.send(&realtime::bare("response.create"));
+        }
     }
 
     fn mac_silent(&self) {

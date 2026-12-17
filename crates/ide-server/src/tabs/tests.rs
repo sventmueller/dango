@@ -13,6 +13,9 @@ fn reported_tab(client: &str, kind: Kind, backing: Backing) -> ReportedTab {
         finished: 0,
         backing,
         thread: None,
+        modes: Vec::new(),
+        command: None,
+        tab: None,
     }
 }
 
@@ -41,6 +44,7 @@ fn the_workspaces_and_their_server_tabs_outlive_the_client_and_a_restart() {
     tabs.keep_in(file.clone());
     let adopt = tabs.report(
         1,
+        ide_wire::SESSIONS_PROTOCOL,
         report(
             "/w/app",
             vec![
@@ -89,11 +93,12 @@ fn a_session_opened_without_a_client_is_adopted_by_the_next_one() {
         ),
     );
     assert!(
-        tabs.report(1, report("/w/app", Vec::new())).is_empty(),
+        tabs.report(1, ide_wire::SESSIONS_PROTOCOL, report("/w/app", Vec::new()))
+            .is_empty(),
         "nothing to open before the agent named its session"
     );
     tabs.named(42, "conv-42");
-    let adopt = tabs.report(1, report("/w/app", Vec::new()));
+    let adopt = tabs.report(1, ide_wire::SESSIONS_PROTOCOL, report("/w/app", Vec::new()));
     assert_eq!(
         adopt,
         [Adopt::Agent {
@@ -105,6 +110,7 @@ fn a_session_opened_without_a_client_is_adopted_by_the_next_one() {
     );
     let shown = tabs.report(
         1,
+        ide_wire::SESSIONS_PROTOCOL,
         report(
             "/w/app",
             vec![reported_tab("a9", Kind::Agent, Backing::Agent("conv-42".into()))],
@@ -128,7 +134,7 @@ fn a_pending_terminal_survives_a_report_from_another_folder() {
         Path::new("/w/other"),
         Tab::pending(Kind::Terminal, "zsh", Backing::Terminal(3), None, None),
     );
-    let adopt = tabs.report(1, report("/w/app", Vec::new()));
+    let adopt = tabs.report(1, ide_wire::SESSIONS_PROTOCOL, report("/w/app", Vec::new()));
     assert_eq!(
         adopt,
         [Adopt::Terminal {
@@ -165,7 +171,7 @@ fn a_trusted_folder_with_orders_stays_after_the_client_and_a_restart_for_the_fac
         with_orders("/w/untrusted", false, None),
         with_orders("/w/remote", true, Some("host")),
     ];
-    tabs.report(1, reported);
+    tabs.report(1, ide_wire::SESSIONS_PROTOCOL, reported);
     tabs.client_gone(1);
     tabs.prune(|_| true);
     assert_eq!(tabs.kept().order_folders(), [PathBuf::from("/w/app")]);
@@ -190,10 +196,10 @@ fn a_folder_with_orders_stays_when_its_window_closes() {
             ..ReportedWorkspace::default()
         })
         .collect();
-    tabs.report(1, both.clone());
+    tabs.report(1, ide_wire::SESSIONS_PROTOCOL, both.clone());
     both.workspaces
         .retain(|workspace| workspace.folder.as_path() == std::path::Path::new("/w/app"));
-    tabs.report(1, both);
+    tabs.report(1, ide_wire::SESSIONS_PROTOCOL, both);
     assert_eq!(
         tabs.kept().order_folders(),
         [PathBuf::from("/w/app"), PathBuf::from("/w/lib")],

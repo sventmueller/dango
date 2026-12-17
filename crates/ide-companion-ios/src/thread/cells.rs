@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ide_companion::{Line, Role, Step};
+use ide_companion::{Line, Role, Step, without_images};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{
@@ -18,6 +18,7 @@ use super::text::{inline, message};
 use crate::feed::{Row, Sending};
 use crate::kit::{Text, activate, hug, label, round, stack, symbol};
 use crate::markdown::{Mark, checklist, spans};
+use ide_companion::prompts::Unsent;
 
 /// Where a row's view sits between the cell's margins.
 enum Place {
@@ -34,13 +35,16 @@ pub(super) fn cell(
     thumbs: &HashMap<PathBuf, Retained<UIImage>>,
 ) -> Retained<UITableViewCell> {
     let (view, place, room) = match row {
-        Row::Prompt { text, images, state } => {
+        Row::Prompt {
+            text, images, state, ..
+        } => {
             let pictures = images
                 .iter()
                 .filter_map(|path| thumbs.get(path).cloned().or_else(|| picture(path)))
                 .collect::<Vec<_>>();
-            (bubble(mtm, text, &pictures, Some(*state)), Place::Trailing, 10.0)
+            (bubble(mtm, text, &pictures, Some(state.clone())), Place::Trailing, 10.0)
         }
+        Row::Trimmed => (trimmed(mtm), Place::Centre, 8.0),
         Row::Tools { count, unfinished, .. } => (tools(mtm, *count, *unfinished, expanded), Place::Full, 10.0),
         Row::Compacting => (
             step(mtm, &spinner(mtm), t("Verdichtet den Kontext …")),
@@ -48,7 +52,7 @@ pub(super) fn cell(
             10.0,
         ),
         Row::Line(line) => match line.role {
-            Role::User => (bubble(mtm, &line.text, &[], None), Place::Trailing, 10.0),
+            Role::User => (user(mtm, line, thumbs), Place::Trailing, 10.0),
             Role::Agent => (
                 message(mtm, &line.text, Text::Body, &UIColor::labelColor()).into_super(),
                 Place::Full,
@@ -115,15 +119,15 @@ fn bubble(
     images: &[Retained<UIImage>],
     sending: Option<Sending>,
 ) -> Retained<UIView> {
-    let failed = matches!(sending, Some(Sending::Failed | Sending::Unanswered));
-    let words = label(mtm, text.trim(), &Text::Body.font(), &UIColor::whiteColor(), 0);
+    let failed = sending.as_ref().is_some_and(|state| state.retries() || state.recalls());
+    let (fill, ink) = if failed {
+        (UIColor::systemGray5Color(), UIColor::labelColor())
+    } else {
+        (UIColor::tintColor(), UIColor::whiteColor())
+    };
+    let words = label(mtm, text.trim(), &Text::Body.font(), &ink, 0);
     words.setTranslatesAutoresizingMaskIntoConstraints(false);
     let bubble = UIView::new(mtm);
-    let fill = if failed {
-        UIColor::systemGrayColor()
-    } else {
-        UIColor::tintColor()
-    };
     bubble.setBackgroundColor(Some(&fill));
     round(&bubble, 18.0);
     bubble.addSubview(&words);
@@ -153,27 +157,74 @@ fn bubble(
     row.setHidden(tiles.is_empty());
     bubble.setHidden(text.trim().is_empty());
     let Some(state) = sending else {
-        return bubble;
+        if tiles.is_empty() {
+            return bubble;
+        }
+        return stack(
+            mtm,
+            &[&row, &bubble],
+            UILayoutConstraintAxis::Vertical,
+            4.0,
+            UIStackViewAlignment::Trailing,
+        )
+        .into_super();
     };
-    let (note, colour) = match state {
-        Sending::Pending => (t("Wird gesendet …"), UIColor::secondaryLabelColor()),
-        Sending::Failed => (t("Nicht gesendet"), UIColor::systemRedColor()),
-        Sending::Unanswered => (t("Mac antwortet nicht"), UIColor::systemRedColor()),
-        Sending::Queued => (t("Wartet auf die Antwort zur Anfrage"), UIColor::secondaryLabelColor()),
+    let (note, colour) = match &state {
+        Sending::Pending => (t("Wird gesendet …").to_owned(), UIColor::secondaryLabelColor()),
+        Sending::Failed(why) if !why.is_empty() => (why.clone(), UIColor::systemRedColor()),
+        Sending::Failed(_) => (t("Nicht gesendet").to_owned(), UIColor::systemRedColor()),
+        Sending::Refused(why) => (tf("Abgelehnt: {}", &[why]), UIColor::systemRedColor()),
+        Sending::Unclear => (t("Unklar, ob angekommen").to_owned(), UIColor::systemOrangeColor()),
+        Sending::Unsent(why) => (unsent(*why).to_owned(), UIColor::systemRedColor()),
+        Sending::Queued => (
+            t("Wartet auf die Antwort zur Anfrage").to_owned(),
+            UIColor::secondaryLabelColor(),
+        ),
     };
     if matches!(state, Sending::Pending | Sending::Queued) {
         bubble.setAlpha(0.6);
         row.setAlpha(0.6);
     }
-    let note = label(mtm, note, &Text::Caption.font(), &colour, 1);
+    let note = label(mtm, &note, &Text::Caption.font(), &colour, 3);
+    let offer = if state.recalls() {
+        t("Ins Eingabefeld übernehmen")
+    } else {
+        t("Erneut senden")
+    };
+    let again = label(mtm, offer, &Text::Caption.font(), &UIColor::tintColor(), 1);
+    again.setHidden(!state.retries() && !state.recalls());
     stack(
         mtm,
-        &[&row, &bubble, &note],
+        &[&row, &bubble, &note, &again],
         UILayoutConstraintAxis::Vertical,
         4.0,
         UIStackViewAlignment::Trailing,
     )
     .into_super()
+}
+
+/// A user line in its bubble, under the photos this iPhone kept of it in place of the note that names them.
+fn user(mtm: MainThreadMarker, line: &Line, thumbs: &HashMap<PathBuf, Retained<UIImage>>) -> Retained<UIView> {
+    let photos: Vec<Retained<UIImage>> = (line.command.as_deref())
+        .zip(crate::sent_images::folder())
+        .map(|(command, folder)| crate::sent_images::files(&folder, command))
+        .unwrap_or_default()
+        .iter()
+        .map_while(|path| thumbs.get(path).cloned())
+        .collect();
+    if photos.is_empty() {
+        return bubble(mtm, &line.text, &[], None);
+    }
+    bubble(mtm, without_images(&line.text), &photos, None)
+}
+
+/// What the row of a prompt that can no longer go under its id says.
+fn unsent(why: Unsent) -> &'static str {
+    match why {
+        Unsent::Expired => t("Nicht gesendet: abgelaufen"),
+        Unsent::ImageGone => t("Nicht gesendet: Bild fehlt"),
+        Unsent::Unclear => t("Unklar, ob angekommen"),
+    }
 }
 
 /// A quiet heading such as "Denkprozess ›", whose chevron points down while what it stands for is `expanded`.
@@ -333,6 +384,26 @@ fn todos(mtm: MainThreadMarker, text: &str) -> Retained<UIView> {
 }
 
 /// A status line such as an error or a retry, centred and small.
+/// The quiet line above a thread whose older entries were left out (E406).
+fn trimmed(mtm: MainThreadMarker) -> Retained<UIView> {
+    let dim = UIColor::secondaryLabelColor();
+    let words = label(
+        mtm,
+        t("Ältere Einträge sind auf dem Mac"),
+        &Text::Footnote.font(),
+        &dim,
+        0,
+    );
+    stack(
+        mtm,
+        &[&symbol(mtm, "clock.arrow.circlepath", &dim, Text::Footnote), &words],
+        UILayoutConstraintAxis::Horizontal,
+        6.0,
+        UIStackViewAlignment::FirstBaseline,
+    )
+    .into_super()
+}
+
 fn notice(mtm: MainThreadMarker, text: &str) -> Retained<UIView> {
     let dim = UIColor::secondaryLabelColor();
     let words = label(mtm, text, &Text::Footnote.font(), &dim, 0);

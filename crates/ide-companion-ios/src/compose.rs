@@ -15,11 +15,16 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use crate::look::ns;
+use crate::outbox::Entry;
+use crate::outbox::deliver;
+use crate::outbox::send;
 use crate::sessions::SessionsController;
 use crate::{remote, tap, writing};
 
 /// The agents offered when the workspace's Mac does not list its own yet.
 const AGENTS: [(&str, &str); 2] = [("claude", "Claude"), ("codex", "Codex")];
+/// How long after asking for a new thread the list is read again.
+const LIST_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Offers the agents of `workspace` for a new thread in a sheet from `item`; `demo` sends nothing.
 pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace: &Workspace, demo: bool) {
@@ -49,7 +54,7 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
         let title = name.clone();
         let pick = RcBlock::new(move |_: NonNull<UIAlertAction>| {
             if let Some(from) = weak.load() {
-                ask_prompt(&from, &workspace, &id, &name, demo);
+                ask_prompt(&from, (&workspace, &id, &name), demo, "");
             }
         });
         sheet.addAction(&UIAlertAction::actionWithTitle_style_handler(
@@ -109,8 +114,14 @@ fn cancel(mtm: MainThreadMarker) -> Retained<UIAlertAction> {
     UIAlertAction::actionWithTitle_style_handler(Some(&ns(t("Abbrechen"))), UIAlertActionStyle::Cancel, None, mtm)
 }
 
-/// Asks for the first message to agent `name`, then sends the command and shows the thread as being opened.
-fn ask_prompt(from: &SessionsController, workspace: &str, agent: &str, name: &str, demo: bool) {
+/// Asks for the first message to agent `agent`, called `name`, in `workspace`, starting from `draft`, then sends the
+/// command and shows the thread as being opened.
+pub(crate) fn ask_prompt(
+    from: &SessionsController,
+    (workspace, agent, name): (&str, &str, &str),
+    demo: bool,
+    draft: &str,
+) {
     let mtm = from.mtm();
     let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Neuer AI-Thread"))),
@@ -121,10 +132,12 @@ fn ask_prompt(from: &SessionsController, workspace: &str, agent: &str, name: &st
     let hint = tf("Nachricht an {}", &[name]);
     let agent = agent.to_owned();
     let fallback = tf("Neuer Thread mit {}", &[name]);
+    let draft = draft.to_owned();
     let setup = RcBlock::new(move |field: NonNull<UITextField>| {
         // SAFETY: UIKit passes the alert's new text field, valid for the call.
         let field = unsafe { field.as_ref() };
         field.setPlaceholder(Some(&ns(&hint)));
+        field.setText(Some(&ns(&draft)));
     });
     alert.addTextFieldWithConfigurationHandler(Some(&setup));
     let weak_alert = Weak::from(&*alert);
@@ -147,7 +160,7 @@ fn ask_prompt(from: &SessionsController, workspace: &str, agent: &str, name: &st
         let title = match &action {
             Action::NewThread {
                 prompt: Some(prompt), ..
-            } => prompt.lines().next().unwrap_or(prompt).to_owned(),
+            } => crate::sessions::title(prompt),
             _ => fallback.clone(),
         };
         let row = from.opening(&title, &agent);
@@ -167,15 +180,62 @@ fn ask_prompt(from: &SessionsController, workspace: &str, agent: &str, name: &st
     from.presentViewController_animated_completion(&alert, true, None);
 }
 
-/// Has the Mac open the thread; a thread it did not open loses its row, and the iPhone tells why.
+/// Has the Mac open the thread under a command the row hangs on (E417); a thread it did not open loses its row, and
+/// the iPhone tells why. One with a first prompt goes through the outbox (F8).
 fn send(from: &SessionsController, action: Action, row: String) {
     let back = Weak::from(from);
-    remote::act(from.mtm(), action, false, move |_, done| {
-        let (Some(from), Err(why)) = (back.load(), done) else {
-            return;
+    let command = crate::link::command(action);
+    from.opening_sent(&row, &command.id);
+    crate::diag::note(&command.id, "new-thread");
+    // A server that keeps its tabs lists the new one before it answered (E442), so the list is read again soon.
+    remote::after(from.mtm(), LIST_AGAIN, |_| crate::link::refresh_macs());
+    if matches!(&command.action, Action::NewThread { prompt: Some(_), .. }) {
+        return keep(from, command, row);
+    }
+    remote::deliver(from.mtm(), command, Vec::new(), move |_, done| {
+        let Some(from) = back.load() else { return };
+        let why = match done {
+            Ok(()) => {
+                from.opened(&row);
+                return crate::link::refresh_macs();
+            }
+            Err(why) => why,
         };
         from.not_opened(&row);
-        tap::alert(from.as_super().as_super(), t("Thread nicht geöffnet"), &why);
+        tap::alert(
+            from.as_super().as_super(),
+            t("Thread nicht geöffnet"),
+            &why.into_reason(),
+        );
+    });
+}
+
+/// Keeps `command`, a new thread with its first prompt, in the outbox, whose deliverer sends it under its id until the
+/// server answered; the screen hears the answer. Where it cannot be kept, row `row` goes and the prompt returns as a
+/// draft.
+fn keep(from: &SessionsController, command: ide_companion::Command, row: String) {
+    let Action::NewThread {
+        workspace,
+        agent,
+        prompt: Some(prompt),
+    } = command.action.clone()
+    else {
+        return;
+    };
+    let entry = Entry::new(command, Vec::new());
+    let back = Weak::from(from);
+    send::keep(from.mtm(), entry, move |mtm, kept| {
+        let unkept = match kept {
+            Ok(()) => return deliver::pump(mtm),
+            Err(unkept) => unkept,
+        };
+        let Some(from) = back.load() else { return };
+        from.not_opened(&row);
+        let name = crate::look::agent_name(&agent);
+        let draft = prompt.clone();
+        let again =
+            Box::new(move |from: &SessionsController| ask_prompt(from, (&workspace, &agent, &name), false, &draft));
+        crate::sessions::not_kept(&from, unkept.reason(), again);
     });
 }
 

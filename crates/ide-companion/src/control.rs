@@ -177,9 +177,16 @@ pub struct ThreadView {
     /// The efforts an [`Action::Configure`] can choose.
     #[serde(default)]
     pub efforts: Vec<Setting>,
+    /// The permission modes an [`Action::SetMode`] can choose; empty where the thread offers none or the Mac predates
+    /// them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<ModeChoice>,
     /// The work the agent keeps running beside its turn, then the latest that ended.
     #[serde(default)]
     pub tasks: Vec<Task>,
+    /// Older lines were left out to keep the record within [`THREAD_BYTES`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trimmed: bool,
     /// Whether the agent compacts its context now, which the thread shows as its last line (E286).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub compacting: bool,
@@ -237,6 +244,35 @@ pub struct Setting {
     pub label: String,
 }
 
+/// A permission mode a thread offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeChoice {
+    /// What [`Action::SetMode`] sends back.
+    pub id: String,
+    /// What the Mac's mode pill calls it.
+    pub label: String,
+    /// The SF Symbol of the pill's entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+    /// The group of the pill's menu it stands in; the own agent's profile and its approval are two.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub section: u8,
+    /// The thread runs in it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checked: bool,
+    /// Whether it can be picked now; the own agent's approvals cannot while it only asks.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub enabled: bool,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// One entry of a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Line {
@@ -249,6 +285,10 @@ pub struct Line {
     pub tool: Option<Step>,
     /// The agent still writes it.
     pub streaming: bool,
+    /// The id of the iPhone's [`Command`] that sent this message of the user, so the iPhone matches its pending prompt
+    /// even when the Mac masked or reworded the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -455,6 +495,8 @@ pub enum Action {
         model: Option<String>,
         effort: Option<String>,
     },
+    /// Has thread `session` run in permission mode `mode`, an id of its [`ThreadView::modes`].
+    SetMode { session: String, mode: String },
     /// Opens a thread of agent `agent` in workspace `workspace`, sending `prompt` if there is one.
     NewThread {
         workspace: String,
@@ -601,6 +643,7 @@ impl Action {
             | Action::Stop { session }
             | Action::StopTask { session, .. }
             | Action::Configure { session, .. }
+            | Action::SetMode { session, .. }
             | Action::Restore { session, .. }
             | Action::Interrupt { session }
             | Action::Close { session }
@@ -633,6 +676,7 @@ impl Action {
             | Action::Stop { session }
             | Action::StopTask { session, .. }
             | Action::Configure { session, .. }
+            | Action::SetMode { session, .. }
             | Action::Restore { session, .. }
             | Action::Interrupt { session }
             | Action::Close { session }
@@ -721,21 +765,8 @@ pub fn from_json<T: for<'de> Deserialize<'de>>(text: &str) -> Option<T> {
     serde_json::from_str(text).ok()
 }
 
-/// Drops the oldest lines until the thread's JSON fits `bytes`, and gives that JSON.
-pub fn fit(view: &mut ThreadView, bytes: usize) -> String {
-    let json = to_json(view);
-    let mut size = json.len();
-    let mut drop = 0;
-    while size > bytes && drop < view.lines.len() {
-        size -= to_json(&view.lines[drop]).len() + 1;
-        drop += 1;
-    }
-    if drop == 0 {
-        return json;
-    }
-    view.lines.drain(..drop);
-    to_json(view)
-}
+mod fit;
+pub use fit::fit;
 
 #[cfg(test)]
 mod tests;

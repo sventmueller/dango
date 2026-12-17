@@ -154,7 +154,8 @@ impl Probe<'_> {
         self.tab.state.borrow_mut().pick_model(model.to_string());
     }
 
-    /// Picks `model`, `effort` and `mode` as the pills' menus do, which remembers them for the agent's next sessions.
+    /// Picks `model`, `effort` and `mode` as the pills' menus do, and has them confirmed as a session would, which the
+    /// recording does not, so they are remembered for the agent's next sessions.
     pub fn pick_all(&self, model: &str, effort: &str, mode: &str) {
         {
             self.tab.menus.offer(
@@ -166,6 +167,8 @@ impl Probe<'_> {
         self.tab.menus.pick_model(self.tab, 0);
         self.tab.menus.pick_effort(self.tab, 0);
         self.tab.menus.pick_mode(self.tab, 0);
+        self.tab.state.borrow_mut().confirm_asked();
+        crate::menus::keep_confirmed(self.tab);
     }
 
     /// Picks the mode `mode` as the mode pill's menu does, which remembers it for the agent's next sessions.

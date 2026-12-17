@@ -89,6 +89,7 @@ fn codex_actions_go_to_its_methods_and_the_plan_mode_switches_for_the_next_turns
         thread_id: ThreadId::new(),
         cwd: scratch.to_path_buf(),
         forget: |_, _| {},
+        reach: |_| None,
     };
     let actions: Box<dyn Actions> = actions(Some(&handle), place);
 

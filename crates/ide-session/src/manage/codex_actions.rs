@@ -245,6 +245,7 @@ mod tests {
             thread_id: ThreadId::new(),
             cwd: PathBuf::from("/p"),
             forget: |_, _| panic!("nothing ended"),
+            reach: |_| None,
         };
         CodexActions::new(None, place)
     }

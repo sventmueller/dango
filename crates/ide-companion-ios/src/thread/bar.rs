@@ -1,8 +1,8 @@
 //! The bar under a thread: the cards of open requests above one rounded field. At rest the field is a single line
 //! with the "+" button before the text and the push-to-talk and send buttons after it; while the user types, or once
 //! there is text or an image, it opens into a card with the images' thumbnails and the text view on top, growing to
-//! five lines, and the buttons in a row under it, led by the chip of the model and effort. The send button stops the
-//! agent while nothing is typed or attached.
+//! five lines, and the buttons in a row under it, led by the chips of the model and effort and of the permission mode.
+//! The send button stops the agent while nothing is typed or attached.
 
 use std::cell::{Cell, RefCell};
 
@@ -21,6 +21,7 @@ use splat_i18n::t;
 
 use super::attach;
 use super::chip::{self, Choice};
+use super::mode;
 use crate::feed::Chip;
 use crate::kit::{Text, activate, label, round, stack};
 use crate::look::ns;
@@ -55,6 +56,15 @@ pub(super) struct Bar {
     knob: Cell<Option<bool>>,
     /// The model and effort, shown in the open field while the thread offers a choice.
     chip: Retained<UIButton>,
+    /// The permission mode, shown in the open field while the thread offers modes.
+    mode: Retained<UIButton>,
+    /// The mode chip's look with its name and its width with it; it shows only its symbol where both chips do not fit.
+    mode_full: RefCell<Option<(Retained<UIButtonConfiguration>, CGFloat)>>,
+    squeezed: Cell<bool>,
+    /// Keeps the mode chip round while it shows only its symbol.
+    square: Retained<NSLayoutConstraint>,
+    chips: Retained<UIStackView>,
+    buttons: Retained<UIStackView>,
     shown: RefCell<Option<Chip>>,
     /// Holds the text view at its text's height, at most five lines, beyond which it scrolls.
     tall: Retained<NSLayoutConstraint>,
@@ -87,7 +97,8 @@ impl Bar {
             UIStackViewAlignment::Center,
         );
         talk.setHidden(true);
-        let chip = chip::chip(mtm);
+        let (chip, mode, chips) = chips(mtm);
+        let square = mode.widthAnchor().constraintEqualToConstant(KNOB);
         let buttons = stack(
             mtm,
             &[&talk, &button],
@@ -104,7 +115,7 @@ impl Bar {
             UIStackViewAlignment::Fill,
         );
         let (field, fill) = field(mtm);
-        let parts: [&UIView; 4] = [&column, &buttons, plus, &chip];
+        let parts: [&UIView; 4] = [&column, &buttons, plus, &chips];
         for view in parts {
             view.setTranslatesAutoresizingMaskIntoConstraints(false);
             fill.addSubview(view);
@@ -113,10 +124,13 @@ impl Bar {
             button.widthAnchor().constraintEqualToConstant(KNOB + 2.0 * REACH),
             button.heightAnchor().constraintEqualToConstant(KNOB + 2.0 * REACH),
             chip.heightAnchor().constraintEqualToConstant(KNOB),
-            chip.leadingAnchor()
+            mode.heightAnchor().constraintEqualToConstant(KNOB),
+            chips
+                .leadingAnchor()
                 .constraintEqualToAnchor_constant(&plus.trailingAnchor(), 8.0),
-            chip.centerYAnchor().constraintEqualToAnchor(&plus.centerYAnchor()),
-            chip.trailingAnchor()
+            chips.centerYAnchor().constraintEqualToAnchor(&plus.centerYAnchor()),
+            chips
+                .trailingAnchor()
                 .constraintLessThanOrEqualToAnchor_constant(&buttons.leadingAnchor(), -8.0),
             text.heightAnchor().constraintGreaterThanOrEqualToConstant(KNOB),
             column
@@ -152,6 +166,12 @@ impl Bar {
             button,
             knob: Cell::new(None),
             chip,
+            mode,
+            mode_full: RefCell::new(None),
+            squeezed: Cell::new(false),
+            square,
+            chips,
+            buttons,
             shown: RefCell::new(None),
             tall,
             beside,
@@ -193,21 +213,73 @@ impl Bar {
         self.button.setEnabled(if stop { !stopping } else { !empty });
         self.plus.setEnabled(attach::room(pictures) > 0);
         let open = self.text.isFirstResponder() || !self.text.text().is_empty() || pictures > 0;
-        self.chip.setHidden(!open || self.shown.borrow().is_none());
         self.set_open(open);
+        self.reveal();
         self.fit();
     }
 
-    /// Has the chip show `chip`, calling `choose` with what the user picks; `None` hides it.
+    /// Lets the user type and send only where the thread `takes` prompts, which a closed or locked tab does not.
+    pub(super) fn set_takes_prompts(&self, takes: bool) {
+        self.text.setEditable(takes);
+        if !takes {
+            self.text.resignFirstResponder();
+            self.button.setEnabled(false);
+            self.plus.setEnabled(false);
+        }
+    }
+
+    /// Has the chips show `chip`, calling `choose` with what the user picks; `None` hides them.
     pub(super) fn set_chip(&self, chip: Option<Chip>, choose: impl Fn(Choice) + Clone + 'static) {
         if *self.shown.borrow() == chip {
             return;
         }
         if let Some(chip) = &chip {
-            chip::show(&self.chip, chip, choose);
+            if chip.settings() {
+                chip::show(&self.chip, chip, choose.clone());
+            }
+            if !chip.modes.is_empty() {
+                mode::show(&self.mode, &chip.modes, choose);
+                let width = self.mode.intrinsicContentSize().width;
+                *self.mode_full.borrow_mut() = self.mode.configuration().map(|config| (config, width));
+                self.squeezed.set(false);
+                self.square.setActive(false);
+            }
         }
-        self.chip.setHidden(chip.is_none() || !self.open.get());
         *self.shown.borrow_mut() = chip;
+        self.reveal();
+    }
+
+    /// Shows only the mode chip's symbol while the room between the "+" and the buttons cannot hold both chips whole.
+    fn squeeze(&self) {
+        let Some((full, wide)) = self.mode_full.borrow().clone() else {
+            return;
+        };
+        let room = self.buttons.frame().origin.x - 8.0 - self.chips.frame().origin.x;
+        if self.mode.isHidden() || room <= 0.0 {
+            return;
+        }
+        let model = if self.chip.isHidden() {
+            0.0
+        } else {
+            self.chip.intrinsicContentSize().width + self.chips.spacing()
+        };
+        let squeezed = model + wide > room;
+        if squeezed != self.squeezed.replace(squeezed) {
+            let config = if squeezed { mode::symbol_only(&full) } else { full };
+            self.mode.setConfiguration(Some(&config));
+            self.square.setActive(squeezed);
+            self.chips.setNeedsLayout();
+        }
+    }
+
+    /// Shows each chip while the field is open and the thread offers what it chooses.
+    fn reveal(&self) {
+        let open = self.open.get();
+        let shown = self.shown.borrow();
+        let settings = shown.as_ref().is_some_and(Chip::settings);
+        let modes = shown.as_ref().is_some_and(|c| !c.modes.is_empty());
+        self.chip.setHidden(!open || !settings);
+        self.mode.setHidden(!open || !modes);
     }
 
     /// Shows the thumbnails of `images`, each with a badge that runs the action `remove` makes for its index.
@@ -260,6 +332,7 @@ impl Bar {
 
     /// Lets the text view grow with its text up to five lines, and scroll beyond.
     pub(super) fn fit(&self) {
+        self.squeeze();
         let width = self.text.bounds().size.width;
         if width <= 0.0 {
             return;
@@ -319,6 +392,20 @@ fn modes(
             .constraintEqualToAnchor_constant(&column.bottomAnchor(), -REACH),
     ];
     (beside, above)
+}
+
+/// The chip of the model and effort and that of the permission mode, in a row.
+fn chips(mtm: MainThreadMarker) -> (Retained<UIButton>, Retained<UIButton>, Retained<UIStackView>) {
+    let chip = chip::chip(mtm);
+    let mode = chip::chip(mtm);
+    let row = stack(
+        mtm,
+        &[&chip, &mode],
+        UILayoutConstraintAxis::Horizontal,
+        8.0,
+        UIStackViewAlignment::Center,
+    );
+    (chip, mode, row)
 }
 
 /// The bar's root: the tasks button and the cards above `field`.

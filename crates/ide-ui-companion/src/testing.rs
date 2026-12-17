@@ -135,6 +135,9 @@ impl Stage {
         let cx = Rc::new(State::default());
         let _ = cx.link.set(link);
         cx.enabled.set(true);
+        let kept = slots.join(format!("ran-{prefix}-{}", ide_thread::ThreadId::new()));
+        crate::commands::keep_ran_in(&cx, crate::commands::read_ran(&kept, 1));
+        cx.commands.keeps_at_once.set(true);
         self.hand_out(&cx);
         (cx, fake)
     }
@@ -165,9 +168,12 @@ impl Drop for Stage {
 /// An answer that goes to the test instead of iCloud, and where it arrives.
 pub(crate) fn answer() -> (Answer, mpsc::Receiver<Forwarded>) {
     let (sender, receiver) = mpsc::channel();
-    let answer = Answer::forwarded(move |forwarded| {
-        let _ = sender.send(forwarded);
-    });
+    let answer = Answer::forwarded(
+        move |forwarded| {
+            let _ = sender.send(forwarded);
+        },
+        None,
+    );
     (answer, receiver)
 }
 

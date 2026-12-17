@@ -75,7 +75,9 @@ pub enum HandleReply {
 
 /// The way to the process that runs the session.
 pub trait HandleLink: Send + Sync {
-    /// Sends `call` and waits for its reply; none once the session is gone or the process does not answer.
+    /// Sends `call` and waits for its reply; none once the session is gone or the process does not answer. A link
+    /// that must not wait, as on the main thread, answers what only reads from what it kept and sends the rest
+    /// without waiting, which then answers none; what changes something goes through `call_then` (E430).
     fn call(&self, call: HandleCall) -> Option<HandleReply>;
     /// Sends `call` and hands its reply to `done` on another thread.
     fn call_then(&self, call: HandleCall, done: Box<dyn FnOnce(Option<HandleReply>) + Send>);
@@ -132,10 +134,7 @@ impl Remote {
     }
 
     pub(crate) fn authenticate(&self, method: &str) -> Result<(), AgentError> {
-        match self.link.call(HandleCall::Authenticate(method.to_string())) {
-            Some(HandleReply::Agent(result)) => result,
-            _ => Err(super::not_signed_in()),
-        }
+        signed_in(self.link.call(HandleCall::Authenticate(method.to_string())))
     }
 
     pub(crate) fn start_remote(&self) -> Result<(), Explained> {
@@ -168,6 +167,14 @@ impl Remote {
             Some(HandleReply::Ran(ran)) => ran,
             _ => None,
         }
+    }
+}
+
+/// The sign-in's outcome a reply carries; one that did not come counts as not signed in.
+pub(crate) fn signed_in(reply: Option<HandleReply>) -> Result<(), AgentError> {
+    match reply {
+        Some(HandleReply::Agent(result)) => result,
+        _ => Err(super::not_signed_in()),
     }
 }
 

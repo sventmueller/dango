@@ -40,6 +40,7 @@ mod remote;
 mod selftest;
 mod server_agents;
 mod server_link;
+mod server_tabs;
 mod server_terminal;
 mod server_workspaces;
 mod servers;
