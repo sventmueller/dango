@@ -1,21 +1,19 @@
-//! The list's rows: what needs the user, a workspace with its place and activity, and the way to a first workspace on
-//! a server without any (E387).
+//! The list's rows: what needs the user, a workspace with its place and activity, and the way to a new workspace on
+//! a server (E387).
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{AnyThread, DefinedClass, MainThreadMarker};
-use objc2_foundation::{NSAttributedString, NSDictionary, NSIndexPath, NSInteger, NSMutableAttributedString};
+use objc2::{DefinedClass, MainThreadMarker};
+use objc2_foundation::{NSAttributedString, NSIndexPath, NSInteger, NSMutableAttributedString};
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UITableView, UITableViewCell};
 use splat_i18n::{t, tf};
 
 use super::WorkspacesController;
-use crate::look::{cell, ns, symbol};
+use crate::look::{cell, coloured, ns, symbol};
 
 impl WorkspacesController {
-    /// The rows section `section` has after its workspaces: one to make the first, on a server that can.
+    /// The rows section `section` has after its workspaces: one to make a workspace, on a server that can.
     pub(super) fn extra_rows(&self, section: NSInteger) -> usize {
-        let empty = self.group(section).is_some_and(|(_, workspaces)| workspaces.is_empty());
-        usize::from(empty && self.host(section).can(ide_companion::CAN_CREATE))
+        usize::from(self.group(section).is_some() && self.host(section).can(ide_companion::CAN_CREATE))
     }
 
     pub(super) fn row(
@@ -25,13 +23,13 @@ impl WorkspacesController {
         mtm: MainThreadMarker,
     ) -> Retained<UITableViewCell> {
         if let Some(item) = self.item(path) {
-            return crate::overview::row(table, &item, mtm);
+            return crate::overview::row(table, &item, &mut self.ivars().drawn.borrow_mut(), mtm);
         }
         let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
         let Some(workspace) = self.workspace(path) else {
             content.setText(Some(&ns(t("Arbeitsbereich anlegen …"))));
             content.textProperties().setColor(&UIColor::tintColor());
-            symbol(&content, "plus.circle", &UIColor::tintColor());
+            symbol(&content, "plus.circle.fill", &UIColor::systemGreenColor());
             return cell(table, &content, false, mtm);
         };
         content.setText(Some(&ns(&workspace.name)));
@@ -76,12 +74,4 @@ fn with_activity(place: &str, activity: ide_companion::Activity) -> Retained<NSA
         }
     }
     Retained::into_super(line)
-}
-
-fn coloured(text: &str, colour: &UIColor) -> Retained<NSAttributedString> {
-    // SAFETY: the attribute name is an immutable string UIKit exports.
-    let key = unsafe { objc2_ui_kit::NSForegroundColorAttributeName };
-    let attributes = NSDictionary::from_slices(&[key], &[colour.as_ref() as &AnyObject]);
-    // SAFETY: the foreground colour attribute holds a colour, as UIKit expects.
-    unsafe { NSAttributedString::initWithString_attributes(NSAttributedString::alloc(), &ns(text), Some(&attributes)) }
 }

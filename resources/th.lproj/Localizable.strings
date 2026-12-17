@@ -1985,7 +1985,7 @@
 "Abnehmen geht erst mit einem gültigen Prüfbericht." = "การตรวจรับต้องมีรายงานการตรวจสอบที่ใช้ได้";
 "Anfrage des Agenten" = "คำขอของเอเจนต์";
 "Der Auftrag wartet auf deine Antwort oder Freigabe. Frage und Befehl stehen in der Sitzung des Agenten." = "ใบสั่งงานกำลังรอคำตอบหรือสิทธิ์จากคุณ คำถามและคำสั่งอยู่ในเซสชันของเอเจนต์";
-"Antwort" = "ตอบกลับ";
+"Antwort" = "คำตอบ";
 "Antwort senden" = "ส่งคำตอบ";
 "Software Factory" = "Software Factory";
 "Software-Factory-Einstellungen …" = "การตั้งค่า Software Factory…";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "แตะเพื่อพูดป้อนข้อความ";
 "Das Mikrofon hat nichts aufgenommen." = "ไมโครโฟนไม่ได้บันทึกอะไรเลย";
 "Neuer Thread mit {}" = "เธรดใหม่กับ {}";
-"Wird auf dem Mac erstellt …" = "กำลังสร้างบน Mac …";
-"Wird auf {} erstellt …" = "กำลังสร้างบน {} …";
+"Wird auf dem Mac erstellt …" = "กำลังสร้างบน Mac…";
+"Wird auf {} erstellt …" = "กำลังสร้างบน {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "ไม่ได้เปิดเธรดบน {} แตะเพื่อลบ";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "ทำงานในเทอร์มินัลบน {} เหมือนพิมพ์ที่นั่น";
 "Öffnet sich auf {} im Ordner des Projekts." = "เปิดบน {} ในโฟลเดอร์ของโปรเจ็กต์";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "เสร็จแล้ว";
 "Eine laufende Aufgabe" = "กระบวนการที่กำลังทำงาน 1 รายการ";
 "{} laufende Aufgaben" = "กระบวนการที่กำลังทำงาน {} รายการ";
-"Wird gestoppt …" = "กำลังหยุด …";
+"Wird gestoppt …" = "กำลังหยุด…";
 "1 Commit pushen" = "Push 1 Commit";
 "1 Commit von „{}“ geht nach {}." = "1 Commit ของ “{}” จะไปที่ {}";
 "1 Änderung" = "1 การเปลี่ยนแปลง";
@@ -2985,7 +2985,7 @@
 "Auf dem Stand" = "เป็นปัจจุบัน";
 "Auf diesen Stand zurücksetzen" = "กู้คืนจุดตรวจสอบนี้";
 "Auf diesen Stand zurücksetzen?" = "กู้คืนจุดตรวจสอบนี้หรือไม่";
-"Auftrag abbrechen?" = "ยกเลิกใบสั่งงานหรือไม่";
+"Auftrag abbrechen?" = "ยุติใบสั่งงานหรือไม่";
 "Auftrag nicht geladen" = "ไม่ได้โหลดใบสั่งงาน";
 "Auftrag nicht gestartet" = "ไม่ได้เริ่มใบสั่งงาน";
 "Beheben" = "แก้ไข";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "บัญชีนี้ไม่มีอยู่บน Mac แล้ว";
 "Agentenkonten" = "บัญชีของเอเจนต์";
 "Keine Konten" = "ไม่มีบัญชี";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "ใน Dango บน Mac ให้เปิด „ใช้หลายบัญชี“ ที่ การตั้งค่า > เอเจนต์";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "ใน Dango บน Mac ให้เปิด “ใช้หลายบัญชี” ที่ การตั้งค่า > เอเจนต์";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "การสลับมีผลกับเซสชันใหม่ เซสชันที่กำลังทำงานจะใช้บัญชีเดิมต่อ เพิ่มและลบบัญชีได้ใน Dango บน Mac";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "เลือกว่าเซสชันใหม่บน Mac ของคุณจะใช้บัญชี Claude หรือ Codex ใด และดูว่าการสมัครใช้งานแต่ละรายการใช้ไปเท่าใด";
 "{} Server neu starten?" = "เริ่มเซิร์ฟเวอร์ {} ใหม่หรือไม่";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "เซิร์ฟเวอร์ภาษาเปลี่ยนไฟล์เหล่านี้ไปแล้ว: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "จากนั้นเอเจนต์และ Software Factory จะเรียกใช้โค้ดของโปรเจ็กต์บนเซิร์ฟเวอร์ เช่น บิลด์ การทดสอบ และ Hook เชื่อถือเฉพาะโฟลเดอร์ที่คุณรู้จักเนื้อหาเท่านั้น";
 "Arbeitsbereich anlegen …" = "สร้างพื้นที่ทำงาน…";
-"Arbeitsbereich auf {} anlegen" = "สร้างพื้นที่ทำงานบน {}";
 "Beenden und entfernen" = "สิ้นสุดและเอาออก";
 "Beim Entfernen enden: {}." = "การเอาออกจะสิ้นสุด: {}";
 "Code des Projekts auf dem Server ausführen lassen" = "อนุญาตให้เซิร์ฟเวอร์เรียกใช้โค้ดของโปรเจ็กต์";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "ยังไม่ได้บันทึก";
 "Nichts wartet, nichts arbeitet" = "ไม่มีอะไรรอ ไม่มีอะไรกำลังทำงาน";
 "Was auf dich wartet und was gerade arbeitet." = "สิ่งที่รอคุณและสิ่งที่กำลังทำงานอยู่";
+"Datei anhängen" = "แนบไฟล์";
+"Erneut ausführen" = "เรียกใช้อีกครั้ง";
+"Hinzugefügt" = "เพิ่มแล้ว";
+"Neu anlegen" = "สร้างใหม่";

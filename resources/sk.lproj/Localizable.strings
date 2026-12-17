@@ -2767,8 +2767,8 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Prílohu „{}“ sa nedá prečítať.";
 "Direkt" = "Priamo";
 "Entwurf „{}“ verwerfen?" = "Zahodiť koncept „{}“?";
-"Anhänge änderst du am Mac." = "Prílohy zmeníš na Macu.";
-"Änderungen werden gesichert, wenn du zurückgehst." = "Zmeny sa uložia, keď sa vrátiš späť.";
+"Anhänge änderst du am Mac." = "Prílohy zmeníte na Macu.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Zmeny sa uložia, keď sa vrátite späť.";
 "Entwurf nicht gesichert" = "Koncept nebol uložený";
 "Der Entwurf läuft schon als Auftrag." = "Koncept už beží ako zákazka.";
 "Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "To ide až po spustení konceptu ako zákazky.";
@@ -2929,7 +2929,7 @@
 "Gespräch beginnen" = "Začať konverzáciu";
 "Gespräch beenden" = "Ukončiť konverzáciu";
 "Warum das Gespräch fehlschlug" = "Prečo konverzácia zlyhala";
-"Fehler, tippen für den Grund" = "Chyba, klepnutím zobrazíte dôvod";
+"Fehler, tippen für den Grund" = "Chyba, ťuknutím zobrazíte dôvod";
 "Das Gespräch ist fehlgeschlagen" = "Konverzácia zlyhala";
 "Schlüssel ändern" = "Zmeniť kľúč";
 "Die App darf das Mikrofon nicht benutzen. Erlaube es in den Einstellungen." = "Aplikácia nesmie používať mikrofón. Povoľte to v Nastaveniach.";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Ťuknite na diktovanie";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofón nič nenahral.";
 "Neuer Thread mit {}" = "Nové vlákno s {}";
-"Wird auf dem Mac erstellt …" = "Vytvára sa na Macu …";
-"Wird auf {} erstellt …" = "Vytvára sa na serveri {} …";
+"Wird auf dem Mac erstellt …" = "Vytvára sa na Macu…";
+"Wird auf {} erstellt …" = "Vytvára sa na serveri {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Vlákno sa na serveri {} neotvorilo. Ťuknutím ho odstránite.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Spustí sa v termináli na serveri {}, akoby bol napísaný tam.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Otvorí sa na serveri {} v priečinku projektu.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Dokončené";
 "Eine laufende Aufgabe" = "Jeden bežiaci proces";
 "{} laufende Aufgaben" = "Bežiace procesy: {}";
-"Wird gestoppt …" = "Zastavuje sa …";
+"Wird gestoppt …" = "Zastavuje sa…";
 "1 Commit pushen" = "Pushnúť 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit z „{}“ ide do {}.";
 "1 Änderung" = "1 zmena";
@@ -3054,7 +3054,7 @@
 "Prüfungen" = "Kontroly";
 "Pushen" = "Push";
 "Rückfragen" = "Otázky";
-"Tippe auf eine Datei, um ihren Diff zu sehen." = "Klepnutím na súbor zobrazíte jeho rozdiely.";
+"Tippe auf eine Datei, um ihren Diff zu sehen." = "Ťuknutím na súbor zobrazíte jeho rozdiely.";
 "Umbenannt" = "Premenované";
 "Upstream" = "Upstream";
 "Vor jedem Prompt wird der Stand des Projekts festgehalten." = "Pred každým promptom sa uloží stav projektu.";
@@ -3113,7 +3113,7 @@
 "Die Datei kam nicht auf dem iPhone an." = "Súbor do iPhonu nedorazil.";
 "Das iPhone kann diese Art Datei nicht zeigen." = "iPhone nedokáže zobraziť tento typ súboru.";
 "iCloud nicht erreichbar" = "iCloud nie je dostupný";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Pracovné priestory prichádzajú cez iCloud. V Nastaveniach iPhonu skontroluj, či si prihlásený svojím účtom Apple.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Pracovné priestory prichádzajú cez iCloud. V Nastaveniach iPhonu skontrolujte, či ste prihlásení svojím účtom Apple.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud nevydá odpoveď Macu: {}";
 "{} arbeiten" = "{} pracuje";
 "{} warten" = "{} čaká";
@@ -3131,7 +3131,7 @@
 "Stand vor {} s" = "Aktualizované pred {} s";
 "Stand vor {} min" = "Aktualizované pred {} min";
 "Stand vor {} h" = "Aktualizované pred {} h";
-"Zum Aktualisieren nach unten ziehen" = "Potiahni nadol na obnovenie";
+"Zum Aktualisieren nach unten ziehen" = "Potiahnite nadol na obnovenie";
 "Weitere Anfragen warten auf dich: {}" = "Čakajú na vás ďalšie žiadosti: {}";
 "Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code požiadal o povolenie, ktoré sa nedalo prečítať, preto bolo zamietnuté: {}";
 "Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Aktualizujte aplikáciu v iPhone, aby ste mohli odpovedať na žiadosti.";
@@ -3239,9 +3239,9 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Účet už na Macu neexistuje.";
 "Agentenkonten" = "Účty agentov";
 "Keine Konten" = "Žiadne účty";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "V Dangu na Macu zapni „Používať viac účtov“ v Nastavenia > Agenti.";
-"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Prepnutie platí pre nové relácie; bežiace si ponechajú svoj účet. Účty pridávaj a odstraňuj v Dangu na Macu.";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vyber, s ktorým účtom Claude alebo Codex pobežia nové relácie na tvojich Macoch, a pozri sa, koľko spotrebovalo každé predplatné.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "V Dangu na Macu zapnite „Používať viac účtov“ v Nastavenia > Agenti.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Prepnutie platí pre nové relácie; bežiace si ponechajú svoj účet. Účty môžete pridávať a odstraňovať v Dangu na Macu.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vyberte, s ktorým účtom Claude alebo Codex pobežia nové relácie na vašich Macoch, a pozrite sa, koľko spotrebovalo každé predplatné.";
 "{} Server neu starten?" = "Reštartovať server {}?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizácia je nainštalovaná, ale server stále beží v starej verzii.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Reštart ukončí, čo v ňom práve beží: {}.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Jazykové servery už tieto súbory zmenili: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agenti a Software Factory potom na serveri spúšťajú kód projektu, napríklad buildy, testy a hooky. Dôverujte len priečinkom, ktorých obsah poznáte.";
 "Arbeitsbereich anlegen …" = "Vytvoriť pracovný priestor…";
-"Arbeitsbereich auf {} anlegen" = "Vytvoriť pracovný priestor na {}";
 "Beenden und entfernen" = "Ukončiť a odstrániť";
 "Beim Entfernen enden: {}." = "Odstránením sa ukončí: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "nechať server spúšťať kód projektu";
@@ -3459,4 +3458,8 @@
 "Gespeichert" = "Uložené";
 "Nicht gespeichert" = "Neuložené";
 "Nichts wartet, nichts arbeitet" = "Nič nečaká, nič nepracuje";
-"Was auf dich wartet und was gerade arbeitet." = "Čo na teba čaká a čo práve pracuje.";
+"Was auf dich wartet und was gerade arbeitet." = "Čo na vás čaká a čo práve pracuje.";
+"Datei anhängen" = "Priložiť súbor";
+"Erneut ausführen" = "Spustiť znova";
+"Hinzugefügt" = "Pridané";
+"Neu anlegen" = "Vytvoriť nové";

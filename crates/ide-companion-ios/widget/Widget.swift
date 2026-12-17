@@ -128,7 +128,7 @@ struct Counts: View {
                     Text(starting(content.waiting_text)).foregroundStyle(.orange)
                 }
                 if !content.waiting_text.isEmpty && !content.working_text.isEmpty {
-                    Text("·").foregroundStyle(.secondary)
+                    Text(verbatim: "·").foregroundStyle(.secondary)
                 }
                 if !content.working_text.isEmpty {
                     Text(content.waiting_text.isEmpty ? starting(content.working_text) : content.working_text)

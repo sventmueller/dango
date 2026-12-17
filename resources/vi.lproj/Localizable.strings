@@ -1985,7 +1985,7 @@
 "Abnehmen geht erst mit einem gültigen Prüfbericht." = "Cần báo cáo kiểm tra hợp lệ để nghiệm thu.";
 "Anfrage des Agenten" = "Yêu cầu của tác nhân";
 "Der Auftrag wartet auf deine Antwort oder Freigabe. Frage und Befehl stehen in der Sitzung des Agenten." = "Phiếu công việc đang chờ câu trả lời hoặc quyền từ bạn. Câu hỏi và lệnh nằm trong phiên của tác nhân.";
-"Antwort" = "Trả lời";
+"Antwort" = "Câu trả lời";
 "Antwort senden" = "Gửi câu trả lời";
 "Software Factory" = "Software Factory";
 "Software-Factory-Einstellungen …" = "Cài đặt Software Factory…";
@@ -2951,15 +2951,15 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Với khóa OpenAI, bạn điều khiển ứng dụng bằng giọng nói: micrô trong danh sách nói với mọi không gian làm việc, micrô trong ô nhập đọc chính tả tin nhắn của bạn.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Đăng nhập OpenAI, tạo khóa mới trong “API keys”, sao chép và dán vào đây. Khóa bắt đầu bằng “sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Tạo khóa tại OpenAI";
-"Das letzte Gespräch kostete etwa {} US-Cent." = "Cuộc trò chuyện gần nhất tốn khoảng {} xu Mỹ.";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Cuộc hội thoại gần nhất tốn khoảng {} xu Mỹ.";
 "Die Spracheingabe ist fehlgeschlagen" = "Đọc chính tả không thành công";
 "Hört zu, zum Übernehmen tippen" = "Đang nghe, chạm để chèn";
 "Schreibt mit" = "Đang chép lời";
 "Zum Diktieren tippen" = "Chạm để đọc chính tả";
 "Das Mikrofon hat nichts aufgenommen." = "Micrô không ghi được gì.";
 "Neuer Thread mit {}" = "Luồng mới với {}";
-"Wird auf dem Mac erstellt …" = "Đang tạo trên Mac …";
-"Wird auf {} erstellt …" = "Đang tạo trên {} …";
+"Wird auf dem Mac erstellt …" = "Đang tạo trên Mac…";
+"Wird auf {} erstellt …" = "Đang tạo trên {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Luồng không được mở trên {}. Chạm để xóa.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Chạy trong terminal trên {}, như thể được gõ ở đó.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Mở trên {} trong thư mục của dự án.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Đã xong";
 "Eine laufende Aufgabe" = "Một tiến trình đang chạy";
 "{} laufende Aufgaben" = "{} tiến trình đang chạy";
-"Wird gestoppt …" = "Đang dừng …";
+"Wird gestoppt …" = "Đang dừng…";
 "1 Commit pushen" = "Push 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit của “{}” sẽ đi tới {}.";
 "1 Änderung" = "1 thay đổi";
@@ -2985,7 +2985,7 @@
 "Auf dem Stand" = "Đã cập nhật";
 "Auf diesen Stand zurücksetzen" = "Khôi phục điểm kiểm tra này";
 "Auf diesen Stand zurücksetzen?" = "Khôi phục điểm kiểm tra này?";
-"Auftrag abbrechen?" = "Hủy phiếu công việc?";
+"Auftrag abbrechen?" = "Hủy bỏ phiếu công việc?";
 "Auftrag nicht geladen" = "Phiếu công việc chưa được tải";
 "Auftrag nicht gestartet" = "Phiếu công việc chưa được bắt đầu";
 "Beheben" = "Sửa";
@@ -3122,7 +3122,7 @@
 "Eigene Antwort auf alle Fragen" = "Câu trả lời của bạn cho tất cả câu hỏi";
 "Mit Begründung ablehnen" = "Từ chối kèm lý do";
 "Wartet auf die Antwort zur Anfrage" = "Đang chờ trả lời yêu cầu";
-"Terminal schließen" = "Đóng Terminal";
+"Terminal schließen" = "Đóng terminal";
 "Agent schließen" = "Đóng tác nhân";
 "„{}“ schließen?" = "Đóng “{}”?";
 "Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet." = "Terminal đóng trên Mac. Lệnh đang chạy trong đó sẽ kết thúc.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Máy chủ ngôn ngữ đã thay đổi các tệp này: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Sau đó, tác nhân và Software Factory sẽ chạy mã của dự án trên máy chủ, chẳng hạn như bản dựng, kiểm thử và hook. Chỉ tin cậy những thư mục mà bạn biết rõ nội dung.";
 "Arbeitsbereich anlegen …" = "Tạo không gian làm việc…";
-"Arbeitsbereich auf {} anlegen" = "Tạo không gian làm việc trên {}";
 "Beenden und entfernen" = "Kết thúc và xóa";
 "Beim Entfernen enden: {}." = "Khi xóa sẽ kết thúc: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "cho phép máy chủ chạy mã của dự án";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Chưa lưu";
 "Nichts wartet, nichts arbeitet" = "Không có gì đang chờ, không có gì đang làm việc";
 "Was auf dich wartet und was gerade arbeitet." = "Những gì đang chờ bạn và những gì đang làm việc.";
+"Datei anhängen" = "Đính kèm tệp";
+"Erneut ausführen" = "Chạy lại";
+"Hinzugefügt" = "Đã thêm";
+"Neu anlegen" = "Tạo mới";

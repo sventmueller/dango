@@ -2951,15 +2951,15 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Med en OpenAI-nyckel styr du appen med rösten: mikrofonen i listan pratar med alla arbetsytor, mikrofonen i inmatningsfältet dikterar ditt meddelande.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Logga in hos OpenAI, skapa en ny nyckel under ”API keys”, kopiera den och klistra in den här. Den börjar med ”sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Skapa nyckel hos OpenAI";
-"Das letzte Gespräch kostete etwa {} US-Cent." = "Det senaste samtalet kostade ungefär {} amerikanska cent.";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Den senaste konversationen kostade ungefär {} amerikanska cent.";
 "Die Spracheingabe ist fehlgeschlagen" = "Dikteringen misslyckades";
 "Hört zu, zum Übernehmen tippen" = "Lyssnar, tryck för att infoga";
 "Schreibt mit" = "Skriver ner";
 "Zum Diktieren tippen" = "Tryck för att diktera";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofonen spelade inte in något.";
 "Neuer Thread mit {}" = "Ny tråd med {}";
-"Wird auf dem Mac erstellt …" = "Skapas på Macen …";
-"Wird auf {} erstellt …" = "Skapas på {} …";
+"Wird auf dem Mac erstellt …" = "Skapas på Macen…";
+"Wird auf {} erstellt …" = "Skapas på {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Tråden öppnades inte på {}. Tryck för att ta bort.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Körs i terminalen på {}, som om det skrevs där.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Öppnas på {} i projektets mapp.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Avslutade";
 "Eine laufende Aufgabe" = "En pågående process";
 "{} laufende Aufgaben" = "{} pågående processer";
-"Wird gestoppt …" = "Stoppar …";
+"Wird gestoppt …" = "Stoppar…";
 "1 Commit pushen" = "Pusha 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit från ”{}” går till {}.";
 "1 Änderung" = "1 ändring";
@@ -3209,7 +3209,7 @@
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Ansluten via {}, version {}: {} sessioner i {} arbetsytor.";
 "Zugang über das Netzwerk" = "Nätverksåtkomst";
 "{} · bis {}" = "{} · till {}";
-"Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale eller en tunnel når iPhone en server utan omvägen via iCloud.";
+"Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale eller en tunnel når iPhonen en server utan omvägen via iCloud.";
 "„{}“ entfernen?" = "Vill du ta bort ”{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "”{}” kan nu nås direkt.";
 "„{}“ vergessen" = "Glöm ”{}”";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Språkservrarna har redan ändrat de här filerna: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agenter och Software Factory kör då projektets kod på servern, till exempel byggen, tester och hooks. Lita bara på mappar vars innehåll du känner till.";
 "Arbeitsbereich anlegen …" = "Skapa arbetsyta…";
-"Arbeitsbereich auf {} anlegen" = "Skapa arbetsyta på {}";
 "Beenden und entfernen" = "Avsluta och ta bort";
 "Beim Entfernen enden: {}." = "När den tas bort avslutas: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "låta servern köra projektets kod";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Inte sparad";
 "Nichts wartet, nichts arbeitet" = "Inget väntar, inget arbetar";
 "Was auf dich wartet und was gerade arbeitet." = "Det som väntar på dig och det som arbetar just nu.";
+"Datei anhängen" = "Bifoga fil";
+"Erneut ausführen" = "Kör igen";
+"Hinzugefügt" = "Tillagd";
+"Neu anlegen" = "Skapa ny";

@@ -2958,20 +2958,20 @@
 "Zum Diktieren tippen" = "Trykk for å diktere";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofonen tok ikke opp noe.";
 "Neuer Thread mit {}" = "Ny tråd med {}";
-"Wird auf dem Mac erstellt …" = "Opprettes på Mac-en …";
-"Wird auf {} erstellt …" = "Opprettes på {} …";
+"Wird auf dem Mac erstellt …" = "Opprettes på Macen…";
+"Wird auf {} erstellt …" = "Opprettes på {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Tråden ble ikke åpnet på {}. Trykk for å fjerne.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Kjører i terminalen på {}, som om det ble skrevet der.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Åpnes på {} i prosjektets mappe.";
 "Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminalen lukkes på {}. En kommando som kjører i den, avsluttes.";
 "Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Agenten lukkes på {}. Det den jobber med, avbrytes.";
-"Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac-en åpnet ikke tråden. Trykk for å fjerne.";
+"Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Macen åpnet ikke tråden. Trykk for å fjerne.";
 "Hintergrundaufgaben" = "Bakgrunnsoppgaver";
 "Laufend" = "Kjører";
 "Abgeschlossen" = "Fullført";
 "Eine laufende Aufgabe" = "Én prosess kjører";
 "{} laufende Aufgaben" = "{} prosesser kjører";
-"Wird gestoppt …" = "Stopper …";
+"Wird gestoppt …" = "Stopper…";
 "1 Commit pushen" = "Push 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit fra «{}» går til {}.";
 "1 Änderung" = "1 endring";
@@ -3062,7 +3062,7 @@
 "Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Hva skal byggeren endre? Arbeidsordren går tilbake til bygging med denne teksten.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Hva skal Software Factory bygge? Første linje blir tittelen.";
 "Wieder aufnehmen" = "Gjenoppta";
-"Wird vom Mac geholt …" = "Henter fra Macen …";
+"Wird vom Mac geholt …" = "Henter fra Macen…";
 "Zurück an den Builder" = "Tilbake til byggeren";
 "{} Commits pushen" = "Push {} commits";
 "{} Commits von „{}“ gehen nach {}." = "{} commits fra «{}» går til {}.";
@@ -3105,7 +3105,7 @@
 "Mit der iPhone-App verbinden" = "Koble til iPhone-appen";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Viser denne Macens arbeidsområder i iPhone-appen via iCloud-kontoen din og tar imot kommandoene dens. Når den er av, skriver ikke denne Macen noe mer til iCloud.";
 "iPhone" = "iPhone";
-"Sichern ersetzt die Datei auf dem Mac." = "Arkivering erstatter filen på Macen.";
+"Sichern ersetzt die Datei auf dem Mac." = "Når du lagrer, erstattes filen på Macen.";
 "Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Filen er åpen på Macen med endringer som ikke er arkivert.";
 "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Filen er endret på Macen. Last den inn på nytt, og endre den deretter.";
 "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone skriver ingen filer i et eksternt arbeidsområde.";
@@ -3209,7 +3209,7 @@
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Koblet til via {}, versjon {}: {} økter i {} arbeidsområder.";
 "Zugang über das Netzwerk" = "Tilgang via nettverket";
 "{} · bis {}" = "{} · til {}";
-"Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale eller en tunnel når iPhone en tjener uten omveien via iCloud.";
+"Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale eller en tunnel når iPhonen en tjener uten omveien via iCloud.";
 "„{}“ entfernen?" = "Vil du fjerne «{}»?";
 "„{}“ ist jetzt direkt erreichbar." = "«{}» kan nå nås direkte.";
 "„{}“ vergessen" = "Glem «{}»";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Språktjenerne har allerede endret disse filene: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agenter og Software Factory kjører da prosjektets kode på tjeneren, for eksempel bygg, tester og hooks. Stol bare på mapper du kjenner innholdet i.";
 "Arbeitsbereich anlegen …" = "Opprett arbeidsområde…";
-"Arbeitsbereich auf {} anlegen" = "Opprett arbeidsområde på {}";
 "Beenden und entfernen" = "Avslutt og fjern";
 "Beim Entfernen enden: {}." = "Når det fjernes, avsluttes: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "la tjeneren kjøre prosjektets kode";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Ikke lagret";
 "Nichts wartet, nichts arbeitet" = "Ingenting venter, ingenting arbeider";
 "Was auf dich wartet und was gerade arbeitet." = "Det som venter på deg og det som arbeider nå.";
+"Datei anhängen" = "Legg ved fil";
+"Erneut ausführen" = "Kjør på nytt";
+"Hinzugefügt" = "Lagt til";
+"Neu anlegen" = "Opprett ny";

@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Toca para dictar";
 "Das Mikrofon hat nichts aufgenommen." = "El micrófono no ha grabado nada.";
 "Neuer Thread mit {}" = "Nuevo hilo con {}";
-"Wird auf dem Mac erstellt …" = "Creándose en el Mac …";
-"Wird auf {} erstellt …" = "Creándose en {} …";
+"Wird auf dem Mac erstellt …" = "Creándose en el Mac…";
+"Wird auf {} erstellt …" = "Creándose en {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "El hilo no se ha abierto en {}. Toca para quitarlo.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Se ejecuta en el terminal de {} como si se hubiera escrito allí.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Se abre en {} en la carpeta del proyecto.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Terminadas";
 "Eine laufende Aufgabe" = "Un proceso en curso";
 "{} laufende Aufgaben" = "{} procesos en curso";
-"Wird gestoppt …" = "Deteniendo …";
+"Wird gestoppt …" = "Deteniendo…";
 "1 Commit pushen" = "Hacer push de 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit de «{}» va a {}.";
 "1 Änderung" = "1 cambio";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Los servidores de lenguaje ya cambiaron estos archivos: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Entonces los agentes y la Software Factory ejecutan código del proyecto en el servidor, como compilaciones, pruebas y hooks. Confía solo en carpetas cuyo contenido conozcas.";
 "Arbeitsbereich anlegen …" = "Crear espacio de trabajo…";
-"Arbeitsbereich auf {} anlegen" = "Crear espacio de trabajo en {}";
 "Beenden und entfernen" = "Finalizar y eliminar";
 "Beim Entfernen enden: {}." = "Al eliminarlo finalizará: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "dejar que el servidor ejecute el código del proyecto";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "No guardada";
 "Nichts wartet, nichts arbeitet" = "Nada en espera, nada trabajando";
 "Was auf dich wartet und was gerade arbeitet." = "Lo que te espera y lo que está trabajando ahora.";
+"Datei anhängen" = "Adjuntar archivo";
+"Erneut ausführen" = "Volver a ejecutar";
+"Hinzugefügt" = "Añadido";
+"Neu anlegen" = "Crear nuevo";

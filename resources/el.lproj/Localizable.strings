@@ -2767,8 +2767,8 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Το συνημμένο «{}» δεν μπορεί να διαβαστεί.";
 "Direkt" = "Άμεσα";
 "Entwurf „{}“ verwerfen?" = "Απόρριψη του πρόχειρου «{}»;";
-"Anhänge änderst du am Mac." = "Αλλάζεις τα συνημμένα στο Mac.";
-"Änderungen werden gesichert, wenn du zurückgehst." = "Οι αλλαγές αποθηκεύονται όταν επιστρέφεις.";
+"Anhänge änderst du am Mac." = "Αλλάζετε τα συνημμένα στο Mac.";
+"Änderungen werden gesichert, wenn du zurückgehst." = "Οι αλλαγές αποθηκεύονται όταν επιστρέφετε.";
 "Entwurf nicht gesichert" = "Το πρόχειρο δεν αποθηκεύτηκε";
 "Der Entwurf läuft schon als Auftrag." = "Το πρόχειρο εκτελείται ήδη ως δελτίο εργασίας.";
 "Das geht erst, wenn der Entwurf als Auftrag gestartet ist." = "Αυτό γίνεται μόνο αφού το πρόχειρο ξεκινήσει ως δελτίο εργασίας.";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Πατήστε για υπαγόρευση";
 "Das Mikrofon hat nichts aufgenommen." = "Το μικρόφωνο δεν ηχογράφησε τίποτα.";
 "Neuer Thread mit {}" = "Νέο νήμα με {}";
-"Wird auf dem Mac erstellt …" = "Δημιουργείται στο Mac …";
-"Wird auf {} erstellt …" = "Δημιουργείται στο {} …";
+"Wird auf dem Mac erstellt …" = "Δημιουργείται στο Mac…";
+"Wird auf {} erstellt …" = "Δημιουργείται στο {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Το νήμα δεν άνοιξε στο {}. Πατήστε για αφαίρεση.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Εκτελείται στο τερματικό του {}, σαν να πληκτρολογήθηκε εκεί.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Ανοίγει στο {} στον φάκελο του έργου.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Ολοκληρωμένες";
 "Eine laufende Aufgabe" = "Μία διεργασία σε εξέλιξη";
 "{} laufende Aufgaben" = "{} διεργασίες σε εξέλιξη";
-"Wird gestoppt …" = "Διακόπτεται …";
+"Wird gestoppt …" = "Διακόπτεται…";
 "1 Commit pushen" = "Push 1 commit";
 "1 Commit von „{}“ geht nach {}." = "Το 1 commit από «{}» πηγαίνει στο {}.";
 "1 Änderung" = "1 αλλαγή";
@@ -2985,7 +2985,7 @@
 "Auf dem Stand" = "Ενημερωμένο";
 "Auf diesen Stand zurücksetzen" = "Επαναφορά αυτού του σημείου ελέγχου";
 "Auf diesen Stand zurücksetzen?" = "Να γίνει επαναφορά αυτού του σημείου ελέγχου;";
-"Auftrag abbrechen?" = "Να ακυρωθεί το δελτίο εργασίας;";
+"Auftrag abbrechen?" = "Να διακοπεί το δελτίο εργασίας;";
 "Auftrag nicht geladen" = "Το δελτίο εργασίας δεν φορτώθηκε";
 "Auftrag nicht gestartet" = "Το δελτίο εργασίας δεν ξεκίνησε";
 "Beheben" = "Διόρθωση";
@@ -3059,11 +3059,11 @@
 "Upstream" = "Upstream";
 "Vor jedem Prompt wird der Stand des Projekts festgehalten." = "Πριν από κάθε prompt αποθηκεύεται η κατάσταση του έργου.";
 "Was soll an der Spezifikation anders werden? Der Kommentar geht an den Spezifizierer." = "Τι πρέπει να αλλάξει στην προδιαγραφή; Το σχόλιο πηγαίνει στον συντάκτη της προδιαγραφής.";
-"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Τι πρέπει να αλλάξει ο Υλοποιητής; Το δελτίο εργασίας επιστρέφει στην υλοποίηση με αυτό το κείμενο.";
+"Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Τι πρέπει να αλλάξει ο υλοποιητής; Το δελτίο εργασίας επιστρέφει στην υλοποίηση με αυτό το κείμενο.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Τι πρέπει να χτίσει η Software Factory; Η πρώτη γραμμή γίνεται ο τίτλος.";
 "Wieder aufnehmen" = "Συνέχιση";
 "Wird vom Mac geholt …" = "Λήψη από το Mac…";
-"Zurück an den Builder" = "Επιστροφή στον Υλοποιητή";
+"Zurück an den Builder" = "Επιστροφή στον υλοποιητή";
 "{} Commits pushen" = "Push {} commit";
 "{} Commits von „{}“ gehen nach {}." = "Τα {} commit από το «{}» πηγαίνουν στο {}.";
 "{} voraus · {} zurück" = "{} μπροστά · {} πίσω";
@@ -3080,7 +3080,7 @@
 "Der Mac konnte den Thread nicht öffnen." = "Το Mac δεν μπόρεσε να ανοίξει το νήμα.";
 "Die Anfrage wartet nicht mehr." = "Το αίτημα δεν περιμένει πια.";
 "iCloud hat den Befehl nicht angenommen." = "Το iCloud δεν αποδέχτηκε την εντολή.";
-"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Τα δελτία εργασίας και τα τερματικά υπάρχουν μόνο σε φακέλους που εμπιστεύεσαι στο Mac.";
+"Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Τα δελτία εργασίας και τα τερματικά υπάρχουν μόνο σε φακέλους που εμπιστεύεστε στο Mac.";
 "Befehl (optional)" = "Εντολή (προαιρετικά)";
 "Befehl ausführen" = "Εκτέλεση εντολής";
 "Datei nicht angelegt" = "Το αρχείο δεν δημιουργήθηκε";
@@ -3113,7 +3113,7 @@
 "Die Datei kam nicht auf dem iPhone an." = "Το αρχείο δεν έφτασε στο iPhone.";
 "Das iPhone kann diese Art Datei nicht zeigen." = "Το iPhone δεν μπορεί να εμφανίσει αυτόν τον τύπο αρχείου.";
 "iCloud nicht erreichbar" = "Το iCloud δεν είναι διαθέσιμο";
-"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Οι χώροι εργασίας έρχονται μέσω iCloud. Έλεγξε στις Ρυθμίσεις του iPhone ότι έχεις συνδεθεί με τον λογαριασμό Apple σου.";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Οι χώροι εργασίας έρχονται μέσω iCloud. Ελέγξτε στις Ρυθμίσεις του iPhone ότι έχετε συνδεθεί με τον λογαριασμό Apple σας.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "Το iCloud δεν παραδίδει την απάντηση του Mac: {}";
 "{} arbeiten" = "{} εργάζονται";
 "{} warten" = "{} σε αναμονή";
@@ -3131,7 +3131,7 @@
 "Stand vor {} s" = "Ενημέρωση πριν από {} δ";
 "Stand vor {} min" = "Ενημέρωση πριν από {} λ";
 "Stand vor {} h" = "Ενημέρωση πριν από {} ώ";
-"Zum Aktualisieren nach unten ziehen" = "Σύρε προς τα κάτω για ανανέωση";
+"Zum Aktualisieren nach unten ziehen" = "Σύρετε προς τα κάτω για ανανέωση";
 "Weitere Anfragen warten auf dich: {}" = "Περισσότερα αιτήματα σας περιμένουν: {}";
 "Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Το Claude Code ζήτησε μια άδεια που δεν ήταν δυνατό να διαβαστεί, οπότε απορρίφθηκε: {}";
 "Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Ενημερώστε την εφαρμογή στο iPhone για να απαντάτε σε αιτήματα.";
@@ -3239,9 +3239,9 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Ο λογαριασμός δεν υπάρχει πλέον στο Mac.";
 "Agentenkonten" = "Λογαριασμοί πρακτόρων";
 "Keine Konten" = "Κανένας λογαριασμός";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Στο Dango στο Mac, ενεργοποίησε το «Χρήση πολλών λογαριασμών» στο Ρυθμίσεις > Πράκτορες.";
-"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Η αλλαγή ισχύει για νέες συνεδρίες· όσες εκτελούνται κρατούν τον λογαριασμό τους. Πρόσθεσε και αφαίρεσε λογαριασμούς στο Dango στο Mac.";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Επίλεξε με ποιον λογαριασμό Claude ή Codex εκτελούνται οι νέες συνεδρίες στα Mac σου και δες πόσο έχει καταναλώσει κάθε συνδρομή.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Στο Dango στο Mac, ενεργοποιήστε το «Χρήση πολλών λογαριασμών» στις Ρυθμίσεις > Πράκτορες.";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Η αλλαγή ισχύει για νέες συνεδρίες· όσες εκτελούνται κρατούν τον λογαριασμό τους. Προσθέστε και αφαιρέστε λογαριασμούς στο Dango στο Mac.";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Επιλέξτε με ποιον λογαριασμό Claude ή Codex εκτελούνται οι νέες συνεδρίες στα Mac σας και δείτε πόσο έχει καταναλώσει κάθε συνδρομή.";
 "{} Server neu starten?" = "Επανεκκίνηση του διακομιστή {};";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Η ενημέρωση εγκαταστάθηκε, αλλά ο διακομιστής εκτελεί ακόμη την παλιά έκδοση.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Η επανεκκίνηση τερματίζει ό,τι εκτελείται σε αυτόν τώρα: {}.";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Οι διακομιστές γλώσσας έχουν ήδη αλλάξει αυτά τα αρχεία: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Οι πράκτορες και το Software Factory θα εκτελούν τότε κώδικα του έργου στον διακομιστή, όπως builds, δοκιμές και hooks. Εμπιστευτείτε μόνο φακέλους των οποίων το περιεχόμενο γνωρίζετε.";
 "Arbeitsbereich anlegen …" = "Δημιουργία χώρου εργασίας…";
-"Arbeitsbereich auf {} anlegen" = "Δημιουργία χώρου εργασίας στο {}";
 "Beenden und entfernen" = "Τερματισμός και αφαίρεση";
 "Beim Entfernen enden: {}." = "Με την αφαίρεση τερματίζονται: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "να επιτραπεί στον διακομιστή να εκτελεί τον κώδικα του έργου";
@@ -3459,4 +3458,8 @@
 "Gespeichert" = "Αποθηκευμένο";
 "Nicht gespeichert" = "Μη αποθηκευμένο";
 "Nichts wartet, nichts arbeitet" = "Τίποτα δεν περιμένει, τίποτα δεν εργάζεται";
-"Was auf dich wartet und was gerade arbeitet." = "Τι σε περιμένει και τι εργάζεται αυτή τη στιγμή.";
+"Was auf dich wartet und was gerade arbeitet." = "Τι σας περιμένει και τι εργάζεται αυτή τη στιγμή.";
+"Datei anhängen" = "Επισύναψη αρχείου";
+"Erneut ausführen" = "Επανεκτέλεση";
+"Hinzugefügt" = "Προστέθηκε";
+"Neu anlegen" = "Δημιουργία νέου";

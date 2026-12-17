@@ -2067,7 +2067,7 @@
 "Von {} ist keine Kopie gesichert." = "Der er ikke gemt nogen kopi af {}.";
 "Bericht öffnen" = "Åbn rapport";
 "Der Auftrag hat {} nicht geschrieben." = "Arbejdsordren skrev ikke {}.";
-"Zurück an den Builder …" = "Tilbage til builderen…";
+"Zurück an den Builder …" = "Tilbage til Builderen…";
 "Kriterien ändern …" = "Ændr kriterier…";
 "Von Hand weiter" = "Fortsæt manuelt";
 "Zurück an die Software Factory" = "Tilbage til Software Factory";
@@ -2767,7 +2767,7 @@
 "Der Anhang „{}“ lässt sich nicht lesen." = "Bilaget “{}” kan ikke læses.";
 "Direkt" = "Direkte";
 "Entwurf „{}“ verwerfen?" = "Kassér kladden “{}”?";
-"Anhänge änderst du am Mac." = "Du ændrer bilag på Mac'en.";
+"Anhänge änderst du am Mac." = "Du ændrer bilag på Mac’en.";
 "Änderungen werden gesichert, wenn du zurückgehst." = "Ændringer gemmes, når du går tilbage.";
 "Entwurf nicht gesichert" = "Kladden er ikke gemt";
 "Der Entwurf läuft schon als Auftrag." = "Kladden kører allerede som arbejdsordre.";
@@ -2779,7 +2779,7 @@
 "Kriterium entfernen" = "Fjern kriterium";
 "Kriterium hinzufügen" = "Tilføj kriterium";
 "Mit Planung" = "Med planlægning";
-"Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien." = "Med planlægning skriver en planlægger ud fra din beskrivelse en specifikation og kriterier, som du godkender. Direkte bygger builderen efter dine kriterier.";
+"Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien." = "Med planlægning skriver en planlægger ud fra din beskrivelse en specifikation og kriterier, som du godkender. Direkte bygger Builderen efter dine kriterier.";
 "Planer {}" = "Planlægger {}";
 "Prüfer {}" = "Reviewer {}";
 "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an die Agenten, und die Spezifikation braucht immer die Freigabe." = "Titel og beskrivelse stammer fra issue #{}. Teksten går til agenterne som fremmed indhold, og specifikationen kræver altid godkendelse.";
@@ -2920,7 +2920,7 @@
 "Oberfläche" = "Brugerflade";
 "AI-Tab" = "AI-fanen";
 "Nicht gesendet" = "Ikke sendt";
-"Mac antwortet nicht" = "Mac'en svarer ikke";
+"Mac antwortet nicht" = "Mac’en svarer ikke";
 "Kein Verlauf" = "Ingen historik";
 "Denkt nach" = "Tænker";
 "Hört zu" = "Lytter";
@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "Tryk for at diktere";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofonen optog ingenting.";
 "Neuer Thread mit {}" = "Ny tråd med {}";
-"Wird auf dem Mac erstellt …" = "Oprettes på Mac’en …";
-"Wird auf {} erstellt …" = "Oprettes på {} …";
+"Wird auf dem Mac erstellt …" = "Oprettes på Mac’en…";
+"Wird auf {} erstellt …" = "Oprettes på {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Tråden blev ikke åbnet på {}. Tryk for at fjerne.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Kører i terminalen på {}, som om det blev skrevet der.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Åbner på {} i projektets mappe.";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Afsluttet";
 "Eine laufende Aufgabe" = "Én kørende proces";
 "{} laufende Aufgaben" = "{} kørende processer";
-"Wird gestoppt …" = "Stopper …";
+"Wird gestoppt …" = "Stopper…";
 "1 Commit pushen" = "Push 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit fra “{}” går til {}.";
 "1 Änderung" = "1 ændring";
@@ -2985,12 +2985,12 @@
 "Auf dem Stand" = "Opdateret";
 "Auf diesen Stand zurücksetzen" = "Gendan dette kontrolpunkt";
 "Auf diesen Stand zurücksetzen?" = "Gendan dette kontrolpunkt?";
-"Auftrag abbrechen?" = "Annuller arbejdsordren?";
+"Auftrag abbrechen?" = "Afbryd arbejdsordren?";
 "Auftrag nicht geladen" = "Arbejdsordre ikke indlæst";
 "Auftrag nicht gestartet" = "Arbejdsordre ikke startet";
 "Beheben" = "Ret";
 "Braucht dich" = "Har brug for dig";
-"Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust." = "Commit og push virker kun i en mappe, du har tillid til på Mac’en.";
+"Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust." = "Commit og push virker kun i en mappe, du stoler på på Mac’en.";
 "Commits" = "Commits";
 "Committet alle Änderungen des Arbeitsbereichs." = "Committer alle ændringer i arbejdsområdet.";
 "Das Ergebnis hat noch keinen Fingerabdruck; lade neu." = "Resultatet har endnu ikke noget fingeraftryk; indlæs igen.";
@@ -3105,16 +3105,16 @@
 "Mit der iPhone-App verbinden" = "Forbind med iPhone-appen";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Viser denne Macs arbejdsområder i iPhone-appen via din iCloud-konto og modtager dens kommandoer. Slået fra skriver denne Mac ikke længere noget til iCloud.";
 "iPhone" = "iPhone";
-"Sichern ersetzt die Datei auf dem Mac." = "Arkivering erstatter filen på Macen.";
+"Sichern ersetzt die Datei auf dem Mac." = "Når du gemmer, erstattes arkivet på Mac’en.";
 "Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Filen er åben på Macen med ændringer, der ikke er arkiveret.";
 "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Filen er ændret på Macen. Genindlæs den, og ret den derefter.";
 "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone skriver ingen filer i et fjernarbejdsområde.";
 "Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Filen er større end 20 MB og bliver på Mac'en.";
-"Die Datei kam nicht auf dem iPhone an." = "Filen nåede ikke frem til iPhonen.";
-"Das iPhone kann diese Art Datei nicht zeigen." = "iPhonen kan ikke vise denne type fil.";
+"Die Datei kam nicht auf dem iPhone an." = "Arkivet nåede ikke frem til iPhonen.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhonen kan ikke vise denne type arkiv.";
 "iCloud nicht erreichbar" = "iCloud er ikke tilgængelig";
 "Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Arbejdsområderne kommer via iCloud. Tjek i iPhonens Indstillinger, at du er logget ind med din Apple-konto.";
-"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud udleverer ikke Mac'ens svar: {}";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud udleverer ikke Mac’ens svar: {}";
 "{} arbeiten" = "{} arbejder";
 "{} warten" = "{} venter";
 "Frage {} von {}" = "Spørgsmål {} af {}";
@@ -3209,7 +3209,7 @@
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Forbundet via {}, version {}: {} sessioner i {} arbejdsområder.";
 "Zugang über das Netzwerk" = "Adgang via netværket";
 "{} · bis {}" = "{} · indtil {}";
-"Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale eller en tunnel når iPhone en server uden omvejen via iCloud.";
+"Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale eller en tunnel når iPhonen en server uden omvejen via iCloud.";
 "„{}“ entfernen?" = "Fjern “{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” kan nu nås direkte.";
 "„{}“ vergessen" = "Glem “{}”";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Kontoen findes ikke længere på Mac’en.";
 "Agentenkonten" = "Agentkonti";
 "Keine Konten" = "Ingen konti";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Slå „Brug flere konti“ til i Dango på Mac’en under Indstillinger > Agenter.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Slå “Brug flere konti” til i Dango på Mac’en under Indstillinger > Agenter.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Et skift gælder for nye sessioner; kørende sessioner beholder deres konto. Tilføj og fjern konti i Dango på Mac’en.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Vælg, hvilken Claude- eller Codex-konto nye sessioner på dine Mac’er kører med, og se, hvor meget hvert abonnement har brugt.";
 "{} Server neu starten?" = "Genstart {}-serveren?";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Sprogserverne har allerede ændret disse filer: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Agenter og Software Factory kører så projektets kode på serveren, f.eks. builds, tests og hooks. Stol kun på mapper, hvis indhold du kender.";
 "Arbeitsbereich anlegen …" = "Opret arbejdsområde…";
-"Arbeitsbereich auf {} anlegen" = "Opret arbejdsområde på {}";
 "Beenden und entfernen" = "Afslut og fjern";
 "Beim Entfernen enden: {}." = "Når det fjernes, afsluttes: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "lade serveren køre projektets kode";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Ikke gemt";
 "Nichts wartet, nichts arbeitet" = "Intet venter, intet arbejder";
 "Was auf dich wartet und was gerade arbeitet." = "Det, der venter på dig, og det, der arbejder lige nu.";
+"Datei anhängen" = "Vedhæft arkiv";
+"Erneut ausführen" = "Kør igen";
+"Hinzugefügt" = "Tilføjet";
+"Neu anlegen" = "Opret ny";

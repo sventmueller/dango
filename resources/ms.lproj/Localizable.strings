@@ -1985,8 +1985,8 @@
 "Abnehmen geht erst mit einem gültigen Prüfbericht." = "Penerimaan memerlukan laporan ujian yang sah.";
 "Anfrage des Agenten" = "Permintaan Ejen";
 "Der Auftrag wartet auf deine Antwort oder Freigabe. Frage und Befehl stehen in der Sitzung des Agenten." = "Pesanan kerja menunggu jawapan atau keizinan anda. Soalan dan perintahnya ada dalam sesi ejen.";
-"Antwort" = "Balasan";
-"Antwort senden" = "Hantar Balasan";
+"Antwort" = "Jawapan";
+"Antwort senden" = "Hantar Jawapan";
 "Software Factory" = "Software Factory";
 "Software-Factory-Einstellungen …" = "Seting Software Factory…";
 "Neuer Auftrag …" = "Pesanan Kerja Baharu…";
@@ -2958,12 +2958,12 @@
 "Zum Diktieren tippen" = "Ketik untuk mengimlak";
 "Das Mikrofon hat nichts aufgenommen." = "Mikrofon tidak merakam apa-apa.";
 "Neuer Thread mit {}" = "Thread baharu dengan {}";
-"Wird auf dem Mac erstellt …" = "Sedang dicipta di Mac …";
-"Wird auf {} erstellt …" = "Sedang dicipta di {} …";
+"Wird auf dem Mac erstellt …" = "Sedang dicipta di Mac…";
+"Wird auf {} erstellt …" = "Sedang dicipta di {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "Thread tidak dibuka di {}. Ketik untuk mengalih keluar.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "Berjalan dalam terminal pada {}, seolah-olah ditaip di sana.";
 "Öffnet sich auf {} im Ordner des Projekts." = "Dibuka pada {} dalam folder projek.";
-"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminal ditutup pada {}. Arahan yang sedang berjalan di dalamnya berhenti.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "Terminal ditutup pada {}. Perintah yang sedang berjalan di dalamnya berhenti.";
 "Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "Ejen ditutup pada {}. Kerja yang sedang dilakukannya berhenti.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "Mac tidak membuka thread. Ketik untuk mengalih keluar.";
 "Hintergrundaufgaben" = "Tugas latar belakang";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "Selesai";
 "Eine laufende Aufgabe" = "Satu proses sedang berjalan";
 "{} laufende Aufgaben" = "{} proses sedang berjalan";
-"Wird gestoppt …" = "Menghentikan …";
+"Wird gestoppt …" = "Menghentikan…";
 "1 Commit pushen" = "Push 1 commit";
 "1 Commit von „{}“ geht nach {}." = "1 commit daripada “{}” akan dihantar ke {}.";
 "1 Änderung" = "1 perubahan";
@@ -2989,7 +2989,7 @@
 "Auftrag nicht geladen" = "Pesanan Kerja Tidak Dimuatkan";
 "Auftrag nicht gestartet" = "Pesanan Kerja Tidak Dimulakan";
 "Beheben" = "Betulkan";
-"Braucht dich" = "Perlukan Anda";
+"Braucht dich" = "Perlukan anda";
 "Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust." = "Commit dan push hanya berfungsi dalam folder yang anda percayai pada Mac.";
 "Commits" = "Commit";
 "Committet alle Änderungen des Arbeitsbereichs." = "Commit semua perubahan ruang kerja.";
@@ -3062,7 +3062,7 @@
 "Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau." = "Apakah yang perlu diubah oleh pembina? Pesanan kerja kembali ke pembinaan dengan teks ini.";
 "Was soll die Software Factory bauen? Die erste Zeile wird der Titel." = "Apakah yang perlu dibina oleh Software Factory? Baris pertama menjadi tajuk.";
 "Wieder aufnehmen" = "Sambung Semula";
-"Wird vom Mac geholt …" = "Mendapatkannya daripada Mac …";
+"Wird vom Mac geholt …" = "Mendapatkannya daripada Mac…";
 "Zurück an den Builder" = "Kembali kepada Pembina";
 "{} Commits pushen" = "Push {} commit";
 "{} Commits von „{}“ gehen nach {}." = "{} commit daripada “{}” akan dihantar ke {}.";
@@ -3079,7 +3079,7 @@
 "Der Mac antwortet nicht. Ist er wach und Dango geöffnet?" = "Mac tidak menjawab. Adakah ia terjaga dan Dango dibuka?";
 "Der Mac konnte den Thread nicht öffnen." = "Mac tidak dapat membuka thread itu.";
 "Die Anfrage wartet nicht mehr." = "Permintaan tidak lagi menunggu.";
-"iCloud hat den Befehl nicht angenommen." = "iCloud tidak menerima arahan itu.";
+"iCloud hat den Befehl nicht angenommen." = "iCloud tidak menerima perintah itu.";
 "Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust." = "Pesanan kerja dan terminal hanya tersedia dalam folder yang anda percayai pada Mac.";
 "Befehl (optional)" = "Perintah (pilihan)";
 "Befehl ausführen" = "Jalankan Perintah";
@@ -3125,7 +3125,7 @@
 "Terminal schließen" = "Tutup Terminal";
 "Agent schließen" = "Tutup Ejen";
 "„{}“ schließen?" = "Tutup “{}”?";
-"Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet." = "Terminal ditutup pada Mac. Arahan yang sedang berjalan di dalamnya berhenti.";
+"Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet." = "Terminal ditutup pada Mac. Perintah yang sedang berjalan di dalamnya berhenti.";
 "Der Agent schließt auf dem Mac. Woran er gerade arbeitet, bricht ab." = "Ejen ditutup pada Mac. Kerja yang sedang dilakukannya berhenti.";
 "Ein offener Auftrag wird abgebrochen, ein abgeschlossener samt Protokoll und Berichten gelöscht." = "Pesanan kerja yang masih terbuka dibatalkan; yang sudah selesai dipadam bersama log dan laporannya.";
 "Stand vor {} s" = "Dikemas kini {} saat lalu";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "Akaun itu tidak lagi wujud pada Mac.";
 "Agentenkonten" = "Akaun Ejen";
 "Keine Konten" = "Tiada Akaun";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Dalam Dango pada Mac, hidupkan „Gunakan Beberapa Akaun“ di Seting > Ejen.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Dalam Dango pada Mac, hidupkan “Gunakan Beberapa Akaun” di Seting > Ejen.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "Pertukaran terpakai pada sesi baharu; sesi yang sedang berjalan mengekalkan akaunnya. Tambah dan buang akaun dalam Dango pada Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "Pilih akaun Claude atau Codex yang digunakan sesi baharu pada Mac anda, dan lihat berapa banyak setiap langganan telah digunakan.";
 "{} Server neu starten?" = "Mula Semula Pelayan {}?";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "Pelayan bahasa telah pun mengubah fail ini: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "Ejen dan Software Factory kemudian menjalankan kod projek pada pelayan, seperti binaan, ujian dan hook. Percayai hanya folder yang kandungannya anda ketahui.";
 "Arbeitsbereich anlegen …" = "Cipta Ruang Kerja…";
-"Arbeitsbereich auf {} anlegen" = "Cipta Ruang Kerja pada {}";
 "Beenden und entfernen" = "Tamatkan dan Keluarkan";
 "Beim Entfernen enden: {}." = "Mengeluarkannya akan menamatkan: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "benarkan pelayan menjalankan kod projek";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "Belum disimpan";
 "Nichts wartet, nichts arbeitet" = "Tiada yang menunggu, tiada yang bekerja";
 "Was auf dich wartet und was gerade arbeitet." = "Apa yang menunggu anda dan apa yang sedang bekerja.";
+"Datei anhängen" = "Lampirkan Fail";
+"Erneut ausführen" = "Jalankan Semula";
+"Hinzugefügt" = "Ditambah";
+"Neu anlegen" = "Cipta Baharu";

@@ -264,7 +264,7 @@
 "Symbolleiste ausblenden" = "إخفاء شريط الأدوات";
 "Tab schließen" = "إغلاق علامة التبويب";
 "Terminal leeren" = "مسح الطرفية";
-"Terminal" = "الوحدة الطرفية";
+"Terminal" = "الطرفية";
 "Terminal: {}" = "الطرفية: {}";
 "Version {}" = "الإصدار {}";
 "Version {} · {}" = "الإصدار {} · {}";
@@ -2958,12 +2958,12 @@
 "Zum Diktieren tippen" = "اضغط للإملاء";
 "Das Mikrofon hat nichts aufgenommen." = "لم يسجّل الميكروفون أي شيء.";
 "Neuer Thread mit {}" = "سلسلة جديدة مع {}";
-"Wird auf dem Mac erstellt …" = "يجري إنشاؤها على Mac …";
-"Wird auf {} erstellt …" = "يجري إنشاؤها على {} …";
+"Wird auf dem Mac erstellt …" = "يجري إنشاؤها على Mac…";
+"Wird auf {} erstellt …" = "يجري إنشاؤها على {}…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "لم تُفتح السلسلة على {}. اضغط للإزالة.";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "يعمل في الطرفية على {} كما لو كُتب هناك.";
 "Öffnet sich auf {} im Ordner des Projekts." = "يُفتح على {} في مجلد المشروع.";
-"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "تُغلق الوحدة الطرفية على {}. ينتهي الأمر الذي يعمل فيها.";
+"Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet." = "تُغلق الطرفية على {}. ينتهي الأمر الذي يعمل فيها.";
 "Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab." = "يُغلق الوكيل على {}. يتوقف ما يعمل عليه الآن.";
 "Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen." = "لم يفتح Mac السلسلة. اضغط للإزالة.";
 "Hintergrundaufgaben" = "المهام في الخلفية";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "مكتملة";
 "Eine laufende Aufgabe" = "عملية واحدة قيد التشغيل";
 "{} laufende Aufgaben" = "{} عمليات قيد التشغيل";
-"Wird gestoppt …" = "جارٍ الإيقاف …";
+"Wird gestoppt …" = "جارٍ الإيقاف…";
 "1 Commit pushen" = "تنفيذ Push لـ Commit واحد";
 "1 Commit von „{}“ geht nach {}." = "سيذهب Commit واحد من “{}” إلى {}.";
 "1 Änderung" = "تغيير واحد";
@@ -3122,10 +3122,10 @@
 "Eigene Antwort auf alle Fragen" = "ردك الخاص على كل الأسئلة";
 "Mit Begründung ablehnen" = "رفض مع ذكر السبب";
 "Wartet auf die Antwort zur Anfrage" = "في انتظار الرد على الطلب";
-"Terminal schließen" = "إغلاق الوحدة الطرفية";
+"Terminal schließen" = "إغلاق الطرفية";
 "Agent schließen" = "إغلاق الوكيل";
 "„{}“ schließen?" = "هل تريد إغلاق “{}”؟";
-"Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet." = "تُغلق الوحدة الطرفية على Mac. ينتهي الأمر الذي يعمل فيها.";
+"Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet." = "تُغلق الطرفية على Mac. ينتهي الأمر الذي يعمل فيها.";
 "Der Agent schließt auf dem Mac. Woran er gerade arbeitet, bricht ab." = "يُغلق الوكيل على Mac. يتوقف ما يعمل عليه الآن.";
 "Ein offener Auftrag wird abgebrochen, ein abgeschlossener samt Protokoll und Berichten gelöscht." = "يُلغى أمر العمل المفتوح، ويُحذف أمر العمل المنتهي مع سجله وتقاريره.";
 "Stand vor {} s" = "آخر تحديث قبل {} ث";
@@ -3239,7 +3239,7 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "لم يعد الحساب موجودًا على Mac.";
 "Agentenkonten" = "حسابات الوكلاء";
 "Keine Konten" = "لا توجد حسابات";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "في Dango على Mac، شغّل „استخدام عدة حسابات“ في الإعدادات > الوكلاء.";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "في Dango على Mac، شغّل “استخدام عدة حسابات” في الإعدادات > الوكلاء.";
 "Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "ينطبق التبديل على الجلسات الجديدة؛ وتحتفظ الجلسات الجارية بحسابها. أضف الحسابات وأزلها في Dango على Mac.";
 "Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "اختر حساب Claude أو Codex الذي تعمل به الجلسات الجديدة على أجهزة Mac لديك، واطّلع على مقدار استهلاك كل اشتراك.";
 "{} Server neu starten?" = "هل تريد إعادة تشغيل خادم {}؟";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "سبق أن غيّرت خوادم اللغة هذه الملفات: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "عندها يشغّل الوكلاء وSoftware Factory شيفرة المشروع على الخادم، مثل عمليات البناء والاختبارات والخطافات. لا تثق إلا بالمجلدات التي تعرف محتواها.";
 "Arbeitsbereich anlegen …" = "إنشاء مساحة عمل…";
-"Arbeitsbereich auf {} anlegen" = "إنشاء مساحة عمل على {}";
 "Beenden und entfernen" = "إنهاء وإزالة";
 "Beim Entfernen enden: {}." = "ستنتهي عند الإزالة: {}.";
 "Code des Projekts auf dem Server ausführen lassen" = "السماح للخادم بتشغيل شيفرة المشروع";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "غير محفوظ";
 "Nichts wartet, nichts arbeitet" = "لا شيء ينتظر، لا شيء يعمل";
 "Was auf dich wartet und was gerade arbeitet." = "ما ينتظرك وما يعمل الآن.";
+"Datei anhängen" = "إرفاق ملف";
+"Erneut ausführen" = "تشغيل مرة أخرى";
+"Hinzugefügt" = "مُضاف";
+"Neu anlegen" = "إنشاء جديد";

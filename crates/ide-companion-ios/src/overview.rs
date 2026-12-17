@@ -4,20 +4,11 @@
 use ide_companion::{Attention, Kind};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2_foundation::NSMutableAttributedString;
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UITableView, UITableViewCell};
 use splat_i18n::{t, tf};
 
-use crate::look::{cell, ns, status_colour, status_word, symbol};
-
-/// The symbol of `item`: its session's kind, or the seal of a pipeline.
-fn symbol_of(item: &Attention) -> &'static str {
-    match item.session.as_ref().map(|s| s.kind) {
-        Some(Kind::Agent) => "sparkle",
-        Some(Kind::Order) => "shippingbox.fill",
-        Some(Kind::Terminal) => "apple.terminal",
-        None => "xmark.seal.fill",
-    }
-}
+use crate::look::{Drawn, cell, coloured, ns, session_image, status_colour, status_word, symbol};
 
 pub(crate) fn title_of(item: &Attention) -> String {
     match &item.session {
@@ -51,18 +42,28 @@ pub(crate) fn place_of(item: &Attention) -> String {
     format!("{} · {}", item.workspace.name, item.workspace.mac)
 }
 
-/// The row of `item`: its title, where it is and what it is about, in the colour of where it stands.
-pub(crate) fn row(table: &UITableView, item: &Attention, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
+/// The row of `item`: its title, where it stands in that colour and what it is about, then where it is, with the
+/// symbol of its agent as in the workspace's own list.
+pub(crate) fn row(
+    table: &UITableView,
+    item: &Attention,
+    drawn: &mut Drawn,
+    mtm: MainThreadMarker,
+) -> Retained<UITableViewCell> {
     let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
     content.setText(Some(&ns(&title_of(item))));
     content.textProperties().setNumberOfLines(2);
-    let status = item.status();
-    let (about, place) = (about_of(item), place_of(item));
-    content.setSecondaryText(Some(&ns(&format!("{about}\n{place}"))));
-    content
-        .secondaryTextProperties()
-        .setColor(&UIColor::secondaryLabelColor());
-    content.secondaryTextProperties().setNumberOfLines(2);
-    symbol(&content, symbol_of(item), &status_colour(status));
+    let lines = NSMutableAttributedString::new();
+    lines.appendAttributedString(&coloured(&about_of(item), &status_colour(item.status())));
+    lines.appendAttributedString(&coloured(
+        &format!("\n{}", place_of(item)),
+        &UIColor::secondaryLabelColor(),
+    ));
+    content.setSecondaryAttributedText(Some(&lines));
+    content.secondaryTextProperties().setNumberOfLines(3);
+    match &item.session {
+        Some(session) => session_image(&content, session, drawn),
+        None => symbol(&content, "xmark.seal.fill", &UIColor::systemRedColor()),
+    }
     cell(table, &content, true, mtm)
 }

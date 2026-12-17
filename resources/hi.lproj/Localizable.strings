@@ -2958,8 +2958,8 @@
 "Zum Diktieren tippen" = "डिक्टेट करने के लिए टैप करें";
 "Das Mikrofon hat nichts aufgenommen." = "माइक्रोफ़ोन ने कुछ भी रिकॉर्ड नहीं किया।";
 "Neuer Thread mit {}" = "{} के साथ नया थ्रेड";
-"Wird auf dem Mac erstellt …" = "Mac पर बनाया जा रहा है …";
-"Wird auf {} erstellt …" = "{} पर बनाया जा रहा है …";
+"Wird auf dem Mac erstellt …" = "Mac पर बनाया जा रहा है…";
+"Wird auf {} erstellt …" = "{} पर बनाया जा रहा है…";
 "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen." = "{} पर थ्रेड नहीं खुला। हटाने के लिए टैप करें।";
 "Läuft im Terminal auf {}, wie dort eingetippt." = "{} के टर्मिनल में ऐसे चलता है जैसे वहीं टाइप किया गया हो।";
 "Öffnet sich auf {} im Ordner des Projekts." = "{} पर प्रोजेक्ट के फ़ोल्डर में खुलता है।";
@@ -2971,7 +2971,7 @@
 "Abgeschlossen" = "पूरे हुए";
 "Eine laufende Aufgabe" = "एक प्रोसेस चल रही है";
 "{} laufende Aufgaben" = "{} प्रोसेस चल रही हैं";
-"Wird gestoppt …" = "रोका जा रहा है …";
+"Wird gestoppt …" = "रोका जा रहा है…";
 "1 Commit pushen" = "1 कमिट पुश करें";
 "1 Commit von „{}“ geht nach {}." = "“{}” का 1 कमिट {} पर जाएगा।";
 "1 Änderung" = "1 बदलाव";
@@ -2985,7 +2985,7 @@
 "Auf dem Stand" = "अप टू डेट";
 "Auf diesen Stand zurücksetzen" = "इस चेकपॉइंट पर लौटें";
 "Auf diesen Stand zurücksetzen?" = "इस चेकपॉइंट पर लौटें?";
-"Auftrag abbrechen?" = "वर्क ऑर्डर रद्द करें?";
+"Auftrag abbrechen?" = "वर्क ऑर्डर निरस्त करें?";
 "Auftrag nicht geladen" = "वर्क ऑर्डर लोड नहीं हुआ";
 "Auftrag nicht gestartet" = "वर्क ऑर्डर शुरू नहीं हुआ";
 "Beheben" = "ठीक करें";
@@ -3239,9 +3239,9 @@
 "Das Konto gibt es auf dem Mac nicht mehr." = "यह खाता अब Mac पर मौजूद नहीं है।";
 "Agentenkonten" = "एजेंट खाते";
 "Keine Konten" = "कोई खाता नहीं";
-"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Mac पर Dango में सेटिंग्ज़ > एजेंट में „कई खाते इस्तेमाल करें“ चालू करें।";
-"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "बदलाव नए सत्रों पर लागू होता है; चल रहे सत्र अपना खाता रखते हैं। खाते Mac पर Dango में जोड़ें और हटाएँ।";
-"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "चुनें कि आपके Mac पर नए सत्र किस Claude या Codex खाते से चलें, और देखें कि हर सदस्यता कितनी इस्तेमाल हुई है।";
+"Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein." = "Mac पर Dango में सेटिंग्ज़ > एजेंट में “कई खाते इस्तेमाल करें” चालू करें।";
+"Ein Wechsel gilt für neue Sitzungen; laufende behalten ihr Konto. Konten hinzufügen und entfernen geht in Dango auf dem Mac." = "बदलाव नए सेशन पर लागू होता है; चल रहे सेशन अपना खाता रखते हैं। खाते Mac पर Dango में जोड़ें और हटाएँ।";
+"Wähle, mit welchem Claude- oder Codex-Konto neue Sitzungen auf deinen Macs laufen, und sieh, wie viel jedes Abo verbraucht hat." = "चुनें कि आपके Mac पर नए सेशन किस Claude या Codex खाते से चलें, और देखें कि हर सदस्यता कितनी इस्तेमाल हुई है।";
 "{} Server neu starten?" = "{} सर्वर रीस्टार्ट करें?";
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "अपडेट इंस्टॉल हो गया है, लेकिन सर्वर अभी भी पुराने संस्करण पर चल रहा है।";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "रीस्टार्ट करने से वह सब बंद हो जाएगा जो अभी उसमें चल रहा है: {}।";
@@ -3409,7 +3409,6 @@
 "Die Sprachserver haben diese Dateien schon angepasst: {}" = "लैंग्वेज सर्वर ये फ़ाइलें पहले ही बदल चुके हैं: {}";
 "Agenten und die Software Factory führen dann Code des Projekts auf dem Server aus, etwa Builds, Tests und Hooks. Vertraue nur Ordnern, deren Inhalt du kennst." = "इसके बाद एजेंट और Software Factory सर्वर पर प्रोजेक्ट का कोड चलाते हैं, जैसे बिल्ड, टेस्ट और हुक। केवल उन फ़ोल्डरों पर भरोसा करें जिनकी सामग्री आप जानते हैं।";
 "Arbeitsbereich anlegen …" = "वर्कस्पेस बनाएँ…";
-"Arbeitsbereich auf {} anlegen" = "{} पर वर्कस्पेस बनाएँ";
 "Beenden und entfernen" = "समाप्त करें और हटाएँ";
 "Beim Entfernen enden: {}." = "हटाने पर ये समाप्त होंगे: {}।";
 "Code des Projekts auf dem Server ausführen lassen" = "सर्वर को प्रोजेक्ट का कोड चलाने दें";
@@ -3460,3 +3459,7 @@
 "Nicht gespeichert" = "सहेजी नहीं गई";
 "Nichts wartet, nichts arbeitet" = "कुछ भी इंतज़ार में नहीं, कुछ भी काम पर नहीं";
 "Was auf dich wartet und was gerade arbeitet." = "क्या आपका इंतज़ार कर रहा है और अभी क्या काम कर रहा है।";
+"Datei anhängen" = "फ़ाइल संलग्न करें";
+"Erneut ausführen" = "फिर से चलाएँ";
+"Hinzugefügt" = "जोड़ा गया";
+"Neu anlegen" = "नया बनाएँ";

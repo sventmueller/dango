@@ -101,7 +101,7 @@ impl Ci {
             let rerun = list.hold(move |list| me.rerun(list, &id));
             summary.swipes = vec![screen::swipe(
                 mtm,
-                t("Wiederholen"),
+                t("Erneut ausführen"),
                 "arrow.clockwise",
                 &UIColor::systemBlueColor(),
                 rerun,
