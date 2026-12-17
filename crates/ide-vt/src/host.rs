@@ -7,16 +7,13 @@ use std::sync::OnceLock;
 pub(crate) fn name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
-        let mut buffer = [0 as libc::c_char; 256];
+        let mut buffer = [0u8; 256];
         // SAFETY: the buffer holds its length in bytes; gethostname writes no more and the last byte stays zero.
-        let status = unsafe { libc::gethostname(buffer.as_mut_ptr(), buffer.len() - 1) };
+        let status = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len() - 1) };
         if status != 0 {
             return String::new();
         }
-        // SAFETY: the buffer was zeroed and its last byte never written, so it ends with a zero byte.
-        unsafe { CStr::from_ptr(buffer.as_ptr()) }
-            .to_string_lossy()
-            .into_owned()
+        CStr::from_bytes_until_nul(&buffer).map_or_else(|_| String::new(), |name| name.to_string_lossy().into_owned())
     })
 }
 

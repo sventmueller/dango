@@ -38,9 +38,12 @@ pub fn processes(supervisor: &Supervisor, env: &[(String, String)]) -> std::io::
         }
         lists.push(output.stdout);
     }
-    // SAFETY: getuid only reads the calling process's user id and cannot fail.
-    let uid = unsafe { libc::getuid() };
-    Ok(parse(&lists[0], &lists[1], uid, std::process::id()))
+    Ok(parse(
+        &lists[0],
+        &lists[1],
+        ide_core::system::user_id(),
+        std::process::id(),
+    ))
 }
 
 /// Splits off the first `n` fields of `line` and returns them with the rest, which may hold spaces.

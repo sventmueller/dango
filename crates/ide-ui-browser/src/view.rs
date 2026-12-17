@@ -573,15 +573,16 @@ impl BrowserView {
         menu
     }
 
-    #[expect(
-        clippy::expect_used,
-        reason = "the line before builds the parts when they are missing"
-    )]
     fn parts(&self) -> &Parts {
         if self.ivars().parts.get().is_none() {
             self.wake();
         }
-        self.ivars().parts.get().expect("`wake` builds the parts")
+        #[expect(
+            clippy::expect_used,
+            reason = "the line before builds the parts when they are missing"
+        )]
+        let parts = self.ivars().parts.get().expect("`wake` builds the parts");
+        parts
     }
 
     pub(crate) fn key(&self) -> &str {

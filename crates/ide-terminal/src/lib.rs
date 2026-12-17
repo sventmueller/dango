@@ -34,7 +34,7 @@ pub mod problems;
 mod pty;
 pub mod session;
 pub mod snapshot;
-#[expect(unsafe_code, reason = "libc calls and the poller registration on the PTY")]
+#[cfg_attr(target_vendor = "apple", expect(unsafe_code, reason = "the sysctl calls of macOS"))]
 mod sys;
 mod tap;
 

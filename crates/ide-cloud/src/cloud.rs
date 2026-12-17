@@ -12,14 +12,14 @@ use objc2_foundation::{NSArray, NSDictionary, NSError, NSPredicate, NSString};
 use crate::seal;
 use crate::{Account, CloudError, Counts, Fields, Once, PARTIAL_FAILURE, Priority, Record, Stats, Value};
 
-mod fields;
+pub(crate) mod fields;
 mod run;
 mod subscription;
 #[cfg(test)]
 mod tests;
 
-use fields::{fields_of, record_id, saved_bytes, set};
-use run::{Held, SendBlock, Shared, Unstarted, error_of, is_missing, partial_errors, promptly};
+use fields::{fields_of, modified, name_of, new_record, record_id, saved_bytes, set};
+use run::{Held, SendBlock, Shared, Unstarted, completion, error_of, is_missing, partial_errors, promptly};
 pub use subscription::{Push, fields_of_push, record_of_push};
 
 /// A record to save, owned, so that a save the container refused for an encrypted twin can go again plainly.
@@ -28,6 +28,9 @@ type Owned = (String, String, Vec<(String, Value)>);
 /// How a query turns a record into its result.
 type Map<T> = Box<dyn Fn(String, &CKRecord, Fields) -> T + Send + Sync>;
 type Done<T> = Box<dyn FnOnce(Result<Vec<T>, CloudError>) + Send>;
+
+/// `CKErrorNotAuthenticated`: no iCloud account is signed in.
+const NOT_AUTHENTICATED: isize = 9;
 
 /// What a query collects over its pages.
 struct Pages<T> {
@@ -59,10 +62,8 @@ impl Cloud {
     /// [`Priority::Control`]; the app's entitlements must list it, CloudKit raises an exception otherwise.
     pub fn new(container: &str) -> Cloud {
         let identifier = NSString::from_str(container);
-        // SAFETY: the identifier is a valid NSString; the method returns a retained container.
-        let container = unsafe { CKContainer::containerWithIdentifier(&identifier) };
-        // SAFETY: the container is valid and the property is only read here, once.
-        let database = unsafe { container.privateCloudDatabase() };
+        let container = CKContainer::containerWithIdentifier(&identifier);
+        let database = container.privateCloudDatabase();
         Cloud {
             shared: Arc::new(Shared::new(container, database)),
             priority: Priority::Control,
@@ -103,9 +104,8 @@ impl Cloud {
     /// The state of the iCloud account on this device.
     pub fn account(&self, done: impl FnOnce(Result<Account, CloudError>) + Send + 'static) {
         let done = Once::new(done);
-        let block = SendBlock::new(move |status: CKAccountStatus, error: *mut NSError| {
-            // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-            let result = match unsafe { error.as_ref() } {
+        let block = completion(move |status: CKAccountStatus, error| {
+            let result = match error {
                 Some(error) => Err(error_of(error)),
                 None => Ok(Account::from_status(status.0)),
             };
@@ -114,6 +114,26 @@ impl Cloud {
             }
         });
         self.shared.account_status(&block);
+    }
+
+    /// The name of the iCloud account's user record, which tells one account from another; `None` without an
+    /// account.
+    pub fn user(&self, done: impl FnOnce(Result<Option<String>, CloudError>) + Send + 'static) {
+        let done = Once::new(done);
+        let block = SendBlock::new(move |id: *mut CKRecordID, error: *mut NSError| {
+            // SAFETY: CloudKit passes nil or objects that stay valid for the call.
+            let (id, error) = unsafe { (id.as_ref(), error.as_ref()) };
+            let result = match (id, error) {
+                (Some(id), _) => Ok(Some(id.recordName().to_string())),
+                (None, Some(error)) if error.code() == NOT_AUTHENTICATED => Ok(None),
+                (None, Some(error)) => Err(error_of(error)),
+                (None, None) => Ok(None),
+            };
+            if let Some(done) = done.take() {
+                done(result);
+            }
+        });
+        self.shared.user_record(&block);
     }
 
     /// Saves record `name` of type `kind` with `fields` in the default zone, creating it or overwriting the keys given
@@ -151,69 +171,36 @@ impl Cloud {
         text: &str,
         done: impl FnOnce(Result<(), CloudError>) + Send + 'static,
     ) {
-        // SAFETY: type and id are valid; the record is freshly allocated.
-        let record = unsafe {
-            CKRecord::initWithRecordType_recordID(CKRecord::alloc(), &NSString::from_str(kind), &record_id(name))
-        };
+        let record = new_record(kind, name);
         seal::set_private(&record, key, text, true, true);
-        let records = NSArray::from_retained_slice(&[record]);
-        // SAFETY: the array holds a valid record; nothing is deleted.
-        let operation = unsafe {
-            CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
-                CKModifyRecordsOperation::alloc(),
-                Some(&records),
-                None,
-            )
-        };
-        // SAFETY: the operation is not running yet, so nothing else touches it.
-        unsafe { operation.setSavePolicy(CKRecordSavePolicy::AllKeys) };
+        let operation = saving(&NSArray::from_retained_slice(&[record]));
         promptly(&operation);
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block = SendBlock::new(
-            move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
-                // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-                let error = unsafe { error.as_ref() };
-                cloud.finished(error);
-                if let Some(done) = done.take() {
-                    done(error.map_or(Ok(()), |error| Err(error_of(error))));
-                }
-            },
-        );
-        // SAFETY: the operation is not running yet; the block is copied and Send.
-        unsafe { operation.setModifyRecordsCompletionBlock(Some(&block)) };
+        when_modified(&operation, move |error| {
+            cloud.finished(error);
+            if let Some(done) = done.take() {
+                done(error.map_or(Ok(()), |error| Err(error_of(error))));
+            }
+        });
         self.add(&operation);
     }
 
     /// Deletes record `name` of the default zone; deleting one that does not exist succeeds.
     pub fn delete(&self, name: &str, done: impl FnOnce(Result<(), CloudError>) + Send + 'static) {
-        let ids = NSArray::from_retained_slice(&[record_id(name)]);
-        // SAFETY: the array holds a valid id; nothing is saved.
-        let operation = unsafe {
-            CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
-                CKModifyRecordsOperation::alloc(),
-                None,
-                Some(&ids),
-            )
-        };
+        let operation = modify_operation(None, Some(&NSArray::from_retained_slice(&[record_id(name)])));
         promptly(&operation);
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block = SendBlock::new(
-            move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
-                // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-                let error = unsafe { error.as_ref() };
-                cloud.finished(error);
-                let result = match error {
-                    Some(error) if is_missing(error) => Ok(()),
-                    Some(error) => Err(error_of(error)),
-                    None => Ok(()),
-                };
-                if let Some(done) = done.take() {
-                    done(result);
-                }
-            },
-        );
-        // SAFETY: the operation is not running yet; the block is copied and Send.
-        unsafe { operation.setModifyRecordsCompletionBlock(Some(&block)) };
+        when_modified(&operation, move |error| {
+            cloud.finished(error);
+            let result = match error {
+                Some(error) if is_missing(error) => Ok(()),
+                Some(error) => Err(error_of(error)),
+                None => Ok(()),
+            };
+            if let Some(done) = done.take() {
+                done(result);
+            }
+        });
         self.add(&operation);
     }
 
@@ -251,10 +238,10 @@ impl Cloud {
         self.fetch_records(
             names,
             keys,
-            |name, record, fields| {
-                // SAFETY: the record stays valid throughout CloudKit's per-record callback.
-                let modified = unsafe { record.modificationDate() }.map(|date| date.timeIntervalSince1970());
-                DatedRecord { name, modified, fields }
+            |name, record, fields| DatedRecord {
+                name,
+                modified: modified(record),
+                fields,
             },
             done,
         );
@@ -269,13 +256,10 @@ impl Cloud {
     ) {
         let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
         let ids: Vec<Retained<CKRecordID>> = names.iter().map(|name| record_id(name)).collect();
-        // SAFETY: the array holds valid ids; the operation is freshly allocated.
-        let operation = unsafe {
-            CKFetchRecordsOperation::initWithRecordIDs(
-                CKFetchRecordsOperation::alloc(),
-                &NSArray::from_retained_slice(&ids),
-            )
-        };
+        let operation = CKFetchRecordsOperation::initWithRecordIDs(
+            CKFetchRecordsOperation::alloc(),
+            &NSArray::from_retained_slice(&ids),
+        );
         if !keys.is_empty() {
             // SAFETY: the operation is not running yet and the array holds field names.
             unsafe { operation.setDesiredKeys(Some(&desired(&keys))) };
@@ -292,9 +276,7 @@ impl Cloud {
                     (_, _, Some(error)) if is_missing(error) => {}
                     (_, _, Some(error)) => found.1 = Some(error_of(error)),
                     (Some(record), Some(id), None) => {
-                        // SAFETY: the id is only read here.
-                        let name = unsafe { id.recordName() }.to_string();
-                        found.0.push(map(name, record, fields_of(record, &keys)));
+                        found.0.push(map(name_of(id), record, fields_of(record, &keys)));
                         cloud.count(|counts| counts.fetched += 1);
                     }
                     _ => {}
@@ -302,10 +284,8 @@ impl Cloud {
             })
         };
         let (cloud, done) = (self.clone(), Once::new(done));
-        let finish = SendBlock::new(move |_: *mut NSDictionary<CKRecordID, CKRecord>, error: *mut NSError| {
+        let finish = completion(move |_: *mut NSDictionary<CKRecordID, CKRecord>, error| {
             let (records, failed) = std::mem::take(&mut *found.lock().unwrap_or_else(PoisonError::into_inner));
-            // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-            let error = unsafe { error.as_ref() };
             cloud.finished(error);
             let result = match (error, failed) {
                 (Some(error), _) if error.code() != PARTIAL_FAILURE => Err(error_of(error)),
@@ -345,10 +325,10 @@ impl Cloud {
         self.query_records(
             kind,
             keys,
-            |name, record, fields| {
-                // SAFETY: the record stays valid throughout CloudKit's result callback.
-                let modified = unsafe { record.modificationDate() }.map(|date| date.timeIntervalSince1970());
-                DatedRecord { name, modified, fields }
+            |name, record, fields| DatedRecord {
+                name,
+                modified: modified(record),
+                fields,
             },
             done,
         );
@@ -361,16 +341,12 @@ impl Cloud {
         map: impl Fn(String, &CKRecord, Fields) -> T + Send + Sync + 'static,
         done: impl FnOnce(Result<Vec<T>, CloudError>) + Send + 'static,
     ) {
-        // SAFETY: type and predicate are valid; the query is freshly allocated.
-        let query = unsafe {
-            CKQuery::initWithRecordType_predicate(
-                CKQuery::alloc(),
-                &NSString::from_str(kind),
-                &NSPredicate::predicateWithValue(true),
-            )
-        };
-        // SAFETY: the query is valid and not shared.
-        let operation = unsafe { CKQueryOperation::initWithQuery(CKQueryOperation::alloc(), &query) };
+        let query = CKQuery::initWithRecordType_predicate(
+            CKQuery::alloc(),
+            &NSString::from_str(kind),
+            &NSPredicate::predicateWithValue(true),
+        );
+        let operation = CKQueryOperation::initWithQuery(CKQueryOperation::alloc(), &query);
         let pages = Pages {
             keys: keys.iter().map(|key| (*key).to_owned()).collect(),
             map: Box::new(map),
@@ -403,9 +379,7 @@ fn query_page<T: Send + 'static>(cloud: Cloud, operation: &CKQueryOperation, pag
             // SAFETY: CloudKit passes a valid id and nil or a record that stay valid for the call.
             let (id, record) = unsafe { (id.as_ref(), record.as_ref()) };
             if let Some(record) = record {
-                // SAFETY: the id is only read here.
-                let name = unsafe { id.recordName() }.to_string();
-                let found = (pages.map)(name, record, fields_of(record, &pages.keys));
+                let found = (pages.map)(name_of(id), record, fields_of(record, &pages.keys));
                 pages.found.lock().unwrap_or_else(PoisonError::into_inner).push(found);
                 cloud.count(|counts| counts.fetched += 1);
             }
@@ -419,8 +393,7 @@ fn query_page<T: Send + 'static>(cloud: Cloud, operation: &CKQueryOperation, pag
         let result = match (error, cursor) {
             (Some(error), _) => Err(error_of(error)),
             (None, Some(cursor)) => {
-                // SAFETY: the cursor is CloudKit's answer; the operation is freshly allocated.
-                let operation = unsafe { CKQueryOperation::initWithCursor(CKQueryOperation::alloc(), cursor) };
+                let operation = CKQueryOperation::initWithCursor(CKQueryOperation::alloc(), cursor);
                 query_page(next.clone(), &operation, Arc::clone(&pages));
                 return;
             }
@@ -449,64 +422,80 @@ fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), Clo
     let built: Vec<Retained<CKRecord>> = records
         .iter()
         .map(|(kind, name, fields)| {
-            // SAFETY: type and id are valid; the record is freshly allocated.
-            let record = unsafe {
-                CKRecord::initWithRecordType_recordID(CKRecord::alloc(), &NSString::from_str(kind), &record_id(name))
-            };
+            let record = new_record(kind, name);
             for (key, value) in fields {
                 set(&record, key, value, allowed);
             }
             record
         })
         .collect();
-    let built = NSArray::from_retained_slice(&built);
-    // SAFETY: the array holds valid records; nothing is deleted.
-    let operation = unsafe {
+    let operation = saving(&NSArray::from_retained_slice(&built));
+    promptly(&operation);
+    let again = Once::new((cloud.clone(), records, done));
+    when_modified(&operation, move |error| {
+        let Some((cloud, records, done)) = again.take() else {
+            return;
+        };
+        cloud.finished(error);
+        match error {
+            Some(error) if allowed && private && refuses_twins(error) => {
+                eprintln!(
+                    "ide-cloud: encrypted fields refused, writing plainly: {}",
+                    error_of(error)
+                );
+                cloud.shared.sealing.refused();
+                modify(cloud, records, done);
+            }
+            Some(error) => done(Err(error_of(error))),
+            None => {
+                let bytes = (records.iter())
+                    .map(|(_, _, fields)| saved_bytes(fields))
+                    .fold(0, u64::saturating_add);
+                cloud.count(|counts| {
+                    counts.saved += u64::try_from(records.len()).unwrap_or(u64::MAX);
+                    counts.bytes_saved = counts.bytes_saved.saturating_add(bytes);
+                });
+                done(Ok(()));
+            }
+        }
+    });
+    cloud.add(&operation);
+}
+
+/// A request that saves `save` and deletes `delete`.
+fn modify_operation(
+    save: Option<&NSArray<CKRecord>>,
+    delete: Option<&NSArray<CKRecordID>>,
+) -> Retained<CKModifyRecordsOperation> {
+    // SAFETY: the arrays hold valid records and ids; the operation is freshly allocated.
+    unsafe {
         CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
             CKModifyRecordsOperation::alloc(),
-            Some(&built),
-            None,
+            save,
+            delete,
         )
-    };
+    }
+}
+
+/// A request that saves `records` with all their keys.
+fn saving(records: &NSArray<CKRecord>) -> Retained<CKModifyRecordsOperation> {
+    let operation = modify_operation(Some(records), None);
     // The convenience saveRecord refuses to replace a record it did not fetch first, AllKeys overwrites it.
     // SAFETY: the operation is not running yet, so nothing else touches it.
     unsafe { operation.setSavePolicy(CKRecordSavePolicy::AllKeys) };
-    promptly(&operation);
-    let again = Once::new((cloud.clone(), records, done));
+    operation
+}
+
+/// Has `operation` call `done` with its error, if any, when it ends.
+fn when_modified(operation: &CKModifyRecordsOperation, done: impl Fn(Option<&NSError>) + Send + 'static) {
     let block = SendBlock::new(
         move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
-            // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-            let error = unsafe { error.as_ref() };
-            let Some((cloud, records, done)) = again.take() else {
-                return;
-            };
-            cloud.finished(error);
-            match error {
-                Some(error) if allowed && private && refuses_twins(error) => {
-                    eprintln!(
-                        "ide-cloud: encrypted fields refused, writing plainly: {}",
-                        error_of(error)
-                    );
-                    cloud.shared.sealing.refused();
-                    modify(cloud, records, done);
-                }
-                Some(error) => done(Err(error_of(error))),
-                None => {
-                    let bytes = (records.iter())
-                        .map(|(_, _, fields)| saved_bytes(fields))
-                        .fold(0, u64::saturating_add);
-                    cloud.count(|counts| {
-                        counts.saved += u64::try_from(records.len()).unwrap_or(u64::MAX);
-                        counts.bytes_saved = counts.bytes_saved.saturating_add(bytes);
-                    });
-                    done(Ok(()));
-                }
-            }
+            // SAFETY: CloudKit passes nil or an error that stays valid for the call, which the borrow does not outlive.
+            done(unsafe { error.as_ref() });
         },
     );
     // SAFETY: the operation is not running yet; the block is copied and Send.
     unsafe { operation.setModifyRecordsCompletionBlock(Some(&block)) };
-    cloud.add(&operation);
 }
 
 /// Whether `error`, or an item's error of a partial failure, is how a container refuses a field its schema lacks.

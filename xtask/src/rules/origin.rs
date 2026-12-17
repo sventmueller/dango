@@ -149,4 +149,19 @@ mod tests {
         assert!(problems[2].starts_with("crates/ide-lsp/src/language.rs no longer"));
         assert!(judge(&hits[..1], &["xtask/src/compare/"]).is_empty());
     }
+
+    #[test]
+    fn a_name_planted_in_a_real_file_fails() {
+        let root = crate::root();
+        let mut files = Vec::new();
+        for folder in FOLDERS {
+            collect(&root.join(folder), &mut files);
+        }
+        let main = root.join("src/main.rs");
+        assert!(files.contains(&main), "the rule does not read src/main.rs");
+        let text = std::fs::read_to_string(&main).unwrap() + &format!("// {}\n", upper());
+        let hits = vec![(relative(&root, &main), lines_naming(&text))];
+        let problems = judge(&hits, &ALLOWED);
+        assert!(problems.iter().any(|p| p.starts_with("src/main.rs:")), "{problems:?}");
+    }
 }

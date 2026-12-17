@@ -1,9 +1,9 @@
 //! The measured app's accessibility tree: a row of its file tree to click, and dialogs that must not be there.
 
-use objc2_application_services::{AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFArray, CFRetained, CFString, CGPoint, CGRect, CGSize, Type};
+use objc2_application_services::{AXUIElement, AXValue};
+use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, Type};
 
-use crate::compare::apps::{ax_attribute, main_window};
+use crate::compare::apps::{AxGeometry, ax_app, ax_attribute, main_window};
 
 /// More elements than a window of an editor has; the search stops there instead of walking a huge tree.
 const MAX_ELEMENTS: usize = 20_000;
@@ -12,34 +12,40 @@ fn text(element: &AXUIElement, name: &str) -> Option<String> {
     Some(ax_attribute(element, name)?.downcast::<CFString>().ok()?.to_string())
 }
 
-fn children(element: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
-    let Some(list) = ax_attribute(element, "AXChildren").and_then(|v| v.downcast::<CFArray>().ok()) else {
+/// The elements in the array attribute `name` of `element`.
+fn elements(element: &AXUIElement, name: &str) -> Vec<CFRetained<AXUIElement>> {
+    let Some(list) = ax_attribute(element, name).and_then(|v| v.downcast::<CFArray>().ok()) else {
         return Vec::new();
     };
-    // SAFETY: AXChildren is an array of AXUIElements.
-    let list = unsafe { CFRetained::cast_unchecked::<CFArray<AXUIElement>>(list) };
-    list.iter().collect()
+    // SAFETY: the values of an accessibility array are CF objects; each is checked to be an element below.
+    let list = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(list) };
+    list.iter()
+        .filter_map(|value| value.downcast::<AXUIElement>().ok())
+        .collect()
 }
 
-fn geometry<T: Default>(element: &AXUIElement, name: &str, kind: AXValueType) -> Option<T> {
+fn children(element: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
+    elements(element, "AXChildren")
+}
+
+fn geometry<T: AxGeometry>(element: &AXUIElement, name: &str) -> Option<T> {
     let value = ax_attribute(element, name)?.downcast::<AXValue>().ok()?;
     let mut out = T::default();
-    // SAFETY: `out` is the CGPoint or CGSize that `kind` names.
-    unsafe { value.value(kind, std::ptr::NonNull::from(&mut out).cast()) }.then_some(out)
+    // SAFETY: `out` is the CGPoint or CGSize that `T::KIND` names.
+    unsafe { value.value(T::KIND, std::ptr::NonNull::from(&mut out).cast()) }.then_some(out)
 }
 
 /// Where `element` is on screen, in points from the top left of the main display.
 fn frame(element: &AXUIElement) -> Option<CGRect> {
-    let origin: CGPoint = geometry(element, "AXPosition", AXValueType::CGPoint)?;
-    let size: CGSize = geometry(element, "AXSize", AXValueType::CGSize)?;
+    let origin: CGPoint = geometry(element, "AXPosition")?;
+    let size: CGSize = geometry(element, "AXSize")?;
     (size.width > 0.0 && size.height > 0.0).then_some(CGRect::new(origin, size))
 }
 
 /// The middle of the first element of the main window of `pid` that shows `name` and lies within `inside`, as the
 /// row of a file tree does, with its role and frame for the log.
 pub(crate) fn find_named(pid: libc::pid_t, name: &str, inside: CGRect) -> Option<(CGPoint, String)> {
-    // SAFETY: an element for a process this run started.
-    let app = unsafe { AXUIElement::new_application(pid) };
+    let app = ax_app(pid);
     // The window itself is left out, as its title may name the file in front.
     let window = main_window(&app)?;
     let mut stack = children(&window);
@@ -86,8 +92,7 @@ fn describe(element: &AXUIElement) -> String {
 
 /// The frame of the first element of `role` in the main window of `pid` whose middle lies within `inside`.
 pub(crate) fn frame_of_role(pid: libc::pid_t, role: &str, inside: CGRect) -> Option<CGRect> {
-    // SAFETY: an element for a process this run started.
-    let app = unsafe { AXUIElement::new_application(pid) };
+    let app = ax_app(pid);
     let window = main_window(&app)?;
     let mut stack = children(&window);
     let mut visited = 0;
@@ -119,8 +124,7 @@ fn contains(rect: CGRect, point: CGPoint) -> bool {
 
 /// An open menu of `pid`, such as a context menu, described by its items.
 pub(crate) fn open_menu(pid: libc::pid_t) -> Option<String> {
-    // SAFETY: an element for a process this run started.
-    let app = unsafe { AXUIElement::new_application(pid) };
+    let app = ax_app(pid);
     let menu = children(&app)
         .into_iter()
         .find(|c| text(c, "AXRole").as_deref() == Some("AXMenu"))?;
@@ -134,12 +138,9 @@ pub(crate) fn open_menu(pid: libc::pid_t) -> Option<String> {
 
 /// A dialog, sheet or panel of `pid` besides its document windows, described for the log.
 pub(crate) fn dialog(pid: libc::pid_t) -> Option<String> {
-    // SAFETY: an element for a process this run started.
-    let app = unsafe { AXUIElement::new_application(pid) };
-    let windows = ax_attribute(&app, "AXWindows")?.downcast::<CFArray>().ok()?;
-    // SAFETY: AXWindows is an array of AXUIElements.
-    let windows = unsafe { CFRetained::cast_unchecked::<CFArray<AXUIElement>>(windows) };
-    for window in windows.iter() {
+    let app = ax_app(pid);
+    ax_attribute(&app, "AXWindows")?.downcast::<CFArray>().ok()?;
+    for window in elements(&app, "AXWindows") {
         let subrole = text(&window, "AXSubrole").unwrap_or_default();
         if matches!(subrole.as_str(), "AXDialog" | "AXSystemDialog" | "AXFloatingWindow") {
             let title = text(&window, "AXTitle").unwrap_or_default();

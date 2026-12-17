@@ -70,20 +70,14 @@ unsafe impl std::alloc::GlobalAlloc for Allocator {
         }
         // SAFETY: An anonymous private mapping, which touches no existing memory.
         let block = unsafe {
-            libc::mmap(
+            rustix::mm::mmap_anonymous(
                 std::ptr::null_mut(),
                 layout.size(),
-                libc::PROT_READ | libc::PROT_WRITE,
-                libc::MAP_PRIVATE | libc::MAP_ANON,
-                -1,
-                0,
+                rustix::mm::ProtFlags::READ | rustix::mm::ProtFlags::WRITE,
+                rustix::mm::MapFlags::PRIVATE,
             )
         };
-        if block == libc::MAP_FAILED {
-            std::ptr::null_mut()
-        } else {
-            block.cast()
-        }
+        block.map_or(std::ptr::null_mut(), <*mut std::ffi::c_void>::cast)
     }
 
     unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
@@ -99,7 +93,7 @@ unsafe impl std::alloc::GlobalAlloc for Allocator {
     unsafe fn dealloc(&self, block: *mut u8, layout: std::alloc::Layout) {
         if direct(layout.size(), layout.align()) {
             // SAFETY: `alloc` mapped exactly `layout.size()` bytes at `block` for this layout.
-            unsafe { libc::munmap(block.cast(), layout.size()) };
+            let _ = unsafe { rustix::mm::munmap(block.cast(), layout.size()) };
         } else {
             // SAFETY: `System` allocated `block` for this layout.
             unsafe { std::alloc::System.dealloc(block, layout) };

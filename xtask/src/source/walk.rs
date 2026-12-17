@@ -25,6 +25,9 @@ pub(crate) trait Hooks {
     fn path(&mut self, _cx: &Cx, _path: &syn::Path) {}
     fn field(&mut self, _cx: &Cx, _field: &syn::Field) {}
     fn mac(&mut self, _cx: &Cx, _mac: &Macro) {}
+    /// The attributes of the file, an item, a statement or the item of an `impl` or trait; `whole` when they cover a
+    /// body of their own, as on the file, a module, a function of more than one statement, an `impl` or a trait.
+    fn attributes(&mut self, _cx: &Cx, _attrs: &[Attribute], _whole: bool) {}
 }
 
 /// Where the walk is.
@@ -130,6 +133,7 @@ pub(crate) fn walk<H: Hooks>(source: &Source, index: Option<&Index>, hooks: &mut
         },
         hooks,
     };
+    walker.hooks.attributes(&walker.cx, &source.syntax.attrs, true);
     walker.visit_file(&source.syntax);
 }
 
@@ -212,6 +216,12 @@ impl<'ast, H: Hooks> Visit<'ast> for Walker<'_, '_, H> {
 
     fn visit_item(&mut self, item: &'ast Item) {
         self.built(item_attrs(item), |walker| {
+            let whole = match item {
+                Item::Fn(function) => function.block.stmts.len() > 1,
+                Item::Impl(_) | Item::Mod(_) | Item::Trait(_) => true,
+                _ => false,
+            };
+            walker.hooks.attributes(&walker.cx, item_attrs(item), whole);
             walker.hooks.item(&walker.cx, item);
             visit::visit_item(walker, item);
         });
@@ -265,7 +275,11 @@ impl<'ast, H: Hooks> Visit<'ast> for Walker<'_, '_, H> {
             ImplItem::Macro(item) => &item.attrs,
             _ => &[],
         };
-        self.built(attrs, |walker| visit::visit_impl_item(walker, item));
+        self.built(attrs, |walker| {
+            let whole = matches!(item, ImplItem::Fn(function) if function.block.stmts.len() > 1);
+            walker.hooks.attributes(&walker.cx, attrs, whole);
+            visit::visit_impl_item(walker, item);
+        });
     }
 
     fn visit_impl_item_fn(&mut self, function: &'ast syn::ImplItemFn) {
@@ -282,7 +296,14 @@ impl<'ast, H: Hooks> Visit<'ast> for Walker<'_, '_, H> {
             TraitItem::Macro(item) => &item.attrs,
             _ => &[],
         };
-        self.built(attrs, |walker| visit::visit_trait_item(walker, item));
+        self.built(attrs, |walker| {
+            let whole = matches!(
+                item,
+                TraitItem::Fn(function) if function.default.as_ref().is_some_and(|body| body.stmts.len() > 1)
+            );
+            walker.hooks.attributes(&walker.cx, attrs, whole);
+            visit::visit_trait_item(walker, item);
+        });
     }
 
     fn visit_trait_item_fn(&mut self, function: &'ast syn::TraitItemFn) {
@@ -322,7 +343,10 @@ impl<'ast, H: Hooks> Visit<'ast> for Walker<'_, '_, H> {
             Stmt::Expr(expr, _) => expr_attrs(expr),
             Stmt::Item(_) => &[],
         };
-        self.built(attrs, |walker| visit::visit_stmt(walker, stmt));
+        self.built(attrs, |walker| {
+            walker.hooks.attributes(&walker.cx, attrs, false);
+            visit::visit_stmt(walker, stmt);
+        });
     }
 
     fn visit_expr(&mut self, expr: &'ast Expr) {

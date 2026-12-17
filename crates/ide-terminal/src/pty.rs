@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io;
 #[cfg(target_vendor = "apple")]
 use std::num::NonZeroI32;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
@@ -17,6 +17,10 @@ use std::sync::Arc;
 #[cfg(target_vendor = "apple")]
 use polling::os::kqueue::{PollerKqueueExt, Process, ProcessOps};
 use polling::{Event, PollMode, Poller};
+use rustix::fs::OFlags;
+use rustix::io::FdFlags;
+use rustix::process::{Pid, Signal, WaitOptions};
+use rustix::termios::{InputModes, OptionalActions};
 
 /// What to start in the PTY.
 #[derive(Debug, Clone)]
@@ -73,7 +77,7 @@ pub(crate) fn spawn(launch: &Launch, size: &libc::winsize) -> io::Result<Pty> {
         #[cfg(target_os = "linux")]
         exit: ide_core::system::pidfd(pid).ok(),
     };
-    set_nonblocking(pty.file.as_raw_fd())?;
+    set_nonblocking(&pty.file)?;
     Ok(pty)
 }
 
@@ -135,14 +139,11 @@ fn open_descriptors() -> Vec<RawFd> {
 #[cfg(target_vendor = "apple")]
 fn open_descriptors() -> Vec<RawFd> {
     let size = std::mem::size_of::<libc::proc_fdinfo>();
-    // SAFETY: getpid has no preconditions; with a null buffer proc_pidinfo only says how many bytes the list takes.
-    let (pid, bytes) = unsafe {
-        let pid = libc::getpid();
-        (
-            pid,
-            libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0),
-        )
+    let Ok(pid) = libc::pid_t::try_from(std::process::id()) else {
+        return Vec::new();
     };
+    // SAFETY: With a null buffer proc_pidinfo only says how many bytes the list takes.
+    let bytes = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
     let Ok(bytes) = usize::try_from(bytes) else {
         return Vec::new();
     };
@@ -162,22 +163,23 @@ impl Child {
         if self.status.is_some() {
             return Ok(self.status);
         }
-        let mut status: libc::c_int = 0;
-        let options = if wait { 0 } else { libc::WNOHANG };
+        let options = if wait {
+            WaitOptions::empty()
+        } else {
+            WaitOptions::NOHANG
+        };
+        let Some(pid) = Pid::from_raw(self.pid) else {
+            return Err(io::Error::from_raw_os_error(libc::ECHILD));
+        };
         loop {
-            // SAFETY: waitpid writes one c_int to the live local; `pid` is a child of this process that only this
-            // `Child` reaps.
-            let result = unsafe { libc::waitpid(self.pid, &raw mut status, options) };
-            if result == self.pid {
-                self.status = Some(ExitStatus::from_raw(status));
-                return Ok(self.status);
-            }
-            if result == 0 {
-                return Ok(None);
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::Interrupted {
-                return Err(error);
+            match rustix::process::waitpid(Some(pid), options) {
+                Ok(Some((_, status))) => {
+                    self.status = Some(ExitStatus::from_raw(status.as_raw()));
+                    return Ok(self.status);
+                }
+                Ok(None) => return Ok(None),
+                Err(rustix::io::Errno::INTR) => {}
+                Err(error) => return Err(error.into()),
             }
         }
     }
@@ -202,32 +204,19 @@ fn open(size: &libc::winsize) -> io::Result<(OwnedFd, OwnedFd)> {
     }
     // SAFETY: openpty succeeded, so both descriptors are open and owned by nothing else.
     let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
-    for fd in [master.as_raw_fd(), slave.as_raw_fd()] {
-        // SAFETY: fcntl changes the flags of a descriptor that `master` or `slave` keeps open.
-        if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } == -1 {
-            return Err(io::Error::last_os_error());
-        }
+    for fd in [&master, &slave] {
+        rustix::io::fcntl_setfd(fd, FdFlags::CLOEXEC)?;
     }
-    // SAFETY: An all-zero termios is a valid value for tcgetattr to overwrite.
-    let mut settings: libc::termios = unsafe { std::mem::zeroed() };
-    // SAFETY: tcgetattr and tcsetattr read and write one live termios for a descriptor `master` keeps open.
-    unsafe {
-        if libc::tcgetattr(master.as_raw_fd(), &raw mut settings) == 0 {
-            settings.c_iflag |= libc::IUTF8;
-            libc::tcsetattr(master.as_raw_fd(), libc::TCSANOW, &raw const settings);
-        }
+    if let Some(mut settings) = crate::sys::terminal_settings(master.as_fd()) {
+        settings.input_modes |= InputModes::IUTF8;
+        let _ = rustix::termios::tcsetattr(&master, OptionalActions::Now, &settings);
     }
     Ok((master, slave))
 }
 
-pub(crate) fn set_nonblocking(fd: RawFd) -> io::Result<()> {
-    // SAFETY: fcntl reads and changes the status flags of a descriptor the caller keeps open.
-    let status = unsafe { libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL, 0) | libc::O_NONBLOCK) };
-    if status == -1 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+pub(crate) fn set_nonblocking(fd: impl AsFd) -> io::Result<()> {
+    let flags = rustix::fs::fcntl_getfl(&fd)?;
+    Ok(rustix::fs::fcntl_setfl(&fd, flags | OFlags::NONBLOCK)?)
 }
 
 impl Pty {
@@ -255,12 +244,11 @@ impl Pty {
     /// program's end cannot be watched.
     #[cfg(target_os = "linux")]
     pub(crate) fn register(&self, poller: &Arc<Poller>, interest: Event, exit_key: usize) -> io::Result<bool> {
-        // SAFETY: the reader thread owns both the PTY and the poller and calls `deregister` before either is dropped.
-        unsafe { poller.add_with_mode(&self.file, interest, PollMode::Level)? };
+        self.watch_master(poller, interest)?;
         let Some(exit) = &self.exit else {
             return Ok(false);
         };
-        // SAFETY: `self` owns the pidfd and, as above, outlives its registration.
+        // SAFETY: `self` owns the pidfd, and the reader thread calls `deregister` before dropping it.
         unsafe { poller.add_with_mode(exit, Event::readable(exit_key), PollMode::Oneshot)? };
         Ok(true)
     }
@@ -269,18 +257,29 @@ impl Pty {
     /// program ended before it could be watched.
     #[cfg(target_vendor = "apple")]
     pub(crate) fn register(&self, poller: &Arc<Poller>, interest: Event, exit_key: usize) -> io::Result<bool> {
-        // SAFETY: the reader thread owns both the PTY and the poller and calls `deregister` before either is dropped.
-        unsafe { poller.add_with_mode(&self.file, interest, PollMode::Level)? };
-        let Some(pid) = NonZeroI32::new(self.child.pid) else {
+        self.watch_master(poller, interest)?;
+        let Some(exit) = self.exit_filter() else {
             return Ok(false);
         };
-        // SAFETY: the child is reaped only by `self`, which outlives the registration as above.
-        let exit = unsafe { Process::from_pid(pid, ProcessOps::Exit) };
         match poller.add_filter(exit, exit_key, PollMode::Oneshot) {
             Ok(()) => Ok(true),
             Err(error) if error.raw_os_error() == Some(libc::ESRCH) => Ok(false),
             Err(error) => Err(error),
         }
+    }
+
+    fn watch_master(&self, poller: &Arc<Poller>, interest: Event) -> io::Result<()> {
+        // SAFETY: the reader thread owns both the PTY and the poller and calls `deregister` before either is dropped.
+        unsafe { poller.add_with_mode(&self.file, interest, PollMode::Level) }
+    }
+
+    /// The poller's filter for the program's end, `None` for a pid of 0.
+    #[cfg(target_vendor = "apple")]
+    fn exit_filter(&self) -> Option<Process<'_>> {
+        let pid = NonZeroI32::new(self.child.pid)?;
+        // SAFETY: the child is reaped only by `self`, which the reader thread deregisters before dropping it; deleting a
+        // filter the kernel already dropped after the exit only fails.
+        Some(unsafe { Process::from_pid(pid, ProcessOps::Exit) })
     }
 
     /// Changes what the master side is watched for.
@@ -301,12 +300,9 @@ impl Pty {
     #[cfg(target_vendor = "apple")]
     pub(crate) fn deregister(&self, poller: &Arc<Poller>) {
         let _ = poller.delete(&self.file);
-        let Some(pid) = NonZeroI32::new(self.child.pid) else {
-            return;
-        };
-        // SAFETY: as in `register`; deleting a filter the kernel already dropped after the exit only fails.
-        let exit = unsafe { Process::from_pid(pid, ProcessOps::Exit) };
-        let _ = poller.delete_filter(exit);
+        if let Some(exit) = self.exit_filter() {
+            let _ = poller.delete_filter(exit);
+        }
     }
 
     /// How the program ended, once it has.
@@ -319,11 +315,9 @@ impl Drop for Pty {
     fn drop(&mut self) {
         if let Ok(None) = self.child.reap(false)
             && self.child.pid > 0
+            && let Some(pid) = Pid::from_raw(self.child.pid)
         {
-            // SAFETY: kill only sends a signal to the program, a child of this process that has not been waited for.
-            unsafe {
-                libc::kill(self.child.pid, libc::SIGHUP);
-            }
+            let _ = rustix::process::kill_process(pid, Signal::HUP);
         }
         let _ = self.child.reap(true);
     }

@@ -107,10 +107,8 @@ pub(super) fn partial(items: &[(&str, &NSError)]) -> Retained<NSError> {
 
 /// A record of type `Note` named `name` with `fields`, as CloudKit could answer it.
 pub(super) fn record(name: &str, fields: &[(&str, Value)]) -> Retained<CKRecord> {
-    // SAFETY: type and id are valid; the record is freshly allocated.
-    let record = unsafe {
-        CKRecord::initWithRecordType_recordID(CKRecord::alloc(), &NSString::from_str("Note"), &record_id(name))
-    };
+    let record =
+        CKRecord::initWithRecordType_recordID(CKRecord::alloc(), &NSString::from_str("Note"), &record_id(name));
     for (key, value) in fields {
         set(&record, key, value, true);
     }
@@ -122,8 +120,7 @@ fn text(text: &str) -> Value {
 }
 
 fn names(ids: &NSArray<CKRecordID>) -> Vec<String> {
-    // SAFETY: the ids are only read.
-    ids.iter().map(|id| unsafe { id.recordName() }.to_string()).collect()
+    ids.iter().map(|id| id.recordName().to_string()).collect()
 }
 
 fn strings(array: Option<Retained<NSArray<NSString>>>) -> Vec<String> {
@@ -479,7 +476,12 @@ fn a_busy_answer_holds_the_next_request_back_until_its_wait_is_over() {
     let refused = busy(0.5);
     // SAFETY: the request is only read.
     answer(&first, unsafe { first.modifyRecordsCompletionBlock() }).call((null_mut(), null_mut(), ptr(&*refused)));
-    assert_eq!(result.try_recv(), Ok(Err(failed(7, "busy"))));
+    let waits = crate::CloudError::RetryAfter {
+        code: 7,
+        description: "busy".into(),
+        milliseconds: 500,
+    };
+    assert_eq!(result.try_recv(), Ok(Err(waits)), "the wait stays with the error");
     assert_eq!(cloud.stats().control.busy, 1);
     let (done, _result) = waiting();
     cloud.delete("b", done);

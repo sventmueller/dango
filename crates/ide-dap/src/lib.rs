@@ -48,10 +48,8 @@ mod install;
 pub mod kept;
 mod launch;
 pub mod model;
-#[expect(unsafe_code, reason = "probes and signals processes through libc")]
 mod ownership;
 mod prepare;
-#[expect(unsafe_code, reason = "reads the user id from the kernel")]
 mod processes;
 pub mod protocol;
 pub mod replay;

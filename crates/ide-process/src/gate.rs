@@ -227,9 +227,7 @@ fn end_group(group: libc::pid_t) -> bool {
         if !ide_core::system::group_exists(group) {
             return true;
         }
-        // SAFETY: kill only sends a signal. The group number is the gate's, taken when it started; the system reuses
-        // no number while a group of that number has members, which `group_exists` saw a moment ago.
-        unsafe { libc::kill(-group, signal) };
+        ide_core::system::signal_group(group, signal);
         if crate::reaper::group_ends_within(group, GRACE) {
             return true;
         }

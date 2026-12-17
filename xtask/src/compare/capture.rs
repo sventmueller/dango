@@ -7,7 +7,7 @@ use std::time::Duration;
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AllocAnyThread, DefinedClass, define_class, msg_send};
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGMainDisplayID;
@@ -16,7 +16,7 @@ use objc2_core_video::{
     CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow, CVPixelBufferGetHeight, CVPixelBufferGetWidth,
     CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelFormatType_32BGRA,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber};
 use objc2_screen_capture_kit::{
     SCContentFilter, SCFrameStatus, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamDelegate,
     SCStreamFrameInfoDisplayTime, SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
@@ -108,14 +108,10 @@ impl Output {
 fn frame_info(buffer: &CMSampleBuffer) -> Option<(isize, Option<u64>)> {
     // SAFETY: reading the attachments of a valid sample buffer without creating any.
     let attachments = unsafe { buffer.sample_attachments_array(false) }?;
-    // SAFETY: the attachments are a CFArray of CFDictionaries with CFString keys, toll-free bridged with NSArray of
-    // NSDictionary; the reference lives no longer than `attachments`.
-    let array: &NSArray<NSDictionary<NSString, AnyObject>> = unsafe {
-        CFRetained::as_ptr(&attachments)
-            .cast::<NSArray<NSDictionary<NSString, AnyObject>>>()
-            .as_ref()
-    };
-    let info = array.firstObject()?;
+    // SAFETY: the attachments are a CFArray of CFDictionaries, toll-free bridged with NSArray; the reference lives no
+    // longer than `attachments`.
+    let array: &NSArray = unsafe { CFRetained::as_ptr(&attachments).cast::<NSArray>().as_ref() };
+    let info = array.firstObject()?.downcast::<NSDictionary>().ok()?;
     // SAFETY: ScreenCaptureKit's constant keys, valid for the process' lifetime.
     let (status_key, time_key) = unsafe { (SCStreamFrameInfoStatus, SCStreamFrameInfoDisplayTime) };
     let status = info

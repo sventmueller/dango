@@ -9,6 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use ide_core::{IgnoringPoison, LockIgnoringPoison, LockRepairing};
+use rustix::process::{Pid, WaitOptions};
 
 use crate::Ending;
 
@@ -119,7 +120,7 @@ impl Reaper {
         match armed {
             Ok(()) => {
                 // A child that ended before the queue knew it may never be reported, so it is asked once here.
-                match reaped(pid, libc::WNOHANG) {
+                match reaped(pid, WaitOptions::NOHANG) {
                     Some(ending) => {
                         let entry = waiting.remove(&pid).unwrap_or_default();
                         self.disarm(pid);
@@ -134,7 +135,7 @@ impl Reaper {
                 let entry = waiting.remove(&pid).unwrap_or_default();
                 drop(waiting);
                 ring(entry.bells);
-                Ok(Some(reaped(pid, 0).unwrap_or(Ending::Unknown)))
+                Ok(Some(reaped(pid, WaitOptions::empty()).unwrap_or(Ending::Unknown)))
             }
             Err(_) => {
                 let on_end = waiting.remove(&pid).and_then(|entry| entry.reap);
@@ -187,7 +188,7 @@ impl Reaper {
             return;
         };
         if let Some(on_end) = entry.reap {
-            let ending = reaped(pid, 0).unwrap_or(Ending::Unknown);
+            let ending = reaped(pid, WaitOptions::empty()).unwrap_or(Ending::Unknown);
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| on_end(ending)));
         }
         ring(entry.bells);
@@ -204,7 +205,7 @@ impl Reaper {
                 .map(|(&pid, _)| pid)
                 .collect();
             for pid in children {
-                if let Some(ending) = reaped(pid, libc::WNOHANG)
+                if let Some(ending) = reaped(pid, WaitOptions::NOHANG)
                     && let Some(entry) = waiting.remove(&pid)
                 {
                     self.disarm(pid);
@@ -251,21 +252,17 @@ fn serve() {
     }
 }
 
-/// How the child `pid` ended, reaping it; `None` while it runs, with `WNOHANG` in `options`.
-fn reaped(pid: libc::pid_t, options: libc::c_int) -> Option<Ending> {
-    let mut status: libc::c_int = 0;
+/// How the child `pid` ended, reaping it; `None` while it runs, with `NOHANG` in `options`.
+fn reaped(pid: libc::pid_t, options: WaitOptions) -> Option<Ending> {
+    let Some(child) = Pid::from_raw(pid) else {
+        return Some(Ending::Unknown);
+    };
     loop {
-        // SAFETY: waitpid writes one c_int to the live local; `pid` is a child of this process not yet reaped, since
-        // only the reaper reaps the children it was handed.
-        let result = unsafe { libc::waitpid(pid, &raw mut status, options) };
-        if result == pid {
-            return Some(ending(ExitStatus::from_raw(status)));
-        }
-        if result == 0 {
-            return None;
-        }
-        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-            return Some(Ending::Unknown);
+        match rustix::process::waitpid(Some(child), options) {
+            Ok(Some((_, status))) => return Some(ending(ExitStatus::from_raw(status.as_raw()))),
+            Ok(None) => return None,
+            Err(rustix::io::Errno::INTR) => {}
+            Err(_) => return Some(Ending::Unknown),
         }
     }
 }

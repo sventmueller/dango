@@ -571,11 +571,9 @@ impl Supervisor {
     /// Kills and reaps a started process nobody can wait for, and takes it off the list unannounced.
     fn abandon(&self, id: ProcessId, pid: u32) {
         if let Ok(group) = libc::pid_t::try_from(pid) {
-            // SAFETY: kill and waitpid act on the child just started and not yet reaped, so its number is still its
-            // own; the status pointer may be null.
-            unsafe {
-                libc::kill(-group, libc::SIGKILL);
-                libc::waitpid(group, std::ptr::null_mut(), 0);
+            ide_core::system::signal_group(group, libc::SIGKILL);
+            if let Some(child) = rustix::process::Pid::from_raw(group) {
+                let _ = rustix::process::waitpid(Some(child), rustix::process::WaitOptions::empty());
             }
         }
         let (lock, changed) = &*self.register;
@@ -632,11 +630,10 @@ fn signal_owned(groups: &[libc::pid_t], trees: &[Arc<Mutex<AgentTree>>], signal:
 /// Sends `signal` to each of `groups` that still has members, whether or not its leader is still there.
 fn signal_groups(groups: &[libc::pid_t], signal: i32) {
     for &group in groups {
+        // The system reuses no number while a group of that number has members, so a group found just now is the one
+        // the process led.
         if ide_core::system::group_exists(group) {
-            // SAFETY: kill only sends a signal. The system reuses no number while a group of that number has members,
-            // so a group found just now is the one the process led, unless it emptied and its number was taken
-            // again in the moment since, which needs the whole range of process numbers to wrap around.
-            unsafe { libc::kill(-group, signal) };
+            ide_core::system::signal_group(group, signal);
         }
     }
 }

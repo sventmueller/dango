@@ -38,8 +38,7 @@ pub fn user_shell() -> PathBuf {
 
 /// The shell the user database names for the user, read with `getpwuid_r`, which any thread may call.
 fn login_shell() -> Option<String> {
-    // SAFETY: getuid only reads the calling process's user id.
-    let uid = unsafe { libc::getuid() };
+    let uid = crate::system::user_id();
     let mut space = 1024;
     loop {
         let mut buffer = vec![0 as libc::c_char; space];

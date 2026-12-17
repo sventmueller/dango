@@ -6,8 +6,7 @@ use crate::lane::contained;
 /// the system's frames. On the main thread the installed heartbeat records the caller as the callback that runs.
 #[track_caller]
 pub fn guarded<R>(fallback: R, f: impl FnOnce() -> R) -> R {
-    // SAFETY: pthread_main_np only asks whether the calling thread is the main thread.
-    let _entered = if unsafe { libc::pthread_main_np() } == 1 {
+    let _entered = if objc2_foundation::NSThread::isMainThread_class() {
         crate::liveness::Entered::main_thread(std::panic::Location::caller())
     } else {
         crate::liveness::Entered::elsewhere()

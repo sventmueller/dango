@@ -9,10 +9,6 @@ use std::str::FromStr;
 use lsp_types::Uri;
 
 /// The `file:` URI of an absolute path.
-#[expect(
-    clippy::unreachable,
-    reason = "every byte outside the path characters is escaped, which leaves a valid URI"
-)]
 pub fn from_path(path: &Path) -> Uri {
     let mut uri = String::from("file://");
     for &byte in path.as_os_str().as_bytes() {
@@ -22,7 +18,12 @@ pub fn from_path(path: &Path) -> Uri {
             uri.push_str(&format!("%{byte:02X}"));
         }
     }
-    Uri::from_str(&uri).unwrap_or_else(|_| unreachable!("every byte outside the path characters is escaped"))
+    #[expect(
+        clippy::unreachable,
+        reason = "every byte outside the path characters is escaped, which leaves a valid URI"
+    )]
+    let uri = Uri::from_str(&uri).unwrap_or_else(|_| unreachable!("every byte outside the path characters is escaped"));
+    uri
 }
 
 /// The path a `file:` URI names; `None` for other schemes and other hosts.

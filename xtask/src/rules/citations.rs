@@ -470,4 +470,21 @@ mod tests {
         let problems = check(&crate::root()).err().unwrap_or_default();
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
+
+    #[test]
+    fn citations_planted_in_a_real_document_fail() {
+        let root = crate::root();
+        let text = std::fs::read_to_string(root.join("CLAUDE.md")).unwrap()
+            + "\nSee `src/control_gone.rs` and `src/main.rs::control_missing`.\n";
+        let cited = citations(&text);
+        assert!(cited.len() > 2, "the rule sees no citation of CLAUDE.md");
+        let broken: Vec<String> = cited.iter().filter_map(|c| broken(&root, "CLAUDE.md", c)).collect();
+        assert_eq!(
+            broken,
+            [
+                "names src/control_gone.rs, which does not exist",
+                "names control_missing in src/main.rs, which does not define it",
+            ]
+        );
+    }
 }

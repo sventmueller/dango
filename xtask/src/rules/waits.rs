@@ -14,7 +14,12 @@ pub(super) struct Waits {
 
 impl Hooks for Waits {
     fn expr(&mut self, cx: &Cx, expr: &Expr) {
-        if cx.build() != Build::Test {
+        // The polls of `eventually` and `eventually_ok` themselves are the wait their callers count for.
+        let in_poll = cx
+            .function()
+            .and_then(<[String]>::last)
+            .is_some_and(|name| name == "eventually" || name == "eventually_ok");
+        if cx.build() != Build::Test || in_poll {
             return;
         }
         let Expr::Call(call) = expr else { return };
@@ -49,7 +54,7 @@ mod tests {
                     use std::thread::sleep;\n    use ide_core::testing::eventually;\n    fn t() {\n        \
                     thread::sleep(d);\n        sleep(d);\n        eventually(d, \"x\", || true);\n        \
                     ide_core::testing::eventually_ok(d, || Ok::<_, String>(()));\n        clock.sleep(d);\n        \
-                    tokio::time::sleep(d);\n    }\n}\n";
+                    tokio::time::sleep(d);\n    }\n    pub fn eventually(d: D) { std::thread::sleep(d); }\n}\n";
         assert_eq!(count(code), 4);
     }
 }

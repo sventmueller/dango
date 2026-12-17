@@ -13,10 +13,6 @@ pub fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), Explai
 
 /// `spawn` that hands `payload` to `f`, or back with the reason when the thread did not start, so that a callback in
 /// it can still be told.
-#[expect(
-    clippy::expect_used,
-    reason = "a thread that never started took nothing out of the slot"
-)]
 pub fn spawn_with<T: Send + 'static>(
     name: &str,
     payload: T,
@@ -36,8 +32,15 @@ pub fn spawn_with<T: Send + 'static>(
             "Konnte keinen Thread starten: {}",
             &[&unstarted.error.explain()],
         ));
-        let payload = slot.lock_ignoring_poison().take();
-        (payload.expect("a thread that never started took nothing"), why)
+        #[expect(
+            clippy::expect_used,
+            reason = "a thread that never started took nothing out of the slot"
+        )]
+        let payload = slot
+            .lock_ignoring_poison()
+            .take()
+            .expect("a thread that never started took nothing");
+        (payload, why)
     })
 }
 

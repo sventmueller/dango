@@ -54,8 +54,7 @@ pub(super) struct FnKey {
 }
 
 fn trusted() -> bool {
-    // SAFETY: A plain query of the permission.
-    unsafe { AXIsProcessTrusted() }
+    AXIsProcessTrusted()
 }
 
 /// Whether fn dictates by the settings, read once and then kept in `state`.

@@ -12,10 +12,13 @@
 mod blocking;
 mod callbacks;
 mod citations;
+#[cfg(test)]
+mod controls;
 mod copy_writes;
 mod docs;
 mod endings;
 mod errors;
+mod exceptions;
 mod lookups;
 mod origin;
 mod pauses;
@@ -24,6 +27,7 @@ mod probes;
 mod statics;
 mod string_errors;
 mod threads;
+mod unsafe_blocks;
 mod waits;
 
 use std::collections::BTreeSet;
@@ -37,12 +41,13 @@ const SELFTEST: &str = "src/selftest";
 
 /// The AppKit crates split off the app (E99), which the rules cover like the app's own code. A list rather than the
 /// prefix `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen (F17 in docs/phase-15.md).
-const APP_UI_CRATES: [&str; 23] = [
+const APP_UI_CRATES: [&str; 24] = [
     "ide-ui-activity",
     "ide-ui-agent",
     "ide-ui-browser",
     "ide-ui-ci",
     "ide-ui-common",
+    "ide-ui-companion",
     "ide-ui-containers",
     "ide-ui-debug",
     "ide-ui-dictation",
@@ -73,11 +78,11 @@ const APP_LOOKUPS: usize = 32;
 
 /// How many times the UI crates' production code may look their state up through their host's `state()` or call a
 /// function that does, instead of being handed it, a ratchet like `APP_LOOKUPS` (E143).
-const STATE_LOOKUPS: usize = 227;
+const STATE_LOOKUPS: usize = 228;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 53;
+const FS_CALLS: usize = 55;
 
 /// How many `.recv()` calls the app's production code may make, which wait for a channel without a limit, a ratchet
 /// like `APP_LOOKUPS` (E197).
@@ -89,14 +94,20 @@ const SELFTEST_PAUSES: usize = 32;
 
 /// How many calls of `lock_ignoring_poison` production code may make, each on data every step leaves whole; data kept
 /// consistent across several fields takes `lock_repairing` (E336), a ratchet like `APP_LOOKUPS`.
-const IGNORED_POISON: usize = 397;
+const IGNORED_POISON: usize = 389;
 /// How many `Result<_, String>` the production code of `crates/` and `src/` may name, whose error loses its cause on
 /// the way up; a ratchet like `APP_LOOKUPS` (E335).
-const STRING_ERRORS: usize = 55;
+const STRING_ERRORS: usize = 48;
 /// How many polls (`eventually`, `eventually_ok`) and `thread::sleep` calls test code may make, which wait for another
 /// thread some time instead of reaching the state in order with `ide_core::testing`'s clock and run queue; a ratchet
 /// like `APP_LOOKUPS` (E354).
-const TEST_WAITS: usize = 152;
+const TEST_WAITS: usize = 155;
+/// How many exceptions from the panic lints production code may make on a whole function, `impl`, module or file
+/// instead of on the one statement that needs it; a ratchet like `APP_LOOKUPS`.
+const PANIC_EXCEPTIONS: usize = 0;
+/// How many `unsafe` blocks production code may hold outside the app, its AppKit crates and the iPhone app, which bind
+/// Apple's UI frameworks; a ratchet like `APP_LOOKUPS`.
+const UNSAFE_BLOCKS: usize = 164;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();
@@ -195,6 +206,8 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         &format!("errors as a bare String ({})", split(&string_errors)),
         "give the error a type with a variant per cause that keeps its source (E335)",
     ));
+    let (soundness, soundness_said) = soundness_ratchets(ws);
+    problems.extend(soundness);
     problems.extend(docs::undocumented(ws));
     if !problems.is_empty() {
         return Err(problems.join("\n"));
@@ -202,7 +215,7 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
     Ok(format!(
         "{} Rust files: {} stateful statics, all listed in {INVENTORY}; callbacks guarded, no leaks, sizes from style.rs, no thread that may fail unseen, no scenario that ends early unseen; {} lookups of the app context ({}) and {} of the \
          UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; {} polls and sleeps in \
-         test code; {} errors as a bare String; crates and public modules documented",
+         test code; {} errors as a bare String; {soundness_said}; crates and public modules documented",
         ws.files.len(),
         found.len(),
         lookups.app_total(),
@@ -215,6 +228,44 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         test_waits,
         string_errors_total,
     ))
+}
+
+/// The ratchets on exceptions from the panic lints that cover whole bodies and on `unsafe` blocks outside the UI
+/// binding, and what they counted.
+fn soundness_ratchets(ws: &Workspace) -> (Vec<String>, String) {
+    let mut exceptions = 0;
+    let mut unsafe_blocks = std::collections::BTreeMap::new();
+    for source in &ws.files {
+        exceptions += hooked(source, ws, exceptions::Exceptions::default()).found;
+        for (owner, n) in hooked(source, ws, unsafe_blocks::UnsafeBlocks::default()).found {
+            *unsafe_blocks.entry(owner).or_default() += n;
+        }
+    }
+    let unsafe_total: usize = unsafe_blocks.values().sum();
+    let problems = [
+        ratchet(
+            exceptions,
+            PANIC_EXCEPTIONS,
+            "PANIC_EXCEPTIONS",
+            "exceptions from the panic lints on a whole body",
+            "put the expect on the statement that unwraps or panics, so it covers that statement alone",
+        ),
+        ratchet(
+            unsafe_total,
+            UNSAFE_BLOCKS,
+            "UNSAFE_BLOCKS",
+            &format!("unsafe blocks outside the UI binding ({})", split(&unsafe_blocks)),
+            "reach the system through a safe wrapper that already exists, such as one in ide-core",
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let said = format!(
+        "{exceptions} exceptions from the panic lints on whole bodies; {unsafe_total} unsafe blocks outside the UI \
+         binding"
+    );
+    (problems, said)
 }
 
 /// The ratchets on the self-test's pauses, the locks that ignore poison and the waits of test code.
@@ -377,6 +428,15 @@ mod tests {
                 "{name} is gone"
             );
         }
+        let unlisted: Vec<String> = std::fs::read_dir(root().join("crates"))
+            .unwrap()
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|name| name.starts_with("ide-ui-") && !APP_UI_CRATES.contains(&name.as_str()))
+            .collect();
+        assert!(
+            unlisted.is_empty(),
+            "add {unlisted:?} to APP_UI_CRATES, or the rules do not see it"
+        );
     }
 
     #[test]

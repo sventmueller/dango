@@ -46,7 +46,7 @@ phf_shared = { version = "0.14" }
 regex = { version = "1" }
 regex-automata = { version = "0.4" }
 regex-syntax = { version = "0.8" }
-rustix = { version = "1", features = ["event", "fs", "termios", "time"] }
+rustix = { version = "1", features = ["event", "fs", "mm", "net", "process", "termios", "time"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_core = { version = "1", features = ["alloc", "rc"] }
@@ -99,7 +99,7 @@ quote = { version = "1" }
 regex = { version = "1" }
 regex-automata = { version = "0.4" }
 regex-syntax = { version = "0.8" }
-rustix = { version = "1", features = ["event", "fs", "termios", "time"] }
+rustix = { version = "1", features = ["event", "fs", "mm", "net", "process", "termios", "time"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_core = { version = "1", features = ["alloc", "rc"] }
@@ -122,12 +122,11 @@ yoke = { version = "0.8", features = ["derive"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-rustix = { version = "1", default-features = false, features = ["pipe", "process"] }
+rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 
@@ -135,12 +134,11 @@ smallvec = { version = "1", default-features = false, features = ["write"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-rustix = { version = "1", default-features = false, features = ["pipe", "process"] }
+rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 
@@ -148,12 +146,11 @@ smallvec = { version = "1", default-features = false, features = ["write"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-rustix = { version = "1", default-features = false, features = ["pipe", "process"] }
+rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 
@@ -161,12 +158,11 @@ smallvec = { version = "1", default-features = false, features = ["write"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKFetchWebAuthTokenOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-rustix = { version = "1", default-features = false, features = ["pipe", "process"] }
+rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
 

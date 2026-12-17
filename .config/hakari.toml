@@ -18,4 +18,6 @@ third-party = [
     { name = "splat-decoder", path = "../splat/crates/splat-decoder" },
     { name = "splat-editor-state", path = "../splat/crates/splat-editor-state" },
     { name = "splat-render", path = "../splat/crates/splat-render" },
+    { name = "objc2-application-services", path = "vendor/objc2-application-services" },
+    { name = "objc2-cloud-kit", path = "vendor/objc2-cloud-kit" },
 ]

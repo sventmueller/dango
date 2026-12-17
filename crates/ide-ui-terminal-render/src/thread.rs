@@ -306,16 +306,13 @@ struct Thread {
 }
 
 /// The render thread, started on first use.
-#[expect(
-    clippy::expect_used,
-    reason = "Core Foundation gives every thread, the main one included, a run loop"
-)]
 fn thread() -> &'static Thread {
     static THREAD: OnceLock<Thread> = OnceLock::new();
     THREAD.get_or_init(|| {
         let (sender, receiver) = std::sync::mpsc::channel();
         let started = ide_core::thread::detach("ide-ui-terminal-render", move || {
             ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
+            #[expect(clippy::expect_used, reason = "Core Foundation gives every thread a run loop")]
             let run_loop = CFRunLoop::current().expect("every thread has a run loop");
             let _ = sender.send(Shareable(run_loop));
             // A run loop without a source returns at once; the port keeps it waiting for display links and blocks.
@@ -330,6 +327,7 @@ fn thread() -> &'static Thread {
         if let Err(unstarted) = started {
             ide_core::diag::report("starting the render thread", unstarted.error);
         }
+        #[expect(clippy::expect_used, reason = "Core Foundation gives the main thread a run loop")]
         let run_loop = receiver
             .recv_timeout(std::time::Duration::from_secs(5))
             .unwrap_or_else(|_| Shareable(CFRunLoop::main().expect("the main thread has a run loop")));

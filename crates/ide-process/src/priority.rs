@@ -32,8 +32,10 @@ pub(crate) fn nice(kind: Kind) -> Option<i32> {
 
 /// Gives process `pid` the nice value `nice`; children it starts afterwards inherit it.
 pub(crate) fn lower(pid: u32, nice: i32) {
-    // SAFETY: setpriority reads only its arguments; for a process that ended meanwhile it fails and changes nothing.
-    unsafe { libc::setpriority(libc::PRIO_PROCESS, pid, nice) };
+    // A process that ended meanwhile only makes the call fail.
+    if let Ok(pid) = i32::try_from(pid) {
+        let _ = rustix::process::setpriority_process(rustix::process::Pid::from_raw(pid), nice);
+    }
 }
 
 /// The agent programs an adapter starts, which keep [`AGENT_NICE`] where everything else an agent starts gets

@@ -7,10 +7,11 @@ use objc2_cloud_kit::{
     CKNotification, CKNotificationInfo, CKQueryNotification, CKQuerySubscription, CKQuerySubscriptionOptions,
     CKSubscription,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSPredicate, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSPredicate, NSString};
 
 use super::Cloud;
-use super::run::{Held, SendBlock, Unstarted, error_of, is_missing};
+use super::fields::name_of;
+use super::run::{Held, Unstarted, completion, error_of, is_missing};
 use crate::{CloudError, Fields, Once, Value};
 
 impl Cloud {
@@ -29,21 +30,17 @@ impl Cloud {
             }
             Push::Alert { .. } => CKQuerySubscriptionOptions::FiresOnRecordCreation,
         };
-        // SAFETY: type, predicate and id are valid; the subscription is freshly allocated.
-        let subscription = unsafe {
-            CKQuerySubscription::initWithRecordType_predicate_subscriptionID_options(
-                CKQuerySubscription::alloc(),
-                &NSString::from_str(kind),
-                &predicate,
-                &NSString::from_str(id),
-                options,
-            )
-        };
-        // SAFETY: a fresh notification info that only this function touches.
-        let info = unsafe { CKNotificationInfo::new() };
+        let subscription = CKQuerySubscription::initWithRecordType_predicate_subscriptionID_options(
+            CKQuerySubscription::alloc(),
+            &NSString::from_str(kind),
+            &predicate,
+            &NSString::from_str(id),
+            options,
+        );
+        let info = CKNotificationInfo::new();
+        info.setShouldSendContentAvailable(true);
         match push {
-            // SAFETY: as above, the info is not shared yet.
-            Push::Silent => unsafe { info.setShouldSendContentAvailable(true) },
+            Push::Silent => {}
             Push::Alert {
                 title,
                 body,
@@ -52,40 +49,32 @@ impl Cloud {
             } => {
                 // A localization key the app does not translate serves as the format itself.
                 let format = NSString::from_str("%1$@");
-                // SAFETY: as above, the info is not shared yet.
-                unsafe {
-                    info.setTitleLocalizationKey(Some(&format));
-                    info.setTitleLocalizationArgs(Some(&NSArray::from_retained_slice(&[NSString::from_str(title)])));
-                    info.setAlertLocalizationKey(Some(&format));
-                    info.setAlertLocalizationArgs(Some(&NSArray::from_retained_slice(&[NSString::from_str(body)])));
-                    info.setSoundName(Some(&NSString::from_str("default")));
-                    info.setShouldSendContentAvailable(true);
-                    if let Some(category) = category {
-                        info.setCategory(Some(&NSString::from_str(category)));
-                    }
-                    if !keys.is_empty() {
-                        let keys: Vec<Retained<NSString>> = keys.iter().map(|key| NSString::from_str(key)).collect();
-                        info.setDesiredKeys(Some(&NSArray::from_retained_slice(&keys)));
-                    }
+                info.setTitleLocalizationKey(Some(&format));
+                info.setTitleLocalizationArgs(Some(&NSArray::from_retained_slice(&[NSString::from_str(title)])));
+                info.setAlertLocalizationKey(Some(&format));
+                info.setAlertLocalizationArgs(Some(&NSArray::from_retained_slice(&[NSString::from_str(body)])));
+                info.setSoundName(Some(&NSString::from_str("default")));
+                if let Some(category) = category {
+                    info.setCategory(Some(&NSString::from_str(category)));
+                }
+                if !keys.is_empty() {
+                    let keys: Vec<Retained<NSString>> = keys.iter().map(|key| NSString::from_str(key)).collect();
+                    info.setDesiredKeys(Some(&NSArray::from_retained_slice(&keys)));
                 }
             }
         }
-        // SAFETY: the subscription is not shared yet; it copies the info.
-        unsafe { subscription.setNotificationInfo(Some(&info)) };
+        subscription.setNotificationInfo(Some(&info));
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block: SendBlock<dyn Fn(*mut CKSubscription, *mut NSError)> =
-            SendBlock::new(move |_: *mut CKSubscription, error: *mut NSError| {
-                // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-                let error = unsafe { error.as_ref() };
-                cloud.finished(error);
-                let result = match error {
-                    Some(error) => Err(error_of(error)),
-                    None => Ok(()),
-                };
-                if let Some(done) = done.take() {
-                    done(result);
-                }
-            });
+        let block = completion(move |_: *mut CKSubscription, error| {
+            cloud.finished(error);
+            let result = match error {
+                Some(error) => Err(error_of(error)),
+                None => Ok(()),
+            };
+            if let Some(done) = done.take() {
+                done(result);
+            }
+        });
         self.submit(Held::SaveSubscription(
             Unstarted(Retained::into_super(subscription)),
             block,
@@ -95,20 +84,17 @@ impl Cloud {
     /// Deletes the subscription with id `id`; deleting one that does not exist succeeds.
     pub fn unsubscribe(&self, id: &str, done: impl FnOnce(Result<(), CloudError>) + Send + 'static) {
         let (cloud, done) = (self.clone(), Once::new(done));
-        let block: SendBlock<dyn Fn(*mut NSString, *mut NSError)> =
-            SendBlock::new(move |_: *mut NSString, error: *mut NSError| {
-                // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-                let error = unsafe { error.as_ref() };
-                cloud.finished(error);
-                let result = match error {
-                    Some(error) if is_missing(error) => Ok(()),
-                    Some(error) => Err(error_of(error)),
-                    None => Ok(()),
-                };
-                if let Some(done) = done.take() {
-                    done(result);
-                }
-            });
+        let block = completion(move |_: *mut NSString, error| {
+            cloud.finished(error);
+            let result = match error {
+                Some(error) if is_missing(error) => Ok(()),
+                Some(error) => Err(error_of(error)),
+                None => Ok(()),
+            };
+            if let Some(done) = done.take() {
+                done(result);
+            }
+        });
         self.submit(Held::DeleteSubscription(Unstarted(NSString::from_str(id)), block));
     }
 }
@@ -133,16 +119,10 @@ pub enum Push<'a> {
 
 /// The text and number fields a query subscription's push carries, as its `keys` named them.
 pub fn fields_of_push(user_info: &NSDictionary<AnyObject, AnyObject>) -> Fields {
-    // SAFETY: a push's userInfo is the dictionary the method expects; it returns nil for others.
-    let Some(notification) = (unsafe { CKNotification::notificationFromRemoteNotificationDictionary(user_info) })
-    else {
+    let Some(query) = query_notification(user_info) else {
         return Vec::new();
     };
-    let Ok(query) = notification.downcast::<CKQueryNotification>() else {
-        return Vec::new();
-    };
-    // SAFETY: the notification is owned here and not shared.
-    let Some(fields) = (unsafe { query.recordFields() }) else {
+    let Some(fields) = query.recordFields() else {
         return Vec::new();
     };
     let (keys, values) = fields.to_vecs();
@@ -161,23 +141,27 @@ pub fn fields_of_push(user_info: &NSDictionary<AnyObject, AnyObject>) -> Fields 
 
 /// The record name a CloudKit push's `userInfo` is about, `None` for pushes of other kinds than a query subscription's.
 pub fn record_of_push(user_info: &NSDictionary<AnyObject, AnyObject>) -> Option<String> {
+    let query = query_notification(user_info)?;
+    let id = query.recordID()?;
+    Some(name_of(&id))
+}
+
+/// The query subscription's notification a push's `userInfo` holds, `None` for pushes of other kinds.
+fn query_notification(user_info: &NSDictionary<AnyObject, AnyObject>) -> Option<Retained<CKQueryNotification>> {
     // SAFETY: a push's userInfo is the dictionary the method expects; it returns nil for others.
     let notification = unsafe { CKNotification::notificationFromRemoteNotificationDictionary(user_info) }?;
-    let query = notification.downcast::<CKQueryNotification>().ok()?;
-    // SAFETY: the notification is owned here and not shared.
-    let id = unsafe { query.recordID() }?;
-    // SAFETY: the id is owned here and not shared.
-    Some(unsafe { id.recordName() }.to_string())
+    notification.downcast::<CKQueryNotification>().ok()
 }
 
 #[cfg(test)]
 mod tests {
     use std::ptr::null_mut;
 
-    use objc2_foundation::NSDictionary;
+    use objc2_foundation::{NSDictionary, NSError};
 
     use super::*;
     use crate::UNKNOWN_ITEM;
+    use crate::cloud::run::SendBlock;
     use crate::cloud::tests::{cloud, error, failed, held, ptr, waiting};
 
     type Saved = SendBlock<dyn Fn(*mut CKSubscription, *mut NSError)>;
@@ -263,12 +247,9 @@ mod tests {
             (kind.to_string(), id.to_string()),
             ("Note".to_owned(), "sub".to_owned())
         );
-        // SAFETY: the info is only read.
-        unsafe {
-            assert!(info.shouldSendContentAvailable());
-            assert!(info.titleLocalizationArgs().is_none());
-            assert!(info.soundName().is_none());
-        }
+        assert!(info.shouldSendContentAvailable());
+        assert!(info.titleLocalizationArgs().is_none());
+        assert!(info.soundName().is_none());
         block.call((null_mut(), null_mut()));
         assert_eq!(result.try_recv(), Ok(Ok(())));
         assert_eq!(cloud.stats().control.operations, 1);
@@ -286,31 +267,28 @@ mod tests {
         };
         cloud.subscribe("sub", "Note", alert, done);
         let (subscription, block) = saved(&cloud);
-        // SAFETY: the subscription and its info are only read.
-        unsafe {
-            assert_eq!(
-                subscription.querySubscriptionOptions(),
-                CKQuerySubscriptionOptions::FiresOnRecordCreation
-            );
-            let info = subscription.notificationInfo().expect("notification info");
-            assert_eq!(strings(info.titleLocalizationArgs()), ["title"]);
-            assert_eq!(strings(info.alertLocalizationArgs()), ["body"]);
-            assert_eq!(
-                info.titleLocalizationKey().map(|key| key.to_string()).as_deref(),
-                Some("%1$@")
-            );
-            assert_eq!(
-                info.alertLocalizationKey().map(|key| key.to_string()).as_deref(),
-                Some("%1$@")
-            );
-            assert_eq!(
-                info.soundName().map(|name| name.to_string()).as_deref(),
-                Some("default")
-            );
-            assert_eq!(info.category().map(|name| name.to_string()).as_deref(), Some("reply"));
-            assert_eq!(strings(info.desiredKeys()), ["title", "body"]);
-            assert!(info.shouldSendContentAvailable());
-        }
+        assert_eq!(
+            subscription.querySubscriptionOptions(),
+            CKQuerySubscriptionOptions::FiresOnRecordCreation
+        );
+        let info = subscription.notificationInfo().expect("notification info");
+        assert_eq!(strings(info.titleLocalizationArgs()), ["title"]);
+        assert_eq!(strings(info.alertLocalizationArgs()), ["body"]);
+        assert_eq!(
+            info.titleLocalizationKey().map(|key| key.to_string()).as_deref(),
+            Some("%1$@")
+        );
+        assert_eq!(
+            info.alertLocalizationKey().map(|key| key.to_string()).as_deref(),
+            Some("%1$@")
+        );
+        assert_eq!(
+            info.soundName().map(|name| name.to_string()).as_deref(),
+            Some("default")
+        );
+        assert_eq!(info.category().map(|name| name.to_string()).as_deref(), Some("reply"));
+        assert_eq!(strings(info.desiredKeys()), ["title", "body"]);
+        assert!(info.shouldSendContentAvailable());
         let refused = error(9, "Not authenticated");
         block.call((null_mut(), ptr(&*refused)));
         assert_eq!(result.try_recv(), Ok(Err(failed(9, "Not authenticated"))));
@@ -328,12 +306,9 @@ mod tests {
         };
         cloud.subscribe("sub", "Note", alert, done);
         let (subscription, _) = saved(&cloud);
-        // SAFETY: the subscription and its info are only read.
-        unsafe {
-            let info = subscription.notificationInfo().expect("notification info");
-            assert!(info.category().is_none());
-            assert!(info.desiredKeys().is_none());
-        }
+        let info = subscription.notificationInfo().expect("notification info");
+        assert!(info.category().is_none());
+        assert!(info.desiredKeys().is_none());
     }
 
     #[test]
