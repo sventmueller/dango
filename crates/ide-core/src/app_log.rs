@@ -25,17 +25,22 @@ fn line(at: SystemTime, what: &str, detail: &str) -> String {
     text.replace(['\n', '\r'], " ")
 }
 
-/// `at` in the user's time zone, such as `2026-12-12T14:03:05+01:00`.
-pub(crate) fn local_time(at: SystemTime) -> String {
-    let seconds = at.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+/// `seconds` since 1970 broken down in the user's time zone by `localtime_r`; none where it cannot.
+pub fn local_tm(seconds: u64) -> Option<libc::tm> {
     let seconds = libc::time_t::try_from(seconds).unwrap_or(0);
     // SAFETY: An all-zero `tm` is a valid value of the plain C struct, which `localtime_r` overwrites.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     // SAFETY: Both pointers are to live locals of the right types for the call, which keeps neither.
     let filled = unsafe { libc::localtime_r(&raw const seconds, &raw mut tm) };
-    if filled.is_null() {
+    (!filled.is_null()).then_some(tm)
+}
+
+/// `at` in the user's time zone, such as `2026-12-12T14:03:05+01:00`.
+pub(crate) fn local_time(at: SystemTime) -> String {
+    let seconds = at.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+    let Some(tm) = local_tm(seconds) else {
         return format!("@{seconds}");
-    }
+    };
     let offset = tm.tm_gmtoff / 60;
     let sign = if offset < 0 { '-' } else { '+' };
     format!(

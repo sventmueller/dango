@@ -43,21 +43,22 @@ pub(crate) struct Workspace {
 impl Workspace {
     /// Every Rust file below the `folders` of `root` (`""` for all of it), parsed and placed in its crate.
     pub(crate) fn load(root: &Path, folders: &[&str]) -> Result<Workspace, String> {
-        let mut files = Vec::new();
-        let mut manifests = vec![(
-            "Cargo.toml".to_string(),
-            read(&root.join("Cargo.toml")).unwrap_or_default(),
-        )];
-        for folder in folders {
-            for path in rust_files(&root.join(folder)) {
-                files.push((relative(root, &path), read(&path)?));
-            }
-            for path in walk_files(&root.join(folder), &|path| path.ends_with("Cargo.toml")) {
-                let manifest = relative(root, &path);
-                if manifest != "Cargo.toml" {
-                    manifests.push((manifest, read(&path)?));
-                }
-            }
+        let (files, manifests) = read_folders(root, folders)?;
+        Workspace::parse(files, &manifests)
+    }
+
+    /// The workspace of `load` with code appended to some of its files, each its path and the code; a path that is
+    /// not among the files is an error.
+    #[cfg(test)]
+    pub(crate) fn load_with(root: &Path, folders: &[&str], appended: &[(&str, &str)]) -> Result<Workspace, String> {
+        let (mut files, manifests) = read_folders(root, folders)?;
+        for (path, code) in appended {
+            let (_, text) = files
+                .iter_mut()
+                .find(|(relative, _)| relative == path)
+                .ok_or_else(|| format!("{path}: not in the workspace"))?;
+            text.push('\n');
+            text.push_str(code);
         }
         Workspace::parse(files, &manifests)
     }
@@ -92,6 +93,29 @@ impl Workspace {
     pub(crate) fn file(&self, relative: &str) -> Option<&Source> {
         self.files.iter().find(|file| file.relative == relative)
     }
+}
+
+/// The Rust files and the manifests below the `folders` of `root`, each its path from `root` and its content.
+type Read = (Vec<(String, String)>, Vec<(String, String)>);
+
+fn read_folders(root: &Path, folders: &[&str]) -> Result<Read, String> {
+    let mut files = Vec::new();
+    let mut manifests = vec![(
+        "Cargo.toml".to_string(),
+        read(&root.join("Cargo.toml")).unwrap_or_default(),
+    )];
+    for folder in folders {
+        for path in rust_files(&root.join(folder)) {
+            files.push((relative(root, &path), read(&path)?));
+        }
+        for path in walk_files(&root.join(folder), &|path| path.ends_with("Cargo.toml")) {
+            let manifest = relative(root, &path);
+            if manifest != "Cargo.toml" {
+                manifests.push((manifest, read(&path)?));
+            }
+        }
+    }
+    Ok((files, manifests))
 }
 
 /// A workspace of snippets for the checks' tests, each a path and its code.

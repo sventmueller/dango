@@ -346,13 +346,14 @@ pub(crate) fn scenarios(args: &[String]) -> Result<Vec<String>, String> {
     }
 }
 
-#[expect(clippy::expect_used, reason = "xtask is a member one level below the workspace root")]
 pub(crate) fn root() -> PathBuf {
     // `cargo run` sets the variable for the run as well; the compiled-in path is wrong for a binary built in another
     // checkout whose target folder was copied here.
     let manifest =
         std::env::var_os("CARGO_MANIFEST_DIR").map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
-    manifest.parent().expect("xtask lives in the workspace").to_path_buf()
+    #[expect(clippy::expect_used, reason = "xtask is a member one level below the workspace root")]
+    let workspace = manifest.parent().expect("xtask lives in the workspace");
+    workspace.to_path_buf()
 }
 
 /// Where cargo builds: `CARGO_TARGET_DIR` if set, else `target/`.

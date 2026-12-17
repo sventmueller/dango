@@ -1,7 +1,7 @@
 //! The reaper's queue on macOS: a kqueue with one `EVFILT_PROC` filter per watched process.
 
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::time::Duration;
 
 /// How many endings one call to kevent hands over at most.
@@ -13,33 +13,14 @@ pub(super) struct Queue {
 
 impl Queue {
     pub(super) fn open() -> io::Result<Queue> {
-        // SAFETY: kqueue takes no arguments and returns a new descriptor or -1.
-        let fd = unsafe { libc::kqueue() };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
         Ok(Queue {
-            // SAFETY: The descriptor was just opened here and nothing else knows it.
-            fd: unsafe { OwnedFd::from_raw_fd(fd) },
+            fd: rustix::event::kqueue::kqueue()?,
         })
     }
 
     /// Asks the queue to report the end of `pid` once.
     pub(super) fn arm(&self, pid: libc::pid_t) -> io::Result<()> {
-        let change = change(pid, libc::EV_ADD | libc::EV_ONESHOT);
-        // SAFETY: The change list is one live kevent and the event list is empty, so kevent reads one and writes none;
-        // an error comes back through errno.
-        let status = unsafe {
-            libc::kevent(
-                self.fd.as_raw_fd(),
-                &raw const change,
-                1,
-                std::ptr::null_mut(),
-                0,
-                std::ptr::null(),
-            )
-        };
-        if status < 0 {
+        if self.apply(&change(pid, libc::EV_ADD | libc::EV_ONESHOT)) < 0 {
             Err(io::Error::last_os_error())
         } else {
             Ok(())
@@ -47,18 +28,23 @@ impl Queue {
     }
 
     pub(super) fn disarm(&self, pid: libc::pid_t) {
-        let change = change(pid, libc::EV_DELETE);
-        // SAFETY: As in `arm`; a filter that already fired and is gone only makes the call fail.
+        // A filter that already fired is gone, which only makes the call fail.
+        self.apply(&change(pid, libc::EV_DELETE));
+    }
+
+    /// Hands the queue one change; below zero with errno set when it fails.
+    fn apply(&self, change: &libc::kevent) -> libc::c_int {
+        // SAFETY: The change list is one live kevent and the event list is empty, so kevent reads one and writes none.
         unsafe {
             libc::kevent(
                 self.fd.as_raw_fd(),
-                &raw const change,
+                change,
                 1,
                 std::ptr::null_mut(),
                 0,
                 std::ptr::null(),
             )
-        };
+        }
     }
 
     /// The processes that ended, waiting at most `timeout`; empty when none did in time.

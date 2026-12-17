@@ -45,7 +45,6 @@ mod input;
 #[cfg(target_os = "macos")]
 mod measure;
 #[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "the permission queries")]
 mod permissions;
 #[cfg(target_os = "macos")]
 mod run;

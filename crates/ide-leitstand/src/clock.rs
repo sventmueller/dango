@@ -41,14 +41,9 @@ impl Clock {
 
 /// The local day of `wall`, such as `2026-11-16`, and the wall clock of its start, in the user's time zone (E168).
 pub(super) fn local_day(wall: u64) -> (String, u64) {
-    let seconds = libc::time_t::try_from(wall / 1000).unwrap_or(0);
-    // SAFETY: An all-zero `tm` is a valid value of the plain C struct, which `localtime_r` overwrites.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    // SAFETY: Both pointers are to live locals of the right types for the call, which keeps neither.
-    let filled = unsafe { libc::localtime_r(&raw const seconds, &raw mut tm) };
-    if filled.is_null() {
+    let Some(mut tm) = ide_core::app_log::local_tm(wall / 1000) else {
         return ("1970-01-01".into(), 0);
-    }
+    };
     let day = format!("{:04}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
     (tm.tm_hour, tm.tm_min, tm.tm_sec) = (0, 0, 0);
     // Midnight's offset from UTC differs from now's on a day the clocks change; mktime looks it up.

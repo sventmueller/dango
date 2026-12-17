@@ -357,9 +357,7 @@ impl Serving<'_, '_> {
 /// Sends `signal` to process group `group` while it has members.
 fn signal_group(group: libc::pid_t, signal: libc::c_int) {
     if ide_core::system::group_exists(group) {
-        // SAFETY: kill only sends a signal. The group number is the program's, taken when it started; the system
-        // reuses no number while a group of that number has members, which `group_exists` saw a moment ago.
-        unsafe { libc::kill(-group, signal) };
+        ide_core::system::signal_group(group, signal);
     }
 }
 

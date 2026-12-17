@@ -170,6 +170,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-activity/src/host.rs` | `HOST` | the activity view's `Host` | install-once hook |
 | `crates/ide-ui-activity/src/popover.rs` | `WATCH` | whether the supervisor is watched already | once per process |
 | `crates/ide-ui-agent/src/host.rs` | `HOST` | the AI tab's `Host` | install-once hook |
+| `crates/ide-ui-companion/src/host.rs` | `HOST` | the companion's `Host` | install-once hook |
 | `crates/ide-ui-common/src/notify.rs` | `ASKED` | whether macOS was asked to allow notifications | once per process |
 | `crates/ide-ui-common/src/notify.rs` | `NOTIFIED` | how many notifications were posted, which the self-test reads | serial |
 | `crates/ide-ui-agent/src/own_agent/mod.rs` | `CACHE` | the models each endpoint offered last | cache |

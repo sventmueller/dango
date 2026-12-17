@@ -170,6 +170,12 @@ const PARTIAL_FAILURE: isize = 2;
 pub enum CloudError {
     /// CloudKit's own error (`CKErrorDomain`), with its code and its description in the user's language.
     CloudKit { code: isize, description: String },
+    /// CloudKit's own error that asks to wait `milliseconds` before the next request (`CKErrorRetryAfterKey`).
+    RetryAfter {
+        code: isize,
+        description: String,
+        milliseconds: u64,
+    },
     /// An error of another domain on the way, such as the network's.
     Other {
         domain: String,
@@ -182,14 +188,73 @@ impl CloudError {
     /// The error's code in its domain.
     pub fn code(&self) -> isize {
         match self {
-            CloudError::CloudKit { code, .. } | CloudError::Other { code, .. } => *code,
+            CloudError::CloudKit { code, .. }
+            | CloudError::RetryAfter { code, .. }
+            | CloudError::Other { code, .. } => *code,
         }
     }
 
     /// The error's description in the user's language, as the system gave it.
     pub fn description(&self) -> &str {
         match self {
-            CloudError::CloudKit { description, .. } | CloudError::Other { description, .. } => description,
+            CloudError::CloudKit { description, .. }
+            | CloudError::RetryAfter { description, .. }
+            | CloudError::Other { description, .. } => description,
+        }
+    }
+
+    /// What the error means for the user.
+    pub fn cause(&self) -> Cause {
+        match self {
+            CloudError::CloudKit { code, .. } => Cause::of(*code, None),
+            CloudError::RetryAfter { code, milliseconds, .. } => Cause::of(*code, Some(*milliseconds as f64 / 1000.0)),
+            CloudError::Other { domain, .. } if domain == "NSURLErrorDomain" => Cause::Offline,
+            CloudError::Other { .. } => Cause::Other,
+        }
+    }
+}
+
+/// What a failed request means for the user, as far as CloudKit tells.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Cause {
+    /// CloudKit limits the requests or is busy, and asks to wait this many seconds, if it says.
+    Throttled {
+        retry_after: Option<f64>,
+    },
+    /// The user's iCloud storage is full.
+    QuotaFull,
+    /// No iCloud account is signed in, or it cannot be used for now.
+    NoAccount,
+    /// There is no network.
+    Offline,
+    Other,
+}
+
+impl Cause {
+    /// The cause of CloudKit error code `code` with the retry-after time `retry_after` in seconds.
+    pub fn of(code: isize, retry_after: Option<f64>) -> Cause {
+        match code {
+            // CKErrorServiceUnavailable, CKErrorRequestRateLimited, CKErrorZoneBusy
+            6 | 7 | 23 => Cause::Throttled { retry_after },
+            // CKErrorQuotaExceeded
+            25 => Cause::QuotaFull,
+            // CKErrorNotAuthenticated, CKErrorAccountTemporarilyUnavailable
+            9 | 36 => Cause::NoAccount,
+            // CKErrorNetworkUnavailable, CKErrorNetworkFailure
+            3 | 4 => Cause::Offline,
+            _ if retry_after.is_some() => Cause::Throttled { retry_after },
+            _ => Cause::Other,
+        }
+    }
+
+    /// How much the cause tells the user, so the items of a partial failure name the one that matters most.
+    pub fn weight(self) -> u8 {
+        match self {
+            Cause::NoAccount => 4,
+            Cause::QuotaFull => 3,
+            Cause::Throttled { .. } => 2,
+            Cause::Offline => 1,
+            Cause::Other => 0,
         }
     }
 }
@@ -271,6 +336,32 @@ mod tests {
             description: "offline".into(),
         };
         assert_eq!(offline.to_string(), "offline (code -1009)");
+        assert_eq!(offline.cause(), Cause::Offline);
+        let waiting = CloudError::RetryAfter {
+            code: 7,
+            description: "busy".into(),
+            milliseconds: 30_000,
+        };
+        assert_eq!(waiting.code(), 7);
+        assert_eq!(
+            waiting.cause(),
+            Cause::Throttled {
+                retry_after: Some(30.0)
+            }
+        );
+    }
+
+    #[test]
+    fn codes_keep_what_they_mean_for_the_user() {
+        assert_eq!(Cause::of(7, None), Cause::Throttled { retry_after: None });
+        assert_eq!(Cause::of(15, Some(4.0)), Cause::Throttled { retry_after: Some(4.0) });
+        assert_eq!(Cause::of(25, None), Cause::QuotaFull);
+        assert_eq!(Cause::of(9, None), Cause::NoAccount);
+        assert_eq!(Cause::of(36, None), Cause::NoAccount);
+        assert_eq!(Cause::of(4, None), Cause::Offline);
+        assert_eq!(Cause::of(UNKNOWN_ITEM, None), Cause::Other);
+        assert!(Cause::NoAccount.weight() > Cause::QuotaFull.weight());
+        assert!(Cause::QuotaFull.weight() > Cause::Throttled { retry_after: None }.weight());
     }
 
     #[test]

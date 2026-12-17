@@ -68,6 +68,11 @@ fn eval(predicate: &Meta, flags: Flags) -> Truth {
                 lit: syn::Lit::Str(name),
                 ..
             }) if name.value() == "selftest" => known(flags.selftest),
+            // Test support that other crates' tests and the fuzz targets build in, never the product.
+            syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(name),
+                ..
+            }) if matches!(name.value().as_str(), "testing" | "fuzzing") => known(flags.test),
             _ => Truth::Unknown,
         },
         Meta::List(list) => {
@@ -125,5 +130,7 @@ mod tests {
         assert_eq!(built("#[cfg(feature = \"dictation\")]"), Build::Production);
         assert_eq!(built("#[inline]\n#[cfg(test)]"), Build::Test);
         assert_eq!(built("#[cfg(not(feature = \"selftest\"))]"), Build::Production);
+        assert_eq!(built("#[cfg(any(test, feature = \"testing\"))]"), Build::Test);
+        assert_eq!(built("#[cfg(feature = \"fuzzing\")]"), Build::Test);
     }
 }

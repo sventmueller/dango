@@ -1,17 +1,58 @@
 //! Field values between [`Value`] and a `CKRecord`.
 
-use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{AnyThread, Message};
 use objc2_cloud_kit::{CKAsset, CKRecord, CKRecordID, CKRecordKeyValueSetting, CKRecordValue};
-use objc2_foundation::{NSNumber, NSString, NSURL};
+use objc2_foundation::{NSArray, NSNumber, NSString, NSURL};
 
 use crate::seal;
 use crate::{Fields, SEALED, Value, copy_out};
 
 pub(super) fn record_id(name: &str) -> Retained<CKRecordID> {
-    // SAFETY: the name is a valid NSString; the id is freshly allocated.
-    unsafe { CKRecordID::initWithRecordName(CKRecordID::alloc(), &NSString::from_str(name)) }
+    CKRecordID::initWithRecordName(CKRecordID::alloc(), &NSString::from_str(name))
+}
+
+/// The name of the record `id` identifies.
+pub(super) fn name_of(id: &CKRecordID) -> String {
+    id.recordName().to_string()
+}
+
+/// A new record of type `kind` named `name` in the default zone.
+pub(super) fn new_record(kind: &str, name: &str) -> Retained<CKRecord> {
+    CKRecord::initWithRecordType_recordID(CKRecord::alloc(), &NSString::from_str(kind), &record_id(name))
+}
+
+/// The server modification time of `record` in seconds since 1970, if known.
+pub(super) fn modified(record: &CKRecord) -> Option<f64> {
+    record.modificationDate().map(|date| date.timeIntervalSince1970())
+}
+
+/// The encrypted values of `record`, which take the same fields as the record itself.
+pub(crate) fn encrypted(record: &CKRecord) -> Retained<ProtocolObject<dyn CKRecordKeyValueSetting>> {
+    record.encryptedValues()
+}
+
+/// The field `key` of a record or of its encrypted values.
+pub(crate) fn get(
+    fields: &(impl CKRecordKeyValueSetting + Message),
+    key: &NSString,
+) -> Option<Retained<ProtocolObject<dyn CKRecordValue>>> {
+    fields.objectForKey(key)
+}
+
+/// Sets the field `key` of a record or of its encrypted values to `value`, removing it for `None`.
+pub(crate) fn put(
+    fields: &(impl CKRecordKeyValueSetting + Message),
+    key: &NSString,
+    value: Option<&ProtocolObject<dyn CKRecordValue>>,
+) {
+    fields.setObject_forKey(value, key)
+}
+
+/// The names of the fields set in a record or in its encrypted values.
+fn keys_of(fields: &(impl CKRecordKeyValueSetting + Message)) -> Retained<NSArray<NSString>> {
+    fields.allKeys()
 }
 
 /// The bytes `fields` put on the wire as [`crate::Counts::bytes_saved`] counts them: texts and asset files.
@@ -35,20 +76,16 @@ pub(super) fn set(record: &CKRecord, key: &str, value: &Value, allowed: bool) {
     match value {
         Value::Number(number) => {
             let number = NSNumber::new_f64(*number);
-            // SAFETY: NSNumber is a record value and the record is not shared yet.
-            unsafe { record.setObject_forKey(Some(ProtocolObject::from_ref(&*number)), &key) };
+            put(record, &key, Some(ProtocolObject::from_ref(&*number)));
         }
         Value::Text(text) => {
             let text = NSString::from_str(text);
-            // SAFETY: NSString is a record value and the record is not shared yet.
-            unsafe { record.setObject_forKey(Some(ProtocolObject::from_ref(&*text)), &key) };
+            put(record, &key, Some(ProtocolObject::from_ref(&*text)));
         }
         Value::Asset(path) => {
             let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-            // SAFETY: the URL is a valid file URL; the asset is freshly allocated.
-            let asset = unsafe { CKAsset::initWithFileURL(CKAsset::alloc(), &url) };
-            // SAFETY: CKAsset is a record value and the record is not shared yet.
-            unsafe { record.setObject_forKey(Some(ProtocolObject::from_ref(&*asset)), &key) };
+            let asset = CKAsset::initWithFileURL(CKAsset::alloc(), &url);
+            put(record, &key, Some(ProtocolObject::from_ref(&*asset)));
         }
         Value::Private { .. } => {}
     }
@@ -58,8 +95,8 @@ pub(super) fn set(record: &CKRecord, key: &str, value: &Value, allowed: bool) {
 /// a sealed [`Value::Private`].
 pub(super) fn fields_of(record: &CKRecord, keys: &[String]) -> Fields {
     let keys: Vec<String> = if keys.is_empty() {
-        // SAFETY: the record is CloudKit's answer and only read here; encrypted fields are listed apart.
-        let (plain, encrypted) = unsafe { (record.allKeys(), record.encryptedValues().allKeys()) };
+        // Encrypted fields are listed apart from the plain ones.
+        let (plain, encrypted) = (keys_of(record), keys_of(&*encrypted(record)));
         let all: Vec<String> = plain
             .iter()
             .chain(encrypted.iter())
@@ -80,8 +117,7 @@ pub(super) fn fields_of(record: &CKRecord, keys: &[String]) -> Fields {
             if let Some(text) = seal::sealed_text(record, &key) {
                 return Some((key, Value::Private { text, sealed: true }));
             }
-            // SAFETY: the record is only read here.
-            let object = unsafe { record.objectForKey(&NSString::from_str(&key)) }?;
+            let object = get(record, &NSString::from_str(&key))?;
             value_of(&object).map(|value| (key, value))
         })
         .collect()
@@ -96,8 +132,7 @@ fn value_of(object: &ProtocolObject<dyn CKRecordValue>) -> Option<Value> {
         return Some(Value::Number(number.as_f64()));
     }
     let asset = object.downcast_ref::<CKAsset>()?;
-    // SAFETY: the asset is CloudKit's answer and only read here.
-    let cached = unsafe { asset.fileURL() }?.to_file_path()?;
+    let cached = asset.fileURL()?.to_file_path()?;
     match copy_out(&cached) {
         Ok(copy) => Some(Value::Asset(copy)),
         Err(why) => {
@@ -128,8 +163,7 @@ mod tests {
 
     #[test]
     fn a_record_id_names_its_record() {
-        // SAFETY: the id is only read.
-        assert_eq!(unsafe { record_id("n1").recordName() }.to_string(), "n1");
+        assert_eq!(name_of(&record_id("n1")), "n1");
     }
 
     #[test]
@@ -169,8 +203,11 @@ mod tests {
     fn fields_of_other_types_are_left_out() {
         let record = record("n1", &[]);
         let date = NSDate::now();
-        // SAFETY: NSDate is a record value and the record is not shared.
-        unsafe { record.setObject_forKey(Some(ProtocolObject::from_ref(&*date)), &NSString::from_str("when")) };
+        put(
+            &*record,
+            &NSString::from_str("when"),
+            Some(ProtocolObject::from_ref(&*date)),
+        );
         assert!(fields_of(&record, &[]).is_empty());
     }
 
@@ -183,8 +220,7 @@ mod tests {
                 ("title", Value::Text("hi".to_owned())),
             ],
         );
-        // SAFETY: the record is only read.
-        assert!(unsafe { record.objectForKey(&NSString::from_str("body")) }.is_none());
+        assert!(get(&*record, &NSString::from_str("body")).is_none());
         assert_eq!(
             fields_of(&record, &[]),
             vec![

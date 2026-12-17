@@ -5,8 +5,7 @@ use std::time::Duration;
 
 /// Whether a process numbered `pid` exists.
 pub(crate) fn alive(pid: u32) -> bool {
-    // SAFETY: Signal 0 only asks whether the process exists; nothing is delivered.
-    libc::pid_t::try_from(pid).is_ok_and(|pid| pid > 0 && unsafe { libc::kill(pid, 0) } == 0)
+    libc::pid_t::try_from(pid).is_ok_and(|pid| pid > 0 && ide_core::system::send_signal(pid, 0).is_ok())
 }
 
 /// Sends SIGTERM to `pid`'s process group, or to `pid` alone when it shares the app's group, and SIGKILL after
@@ -39,12 +38,14 @@ fn signal(pid: u32, signal: i32) {
     if pid <= 1 {
         return;
     }
-    // SAFETY: getpgid only reads the group of a process; 0 names the calling process.
-    let (group, own) = unsafe { (libc::getpgid(pid), libc::getpgid(0)) };
-    let target = if group > 1 && group != own { -group } else { pid };
-    // SAFETY: kill only sends a signal; the target is the program's group, or the program alone when its group is the
-    // app's, so the app never signals itself.
-    unsafe { libc::kill(target, signal) };
+    let own = rustix::process::getpgid(None).ok();
+    let group = rustix::process::Pid::from_raw(pid)
+        .and_then(|pid| rustix::process::getpgid(Some(pid)).ok())
+        .filter(|&group| group.as_raw_pid() > 1 && Some(group) != own);
+    let target = group.map_or(pid, |group| -group.as_raw_pid());
+    // The target is the program's group, or the program alone when its group is the app's, so the app never signals
+    // itself.
+    let _ = ide_core::system::send_signal(target, signal);
 }
 
 #[cfg(test)]

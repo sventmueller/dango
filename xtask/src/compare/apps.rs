@@ -9,17 +9,16 @@ use std::ptr::NonNull;
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
+use objc2_core_graphics::CGWindowListOption;
 
 use crate::compare::clock;
 use crate::compare::input::{self, Input};
 use crate::compare::keys::Layout;
 use crate::compare::options::App;
+use crate::displays::{info_bounds, info_number, window_infos};
 use crate::interrupt;
 
 /// The processes running `executable`.
@@ -43,9 +42,14 @@ fn path_of(pid: libc::pid_t) -> Option<PathBuf> {
     String::from_utf8(buffer).ok().map(PathBuf::from)
 }
 
+/// Sends `sig` to `pid`; whether it was delivered.
+fn signal(pid: libc::pid_t, sig: libc::c_int) -> bool {
+    // SAFETY: kill(2) takes plain integers and touches no memory of this process.
+    unsafe { libc::kill(pid, sig) == 0 }
+}
+
 fn alive(pid: libc::pid_t) -> bool {
-    // SAFETY: signal 0 only asks whether the process exists.
-    unsafe { libc::kill(pid, 0) == 0 }
+    signal(pid, 0)
 }
 
 /// An on-screen window of a process: its number and frame in points from the top left of the main display.
@@ -58,36 +62,13 @@ pub(crate) struct Window {
 /// The on-screen windows of `pid` in the normal layer, largest first.
 pub(crate) fn windows(pid: libc::pid_t) -> Vec<Window> {
     let options = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
-    let Some(list) = CGWindowListCopyWindowInfo(options, 0) else {
-        return Vec::new();
-    };
-    // SAFETY: the list is a CFArray of CFDictionaries with CFString keys, toll-free bridged; it outlives the borrow.
-    let list: &NSArray<NSDictionary<NSString, AnyObject>> = unsafe {
-        CFRetained::as_ptr(&list)
-            .cast::<NSArray<NSDictionary<NSString, AnyObject>>>()
-            .as_ref()
-    };
-    let number = |info: &NSDictionary<NSString, AnyObject>, key: &str| {
-        info.objectForKey(&NSString::from_str(key))
-            .and_then(|value| value.downcast::<NSNumber>().ok())
-    };
-    let mut found: Vec<Window> = list
+    let mut found: Vec<Window> = window_infos(options)
         .iter()
-        .filter(|info| number(info, "kCGWindowOwnerPID").is_some_and(|n| n.intValue() == pid))
-        .filter(|info| number(info, "kCGWindowLayer").is_some_and(|n| n.intValue() == 0))
+        .filter(|info| info_number(info, "kCGWindowOwnerPID").is_some_and(|n| n.intValue() == pid))
+        .filter(|info| info_number(info, "kCGWindowLayer").is_some_and(|n| n.intValue() == 0))
         .filter_map(|info| {
-            let id = number(&info, "kCGWindowNumber")?.unsignedIntValue();
-            let bounds = info
-                .objectForKey(&NSString::from_str("kCGWindowBounds"))?
-                .downcast::<NSDictionary>()
-                .ok()?;
-            // SAFETY: the window server's bounds are a dictionary of CFString keys and CFNumber values.
-            let bounds = unsafe { Retained::cast_unchecked::<NSDictionary<NSString, AnyObject>>(bounds) };
-            let value = |key| number(&bounds, key).map(|n| n.doubleValue());
-            let frame = CGRect::new(
-                CGPoint::new(value("X")?, value("Y")?),
-                CGSize::new(value("Width")?, value("Height")?),
-            );
+            let id = info_number(info, "kCGWindowNumber")?.unsignedIntValue();
+            let frame = info_bounds(info)?;
             Some(Window { id, frame })
         })
         .filter(|w| w.frame.size.width >= 300.0 && w.frame.size.height >= 200.0)
@@ -98,6 +79,11 @@ pub(crate) fn windows(pid: libc::pid_t) -> Vec<Window> {
 
 fn area(window: &Window) -> f64 {
     window.frame.size.width * window.frame.size.height
+}
+
+/// The accessibility element of the app of `pid`.
+pub(crate) fn ax_app(pid: libc::pid_t) -> CFRetained<AXUIElement> {
+    AXUIElement::new_application(pid)
 }
 
 pub(crate) fn ax_attribute(element: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
@@ -117,17 +103,28 @@ fn ax_set(element: &AXUIElement, name: &str, value: &CFType) -> Result<(), Strin
         .ok_or_else(|| format!("{name}: AXError {}", error.0))
 }
 
-fn ax_value<T>(kind: AXValueType, mut value: T) -> Result<CFRetained<AXValue>, String> {
-    // SAFETY: `value` is a CGPoint or CGSize matching `kind`, copied by AXValueCreate.
-    unsafe { AXValue::new(kind, NonNull::from(&mut value).cast()) }.ok_or_else(|| "no AXValue".to_string())
+/// A geometry that an `AXValue` carries.
+pub(crate) trait AxGeometry: Default {
+    const KIND: AXValueType;
+}
+
+impl AxGeometry for CGPoint {
+    const KIND: AXValueType = AXValueType::CGPoint;
+}
+
+impl AxGeometry for CGSize {
+    const KIND: AXValueType = AXValueType::CGSize;
+}
+
+fn ax_value<T: AxGeometry>(mut value: T) -> Result<CFRetained<AXValue>, String> {
+    // SAFETY: `value` is the CGPoint or CGSize that `T::KIND` names, copied by AXValueCreate.
+    unsafe { AXValue::new(T::KIND, NonNull::from(&mut value).cast()) }.ok_or_else(|| "no AXValue".to_string())
 }
 
 /// The process whose app has the keyboard now.
 pub(crate) fn frontmost() -> Option<libc::pid_t> {
-    // SAFETY: the system-wide element needs nothing; the timeout keeps a busy app from stalling the question.
-    let system = unsafe { AXUIElement::new_system_wide() };
-    // SAFETY: a messaging timeout on a live element.
-    let _ = unsafe { system.set_messaging_timeout(0.25) };
+    let system = AXUIElement::new_system_wide();
+    let _ = system.set_messaging_timeout(0.25);
     let app = ax_attribute(&system, "AXFocusedApplication")?
         .downcast::<AXUIElement>()
         .ok()?;
@@ -139,12 +136,10 @@ pub(crate) fn frontmost() -> Option<libc::pid_t> {
 
 /// Brings the app of `pid` to the front with its main window.
 pub(crate) fn activate(pid: libc::pid_t) {
-    // SAFETY: an element for a process this run started.
-    let app = unsafe { AXUIElement::new_application(pid) };
+    let app = ax_app(pid);
     let _ = ax_set(&app, "AXFrontmost", CFBoolean::new(true));
     if let Some(window) = main_window(&app) {
-        // SAFETY: an action of a live window element.
-        let _ = unsafe { window.perform_action(&CFString::from_str("AXRaise")) };
+        let _ = window.perform_action(&CFString::from_str("AXRaise"));
     }
     if let Some(running) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
         running.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
@@ -153,8 +148,7 @@ pub(crate) fn activate(pid: libc::pid_t) {
 
 /// The accessibility role of the element of `pid` that has the keyboard, such as `AXTextArea`.
 pub(crate) fn focused_role(pid: libc::pid_t) -> Option<String> {
-    // SAFETY: an element for a process this run started.
-    let app = unsafe { AXUIElement::new_application(pid) };
+    let app = ax_app(pid);
     let focused = ax_attribute(&app, "AXFocusedUIElement")?
         .downcast::<AXUIElement>()
         .ok()?;
@@ -177,13 +171,12 @@ pub(crate) fn main_window(app: &AXUIElement) -> Option<CFRetained<AXUIElement>> 
 
 /// Moves and sizes the main window of `pid` to `frame` and waits until the window server shows it there.
 pub(crate) fn place(pid: libc::pid_t, frame: CGRect) -> Result<Window, String> {
-    // SAFETY: an element for a process this run started.
-    let app = unsafe { AXUIElement::new_application(pid) };
+    let app = ax_app(pid);
     for _ in 0..20 {
         interrupt::check()?;
         if let Some(window) = main_window(&app) {
-            let origin = ax_value(AXValueType::CGPoint, frame.origin)?;
-            let size = ax_value(AXValueType::CGSize, frame.size)?;
+            let origin = ax_value(frame.origin)?;
+            let size = ax_value(frame.size)?;
             ax_set(&window, "AXPosition", &origin)?;
             ax_set(&window, "AXSize", &size)?;
             ax_set(&window, "AXPosition", &origin)?;
@@ -310,8 +303,7 @@ impl Instance {
         if let Some(running) = &running {
             running.forceTerminate();
         }
-        // SAFETY: a signal to the process this run started.
-        unsafe { libc::kill(self.pid, libc::SIGKILL) };
+        signal(self.pid, libc::SIGKILL);
     }
 
     /// Whether the process ended within `timeout`.

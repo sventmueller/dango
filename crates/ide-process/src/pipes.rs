@@ -2,9 +2,12 @@
 //! thread for each stream.
 
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::process::{ChildStderr, ChildStdin, ChildStdout};
 use std::time::Duration;
+
+use rustix::event::{PollFd, PollFlags, Timespec};
+use rustix::fs::OFlags;
 
 /// Which output stream bytes came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,9 +62,9 @@ impl Pipes {
     ) -> io::Result<Pipes> {
         let stdin = stdin.filter(|_| input.as_ref().is_some_and(|i| !i.is_empty()));
         for fd in [
-            stdin.as_ref().map(AsRawFd::as_raw_fd),
-            stdout.as_ref().map(AsRawFd::as_raw_fd),
-            stderr.as_ref().map(AsRawFd::as_raw_fd),
+            stdin.as_ref().map(AsFd::as_fd),
+            stdout.as_ref().map(AsFd::as_fd),
+            stderr.as_ref().map(AsFd::as_fd),
         ]
         .into_iter()
         .flatten()
@@ -106,32 +109,31 @@ impl Pipes {
     pub fn step(&mut self, timeout: Option<Duration>, arrived: &mut dyn FnMut(Stream, &[u8])) -> io::Result<()> {
         let mut fds = Vec::with_capacity(3);
         if let Some(stdin) = &self.stdin {
-            fds.push(pollfd(stdin.as_raw_fd(), libc::POLLOUT));
+            fds.push(PollFd::new(stdin, PollFlags::OUT));
         }
         if let Some(stdout) = &self.stdout {
-            fds.push(pollfd(stdout.as_raw_fd(), libc::POLLIN));
+            fds.push(PollFd::new(stdout, PollFlags::IN));
         }
         if let Some(stderr) = &self.stderr {
-            fds.push(pollfd(stderr.as_raw_fd(), libc::POLLIN));
+            fds.push(PollFd::new(stderr, PollFlags::IN));
         }
         if fds.is_empty() {
             return Ok(());
         }
-        let wait = timeout.map_or(-1, |t| {
-            libc::c_int::try_from(t.as_millis().max(u128::from(!t.is_zero()))).unwrap_or(libc::c_int::MAX)
+        let wait = timeout.map(|t| {
+            milliseconds(libc::c_int::try_from(t.as_millis().max(u128::from(!t.is_zero()))).unwrap_or(libc::c_int::MAX))
         });
-        let count = libc::nfds_t::try_from(fds.len()).unwrap_or(0);
-        // SAFETY: `fds` holds `count` live pollfd entries, which poll reads and whose `revents` it writes.
-        let ready = unsafe { libc::poll(fds.as_mut_ptr(), count, wait) };
-        if ready < 0 {
-            let error = io::Error::last_os_error();
-            return if error.kind() == io::ErrorKind::Interrupted {
-                Ok(())
-            } else {
-                Err(error)
-            };
+        match rustix::event::poll(&mut fds, wait.as_ref()) {
+            Ok(_) => {}
+            Err(rustix::io::Errno::INTR) => return Ok(()),
+            Err(error) => return Err(error.into()),
         }
-        let ready = |fd: RawFd| fds.iter().any(|p| p.fd == fd && p.revents != 0);
+        let ready: Vec<RawFd> = fds
+            .iter()
+            .filter(|p| !p.revents().is_empty())
+            .map(|p| p.as_fd().as_raw_fd())
+            .collect();
+        let ready = |fd: RawFd| ready.contains(&fd);
         if self.stdin.as_ref().is_some_and(|s| ready(s.as_raw_fd())) {
             self.write();
         }
@@ -214,18 +216,16 @@ fn drain(
     }
 }
 
-fn pollfd(fd: RawFd, events: libc::c_short) -> libc::pollfd {
-    libc::pollfd { fd, events, revents: 0 }
+fn milliseconds(milliseconds: libc::c_int) -> Timespec {
+    Timespec {
+        tv_sec: i64::from(milliseconds / 1000),
+        tv_nsec: (milliseconds % 1000 * 1_000_000).into(),
+    }
 }
 
-fn nonblocking(fd: RawFd) -> io::Result<()> {
-    // SAFETY: fcntl reads and sets the flags of a descriptor the caller owns and keeps open.
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    // SAFETY: fcntl sets the flags of a descriptor the caller owns and keeps open, adding only O_NONBLOCK to those
-    // just read.
-    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
+fn nonblocking(fd: BorrowedFd<'_>) -> io::Result<()> {
+    let flags = rustix::fs::fcntl_getfl(fd)?;
+    rustix::fs::fcntl_setfl(fd, flags | OFlags::NONBLOCK)?;
     Ok(())
 }
 

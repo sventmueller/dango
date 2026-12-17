@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use ide_core::system;
+use rustix::process::{Pid, Signal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Birth(u64);
@@ -74,14 +75,16 @@ impl AgentTree {
 
     pub(super) fn signal(&mut self, signal: i32, groups: &[i32]) {
         self.refresh();
+        let Some(signal) = Signal::from_named_raw(signal) else {
+            return;
+        };
         for (&pid, &birth) in &self.descendants {
-            if let Ok(pid) = i32::try_from(pid)
-                && process(pid.unsigned_abs()).is_some_and(|(seen, info)| {
+            if let Some(target) = i32::try_from(pid).ok().and_then(Pid::from_raw)
+                && process(pid).is_some_and(|(seen, info)| {
                     seen == birth && !i32::try_from(info.group).is_ok_and(|group| groups.contains(&group))
                 })
             {
-                // SAFETY: A positive, identity-checked PID addresses just this descendant.
-                unsafe { libc::kill(pid, signal) };
+                let _ = rustix::process::kill_process(target, signal);
             }
         }
     }

@@ -1,6 +1,6 @@
 //! The process table through `/proc`.
 
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 
 /// The fields of `/proc/<pid>/stat` the app reads.
@@ -92,14 +92,8 @@ pub fn working_directory(pid: i32) -> Option<PathBuf> {
 
 /// A descriptor of `pid`, closed on exec, that turns readable once it ends; ESRCH when no such process is left.
 pub fn pidfd(pid: i32) -> std::io::Result<OwnedFd> {
-    // SAFETY: pidfd_open takes a process number and flags and returns a new descriptor, close-on-exec, or -1.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
-    let fd = libc::c_int::try_from(fd)
-        .ok()
-        .filter(|&fd| fd >= 0)
-        .ok_or_else(std::io::Error::last_os_error)?;
-    // SAFETY: The descriptor was just opened here and nothing else knows it.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    let pid = rustix::process::Pid::from_raw(pid.max(0)).ok_or(rustix::io::Errno::INVAL)?;
+    Ok(rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty())?)
 }
 
 /// When `pid` started, in microseconds since 1970, which together with the number names one process for good.

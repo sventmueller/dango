@@ -5,10 +5,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2_cloud_kit::{CKRecord, CKRecordKeyValueSetting, CKRecordValue};
+use objc2_cloud_kit::{CKRecord, CKRecordValue};
 use objc2_foundation::NSString;
 
 use crate::SEALED;
+use crate::cloud::fields::{encrypted, get, put};
 
 /// How long writes go plain after the container refused an encrypted twin.
 const PLAIN_FOR: Duration = Duration::from_secs(60 * 60);
@@ -57,25 +58,21 @@ pub(crate) fn set_private(record: &CKRecord, key: &str, text: &str, sealed: bool
     let (plain, twin) = (NSString::from_str(key), NSString::from_str(&twin(key)));
     let text = NSString::from_str(text);
     let text: &ProtocolObject<dyn CKRecordValue> = ProtocolObject::from_ref(&*text);
-    // SAFETY: the record is not shared yet; NSString is a record value and nil removes a field.
-    unsafe {
-        let encrypted = record.encryptedValues();
-        if sealed && allowed {
-            encrypted.setObject_forKey(Some(text), &twin);
-            record.setObject_forKey(None, &plain);
-        } else {
-            record.setObject_forKey(Some(text), &plain);
-            if allowed {
-                encrypted.setObject_forKey(None, &twin);
-            }
+    let encrypted = encrypted(record);
+    if sealed && allowed {
+        put(&*encrypted, &twin, Some(text));
+        put(record, &plain, None);
+    } else {
+        put(record, &plain, Some(text));
+        if allowed {
+            put(&*encrypted, &twin, None);
         }
     }
 }
 
 /// The text of `key`'s encrypted twin in `record`, if it holds one.
 pub(crate) fn sealed_text(record: &CKRecord, key: &str) -> Option<String> {
-    // SAFETY: the record is CloudKit's answer and only read here.
-    let object = unsafe { record.encryptedValues().objectForKey(&NSString::from_str(&twin(key))) }?;
+    let object = get(&*encrypted(record), &NSString::from_str(&twin(key)))?;
     let object: &AnyObject = object.as_ref();
     object.downcast_ref::<NSString>().map(NSString::to_string)
 }

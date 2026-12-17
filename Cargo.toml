@@ -1,10 +1,15 @@
 [workspace]
 members = ["crates/*", "xtask"]
 default-members = [".", "crates/*"]
+# Copies of third-party crates (E104, E444), which stay outside the workspace and the workspace-hack.
+exclude = ["vendor"]
 
 [patch.crates-io]
 # ropey without its default `unicode_lines`, which would make ide-document count U+2028 and others as line breaks (F1).
 modalkit = { path = "vendor/modalkit" }
+# CloudKit and Accessibility with the methods Dango calls reviewed and marked safe (E444).
+objc2-application-services = { path = "vendor/objc2-application-services" }
+objc2-cloud-kit = { path = "vendor/objc2-cloud-kit" }
 
 [workspace.dependencies]
 ide-acp = { path = "crates/ide-acp" }

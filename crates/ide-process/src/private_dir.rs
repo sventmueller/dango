@@ -87,21 +87,21 @@ fn user_cache() -> Option<PathBuf> {
 /// The user's cache folder below `/var/folders`.
 #[cfg(target_vendor = "apple")]
 fn user_cache() -> Option<PathBuf> {
+    let cache = darwin_folder(libc::_CS_DARWIN_USER_CACHE_DIR)?;
+    cache.is_dir().then_some(cache)
+}
+
+/// The user's folder below `/var/folders` that the `confstr` key `name` gives, unresolved.
+#[cfg(target_vendor = "apple")]
+pub(crate) fn darwin_folder(name: libc::c_int) -> Option<PathBuf> {
     let mut buffer = [0u8; 1024];
     // SAFETY: confstr writes at most `buffer.len()` bytes, the terminating NUL included, into the buffer it is handed,
     // which lives until the call returned.
-    let length = unsafe {
-        libc::confstr(
-            libc::_CS_DARWIN_USER_CACHE_DIR,
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-        )
-    };
+    let length = unsafe { libc::confstr(name, buffer.as_mut_ptr().cast(), buffer.len()) };
     if length == 0 || length > buffer.len() {
         return None;
     }
-    let cache = PathBuf::from(OsStr::from_bytes(&buffer[..length - 1]));
-    cache.is_dir().then_some(cache)
+    Some(PathBuf::from(OsStr::from_bytes(&buffer[..length - 1])))
 }
 
 #[cfg(test)]

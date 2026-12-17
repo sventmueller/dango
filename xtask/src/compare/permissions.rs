@@ -6,8 +6,7 @@ use objc2_core_graphics::{CGPreflightPostEventAccess, CGPreflightScreenCaptureAc
 /// The missing permissions, each with where System Settings grants it.
 pub(crate) fn missing() -> Vec<&'static str> {
     let mut missing = Vec::new();
-    // SAFETY: a query without arguments.
-    if !unsafe { AXIsProcessTrusted() } {
+    if !AXIsProcessTrusted() {
         missing.push(
             "Accessibility, to place and raise the windows: System Settings > Privacy & Security > Accessibility \
              (Systemeinstellungen > Datenschutz & Sicherheit > Bedienungshilfen)",

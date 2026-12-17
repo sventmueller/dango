@@ -203,34 +203,12 @@ fn overlap(a: &CGRect, b: &CGRect) -> bool {
 
 /// The frames of the windows of `pid` that show now, each with its layer and title.
 fn windows(pid: u32) -> Vec<(CGRect, i32, String)> {
-    let Some(list) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0) else {
-        return Vec::new();
-    };
-    // SAFETY: The list is a CFArray of CFDictionaries with CFString keys, toll-free bridged; it outlives the borrow.
-    let list: &NSArray<NSDictionary<NSString, AnyObject>> = unsafe {
-        CFRetained::as_ptr(&list)
-            .cast::<NSArray<NSDictionary<NSString, AnyObject>>>()
-            .as_ref()
-    };
-    let number = |info: &NSDictionary<NSString, AnyObject>, key: &str| {
-        info.objectForKey(&NSString::from_str(key))
-            .and_then(|value| value.downcast::<NSNumber>().ok())
-    };
-    list.iter()
-        .filter(|info| number(info, "kCGWindowOwnerPID").is_some_and(|n| n.unsignedIntValue() == pid))
+    window_infos(CGWindowListOption::OptionOnScreenOnly)
+        .iter()
+        .filter(|info| info_number(info, "kCGWindowOwnerPID").is_some_and(|n| n.unsignedIntValue() == pid))
         .filter_map(|info| {
-            let bounds = info
-                .objectForKey(&NSString::from_str("kCGWindowBounds"))?
-                .downcast::<NSDictionary>()
-                .ok()?;
-            // SAFETY: The window server's bounds are a dictionary of CFString keys and CFNumber values.
-            let bounds = unsafe { Retained::cast_unchecked::<NSDictionary<NSString, AnyObject>>(bounds) };
-            let value = |key| number(&bounds, key).map(|n| n.doubleValue());
-            let frame = CGRect::new(
-                CGPoint::new(value("X")?, value("Y")?),
-                CGSize::new(value("Width")?, value("Height")?),
-            );
-            let layer = number(&info, "kCGWindowLayer").map_or(0, |n| n.intValue());
+            let frame = info_bounds(info)?;
+            let layer = info_number(info, "kCGWindowLayer").map_or(0, |n| n.intValue());
             let title = info
                 .objectForKey(&NSString::from_str("kCGWindowName"))
                 .and_then(|value| value.downcast::<NSString>().ok())
@@ -240,6 +218,36 @@ fn windows(pid: u32) -> Vec<(CGRect, i32, String)> {
         })
         .filter(|(frame, _, _)| frame.size.width > 1.0 && frame.size.height > 1.0)
         .collect()
+}
+
+/// The window server's description of each window that `options` lists.
+pub(crate) fn window_infos(options: CGWindowListOption) -> Vec<Retained<NSDictionary>> {
+    let Some(list) = CGWindowListCopyWindowInfo(options, 0) else {
+        return Vec::new();
+    };
+    // SAFETY: the window list is a CFArray of CFDictionaries, toll-free bridged with NSArray; it outlives the borrow.
+    let list: &NSArray = unsafe { CFRetained::as_ptr(&list).cast::<NSArray>().as_ref() };
+    list.iter()
+        .filter_map(|info| info.downcast::<NSDictionary>().ok())
+        .collect()
+}
+
+/// The number under `key` in a window's description or bounds.
+pub(crate) fn info_number(info: &NSDictionary, key: &str) -> Option<Retained<NSNumber>> {
+    info.objectForKey(&NSString::from_str(key))?.downcast::<NSNumber>().ok()
+}
+
+/// A window's frame in points from the top left of the main display.
+pub(crate) fn info_bounds(info: &NSDictionary) -> Option<CGRect> {
+    let bounds = info
+        .objectForKey(&NSString::from_str("kCGWindowBounds"))?
+        .downcast::<NSDictionary>()
+        .ok()?;
+    let value = |key| info_number(&bounds, key).map(|n| n.doubleValue());
+    Some(CGRect::new(
+        CGPoint::new(value("X")?, value("Y")?),
+        CGSize::new(value("Width")?, value("Height")?),
+    ))
 }
 
 #[cfg(test)]

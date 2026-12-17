@@ -99,16 +99,7 @@ pub fn working_directory(pid: i32) -> Option<std::path::PathBuf> {
 /// When `pid` started, in microseconds since 1970, which together with the number names one process for good: the
 /// system hands a number out again, but not with the same start.
 pub fn start_time(pid: u32) -> Option<u64> {
-    let pid = libc::c_int::try_from(pid).ok()?;
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = libc::c_int::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
-    // SAFETY: The buffer holds one `proc_bsdinfo` of `size` bytes, which the call fills at most.
-    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
-    if read != size {
-        return None;
-    }
-    // SAFETY: The whole structure was written by proc_pidinfo, and a zeroed one is valid as well.
-    let info = unsafe { info.assume_init() };
+    let info = bsd_info(pid)?;
     info.pbi_start_tvsec
         .checked_mul(1_000_000)?
         .checked_add(info.pbi_start_tvusec)
@@ -116,16 +107,7 @@ pub fn start_time(pid: u32) -> Option<u64> {
 
 /// What the system keeps about `pid`.
 pub fn status(pid: u32) -> Option<super::Status> {
-    let pid = libc::c_int::try_from(pid).ok()?;
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
-    let size = libc::c_int::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
-    // SAFETY: The kernel writes at most `size` bytes into the buffer. Only a full result is read.
-    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
-    if read != size {
-        return None;
-    }
-    // SAFETY: The full BSD info was written by proc_pidinfo.
-    let info = unsafe { info.assume_init() };
+    let info = bsd_info(pid)?;
     Some(super::Status {
         started: info
             .pbi_start_tvsec
@@ -135,6 +117,20 @@ pub fn status(pid: u32) -> Option<super::Status> {
         group: info.pbi_pgid,
         zombie: info.pbi_status == libc::SZOMB,
     })
+}
+
+/// The BSD info of `pid`, when the system gives all of it.
+fn bsd_info(pid: u32) -> Option<libc::proc_bsdinfo> {
+    let pid = libc::c_int::try_from(pid).ok()?;
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    let size = libc::c_int::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: The buffer holds one `proc_bsdinfo` of `size` bytes, which the call fills at most.
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
+    if read != size {
+        return None;
+    }
+    // SAFETY: The whole structure was written by proc_pidinfo, and a zeroed one is valid as well.
+    Some(unsafe { info.assume_init() })
 }
 
 #[cfg(test)]

@@ -16,10 +16,6 @@
 //!
 //! Under Linux the same profile runs through bubblewrap instead (`bwrap`), which [`bwrap`] describes.
 
-#[cfg(target_vendor = "apple")]
-use std::ffi::OsStr;
-#[cfg(target_vendor = "apple")]
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -698,14 +694,7 @@ fn user_temp() -> Option<PathBuf> {
 /// The user's temporary folder below `/var/folders`, resolved.
 #[cfg(target_vendor = "apple")]
 fn user_temp() -> Option<PathBuf> {
-    let mut buffer = [0u8; 1024];
-    // SAFETY: confstr writes at most `buffer.len()` bytes, the terminating NUL included, into the buffer it is handed,
-    // which lives until the call returned.
-    let length = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, buffer.as_mut_ptr().cast(), buffer.len()) };
-    if length == 0 || length > buffer.len() {
-        return None;
-    }
-    let temp = resolved(Path::new(OsStr::from_bytes(&buffer[..length - 1])));
+    let temp = resolved(&crate::private_dir::darwin_folder(libc::_CS_DARWIN_USER_TEMP_DIR)?);
     temp.starts_with("/private/var/folders/").then_some(temp)
 }
 

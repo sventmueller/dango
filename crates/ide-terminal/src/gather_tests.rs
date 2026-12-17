@@ -1,6 +1,5 @@
 use std::fs::File;
 use std::io::Write;
-use std::os::fd::AsRawFd;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -14,7 +13,7 @@ const PIECES: usize = 50;
 fn pipe() -> (File, std::io::PipeWriter) {
     let (reader, writer) = std::io::pipe().expect("a pipe");
     let reader = File::from(std::os::fd::OwnedFd::from(reader));
-    crate::pty::set_nonblocking(reader.as_raw_fd()).expect("the pipe does not block");
+    crate::pty::set_nonblocking(&reader).expect("the pipe does not block");
     (reader, writer)
 }
 

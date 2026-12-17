@@ -4,18 +4,18 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use block2::{Block, IntoBlock, RcBlock};
-use objc2::encode::{EncodeArguments, EncodeReturn};
+use objc2::encode::{EncodeArgument, EncodeArguments, EncodeReturn};
 use objc2::rc::Retained;
 use objc2_cloud_kit::{
     CKAccountStatus, CKContainer, CKDatabase, CKDatabaseOperation, CKErrorDomain, CKErrorRetryAfterKey, CKOperation,
-    CKOperationConfiguration, CKPartialErrorsByItemIDKey, CKSubscription,
+    CKOperationConfiguration, CKPartialErrorsByItemIDKey, CKRecordID, CKSubscription,
 };
 use objc2_foundation::{NSDictionary, NSError, NSNumber, NSQualityOfService, NSString};
 
 use crate::gate::Failure;
 use crate::schedule::{Pump, Scheduler};
 use crate::seal::Sealing;
-use crate::{CloudError, Counts, PARTIAL_FAILURE, Priority, Stats, UNKNOWN_ITEM};
+use crate::{Cause, CloudError, Counts, PARTIAL_FAILURE, Priority, Stats, UNKNOWN_ITEM};
 
 /// What the handles of one database share.
 pub(super) struct Shared {
@@ -84,11 +84,20 @@ impl<F: ?Sized> std::ops::Deref for SendBlock<F> {
 // SAFETY: the constructor takes only closures that are Send, and the block runtime counts references atomically.
 unsafe impl<F: ?Sized> Send for SendBlock<F> {}
 
+/// A completion block that hands `done` its first argument and the error CloudKit passes, if any.
+pub(super) fn completion<A: EncodeArgument + 'static>(
+    done: impl Fn(A, Option<&NSError>) + Send + 'static,
+) -> SendBlock<dyn Fn(A, *mut NSError)> {
+    SendBlock::new(move |first: A, error: *mut NSError| {
+        // SAFETY: CloudKit passes nil or an error that stays valid for the call, which the borrow does not outlive.
+        done(first, unsafe { error.as_ref() });
+    })
+}
+
 impl Held {
     fn start(self, database: &CKDatabase) {
         match self {
-            // SAFETY: the operation is configured and added once.
-            Held::Operation(operation) => unsafe { database.addOperation(&operation.0) },
+            Held::Operation(operation) => database.addOperation(&operation.0),
             // SAFETY: the subscription is valid and the block Send.
             Held::SaveSubscription(subscription, block) => unsafe {
                 database.saveSubscription_completionHandler(&subscription.0, &block);
@@ -154,6 +163,16 @@ impl Shared {
             Target::CloudKit { container, .. } => unsafe { container.accountStatusWithCompletionHandler(block) },
             #[cfg(test)]
             Target::Kept(_) => block.call((CKAccountStatus::CouldNotDetermine, std::ptr::null_mut())),
+        }
+    }
+
+    /// Asks for the id of the account's user record; without a container, in tests, there is none.
+    pub(super) fn user_record(&self, block: &SendBlock<dyn Fn(*mut CKRecordID, *mut NSError)>) {
+        match &self.target {
+            // SAFETY: the block is Send, as the method requires.
+            Target::CloudKit { container, .. } => unsafe { container.fetchUserRecordIDWithCompletionHandler(block) },
+            #[cfg(test)]
+            Target::Kept(_) => block.call((std::ptr::null_mut(), std::ptr::null_mut())),
         }
     }
 
@@ -245,21 +264,22 @@ impl Shared {
 
 /// How long `error`, or the worst error of the items of a partial failure, asks to wait.
 fn failure_of(error: &NSError) -> Failure {
-    // SAFETY: CKErrorDomain is an immutable constant CloudKit exports.
-    if *error.domain() != *unsafe { CKErrorDomain } {
+    if !is_cloudkit(error) {
         return Failure::Other;
     }
-    let after = |error: &NSError| {
-        // SAFETY: CKErrorRetryAfterKey is an immutable constant CloudKit exports.
-        let key = unsafe { CKErrorRetryAfterKey };
-        let after = error.userInfo().objectForKey(key)?;
-        after.downcast_ref::<NSNumber>().map(NSNumber::as_f64)
-    };
-    let mut failure = Failure::of(error.code(), after(error));
+    let mut failure = Failure::of(error.code(), retry_after(error));
     for item in partial_errors(error) {
-        failure = failure.or(Failure::of(item.code(), after(&item)));
+        failure = failure.or(Failure::of(item.code(), retry_after(&item)));
     }
     failure
+}
+
+/// The seconds `error` asks to wait before the next request, if it says.
+fn retry_after(error: &NSError) -> Option<f64> {
+    // SAFETY: CKErrorRetryAfterKey is an immutable constant CloudKit exports.
+    let key = unsafe { CKErrorRetryAfterKey };
+    let after = error.userInfo().objectForKey(key)?;
+    after.downcast_ref::<NSNumber>().map(NSNumber::as_f64)
 }
 
 /// The errors of the items of a partial failure, none for other errors.
@@ -288,17 +308,38 @@ pub(super) fn promptly(operation: &CKOperation) {
     }
 }
 
-pub(super) fn is_missing(error: &NSError) -> bool {
+/// Whether `error` comes from CloudKit's own domain.
+fn is_cloudkit(error: &NSError) -> bool {
     // SAFETY: CKErrorDomain is an immutable constant CloudKit exports.
-    let domain = unsafe { CKErrorDomain };
-    error.code() == UNKNOWN_ITEM && *error.domain() == *domain
+    *error.domain() == *unsafe { CKErrorDomain }
 }
 
+pub(super) fn is_missing(error: &NSError) -> bool {
+    error.code() == UNKNOWN_ITEM && is_cloudkit(error)
+}
+
+/// `error` as the `done` closures receive it; a partial failure is told by the item whose cause matters most, as the
+/// failure itself names none.
 pub(super) fn error_of(error: &NSError) -> CloudError {
+    let items = partial_errors(error).into_iter().map(|item| single_error_of(&item));
+    let worst = items
+        .filter(|item| item.cause() != Cause::Other)
+        .max_by_key(|item| item.cause().weight());
+    worst.unwrap_or_else(|| single_error_of(error))
+}
+
+fn single_error_of(error: &NSError) -> CloudError {
     let (code, description) = (error.code(), error.localizedDescription().to_string());
-    // SAFETY: CKErrorDomain is an immutable constant CloudKit exports.
-    if *error.domain() == *unsafe { CKErrorDomain } {
-        CloudError::CloudKit { code, description }
+    if is_cloudkit(error) {
+        let waits = retry_after(error).and_then(|seconds| std::time::Duration::try_from_secs_f64(seconds).ok());
+        match waits.and_then(|wait| u64::try_from(wait.as_millis()).ok()) {
+            Some(milliseconds) => CloudError::RetryAfter {
+                code,
+                description,
+                milliseconds,
+            },
+            None => CloudError::CloudKit { code, description },
+        }
     } else {
         CloudError::Other {
             domain: error.domain().to_string(),
@@ -367,10 +408,36 @@ mod tests {
     }
 
     #[test]
+    fn an_error_keeps_its_wait_and_a_partial_failure_names_the_item_that_matters() {
+        assert_eq!(
+            error_of(&busy(3.0)),
+            CloudError::RetryAfter {
+                code: 7,
+                description: "busy".into(),
+                milliseconds: 3000
+            }
+        );
+        assert_eq!(
+            error_of(&busy(3.0)).cause(),
+            Cause::Throttled { retry_after: Some(3.0) }
+        );
+        let (missing, full) = (error(UNKNOWN_ITEM, "missing"), error(25, "quota"));
+        let failure = partial(&[("a", &missing), ("b", &full), ("c", &busy(1.0))]);
+        assert_eq!(error_of(&failure).cause(), Cause::QuotaFull);
+        assert_eq!(error_of(&failure).description(), "quota");
+        let unknown = partial(&[("a", &missing)]);
+        assert_eq!(
+            error_of(&unknown).code(),
+            PARTIAL_FAILURE,
+            "no item tells more than the failure"
+        );
+        assert_eq!(error_of(&error(9, "signed out")).cause(), Cause::NoAccount);
+    }
+
+    #[test]
     fn requests_go_at_the_quality_a_user_waits_for() {
         let ids = NSArray::from_retained_slice(&[record_id("a")]);
-        // SAFETY: the array holds a valid id; the operation is freshly allocated.
-        let operation = unsafe { CKFetchRecordsOperation::initWithRecordIDs(CKFetchRecordsOperation::alloc(), &ids) };
+        let operation = CKFetchRecordsOperation::initWithRecordIDs(CKFetchRecordsOperation::alloc(), &ids);
         promptly(&operation);
         // SAFETY: the operation is only read.
         let quality = unsafe { operation.configuration().qualityOfService() };

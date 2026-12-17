@@ -1,14 +1,15 @@
 //! What the system says about processes the app did not necessarily start: whether one or a group is still there,
 //! the members of a group, the children of a process, its short name and when it started.
 
+use rustix::io::Errno;
+use rustix::process::Signal;
+
 /// Whether a process numbered `pid` exists, also one of another user that the app may not signal.
 pub fn exists(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else {
         return false;
     };
-    // SAFETY: Signal 0 only asks whether the process exists; nothing is delivered.
-    let status = unsafe { libc::kill(pid, 0) };
-    answered(status, last_error())
+    answered(&send_signal(pid, 0))
 }
 
 /// Whether any process is left in the group numbered `group`; groups 0 and 1 are never the app's.
@@ -16,20 +17,59 @@ pub fn group_exists(group: i32) -> bool {
     if group <= 1 {
         return false;
     }
-    // SAFETY: Signal 0 to a group only asks whether it has members; nothing is delivered, and a number above 1 can
-    // never address every process.
-    let status = unsafe { libc::kill(-group, 0) };
-    answered(status, last_error())
+    answered(&send_signal(-group, 0))
 }
 
-fn last_error() -> Option<i32> {
-    std::io::Error::last_os_error().raw_os_error()
+/// Sends `signal` to `target` as `kill(2)` addresses it, a negative number naming a process group, and signal 0 only
+/// asking whether the target is there; -1, which would reach every process the user may signal, is refused.
+pub fn send_signal(target: libc::pid_t, signal: libc::c_int) -> std::io::Result<()> {
+    use rustix::process::{self, Pid};
+    if target == -1 {
+        return Err(Errno::INVAL.into());
+    }
+    let signal = named(signal)?;
+    let sent = match target {
+        0 => signal.map_or_else(
+            process::test_kill_current_process_group,
+            process::kill_current_process_group,
+        ),
+        1.. => {
+            let pid = Pid::from_raw(target).ok_or(Errno::SRCH)?;
+            signal.map_or_else(
+                || process::test_kill_process(pid),
+                |signal| process::kill_process(pid, signal),
+            )
+        }
+        _ => {
+            let group = target.checked_neg().and_then(Pid::from_raw).ok_or(Errno::SRCH)?;
+            signal.map_or_else(
+                || process::test_kill_process_group(group),
+                |signal| process::kill_process_group(group, signal),
+            )
+        }
+    };
+    Ok(sent?)
 }
 
-/// What `kill(…, 0)` returning `status` with `errno` says about the target: EPERM means it is there and only refuses
-/// the signal.
-fn answered(status: libc::c_int, errno: Option<i32>) -> bool {
-    status == 0 || errno == Some(libc::EPERM)
+/// The signal numbered `signal`, `None` for 0, which only asks; EINVAL for a number the system has no name for.
+fn named(signal: libc::c_int) -> Result<Option<Signal>, Errno> {
+    match signal {
+        0 => Ok(None),
+        _ => Signal::from_named_raw(signal).map(Some).ok_or(Errno::INVAL),
+    }
+}
+
+/// The user id the app runs as.
+pub fn user_id() -> libc::uid_t {
+    rustix::process::getuid().as_raw()
+}
+
+/// What `kill(…, 0)` answering `result` says about the target: EPERM means it is there and only refuses the signal.
+fn answered(result: &std::io::Result<()>) -> bool {
+    match result {
+        Ok(()) => true,
+        Err(error) => Errno::from_io_error(error) == Some(Errno::PERM),
+    }
 }
 
 #[cfg(target_vendor = "apple")]
@@ -55,11 +95,18 @@ pub struct Status {
 
 /// Sends `signal` to every process in group `group`; a group that is gone already is no error.
 pub fn signal_group(group: i32, signal: i32) {
-    if group <= 0 {
+    // rustix addresses every process for group 1, as kill(-1) does.
+    if group <= 1 {
         return;
     }
-    // SAFETY: killpg only sends a signal; a group that no longer exists makes it fail with ESRCH.
-    unsafe { libc::killpg(group, signal) };
+    let Some(group) = rustix::process::Pid::from_raw(group) else {
+        return;
+    };
+    let _ = match named(signal) {
+        Ok(Some(signal)) => rustix::process::kill_process_group(group, signal),
+        Ok(None) => rustix::process::test_kill_process_group(group),
+        Err(_) => return,
+    };
 }
 
 /// Whether nothing is left in process group `group` within `timeout`.
@@ -86,9 +133,11 @@ mod tests {
 
     #[test]
     fn a_process_that_refuses_signals_still_exists() {
-        assert!(answered(-1, Some(libc::EPERM)));
-        assert!(!answered(-1, Some(libc::ESRCH)));
-        assert!(answered(0, None));
+        let refused = |errno| Err(std::io::Error::from_raw_os_error(errno));
+        assert!(answered(&refused(libc::EPERM)));
+        assert!(!answered(&refused(libc::ESRCH)));
+        assert!(answered(&Ok(())));
+        assert!(send_signal(-1, 0).is_err(), "every process is never a target");
         assert!(exists(1), "launchd belongs to root, so asking it gives EPERM");
     }
 
