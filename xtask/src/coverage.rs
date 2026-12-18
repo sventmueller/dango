@@ -104,7 +104,8 @@ impl Instrumented {
         let mut cmd = self.plain(args);
         cmd.envs(self.vars.iter().map(|(key, value)| (key, value)));
         // The instrumented self-test app gains nothing from link-time optimization but a longer link.
-        cmd.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_INCREMENTAL", "0");
+        cmd.env("CARGO_PROFILE_RELEASE_LTO", "off")
+            .env("CARGO_INCREMENTAL", "0");
         cmd
     }
 

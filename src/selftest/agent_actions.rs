@@ -965,13 +965,11 @@ fn refused(root: PathBuf, key: AgentKey) {
         },
         move || {
             let args = stand_in().args();
+            // The stand-in writes no transcript to resume, so the server starts the session under the same id (E437).
+            let again = |a: &String| *a == format!("--resume={SESSION}") || *a == format!("--session-id={SESSION}");
             check(
                 "a refused rewind brings the conversation back and resumes the session without the rewind",
-                // The server resumes a conversation it finds a transcript of; the stand-in writes none, so the server
-                // starts it again under the same id (E437).
-                args.iter()
-                    .any(|a| *a == format!("--resume={SESSION}") || *a == format!("--session-id={SESSION}"))
-                    && !args.iter().any(|a| a.starts_with("--resume-session-at")),
+                args.iter().any(again) && !args.iter().any(|a| a.starts_with("--resume-session-at")),
                 args.join(" "),
             );
             super::agent_links::link(root, key, sandbox);
