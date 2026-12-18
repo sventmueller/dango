@@ -40,14 +40,14 @@ fn a_run_measures_tests_and_scenarios_and_reports_every_counted_file() {
     let dir = scratch("coverage-run");
     let root = workspace(&dir);
     let target = dir.join("target");
-    let shared = dir.join("shared");
-    write(&target.join("llvm-cov-target/release/ide"), "program");
+    let shared = target.join("coverage-build/intermediate");
+    write(&target.join("coverage-build/release/ide"), "program");
     write(
-        &PathBuf::from(format!("{}-coverage/debug/deps/xtask.d", shared.display())),
+        &shared.join("debug/deps/xtask.d"),
         "/b/libxtask.rlib: xtask/src/lib.rs\n",
     );
     let measured = root.join("src/main.rs");
-    let unit_profile = target.join("llvm-cov-target/ide-1.profraw");
+    let unit_profile = target.join("coverage-build/ide-1.profraw");
     let mut reports: Vec<(String, bool)> = Vec::new();
     let mut seen: Seen = Vec::new();
     let mut sh = Fake::new(|cmd: &Command, line: &str| {
@@ -86,16 +86,30 @@ fn a_run_measures_tests_and_scenarios_and_reports_every_counted_file() {
             _ => (0, String::new()),
         }
     });
-    let failed = coverage_in(&mut sh, &["--check".to_string()], &root, &target).unwrap_err();
+    let failed = coverage_in(
+        &mut sh,
+        &["--check".to_string()],
+        &root,
+        &target,
+        &target.join("coverage-build"),
+    )
+    .unwrap_err();
     assert!(failed.starts_with("the total is 61.5 %, below 90 %"), "{failed}");
     assert!(failed.contains("\n    0.0 %  crates/ide-x/src/lib.rs"), "{failed}");
-    let strict = coverage_in(&mut sh, &["--strict".to_string()], &root, &target).unwrap_err();
+    let strict = coverage_in(
+        &mut sh,
+        &["--strict".to_string()],
+        &root,
+        &target,
+        &target.join("coverage-build"),
+    )
+    .unwrap_err();
     assert_eq!(
         strict, "failed: cargo test",
         "a failed test fails the run, whatever the coverage"
     );
     let both = ["--check".to_string(), "--strict".to_string()];
-    let failed = coverage_in(&mut sh, &both, &root, &target).unwrap_err();
+    let failed = coverage_in(&mut sh, &both, &root, &target, &target.join("coverage-build")).unwrap_err();
     assert!(
         failed.starts_with("failed: cargo test\nthe total is 61.5 %"),
         "{failed}"
@@ -122,41 +136,42 @@ fn a_run_measures_tests_and_scenarios_and_reports_every_counted_file() {
 /// The commands of the first run over `workspace`, in the order a run gives them.
 fn commands_run_in_order(lines: &[&str]) {
     assert_eq!(lines[0], "rustup which --toolchain 1.99.1 cargo");
-    assert_eq!(&lines[1..3], ["cargo llvm-cov show-env"; 2]);
-    assert_eq!(lines[3], "cargo llvm-cov clean --workspace");
-    assert_eq!(lines[4], "cargo test --workspace --no-fail-fast --lib --bins --tests");
+    assert_eq!(lines[1], "cargo llvm-cov show-env");
+    assert_eq!(lines[2], "cargo test --workspace --no-fail-fast --lib --bins --tests");
     assert!(
-        lines[5].ends_with("coverage/llvm-cov-unit.json"),
+        lines[3].ends_with("coverage/llvm-cov-unit.json"),
         "cargo test alone, before the self-test"
     );
-    assert_eq!(lines[6], "cargo xtask selftest --release --offline --except inlay-repo");
+    assert_eq!(lines[4], "cargo xtask selftest --release --offline --except inlay-repo");
     assert!(
-        lines[7].ends_with("coverage/llvm-cov-selftest.json"),
+        lines[5].ends_with("coverage/llvm-cov-selftest.json"),
         "the self-test alone"
     );
-    assert!(lines[8].starts_with("cargo llvm-cov report --workspace --json --summary-only --failure-mode all"));
-    assert!(lines[8].ends_with("coverage/llvm-cov.json"), "both together");
+    assert!(lines[6].starts_with("cargo llvm-cov report --workspace --json --summary-only --failure-mode all"));
+    assert!(lines[6].ends_with("coverage/llvm-cov.json"), "both together");
 }
 
 /// The variables the first run's commands had, as `seen` recorded them.
 fn commands_carry_their_environment(seen: &Seen, target: &Path, shared: &Path) {
-    let instrumented = Some(target.join("llvm-cov-target").display().to_string());
-    let own_build = Some(format!("{}-coverage", shared.display()));
+    let instrumented = Some(target.join("coverage-build").display().to_string());
+    let own_build = Some(shared.display().to_string());
     let toolchain = Some("1.99.1".to_string());
-    assert_eq!(seen[1].1, [toolchain.clone(), instrumented.clone(), None, None, None]);
-    assert_eq!(seen[2].1[2], own_build, "show-env again with a build folder of its own");
     assert_eq!(
-        seen[5].1[4].as_deref(),
+        seen[1].1,
+        [toolchain.clone(), instrumented.clone(), own_build.clone(), None, None]
+    );
+    assert_eq!(
+        seen[3].1[4].as_deref(),
         Some(""),
         "the unit report has no bundle programs"
     );
-    let selftest = &seen[6].1;
+    let selftest = &seen[4].1;
     assert_eq!(selftest[..3], [toolchain, instrumented, own_build]);
-    let profiles = target.join("llvm-cov-target/selftest-%p.profraw").display().to_string();
+    let profiles = target.join("coverage-build/selftest-%p.profraw").display().to_string();
     assert_eq!(selftest[3].as_deref(), Some(profiles.as_str()));
-    let objects = format!("-object={}", target.join("llvm-cov-target/release/ide").display());
-    assert_eq!(seen[7].1[4].as_deref(), Some(objects.as_str()));
-    assert_eq!(seen[8].1[4].as_deref(), Some(objects.as_str()));
+    let objects = format!("-object={}", target.join("coverage-build/release/ide").display());
+    assert_eq!(seen[5].1[4].as_deref(), Some(objects.as_str()));
+    assert_eq!(seen[6].1[4].as_deref(), Some(objects.as_str()));
 }
 
 /// The report and the file list a run over `workspace` writes into `target`.
@@ -197,14 +212,14 @@ fn written_report_is_complete(target: &Path) {
 fn a_build_folder_inside_the_coverage_target_is_kept_and_objects_need_paths_without_spaces() {
     let dir = scratch("coverage-env");
     let root = workspace(&dir);
-    let target = dir.join("target");
-    let inside = target.join("llvm-cov-target/build");
+    let target = dir.join("target/coverage-build");
+    let inside = target.join("intermediate");
     let mut sh = Fake::new(|_: &Command, line: &str| match line {
         l if l.starts_with("rustup which") => (0, "/tc/bin/cargo\n".into()),
         _ => (0, format!("CARGO_LLVM_COV_BUILD_DIR={}\n", inside.display())),
     });
     let env = Instrumented::prepare(&mut sh, &root, &target).unwrap();
-    assert_eq!(env.build_dir, None);
+    assert_eq!(env.target, target);
     assert_eq!(sh.commands.len(), 2, "show-env once");
     assert_eq!(env.bundle_objects().unwrap(), "", "no bundle was built");
     let plain = env.plain(&["llvm-cov", "show-env"]);
@@ -234,7 +249,7 @@ fn a_build_folder_inside_the_coverage_target_is_kept_and_objects_need_paths_with
         refused.ends_with("LLVM_COV_FLAGS splits at spaces, so the path must have none"),
         "{refused}"
     );
-    assert!(coverage_in(&mut sh, &["--chek".to_string()], &root, &target).is_err());
+    assert!(coverage_in(&mut sh, &["--chek".to_string()], &root, &target, &target).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }
 

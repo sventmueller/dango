@@ -151,6 +151,7 @@ fn fuzz_in(
     }
     let root = crate::root();
     let path = toolchain_path(sh, NIGHTLY)?;
+    let build = crate::job_build::BuildDirectory::new(target_dir.join("fuzz/job-build"))?;
     for (krate, target, seeds) in chosen {
         let corpus = target_dir.join("fuzz/corpus").join(target);
         std::fs::create_dir_all(&corpus).map_err(|e| format!("{}: {e}", corpus.display()))?;
@@ -165,7 +166,9 @@ fn fuzz_in(
             .args(seeds.iter().map(|seed| root.join(seed)))
             .arg("--")
             .arg(format!("-max_total_time={seconds}"))
-            .env("CARGO_TARGET_DIR", target_dir.join("fuzz/build"))
+            .env("CARGO_TARGET_DIR", build.path())
+            .env("CARGO_BUILD_BUILD_DIR", build.path().join("intermediate"))
+            .env("CARGO_INCREMENTAL", "0")
             .env_remove("CARGO")
             .env_remove("RUSTC");
         sh.run(&mut cmd)?;

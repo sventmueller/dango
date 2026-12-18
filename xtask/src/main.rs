@@ -28,6 +28,7 @@ mod integration;
 #[cfg(target_os = "macos")]
 #[expect(unsafe_code, reason = "a signal handler")]
 mod interrupt;
+mod job_build;
 mod licenses;
 mod limit;
 mod linux_server;

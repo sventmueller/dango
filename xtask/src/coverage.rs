@@ -1,5 +1,5 @@
 //! Line coverage of the workspace: `cargo test` and the offline selftest scenarios, built with LLVM's instrumentation
-//! by cargo-llvm-cov in `target/llvm-cov-target`, reported together in `target/coverage/`, with `cargo test` alone
+//! by cargo-llvm-cov in a fresh job directory, reported together in `target/coverage/`, with `cargo test` alone
 //! and the self-test alone beside it, so that code only a window self-test reaches shows as such.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,7 +66,6 @@ struct Instrumented {
     toolchain: String,
     path: OsString,
     target: PathBuf,
-    build_dir: Option<PathBuf>,
     vars: Vec<(String, String)>,
 }
 
@@ -78,19 +77,10 @@ impl Instrumented {
             root: root.to_path_buf(),
             toolchain,
             path,
-            target: target.join("llvm-cov-target"),
-            build_dir: None,
+            target: target.to_path_buf(),
             vars: Vec::new(),
         };
         env.vars = env.show_env(sh)?;
-        // cargo cannot see the flags cargo-llvm-cov's wrapper adds, so a shared build folder would mix instrumented
-        // and plain artifacts under the same names.
-        if let Some((_, dir)) = env.vars.iter().find(|(key, _)| key == "CARGO_LLVM_COV_BUILD_DIR")
-            && !Path::new(dir).starts_with(&env.target)
-        {
-            env.build_dir = Some(PathBuf::from(format!("{dir}-coverage")));
-            env.vars = env.show_env(sh)?;
-        }
         Ok(env)
     }
 
@@ -117,16 +107,13 @@ impl Instrumented {
             .env("PATH", &self.path)
             .env("RUSTUP_TOOLCHAIN", &self.toolchain)
             .env("CARGO_TARGET_DIR", &self.target)
+            .env("CARGO_BUILD_BUILD_DIR", self.target.join("intermediate"))
             .env_remove("CARGO")
             .env_remove("RUSTC")
             .env_remove("RUSTC_WRAPPER")
             .env_remove("RUSTFLAGS")
             .env_remove("CARGO_ENCODED_RUSTFLAGS")
             .args(args);
-        match &self.build_dir {
-            Some(dir) => cmd.env("CARGO_BUILD_BUILD_DIR", dir),
-            None => cmd.env_remove("CARGO_BUILD_BUILD_DIR"),
-        };
         cmd
     }
 
@@ -156,17 +143,18 @@ impl Instrumented {
 /// Measures, writes the report and, with `--check`, fails below the goals; with `--strict` also when a test or a
 /// selftest scenario failed.
 pub(crate) fn coverage(args: &[String]) -> Result<(), String> {
-    coverage_in(&mut System, args, &root(), &target_dir())
+    let target = target_dir();
+    let build = crate::job_build::BuildDirectory::new(target.join("coverage-build"))?;
+    coverage_in(&mut System, args, &root(), &target, build.path())
 }
 
 /// `coverage` of the workspace at `root` with the target folder `target`.
-fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path) -> Result<(), String> {
+fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path, build: &Path) -> Result<(), String> {
     let [check, strict] = flags(args, ["--check", "--strict"])?;
     let started = Instant::now();
     let out = target.join("coverage");
     files::create_dir_all(&out)?;
-    let env = Instrumented::prepare(sh, root, target)?;
-    sh.run(&mut env.command(&["llvm-cov", "clean", "--workspace"]))?;
+    let env = Instrumented::prepare(sh, root, build)?;
 
     let mut failed = Vec::new();
     let mut timings = Vec::new();
@@ -192,6 +180,7 @@ fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path) 
     let mut cmd = env.command(&["xtask", "selftest", "--release"]);
     cmd.args(&scenarios);
     cmd.env("LLVM_PROFILE_FILE", env.target.join("selftest-%p.profraw"));
+    cmd.env("DANGO_SELFTEST_OUTPUT_DIR", out.join("selftest"));
     if sh.run(&mut cmd).is_err() {
         failed.push("selftest (see its output for the scenarios)".to_string());
     }
@@ -209,7 +198,7 @@ fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path) 
     export(sh, &env, &combined_export, &objects)?;
     timings.push(("report", step.elapsed()));
 
-    let compiled = compiled(env.build_dir.as_ref().unwrap_or(&env.target), root)?;
+    let compiled = compiled(&env.target.join("intermediate"), root)?;
     let selftest = match selftest_reported {
         Ok(()) => covered_lines(counted(root, &parse_export(&read(&selftest_export)?)?, &compiled)?),
         Err(_) => BTreeMap::new(),
@@ -225,13 +214,7 @@ fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path) 
         failed,
         timings,
     };
-    report(&out, &together, &alone, &run, check, strict)?;
-    if run.failed.is_empty() {
-        for dir in std::iter::once(&env.target).chain(env.build_dir.iter()) {
-            let _ = std::fs::write(dir.join(".measurement-complete"), []);
-        }
-    }
-    Ok(())
+    report(&out, &together, &alone, &run, check, strict)
 }
 
 /// Moves the profiles in `from` into `to`, so that a report reads only those recorded after; none without `from`.
