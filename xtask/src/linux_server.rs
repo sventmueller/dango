@@ -43,16 +43,9 @@ fn build_in(sh: &mut dyn Shell, dir: &Path, root: &Path) -> Result<Vec<(PathBuf,
     for (index, name) in REPOSITORIES.iter().enumerate() {
         let from = if index == 0 { root.clone() } else { parent.join(name) };
         let mut rsync = Command::new("rsync");
-        rsync.args(["-a", "--delete"]);
-        for skipped in [
-            "target",
-            "dist",
-            ".git",
-            ".claude",
-            "node_modules",
-            "local",
-            ".playwright-mcp",
-        ] {
+        // Hide release output on the sender so an older copy is also removed from this generated tree.
+        rsync.args(["-a", "--delete", "--filter", "H /dist"]);
+        for skipped in ["target", ".git", ".claude", "node_modules", "local", ".playwright-mcp"] {
             rsync.args(["--exclude", &format!("/{skipped}")]);
         }
         sh.run(rsync.arg(format!("{}/", from.display())).arg(copy.join(name)))?;
@@ -204,7 +197,7 @@ mod tests {
         let mut sh = building(&dir, true);
         carry_from(&mut sh, Build::Release, &resources, &dir).unwrap();
         assert_eq!(sh.of("rsync").len(), REPOSITORIES.len());
-        assert!(sh.of("rsync").iter().all(|line| line.contains("--exclude /dist")));
+        assert!(sh.of("rsync").iter().all(|line| line.contains("H /dist")));
         let builds = sh.of("/rt/bin/cargo");
         assert_eq!(builds.len(), LINUX.len(), "{builds:?}");
         assert!(

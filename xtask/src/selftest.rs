@@ -193,7 +193,8 @@ pub(crate) fn selftest_with(scenarios: &[String], env: &[(String, String)], rele
         })?;
     }
     let program = executable(&app);
-    let reports = target_dir().join("selftest");
+    let reports =
+        std::env::var_os("DANGO_SELFTEST_OUTPUT_DIR").map_or_else(|| target_dir().join("selftest"), PathBuf::from);
     files::create_dir_all(&reports)?;
     let locked = crate::ci::locked_now();
     if locked {
