@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "伺服器上缺少工作階段";
 "{} …" = "{}…";
 "Älterer Server" = "較舊的伺服器";
+"Neu starten" = "重新啟動";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "要重新啟動工作階段嗎？仍在背景執行的命令與代理程式將隨之結束。";

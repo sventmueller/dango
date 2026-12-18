@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Oturum sunucuda yok";
 "{} …" = "{}…";
 "Älterer Server" = "Eski sunucu";
+"Neu starten" = "Yeniden Başlat";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Oturum yeniden başlatılsın mı? Arka planda hâlâ çalışan komutlar ve ajanlar sona erer.";

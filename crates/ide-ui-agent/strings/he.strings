@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "הסשן חסר בשרת";
 "{} …" = "{}…";
 "Älterer Server" = "שרת ישן יותר";
+"Neu starten" = "הפעלה מחדש";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "להפעיל מחדש את הסשן? פקודות וסוכנים שעדיין פועלים ברקע יסתיימו.";

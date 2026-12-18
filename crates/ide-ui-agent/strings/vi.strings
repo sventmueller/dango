@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Phiên không có trên máy chủ";
 "{} …" = "{}…";
 "Älterer Server" = "Máy chủ cũ hơn";
+"Neu starten" = "Khởi động lại";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Khởi động lại phiên? Các lệnh và tác nhân còn chạy nền sẽ kết thúc.";

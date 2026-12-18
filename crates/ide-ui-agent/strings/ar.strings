@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "الجلسة غير موجودة على الخادم";
 "{} …" = "{}…";
 "Älterer Server" = "خادم أقدم";
+"Neu starten" = "إعادة التشغيل";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "هل تريد إعادة تشغيل الجلسة؟ سينتهي معها ما لا يزال يعمل في الخلفية من أوامر ووكلاء.";

@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "ไม่มีเซสชันบนเซิร์ฟเวอร์";
 "{} …" = "{}…";
 "Älterer Server" = "เซิร์ฟเวอร์รุ่นเก่ากว่า";
+"Neu starten" = "เริ่มใหม่";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "เริ่มเซสชันใหม่หรือไม่ คำสั่งและเอเจนต์ที่ยังทำงานอยู่เบื้องหลังจะสิ้นสุดลง";

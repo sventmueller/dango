@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Session absente du serveur";
 "{} …" = "{}…";
 "Älterer Server" = "Serveur plus ancien";
+"Neu starten" = "Redémarrer";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Redémarrer la session ? Les commandes et agents encore en cours en arrière-plan prendront fin.";

@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Sesi tidak ada di server";
 "{} …" = "{}…";
 "Älterer Server" = "Server Lebih Lama";
+"Neu starten" = "Mulai Ulang";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Mulai ulang sesi? Perintah dan agen yang masih berjalan di latar belakang akan berakhir.";

@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "서버에 세션이 없음";
 "{} …" = "{}…";
 "Älterer Server" = "이전 서버";
+"Neu starten" = "재시작";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "세션을 재시작할까요? 백그라운드에서 아직 실행 중인 명령과 에이전트가 종료됩니다.";

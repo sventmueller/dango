@@ -619,6 +619,9 @@ impl ide_ui_agent::StateHost for AppHost {
     fn state(&self) -> Rc<ide_ui_agent::State> {
         self.context().agent().clone()
     }
+    fn is_quitting(&self) -> bool {
+        self.context().session().is_quitting()
+    }
     fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
         crate::defer::hand_in(&self.0, key, job);
     }

@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Relácia na serveri chýba";
 "{} …" = "{}…";
 "Älterer Server" = "Starší server";
+"Neu starten" = "Reštartovať";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Reštartovať reláciu? Príkazy a agenti, ktorí ešte bežia na pozadí, sa tým ukončia.";

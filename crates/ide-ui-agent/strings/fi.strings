@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Istunto puuttuu palvelimelta";
 "{} …" = "{}…";
 "Älterer Server" = "Vanhempi palvelin";
+"Neu starten" = "Käynnistä uudelleen";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Käynnistetäänkö istunto uudelleen? Taustalla vielä käynnissä olevat komennot ja agentit päättyvät.";

@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "सर्वर पर सेशन नहीं है";
 "{} …" = "{}…";
 "Älterer Server" = "पुराना सर्वर";
+"Neu starten" = "रीस्टार्ट करें";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "सेशन रीस्टार्ट करें? बैकग्राउंड में अभी चल रहे कमांड और एजेंट बंद हो जाएँगे।";

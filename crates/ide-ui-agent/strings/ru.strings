@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Сеанса нет на сервере";
 "{} …" = "{}…";
 "Älterer Server" = "Старый сервер";
+"Neu starten" = "Перезапустить";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Перезапустить сеанс? Команды и агенты, которые ещё работают в фоне, завершатся.";

@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Sesija nedostaje na poslužitelju";
 "{} …" = "{}…";
 "Älterer Server" = "Stariji poslužitelj";
+"Neu starten" = "Ponovno pokreni";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Ponovno pokrenuti sesiju? Naredbe i agenti koji se još izvode u pozadini time završavaju.";

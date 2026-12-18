@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Sesiunea lipsește de pe server";
 "{} …" = "{}…";
 "Älterer Server" = "Server mai vechi";
+"Neu starten" = "Reporniți";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Reporniți sesiunea? Comenzile și agenții care încă rulează în fundal se vor încheia.";
