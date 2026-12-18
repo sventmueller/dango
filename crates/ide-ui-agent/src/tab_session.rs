@@ -11,7 +11,7 @@ use objc2_app_kit::NSTextField;
 use std::time::Duration;
 
 use ide_session::{AgentPath, FailureKind, Launch, LaunchError, UserChoices};
-use ide_thread::{Change, Thread};
+use ide_thread::Thread;
 use splat_i18n::tf;
 
 use super::driven::Driven;
@@ -174,9 +174,9 @@ impl Launcher {
             };
             match started {
                 Ok((driven, first)) => {
-                    tab.launcher.run(&tab, driven);
+                    tab.launcher.run(&tab, driven.clone());
                     if let Some(first) = first {
-                        tab.absorb(first.thread, &[Change::Cleared]);
+                        crate::tab_driven::take_first(&tab, &driven, first);
                     }
                     tab.show_link();
                     tab.send_queued();

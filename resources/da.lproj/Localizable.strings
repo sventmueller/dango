@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminalen starter først, når du stoler på denne mappe.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminalen starter først i et fjernarbejdsområde, når du tillader, at programmer kører på serveren.";
 "Ob die Nachricht ankam, bleibt unklar." = "Det forbliver uklart, om beskeden kom frem.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Agenten startede ikke på serveren: {}";

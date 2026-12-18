@@ -634,11 +634,11 @@ fn remote(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let before = tab.probe().inspect().remote;
     tab.remote_control(&tab.root());
+    let on = splat_i18n::t("Remote Control ist an: diese Sitzung läuft auch auf dem Handy und auf claude.ai");
     soon(
         "Remote Control connects",
-        move || tab_of(key).is_some_and(|t| t.probe().inspect().remote != before),
+        move || tab_of(key).is_some_and(|t| t.probe().inspect().remote.as_deref() == Some(on)),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
@@ -967,7 +967,10 @@ fn refused(root: PathBuf, key: AgentKey) {
             let args = stand_in().args();
             check(
                 "a refused rewind brings the conversation back and resumes the session without the rewind",
-                args.iter().any(|a| *a == format!("--resume={SESSION}"))
+                // The server resumes a conversation it finds a transcript of; the stand-in writes none, so the server
+                // starts it again under the same id (E437).
+                args.iter()
+                    .any(|a| *a == format!("--resume={SESSION}") || *a == format!("--session-id={SESSION}"))
                     && !args.iter().any(|a| a.starts_with("--resume-session-at")),
                 args.join(" "),
             );

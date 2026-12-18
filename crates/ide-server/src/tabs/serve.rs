@@ -12,7 +12,7 @@ use ide_companion::{Backing, Kind};
 use ide_core::explain::Explained;
 use ide_session::{PortableLaunch, PortablePath};
 use ide_wire::{Call, Event, KnownTab, NewTab, Opening, Reply, TabEntry, TerminalProgram, TerminalSpec};
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use super::owned::Refusal;
 use super::{Start, Tab};
@@ -263,7 +263,10 @@ fn run(hub: &Hub, id: &str, place: &Place, given: Option<PortableLaunch>) -> Res
     let launch = agent_launch(hub, &tab, place, given)?;
     let session = match open::start(hub, &launch) {
         open::Launched::Started(session) => session,
-        open::Launched::NotStarted => return Err(why(t("Der Agent ist auf dem Server nicht gestartet.")).into()),
+        open::Launched::NotStarted(None) => return Err(why(t("Der Agent ist auf dem Server nicht gestartet.")).into()),
+        open::Launched::NotStarted(Some(reason)) => {
+            return Err(why(&tf("Der Agent ist auf dem Server nicht gestartet: {}", &[&reason])).into());
+        }
         open::Launched::Unclear => {
             return Err(NotOpened::Unclear(why(t("Der Server hat zu lange nicht geantwortet."))));
         }
@@ -329,7 +332,9 @@ fn agent_launch(
             Vec::new()
         };
         let saved = (claude.then(|| ide_session::history::transcript(&env, &place.folder, conversation))).flatten();
-        if claude && saved.is_none() {
+        // A rewind resumes the conversation it goes back in.
+        let rewinds = matches!(launch.path, PortablePath::Claude { rewind: Some(_), .. });
+        if claude && saved.is_none() && !rewinds {
             launch.resume = None;
             launch.session_id = Some(conversation.to_owned());
         } else {

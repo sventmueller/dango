@@ -70,6 +70,7 @@ fn step(cx: &Rc<AppContext>, window: WindowId, round: u64) {
     if open_next(&controller) {
         crate::util::after_frame(move || step(&cx, window, round));
     } else {
+        crate::server_tabs::follow(&cx);
         settle(&cx, window, round);
     }
 }

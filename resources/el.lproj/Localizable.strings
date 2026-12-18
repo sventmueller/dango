@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Το Τερματικό ξεκινά μόνο αφού εμπιστευτείτε αυτόν τον φάκελο.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Το Τερματικό ξεκινά σε απομακρυσμένο χώρο εργασίας μόνο αφού επιτρέψετε την εκτέλεση προγραμμάτων στον διακομιστή.";
 "Ob die Nachricht ankam, bleibt unklar." = "Παραμένει ασαφές αν το μήνυμα έφτασε.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Ο πράκτορας δεν ξεκίνησε στον διακομιστή: {}";

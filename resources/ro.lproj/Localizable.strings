@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminalul pornește doar dacă aveți încredere în acest dosar.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminalul pornește într-un spațiu de lucru la distanță doar după ce permiteți rularea programelor pe server.";
 "Ob die Nachricht ankam, bleibt unklar." = "Nu este clar dacă mesajul a ajuns.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Agentul nu a pornit pe server: {}";

@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Термінал запускається лише в папці, якій ви довіряєте.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Термінал запускається у віддаленому робочому просторі, лише коли ви дозволите виконувати програми на сервері.";
 "Ob die Nachricht ankam, bleibt unklar." = "Незрозуміло, чи дійшло повідомлення.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Агент не запустився на сервері: {}";

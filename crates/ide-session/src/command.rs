@@ -219,7 +219,7 @@ impl Driver {
         match command {
             Command::State => Reply::State(self.state()),
             Command::Subscribe => Reply::Subscribed {
-                subscriber: (!self.is_ended()).then(|| self.subscribe()),
+                subscriber: (!self.is_stopping()).then(|| self.subscribe()),
                 kind: self.kind(),
             },
             Command::Take(subscriber) => Reply::Batch(self.take(subscriber)),
@@ -229,7 +229,7 @@ impl Driver {
                 Reply::Done
             }
             Command::SubscribeAs(key) => Reply::Subscribed {
-                subscriber: (!self.is_ended()).then(|| self.subscribe_as(&key)),
+                subscriber: (!self.is_stopping()).then(|| self.subscribe_as(&key)),
                 kind: self.kind(),
             },
             Command::TakeMarked(subscriber) => Reply::Marked(self.take_marked(subscriber).map(Box::new)),

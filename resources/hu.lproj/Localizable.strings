@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "A Terminál csak akkor indul el, ha megbízik ebben a mappában.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "A Terminál távoli munkaterületen csak akkor indul el, ha engedélyezi a programok futtatását a szerveren.";
 "Ob die Nachricht ankam, bleibt unklar." = "Nem egyértelmű, hogy az üzenet megérkezett-e.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Az ügynök nem indult el a szerveren: {}";

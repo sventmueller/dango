@@ -135,13 +135,21 @@ fn resume(root: PathBuf, key: AgentKey) {
         },
         move |answered| {
             let resumed = std::fs::read_to_string(root.join("parking-args.txt")).is_ok_and(|args| {
-                args.lines()
-                    .any(|arg| arg == "--resume=00000000-0000-4000-8000-000000000091")
+                args.lines().any(|arg| {
+                    // The server resumes a conversation it finds a transcript of; the stand-in writes none, so
+                    // the server starts it again under the same id (E437).
+                    arg == "--resume=00000000-0000-4000-8000-000000000091"
+                        || arg == "--session-id=00000000-0000-4000-8000-000000000091"
+                })
             });
             check(
                 "the next prompt resumes the same Claude session",
                 answered && resumed,
-                format!("{} ms to a reply from the stand-in", started.elapsed().as_millis()),
+                format!(
+                    "{} ms to a reply from the stand-in, answered {answered}, args {:?}",
+                    started.elapsed().as_millis(),
+                    std::fs::read_to_string(root.join("parking-args.txt")).unwrap_or_default()
+                ),
             );
             finish(NAME);
         },

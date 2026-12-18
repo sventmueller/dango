@@ -139,6 +139,9 @@ pub struct FeedMark {
 /// batch redraws from the snapshot (E435).
 pub(crate) const MAX_SIGNALS: usize = 1024;
 
+/// How many failures of its start a session keeps for subscribers that come later.
+const STANDING: usize = 8;
+
 struct Feed {
     changes: Coalesced,
     signals: Vec<Signal>,
@@ -181,6 +184,9 @@ pub(crate) struct Feeds {
     feeds: BTreeMap<SubscriberId, Feed>,
     /// The subscribers taken under a key of their own, which taking one again under it finds.
     keys: HashMap<String, SubscriberId>,
+    /// The control events that say where the session stands, which every new subscriber takes first: a session on a
+    /// server may be ready, have failed to start or have ended before the app's feed opens there.
+    standing: Vec<Signal>,
     generation: u64,
     /// Rises with every publication that brought something.
     revision: u64,
@@ -199,7 +205,9 @@ impl Feeds {
     pub(crate) fn subscribe(&mut self) -> SubscriberId {
         self.next += 1;
         let id = SubscriberId(self.next);
-        self.feeds.insert(id, Feed::new(self.revision));
+        let mut feed = Feed::new(self.revision);
+        feed.signals.clone_from(&self.standing);
+        self.feeds.insert(id, feed);
         id
     }
 
@@ -233,6 +241,9 @@ impl Feeds {
         if !changes.is_empty() || !signals.is_empty() {
             self.revision += 1;
         }
+        for signal in signals {
+            self.stand(signal);
+        }
         for (id, feed) in &mut self.feeds {
             let was_empty = feed.is_empty();
             feed.changes.add(changes.iter().cloned());
@@ -244,6 +255,21 @@ impl Feeds {
             }
         }
         woken
+    }
+
+    fn stand(&mut self, signal: &Signal) {
+        let ready = self.standing.contains(&Signal::Ready);
+        let keeps = match signal {
+            Signal::Ready | Signal::Capabilities => !self.standing.contains(signal),
+            Signal::Failed { kind, .. } => {
+                (!ready || matches!(kind, FailureKind::SignIn(_))) && self.standing.len() < STANDING
+            }
+            Signal::Ended { .. } => true,
+            _ => false,
+        };
+        if keeps {
+            self.standing.push(signal.clone());
+        }
     }
 
     /// What waits for `id`, emptied; `None` for a subscriber that is not there.
@@ -300,10 +326,36 @@ mod tests {
             Arc::ptr_eq(&first.thread, &joined.thread),
             "batches share the snapshot instead of copying it"
         );
-        assert_eq!(joined.signals, [Signal::Capabilities]);
+        assert_eq!(
+            joined.signals,
+            [Signal::Ready, Signal::Capabilities],
+            "it hears that the session is ready"
+        );
         assert!(feeds.unsubscribe(late));
         assert!(feeds.take(late, &thread).is_none());
         assert_eq!(feeds.len(), 1);
+    }
+
+    #[test]
+    fn a_late_subscriber_hears_where_the_session_stands() {
+        let thread = Arc::new(Thread::new(ThreadId::from("t"), "x", "/w"));
+        let mut feeds = Feeds::default();
+        let keeper = feeds.subscribe();
+        feeds.publish(&[Change::Usage], &[Signal::Ready, Signal::Capabilities]);
+        feeds.publish(&[], &[Signal::Capabilities, Signal::RemoteControl]);
+        let late = feeds.subscribe();
+        let batch = feeds.take(late, &thread).unwrap();
+        assert!(batch.is_redraw());
+        assert_eq!(batch.signals, [Signal::Ready, Signal::Capabilities]);
+        let ended = Signal::Ended { stderr: "gone".into() };
+        feeds.publish(&[], std::slice::from_ref(&ended));
+        let last = feeds.subscribe();
+        assert_eq!(feeds.take(last, &thread).unwrap().signals.last(), Some(&ended));
+        assert_eq!(
+            feeds.take(keeper, &thread).unwrap().signals.len(),
+            4,
+            "the first heard each as it came"
+        );
     }
 
     #[test]

@@ -184,7 +184,17 @@ impl Served {
         })?;
         let (way, id) = self.back.with(|cx| self.agents.link(cx, session).ok()).flatten()?;
         let lane = self.agents.lanes.lane(session).ok()?;
-        Some((kind, handle::ServerHandle { way, id, kept, lane }))
+        let tabs = Some((self.back.clone(), session));
+        Some((
+            kind,
+            handle::ServerHandle {
+                way,
+                id,
+                kept,
+                lane,
+                tabs,
+            },
+        ))
     }
 
     /// Asks again under its id each change of a session's handle whose outcome stayed unclear (E424).
@@ -232,6 +242,7 @@ impl Served {
                 _ => None,
             };
             done(subscriber.map(|subscriber| (subscriber, kind)));
+            super::catch_up(cx, session);
         };
         if self.back.with(|cx| run(cx, session, work, opened)).is_none() {
             ide_core::diag::report("server", "the app context is gone before a feed opened");
@@ -256,6 +267,7 @@ impl Served {
         self.agents
             .mirrors
             .insert(session, Mirror::prepared(opened, kind, learned, state));
+        let _ = self.back.with(|cx| super::catch_up(cx, session));
     }
 
     /// Runs `job` on `session`'s lane after the calls before it, as what the registry's owner hears of the session.

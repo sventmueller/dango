@@ -248,6 +248,12 @@ pub(crate) fn plan(list: &TabList, server: Option<&Path>, shown: &[Shown], kept:
 /// and pairs restored terminals that did not start yet with the server's stopped ones, in order, so neither side
 /// doubles them (R162). A tab bound here takes the server's title, which may have changed while the Mac was away
 /// (C21); the ids bound.
+/// Whether the server runs the terminal `tab` showed; a restored view keeps the number of one the server lost.
+fn runs_there(list: &TabList, tab: &Shown) -> bool {
+    tab.terminal
+        .is_some_and(|terminal| (list.tabs.iter()).any(|entry| entry.terminal == Some(terminal)))
+}
+
 fn bind(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>) -> HashSet<String> {
     let mut fresh = HashSet::new();
     for entry in &list.tabs {
@@ -273,7 +279,7 @@ fn bind(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>)
             (entry.kind == TabKind::Terminal && !entry.runs())
                 .then(|| {
                     (shown.iter().filter(free))
-                        .find(|tab| matches!(tab.local, Local::Terminal(_)) && !tab.started && tab.terminal.is_none())
+                        .find(|tab| matches!(tab.local, Local::Terminal(_)) && !tab.started && !runs_there(list, tab))
                 })
                 .flatten()
         });

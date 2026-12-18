@@ -103,6 +103,12 @@ pub(crate) fn fed(cx: &AppContext, id: u64) {
     read(cx, session, Vec::new());
 }
 
+/// Reads `session` once after the app took it in: the server tells of news only while a feed is empty, so news that
+/// came before the app kept the session would never be told again.
+fn catch_up(cx: &AppContext, session: SessionId) {
+    read(cx, session, Vec::new());
+}
+
 /// A new feed of session `id` there under `key`, with its first batch, and the path the session takes.
 pub(crate) fn open(way: &dyn Way, id: u64, key: &str) -> Result<(Opened, ide_session::PathKind), Unreached> {
     calls::open(way, id, key)
@@ -375,6 +381,7 @@ fn rejoin(cx: &AppContext, session: SessionId) {
             Ok((there, rejoined, older)) => {
                 agents.moved_to(session, there);
                 agents.mirrors.with(session, |mirror| mirror.rejoined(rejoined, older));
+                catch_up(cx, session);
             }
             Err(Unreached::Gone) => {
                 agents.mirrors.with(session, mirror::Mirror::missing);

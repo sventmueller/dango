@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Pääte käynnistyy vasta, kun luotat tähän kansioon.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Pääte käynnistyy etätyötilassa vasta, kun sallit ohjelmien suorittamisen palvelimella.";
 "Ob die Nachricht ankam, bleibt unklar." = "Jää epäselväksi, saapuiko viesti.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Agentti ei käynnistynyt palvelimella: {}";

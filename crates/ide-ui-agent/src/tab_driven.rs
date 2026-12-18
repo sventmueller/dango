@@ -110,6 +110,7 @@ pub fn session_changed(state: &crate::State, session: SessionId) {
         .collect();
     for tab in tabs {
         tab.refresh();
+        super::dialogs::session_ready(&tab);
     }
 }
 
@@ -213,6 +214,7 @@ fn take_driven_feed(tab: &AgentTab, driven: &Driven) {
     if learned {
         super::dialogs::session_ready(tab);
         super::dialogs::goal_changed(tab);
+        ask_commands(tab);
     }
 }
 
@@ -299,6 +301,7 @@ fn take_claude(tab: &AgentTab, heard: Heard, thread: std::sync::Arc<ide_thread::
     if heard.learned {
         tab.refresh();
         super::dialogs::session_ready(tab);
+        ask_commands(tab);
     } else if heard.remote {
         tab.refresh_remote();
     }
@@ -326,6 +329,7 @@ fn take_other(tab: &AgentTab, heard: Heard, thread: std::sync::Arc<ide_thread::T
         tab.refresh();
         super::dialogs::session_ready(tab);
         super::dialogs::goal_changed(tab);
+        ask_commands(tab);
     } else if heard.remote {
         tab.refresh_remote();
     }
@@ -374,4 +378,11 @@ fn take_batch(tab: &AgentTab, own: &Driven, batch: ide_session::Batch) {
         PathKind::Claude | PathKind::Replay => take_claude(tab, heard, batch.thread, &batch.changes),
         _ => take_other(tab, heard, batch.thread, &batch.changes),
     }
+}
+
+/// A session on a server answers reads from what it kept and asks again behind them, so asking for the agent's own
+/// commands and what the overlays read as the session starts has them there when they open.
+fn ask_commands(tab: &AgentTab) {
+    let _ = tab.menus.agent_commands(tab);
+    super::dialogs::ask_ahead(tab);
 }

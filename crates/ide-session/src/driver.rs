@@ -295,6 +295,11 @@ impl Driver {
         self.ended || self.stopping
     }
 
+    /// Whether the session is being stopped; one whose process ended on its own is still followed, to say why.
+    pub(crate) fn is_stopping(&self) -> bool {
+        self.stopping
+    }
+
     /// The turn that runs, from its prompt, or the checkpoint before it, to its end.
     pub fn turn(&self) -> Option<TurnId> {
         self.open.as_ref().map(|open| open.turn)

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use ide_core::LockRepairing;
 use ide_core::lane::Serial;
 use ide_session::manage::ManageCall;
-use ide_session::{HandleCall, HandleLink, HandleReply};
+use ide_session::{HandleCall, HandleLink, HandleReply, RemoteControl};
 use ide_ui_agent::Unreached;
 use objc2::MainThreadMarker;
 
@@ -43,6 +43,8 @@ pub(super) struct ServerHandle {
     pub(super) kept: Arc<Mutex<Kept>>,
     /// The session's lane, which the handle's changes take in order with its prompts.
     pub(super) lane: Arc<Serial>,
+    /// The way back to the tabs on the session, which refresh once a read brings a new answer.
+    pub(super) tabs: Option<(crate::leitstand::Back, ide_session::SessionId)>,
 }
 
 /// Whether `call` only reads, so a kept answer serves.
@@ -70,12 +72,13 @@ impl Kept {
         (kept.map(|(reply, _)| reply.clone()), ask)
     }
 
-    /// Takes in what the server answered for `key`.
-    fn answered(&mut self, key: &str, reply: Option<HandleReply>, now: Instant) {
+    /// Takes in what the server answered for `key`; whether it differs from what was kept.
+    fn answered(&mut self, key: &str, reply: Option<HandleReply>, now: Instant) -> bool {
         self.asking.remove(key);
-        if let Some(reply) = reply {
-            self.replies.insert(key.to_owned(), (reply, now));
-        }
+        let Some(reply) = reply else { return false };
+        let new = self.replies.get(key).is_none_or(|(kept, _)| *kept != reply);
+        self.replies.insert(key.to_owned(), (reply, now));
+        new
     }
 
     /// Takes the changes to ask after again by `now`, letting go of those asked after as long as the server remembers
@@ -84,6 +87,17 @@ impl Kept {
         let mut unclear = std::mem::take(&mut self.unclear);
         unclear.retain(|(_, _, since)| now.duration_since(*since) < ASK_WITHIN);
         unclear
+    }
+
+    /// Ages the answers kept of `kept`'s reads, so the next read of each still gets one but asks the server again, as
+    /// after the agent said it is ready or its offer changed, which its Remote Control may have done too.
+    pub(super) fn forget_reads(kept: &Mutex<Kept>) {
+        let Some(old) = Instant::now().checked_sub(FRESH) else {
+            return;
+        };
+        for (_, at) in ServerHandle::lock(kept).replies.values_mut() {
+            *at = old;
+        }
     }
 
     /// After a panic halfway through a change no read is under way any more, so each is asked again.
@@ -198,6 +212,14 @@ fn inline(job: lane::Job) {
     }
 }
 
+/// Has the tabs on the session `tabs` names read it again after `delay`.
+fn refresh(tabs: Option<(crate::leitstand::Back, ide_session::SessionId)>, delay: Duration) {
+    let Some((back, session)) = tabs else { return };
+    ide_core::main_thread::main_after(delay, move || {
+        back.with(|cx| ide_ui_agent::session_changed(cx.agent(), session));
+    });
+}
+
 fn take(done: &Mutex<Option<Done>>) -> Option<Done> {
     done.lock_repairing("a handle call's answer", |_| {}).take()
 }
@@ -222,9 +244,18 @@ impl HandleLink for ServerHandle {
         let (kept, ask) = Self::lock(&self.kept).look(&key, Instant::now());
         if ask {
             let (way, id, store) = (Arc::clone(&self.way), self.id, Arc::clone(&self.kept));
+            let tabs = self.tabs.clone();
             crate::server_link::off_main(move || {
                 let reply = way.handle(id, &call, calls::READ);
-                Self::lock(&store).answered(&key, reply, Instant::now());
+                let underway = matches!(reply, Some(HandleReply::RemoteControl(RemoteControl::Connecting)));
+                let new = Self::lock(&store).answered(&key, reply, Instant::now());
+                if new {
+                    refresh(tabs.clone(), Duration::ZERO);
+                }
+                // The server reports no event when Remote Control finishes connecting, so the tabs look again.
+                if underway {
+                    refresh(tabs, FRESH);
+                }
             });
         }
         kept
@@ -233,6 +264,12 @@ impl HandleLink for ServerHandle {
     fn call_then(&self, call: HandleCall, done: Done) {
         if changes(&call) {
             let asked = (format!("handle-{}", ide_thread::ThreadId::new()), call, Instant::now());
+            let (kept, tabs) = (Arc::clone(&self.kept), self.tabs.clone());
+            let done: Done = Box::new(move |reply| {
+                Kept::forget_reads(&kept);
+                refresh(tabs, Duration::ZERO);
+                done(reply);
+            });
             return self.send_once(&self.lane, asked, LATER, done);
         }
         let (way, id) = (Arc::clone(&self.way), self.id);
@@ -304,6 +341,7 @@ mod tests {
             id: 9,
             kept: Arc::default(),
             lane: Arc::new(Serial::start("handle-test", 4).unwrap()),
+            tabs: None,
         };
         assert_eq!(
             link.call(HandleCall::StartRemote),
@@ -370,6 +408,7 @@ mod tests {
             id: 3,
             kept: Arc::default(),
             lane: Arc::new(Serial::start(lane::THREAD, 4).unwrap()),
+            tabs: None,
         });
         let (tell, heard) = std::sync::mpsc::channel();
         let (inside, after) = (Arc::clone(&link), tell.clone());

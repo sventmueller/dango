@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminál sa spustí, až keď budete tomuto priečinku dôverovať.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminál sa vo vzdialenom pracovnom priestore spustí, až keď povolíte spúšťanie programov na serveri.";
 "Ob die Nachricht ankam, bleibt unklar." = "Nie je jasné, či správa dorazila.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Agent sa na serveri nespustil: {}";

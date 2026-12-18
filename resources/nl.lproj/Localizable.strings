@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "De terminal start pas als je deze map vertrouwt.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "De terminal start in een externe werkruimte pas als je toestaat dat er programma’s op de server draaien.";
 "Ob die Nachricht ankam, bleibt unklar." = "Het blijft onduidelijk of het bericht is aangekomen.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "De agent is op de server niet gestart: {}";
