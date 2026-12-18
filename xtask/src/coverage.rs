@@ -104,7 +104,7 @@ impl Instrumented {
         let mut cmd = self.plain(args);
         cmd.envs(self.vars.iter().map(|(key, value)| (key, value)));
         // The instrumented self-test app gains nothing from link-time optimization but a longer link.
-        cmd.env("CARGO_PROFILE_RELEASE_LTO", "off");
+        cmd.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_INCREMENTAL", "0");
         cmd
     }
 
@@ -224,7 +224,13 @@ fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path) 
         failed,
         timings,
     };
-    report(&out, &together, &alone, &run, check, strict)
+    report(&out, &together, &alone, &run, check, strict)?;
+    if run.failed.is_empty() {
+        for dir in std::iter::once(&env.target).chain(env.build_dir.iter()) {
+            let _ = std::fs::write(dir.join(".measurement-complete"), []);
+        }
+    }
+    Ok(())
 }
 
 /// Moves the profiles in `from` into `to`, so that a report reads only those recorded after; none without `from`.

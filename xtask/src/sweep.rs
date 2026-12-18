@@ -80,6 +80,15 @@ impl Unit {
 /// `cargo xtask sweep [--dry-run]`.
 pub(crate) fn sweep(args: &[String]) -> Result<(), String> {
     let [dry_run] = flags(args, ["--dry-run"])?;
+    // An explicitly installed per-user manager knows the other workspaces and the APFS free-space budget.
+    if let Some(manager) = std::env::home_dir()
+        .map(|home| home.join(".cargo/svenos/cargo_build_gc.py"))
+        .filter(|file| file.is_file())
+    {
+        let mut command = Command::new("/usr/bin/python3");
+        command.args(["-I", "-B"]).arg(manager).arg("run").args(args);
+        return crate::run(&mut command);
+    }
     let Some(root) = shared_root(&build_dir(&crate::root())?) else {
         println!("sweep: cargo's build-dir is not shared between workspaces; nothing to do");
         return Ok(());

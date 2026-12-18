@@ -69,6 +69,7 @@ fn a_run_measures_tests_and_scenarios_and_reports_every_counted_file() {
                 ),
             ),
             l if l.starts_with("cargo test") => {
+                assert_eq!(env(cmd, "CARGO_INCREMENTAL").as_deref(), Some("0"));
                 write(&unit_profile, "profile");
                 (101, String::new())
             }
