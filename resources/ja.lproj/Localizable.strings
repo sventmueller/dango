@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "ターミナルはこのフォルダを信頼するまで起動しません。";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "ターミナルはリモートワークスペースでは、サーバでのプログラム実行を許可してから起動します。";
 "Ob die Nachricht ankam, bleibt unklar." = "メッセージが届いたかどうかは不明です。";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "サーバ上でエージェントが起動しませんでした: {}";

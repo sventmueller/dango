@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminal hanya dimulakan selepas anda mempercayai folder ini.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminal hanya dimulakan dalam ruang kerja jauh selepas anda membenarkan program dijalankan pada pelayan.";
 "Ob die Nachricht ankam, bleibt unklar." = "Tidak jelas sama ada mesej itu telah sampai.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Ejen tidak bermula pada pelayan: {}";

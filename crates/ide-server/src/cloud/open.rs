@@ -258,10 +258,11 @@ fn choose(hub: &Hub, session: u64, choice: AgentChoice) {
 }
 
 /// How starting an agent session ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Launched {
     Started(u64),
-    NotStarted,
+    /// Why, where the agent said.
+    NotStarted(Option<String>),
     /// Its answer did not come in time; a session that starts later is ended, as nobody waits for it any more.
     Unclear,
 }
@@ -278,7 +279,7 @@ fn start_within(
     patience: Duration,
 ) -> (Launched, Option<std::thread::JoinHandle<()>>) {
     let Ok(json) = serde_json::to_string(launch) else {
-        return (Launched::NotStarted, None);
+        return (Launched::NotStarted(None), None);
     };
     let (sender, receiver) = mpsc::channel();
     hub.agents().start(
@@ -289,22 +290,22 @@ fn start_within(
     );
     match receiver.recv_timeout(patience) {
         Ok(reply) => (launched(&reply), None),
-        Err(mpsc::RecvTimeoutError::Disconnected) => (Launched::NotStarted, None),
+        Err(mpsc::RecvTimeoutError::Disconnected) => (Launched::NotStarted(None), None),
         Err(mpsc::RecvTimeoutError::Timeout) => (Launched::Unclear, end_late(hub.agents().hub(), receiver)),
     }
 }
 
 fn launched(reply: &Reply) -> Launched {
     let Reply::Answer(Some(text)) = reply else {
-        return Launched::NotStarted;
+        return Launched::NotStarted(None);
     };
     match serde_json::from_str::<Result<u64, LaunchError>>(text) {
         Ok(Ok(session)) => Launched::Started(session),
         Ok(Err(error)) => {
-            eprintln!("ide-server: a session for the iPhone did not start: {error:?}");
-            Launched::NotStarted
+            eprintln!("ide-server: a session did not start: {error:?}");
+            Launched::NotStarted(Some(error.to_string()))
         }
-        Err(_) => Launched::NotStarted,
+        Err(_) => Launched::NotStarted(None),
     }
 }
 

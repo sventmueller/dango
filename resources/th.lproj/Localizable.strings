@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "เทอร์มินัลจะเริ่มทำงานเมื่อคุณเชื่อถือโฟลเดอร์นี้";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "เทอร์มินัลจะเริ่มทำงานในพื้นที่ทำงานระยะไกลหลังจากที่คุณอนุญาตให้เรียกใช้โปรแกรมบนเซิร์ฟเวอร์เท่านั้น";
 "Ob die Nachricht ankam, bleibt unklar." = "ไม่ชัดเจนว่าข้อความไปถึงแล้วหรือไม่";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "เอเจนต์ไม่ได้เริ่มบนเซิร์ฟเวอร์: {}";

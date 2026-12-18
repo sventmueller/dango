@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "टर्मिनल तभी शुरू होगा, जब आप इस फ़ोल्डर पर भरोसा करेंगे।";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "टर्मिनल रिमोट वर्कस्पेस में तभी शुरू होता है जब आप सर्वर पर प्रोग्राम चलाने की अनुमति देते हैं।";
 "Ob die Nachricht ankam, bleibt unklar." = "यह साफ़ नहीं है कि संदेश पहुँचा या नहीं।";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "सर्वर पर एजेंट शुरू नहीं हुआ: {}";

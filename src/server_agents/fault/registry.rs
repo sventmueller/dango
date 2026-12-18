@@ -121,7 +121,16 @@ impl Registry {
         })?;
         let (way, id) = self.link_to(session);
         let lane = self.agents.lanes.lane(session).ok()?;
-        Some((kind, handle::ServerHandle { way, id, kept, lane }))
+        Some((
+            kind,
+            handle::ServerHandle {
+                way,
+                id,
+                kept,
+                lane,
+                tabs: None,
+            },
+        ))
     }
 
     /// How an agent tab of thread `thread` in `folder` starts: as the server's tab it shows, as a new tab of the

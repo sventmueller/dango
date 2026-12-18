@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "이 폴더를 신뢰해야 터미널이 시작됩니다.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "터미널은 원격 작업 공간에서 서버의 프로그램 실행을 허용한 후에만 시작됩니다.";
 "Ob die Nachricht ankam, bleibt unklar." = "메시지가 도착했는지 불분명합니다.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "서버에서 에이전트가 시작되지 않았습니다: {}";

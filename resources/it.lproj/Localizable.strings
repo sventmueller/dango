@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Il Terminale si avvia solo dopo che ti fidi di questa cartella.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Il Terminale si avvia in uno spazio di lavoro remoto solo dopo che consenti di eseguire programmi sul server.";
 "Ob die Nachricht ankam, bleibt unklar." = "Non è chiaro se il messaggio sia arrivato.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "L’agente non si è avviato sul server: {}";

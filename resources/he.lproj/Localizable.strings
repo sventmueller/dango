@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "‏המסוף יופעל רק לאחר מתן אמון בתיקיה זו.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "‏המסוף מופעל בסביבת עבודה מרוחקת רק אחרי שתאשר הרצת תוכניות בשרת.";
 "Ob die Nachricht ankam, bleibt unklar." = "לא ברור אם ההודעה הגיעה.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "הסוכן לא הופעל בשרת: {}";

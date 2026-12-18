@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminal se pokreće tek kad vjerujete ovoj mapi.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminal se u udaljenom radnom prostoru pokreće tek kad dopustite pokretanje programa na poslužitelju.";
 "Ob die Nachricht ankam, bleibt unklar." = "Ostaje nejasno je li poruka stigla.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Agent se nije pokrenuo na poslužitelju: {}";

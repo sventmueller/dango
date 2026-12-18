@@ -278,6 +278,7 @@ impl Mirror {
         if let Some((offer, settings)) = read.learned {
             self.offer = offer;
             self.settings = settings;
+            super::handle::Kept::forget_reads(&self.kept);
         }
         next.gaps = (read.failed.into_iter())
             .filter(|tab| self.feeds.iter().any(|feed| feed.tab == *tab))
@@ -367,7 +368,8 @@ impl Mirrors {
 
     /// The sessions kept here that `of` says belong to a connection.
     pub(super) fn sessions(&self, of: impl Fn(SessionId) -> bool) -> Vec<SessionId> {
-        self.0.borrow().keys().copied().filter(|session| of(*session)).collect()
+        let all: Vec<SessionId> = self.0.borrow().keys().copied().collect();
+        all.into_iter().filter(|session| of(*session)).collect()
     }
 }
 

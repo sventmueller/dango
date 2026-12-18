@@ -420,6 +420,14 @@ pub(crate) fn requests_changed(tab: &AgentTab) {
     open.frame.set_asking(waits);
 }
 
+/// Asks for what the overlays read of the session of `tab` before they open, as a server's session answers those
+/// reads from what it kept.
+pub(crate) fn ask_ahead(tab: &AgentTab) {
+    let backend = manage::of(tab);
+    let _ = backend.live();
+    let _ = backend.mcp_caps();
+}
+
 /// The session of `tab` is ready: an overlay that waited for it fills itself now.
 pub(crate) fn session_ready(tab: &AgentTab) {
     let waiting = tab.overlays.current().as_ref().is_some_and(|open| open.waiting.get());

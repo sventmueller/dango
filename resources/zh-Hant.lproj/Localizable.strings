@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "你信任此檔案夾後，終端機才會啟動。";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "終端機在遠端工作區中只會在你允許於伺服器上執行程式後啟動。";
 "Ob die Nachricht ankam, bleibt unklar." = "不清楚該訊息是否已送達。";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "代理程式未在伺服器上啟動: {}";

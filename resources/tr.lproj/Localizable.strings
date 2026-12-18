@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminal ancak bu klasöre güvendiğinizde başlar.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminal uzak çalışma alanında ancak sunucuda program çalıştırılmasına izin verdiğinizde başlar.";
 "Ob die Nachricht ankam, bleibt unklar." = "Mesajın ulaşıp ulaşmadığı belli değil.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Ajan sunucuda başlamadı: {}";

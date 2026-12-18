@@ -112,15 +112,20 @@ impl Launcher {
     /// The agent's program ended without the app stopping it: a session that had opened says the agent was ended,
     /// one that had not says it did not start, each with the last line the agent wrote; either offers to start again.
     pub(crate) fn acp_ended(&self, tab: &AgentTab, stderr: &str) {
-        let source = {
+        let (source, opened) = {
             let mut state = tab.state.borrow_mut();
             let path = state.source().tab_session().map(crate::driven::Driven::kind);
             if !matches!(path, Some(PathKind::Acp | PathKind::Codex | PathKind::OpenCode)) {
                 return;
             }
-            state.end()
+            // A server's session answers the handle's reads from what it kept, so the thread says it first.
+            let opened = state.thread().session().is_some()
+                || state
+                    .source()
+                    .handle()
+                    .is_some_and(|handle| handle.session_id().is_some());
+            (state.end(), opened)
         };
-        let opened = source.handle().is_some_and(|handle| handle.session_id().is_some());
         source.end();
         tab.set_problem(Some(ended_problem(opened, stderr)));
     }

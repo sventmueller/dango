@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "只有在你信任此文件夹后，终端才会启动。";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "终端在远程工作区中只会在你允许于服务器上运行程序后启动。";
 "Ob die Nachricht ankam, bleibt unklar." = "不清楚该消息是否已送达。";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "智能体未在服务器上启动: {}";

@@ -173,7 +173,7 @@ fn a_launch_starts_on_the_agents_thread_or_says_it_did_not() {
         remote_control: None,
         rewind: None,
     };
-    assert_eq!(start(&hub, &missing), Launched::NotStarted);
+    assert!(matches!(start(&hub, &missing), Launched::NotStarted(_)));
     let Launched::Started(session) = start(&hub, &claude_stand_in(dir.path())) else {
         panic!("the stand-in starts");
     };

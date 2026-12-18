@@ -353,6 +353,7 @@ impl Start {
                         mirror.link = Link::Older;
                     }
                     agents.mirrors.insert(session, mirror);
+                    let _ = self.back.with(|cx| super::catch_up(cx, session));
                     (self.done)(Ok(session));
                 }
                 (super::calls::Start::There(_) | super::calls::Start::Unclear, _) => {

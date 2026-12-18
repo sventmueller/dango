@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminal chỉ khởi động khi bạn tin cậy thư mục này.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminal chỉ khởi động trong không gian làm việc từ xa sau khi bạn cho phép chạy chương trình trên máy chủ.";
 "Ob die Nachricht ankam, bleibt unklar." = "Không rõ tin nhắn đã đến hay chưa.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Tác nhân chưa khởi động trên máy chủ: {}";

@@ -3547,3 +3547,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "The terminal starts only once you trust this folder.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "The terminal only starts in a remote workspace once you allow programs to run on the server.";
 "Ob die Nachricht ankam, bleibt unklar." = "It stays unclear whether the message arrived.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "The agent did not start on the server: {}";

@@ -357,7 +357,10 @@ fn reopen(root: PathBuf, key: AgentKey) {
         soon(
             "the closed session opens again from the panel",
             || {
-                stand_in().args().iter().any(|a| *a == format!("--resume={SESSION}"))
+                // The server resumes a conversation it finds a transcript of; the stand-in writes none, so the
+                // server starts it again under the same id (E437).
+                (stand_in().args().iter())
+                    .any(|a| *a == format!("--resume={SESSION}") || *a == format!("--session-id={SESSION}"))
                     && ide_ui_agent::all()
                         .iter()
                         .any(|t| t.session_id().as_deref() == Some(SESSION) && t.probe().is_live())

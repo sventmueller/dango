@@ -63,6 +63,10 @@ pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: 
 /// Makes `controller`'s window show `list` of `source`; an agent tab that lost its session as the server started
 /// again joins it once the server runs its tab again (F1).
 pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &TabList, source: &Source) {
+    // Saved tabs open one per frame; planned before the last, the server's tabs would open beside them.
+    if controller.restoring().later() || controller.restoring().restoring_editor_tabs() {
+        return;
+    }
     let shown = shown(controller);
     let (steps, running) = {
         let mut kept = cx.server_tabs().kept.borrow_mut();
@@ -112,7 +116,7 @@ fn shown(controller: &WindowController) -> Vec<(Shown, TabId)> {
                     title: view.label(),
                     conversation: None,
                     agent: None,
-                    terminal: view.joined().server,
+                    terminal: view.joined().server.or_else(|| ide_ui_terminal::rejoins(&view)),
                     started: view.is_started(),
                 },
                 id,

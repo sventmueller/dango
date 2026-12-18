@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "Terminalen startar först när du litar på den här mappen.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "Terminalen startar i en fjärrarbetsyta först när du tillåter att program körs på servern.";
 "Ob die Nachricht ankam, bleibt unklar." = "Det är fortfarande oklart om meddelandet kom fram.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "Agenten startade inte på servern: {}";

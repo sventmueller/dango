@@ -3509,3 +3509,4 @@
 "Das Terminal startet erst, wenn du diesem Ordner vertraust." = "لا تبدأ الطرفية إلا بعد أن تثق بهذا المجلد.";
 "Das Terminal startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen." = "لا تبدأ الطرفية في مساحة عمل بعيدة إلا بعد أن تسمح بتشغيل البرامج على الخادم.";
 "Ob die Nachricht ankam, bleibt unklar." = "يبقى غير واضح ما إذا كانت الرسالة قد وصلت.";
+"Der Agent ist auf dem Server nicht gestartet: {}" = "لم يبدأ الوكيل على الخادم: {}";
