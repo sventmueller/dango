@@ -192,11 +192,23 @@ pub(crate) mod dictation {
     use objc2_app_kit::NSTextView;
 
     /// The composer a dictation goes into, which shows a notice in its workspace once it closed.
-    struct Composer(Rc<dyn Fn(&str) -> bool>);
+    struct Composer(Rc<dyn ide_ui_agent::DictatedField>);
 
     impl ide_ui_dictation::DictationField for Composer {
         fn notice(&self, text: &str) -> bool {
-            (self.0)(text)
+            self.0.notice(text)
+        }
+
+        fn is_open(&self) -> bool {
+            self.0.is_open()
+        }
+
+        fn changed(&self) {
+            self.0.changed();
+        }
+
+        fn send(&self) {
+            self.0.send();
         }
     }
 
@@ -212,9 +224,13 @@ pub(crate) mod dictation {
     }
 
     /// Has `dictation` go into `text`.
-    pub(crate) fn into(dictation: &ide_ui_agent::Dictation, text: &NSTextView, notice: Rc<dyn Fn(&str) -> bool>) {
+    pub(crate) fn into(
+        dictation: &ide_ui_agent::Dictation,
+        text: &NSTextView,
+        field: Rc<dyn ide_ui_agent::DictatedField>,
+    ) {
         if let Some(mic) = dictation.kept.downcast_ref::<ide_ui_dictation::Mic>() {
-            ide_ui_dictation::register(Rc::new(Composer(notice)), text, mic, &dictation.line);
+            ide_ui_dictation::register(Rc::new(Composer(field)), text, mic, &dictation.line);
         }
     }
 

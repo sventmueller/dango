@@ -651,7 +651,8 @@ impl ThreadController {
         if !self.takes_prompts() {
             return;
         }
-        if self.ivars().dictating.get() && crate::voice::send_dictation(self.mtm(), &self.session()) {
+        let dictating = self.ivars().dictating.get();
+        if dictating && crate::voice::send_dictation(self.mtm(), &self.session()) {
             return;
         }
         let Some(bar) = self.ivars().bar.get() else { return };
@@ -668,7 +669,7 @@ impl ThreadController {
             bar.set_typed("");
             self.show_images();
             self.prompt(text, images);
-        } else if self.ivars().feed.borrow().working() {
+        } else if !dictating && self.ivars().feed.borrow().working() {
             self.stop();
         }
     }

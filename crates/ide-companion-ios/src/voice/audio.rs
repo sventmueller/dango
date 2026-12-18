@@ -39,6 +39,9 @@ pub(crate) type Mic = Arc<dyn Fn(Vec<i16>) + Send + Sync>;
 /// Told when the last scheduled answer finished playing, called on an audio thread.
 pub(crate) type Drained = Arc<dyn Fn() + Send + Sync>;
 
+/// How loud an answer plays on while a sound over it is judged.
+const DUCKED: f32 = 0.35;
+
 /// Sets up the session for a call: microphone and speaker, Bluetooth hands-free, the speaker rather than the earpiece.
 pub(crate) fn activate() -> Result<(), String> {
     activate_in(true)
@@ -111,6 +114,8 @@ pub(crate) struct Audio {
     pending: Arc<AtomicUsize>,
     /// Frames scheduled since the player last started.
     scheduled: Cell<u64>,
+    /// The frames played when the answer was paused, while it is.
+    held: Cell<Option<u64>>,
     observers: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
 }
 
@@ -147,6 +152,7 @@ impl Audio {
             drained,
             pending: Arc::new(AtomicUsize::new(0)),
             scheduled: Cell::new(0),
+            held: Cell::new(None),
             observers: RefCell::new(Vec::new()),
         };
         audio.run()?;
@@ -187,6 +193,8 @@ impl Audio {
             self.player.play();
         }
         self.scheduled.set(0);
+        self.held.set(None);
+        self.set_volume(1.0);
         Ok(())
     }
 
@@ -245,7 +253,7 @@ impl Audio {
             });
             self.player
                 .scheduleBuffer_completionHandler(&buffer, RcBlock::as_ptr(&done));
-            if !self.player.isPlaying() {
+            if self.held.get().is_none() && !self.player.isPlaying() {
                 self.player.play();
             }
         }
@@ -266,6 +274,9 @@ impl Audio {
 
     /// The frames played since the player last started.
     pub(crate) fn played(&self) -> u64 {
+        if let Some(held) = self.held.get() {
+            return held;
+        }
         // SAFETY: reading the player's clock has no requirements.
         unsafe {
             self.player
@@ -284,6 +295,36 @@ impl Audio {
             self.player.play();
         }
         self.scheduled.set(0);
+        self.held.set(None);
+        self.set_volume(1.0);
+    }
+
+    /// Plays the answer more quietly while a sound is judged.
+    pub(crate) fn duck(&self) {
+        self.set_volume(DUCKED);
+    }
+
+    /// Pauses the answer where it is.
+    pub(crate) fn hold(&self) {
+        if self.held.get().is_none() {
+            self.held.set(Some(self.played()));
+            // SAFETY: pausing a player of a running engine is allowed.
+            unsafe { self.player.pause() };
+        }
+    }
+
+    /// Plays the answer on as before [`Audio::duck`] and [`Audio::hold`].
+    pub(crate) fn release(&self) {
+        self.set_volume(1.0);
+        if self.held.take().is_some() && self.running() {
+            // SAFETY: the player is attached to the running engine.
+            unsafe { self.player.play() };
+        }
+    }
+
+    fn set_volume(&self, volume: f32) {
+        // SAFETY: the mixer takes any volume from 0 to 1.
+        unsafe { self.engine.mainMixerNode().setOutputVolume(volume) };
     }
 
     /// Calls `f` on the main thread for interruptions and route changes.

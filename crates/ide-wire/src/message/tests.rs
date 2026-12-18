@@ -99,7 +99,7 @@ fn the_handshake_refuses_a_client_too_new_or_too_old() {
 }
 
 /// The variants of [`Call`], which [`variant`] numbers.
-const VARIANTS: usize = 47;
+const VARIANTS: usize = 48;
 
 /// The variant's place in [`network_rights`]; without a wildcard, a new variant fails to compile here too.
 fn variant(call: &Call) -> usize {
@@ -151,6 +151,7 @@ fn variant(call: &Call) -> usize {
         Call::RenameTab { .. } => 44,
         Call::MoveTab { .. } => 45,
         Call::RegisterTab(_) => 46,
+        Call::RestartIfIdle => 47,
     }
 }
 
@@ -325,6 +326,7 @@ fn tab_rights() -> Vec<(Call, Reach)> {
             }),
             any,
         ),
+        (Call::RestartIfIdle, any),
     ]
 }
 

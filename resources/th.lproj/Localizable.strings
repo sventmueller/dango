@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "ไปยังคำขอ";
 "Filtern" = "กรอง";
 "Sitzung neu starten" = "เริ่มเซสชันใหม่";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "เริ่มเซสชันใหม่หรือไม่ คำสั่งและเอเจนต์ที่ยังทำงานอยู่เบื้องหลังจะสิ้นสุดลง";
 "Änderungen gelten sofort." = "การเปลี่ยนแปลงมีผลทันที";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "เอเจนต์นี้ไม่สามารถทำเซสชันต่อได้";
 "Erst wenn der Agent fertig ist." = "เมื่อเอเจนต์เสร็จแล้วเท่านั้น";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "ผ่าน Tailscale หรือทันเนล iPhone จะเข้าถึงเซิร์ฟเวอร์ได้โดยไม่ต้องอ้อมผ่าน iCloud";
 "„{}“ entfernen?" = "เอา “{}” ออกหรือไม่";
 "„{}“ ist jetzt direkt erreichbar." = "ตอนนี้เข้าถึง “{}” ได้โดยตรงแล้ว";
+"„{}“ verbinden" = "เชื่อมต่อกับ “{}”";
 "„{}“ vergessen" = "ลืม “{}”";
 "{} Server …" = "เซิร์ฟเวอร์ {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "เซิร์ฟเวอร์ {} บน {} ถูกติดตั้งโดยผู้อื่น";

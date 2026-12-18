@@ -1,12 +1,10 @@
-## Serwer
-- Serwer przechowuje teraz karty agentów i terminali obszarów roboczych, które obsługuje. Karta otwarta na Macu lub iPhonie jest wszędzie tą samą kartą, także w obszarach roboczych na serwerach zdalnych, a karta w folderze, któremu jeszcze nie ufasz, jest pokazywana jako zablokowana, dopóki mu nie zaufasz.
-- Mac i iPhone pozostają przy serwerze mimo zmian sieci, ponownych uruchomień i ponownych połączeń: prompt jest wysyłany tylko raz, żadna aktualizacja nie ginie, a gdy nie wiadomo, czy wiadomość dotarła, aplikacja o tym mówi, zamiast wysyłać ją ponownie.
-
 ## iPhone
-- iPhone odczytuje karty z serwera, więc wątek otwarty na Macu pojawia się od razu.
-
-## Pod maską
-- Aplikacja wywołuje system przez sprawdzone interfejsy w większej liczbie miejsc, a CloudKit i Dostępność przez przejrzane powiązania.
+- Rozmowa głosowa o wszystkich projektach jest stworzona do samochodu: hałas już jej nie przerywa i nie liczy się jako słowo, a odpowiedzi są krótkie i zaczynają się od stanu spraw.
+- Mówi też, nad czym pracują twoje agenty, a iPhone nie blokuje się sam podczas rozmowy.
 
 ## Agenty
-- Sprawdzono z Claude Code 2.1.352, Codex 0.179.0 i OpenCode 2.6.3.
+- Karta Claude, której nie widać, nie zatrzymuje już poleceń i agentów wciąż działających w tle; dotąd Dango mógł je zakończyć po trzech minutach.
+- To, co piszesz, gdy Codex pracuje, trafia od razu do trwającej tury, zamiast czekać na jej koniec, na Macu i iPhonie, tak jak w Claude Code.
+- Zanim sesja uruchomi się ponownie, na przykład po przełączeniu piaskownicy lub cofnięciu, Dango pyta, jeśli w tle nadal działają polecenia lub agenci, a błąd w jednej sesji na serwerze nie kończy już pozostałych.
+- Przycisk wysyłania działa też podczas dyktowania, na Macu i iPhonie: kończy dyktowanie i wysyła tekst, gdy tylko jest gotowy.
+- Sprawdzono z Claude Code 2.1.352, Codex 0.179.0 i OpenCode 2.6.4.

@@ -35,6 +35,14 @@ enum Way {
 }
 
 impl World {
+    /// Has a prompt wait in session `session` behind its running turn, which those after it do not overtake; the next
+    /// run of the server does not know it.
+    pub(super) fn hold_queue(&self, session: u64) {
+        let prompt = ide_session::Prompt::new("holds the queue");
+        let held = super::super::state::command(&self.server().hub, session, &ide_session::Command::Send(prompt));
+        assert!(matches!(held, Some(ide_session::Reply::Sent(Ok(_)))), "{held:?}");
+    }
+
     /// The server takes command `id`, which waits in the iPhone's outbox, as either way would: its id goes on the disk.
     pub(super) fn begin(&self, id: &str) {
         let sent = self.phone.outbox.get(id).expect("the prompt waits").command.sent;
@@ -79,12 +87,14 @@ impl World {
     }
 }
 
-/// A tab whose agent works on a first prompt; the iPhone, cut off, sends a prompt with two photos behind it, which the
+/// A tab whose agent works on a first prompt with another waiting behind it; the iPhone, cut off, sends a prompt with
+/// two photos, which waits behind both and which the
 /// crash cuts at `cut`; then the server starts again and the iPhone comes back the way `way` goes. Gives the world,
 /// the prompt's id and its line.
 fn cut_off(cut: Cut, way: Way) -> (World, String, String) {
     let (mut world, _, tab) = World::with_tab(&format!("e2e-cut-{cut:?}-{way:?}").to_lowercase());
     world.send("works on this");
+    world.hold_queue(tab.session.expect("runs"));
     world.net.direct = false;
     world.sky().set_offline(true);
     let id = world.send_with("look at these", 2);
@@ -191,6 +201,30 @@ fn a_prompt_its_idle_agent_took_before_the_crash_does_not_run_again_once_its_tab
     world.settle(Way::Direct);
     assert_eq!(
         world.images_with("took it at once"),
+        [photo(&id, 0)],
+        "it ran once, before the crash"
+    );
+    world.verdict();
+}
+
+#[test]
+fn a_prompt_that_joined_the_running_turn_before_the_crash_does_not_run_again() {
+    let (mut world, _, tab) = World::with_tab("e2e-joined-handoff");
+    world.send("works on this");
+    world.net.direct = false;
+    world.sky().set_offline(true);
+    let id = world.send_with("joined the turn", 1);
+    assert_eq!(world.hand_over(&id), Handled::Done, "the busy agent took it");
+    assert!(
+        !world.server().hub.agents().holds_prompt(&id),
+        "it went to the agent, the server keeps no copy to send later"
+    );
+    world.server().hub.companion().once().flush();
+    world.crash();
+    crate::tabs::serve::start(&world.server().hub, &tab.id, None).expect("a client starts the tab again");
+    world.settle(Way::Direct);
+    assert_eq!(
+        world.images_with("joined the turn"),
         [photo(&id, 0)],
         "it ran once, before the crash"
     );

@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Μετάβαση στο αίτημα";
 "Filtern" = "Φιλτράρισμα";
 "Sitzung neu starten" = "Επανεκκίνηση συνεδρίας";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Επανεκκίνηση της συνεδρίας; Οι εντολές και οι πράκτορες που εκτελούνται ακόμη στο παρασκήνιο θα τερματιστούν.";
 "Änderungen gelten sofort." = "Οι αλλαγές ισχύουν αμέσως.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Αυτός ο πράκτορας δεν μπορεί να συνεχίσει μια συνεδρία.";
 "Erst wenn der Agent fertig ist." = "Μόνο αφού ολοκληρώσει ο πράκτορας.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Μέσω Tailscale ή ενός tunnel, το iPhone φτάνει σε έναν διακομιστή χωρίς να περνά από το iCloud.";
 "„{}“ entfernen?" = "Αφαίρεση του «{}»;";
 "„{}“ ist jetzt direkt erreichbar." = "Το «{}» είναι πλέον προσβάσιμο απευθείας.";
+"„{}“ verbinden" = "Σύνδεση με «{}»";
 "„{}“ vergessen" = "Διαγραφή του «{}»";
 "{} Server …" = "Διακομιστής {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Τον διακομιστή {} στο {} τον εγκατέστησε κάποιος άλλος";

@@ -114,6 +114,26 @@ pub(crate) struct Agents {
     resuming: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
+/// Ends the session and lets go of everything the book holds of it.
+fn end_session(book: &mut Book, session: SessionId) {
+    if let Some(hub) = book.hub.upgrade() {
+        hub.tabs().session_ended(session.get());
+    }
+    if let Some(mut driver) = book.registry.remove(session) {
+        driver.stop();
+    }
+    kept::lock(&book.kept).ended(session.get());
+    book.keepers.remove(&session);
+    book.launches.remove(&session);
+    book.watches.remove(&session);
+    book.parked.remove(&session);
+    book.checkpoints.remove(&session);
+    book.choices.remove(&session);
+    for followed in book.followers.values_mut() {
+        followed.retain(|(followed, _)| *followed != session);
+    }
+}
+
 impl Agents {
     pub(crate) fn new(hub: Weak<Hub>) -> Agents {
         Agents {
@@ -229,6 +249,17 @@ impl Agents {
         self.post(Queued::answered(kind, Pending::new(answer), job));
     }
 
+    /// [`Agents::answered`] for a job that works on `session` alone.
+    fn answered_of(
+        &self,
+        session: SessionId,
+        kind: Kind,
+        answer: Answer,
+        job: impl FnOnce(&mut Book, Pending) + Send + 'static,
+    ) {
+        self.post(Queued::answered(kind, Pending::new(answer), job).of(session));
+    }
+
     fn setup(&self) -> worker::Setup {
         worker::Setup {
             hub: self.hub.clone(),
@@ -291,8 +322,8 @@ impl Agents {
             Command::StopTurn | Command::StopTask(_) | Command::Unsubscribe(_) => Kind::Control,
             _ => Kind::Request(bytes),
         };
-        self.answered(kind, answer, move |book, answer| {
-            let session = SessionId::new(id);
+        let session = SessionId::new(id);
+        self.answered_of(session, kind, answer, move |book, answer| {
             // Reading the thread, as the iPhone bridge does every round, leaves a released session asleep.
             if let Some(parked) = book.parked.get(&session) {
                 let asleep = match &command {
@@ -312,6 +343,7 @@ impl Agents {
             let there = book.launches.get(&session).and_then(|launch| launch.there.clone());
             let command = match (command, there) {
                 (Command::Send(prompt), Some(there)) => Command::Send(on_this_machine(prompt, there)),
+                (Command::Join(prompt), Some(there)) => Command::Join(on_this_machine(prompt, there)),
                 (command, _) => command,
             };
             let unsubscribed = match &command {
@@ -320,7 +352,16 @@ impl Agents {
             };
             let keyed = matches!(command, Command::SubscribeAs(_));
             let sent = match (&command, key) {
-                (Command::Send(prompt), Some(key)) => Some(waiting::before(book, session, key, prompt)),
+                (Command::Send(prompt) | Command::Join(prompt), Some(key)) => {
+                    Some(waiting::before(book, session, key, prompt))
+                }
+                (Command::Steer(message), Some(key)) => {
+                    let prompt = ide_session::Prompt {
+                        message: message.clone(),
+                        ..ide_session::Prompt::default()
+                    };
+                    Some(waiting::before(book, session, key, &prompt))
+                }
                 _ => None,
             };
             let reply = book.registry.get_mut(session).map(|driver| driver.apply(command));
@@ -365,10 +406,14 @@ impl Agents {
     }
 
     fn run_handle(&self, id: u64, bytes: usize, call: HandleCall, answer: Answer) {
-        self.answered(Kind::Request(bytes), answer, move |book, answer| {
-            let session = SessionId::new(id);
+        let session = SessionId::new(id);
+        self.answered_of(session, Kind::Request(bytes), answer, move |book, answer| {
             if let (HandleCall::SessionId, Some(parked)) = (&call, book.parked.get(&session)) {
                 let reply = HandleReply::Text(parked.session_id());
+                return answer.send(Reply::Answer(serde_json::to_string(&reply).ok()));
+            }
+            if matches!(call, HandleCall::Release) {
+                let reply = HandleReply::Flag(watch::release(book, session));
                 return answer.send(Reply::Answer(serde_json::to_string(&reply).ok()));
             }
             if !watch::wake(book, session) && book.parked.contains_key(&session) {
@@ -398,36 +443,22 @@ impl Agents {
         effort: Option<String>,
         offered: std::sync::mpsc::Sender<()>,
     ) {
-        self.post(Queued::plain(
+        let session = SessionId::new(id);
+        let job = Queued::plain(
             Kind::Request(0),
             Box::new(move |book| {
-                let session = SessionId::new(id);
                 (book.choices).insert(session, choice::Wanted::new(model, effort, offered));
                 choice::settle(book, session);
             }),
-        ));
+        );
+        self.post(job.of(session));
     }
 
     /// Ends the session and lets it go.
     pub(crate) fn end(&self, id: u64, answer: Answer) {
-        self.answered(Kind::Control, answer, move |book, answer| {
-            let session = SessionId::new(id);
-            if let Some(hub) = book.hub.upgrade() {
-                hub.tabs().session_ended(id);
-            }
-            if let Some(mut driver) = book.registry.remove(session) {
-                driver.stop();
-            }
-            kept::lock(&book.kept).ended(id);
-            book.keepers.remove(&session);
-            book.launches.remove(&session);
-            book.watches.remove(&session);
-            book.parked.remove(&session);
-            book.checkpoints.remove(&session);
-            book.choices.remove(&session);
-            for followed in book.followers.values_mut() {
-                followed.retain(|(followed, _)| *followed != session);
-            }
+        let session = SessionId::new(id);
+        self.answered_of(session, Kind::Control, answer, move |book, answer| {
+            end_session(book, session);
             answer.send(Reply::Done);
         });
     }
@@ -476,10 +507,10 @@ impl Agents {
     /// The folder of session `id` and the checkpoints it took, newest first; `None` for a session the server does not
     /// run.
     pub(crate) fn checkpoints(&self, id: u64, done: Box<dyn FnOnce(Option<Kept>) + Send>) {
-        self.post(Queued::plain(
+        let session = SessionId::new(id);
+        let job = Queued::plain(
             Kind::Request(0),
             Box::new(move |book| {
-                let session = SessionId::new(id);
                 let thread = book
                     .registry
                     .get(session)
@@ -491,7 +522,8 @@ impl Agents {
                 });
                 done(kept);
             }),
-        ));
+        );
+        self.post(job.of(session));
     }
 
     /// Drops the subscribers of a client that went away, whose sessions keep running.

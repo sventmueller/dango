@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Ugrás a kérésre";
 "Filtern" = "Szűrés";
 "Sitzung neu starten" = "Munkamenet újraindítása";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Újraindítja a munkamenetet? A háttérben még futó parancsok és ágensek ezzel leállnak.";
 "Änderungen gelten sofort." = "A módosítások azonnal érvénybe lépnek.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Ez az ügynök nem tud munkamenetet folytatni.";
 "Erst wenn der Agent fertig ist." = "Csak ha az ügynök elkészült.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Tailscale-en vagy alagúton keresztül az iPhone az iCloud kerülőútja nélkül éri el a szervert.";
 "„{}“ entfernen?" = "Eltávolítja a(z) „{}” eszközt?";
 "„{}“ ist jetzt direkt erreichbar." = "A(z) „{}” most már közvetlenül elérhető.";
+"„{}“ verbinden" = "Kapcsolódás ehhez: „{}”";
 "„{}“ vergessen" = "A(z) „{}” elfelejtése";
 "{} Server …" = "{} szerver…";
 "Den {} Server auf {} hat jemand anderes installiert" = "A(z) {} szervert a(z) {} gépen valaki más telepítette";

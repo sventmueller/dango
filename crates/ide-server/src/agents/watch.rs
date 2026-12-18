@@ -64,7 +64,7 @@ pub(super) fn observe(book: &mut Book, session: SessionId) {
             Moment::Settle { epoch, after } => {
                 let jobs = book.jobs.clone();
                 ide_core::timer::after(after, move || {
-                    jobs.send(Box::new(move |book| settled(book, session, epoch)));
+                    jobs.send_of(session, Box::new(move |book| settled(book, session, epoch)));
                 });
             }
         }
@@ -107,6 +107,8 @@ fn tell(book: &Book, session: SessionId, make: fn(&str, &str, &str) -> Notice) {
 
 /// Looks at every session for whether its CLI can be released, then again after [`CHECK_AFTER`].
 pub(super) fn consider_parking(book: &mut Book) {
+    let (jobs, again) = (book.jobs.clone(), parking(book.generation));
+    ide_core::timer::after(CHECK_AFTER, move || jobs.send(again));
     let now = Instant::now();
     let followed: HashSet<SessionId> = (book.followers.values().flatten())
         .map(|(session, _)| *session)
@@ -118,8 +120,6 @@ pub(super) fn consider_parking(book: &mut Book) {
             park(book, session);
         }
     }
-    let (jobs, again) = (book.jobs.clone(), parking(book.generation));
-    ide_core::timer::after(CHECK_AFTER, move || jobs.send(again));
 }
 
 /// [`consider_parking`] as a job for the book of `generation`, which a later book ignores as it runs its own.
@@ -143,6 +143,21 @@ fn releasable(book: &Book, session: SessionId) -> bool {
         && driver
             .parkable()
             .is_some_and(|handle| handle.process_id().is_some() && !handle.has_process_work())
+}
+
+/// Ends the session for the client whose tab rests out of view, in the same job that finds it resting, so no prompt
+/// or background work can begin in between; false when it works or another client follows it, which keeps it.
+pub(super) fn release(book: &mut Book, session: SessionId) -> bool {
+    if !book.parked.contains_key(&session) {
+        let clients = (book.followers.values())
+            .filter(|held| held.iter().any(|(followed, _)| *followed == session))
+            .count();
+        if clients > 1 || !releasable(book, session) {
+            return false;
+        }
+    }
+    super::end_session(book, session);
+    true
 }
 
 pub(super) fn park(book: &mut Book, session: SessionId) {

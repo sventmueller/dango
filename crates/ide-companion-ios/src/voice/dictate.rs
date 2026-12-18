@@ -66,6 +66,11 @@ impl Recording {
         }
     }
 
+    /// Whether the recording reached its longest.
+    pub(crate) fn is_full(&self) -> bool {
+        self.samples.lock().is_ok_and(|samples| samples.len() >= MOST_SAMPLES)
+    }
+
     /// Closes the microphone; gives what it heard, nothing for a slip.
     pub(crate) fn finish(self) -> Option<Vec<i16>> {
         self.audio.stop();

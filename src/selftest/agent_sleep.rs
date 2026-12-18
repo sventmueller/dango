@@ -18,6 +18,9 @@ printf '%s\n' "$@" >> parking-args.txt
 printf '%s\n' '{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000091","cwd":"/","model":"claude-haiku-5-5","permissionMode":"default","tools":[]}'
 while IFS= read -r frame; do
     case "$frame" in
+        *background*) (sleep 300; :) > /dev/null 2>&1 & ;;
+    esac
+    case "$frame" in
         *'"type":"user"'*)
             printf '%s\n' '{"type":"assistant","message":{"id":"resumed","content":[{"type":"text","text":"resumed reply"}]},"parent_tool_use_id":null}'
             printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"resumed reply","session_id":"00000000-0000-4000-8000-000000000091"}'
@@ -150,6 +153,84 @@ fn resume(root: PathBuf, key: AgentKey) {
                     started.elapsed().as_millis(),
                     std::fs::read_to_string(root.join("parking-args.txt")).unwrap_or_default()
                 ),
+            );
+            background(root, key);
+        },
+    );
+}
+
+/// How often the stand-in started.
+fn starts(root: &std::path::Path) -> usize {
+    std::fs::read_to_string(root.join("parking-args.txt"))
+        .unwrap_or_default()
+        .matches("--output-format")
+        .count()
+}
+
+/// The sandbox switch starts the session again, so it asks first while a command runs in the background.
+fn background(root: PathBuf, key: AgentKey) {
+    let Some(tab) = tab_of(key) else {
+        return give_up(NAME, "the resumed tab is open");
+    };
+    let replies = move || {
+        tab_of(key).map_or(0, |tab| {
+            let thread = tab.view_snapshot();
+            let entries = thread.entries(&ide_thread::Lane::Main).iter();
+            entries
+                .filter(|entry| matches!(&entry.kind, ide_thread::EntryKind::AgentMessage(_)))
+                .count()
+        })
+    };
+    let before = replies();
+    tab.set_draft("run something in the background");
+    tab.submit();
+    helpers::wait_until(
+        move || replies() > before && tab_of(key).is_some_and(|tab| tab.status() == ide_thread::Status::Idle),
+        move |answered| {
+            let Some(tab) = tab_of(key).filter(|_| answered) else {
+                return give_up(NAME, "the command in the background started");
+            };
+            let started = starts(&root);
+            let asked = helpers::answer_alert_saying(question(), objc2_app_kit::NSAlertSecondButtonReturn);
+            tab.toggle_sandbox();
+            helpers::wait_until(
+                move || asked.get(),
+                move |asked| {
+                    check(
+                        "the sandbox switch asks while a command runs in the background",
+                        asked,
+                        "",
+                    );
+                    let live = tab_of(key).is_some_and(|tab| tab.probe().is_live());
+                    check(
+                        "declined, the session and its command run on",
+                        live && starts(&root) == started,
+                        format!("live {live}, {started} starts, now {}", starts(&root)),
+                    );
+                    agreed(root, key, started);
+                },
+            );
+        },
+    );
+}
+
+fn question() -> String {
+    splat_i18n::t("Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei.").to_owned()
+}
+
+fn agreed(root: PathBuf, key: AgentKey, started: usize) {
+    let Some(tab) = tab_of(key) else {
+        return give_up(NAME, "the tab is still open");
+    };
+    let asked = helpers::answer_alert_saying(question(), objc2_app_kit::NSAlertFirstButtonReturn);
+    tab.toggle_sandbox();
+    helpers::wait_until(
+        move || starts(&root) > started && tab_of(key).is_some_and(|tab| tab.probe().is_live()),
+        move |again| {
+            check(
+                "agreed, the session starts again with the sandbox",
+                again && asked.get(),
+                "",
             );
             finish(NAME);
         },

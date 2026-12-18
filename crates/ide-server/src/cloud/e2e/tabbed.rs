@@ -20,7 +20,7 @@ use crate::tabs::owned::{Remembered, Trust};
 const INIT: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ID","response":{"commands":[],"models":[],"account":{},"output_style":"default"}}}"#;
 
 /// A `claude` stand-in in `dir`: it takes every prompt and never ends a turn, so the first prompt of a session goes
-/// out and those after it wait; it confirms every control request unless a file `mute` lies beside it, and adds the
+/// out and the iPhone's after it join its turn; it confirms every control request unless a file `mute` lies beside it, and adds the
 /// arguments of each start as a line to `args.log`. Each prompt it takes goes to `received.log` and, as the CLI keeps
 /// it, to the transcript of its conversation in `transcripts`; while a file `replay` lies beside it, it sends each
 /// prompt back as the CLI's `--replay-user-messages` does, and a resume first sends the transcript's prompts back.

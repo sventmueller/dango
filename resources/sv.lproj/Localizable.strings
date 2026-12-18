@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Gå till förfrågan";
 "Filtern" = "Filtrera";
 "Sitzung neu starten" = "Starta om session";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Vill du starta om sessionen? Kommandon och agenter som fortfarande körs i bakgrunden avslutas.";
 "Änderungen gelten sofort." = "Ändringar gäller direkt.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Den här agenten kan inte fortsätta en session.";
 "Erst wenn der Agent fertig ist." = "Först när agenten är klar.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Via Tailscale eller en tunnel når iPhonen en server utan omvägen via iCloud.";
 "„{}“ entfernen?" = "Vill du ta bort ”{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "”{}” kan nu nås direkt.";
+"„{}“ verbinden" = "Anslut till ”{}”";
 "„{}“ vergessen" = "Glöm ”{}”";
 "{} Server …" = "{}-server…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{}-servern på {} installerades av någon annan";

@@ -1,12 +1,10 @@
-## Server
-- Server teraz uchováva taby agentov a terminálov pracovných priestorov, ktoré prevádzkuje. Tab otvorený na Macu alebo iPhone je všade ten istý tab, aj pri pracovných priestoroch na vzdialených serveroch, a tab v priečinku, ktorému ešte nedôverujete, sa zobrazuje zamknutý, kým mu nebudete dôverovať.
-- Mac a iPhone zostávajú so serverom pri zmenách siete, reštartoch aj opätovných pripojeniach: prompt odíde iba raz, žiadna aktualizácia sa nestratí, a kde zostáva nejasné, či správa dorazila, aplikácia to povie namiesto toho, aby ju poslala znova.
-
 ## iPhone
-- iPhone číta taby zo servera, takže vlákno otvorené na Macu sa zobrazí hneď.
-
-## Pod kapotou
-- Aplikácia volá systém na viacerých miestach cez overené rozhrania a CloudKit a Prístupnosť cez skontrolované väzby.
+- Hlasový rozhovor o všetkých projektoch je stvorený do auta: hluk ho už nepreruší a nepočíta sa ako slovo a odpovede sú krátke a najprv povedia, ako veci stoja.
+- Povie vám aj, na čom vaši agenti pracujú, a iPhone sa počas rozhovoru sám nezamkne.
 
 ## Agenti
-- Overené s Claude Code 2.1.352, Codex 0.179.0 a OpenCode 2.6.3.
+- Karta Claude, ktorú nevidno, už nezastaví príkazy a agentov, ktorí ešte bežia na pozadí; doteraz ich Dango mohol po troch minútach ukončiť.
+- Čo napíšete, kým Codex pracuje, ide rovno do prebiehajúceho ťahu a nečaká na jeho koniec, na Macu aj iPhone, rovnako ako pri Claude Code.
+- Skôr než sa relácia spustí znova, napríklad pri prepnutí sandboxu alebo pretočení späť, Dango sa opýta, ak na jej pozadí ešte bežia príkazy alebo agenti, a chyba v jednej relácii na serveri už neukončí ostatné.
+- Tlačidlo odoslania funguje na Macu aj iPhone aj počas diktovania: ukončí ho a odošle text hneď, ako je k dispozícii.
+- Overené s Claude Code 2.1.352, Codex 0.179.0 a OpenCode 2.6.4.

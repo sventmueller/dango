@@ -47,7 +47,7 @@ impl Agents {
             return self.run_command(client, id, bytes, (command, None), answer);
         }
         let key = format!("session:{once}");
-        let keyed = matches!(command, Command::Send(_)).then(|| Keyed {
+        let keyed = matches!(command, Command::Send(_) | Command::Join(_) | Command::Steer(_)).then(|| Keyed {
             key: once.to_owned(),
             once: Some(key.clone()),
         });

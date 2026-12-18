@@ -395,10 +395,15 @@ impl AgentTab {
             }
             return;
         }
-        let source = self.state.borrow_mut().end();
-        source.end();
-        self.launcher.start(self);
-        self.overlays.refill(self);
+        crate::leave::to_end(self, |tab| {
+            if tab.state.borrow().busy() {
+                return;
+            }
+            let source = tab.state.borrow_mut().end();
+            source.end();
+            tab.launcher.start(tab);
+            tab.overlays.refill(tab);
+        });
     }
 }
 

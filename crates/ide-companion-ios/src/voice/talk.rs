@@ -1,5 +1,5 @@
-//! One conversation with the Realtime API: the connection, the sound and the functions; the server hears when the
-//! user's turn ends.
+//! One conversation with the Realtime API: the connection, the sound and the functions; what the microphone picks up
+//! is judged in `listen`.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -19,14 +19,17 @@ use super::{Hub, Phase};
 use crate::app::with_cloud;
 use crate::consent::{self, Consent, Verdict};
 use crate::cost::{self, Usage};
+use crate::hearing::Heard;
 use crate::look::guarded;
 
 /// Quiet this long ends the conversation, since every minute costs (R104).
 const SILENCE: Duration = Duration::from_secs(120);
 /// A command still waiting this long means the Mac is asleep or off (R105).
 const MAC_WAIT: Duration = Duration::from_secs(15);
-/// How long a call that needs the user's yes waits for the transcript of their answer.
+/// How long a call the user said yes to waits for the transcript of what they said since.
 const TRANSCRIPT_WAIT: Duration = Duration::from_secs(5);
+/// What the model is told of a call the user's last words could not be understood for.
+const UNHEARD: &str = "not confirmed: the user's answer could not be understood; ask again";
 /// About fifteen seconds of microphone chunks kept until the session is configured.
 const BACKLOG: usize = 300;
 
@@ -72,7 +75,7 @@ impl Gate {
 
 /// The way back to the conversation on the main thread from the socket's and the audio's threads.
 #[derive(Clone)]
-struct Back(Arc<MainThreadBound<Weak<Talk>>>);
+pub(super) struct Back(Arc<MainThreadBound<Weak<Talk>>>);
 
 impl Back {
     fn run(&self, f: impl FnOnce(&Rc<Talk>) + Send + 'static) {
@@ -85,7 +88,7 @@ impl Back {
         });
     }
 
-    fn later(&self, after: Duration, f: impl FnOnce(&Rc<Talk>) + Send + 'static) {
+    pub(super) fn later(&self, after: Duration, f: impl FnOnce(&Rc<Talk>) + Send + 'static) {
         let back = self.clone();
         let when = DispatchTime::try_from(after).unwrap_or(DispatchTime::NOW);
         let _ = DispatchQueue::main().after(when, move || back.run(f));
@@ -95,23 +98,30 @@ impl Back {
 pub(crate) struct Talk {
     mtm: MainThreadMarker,
     hub: Weak<Hub>,
-    back: Back,
+    pub(super) back: Back,
     gate: Arc<Gate>,
-    audio: RefCell<Option<Audio>>,
+    pub(super) audio: RefCell<Option<Audio>>,
     configured: Cell<bool>,
-    responding: Cell<bool>,
-    calls: Cell<usize>,
+    /// An answer was asked for or is being written.
+    pub(super) responding: Cell<bool>,
+    pub(super) calls: Cell<usize>,
+    pub(super) heard: RefCell<Heard>,
     /// Whether a function of the running round read something or failed, so the model has to speak about it.
     speak_after: Cell<bool>,
+    /// Whether a function of the running round acted, which a tone confirms.
+    chime_after: Cell<bool>,
     usage: Cell<Usage>,
     /// The answer playing and the frame it started at.
     item: RefCell<Option<(String, u64)>>,
-    last: Cell<Instant>,
-    tell_when_done: Cell<bool>,
+    /// The user cut off the answer being written, so what still arrives of it is neither played nor carried out.
+    pub(super) cut: Cell<bool>,
+    pub(super) last: Cell<Instant>,
+    /// The model has to answer once nothing else runs.
+    pub(super) tell_when_done: Cell<bool>,
     ended: Cell<bool>,
-    consent: RefCell<Consent>,
-    /// Calls that need the user's yes, waiting for the transcript of their answer.
-    awaiting: RefCell<Vec<Call>>,
+    pub(super) consent: RefCell<Consent>,
+    /// Calls the user said yes to, waiting for the transcript of what they said since, which may take it back.
+    pub(super) awaiting: RefCell<Vec<Call>>,
 }
 
 impl Talk {
@@ -132,9 +142,12 @@ impl Talk {
             configured: Cell::new(false),
             responding: Cell::new(false),
             calls: Cell::new(0),
+            heard: RefCell::new(Heard::default()),
             speak_after: Cell::new(false),
+            chime_after: Cell::new(false),
             usage: Cell::new(Usage::default()),
             item: RefCell::new(None),
+            cut: Cell::new(false),
             last: Cell::new(Instant::now()),
             tell_when_done: Cell::new(false),
             ended: Cell::new(false),
@@ -185,13 +198,13 @@ impl Talk {
         Ok(())
     }
 
-    fn send(&self, message: &str) {
+    pub(super) fn send(&self, message: &str) {
         if let Some(socket) = self.gate.socket.get() {
             socket.send(message);
         }
     }
 
-    fn show(&self, phase: Phase) {
+    pub(super) fn show(&self, phase: Phase) {
         if let Some(hub) = self.hub.upgrade() {
             hub.show(phase, "");
         }
@@ -201,32 +214,32 @@ impl Talk {
         match event {
             Event::Created => self.send(&realtime::configure(&crate::look::language())),
             Event::Updated => self.configured(),
-            Event::SpeechStarted => {
-                self.last.set(Instant::now());
-                self.interrupt();
-                self.show(Phase::Listening);
-            }
-            Event::SpeechStopped => {
-                self.last.set(Instant::now());
-                self.show(Phase::Thinking);
-            }
-            Event::Committed(item) => self.consent.borrow_mut().committed(item),
-            Event::Transcribed { item, text } => {
-                self.consent.borrow_mut().transcribed(&item, text);
-                self.judge_awaiting();
-            }
+            Event::SpeechStarted => self.sound_began(),
+            Event::SpeechStopped => self.sound_ended(),
+            Event::Committed(item) => self.committed(item),
+            Event::Transcribed { item, text } => self.transcribed(&item, text),
             Event::ResponseStarted => self.responding.set(true),
             Event::Audio { item, samples } => self.speak(item, &samples),
-            Event::ResponseDone { calls, usage } => {
+            Event::ResponseDone {
+                calls,
+                usage,
+                cancelled,
+            } => {
                 let mut total = self.usage.get();
                 total.add(usage);
                 self.usage.set(total);
-                self.done(calls);
+                self.done(calls, cancelled);
             }
-            Event::Error { code, message } => {
+            Event::Error { answer, code, message } => {
                 eprintln!("companion: realtime error {code}: {message}");
                 if !self.configured.get() || code == "invalid_api_key" {
                     self.end(Phase::Failed, &message);
+                } else if code == "conversation_already_has_active_response" {
+                    self.tell_when_done.set(true);
+                } else if answer {
+                    self.responding.set(false);
+                    self.cut.set(false);
+                    self.show(Phase::Listening);
                 } else if !self.responding.get() && self.calls.get() == 0 && !self.audio_playing() {
                     self.show(Phase::Listening);
                 }
@@ -243,11 +256,18 @@ impl Talk {
         self.show(Phase::Listening);
     }
 
-    fn audio_playing(&self) -> bool {
+    pub(super) fn ended(&self) -> bool {
+        self.ended.get()
+    }
+
+    pub(super) fn audio_playing(&self) -> bool {
         self.audio.borrow().as_ref().is_some_and(Audio::playing)
     }
 
     fn speak(&self, item: String, samples: &[i16]) {
+        if self.cut.get() {
+            return;
+        }
         self.last.set(Instant::now());
         self.consent.borrow_mut().spoke();
         let audio = self.audio.borrow();
@@ -261,7 +281,7 @@ impl Talk {
     }
 
     /// Stops the answer where the user cut in, and tells the server how much of it was heard.
-    fn interrupt(&self) {
+    pub(super) fn interrupt(&self) {
         let audio = self.audio.borrow();
         let Some(audio) = audio.as_ref() else { return };
         if !audio.playing() {
@@ -274,17 +294,24 @@ impl Talk {
         audio.flush();
     }
 
-    fn done(&self, calls: Vec<Call>) {
+    fn done(&self, calls: Vec<Call>, cancelled: bool) {
         self.responding.set(false);
+        let cancelled = self.cut.replace(false) || cancelled;
         self.last.set(Instant::now());
         let verdicts: Vec<Option<Verdict>> = calls
             .iter()
-            .map(|call| consent::needed(&call.name, &call.arguments).then(|| self.consent.borrow_mut().ask()))
+            .map(|call| {
+                if cancelled {
+                    return Some(Verdict::No("not carried out: the user cut in"));
+                }
+                consent::needed(&call.name, &call.arguments).then(|| self.consent.borrow_mut().ask())
+            })
             .collect();
         self.consent.borrow_mut().response_done();
+        let unsettled = self.heard.borrow().unsettled();
         if calls.is_empty() {
-            if self.tell_when_done.replace(false) {
-                self.send(&realtime::bare("response.create"));
+            if self.tell_when_done.get() {
+                self.create_when_free();
             } else if !self.audio.borrow().as_ref().is_some_and(Audio::playing) {
                 self.show(Phase::Listening);
             }
@@ -292,22 +319,23 @@ impl Talk {
         }
         self.show(Phase::Thinking);
         self.speak_after.set(false);
+        self.chime_after.set(false);
         self.calls.set(self.calls.get() + calls.len());
         let mut waits = false;
         for (call, verdict) in calls.into_iter().zip(verdicts) {
             match verdict {
-                None | Some(Verdict::Yes) => self.run(&call),
-                Some(Verdict::No(why)) => self.answered(&call.id, Outcome::refused(why)),
-                Some(Verdict::Pending) => {
+                Some(Verdict::Pending | Verdict::Yes) if unsettled => {
                     self.awaiting.borrow_mut().push(call);
                     waits = true;
                 }
+                None | Some(Verdict::Yes) => self.run(&call),
+                Some(Verdict::No(why)) => self.answered(&call.id, Outcome::refused(why)),
+                Some(Verdict::Pending) => self.answered(&call.id, Outcome::refused(UNHEARD)),
             }
         }
         if waits {
             self.back.later(TRANSCRIPT_WAIT, |talk| {
-                talk.consent.borrow_mut().give_up();
-                talk.judge_awaiting();
+                talk.refuse_awaiting(UNHEARD);
             });
         }
     }
@@ -320,16 +348,22 @@ impl Talk {
         });
     }
 
-    /// Runs or refuses the calls that waited for the transcript of the user's answer, once it is there.
-    fn judge_awaiting(&self) {
+    /// Runs the calls the user said yes to once it is known that they said nothing since.
+    pub(super) fn judge_awaiting(&self) {
+        if self.heard.borrow().unsettled() {
+            return;
+        }
         let calls = std::mem::take(&mut *self.awaiting.borrow_mut());
         for call in calls {
-            let verdict = self.consent.borrow_mut().decide();
-            match verdict {
-                Verdict::Yes => self.run(&call),
-                Verdict::No(why) => self.answered(&call.id, Outcome::refused(why)),
-                Verdict::Pending => self.awaiting.borrow_mut().push(call),
-            }
+            self.run(&call);
+        }
+    }
+
+    /// Refuses the calls that wait, telling the model `why`.
+    pub(super) fn refuse_awaiting(&self, why: &str) {
+        let calls = std::mem::take(&mut *self.awaiting.borrow_mut());
+        for call in calls {
+            self.answered(&call.id, Outcome::refused(why));
         }
     }
 
@@ -339,8 +373,12 @@ impl Talk {
         }
         self.send(&realtime::output(call, &outcome.result));
         match outcome.command {
-            Some(command) => self.watch(command),
-            None if outcome.carried => {}
+            Some(command) => {
+                self.chime_after.set(true);
+                self.watch(command);
+            }
+            None if outcome.quiet => {}
+            None if outcome.carried => self.chime_after.set(true),
             None => self.speak_after.set(true),
         }
         let left = self.calls.get().saturating_sub(1);
@@ -350,8 +388,10 @@ impl Talk {
         }
         // A command the Mac took needs no spoken confirmation: the model announced it, and a second answer would
         // re-bill the whole conversation (R104).
-        if self.speak_after.get() || self.tell_when_done.replace(false) {
-            self.send(&realtime::bare("response.create"));
+        if self.speak_after.get() || self.tell_when_done.get() {
+            self.create_when_free();
+        } else if !self.chime_after.get() {
+            self.show(Phase::Listening);
         } else if let Some(audio) = self.audio.borrow().as_ref() {
             audio.play(&chime());
         }
@@ -385,11 +425,7 @@ impl Talk {
         self.send(&realtime::note(&format!(
             "The Mac refused the last command: {why} Tell the user briefly that it was not carried out and why."
         )));
-        if self.responding.get() || self.calls.get() > 0 {
-            self.tell_when_done.set(true);
-        } else {
-            self.send(&realtime::bare("response.create"));
-        }
+        self.create_when_free();
     }
 
     fn mac_silent(&self) {
@@ -400,11 +436,7 @@ impl Talk {
             "The Mac has not taken the command after 15 seconds. Tell the user briefly now that their Mac does not \
              answer, is probably asleep or off, and the command waits for up to ten minutes.",
         ));
-        if self.responding.get() || self.calls.get() > 0 {
-            self.tell_when_done.set(true);
-        } else {
-            self.send(&realtime::bare("response.create"));
-        }
+        self.create_when_free();
     }
 
     fn drained(&self) {
@@ -420,7 +452,9 @@ impl Talk {
             if talk.ended.get() {
                 return;
             }
-            let busy = talk.calls.get() > 0 || talk.audio.borrow().as_ref().is_some_and(Audio::playing);
+            let busy = talk.calls.get() > 0
+                || talk.heard.borrow().speaking()
+                || talk.audio.borrow().as_ref().is_some_and(Audio::playing);
             if !busy && talk.last.get().elapsed() >= SILENCE {
                 talk.end(Phase::Ended, "");
             } else {

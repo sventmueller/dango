@@ -52,6 +52,9 @@ pub enum Command {
     SetModel(String),
     /// Queues a prompt; answered with [`Reply::Sent`].
     Send(Prompt),
+    /// Hands a prompt to the turn that runs where the agent takes it there, else queues it; answered with
+    /// [`Reply::Sent`].
+    Join(Prompt),
     /// Hands a message to the turn that runs, at once; answered with [`Reply::Steered`].
     Steer(UserMessage),
     /// Stops the turn that runs; answered with [`Reply::Done`].
@@ -242,6 +245,7 @@ impl Driver {
             Command::SetOption { option, value } => Reply::Applied(self.set_option(&option, &value)),
             Command::SetModel(model) => Reply::Applied(self.set_model(&model)),
             Command::Send(prompt) => Reply::Sent(self.send(prompt)),
+            Command::Join(prompt) => Reply::Sent(self.join(prompt)),
             Command::Steer(message) => Reply::Steered(self.steer(message)),
             Command::StopTurn => {
                 self.stop_turn();

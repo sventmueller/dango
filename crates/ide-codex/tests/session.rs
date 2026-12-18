@@ -286,28 +286,6 @@ fn cancelling_interrupts_the_running_turn() {
 }
 
 #[test]
-fn a_message_during_a_turn_steers_it() {
-    let run = ready("basic", "steer");
-    run.session.send(message("slow please")).unwrap();
-    wait("the running turn", || {
-        kinds(&run.session)
-            .iter()
-            .any(|k| matches!(k, EntryKind::AgentMessage(_)))
-    });
-    run.session.send(message("and the hidden ones")).unwrap();
-    wait("the steer", || !run.last("turn/steer").is_null());
-    let steer = run.last("turn/steer");
-    assert_eq!(steer["params"]["expectedTurnId"], "turn-1");
-    std::thread::sleep(Duration::from_millis(100));
-    let users = kinds(&run.session)
-        .iter()
-        .filter(|k| matches!(k, EntryKind::UserMessage(_)))
-        .count();
-    assert_eq!(users, 2, "the echo of the steered message is not shown twice");
-    run.session.cancel();
-}
-
-#[test]
 fn questions_are_answered_by_their_ids() {
     let run = ready("basic", "ask");
     run.session.send(message("ask me")).unwrap();

@@ -190,6 +190,10 @@ pub struct Driver {
     /// Whether a later try of a prompt the path was busy for is set; any flush before it tries as well.
     retry_set: Arc<AtomicBool>,
     deliveries: delivery::Deliveries,
+    /// The prompts sent into a turn that the agent has not taken yet, by their keys in the session.
+    held: Vec<(TurnId, String)>,
+    /// The turn of the last message [`Driver::steer`] sent that did not reach the agent at once.
+    steered: Option<TurnId>,
     generation: u64,
 }
 
@@ -250,6 +254,8 @@ impl Driver {
             outbox: Vec::new(),
             retry_set: Arc::new(AtomicBool::new(false)),
             deliveries: delivery::Deliveries::default(),
+            held: Vec::new(),
+            steered: None,
             generation,
         })
     }
@@ -488,6 +494,7 @@ impl Driver {
             self.take_in(inbound, &mut signals);
         }
         self.thread = self.backend.snapshot();
+        self.settle_held();
         if !self.ready && !self.is_ended() && self.backend.is_ready() {
             self.ready = true;
             signals.push(Signal::Ready);

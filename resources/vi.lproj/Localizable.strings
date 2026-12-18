@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Đi tới Yêu cầu";
 "Filtern" = "Lọc";
 "Sitzung neu starten" = "Khởi động lại phiên";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Khởi động lại phiên? Các lệnh và tác nhân còn chạy nền sẽ kết thúc.";
 "Änderungen gelten sofort." = "Thay đổi có hiệu lực ngay.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Tác nhân này không thể tiếp tục một phiên.";
 "Erst wenn der Agent fertig ist." = "Chỉ khi tác nhân xong.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Qua Tailscale hoặc đường hầm, iPhone kết nối với máy chủ mà không phải đi vòng qua iCloud.";
 "„{}“ entfernen?" = "Xóa “{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "Giờ đây có thể kết nối trực tiếp với “{}”.";
+"„{}“ verbinden" = "Kết nối với “{}”";
 "„{}“ vergessen" = "Quên “{}”";
 "{} Server …" = "Máy chủ {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Máy chủ {} trên {} do người khác cài đặt";

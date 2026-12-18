@@ -80,6 +80,11 @@ pub(crate) fn said_yes(transcript: &str) -> bool {
         && !words.iter().any(|word| NO.contains(word))
 }
 
+/// Whether `word`, in lower case, is one that says yes or no.
+pub(crate) fn answers(word: &str) -> bool {
+    YES.contains(&word) || NO.contains(&word)
+}
+
 /// Whether function `name` with `args` acts in the user's name and so needs their yes: answers that allow or say
 /// something, prompts, and every change of an agent's permission mode (E401).
 pub(crate) fn needed(name: &str, args: &Value) -> bool {
@@ -145,13 +150,6 @@ impl Consent {
     pub(crate) fn transcribed(&mut self, item: &str, text: Option<String>) {
         if let Some(turn) = self.latest.as_mut().filter(|turn| turn.item == item) {
             turn.transcript = Some(text);
-        }
-    }
-
-    /// The transcript is not coming any more.
-    pub(crate) fn give_up(&mut self) {
-        if let Some(turn) = self.latest.as_mut().filter(|turn| turn.transcript.is_none()) {
-            turn.transcript = Some(None);
         }
     }
 
@@ -278,7 +276,7 @@ mod tests {
         consent.spoke();
         consent.committed("a".into());
         assert_eq!(consent.ask(), Verdict::Pending);
-        consent.give_up();
+        consent.transcribed("a", None);
         assert!(matches!(consent.decide(), Verdict::No(_)));
     }
 }

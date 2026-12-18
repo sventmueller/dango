@@ -28,6 +28,8 @@ pub enum HandleCall {
     SetEffort(String),
     Authenticate(String),
     HasProcessWork,
+    /// Ends the session if it rests, which the server looks at and does in one step, and says whether it did.
+    Release,
     SharesRemote,
     StartRemote,
     PairPhone,
@@ -230,6 +232,8 @@ impl HandleCall {
             }
             HandleCall::Authenticate(method) => done(HandleReply::Agent(handle.authenticate(&method))),
             HandleCall::HasProcessWork => done(HandleReply::Flag(handle.has_process_work())),
+            // Only the server's agents, which own the session, end it.
+            HandleCall::Release => done(HandleReply::Flag(false)),
             HandleCall::SharesRemote => done(HandleReply::Flag(handle.shares_remote())),
             HandleCall::StartRemote => done(HandleReply::Outcome(handle.start_remote())),
             HandleCall::PairPhone => done(HandleReply::Pairing(handle.pair_phone())),
@@ -279,5 +283,39 @@ fn run_answered(call: HandleCall, handle: &Handle, done: Box<dyn FnOnce(HandleRe
             done(HandleReply::Flag(false))
         }
         _ => done(HandleReply::Done),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A link that answers every call with what it holds.
+    struct Answers(Option<HandleReply>);
+
+    impl HandleLink for Answers {
+        fn call(&self, _: HandleCall) -> Option<HandleReply> {
+            self.0.clone()
+        }
+
+        fn call_then(&self, _: HandleCall, done: Box<dyn FnOnce(Option<HandleReply>) + Send>) {
+            done(self.0.clone());
+        }
+    }
+
+    #[test]
+    fn a_session_elsewhere_runs_work_until_its_process_says_it_does_not() {
+        let works = |reply| Handle::remote(PathKind::Claude, Arc::new(Answers(reply))).has_process_work();
+        assert!(works(None), "no answer must not end the agent");
+        assert!(works(Some(HandleReply::Flag(true))));
+        assert!(!works(Some(HandleReply::Flag(false))));
+    }
+
+    #[test]
+    fn a_session_elsewhere_is_released_only_once_its_process_says_so() {
+        let released = |reply| Handle::remote(PathKind::Claude, Arc::new(Answers(reply))).release();
+        assert!(!released(None), "an older server does not know the call");
+        assert!(!released(Some(HandleReply::Flag(false))));
+        assert!(released(Some(HandleReply::Flag(true))));
     }
 }

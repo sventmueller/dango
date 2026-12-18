@@ -173,6 +173,20 @@ pub trait ViewsHost {
     }
 }
 
+/// A composer as a dictation into it sees it.
+pub trait DictatedField {
+    /// Shows a text in the composer's workspace, for a dictation whose composer closed; whether there was one.
+    fn notice(&self, text: &str) -> bool;
+    /// Whether the composer is still open though no window shows it, as that of a tab behind another one.
+    fn is_open(&self) -> bool {
+        false
+    }
+    /// A dictation into the composer began or ended.
+    fn changed(&self) {}
+    /// Sends what the composer holds, as the text of a dictation ended by `send_dictation` is in it.
+    fn send(&self) {}
+}
+
 /// Dictation into a composer, which not every app has.
 pub trait DictationHost {
     /// A microphone for a composer; none where the app has no dictation.
@@ -180,10 +194,19 @@ pub trait DictationHost {
         let _ = mtm;
         None
     }
-    /// Has `dictation` go into the composer's `text`; `notice` shows a text in the tab's workspace, for a dictation
-    /// whose composer closed, and says whether there was one.
-    fn dictate_into(&self, dictation: &Dictation, text: &NSTextView, notice: Rc<dyn Fn(&str) -> bool>) {
-        let _ = (dictation, text, notice);
+    /// Has `dictation` go into the text view `text` of the composer `field`.
+    fn dictate_into(&self, dictation: &Dictation, text: &NSTextView, field: Rc<dyn DictatedField>) {
+        let _ = (dictation, text, field);
+    }
+    /// Whether a dictation into `text` records or waits for its text.
+    fn is_dictating(&self, text: &NSTextView) -> bool {
+        let _ = text;
+        false
+    }
+    /// Ends a dictation into `text` and has its field send once the text is in; whether one ran.
+    fn send_dictation(&self, text: &NSTextView) -> bool {
+        let _ = text;
+        false
     }
     /// Ends a dictation into `text` as Esc does; whether one ran.
     fn cancel_dictation(&self, text: &NSTextView) -> bool {

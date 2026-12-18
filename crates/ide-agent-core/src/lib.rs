@@ -36,6 +36,6 @@ pub use answer::{Choice, PermissionAnswer, PlanAnswer, can_decline};
 pub use core::{Core, END_GRACE, Ending, SessionState, StartError, Started, spawn};
 pub use error::{AgentError, ErrorKind};
 pub use event::{Event, Failure, FailureKind};
-pub use session::{AgentSession, Done};
+pub use session::{AgentSession, Done, Joined};
 pub use version::Version;
 pub use writer::{WriteError, Writer};

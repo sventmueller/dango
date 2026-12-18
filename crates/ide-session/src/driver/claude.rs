@@ -1,11 +1,12 @@
 //! What a session the user drives in an agent tab needs: messages into the turn that runs, permission answers with
 //! an edited input and rules to keep, and the played recordings of the self-test.
 
-use ide_thread::{EntryKind, PermissionOption, PermissionRequest, UserMessage};
+use ide_thread::{EntryKind, PermissionOption, PermissionRequest, Status, UserMessage};
 use serde_json::Value;
 
-use super::{AnswerError, Driver, Prompt, SendError};
-use ide_agent_core::PermissionAnswer;
+use super::{AnswerError, Driver, Phase, Prompt, SendError, compacting};
+use crate::id::TurnId;
+use ide_agent_core::{Joined, PermissionAnswer};
 
 /// Why `always`, the suggestions of `asked` to keep as rules, may not be kept, with `edited` the input the user
 /// changed: a destructive git command is never allowed for good (E27, E33), and only offered suggestions are
@@ -44,9 +45,10 @@ impl Driver {
     }
 
     /// Hands `message` to the turn that runs, at once and without a checkpoint, as the user's messages reach a running
-    /// Claude turn from an agent tab; the agent's id of the message where the path gives one. An order's session, and
+    /// Claude or Codex turn from an agent tab; the agent's id of the message where the path gives one. An order's session, and
     /// a path that is busy, take it as a prompt that waits for the turn instead (E184), with no id.
     pub fn steer(&mut self, message: UserMessage) -> Result<Option<String>, SendError> {
+        self.steered = None;
         if self.is_ended() {
             return Err(SendError::Ended);
         }
@@ -55,16 +57,49 @@ impl Driver {
                 message,
                 ..Prompt::default()
             };
-            driver.send(prompt).map(|_| None)
+            driver.steered = Some(driver.send(prompt)?);
+            Ok(None)
         };
         if !self.for_user() {
             return queued(self, message);
         }
-        match self.backend.send(message.clone(), None) {
-            Ok(id) => Ok(id),
+        match self.backend.join(message.clone()) {
+            Ok(Joined::Taken(id)) => Ok(id),
+            Ok(held) => {
+                self.steered = Some(self.joined(held));
+                Ok(None)
+            }
             Err(error) if error.is_busy() => queued(self, message),
             Err(error) => Err(SendError::Refused(error.text)),
         }
+    }
+
+    /// Hands `prompt` to the turn that runs where the agent takes it there, at once and without a checkpoint; else as
+    /// [`Driver::send`]. The turn it is answered with then counts as delivered and begins none of its own.
+    pub fn join(&mut self, prompt: Prompt) -> Result<TurnId, SendError> {
+        if !self.joins(&prompt) {
+            return self.send(prompt);
+        }
+        match self.backend.join(prompt.message.clone()) {
+            Ok(joined) => Ok(self.joined(joined)),
+            Err(error) if error.is_busy() => self.send(prompt),
+            Err(error) => Err(SendError::Refused(error.text)),
+        }
+    }
+
+    /// Whether `prompt` goes into the turn that runs: not past prompts that wait already, nor while a request waits
+    /// for its answer or the agent compacts outside a turn (E286).
+    fn joins(&self, prompt: &Prompt) -> bool {
+        let thread = self.backend.snapshot();
+        let sent = (self.open.as_ref()).is_none_or(|open| matches!(open.phase, Phase::Running));
+        self.kind.joins_turn()
+            && self.for_user()
+            && self.is_ready()
+            && prompt.schema.is_none()
+            && self.queue.is_empty()
+            && sent
+            && thread.status() == Status::Running
+            && (self.open.is_some() || !compacting(&thread))
     }
 
     /// Answers the permission request `request` as the user does in an AI tab, with the input they edited and the

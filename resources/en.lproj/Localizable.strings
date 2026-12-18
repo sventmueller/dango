@@ -2019,6 +2019,7 @@
 "Zur Anfrage" = "Go to Request";
 "Filtern" = "Filter";
 "Sitzung neu starten" = "Restart Session";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Restart the session? Commands and agents still running in the background end with it.";
 "Änderungen gelten sofort." = "Changes apply at once.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "This agent cannot continue a session.";
 "Erst wenn der Agent fertig ist." = "Only once the agent is done.";
@@ -3243,6 +3244,7 @@
 "Server direkt" = "Direct Servers";
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Over Tailscale or a tunnel, the iPhone reaches a server without going through iCloud.";
 "„{}“ vergessen" = "Forget “{}”";
+"„{}“ verbinden" = "Connect to “{}”";
 "Server koppeln …" = "Pair Server…";
 "Server koppeln" = "Pair Server";
 "Die Adresse des Servers im Tailnet oder der eines Tunnels, mit Port, wenn er nicht 7341 ist." = "The server’s address on the tailnet or that of a tunnel, with the port if it is not 7341.";

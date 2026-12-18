@@ -83,12 +83,18 @@ pub(crate) fn rewind(tab: &AgentTab, id: u64, what: u8) {
     {
         return;
     }
-    if what == 2 || what == 3 {
-        crate::rewind_actions::rewind_code(tab, id);
+    if what == 2 {
+        return crate::rewind_actions::rewind_code(tab, id);
     }
-    if what == 1 || what == 3 {
+    crate::leave::to_end(tab, move |tab| {
+        if tab.state.borrow().busy() {
+            return;
+        }
+        if what == 3 {
+            crate::rewind_actions::rewind_code(tab, id);
+        }
         crate::rewind::rewind_conversation(tab, id);
-    }
+    });
 }
 
 /// Brings the files back to how they were before user message `id`: the app's checkpoint, else the CLI's own

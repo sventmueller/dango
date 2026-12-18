@@ -1,5 +1,6 @@
-//! The registry's thread (E311): it runs the queue's jobs one after another, and a job that panics ends the sessions
-//! of its book before a fresh book takes the jobs that wait, so no request runs twice and none stays unanswered.
+//! The registry's thread (E311): it runs the queue's jobs one after another. A job that panics ends the session it
+//! works on and no other (E450); where even that fails, every session of the book ends before a fresh book takes the
+//! jobs that wait. No request runs twice and none stays unanswered.
 
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -90,10 +91,11 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
             return;
         }
         let (pending, hub) = (Arc::clone(&pending), hub.clone());
-        woken.send(Box::new(move |book: &mut Book| {
+        let job = move |book: &mut Book| {
             pending.lock_ignoring_poison().remove(&session);
             flush(book, session, &hub);
-        }));
+        };
+        woken.send_of(session, Box::new(job));
     };
     let earlier = setup.hub.upgrade().map_or(0, |hub| hub.tabs().kept().sessions);
     let numbered = (setup.numbered.load(Ordering::Relaxed))
@@ -120,13 +122,17 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
     }
 }
 
-/// Runs jobs until the queue closes, false then, or until one panics, true then.
-fn serve(queue: &Queue, book: &mut Book) -> bool {
+/// Runs jobs until the queue closes, false then, or until the book is past use, true then.
+pub(super) fn serve(queue: &Queue, book: &mut Book) -> bool {
     while let Some(job) = queue.pop() {
-        if catch_unwind(AssertUnwindSafe(|| job.run(book))).is_err() {
+        let session = job.session();
+        if catch_unwind(AssertUnwindSafe(|| job.run(book))).is_ok() {
+            continue;
+        }
+        if catch_unwind(AssertUnwindSafe(|| contain(book, session))).is_err() {
             ide_core::diag::report(
                 "server",
-                "a job of the agents failed; their sessions end and start afresh",
+                "a job of the agents failed and left no order; their sessions end and start afresh",
             );
             return true;
         }
@@ -134,21 +140,51 @@ fn serve(queue: &Queue, book: &mut Book) -> bool {
     false
 }
 
-/// Ends every running session of a failed book; one nobody follows whose agent can resume it is released, so a client
-/// turning to it later starts it again without repeating what it did.
-fn salvage(mut book: Book) -> Carried {
-    let followed: HashSet<SessionId> = (book.followers.values().flatten())
-        .map(|(session, _)| *session)
-        .collect();
-    for session in book.registry.ids() {
-        let resumable = book.registry.get(session).is_some_and(|driver| {
-            !driver.is_ended() && driver.session_id().is_some() && book.launches.contains_key(&session)
-        });
-        if resumable && !followed.contains(&session) {
-            watch::park(&mut book, session);
-        } else {
-            book.registry.remove(session);
+/// Ends the session `failed` a job panicked over, and any session a failed start left half made; the others run on.
+fn contain(book: &mut Book, failed: Option<SessionId>) {
+    let what = failed.map_or_else(
+        || "a job of the agents failed; their sessions run on".to_owned(),
+        |session| format!("a job of session {} failed; it ends, the others run on", session.get()),
+    );
+    ide_core::diag::report("server", what);
+    let half_made = (book.registry.ids().into_iter()).filter(|session| !book.launches.contains_key(session));
+    let ending: HashSet<SessionId> = half_made.chain(failed).collect();
+    for session in ending {
+        let_go(book, session);
+        book.keepers.remove(&session);
+        book.watches.remove(&session);
+        book.choices.remove(&session);
+        for followed in book.followers.values_mut() {
+            followed.retain(|(followed, _)| *followed != session);
         }
+        if !book.parked.contains_key(&session) {
+            book.launches.remove(&session);
+            book.checkpoints.remove(&session);
+        }
+        if let Some(hub) = book.hub.upgrade() {
+            hub.broadcast(&ide_wire::Event::SessionFed { id: session.get() });
+        }
+    }
+}
+
+/// Ends the running `session`; one nobody follows whose agent can resume it is released, so a client turning to it
+/// later starts it again without repeating what it did.
+fn let_go(book: &mut Book, session: SessionId) {
+    let followed = (book.followers.values().flatten()).any(|(followed, _)| *followed == session);
+    let resumable = book.registry.get(session).is_some_and(|driver| {
+        !driver.is_ended() && driver.session_id().is_some() && book.launches.contains_key(&session)
+    });
+    if resumable && !followed {
+        watch::park(book, session);
+    } else {
+        book.registry.remove(session);
+    }
+}
+
+/// Ends every running session of a failed book.
+fn salvage(mut book: Book) -> Carried {
+    for session in book.registry.ids() {
+        let_go(&mut book, session);
     }
     let parked = std::mem::take(&mut book.parked);
     let mut launches = std::mem::take(&mut book.launches);

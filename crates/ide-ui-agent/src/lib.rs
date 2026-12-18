@@ -42,6 +42,7 @@ mod composer;
 mod context;
 mod context_view;
 mod dialogs;
+mod dictated;
 mod driven;
 mod enlarge;
 mod field;
@@ -53,6 +54,7 @@ mod header;
 pub mod headless;
 mod host;
 mod in_view;
+mod leave;
 mod links;
 mod markdown;
 pub mod memory;
@@ -124,8 +126,8 @@ pub use field::{ComposeField, ComposerOwner, ComposerSetup};
 pub use format::{age, elapsed, percent, tokens};
 pub(crate) use format::{iso_time, short_age, time_of_day};
 pub use host::{
-    AgentChoice, CheckpointsHost, ChoicesHost, ContextHost, Dictation, DictationHost, Hit, Host, OwnAgentHost,
-    SessionEventsHost, StateHost, TrustPolicyHost, ViewsHost, host, install, state,
+    AgentChoice, CheckpointsHost, ChoicesHost, ContextHost, DictatedField, Dictation, DictationHost, Hit, Host,
+    OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost, ViewsHost, host, install, state,
 };
 pub use ide_ui_common::workspace_host::AgentStatus;
 pub use outside::{ci_log, terminal_block};

@@ -14,6 +14,15 @@ use crate::error::AgentError;
 /// Hears how a call that goes on in the background ended, on another thread.
 pub type Done = Box<dyn FnOnce(Result<(), AgentError>) + Send>;
 
+/// What became of a message [`AgentSession::join`] sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Joined {
+    /// The agent has it, with its id of the message where the path gives one.
+    Taken(Option<String>),
+    /// The agent may still refuse it, and the session then sends it again; [`AgentSession::holds`] tells by this key.
+    Held(String),
+}
+
 /// The calls of [`AgentSession`] every path built on a [`Core`](crate::Core) answers alike, written into its
 /// `impl AgentSession`: the thread and its end from the core at the field path given, and with `settings`, the mode
 /// and setting switches of the session's own `set_mode` and `set_option`, whose error is a [`Failure`](crate::Failure).
@@ -84,6 +93,17 @@ pub trait AgentSession: Any {
     /// Sends `message`: it starts a turn, or goes into the one that runs where the path can; the agent's id for the
     /// message, where the path gives one.
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError>;
+
+    /// Sends `message` as [`AgentSession::submit`] does, telling whether the agent has taken it yet.
+    fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
+        self.submit(message).map(Joined::Taken)
+    }
+
+    /// Whether the agent has not taken the message `key` of [`Joined::Held`] yet; the session reports a change once
+    /// it has. One the session ended with stays held.
+    fn holds(&self, _key: &str) -> bool {
+        false
+    }
 
     /// Whether a prompt can carry a schema for its answer, as the factory's reviews need for their verdicts (C63).
     fn takes_schema(&self) -> bool {

@@ -31,10 +31,15 @@ pub(crate) fn wav(pcm: &[i16], rate: u32) -> Vec<u8> {
     out
 }
 
+/// The language code the transcription takes for the app's `language`.
+pub(crate) fn iso(language: &str) -> String {
+    language.split(['-', '_']).next().unwrap_or("en").to_lowercase()
+}
+
 /// The form `/v1/audio/transcriptions` takes, with the WAV file `audio` spoken in `language` (`de`, `pt-BR`), split
 /// by `boundary`.
 pub(crate) fn form(boundary: &str, audio: &[u8], language: &str) -> Vec<u8> {
-    let iso = language.split(['-', '_']).next().unwrap_or("en").to_lowercase();
+    let iso = iso(language);
     let mut out = Vec::with_capacity(audio.len() + 512);
     for (name, value) in [
         ("model", MODEL),

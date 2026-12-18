@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Pojdi na zahtevo";
 "Filtern" = "Filtriraj";
 "Sitzung neu starten" = "Znova zaženi sejo";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Znova zagnati sejo? Ukazi in agenti, ki se še izvajajo v ozadju, se s tem končajo.";
 "Änderungen gelten sofort." = "Spremembe veljajo takoj.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Ta agent ne more nadaljevati seje.";
 "Erst wenn der Agent fertig ist." = "Šele ko agent konča.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Prek Tailscale ali tunela iPhone doseže strežnik brez ovinka prek iClouda.";
 "„{}“ entfernen?" = "Želite odstraniti »{}«?";
 "„{}“ ist jetzt direkt erreichbar." = "»{}« je zdaj neposredno dosegljiv.";
+"„{}“ verbinden" = "Poveži z »{}«";
 "„{}“ vergessen" = "Pozabi »{}«";
 "{} Server …" = "Strežnik {} …";
 "Den {} Server auf {} hat jemand anderes installiert" = "Strežnik {} na {} je namestil nekdo drug";

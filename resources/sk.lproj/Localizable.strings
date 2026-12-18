@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Prejsť na požiadavku";
 "Filtern" = "Filtrovať";
 "Sitzung neu starten" = "Reštartovať reláciu";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Reštartovať reláciu? Príkazy a agenti, ktorí ešte bežia na pozadí, sa tým ukončia.";
 "Änderungen gelten sofort." = "Zmeny platia okamžite.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Tento agent nedokáže pokračovať v relácii.";
 "Erst wenn der Agent fertig ist." = "Až keď agent skončí.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Cez Tailscale alebo tunel sa iPhone dostane k serveru bez obchádzky cez iCloud.";
 "„{}“ entfernen?" = "Odstrániť „{}“?";
 "„{}“ ist jetzt direkt erreichbar." = "„{}“ je teraz dostupný priamo.";
+"„{}“ verbinden" = "Pripojiť k „{}“";
 "„{}“ vergessen" = "Zabudnúť „{}“";
 "{} Server …" = "Server {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Server {} na {} nainštaloval niekto iný";

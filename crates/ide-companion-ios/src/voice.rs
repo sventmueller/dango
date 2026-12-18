@@ -6,6 +6,7 @@ mod audio;
 mod bar;
 mod dictate;
 mod key;
+mod listen;
 mod push;
 mod realtime;
 mod settings;
@@ -36,7 +37,13 @@ pub(crate) use settings::{key_form, key_stored};
 use splat_i18n::t;
 use talk::Talk;
 
+use crate::dictating::{self, Stage, Tap};
 use crate::look::ns;
+
+/// The thread of session `old` goes on under the id `new`; a dictation into it stays with it.
+pub(crate) fn rebind_dictation(mtm: MainThreadMarker, old: &str, new: &str) {
+    hub(mtm).rebind(old, new);
+}
 
 /// The send button of thread `session`: ends its dictation and sends the text; whether one was running.
 pub(crate) fn send_dictation(mtm: MainThreadMarker, session: &str) -> bool {
@@ -82,15 +89,17 @@ pub(crate) enum Phase {
     Failed,
 }
 
-/// A dictation from the first tap on a thread's button until its text arrives.
-struct Dictation {
-    session: String,
-    key: String,
-    phase: Phase,
-    recording: Option<dictate::Recording>,
-    /// The text goes out as soon as it arrives.
-    send: bool,
+impl From<Stage> for Phase {
+    fn from(stage: Stage) -> Phase {
+        match stage {
+            Stage::Connecting => Phase::Connecting,
+            Stage::Listening => Phase::Listening,
+            Stage::Thinking => Phase::Thinking,
+        }
+    }
 }
+
+type Dictation = dictating::Dictation<dictate::Recording>;
 
 /// The one conversation of the app, the one dictation, and the buttons that show them.
 pub(crate) struct Hub {
@@ -189,7 +198,7 @@ impl Hub {
         if let Some(dictation) = self.dictation.borrow().as_ref()
             && dictation.session == session
         {
-            return dictation.phase;
+            return dictation.stage.into();
         }
         if self.failed.borrow().as_ref().is_some_and(|(s, _)| s == session) {
             Phase::Failed
@@ -220,9 +229,15 @@ impl Hub {
         }
     }
 
+    /// Keeps the iPhone from locking by itself while a conversation runs, as locking ends it.
+    fn keep_awake(&self, on: bool) {
+        UIApplication::sharedApplication(self.mtm).setIdleTimerDisabled(on);
+    }
+
     /// The conversation is over; an ended one shows so for a moment, a failed one until the user looks.
     fn finished(self: &Rc<Self>, phase: Phase, reason: &str) {
         self.talk.borrow_mut().take();
+        self.keep_awake(false);
         if phase == Phase::Failed {
             eprintln!("companion: voice failed: {reason}");
         }
@@ -281,6 +296,7 @@ impl Hub {
         match Talk::start(self.mtm, self, secret) {
             Ok(talk) => {
                 *self.talk.borrow_mut() = Some(talk);
+                self.keep_awake(true);
                 self.show(Phase::Connecting, "");
             }
             Err(why) => self.finished(Phase::Failed, &why),
@@ -294,10 +310,10 @@ impl Hub {
             .dictation
             .borrow()
             .as_ref()
-            .map(|d| (d.session == session, d.phase));
+            .map(|d| (d.session == session, d.stage));
         match running {
-            Some((true, Phase::Listening)) => return self.finish(false),
-            Some((true, Phase::Connecting)) => return self.cancel(session),
+            Some((true, Stage::Listening)) => return self.finish(false),
+            Some((true, Stage::Connecting)) => return self.cancel(session),
             Some(_) => return,
             None => {}
         }
@@ -318,7 +334,7 @@ impl Hub {
         *self.dictation.borrow_mut() = Some(Dictation {
             session: session.to_string(),
             key,
-            phase: Phase::Connecting,
+            stage: Stage::Connecting,
             recording: None,
             send: false,
         });
@@ -328,9 +344,9 @@ impl Hub {
     }
 
     fn may_record(self: &Rc<Self>, granted: bool) {
-        let Some(session) = self.dictation.borrow().as_ref().map(|d| d.session.clone()) else {
+        if self.dictation.borrow().is_none() {
             return;
-        };
+        }
         if !granted {
             self.dictation_failed(t(
                 "Die App darf das Mikrofon nicht benutzen. Erlaube es in den Einstellungen.",
@@ -340,15 +356,14 @@ impl Hub {
         let back = std::sync::Mutex::new(Some(Back::of(self)));
         let full = move || {
             if let Some(back) = back.lock().ok().and_then(|mut back| back.take()) {
-                let session = session.clone();
-                back.run(move |hub| hub.full(&session));
+                back.run(Hub::full);
             }
         };
         match dictate::Recording::start(full) {
             Ok(recording) => {
                 if let Some(dictation) = self.dictation.borrow_mut().as_mut() {
                     dictation.recording = Some(recording);
-                    dictation.phase = Phase::Listening;
+                    dictation.stage = Stage::Listening;
                 }
                 self.show_pushes();
             }
@@ -356,45 +371,50 @@ impl Hub {
         }
     }
 
-    /// Thread `session`'s recording reached its longest: it ends as a second tap would.
-    fn full(self: &Rc<Self>, session: &str) {
-        let listening = self
-            .dictation
-            .borrow()
-            .as_ref()
-            .is_some_and(|d| d.session == session && d.phase == Phase::Listening);
-        if listening {
+    /// A recording reached its longest: it ends as a second tap would.
+    fn full(self: &Rc<Self>) {
+        let full = (self.dictation.borrow().as_ref())
+            .and_then(|d| d.recording.as_ref())
+            .is_some_and(dictate::Recording::is_full);
+        if full {
             self.finish(false);
         }
     }
 
     /// Ends the dictation without sending: what was heard goes into the field, one still connecting is dropped.
     fn stop_dictation(self: &Rc<Self>) {
-        let running = self.dictation.borrow().as_ref().map(|d| (d.session.clone(), d.phase));
+        let running = self.dictation.borrow().as_ref().map(|d| (d.session.clone(), d.stage));
         match running {
-            Some((_, Phase::Listening)) => self.finish(false),
-            Some((session, Phase::Connecting)) => self.cancel(&session),
+            Some((_, Stage::Listening)) => self.finish(false),
+            Some((session, Stage::Connecting)) => self.cancel(&session),
             _ => {}
         }
     }
 
-    /// The thread's send button while it dictates: the text goes into the field and out at once. Whether a dictation
-    /// took the tap.
-    fn send(self: &Rc<Self>, session: &str) -> bool {
-        let phase = match self.dictation.borrow().as_ref() {
-            Some(dictation) if dictation.session == session => dictation.phase,
-            _ => return false,
-        };
-        match phase {
-            Phase::Listening => self.finish(true),
-            Phase::Thinking => {
-                if let Some(dictation) = self.dictation.borrow_mut().as_mut() {
-                    dictation.send = true;
-                }
-            }
-            _ => self.cancel(session),
+    /// The thread of session `old` goes on under the id `new`, and so do its button and its dictation.
+    fn rebind(&self, old: &str, new: &str) {
+        dictating::rebind(
+            &mut self.dictation.borrow_mut(),
+            &mut self.failed.borrow_mut(),
+            old,
+            new,
+        );
+        for button in self.pushes().iter().filter(|b| b.session() == old) {
+            button.set_session(new);
         }
-        true
+        self.show_pushes();
+    }
+
+    /// The thread's send button while it dictates: the text goes into the field and out at once. Whether a dictation
+    /// took the tap; one whose microphone is not open yet heard nothing and is dropped, so what is typed goes out.
+    fn send(self: &Rc<Self>, session: &str) -> bool {
+        let tap = dictating::send(&mut self.dictation.borrow_mut(), session);
+        match tap {
+            Tap::Finish => self.finish(true),
+            Tap::Drop => self.cancel(session),
+            Tap::Typed | Tap::Waits => {}
+        }
+        matches!(tap, Tap::Finish | Tap::Waits)
     }
 
     /// Thread `session` went away: its dictation stops and is dropped.
@@ -416,16 +436,14 @@ impl Hub {
         };
         let Some(recording) = recording else { return };
         let Some(pcm) = recording.finish() else {
-            self.dictation.borrow_mut().take();
-            self.show_pushes();
-            return;
+            return self.transcribed(Ok(String::new()));
         };
         if pcm.len() < dictate::FEWEST_SAMPLES {
             self.dictation_failed(t("Das Mikrofon hat nichts aufgenommen."));
             return;
         }
         if let Some(dictation) = self.dictation.borrow_mut().as_mut() {
-            dictation.phase = Phase::Thinking;
+            dictation.stage = Stage::Thinking;
         }
         self.show_pushes();
         let back = Back::of(self);

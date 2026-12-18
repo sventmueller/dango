@@ -8,6 +8,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use ide_core::LockRepairing;
 use ide_wire::Reply;
 
+use ide_session::SessionId;
+
 use super::{Answer, Book, Job, refused};
 
 /// How many clients' requests may wait at once.
@@ -87,14 +89,29 @@ enum Run {
 pub(super) struct Queued {
     run: Run,
     kind: Kind,
+    /// The session the job works on, which alone ends should the job fail.
+    session: Option<SessionId>,
 }
 
 impl Queued {
+    /// The job as one that works on `session` alone.
+    pub(super) fn of(self, session: SessionId) -> Queued {
+        Queued {
+            session: Some(session),
+            ..self
+        }
+    }
+
+    pub(super) fn session(&self) -> Option<SessionId> {
+        self.session
+    }
+
     /// A job without an answer, whose callbacks a caller waiting on them sees dropped when it does not run.
     pub(super) fn plain(kind: Kind, job: Job) -> Queued {
         Queued {
             run: Run::Plain(job),
             kind,
+            session: None,
         }
     }
 
@@ -107,6 +124,7 @@ impl Queued {
         Queued {
             run: Run::Answered(pending, Box::new(job)),
             kind,
+            session: None,
         }
     }
 
@@ -258,6 +276,13 @@ impl Poster {
     pub(super) fn send(&self, job: Job) {
         if let Some(queue) = self.0.upgrade() {
             let _ = queue.push(Queued::plain(Kind::Internal, job));
+        }
+    }
+
+    /// [`Poster::send`] for a job that works on `session` alone.
+    pub(super) fn send_of(&self, session: SessionId, job: Job) {
+        if let Some(queue) = self.0.upgrade() {
+            let _ = queue.push(Queued::plain(Kind::Internal, job).of(session));
         }
     }
 }

@@ -4,6 +4,7 @@
 mod ask;
 pub mod choices;
 mod controls;
+mod deliver;
 mod desk;
 mod engine;
 mod fn_key;
@@ -30,13 +31,13 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSBeep, NSButton, NSMenuItem, NSPasteboard, NSPasteboardTypeString, NSStackView, NSStackViewGravity,
-    NSTextField, NSTextInputClient, NSTextView,
+    NSApplication, NSBeep, NSButton, NSMenuItem, NSStackView, NSStackViewGravity, NSTextField, NSTextView,
 };
 use objc2_foundation::{NSBundle, NSObjectProtocol};
 use splat_i18n::{t, tf};
 
 pub use controls::Mic;
+pub use deliver::{is_dictating_in, send_in};
 use desk::{Act, Desk, Phase};
 pub use engine::EngineError;
 pub use fn_key::{FnState, ask_permission as ask_fn_permission, fn_state, setting_changed as fn_setting_changed};
@@ -77,6 +78,8 @@ struct Place {
     line: Weak<NSTextField>,
     note: Option<Note>,
     pulsing: bool,
+    /// Whether a dictation into the field ran when its controls were last shown.
+    busy: bool,
 }
 
 struct Hub {
@@ -323,6 +326,7 @@ pub fn register(field: Rc<dyn DictationField>, text: &NSTextView, mic: &Mic, lin
                 line: Weak::from(line),
                 note: None,
                 pulsing: false,
+                busy: false,
             },
         );
         target
@@ -524,7 +528,8 @@ fn run(state: &State, acts: Vec<Act>) {
                 fn_key::ended(state, target);
             }
             Act::Retry(target) => main_after(RETRY, move || retry(target)),
-            Act::Insert(target, text) => insert(state, target, &text),
+            Act::Insert(target, text) => deliver::insert(state, target, &text),
+            Act::Send(target) => deliver::send(state, target),
             Act::Failed(target, failure) => note(state, target, describe(&failure), true),
             Act::NoSpeech(target) => note(state, target, t("Keine Sprache erkannt").to_string(), false),
             Act::TooShort(target) if host().notes_too_short() => {
@@ -581,8 +586,9 @@ fn on_event(event: Event) {
 
 /// Brings the controls of `target` up to date, and keeps its button pulsing while it listens.
 fn show(state: &State, target: Target) {
-    let pulse = with_hub(state, |hub| {
+    let seen = with_hub(state, |hub| {
         let shown = hub.shown(target);
+        let busy = hub.desk.is_busy(target);
         let place = hub.places.get_mut(&target)?;
         place.mic.show(&shown);
         if let Some(line) = place.line.load() {
@@ -590,11 +596,16 @@ fn show(state: &State, target: Target) {
         }
         let start = shown.phase == Phase::Listening && !place.pulsing && !controls::reduce_motion();
         place.pulsing |= start;
-        Some(start)
+        let changed = std::mem::replace(&mut place.busy, busy) != busy;
+        Some((start, changed.then(|| Rc::clone(&place.field))))
     })
     .flatten();
-    if pulse == Some(true) {
+    let Some((pulse, changed)) = seen else { return };
+    if pulse {
         main_after(controls::PULSE, move || pulse_step(target, false));
+    }
+    if let Some(field) = changed {
+        field.changed();
     }
 }
 
@@ -639,42 +650,6 @@ fn note(state: &State, target: Target, text: String, error: bool) {
         });
         show(&state, target);
     });
-}
-
-/// The text of a dictation goes in at the cursor of its field, as typing would put it; a field that closed meanwhile
-/// leaves it on the clipboard.
-fn insert(state: &State, target: Target, text: &str) {
-    let (view, field) = with_hub(state, |hub| {
-        (hub.text_of(target), hub.places.get(&target).map(|p| p.field.clone()))
-    })
-    .unwrap_or_default();
-    match view.filter(|v| v.window().is_some() && v.isEditable()) {
-        Some(view) => put(&view, text),
-        None => {
-            let pasteboard = NSPasteboard::generalPasteboard();
-            pasteboard.clearContents();
-            pasteboard.setString_forType(&ns(text), constant!(NSPasteboardTypeString));
-            let shown = field.is_some_and(|field| {
-                field.notice(t(
-                    "Das Feld des Diktats ist nicht mehr offen. Der Text liegt in der Zwischenablage.",
-                ))
-            });
-            if !shown {
-                NSBeep();
-            }
-        }
-    }
-}
-
-/// Replaces the selection of `view` with `text` through its input path, as one undo step.
-fn put(view: &NSTextView, text: &str) {
-    let range = view.selectedRange();
-    let replacement = ns(text);
-    ide_ui_common::util::undo_step(view, || {
-        // SAFETY: The replacement is a string and the range is the view's own selection, as `insertText` asks.
-        unsafe { view.insertText_replacementRange(&replacement, range) };
-    });
-    view.scrollRangeToVisible(view.selectedRange());
 }
 
 /// The texts of lowspeak in the language of the interface texts the app loaded.

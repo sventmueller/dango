@@ -255,6 +255,19 @@ pub(crate) fn route(prefix: &str) -> Option<Server> {
         .map(|(_, server)| server.clone())
 }
 
+/// Whether `server` answered when it was last reached.
+pub(crate) fn connected(server: &Server) -> bool {
+    routes().iter().any(|(_, known)| known == server)
+}
+
+/// Remembers that `server` answered with `snapshot` outside a read of all servers.
+pub(crate) fn answered(server: &Server, snapshot: &Snapshot) {
+    let Some(prefix) = snapshot.prefix() else { return };
+    let mut routes = routes();
+    routes.retain(|(known, _)| *known != prefix);
+    routes.push((prefix, server.clone()));
+}
+
 /// The record name iCloud keeps the snapshot of the server with ids starting `prefix` under.
 fn record(prefix: &str) -> String {
     format!("mac-{prefix}")
@@ -525,6 +538,18 @@ mod tests {
         Publication::take_in(&mut shown, &publication.record.clone(), Some(publication));
         assert_eq!(shown.len(), 1, "one entry for a server read both ways");
         assert!((shown[0].modified - 5.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_server_that_answered_counts_as_connected() {
+        let server = |name: &str| serde_json::from_str::<Server>(&grant(name, 'c')).unwrap();
+        let snapshot = Snapshot {
+            prefix: "connected.1".into(),
+            ..Snapshot::default()
+        };
+        answered(&server("box-connected"), &snapshot);
+        assert!(connected(&server("box-connected")));
+        assert!(!connected(&server("box-silent")));
     }
 
     #[test]

@@ -58,7 +58,7 @@ fn a_thread_that_does_not_start_refuses_and_the_next_call_starts_one() {
 }
 
 #[test]
-fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on_a_fresh_book() {
+fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on() {
     let agents = Agents::new(Weak::new());
     let release = hold(&agents);
     let (panicked, runs) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
@@ -87,7 +87,7 @@ fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on_a_fresh_book() 
             let _ = tell.send(book.generation);
         }),
     ));
-    assert_eq!(generation.recv_timeout(WAIT).unwrap(), 1, "a fresh book took over");
+    assert_eq!(generation.recv_timeout(WAIT).unwrap(), 0, "the book stays");
     assert_eq!(sessions(&agents), Reply::Sessions(Vec::new()));
     assert_eq!(panicked.load(Ordering::SeqCst), 1, "the failed job is not run again");
     assert_eq!(runs.load(Ordering::SeqCst), 2, "each waiting job ran once");

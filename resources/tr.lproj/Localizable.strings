@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "İsteğe Git";
 "Filtern" = "Filtrele";
 "Sitzung neu starten" = "Oturumu Yeniden Başlat";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Oturum yeniden başlatılsın mı? Arka planda hâlâ çalışan komutlar ve ajanlar sona erer.";
 "Änderungen gelten sofort." = "Değişiklikler hemen geçerli olur.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Bu ajan bir oturumu sürdüremez.";
 "Erst wenn der Agent fertig ist." = "Ancak ajan bitirince.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "iPhone, Tailscale veya bir tünel üzerinden bir sunucuya iCloud’a uğramadan ulaşır.";
 "„{}“ entfernen?" = "“{}” kaldırılsın mı?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” artık doğrudan ulaşılabilir.";
+"„{}“ verbinden" = "Bağlan: “{}”";
 "„{}“ vergessen" = "Unut: “{}”";
 "{} Server …" = "{} Sunucusu…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} Sunucusu Başkası Tarafından Yüklendi: {}";

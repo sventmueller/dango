@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "अनुरोध पर जाएँ";
 "Filtern" = "फ़िल्टर करें";
 "Sitzung neu starten" = "सेशन रीस्टार्ट करें";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "सेशन रीस्टार्ट करें? बैकग्राउंड में अभी चल रहे कमांड और एजेंट बंद हो जाएँगे।";
 "Änderungen gelten sofort." = "बदलाव तुरंत लागू होते हैं।";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "यह एजेंट किसी सेशन को जारी नहीं रख सकता।";
 "Erst wenn der Agent fertig ist." = "एजेंट का काम पूरा होने के बाद ही।";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Tailscale या टनल के ज़रिए iPhone, iCloud से होकर गए बिना सर्वर तक पहुँचता है।";
 "„{}“ entfernen?" = "“{}” हटाएँ?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” अब सीधे उपलब्ध है।";
+"„{}“ verbinden" = "“{}” से कनेक्ट करें";
 "„{}“ vergessen" = "“{}” भूलें";
 "{} Server …" = "{} सर्वर…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} सर्वर को {} पर किसी और ने इंस्टॉल किया है";

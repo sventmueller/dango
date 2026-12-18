@@ -289,14 +289,8 @@ impl AgentTab {
         let mic = composer.field.mic.as_ref();
         let status = StatusLine::new(mtm, key, &agents.context_gauges, mic.map(|mic| &*mic.line));
         if let Some(mic) = mic {
-            let tabs = Rc::downgrade(agents);
-            let notice = move |text: &str| {
-                let controller = (tabs.upgrade())
-                    .and_then(|tabs| tabs.tab(key))
-                    .and_then(|tab| tab.controller());
-                controller.inspect(|controller| controller.show_notice(text)).is_some()
-            };
-            crate::host::host().dictate_into(mic, &composer.field.text_view, Rc::new(notice));
+            let dictated = super::dictated::TabComposer::new(agents, key);
+            crate::host::host().dictate_into(mic, &composer.field.text_view, Rc::new(dictated));
         }
         let problem_holder = NSView::new(mtm);
         let trust_note = super::tab_trust::TrustNote::new(mtm, &target);

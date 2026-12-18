@@ -137,11 +137,11 @@ fn asked(reply: Option<Reply>) -> Asked {
     }
 }
 
-/// Sends `prompt` to agent session `id` under the iPhone's command `key`, so the server keeps it until its agent
-/// takes it (C1); without a key as [`ask_command`] does.
+/// Sends `prompt` to agent session `id`, into the turn that runs where its agent takes it there, under the iPhone's
+/// command `key`, so the server keeps it until its agent takes it (C1); without a key as [`ask_command`] does.
 pub(crate) fn ask_send(hub: &Hub, id: u64, prompt: ide_session::Prompt, key: Option<&str>) -> Asked {
     let Some(key) = key else {
-        return ask_command(hub, id, &Command::Send(prompt));
+        return ask_command(hub, id, &Command::Join(prompt));
     };
     asked(ask(|answer| hub.agents().send_keyed(id, prompt, key, answer)))
 }

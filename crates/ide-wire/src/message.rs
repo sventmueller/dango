@@ -54,6 +54,9 @@ pub enum Call {
     Shutdown,
     /// Ends the server and starts it again, as an update needs.
     Restart,
+    /// [`Call::Restart`] if nothing runs in the server as it takes the call; answered with [`Reply::Done`], or with
+    /// [`Reply::Status`] naming the work that keeps it (E450).
+    RestartIfIdle,
     /// Starts a terminal; answered with [`Reply::Terminal`].
     OpenTerminal(TerminalSpec),
     /// Turns this connection into the terminal's byte stream once [`Reply::Attached`] came: what the client writes
@@ -257,6 +260,7 @@ impl Call {
             | Call::Status
             | Call::Shutdown
             | Call::Restart
+            | Call::RestartIfIdle
             | Call::OpenTerminal(_)
             // As the first call of a connection of its own the server attaches it before it screens network calls.
             | Call::Attach { .. }
