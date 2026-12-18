@@ -19,6 +19,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "3", features = ["full", "visit"] }
 
+[dev-dependencies]
+splat-i18n.workspace = true
+
 # `cargo xtask compare` drives other apps through Accessibility, CGEvent and ScreenCaptureKit, which exist only on macOS.
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true

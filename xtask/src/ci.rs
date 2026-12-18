@@ -1,6 +1,7 @@
 //! `cargo xtask ci`, the run that seals (docs/development.md, "CI and deploy"): the formatter, the fingerprint of the
 //! working tree, then the advisories of the dependencies, `make check`, Tapa's `make check` against this content when
-//! `../tapa` is there (G11, A7 in docs/phase-15.md), coverage with every test and offline self-test, `make perf` and a
+//! `../tapa` is there (G11, A7 in docs/phase-15.md), the Linux servers, the iPhone app's start in the simulator, the
+//! size of the last release's bundle, coverage with every test and offline self-test, `make perf` and a
 //! short fuzzing of every target, stopping at the first failure. Only a complete run of unchanged content mints a seal;
 //! Tapa's commit is no part of it.
 
@@ -18,6 +19,8 @@ const STAGES: &[(&str, &[&str])] = &[
     ("check", &["make", "check"]),
     (TAPA, &["make", "check"]),
     ("linux", &["cargo", "xtask", "linux-server"]),
+    ("iphone", &["cargo", "xtask", "companion", "--starts"]),
+    ("size", &["cargo", "xtask", "size", "--if-built"]),
     ("coverage", &["cargo", "xtask", "coverage", "--check", "--strict"]),
     ("perf", &["make", "perf"]),
     ("fuzz", &["env", "FUZZ_SECONDS=20", "cargo", "xtask", "fuzz"]),
@@ -236,6 +239,8 @@ mod tests {
                 "caffeinate -di cargo deny --locked check advisories",
                 "caffeinate -di make check",
                 "caffeinate -di cargo xtask linux-server",
+                "caffeinate -di cargo xtask companion --starts",
+                "caffeinate -di cargo xtask size --if-built",
                 "caffeinate -di cargo xtask coverage --check --strict",
                 "caffeinate -di make perf",
                 "caffeinate -di env FUZZ_SECONDS=20 cargo xtask fuzz",

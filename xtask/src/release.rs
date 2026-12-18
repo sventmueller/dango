@@ -22,11 +22,9 @@ pub(crate) struct Options {
     pub(crate) notarize: bool,
     /// Has Finder lay out the image's window, which opens it on screen; a notarized release always does.
     pub(crate) layout: bool,
+    /// Makes delta updates from the versions before, which take minutes each.
+    pub(crate) deltas: bool,
 }
-
-/// Created once with `xcrun notarytool store-credentials notary --apple-id <Apple ID> --team-id <team ID>`, the same
-/// profile Splat and Lowspeak use.
-pub(crate) const NOTARY_PROFILE: &str = "notary";
 
 /// What the release brings, written by hand before a notarized run.
 const NOTES: &str = "RELEASE_NOTES.md";
@@ -68,16 +66,23 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
         developer_id(sh)?
     };
     let key = updates::update_key(sh, dry_run)?;
+    let login = notary::Login::of_this_mac();
     if !dry_run {
-        check_notary_profile(sh)?;
+        notary::check_login(sh, &login)?;
     }
     check_translations(sh)?;
     let deltas_work = target_dir().join("release-deltas");
-    let sources = delta::sources(sh, version, dry_run, &root().join("dist"), &deltas_work)?;
+    let sources = if options.deltas {
+        delta::sources(sh, version, dry_run, &root().join("dist"), &deltas_work)?
+    } else {
+        Vec::new()
+    };
     let feed = updates::feed_url(releases);
     let app = assemble(Build::Distribution, version, Some(&updates::Feed { url: &feed, key }))?;
-    // Before signing and notarizing, which take long, and measured without the signature, which only those add.
-    crate::size::check(&app, None)?;
+    // Measured without the signature. A release only warns; `cargo xtask ci` fails for the same measurement.
+    if let Err(grown) = crate::size::check(&app, None) {
+        println!("warning: {grown}");
+    }
     println!("signing {version} with {name}");
     let sparkle = updates::sparkle(sh)?;
     let (image, signature) = package(
@@ -87,6 +92,7 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
             identity: &identity,
             notarize: options.notarize,
             layout: options.layout,
+            login: &login,
             sparkle: &sparkle,
             mount: &target_dir().join("release-dry-run-mount"),
         },
@@ -140,6 +146,7 @@ struct Signing<'a> {
     /// Signs with the secure timestamp, has Apple notarize the app and the image and signs the image for Sparkle.
     notarize: bool,
     layout: bool,
+    login: &'a notary::Login,
     /// The unpacked Sparkle release, whose `sign_update` signs the image.
     sparkle: &'a Path,
     /// Where `check_image` mounts the image.
@@ -161,7 +168,7 @@ fn package(sh: &mut dyn Shell, app: &Path, signing: &Signing) -> Result<(PathBuf
         cloud.as_ref(),
     )?;
     if signing.notarize {
-        notarize_app(sh, app)?;
+        notary::notarize_app(sh, signing.login, app)?;
     }
     let image = disk_image(sh, app, signing.layout)?;
     sh.run(
@@ -180,7 +187,7 @@ fn package(sh: &mut dyn Shell, app: &Path, signing: &Signing) -> Result<(PathBuf
         let signature = updates::unsigned(&image)?;
         return Ok((image, signature));
     }
-    notarize(sh, &image)?;
+    notary::notarize(sh, signing.login, &image)?;
     sh.run(Command::new("xcrun").args(["stapler", "staple"]).arg(&image))?;
     assess(sh, &image)?;
     let signature = updates::sign_update(sh, signing.sparkle, &image)?;
@@ -200,7 +207,7 @@ fn preflight(sh: &mut dyn Shell) -> String {
             mark(developer.is_ok()),
             developer.map(|(_, name)| format!(": {name}")).unwrap_or_default()
         ),
-        format!("  ?       notarytool profile \"{NOTARY_PROFILE}\" (checked by a notarized run, which asks Apple)"),
+        "  ?       notarization login (checked by a notarized run, which asks Apple)".to_string(),
         format!(
             "  {} Sparkle update key of the app's own under the keychain account {} (`{} --account {}` creates it)",
             mark(key_present),
@@ -226,14 +233,14 @@ fn preflight(sh: &mut dyn Shell) -> String {
     .concat()
 }
 
-/// Runs the translation test with the check of every interface language on (E15), which `make check` leaves out; a
-/// release stops on a missing or stale text before the universal build.
+/// Runs the translation test with the check of every interface language on (E15), which `make check` leaves out, as a
+/// test of xtask, since building the app's tests takes minutes; a release stops on a missing or stale text before the universal build.
 fn check_translations(sh: &mut dyn Shell) -> Result<(), String> {
     println!("checking that every interface language translates every text");
     sh.run(&mut translation_test()).map_err(|e| {
         format!(
             "{e}\nthe interface is not translated completely; the test's output above names each text, and \
-             `IDE_I18N_RELEASE=1 cargo test --test translations` runs it again"
+             `IDE_I18N_RELEASE=1 cargo test --package xtask --test translations` runs it again"
         )
     })
 }
@@ -244,7 +251,7 @@ fn translation_test() -> Command {
     let mut command = Command::new(cargo);
     command
         .current_dir(root())
-        .args(["test", "--package", PACKAGE, "--test", "translations"])
+        .args(["test", "--package", "xtask", "--test", "translations"])
         .env("IDE_I18N_RELEASE", "1")
         .env_remove("IDE_I18N_LANGUAGES");
     command
@@ -330,76 +337,6 @@ fn first_developer_id(listed: &str) -> Option<(String, String)> {
         name.starts_with("Developer ID Application:")
             .then(|| (hash.to_string(), name.to_string()))
     })
-}
-
-/// Checks the saved notary login before the universal build, which takes many minutes.
-fn check_notary_profile(sh: &mut dyn Shell) -> Result<(), String> {
-    sh.run(
-        Command::new("xcrun")
-            .args(["notarytool", "history", "--keychain-profile", NOTARY_PROFILE])
-            .stdout(Stdio::null()),
-    )
-    .map_err(|e| {
-        format!(
-            "{e}\nno usable notarization login in the keychain profile \"{NOTARY_PROFILE}\"; create it with \
-             `xcrun notarytool store-credentials {NOTARY_PROFILE} --apple-id <Apple ID> --team-id <team ID>`"
-        )
-    })
-}
-
-/// Has Apple notarize the app and staples the ticket to it. The image's own ticket reaches Gatekeeper only when the
-/// image is opened in the Finder; Homebrew copies the app out otherwise, which would need a connection on first launch.
-fn notarize_app(sh: &mut dyn Shell, app: &Path) -> Result<(), String> {
-    let archive = app.with_extension("zip");
-    sh.run(
-        Command::new("ditto")
-            .args(["-c", "-k", "--keepParent"])
-            .arg(app)
-            .arg(&archive),
-    )?;
-    notarize(sh, &archive)?;
-    files::remove_file(&archive)?;
-    sh.run(Command::new("xcrun").args(["stapler", "staple"]).arg(app))
-}
-
-/// Uploads a disk image or zip archive to Apple's notary service and waits for the verdict; on a rejection it prints
-/// the service's log, which names each problem.
-fn notarize(sh: &mut dyn Shell, file: &Path) -> Result<(), String> {
-    println!("waiting for Apple's notary service, usually a few minutes");
-    let mut submit = Command::new("xcrun");
-    submit
-        .args([
-            "notarytool",
-            "submit",
-            "--keychain-profile",
-            NOTARY_PROFILE,
-            "--wait",
-            "--output-format",
-            "json",
-        ])
-        .arg(file)
-        .stderr(Stdio::inherit());
-    let out = sh.output(&mut submit).map_err(|e| format!("{submit:?}: {e}"))?;
-    let result = String::from_utf8_lossy(&out.stdout);
-    let status = json_string(&result, "status");
-    if status == Some("Accepted") && out.status.success() {
-        return Ok(());
-    }
-    if let Some(id) = json_string(&result, "id") {
-        let _ = sh.run(Command::new("xcrun").args(["notarytool", "log", id, "--keychain-profile", NOTARY_PROFILE]));
-    }
-    Err(format!(
-        "notarization failed: status {}, notarytool {}",
-        status.unwrap_or("unknown"),
-        out.status
-    ))
-}
-
-/// The value of a top-level string field in notarytool's flat JSON output.
-fn json_string<'a>(json: &'a str, key: &str) -> Option<&'a str> {
-    let rest = &json[json.find(&format!("\"{key}\""))? + key.len() + 2..];
-    let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
-    rest.split('"').next()
 }
 
 /// Gatekeeper's verdict on the stapled image, as a Mac that downloaded it gives it.
@@ -736,7 +673,7 @@ mod tests {
     fn the_release_checks_every_language_strictly() {
         let command = translation_test();
         let args: Vec<_> = command.get_args().collect();
-        assert_eq!(args, ["test", "--package", PACKAGE, "--test", "translations"]);
+        assert_eq!(args, ["test", "--package", "xtask", "--test", "translations"]);
         let envs: Vec<_> = command.get_envs().collect();
         assert!(
             envs.contains(&("IDE_I18N_RELEASE".as_ref(), Some("1".as_ref()))),
@@ -767,14 +704,6 @@ mod tests {
             ))
         );
         assert_eq!(first_developer_id("     0 valid identities found\n"), None);
-    }
-
-    #[test]
-    fn the_notary_verdict_is_read_from_its_json() {
-        let json = r#"{"id":"2b1c-77","message":"Processing complete","status":"Invalid"}"#;
-        assert_eq!(json_string(json, "status"), Some("Invalid"));
-        assert_eq!(json_string(json, "id"), Some("2b1c-77"));
-        assert_eq!(json_string(json, "missing"), None);
     }
 
     fn placed(name: &str, (x, y): (u32, u32)) -> Vec<u8> {

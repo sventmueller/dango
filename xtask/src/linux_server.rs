@@ -14,11 +14,17 @@ pub(crate) const LINUX: [(&str, &str); 2] = [
     ("aarch64-unknown-linux-musl", "aarch64"),
 ];
 
+/// The built programs, each with the bundle's folder for it.
+pub(crate) type Servers = Vec<(PathBuf, &'static str)>;
+
 /// The repositories the build needs, by their folder beside this one; this one first.
 const REPOSITORIES: [&str; 3] = ["dango", "splat", "lowspeak"];
 
 /// The bundle's folder of the servers, under `Contents/Resources`.
 pub(crate) const RESOURCES: &str = "linux";
+
+/// How many compilers build the servers, few enough to leave the Mac build beside it most of the processor and memory.
+const JOBS: &str = "3";
 
 /// Where the copy and its build live, apart from the Mac build whose workspace-hack differs.
 fn dir() -> PathBuf {
@@ -31,12 +37,12 @@ fn program_in(dir: &Path, target: &str) -> PathBuf {
 }
 
 /// Builds the servers for both processors and gives each with the bundle's folder for it.
-pub(crate) fn build(sh: &mut dyn Shell) -> Result<Vec<(PathBuf, &'static str)>, String> {
+pub(crate) fn build(sh: &mut dyn Shell) -> Result<Servers, String> {
     build_in(sh, &dir(), &root())
 }
 
 /// `build` with the copy and its build in `dir`, of the repository at `root` and its siblings.
-fn build_in(sh: &mut dyn Shell, dir: &Path, root: &Path) -> Result<Vec<(PathBuf, &'static str)>, String> {
+fn build_in(sh: &mut dyn Shell, dir: &Path, root: &Path) -> Result<Servers, String> {
     let copy = dir.join("src");
     let root = root.to_path_buf();
     let parent = root.parent().ok_or("the repository has no parent folder")?;
@@ -67,6 +73,7 @@ fn build_in(sh: &mut dyn Shell, dir: &Path, root: &Path) -> Result<Vec<(PathBuf,
             .current_dir(copy.join("dango"))
             .env("PATH", std::env::join_paths(paths).map_err(|error| error.to_string())?)
             .env("CARGO_TARGET_DIR", dir.join("target"))
+            .env("CARGO_BUILD_JOBS", JOBS)
             // The emptied workspace-hack drops entries from the copy's lock file, so it cannot be `--locked`.
             .args([
                 "zigbuild",
@@ -113,23 +120,43 @@ fn without_unified(text: &str) -> String {
     kept
 }
 
-/// Puts the servers into `resources` of the bundle: built here for a build that ships, else the ones an earlier
+/// The servers `bundle` carries: built here for a build that ships, else the ones an earlier
 /// `cargo xtask linux-server` left, if any.
-pub(crate) fn carry(sh: &mut dyn Shell, bundle: Build, resources: &Path) -> Result<(), String> {
-    carry_from(sh, bundle, resources, &dir())
+fn servers(sh: &mut dyn Shell, bundle: Build) -> Result<Servers, String> {
+    servers_in(sh, bundle, &dir())
 }
 
-fn carry_from(sh: &mut dyn Shell, bundle: Build, resources: &Path, dir: &Path) -> Result<(), String> {
-    let built = match bundle {
-        Build::Release | Build::Distribution => build_in(sh, dir, &root())?,
-        Build::Debug => LINUX
+fn servers_in(sh: &mut dyn Shell, bundle: Build, dir: &Path) -> Result<Servers, String> {
+    match bundle {
+        Build::Release | Build::Distribution => build_in(sh, dir, &root()),
+        Build::Debug => Ok(LINUX
             .iter()
             .map(|(target, arch)| (program_in(dir, target), *arch))
             .filter(|(program, _)| program.exists())
-            .collect(),
-        Build::Selftest { .. } => Vec::new(),
-    };
-    for (program, arch) in built {
+            .collect()),
+        Build::Selftest { .. } => Ok(Vec::new()),
+    }
+}
+
+/// What `mac` builds and the servers `bundle` carries, built at the same time: they share no build folder.
+pub(crate) fn beside<T>(bundle: Build, mac: impl FnOnce() -> Result<T, String>) -> Result<(T, Servers), String> {
+    std::thread::scope(|scope| {
+        let servers = scope.spawn(|| {
+            let servers = servers(&mut System, bundle);
+            if let Err(error) = &servers {
+                eprintln!("error: the Linux servers failed, the build stops after the Mac programs: {error}");
+            }
+            servers
+        });
+        let built = mac()?;
+        let servers = servers.join().map_err(|_| "building the Linux servers panicked")??;
+        Ok((built, servers))
+    })
+}
+
+/// Puts `servers` into `resources` of the bundle.
+pub(crate) fn carry(servers: Servers, resources: &Path) -> Result<(), String> {
+    for (program, arch) in servers {
         let folder = resources.join(RESOURCES).join(arch);
         files::create_dir_all(&folder)?;
         files::copy(&program, folder.join("ide-server"))?;
@@ -156,7 +183,7 @@ mod tests {
     fn a_self_test_bundle_carries_no_server() {
         let resources = crate::shell::fake::scratch("linux-server-carry");
         let mut sh = crate::shell::fake::Fake::new(|_: &Command, _: &str| (1, String::new()));
-        carry(&mut sh, Build::of(true, true), &resources).unwrap();
+        carry(servers(&mut sh, Build::of(true, true)).unwrap(), &resources).unwrap();
         assert!(sh.commands.is_empty(), "nothing built");
         assert!(!resources.join(RESOURCES).exists());
     }
@@ -195,7 +222,7 @@ mod tests {
         let dir = crate::shell::fake::scratch("linux-server-build");
         let resources = dir.join("Resources");
         let mut sh = building(&dir, true);
-        carry_from(&mut sh, Build::Release, &resources, &dir).unwrap();
+        carry(servers_in(&mut sh, Build::Release, &dir).unwrap(), &resources).unwrap();
         assert_eq!(sh.of("rsync").len(), REPOSITORIES.len());
         assert!(sh.of("rsync").iter().all(|line| line.contains("H /dist")));
         let builds = sh.of("/rt/bin/cargo");
@@ -221,7 +248,7 @@ mod tests {
         std::fs::create_dir_all(left.parent().unwrap()).unwrap();
         std::fs::write(&left, "built").unwrap();
         let mut sh = building(&dir, true);
-        carry_from(&mut sh, Build::of(false, false), &resources, &dir).unwrap();
+        carry(servers_in(&mut sh, Build::of(false, false), &dir).unwrap(), &resources).unwrap();
         assert!(sh.commands.is_empty());
         assert!(resources.join(RESOURCES).join(LINUX[1].1).join("ide-server").exists());
         assert!(!resources.join(RESOURCES).join(LINUX[0].1).exists());

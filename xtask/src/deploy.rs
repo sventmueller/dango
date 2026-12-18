@@ -107,14 +107,26 @@ fn assets(version: &str, deltas: &[String]) -> Vec<String> {
 
 /// `cargo xtask deploy`. Normal builds and a standalone notarization never change the version.
 pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
-    let [minor, major] = flags(args, ["--minor", "--major"])?;
+    let [minor, major, background, worker] = flags(args, ["--minor", "--major", "--background", detached::WORKER])?;
     if minor && major {
         return Err("--minor and --major exclude each other".into());
+    }
+    if background || worker {
+        let raise: Vec<&str> = [(minor, "--minor"), (major, "--major")]
+            .into_iter()
+            .filter_map(|(given, flag)| given.then_some(flag))
+            .collect();
+        return if worker {
+            detached::work(&raise)
+        } else {
+            detached::start(&raise)
+        };
     }
     let mut notarize = || {
         release::release(release::Options {
             notarize: true,
             layout: true,
+            deltas: false,
         })
         .map(drop)
     };

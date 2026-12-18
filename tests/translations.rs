@@ -12,7 +12,11 @@ const LANGUAGES: [&str; 35] = [
 ];
 
 fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    // xtask builds this file as a test of its own too, whose manifest lies one folder deeper.
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut folders = package.ancestors();
+    let root = folders.find(|folder| folder.join("resources/en.lproj").is_dir());
+    root.unwrap_or(package).to_path_buf()
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
