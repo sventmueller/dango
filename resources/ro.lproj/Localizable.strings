@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Mergeți la cerere";
 "Filtern" = "Filtrați";
 "Sitzung neu starten" = "Reporniți sesiunea";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Reporniți sesiunea? Comenzile și agenții care încă rulează în fundal se vor încheia.";
 "Änderungen gelten sofort." = "Modificările se aplică imediat.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Acest agent nu poate continua o sesiune.";
 "Erst wenn der Agent fertig ist." = "Doar după ce agentul termină.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Prin Tailscale sau un tunel, iPhone-ul accesează un server fără ocolul prin iCloud.";
 "„{}“ entfernen?" = "Eliminați „{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "„{}” este acum accesibil direct.";
+"„{}“ verbinden" = "Conectați la „{}”";
 "„{}“ vergessen" = "Uitați „{}”";
 "{} Server …" = "Serverul {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Serverul {} de pe {} a fost instalat de altcineva";

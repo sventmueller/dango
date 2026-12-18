@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Pergi ke Permintaan";
 "Filtern" = "Tapis";
 "Sitzung neu starten" = "Mula Semula Sesi";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Mulakan semula sesi? Perintah dan ejen yang masih berjalan di latar belakang akan tamat.";
 "Änderungen gelten sofort." = "Perubahan berkuat kuasa serta-merta.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Ejen ini tidak dapat meneruskan sesi.";
 "Erst wenn der Agent fertig ist." = "Hanya selepas ejen selesai.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Melalui Tailscale atau terowong, iPhone mencapai pelayan tanpa melalui iCloud.";
 "„{}“ entfernen?" = "Keluarkan “{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}” kini boleh dicapai secara terus.";
+"„{}“ verbinden" = "Sambung ke “{}”";
 "„{}“ vergessen" = "Lupakan “{}”";
 "{} Server …" = "Pelayan {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Pelayan {} pada {} Dipasang oleh Orang Lain";

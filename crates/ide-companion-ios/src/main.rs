@@ -61,6 +61,11 @@ mod diag;
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
 )]
+mod dictating;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the voice that uses it builds for iOS only")
+)]
 mod dictation;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
@@ -81,6 +86,11 @@ mod feed;
 mod files;
 #[cfg(target_os = "ios")]
 mod git;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the voice that uses it builds for iOS only")
+)]
+mod hearing;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the app that uses it builds for iOS only")

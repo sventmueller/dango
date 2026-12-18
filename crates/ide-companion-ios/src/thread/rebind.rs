@@ -162,6 +162,7 @@ impl ThreadController {
         let mtm = self.mtm();
         // The prompts that wait for the old id go to the new one, and their rows stay (C10).
         crate::outbox::send::rebind(mtm, &old, next);
+        crate::voice::rebind_dictation(mtm, &old, next);
         self.restore_outbox();
         if self.ivars().appeared.get().is_some() && self.viewIfLoaded().is_some_and(|v| v.window().is_some()) {
             crate::app::shown(mtm, &old, false);

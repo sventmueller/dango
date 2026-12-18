@@ -62,7 +62,8 @@ impl Agents {
         }
     }
 
-    /// Sends `prompt` to session `id` under the iPhone's command `key`, kept until its agent takes it.
+    /// Sends `prompt` to session `id` under the iPhone's command `key`, into the turn that runs where its agent takes
+    /// it there, else kept until its agent takes it.
     pub(crate) fn send_keyed(&self, id: u64, prompt: Prompt, key: &str, answer: Answer) {
         let bytes = prompt.message.text.len();
         let keyed = Keyed {
@@ -73,7 +74,7 @@ impl Agents {
             crate::cloud::state::CLIENT,
             id,
             bytes,
-            (Command::Send(prompt), Some(keyed)),
+            (Command::Join(prompt), Some(keyed)),
             answer,
         );
     }
@@ -187,10 +188,15 @@ pub(super) fn keep(
     before: Before,
     reply: Option<SessionReply>,
 ) -> Result<Option<SessionReply>, &'static str> {
-    let Some(SessionReply::Sent(Ok(turn))) = reply else {
+    let Some(driver) = book.registry.get_mut(session) else {
         return Ok(reply);
     };
-    let Some(driver) = book.registry.get_mut(session) else {
+    let turn = match &reply {
+        Some(SessionReply::Sent(Ok(turn))) => Some(*turn),
+        Some(SessionReply::Steered(Ok(_))) => driver.steered(),
+        _ => None,
+    };
+    let Some(turn) = turn else {
         return Ok(reply);
     };
     if driver.delivery(turn) != Delivery::Waiting {
@@ -211,7 +217,7 @@ pub(super) fn keep(
         Ok(()) => Ok(reply),
         Err(why) => match driver.withdraw(turn) {
             Some(_) => Err(why),
-            // It left the queue already for its checkpoint and goes out in a moment.
+            // It left the queue already: for its checkpoint, or into the running turn.
             None => Ok(reply),
         },
     }

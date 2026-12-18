@@ -166,6 +166,16 @@ impl Connection {
         }
     }
 
+    fn restart_if_idle(&self, hub: &Hub, id: i64) -> Option<Ending> {
+        let running = hub.everything_running();
+        if running.is_empty() {
+            self.reply(id, Reply::Done);
+            return Some(Ending::Restart);
+        }
+        self.reply(id, Reply::Status(working(hub, running)));
+        None
+    }
+
     fn answer(&self, hub: &Hub, id: i64, call: Call) -> Option<Ending> {
         let greeted = self.info().is_some();
         match call {
@@ -182,13 +192,10 @@ impl Connection {
                 None
             }
             Call::Status => {
-                let status = Status {
-                    running: Some(hub.everything_running()),
-                    ..hub.status()
-                };
-                self.reply(id, Reply::Status(status));
+                self.reply(id, Reply::Status(working(hub, hub.everything_running())));
                 None
             }
+            Call::RestartIfIdle => self.restart_if_idle(hub, id),
             Call::Shutdown => {
                 self.reply(id, Reply::Done);
                 Some(Ending::Quit)
@@ -408,6 +415,14 @@ fn done_if(known: bool, id: u64) -> Reply {
         Reply::Done
     } else {
         refused(&format!("there is no terminal {id}"))
+    }
+}
+
+/// The server's status with the work `running` in it.
+fn working(hub: &Hub, running: Vec<String>) -> Status {
+    Status {
+        running: Some(running),
+        ..hub.status()
     }
 }
 

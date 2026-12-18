@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "前往请求";
 "Filtern" = "过滤";
 "Sitzung neu starten" = "重新启动会话";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "要重新启动会话吗？仍在后台运行的命令和智能体将随之结束。";
 "Änderungen gelten sofort." = "更改会立即生效。";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "此智能体无法继续会话。";
 "Erst wenn der Agent fertig ist." = "需等智能体完成后。";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "通过 Tailscale 或隧道，iPhone 可以直接访问服务器，无需绕道 iCloud。";
 "„{}“ entfernen?" = "要移除“{}”吗？";
 "„{}“ ist jetzt direkt erreichbar." = "现在可以直接访问“{}”。";
+"„{}“ verbinden" = "连接到“{}”";
 "„{}“ vergessen" = "忘记“{}”";
 "{} Server …" = "{} 服务器…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} 服务器是其他人在 {} 上安装的";

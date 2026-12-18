@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "الانتقال إلى الطلب";
 "Filtern" = "تصفية";
 "Sitzung neu starten" = "إعادة تشغيل الجلسة";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "هل تريد إعادة تشغيل الجلسة؟ سينتهي معها ما لا يزال يعمل في الخلفية من أوامر ووكلاء.";
 "Änderungen gelten sofort." = "تسري التغييرات فورًا.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "لا يمكن لهذا الوكيل متابعة جلسة.";
 "Erst wenn der Agent fertig ist." = "فقط بعد انتهاء الوكيل.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "عبر Tailscale أو نفق، يصل iPhone إلى الخادم دون المرور عبر iCloud.";
 "„{}“ entfernen?" = "هل تريد إزالة “{}”؟";
 "„{}“ ist jetzt direkt erreichbar." = "أصبح “{}” متاحًا مباشرةً الآن.";
+"„{}“ verbinden" = "الاتصال بـ “{}”";
 "„{}“ vergessen" = "نسيان “{}”";
 "{} Server …" = "خادم {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "ثبّت شخص آخر خادم {} على {}";

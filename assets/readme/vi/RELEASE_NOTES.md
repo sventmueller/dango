@@ -1,12 +1,10 @@
-## Máy chủ
-- Máy chủ giờ đây giữ các tab tác nhân và terminal của những không gian làm việc mà nó chạy. Một tab được mở trên Mac hoặc iPhone là cùng một tab ở mọi nơi, kể cả với các không gian làm việc trên máy chủ từ xa, và một tab trong thư mục mà bạn chưa tin cậy sẽ hiển thị bị khóa cho đến khi bạn tin cậy thư mục đó.
-- Mac và iPhone vẫn kết nối với máy chủ qua các lần đổi mạng, khởi động lại và kết nối lại: một prompt chỉ được gửi đi một lần, không bản cập nhật nào bị mất, và khi vẫn chưa rõ một tin nhắn đã đến hay chưa, ứng dụng sẽ cho biết điều đó thay vì gửi lại.
-
 ## iPhone
-- iPhone đọc các tab từ máy chủ, nên một luồng được mở trên Mac sẽ xuất hiện ngay lập tức.
-
-## Bên trong
-- Ứng dụng gọi hệ thống qua các giao diện đã được kiểm tra ở nhiều chỗ hơn, và gọi CloudKit cùng Trợ năng qua các liên kết đã được rà soát.
+- Cuộc trò chuyện bằng giọng nói về mọi dự án được làm cho lúc lái xe: tiếng ồn không còn ngắt lời hay bị tính là một từ, và câu trả lời ngắn gọn, nói tình hình trước.
+- Nó cũng cho bạn biết các tác nhân đang làm gì, và iPhone không tự khóa khi bạn đang nói.
 
 ## Tác nhân
-- Đã kiểm tra với Claude Code 2.1.352, Codex 0.179.0 và OpenCode 2.6.3.
+- Thẻ Claude không hiển thị không còn dừng các lệnh và tác nhân vẫn đang chạy nền; trước đây Dango có thể kết thúc chúng sau ba phút.
+- Những gì bạn viết trong khi Codex làm việc sẽ vào thẳng lượt đang chạy thay vì đợi lượt đó kết thúc, trên máy Mac và iPhone, giống như với Claude Code.
+- Trước khi một phiên khởi động lại, như khi chuyển sandbox hoặc tua lại, Dango sẽ hỏi nếu vẫn còn lệnh hoặc tác nhân chạy nền, và lỗi trong một phiên trên máy chủ không còn làm kết thúc các phiên khác.
+- Nút gửi cũng hoạt động trong khi đọc chính tả, trên Mac và iPhone: nút này kết thúc việc đọc chính tả và gửi văn bản ngay khi có.
+- Đã kiểm tra với Claude Code 2.1.352, Codex 0.179.0 và OpenCode 2.6.4.

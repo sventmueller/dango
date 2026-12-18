@@ -276,12 +276,12 @@ fn an_iphone_offline_over_restarts_comes_back_with_its_outbox_in_order() {
     world.read_direct();
     assert!(
         world.user_lines().contains(&"written offline".to_owned()),
-        "the first went out first, the one with the photo waits behind it"
+        "the first went out first"
     );
     assert_eq!(
         world.images_with("with a photo offline").len(),
-        0,
-        "still behind the running turn"
+        1,
+        "into the turn the first began"
     );
 
     world.sky().set_offline(true);
@@ -316,6 +316,7 @@ fn an_iphone_offline_over_restarts_comes_back_with_its_outbox_in_order() {
 fn a_prompt_waiting_on_the_server_survives_two_restarts_in_a_row_and_goes_once() {
     let (mut world, workspace, tab) = World::with_tab("e2e-twice");
     world.send("keeps the agent busy");
+    world.hold_queue(tab.session.expect("runs"));
     let queued = world.send_with("waits through two restarts", 1);
     assert!(world.phone.outbox.get(&queued).is_none(), "done while queued (C1)");
     world.crash();

@@ -47,7 +47,8 @@ pub(super) struct ServerHandle {
     pub(super) tabs: Option<(crate::leitstand::Back, ide_session::SessionId)>,
 }
 
-/// Whether `call` only reads, so a kept answer serves.
+/// Whether `call` only reads and a kept answer serves; [`HandleCall::HasProcessWork`] decides whether the agent is
+/// ended, so it always asks the server.
 fn reads(call: &HandleCall) -> bool {
     match call {
         HandleCall::IsReady
@@ -55,7 +56,6 @@ fn reads(call: &HandleCall) -> bool {
         | HandleCall::SessionId
         | HandleCall::RemoteControl
         | HandleCall::Usage
-        | HandleCall::HasProcessWork
         | HandleCall::SharesRemote
         | HandleCall::Commands => true,
         HandleCall::Manage { call, .. } => matches!(**call, ManageCall::Facts | ManageCall::Live),
@@ -358,7 +358,7 @@ mod tests {
         assert_eq!(heard.recv_timeout(Duration::from_secs(5)).ok(), Some(None));
     }
 
-    /// A way that answers every handle call under an id with a flag.
+    /// A way that answers every handle call with a flag.
     struct Answering;
 
     impl Way for Answering {
@@ -381,7 +381,7 @@ mod tests {
         }
 
         fn handle(&self, _: u64, _: &HandleCall, _: Duration) -> Option<HandleReply> {
-            None
+            Some(HandleReply::Flag(true))
         }
 
         fn handle_once(
@@ -399,6 +399,24 @@ mod tests {
         }
 
         fn end(&self, _: u64, _: Duration) {}
+    }
+
+    #[test]
+    fn the_first_question_for_running_work_waits_for_the_servers_answer() {
+        let link = ServerHandle {
+            way: Arc::new(Answering),
+            id: 3,
+            kept: Arc::default(),
+            lane: Arc::new(Serial::start("handle-test", 4).unwrap()),
+            tabs: None,
+        };
+        assert_eq!(
+            link.call(HandleCall::IsReady),
+            None,
+            "a read answers from what was kept"
+        );
+        assert_eq!(link.call(HandleCall::HasProcessWork), Some(HandleReply::Flag(true)));
+        assert_eq!(link.call(HandleCall::Release), Some(HandleReply::Flag(true)));
     }
 
     #[test]

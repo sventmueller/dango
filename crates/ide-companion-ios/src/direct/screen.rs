@@ -1,5 +1,5 @@
-//! The iPhone's entry to direct servers: a sheet from the settings that lists the paired servers with their state, pairs another by
-//! its address and code, and forgets one.
+//! The iPhone's entry to direct servers: a sheet from the settings that forgets a paired server, connects to one that
+//! does not answer, and pairs another by its address and code.
 
 use std::ptr::NonNull;
 
@@ -28,10 +28,15 @@ pub(crate) fn open(from: &UIViewController) {
         mtm,
     );
     for server in keychain::load() {
-        let shown = server.clone();
-        sheet.addAction(&button(from, &server.name, UIAlertActionStyle::Default, move |from| {
-            check(from, shown.clone());
-        }));
+        if !super::connected(&server) {
+            let shown = server.clone();
+            sheet.addAction(&button(
+                from,
+                &tf("„{}“ verbinden", &[&server.name]),
+                UIAlertActionStyle::Default,
+                move |from| check(from, shown.clone()),
+            ));
+        }
         let name = server.name.clone();
         sheet.addAction(&button(
             from,
@@ -120,6 +125,7 @@ fn check(from: &UIViewController, server: Server) {
                 Ok(snapshot) => snapshot,
                 Err(_) => super::snapshot(&server.name, &status, &connection.terminals()?),
             };
+            super::answered(&server, &snapshot);
             Ok::<_, std::io::Error>((connection.address, status, snapshot))
         },
         move |from, found| match found {

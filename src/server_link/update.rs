@@ -95,6 +95,14 @@ fn wait_until_idle(back: Back) {
 
 /// Has the server behind `client` restart if nothing runs in it; whether it did.
 fn restart_if_idle(client: &ide_server::Client) -> bool {
+    match client.ask(Call::RestartIfIdle, super::ASK) {
+        Err(ide_server::AskError::Unsupported(_)) => ask_then_restart(client),
+        answer => matches!(answer, Ok(Reply::Done)),
+    }
+}
+
+/// [`restart_if_idle`] with a server too old to look and restart in one call.
+fn ask_then_restart(client: &ide_server::Client) -> bool {
     let idle = matches!(
         client.call(Call::Status, super::ASK),
         Ok(Reply::Status(status)) if status.running.as_ref().is_some_and(Vec::is_empty)

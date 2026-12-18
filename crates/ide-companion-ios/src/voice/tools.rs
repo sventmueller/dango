@@ -19,6 +19,8 @@ pub(crate) struct Outcome {
     pub(crate) command: Option<String>,
     /// Whether the Mac already carried the call out, so a tone confirms it instead of an answer.
     pub(crate) carried: bool,
+    /// Whether nothing is said or played about it.
+    pub(crate) quiet: bool,
 }
 
 impl Outcome {
@@ -27,6 +29,7 @@ impl Outcome {
             result,
             command: None,
             carried: false,
+            quiet: false,
         }
     }
 
@@ -51,6 +54,13 @@ pub(crate) fn schema() -> Value {
         "description": "The session id from list_workspaces.",
     });
     let mut all = vec![
+        function(
+            "stay_silent",
+            "Says nothing and keeps listening, when the last audio was not meant for you: noise, music, a navigation \
+             voice or people talking to each other.",
+            json!({}),
+            &[],
+        ),
         function(
             "list_workspaces",
             "Lists the user's Macs, their workspaces and the sessions in each (terminals, agent threads, orders) \
@@ -80,7 +90,8 @@ pub(crate) fn schema() -> Value {
         ),
         function(
             "send_prompt",
-            "Sends a message to an agent thread as the user's prompt; it waits in line while the agent works.",
+            "Sends a message to an agent thread as the user's prompt, also while it works: \
+             Claude and Codex read it at their next step, other agents after their turn.",
             json!({
                 "session": session,
                 "text": {"type": "string", "description": "The message, in the user's words."},
@@ -141,6 +152,12 @@ pub(crate) fn schema() -> Value {
 
 /// Carries out `call`; `done` runs on some thread.
 pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome) + Send + 'static) {
+    if call.name == "stay_silent" {
+        return done(Outcome {
+            quiet: true,
+            ..Outcome::result(json!({}))
+        });
+    }
     let Err(done) = super::work::run(mtm, call, done) else {
         return;
     };
@@ -219,6 +236,7 @@ fn dispatch(cloud: &Cloud, built: ide_companion::Command, finish: impl FnOnce(Ou
                 result: json!({"sent": true, "note": "The Mac carries it out within seconds when it is awake."}),
                 command: Some(id),
                 carried: false,
+                quiet: false,
             },
             Err(why) => Outcome::refused(&format!("not sent: {why}")),
         });

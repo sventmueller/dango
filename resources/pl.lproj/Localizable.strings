@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Przejdź do żądania";
 "Filtern" = "Filtruj";
 "Sitzung neu starten" = "Uruchom ponownie sesję";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Uruchomić ponownie sesję? Polecenia i agenci nadal działający w tle zostaną zakończeni.";
 "Änderungen gelten sofort." = "Zmiany obowiązują od razu.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Ten agent nie może kontynuować sesji.";
 "Erst wenn der Agent fertig ist." = "Dopiero gdy agent skończy.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Przez Tailscale lub tunel iPhone łączy się z serwerem bez pośrednictwa iCloud.";
 "„{}“ entfernen?" = "Usunąć „{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "„{}” jest teraz osiągalny bezpośrednio.";
+"„{}“ verbinden" = "Połącz z „{}”";
 "„{}“ vergessen" = "Zapomnij „{}”";
 "{} Server …" = "Serwer {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Serwer {} na {} zainstalował ktoś inny";

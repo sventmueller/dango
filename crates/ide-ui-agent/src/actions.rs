@@ -35,6 +35,9 @@ impl AgentTab {
 
     /// The send button: sends, or stops the turn when there is nothing to send.
     pub fn send_or_stop(&self) {
+        if self.send_dictation() {
+            return;
+        }
         if self.can_send(&self.composer.text()) {
             self.submit();
         } else if self.status() != Status::Idle
@@ -146,7 +149,9 @@ impl AgentTab {
 
     /// Whether there is something to send with `text` in the composer.
     fn can_send(&self, text: &str) -> bool {
-        !text.trim().is_empty() || self.composer.field.has_attachments()
+        !text.trim().is_empty()
+            || self.composer.field.has_attachments()
+            || crate::host::host().is_dictating(&self.composer.field.text_view)
     }
 
     /// The queued messages above the composer, each with a button that drops it.
@@ -229,17 +234,19 @@ impl AgentTab {
         if self.agent.acp_agent().is_some_and(|a| !a.sandbox_available()) {
             return;
         }
-        let restart = {
-            let mut state = self.state.borrow_mut();
-            state.toggle_sandbox();
-            state.source().is_live() && state.status() == Status::Idle
-        };
-        self.refresh_composer();
-        if restart {
-            let source = self.state.borrow_mut().end();
-            source.end();
-            self.launcher.start(self);
-        }
+        crate::leave::to_end(self, |tab| {
+            let restart = {
+                let mut state = tab.state.borrow_mut();
+                state.toggle_sandbox();
+                state.source().is_live() && state.status() == Status::Idle
+            };
+            tab.refresh_composer();
+            if restart {
+                let source = tab.state.borrow_mut().end();
+                source.end();
+                tab.launcher.start(tab);
+            }
+        });
     }
 
     /// Bookmarks the session in the agents panel, or takes its bookmark away.

@@ -1,7 +1,7 @@
 //! Dictation for one thread (E247): a small round microphone button; a tap starts recording, the next puts the
 //! text into the input field.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -29,7 +29,7 @@ const REACH: f64 = 4.0;
 type Deliver = Box<dyn Fn(&str, bool)>;
 
 pub(crate) struct Ivars {
-    session: String,
+    session: RefCell<String>,
     /// Takes the dictated text into the input field and sends it when told.
     deliver: Deliver,
     /// Hears whether a dictation runs.
@@ -52,7 +52,7 @@ define_class!(
         fn tapped(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 self.feel(0.8);
-                hub(self.mtm()).tap(self, &self.ivars().session);
+                hub(self.mtm()).tap(self, &self.session());
             });
         }
 
@@ -88,7 +88,7 @@ pub(crate) fn dictation_button(
     changed: impl Fn(bool) + 'static,
 ) -> Retained<UIButton> {
     let this = PushButton::alloc(mtm).set_ivars(Ivars {
-        session,
+        session: RefCell::new(session),
         deliver: Box::new(deliver),
         changed: Box::new(changed),
         halo: OnceCell::new(),
@@ -128,7 +128,11 @@ fn scale(by: f64) -> CGAffineTransform {
 
 impl PushButton {
     pub(crate) fn session(&self) -> String {
-        self.ivars().session.clone()
+        self.ivars().session.borrow().clone()
+    }
+
+    pub(super) fn set_session(&self, session: &str) {
+        *self.ivars().session.borrow_mut() = session.to_owned();
     }
 
     pub(crate) fn deliver(&self, text: &str, send: bool) {

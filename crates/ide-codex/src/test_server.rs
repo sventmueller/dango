@@ -272,6 +272,13 @@ impl<W: Write> Server<W> {
             "thread/start" => self.opened(id, params, false),
             "thread/resume" => self.opened(id, params, true),
             "turn/start" => self.turn_start(id, params),
+            "turn/steer" if self.scenario == "unsteerable" && self.turns == 1 => {
+                self.error(id, -32600, "cannot steer a compact turn");
+            }
+            "turn/steer" if self.scenario == "ends" && self.turns == 1 => {
+                self.end_turn("completed");
+                self.error(id, -32600, "no active turn to steer");
+            }
             "turn/steer" => {
                 self.reply(id, json!({"turnId": self.turn}));
                 let user = json!({"type": "userMessage", "id": "u2", "content": params["input"],

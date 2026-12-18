@@ -800,9 +800,19 @@ impl ide_ui_agent::DictationHost for AppHost {
         &self,
         dictation: &ide_ui_agent::Dictation,
         text: &objc2_app_kit::NSTextView,
-        notice: Rc<dyn Fn(&str) -> bool>,
+        field: Rc<dyn ide_ui_agent::DictatedField>,
     ) {
-        crate::agent_tab::dictation::into(dictation, text, notice);
+        crate::agent_tab::dictation::into(dictation, text, field);
+    }
+
+    #[cfg(feature = "dictation")]
+    fn is_dictating(&self, text: &objc2_app_kit::NSTextView) -> bool {
+        ide_ui_dictation::is_dictating_in(self.context().dictation(), text)
+    }
+
+    #[cfg(feature = "dictation")]
+    fn send_dictation(&self, text: &objc2_app_kit::NSTextView) -> bool {
+        ide_ui_dictation::send_in(self.context().dictation(), text)
     }
 
     #[cfg(feature = "dictation")]

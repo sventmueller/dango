@@ -14,8 +14,9 @@ mod remote;
 mod reply;
 mod tasks;
 mod transport;
+mod turns;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufReader, Write};
 use std::process::ChildStdin;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
@@ -23,7 +24,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{AgentError, AgentSession, Core, Writer};
+use ide_agent_core::{AgentError, AgentSession, Core, Joined, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, RequestState, Status, Thread, Update, UserMessage};
@@ -80,6 +81,10 @@ struct State {
     asides: aside::Asides,
     /// The thread's goal as Codex last reported it.
     goal: Option<crate::manage::Goal>,
+    /// The messages Codex refused to take into a turn, with their keys in the thread; they go out once it can.
+    refused: VecDeque<turns::Outgoing>,
+    /// The keys of the messages sent into a turn that Codex has not taken yet, the refused ones among them.
+    untaken: HashSet<String>,
 }
 
 ide_agent_core::session_state!(State);
@@ -101,6 +106,8 @@ impl State {
             early_requests: Vec::new(),
             asides: aside::Asides::default(),
             goal: None,
+            refused: VecDeque::new(),
+            untaken: HashSet::new(),
         }
     }
 }
@@ -218,6 +225,11 @@ impl Shared {
             && std::mem::take(&mut self.core.state().interrupt)
         {
             self.interrupt();
+        }
+        if matches!(method, "turn/started" | "turn/completed")
+            && text(params, "threadId") == self.core.state().thread_id.as_deref()
+        {
+            self.send_refused();
         }
     }
 
@@ -341,6 +353,7 @@ impl Shared {
             state.starting = false;
             state.interrupt = false;
             state.early_requests.clear();
+            state.refused.clear();
             state.asks.drain().map(|(_, ask)| withdrawn(ask)).collect()
         };
         self.core.apply(dropped);
@@ -483,131 +496,6 @@ impl Session {
         }
         self.shared.core.state().thread_id.clone().ok_or(SessionError::Closed)
     }
-
-    /// Sends `message`: it starts a turn, or while one runs, is added to it (`turn/steer`).
-    pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
-        self.send_turn(message, None)
-    }
-
-    /// Starts a turn whose final answer follows the JSON schema `schema` (`outputSchema` of `turn/start`, C63);
-    /// while a turn runs it is `Busy`, as steering takes no schema.
-    pub fn send_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), SessionError> {
-        self.send_turn(message, Some(schema))
-    }
-
-    fn send_turn(&self, message: UserMessage, schema: Option<Value>) -> Result<(), SessionError> {
-        let thread = self.thread_id()?;
-        let (running, starting) = {
-            let state = self.shared.core.state();
-            (state.mapper.turn().map(str::to_string), state.starting)
-        };
-        if let Some(turn) = running {
-            if schema.is_some() {
-                return Err(SessionError::Busy);
-            }
-            return self.steer(&thread, &turn, &message);
-        }
-        if starting {
-            return Err(SessionError::Busy);
-        }
-        let input = self.input(&message);
-        let (params, overrides, updates) = {
-            let mut state = self.shared.core.state();
-            if state.starting || state.mapper.turn().is_some() {
-                return Err(SessionError::Busy);
-            }
-            let mut updates = Vec::new();
-            if state.thread.title().is_empty() {
-                let title = ide_thread::title_from(&message.text);
-                if !title.is_empty() {
-                    updates.push(Update::Title(title));
-                }
-            }
-            let (key, begun) = state.mapper.begin_turn(&message, SystemTime::now());
-            updates.extend(begun);
-            let overrides = std::mem::take(&mut state.overrides);
-            let mut params = json!({"threadId": thread});
-            params["input"] = Value::Array(input);
-            params["clientUserMessageId"] = json!(key);
-            overrides.write(&mut params, state.caps.model.as_deref(), state.caps.effort.as_deref());
-            #[cfg(feature = "orders")]
-            if let Some(bounds) = &self.shared.launch.confinement {
-                bounds.bound_turn(&mut params);
-            }
-            if let Some(schema) = schema {
-                params["outputSchema"] = schema;
-            }
-            state.starting = true;
-            (params, overrides, updates)
-        };
-        self.shared.core.apply(updates);
-        let after: After = Box::new(move |result, shared| {
-            let updates = {
-                let mut state = shared.core.state();
-                state.starting = false;
-                match result {
-                    Ok(result) => {
-                        if let Some(turn) = result.get("turn").and_then(|t| text(t, "id")) {
-                            state.mapper.turn_answered(turn);
-                        }
-                        Vec::new()
-                    }
-                    Err(error) => {
-                        // A stop asked for while this turn was starting has nothing left to stop.
-                        state.interrupt = false;
-                        state.overrides.restore(overrides);
-                        let (kind, message) = match error {
-                            SessionError::Server(error) => (
-                                error.data.as_ref().map_or(ErrorKind::Api, crate::mapping::error_kind),
-                                error.message.clone(),
-                            ),
-                            error => (ErrorKind::Process, error.to_string()),
-                        };
-                        let mut updates = state.mapper.error(kind, message, SystemTime::now());
-                        updates.extend(state.mapper.abandon(SystemTime::now()));
-                        updates
-                    }
-                }
-            };
-            shared.core.apply(updates);
-        });
-        self.shared
-            .call(method::TURN_START, params, Some(after), reply::unit)
-            .submitted()
-    }
-
-    /// The `input` items of `message`, built without the state's lock, as they read files and encode images.
-    fn input(&self, message: &UserMessage) -> Vec<Value> {
-        let images = self.shared.core.state().caps.images();
-        crate::prompt::input(message, images, &self.shared.launch)
-    }
-
-    fn steer(&self, thread: &str, turn: &str, message: &UserMessage) -> Result<(), SessionError> {
-        let input = self.input(message);
-        let (params, updates) = {
-            let mut state = self.shared.core.state();
-            let (key, updates) = state.mapper.steered(message, SystemTime::now());
-            let mut params = json!({"threadId": thread});
-            params["input"] = Value::Array(input);
-            params["expectedTurnId"] = json!(turn);
-            params["clientUserMessageId"] = json!(key);
-            (params, updates)
-        };
-        self.shared.core.apply(updates);
-        let after: After = Box::new(|result, shared| {
-            if let Err(error) = result {
-                let updates = shared
-                    .core
-                    .state()
-                    .mapper
-                    .error(ErrorKind::Turn, error.to_string(), SystemTime::now());
-                shared.core.apply(updates);
-            }
-        });
-        self.shared
-            .call(method::TURN_STEER, params, Some(after), reply::unit)
-            .submitted()
-    }
 }
 
 impl AgentSession for Session {
@@ -619,6 +507,16 @@ impl AgentSession for Session {
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
         self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
+    }
+
+    fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
+        self.send_turn(message, None)
+            .map(|held| held.map_or(Joined::Taken(None), Joined::Held))
+            .map_err(|e| AgentError::said(&e))
+    }
+
+    fn holds(&self, key: &str) -> bool {
+        self.shared.core.state().untaken.contains(key)
     }
 
     fn takes_schema(&self) -> bool {

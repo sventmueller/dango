@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "前往請求";
 "Filtern" = "過濾";
 "Sitzung neu starten" = "重新啟動工作階段";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "要重新啟動工作階段嗎？仍在背景執行的命令與代理程式將隨之結束。";
 "Änderungen gelten sofort." = "變更會立即生效。";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "此代理程式無法繼續工作階段。";
 "Erst wenn der Agent fertig ist." = "要等到代理程式完成後。";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "透過 Tailscale 或通道，iPhone 可以直接連接伺服器，無需繞道 iCloud。";
 "„{}“ entfernen?" = "要移除「{}」嗎？";
 "„{}“ ist jetzt direkt erreichbar." = "現在可以直接連接「{}」。";
+"„{}“ verbinden" = "連線到「{}」";
 "„{}“ vergessen" = "忘記「{}」";
 "{} Server …" = "{} 伺服器…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{} 伺服器是其他人在 {} 上安裝的";

@@ -1,12 +1,10 @@
-## Server
-- Serverul păstrează acum filele de agent și de terminal ale spațiilor de lucru pe care le rulează. O filă deschisă pe Mac sau pe iPhone este aceeași filă peste tot, inclusiv pentru spațiile de lucru de pe servere la distanță, iar o filă dintr-un dosar în care încă nu aveți încredere apare blocată până când aveți încredere în el.
-- Mac-ul și iPhone-ul rămân conectate la server în ciuda schimbărilor de rețea, a repornirilor și a reconectărilor: un prompt pleacă o singură dată, nicio actualizare nu se pierde, iar acolo unde rămâne neclar dacă un mesaj a ajuns, aplicația vă spune acest lucru în loc să îl trimită din nou.
-
 ## iPhone
-- iPhone-ul citește filele de pe server, astfel încât o conversație deschisă pe Mac apare imediat.
-
-## Sub capotă
-- Aplicația apelează sistemul prin interfețe verificate în mai multe locuri, iar CloudKit și Accesibilitate prin legături revizuite.
+- Conversația vocală despre toate proiectele este făcută pentru mașină: un zgomot nu o mai întrerupe și nu mai trece drept cuvânt, iar răspunsurile sunt scurte și încep cu stadiul lucrurilor.
+- Îți spune și la ce lucrează agenții tăi, iar iPhone-ul nu se blochează singur cât vorbești.
 
 ## Agenți
-- Verificat cu Claude Code 2.1.352, Codex 0.179.0 și OpenCode 2.6.3.
+- O filă Claude care nu se vede nu mai oprește comenzile și agenții care încă rulează în fundal; până acum, Dango îi putea închide după trei minute.
+- Ce scrii în timp ce Codex lucrează intră direct în tura în curs, în loc să aștepte sfârșitul ei, pe Mac și pe iPhone, la fel ca la Claude Code.
+- Înainte ca o sesiune să repornească, de exemplu la comutatorul sandbox sau la derulare înapoi, Dango întreabă dacă în fundal încă rulează comenzi sau agenți, iar o eroare într-o sesiune de pe server nu le mai încheie pe celelalte.
+- Butonul de trimitere funcționează și în timpul dictării, pe Mac și pe iPhone: încheie dictarea și trimite textul imediat ce este gata.
+- Verificat cu Claude Code 2.1.352, Codex 0.179.0 și OpenCode 2.6.4.

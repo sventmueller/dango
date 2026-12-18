@@ -16,7 +16,7 @@ use std::rc::{Rc, Weak};
 
 use ide_thread::Attachment;
 use ide_ui_common::util::{activate, ns};
-use ide_ui_common::workspace_host::{Notices, Workspace, WorkspaceId};
+use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -152,14 +152,8 @@ impl ComposeField {
         field.set_hooks(Rc::downgrade(&public));
         *field.public.borrow_mut() = Some(public);
         if let Some(mic) = &field.mic {
-            let workspace = field.setup.workspace;
-            let notice = move |text: &str| {
-                workspace
-                    .and_then(Workspace::open)
-                    .inspect(|w| w.show_notice(text))
-                    .is_some()
-            };
-            crate::host::host().dictate_into(mic, &field.text_view, Rc::new(notice));
+            let dictated = crate::dictated::PlainField(field.setup.workspace);
+            crate::host::host().dictate_into(mic, &field.text_view, Rc::new(dictated));
         }
         field.set_label(&field.setup.placeholder);
         field

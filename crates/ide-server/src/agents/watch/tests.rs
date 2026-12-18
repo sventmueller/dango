@@ -193,3 +193,90 @@ fn a_released_session_keeps_what_its_agent_offered() {
     assert!(parked.offer().is_some(), "the picker shows while it sleeps");
     assert!(parked.settings().is_none(), "Claude lists no ACP settings");
 }
+
+#[test]
+fn a_client_releases_a_session_only_without_background_tasks_and_other_clients() {
+    for (tasks, busy) in [
+        (
+            r#"[{"task_id":"a1","task_type":"local_agent","description":"review"}]"#,
+            true,
+        ),
+        ("[]", false),
+    ] {
+        let dir = ide_core::testing::Scratch::new("server-background-work");
+        let told = Arc::new(Told::default());
+        let (mut book, _inbox) = book(Weak::new(), &told);
+        let (woke, batches) = std::sync::mpsc::channel();
+        book.registry = Registry::new(
+            Supervisor::global().clone(),
+            Arc::new(move |_: SessionId| {
+                let _ = woke.send(());
+            }),
+        )
+        .numbered_after(ide_wire::SERVER_SESSIONS);
+        let launch = crate::cloud::snapshot::tests::claude_stand_in(dir.path());
+        let frames = dir.path().join("init.json");
+        // No shell stays behind, so the stand-in's own processes count as no work.
+        let script = format!(
+            "#!/bin/sh\nread -r init\ncat \"{}\"\nexec cat > /dev/null\n",
+            frames.display()
+        );
+        std::fs::write(dir.path().join("claude"), script).unwrap();
+        let mut said = std::fs::read_to_string(&frames).unwrap();
+        said.push_str(r#"{"type":"system","subtype":"init","session_id":"s-1","cwd":"/w","model":"m","permissionMode":"default","tools":[],"claude_code_version":"2.1.322"}"#);
+        said.push('\n');
+        said.push_str(&format!(
+            r#"{{"type":"system","subtype":"background_tasks_changed","tasks":{tasks},"session_id":"s-1"}}"#
+        ));
+        said.push('\n');
+        said.push_str(
+            r#"{"type":"system","subtype":"informational","content":"all said","level":"info","session_id":"s-1"}"#,
+        );
+        said.push('\n');
+        std::fs::write(&frames, said).unwrap();
+        let session = start(&mut book, launch);
+        let all_said = |book: &mut Book| {
+            book.registry.flush(session);
+            let thread = book.registry.get(session).expect("runs").thread();
+            !thread.entries(&ide_thread::Lane::Main).is_empty()
+        };
+        while !all_said(&mut book) {
+            (batches.recv_timeout(std::time::Duration::from_secs(10))).expect("the stand-in was not heard");
+        }
+        let follower = serde_json::from_str(&session.get().to_string()).unwrap();
+        for client in [1, 2] {
+            book.followers.entry(client).or_default().insert((session, follower));
+        }
+        assert!(!release(&mut book, session), "another client follows it");
+        book.followers.remove(&2);
+        assert_eq!(release(&mut book, session), !busy, "{tasks}");
+        assert_eq!(book.registry.get(session).is_some(), busy);
+        book.registry.remove(session);
+    }
+}
+
+#[test]
+fn a_job_that_fails_ends_its_session_alone() {
+    let dir = ide_core::testing::Scratch::new("server-failed-job");
+    let told = Arc::new(Told::default());
+    let (mut book, inbox) = book(Weak::new(), &told);
+    let failed = start(&mut book, silent(dir.path(), "/bin/sleep"));
+    let other = start(&mut book, silent(dir.path(), "/bin/sleep"));
+    let push = |job: super::super::Queued| assert!(inbox.push(job).is_ok());
+    let internal = super::super::Kind::Internal;
+    push(super::super::Queued::plain(internal, Box::new(|_| panic!("a job of one session fails"))).of(failed));
+    push(super::super::Queued::plain(
+        internal,
+        Box::new(|_| panic!("a job of no session fails")),
+    ));
+    let queue = Arc::clone(&inbox);
+    push(super::super::Queued::plain(
+        internal,
+        Box::new(move |_| drop(queue.close())),
+    ));
+    assert!(!super::super::worker::serve(&inbox, &mut book), "the book stays in use");
+    assert_eq!(book.registry.ids(), [other]);
+    assert!(!book.launches.contains_key(&failed) && !book.keepers.contains_key(&failed));
+    assert!(book.keepers.contains_key(&other));
+    book.registry.remove(other);
+}

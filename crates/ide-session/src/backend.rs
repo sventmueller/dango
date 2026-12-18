@@ -5,7 +5,7 @@ use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_agent_core::{AgentError, AgentSession, PermissionAnswer};
+use ide_agent_core::{AgentError, AgentSession, Joined, PermissionAnswer};
 use ide_thread::{PermissionRequest, Thread, UserMessage};
 
 /// What the model reads when a refusal carries no reason of its own; for the model, so not translated.
@@ -41,6 +41,11 @@ impl Backend {
             Some(schema) => self.0.submit_with_schema(message, schema).map(|()| None),
             None => self.0.submit(message),
         }
+    }
+
+    /// Sends `message` into the turn that runs.
+    pub(crate) fn join(&self, message: UserMessage) -> Result<Joined, AgentError> {
+        self.0.join(message)
     }
 
     /// Allows `request` once, or refuses it with `reason` where the path tells the agent one.

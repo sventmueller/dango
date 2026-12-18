@@ -188,6 +188,20 @@ impl Mapper {
         (key, out)
     }
 
+    /// A message the thread shows under `key` already, which starts a turn now.
+    pub(crate) fn begin_shown(&mut self, key: &str, at: SystemTime) -> Vec<Update> {
+        self.sent = vec![key.to_string()];
+        self.failed = false;
+        let mut out = self.settle(at);
+        out.push(Update::Status(Status::Running));
+        out
+    }
+
+    /// A message the thread shows under `key` already, added to the running turn.
+    pub(crate) fn steered_shown(&mut self, key: &str) {
+        self.sent.push(key.to_string());
+    }
+
     /// Input added to the running turn.
     pub(crate) fn steered(&mut self, message: &UserMessage, at: SystemTime) -> (String, Vec<Update>) {
         let key = self.key("user");
@@ -399,14 +413,14 @@ impl Mapper {
         ]
     }
 
-    /// Names the turn the user message `key` began, which `thread/revert` takes to drop it and every later one.
+    /// Names the turn of the user message `key`, which `thread/revert` takes to drop it and every later one. One added
+    /// to a turn follows nothing, as a revert would also drop what the turn began with.
     fn chain(&mut self, key: String, turn: &str) -> Update {
-        let follows = self.chained.clone().filter(|last| last != turn).unwrap_or_default();
-        self.chained = Some(turn.to_string());
+        let last = self.chained.replace(turn.to_string()).unwrap_or_default();
         Update::Chain {
             key,
             uuid: turn.to_string(),
-            follows: Some(follows),
+            follows: (last != turn).then_some(last),
         }
     }
 

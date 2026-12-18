@@ -311,9 +311,54 @@ fn escape_transcription(target: Target, key: AgentKey) {
                                 text == "Bitte prüfe das" && !seen.transcribing,
                                 format!("{text:?}, {seen:?}"),
                             );
-                            failure();
+                            send_recording(target, key);
                         },
                     );
+                },
+            );
+        },
+    );
+}
+
+/// The send button while it records ends the recording and sends its text with what was typed.
+fn send_recording(target: Target, key: AgentKey) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(tab) = super::agent::tab_of(key) else {
+        return give_up(SCENARIO, "the AI tab is open");
+    };
+    tab.probe().type_in_composer("");
+    let before = tab.probe().send_enabled();
+    dictation::answer([Answer {
+        after: QUICK,
+        result: Ok("gleich abschicken".into()),
+    }]);
+    dictation::menu(mtm);
+    wait_until(
+        move || dictation::seen(target).listening,
+        move |ok| {
+            let Some(tab) = super::agent::tab_of(key) else { return };
+            check(
+                "the send button takes a click while it records into an empty composer",
+                ok && !before && tab.probe().send_enabled(),
+                format!("before: {before}"),
+            );
+            picture("dictation-composer-send");
+            tab.send_or_stop();
+            let queued = move || {
+                super::agent::tab_of(key)
+                    .map(|t| t.probe().queued())
+                    .unwrap_or_default()
+            };
+            wait_until(
+                move || queued() == ["gleich abschicken"],
+                move |ok| {
+                    let left = super::agent::tab_of(key).map(|t| t.probe().composer_text());
+                    check(
+                        "the send button ends the recording and sends its text",
+                        ok && left.as_deref() == Some(""),
+                        format!("{:?}, left {left:?}", queued()),
+                    );
+                    failure();
                 },
             );
         },

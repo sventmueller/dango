@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "מעבר לבקשה";
 "Filtern" = "סינון";
 "Sitzung neu starten" = "הפעלה מחדש של הסשן";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "להפעיל מחדש את הסשן? פקודות וסוכנים שעדיין פועלים ברקע יסתיימו.";
 "Änderungen gelten sofort." = "השינויים חלים מיד.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "סוכן זה אינו יכול להמשיך סשן.";
 "Erst wenn der Agent fertig ist." = "רק לאחר שהסוכן יסיים.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "דרך Tailscale או מנהרה, ה-iPhone מגיע לשרת בלי לעבור דרך iCloud.";
 "„{}“ entfernen?" = "להסיר את ״{}״?";
 "„{}“ ist jetzt direkt erreichbar." = "״{}״ זמין כעת ישירות.";
+"„{}“ verbinden" = "התחברות אל ״{}״";
 "„{}“ vergessen" = "שכחת ״{}״";
 "{} Server …" = "שרת {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "את שרת {} ב-{} התקין מישהו אחר";

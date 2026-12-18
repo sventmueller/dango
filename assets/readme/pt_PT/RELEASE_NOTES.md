@@ -1,12 +1,10 @@
-## Servidor
-- O servidor mantém agora os separadores de agente e de terminal dos espaços de trabalho que executa. Um separador aberto no Mac ou no iPhone é o mesmo separador em todo o lado, também para espaços de trabalho em servidores remotos, e um separador numa pasta em que ainda não confia aparece bloqueado até confiar nela.
-- O Mac e o iPhone mantêm-se ligados ao servidor durante mudanças de rede, reinícios e novas ligações: um prompt é enviado uma única vez, nenhuma atualização se perde e, quando não fica claro se uma mensagem chegou, a aplicação indica-o em vez de a enviar novamente.
-
 ## iPhone
-- O iPhone lê os separadores a partir do servidor, pelo que um thread aberto no Mac aparece de imediato.
-
-## Nos bastidores
-- A aplicação chama o sistema através de interfaces verificadas em mais pontos, e o CloudKit e a Acessibilidade através de ligações revistas.
+- A conversa por voz sobre todos os projetos foi feita para o carro: um ruído já não a interrompe nem conta como palavra, e as respostas são curtas e dizem primeiro em que ponto estão as coisas.
+- Também lhe diz em que estão a trabalhar os seus agentes, e o iPhone não se bloqueia sozinho enquanto fala.
 
 ## Agentes
-- Verificado com o Claude Code 2.1.352, o Codex 0.179.0 e o OpenCode 2.6.3.
+- Um separador do Claude que não está à vista já não interrompe comandos e agentes ainda em execução em segundo plano; até agora, o Dango podia terminá-los ao fim de três minutos.
+- O que escreve enquanto o Codex trabalha entra diretamente no turno em curso em vez de esperar pelo fim, no Mac e no iPhone, tal como no Claude Code.
+- Antes de reiniciar uma sessão, como ao mudar o sandbox ou ao retroceder, o Dango pergunta se ainda há comandos ou agentes em execução em segundo plano, e uma falha numa sessão no servidor já não termina as outras.
+- O botão de envio também funciona durante um ditado, no Mac e no iPhone: termina o ditado e envia o texto assim que está pronto.
+- Verificado com o Claude Code 2.1.352, o Codex 0.179.0 e o OpenCode 2.6.4.

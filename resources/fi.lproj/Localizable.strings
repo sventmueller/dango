@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "Siirry pyyntöön";
 "Filtern" = "Suodata";
 "Sitzung neu starten" = "Käynnistä istunto uudelleen";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Käynnistetäänkö istunto uudelleen? Taustalla vielä käynnissä olevat komennot ja agentit päättyvät.";
 "Änderungen gelten sofort." = "Muutokset tulevat voimaan heti.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Tämä agentti ei voi jatkaa istuntoa.";
 "Erst wenn der Agent fertig ist." = "Vasta kun agentti on valmis.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Tailscalen tai tunnelin kautta iPhone tavoittaa palvelimen ilman kiertotietä iCloudin kautta.";
 "„{}“ entfernen?" = "Poistetaanko ”{}”?";
 "„{}“ ist jetzt direkt erreichbar." = "”{}” on nyt tavoitettavissa suoraan.";
+"„{}“ verbinden" = "Yhdistä: ”{}”";
 "„{}“ vergessen" = "Unohda ”{}”";
 "{} Server …" = "{}-palvelin…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Joku muu on asentanut {}-palvelimen kohteeseen {}";

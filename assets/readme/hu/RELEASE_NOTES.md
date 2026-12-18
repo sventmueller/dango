@@ -1,12 +1,10 @@
-## Szerver
-- A szerver mostantól megőrzi az általa futtatott munkaterületek ügynök- és terminállapjait. A Macen vagy az iPhone-on megnyitott lap mindenhol ugyanaz a lap, a távoli szervereken lévő munkaterületeknél is, egy olyan mappában lévő lap pedig, amelyben még nem bízik meg, zárolva jelenik meg, amíg meg nem bízik benne.
-- A Mac és az iPhone hálózatváltáskor, újraindításkor és újracsatlakozáskor is a szervernél marad: egy prompt csak egyszer megy el, egyetlen frissítés sem vész el, és ahol nem egyértelmű, hogy egy üzenet megérkezett-e, az app ezt jelzi ahelyett, hogy újra elküldené.
-
 ## iPhone
-- Az iPhone a szerverről olvassa be a lapokat, így a Macen megnyitott szál azonnal megjelenik.
-
-## A motorháztető alatt
-- Az app több helyen ellenőrzött interfészeken keresztül hívja a rendszert, a CloudKitet és a Kisegítő lehetőségeket pedig átvizsgált kötéseken keresztül.
+- Az összes projektről szóló hangos beszélgetés autóba készült: a zaj már nem szakítja félbe, és nem számít szónak, a válaszok pedig rövidek, és az állással kezdődnek.
+- Azt is elmondja, min dolgoznak az ágenseid, és az iPhone nem zárolja magát, amíg beszélsz.
 
 ## Ügynökök
-- Ellenőrizve a Claude Code 2.1.352-es, a Codex 0.179.0-s és az OpenCode 2.6.3-as verziójával.
+- A nem látható Claude-lap már nem állítja le a háttérben még futó parancsokat és ágenseket; eddig a Dango három perc után leállíthatta őket.
+- Amit a Codex munkája közben írsz, a Macen és az iPhone-on is azonnal a futó körbe kerül, és nem várja meg a végét, ahogy a Claude Code-nál.
+- Mielőtt egy munkamenet újraindul, például a sandbox kapcsolójánál vagy visszatekeréskor, a Dango rákérdez, ha a háttérben még futnak parancsok vagy ágensek, és egy munkamenet hibája a szerveren már nem állítja le a többit.
+- A küldés gomb diktálás közben is működik a Macen és az iPhone-on: befejezi a diktálást, és elküldi a szöveget, amint elkészült.
+- Ellenőrizve a Claude Code 2.1.352-es, a Codex 0.179.0-s és az OpenCode 2.6.4-as verziójával.

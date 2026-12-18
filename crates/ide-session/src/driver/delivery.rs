@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 
+use ide_agent_core::Joined;
 use ide_core::explain::Explained;
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,12 @@ impl Deliveries {
             self.recent.pop_front();
         }
         self.recent.push_back((turn, Delivery::Waiting));
+    }
+
+    /// Remembers `turn` with where its prompt stands already.
+    pub(super) fn settled(&mut self, turn: TurnId, delivery: Delivery) {
+        self.waiting(turn);
+        self.set(turn, delivery);
     }
 
     /// Takes in what `signals` say about the prompts.
@@ -101,6 +108,37 @@ impl Driver {
     /// Where the prompt of `turn` stands.
     pub fn delivery(&self, turn: TurnId) -> Delivery {
         self.deliveries.get(turn)
+    }
+
+    /// Notes a prompt that went into the running turn as `joined` tells; the turn it is known by.
+    pub(super) fn joined(&mut self, joined: Joined) -> TurnId {
+        self.next_turn += 1;
+        let turn = TurnId(self.next_turn);
+        match joined {
+            Joined::Taken(id) => self.deliveries.settled(turn, Delivery::Sent(id)),
+            Joined::Held(key) => {
+                self.deliveries.waiting(turn);
+                self.held.push((turn, key));
+            }
+        }
+        turn
+    }
+
+    /// Counts the prompts the agent took since as sent.
+    pub(super) fn settle_held(&mut self) {
+        let (backend, deliveries) = (&self.backend, &mut self.deliveries);
+        self.held.retain(|(turn, key)| {
+            let held = backend.holds(key);
+            if !held {
+                deliveries.set(*turn, Delivery::Sent(None));
+            }
+            held
+        });
+    }
+
+    /// The turn of the message the last [`Driver::steer`] sent, where it still waited for the agent then.
+    pub fn steered(&self) -> Option<TurnId> {
+        self.steered
     }
 
     /// Takes the prompt of `turn` back while it still waits, as one whose caller could not keep it; its delivery

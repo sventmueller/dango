@@ -1,12 +1,10 @@
-## Pelayan
-- Pelayan kini menyimpan tab ejen dan terminal bagi ruang kerja yang dijalankannya. Tab yang dibuka pada Mac atau iPhone ialah tab yang sama di mana-mana, juga bagi ruang kerja pada pelayan jauh, dan tab dalam folder yang belum anda percayai ditunjukkan berkunci sehingga anda mempercayainya.
-- Mac dan iPhone kekal bersama pelayan melalui perubahan rangkaian, mula semula dan penyambungan semula: prompt dihantar sekali sahaja, tiada kemas kini yang hilang, dan jika masih tidak jelas sama ada mesej telah sampai, apl memberitahu anda dan tidak menghantarnya semula.
-
 ## iPhone
-- iPhone membaca tab daripada pelayan, jadi thread yang dibuka pada Mac muncul serta-merta.
-
-## Di sebalik tabir
-- Apl memanggil sistem melalui antara muka yang telah disemak di lebih banyak tempat, dan CloudKit serta Kebolehcapaian melalui pengikatan yang telah disemak semula.
+- Perbualan suara tentang semua projek dibuat untuk di dalam kereta: bunyi bising tidak lagi mengganggunya atau dikira sebagai perkataan, dan jawapannya ringkas serta menyatakan keadaan dahulu.
+- Ia juga memberitahu anda apa yang sedang dikerjakan oleh ejen anda, dan iPhone tidak mengunci sendiri semasa anda bercakap.
 
 ## Ejen
-- Disemak dengan Claude Code 2.1.352, Codex 0.179.0 dan OpenCode 2.6.3.
+- Tab Claude yang tidak kelihatan tidak lagi menghentikan arahan dan ejen yang masih berjalan di latar belakang; sebelum ini Dango boleh menamatkannya selepas tiga minit.
+- Apa yang anda tulis semasa Codex bekerja terus masuk ke giliran yang sedang berjalan tanpa menunggu ia tamat, pada Mac dan iPhone, seperti dengan Claude Code.
+- Sebelum sesi dimulakan semula, seperti untuk suis kotak pasir atau undur semula, Dango bertanya jika perintah atau ejen masih berjalan di latar belakang, dan ralat dalam satu sesi pada pelayan tidak lagi menamatkan sesi lain.
+- Butang hantar juga berfungsi semasa imlak, pada Mac dan iPhone: ia menamatkan imlak dan menghantar teks sebaik sahaja sedia.
+- Disemak dengan Claude Code 2.1.352, Codex 0.179.0 dan OpenCode 2.6.4.

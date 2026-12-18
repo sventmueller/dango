@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "До запиту";
 "Filtern" = "Фільтрувати";
 "Sitzung neu starten" = "Перезапустити сеанс";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Перезапустити сеанс? Команди й агенти, які ще працюють у фоні, завершаться.";
 "Änderungen gelten sofort." = "Зміни застосовуються одразу.";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "Цей агент не може продовжити сеанс.";
 "Erst wenn der Agent fertig ist." = "Лише після того, як агент завершить роботу.";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Через Tailscale або тунель iPhone отримує доступ до сервера без обходу через iCloud.";
 "„{}“ entfernen?" = "Вилучити «{}»?";
 "„{}“ ist jetzt direkt erreichbar." = "«{}» тепер доступний напряму.";
+"„{}“ verbinden" = "Підʼєднатися до «{}»";
 "„{}“ vergessen" = "Забути «{}»";
 "{} Server …" = "Сервер {}…";
 "Den {} Server auf {} hat jemand anderes installiert" = "Сервер {} на {} інсталював хтось інший";

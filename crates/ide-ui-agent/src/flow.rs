@@ -51,7 +51,7 @@ pub(crate) fn command_id() -> String {
 /// Where a message the user sends goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Route {
-    /// Straight to the session: one the tab follows, or into the turn that runs where Claude Code takes it there.
+    /// Straight to the session: one the tab follows, or into the turn that runs where its agent takes it there.
     Deliver,
     /// Into the tab's queue while a turn runs or the session is not there yet.
     Queue,
@@ -64,8 +64,9 @@ pub(crate) fn route(state: &State) -> Route {
     if state.source().driven().is_some() {
         return Route::Deliver;
     }
-    let claude = state.source().session().is_some() && state.source().is_live();
-    if crate::compose::reaches_turn(state.status(), state.is_sending(), claude) {
+    let source = state.source();
+    let joins = source.is_live() && source.handle().is_some_and(|handle| handle.kind().joins_turn());
+    if crate::compose::reaches_turn(state.status(), state.is_sending(), joins, !state.queue().is_empty()) {
         return Route::Deliver;
     }
     if state.running() || !state.source().is_live() {

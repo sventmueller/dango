@@ -26,6 +26,8 @@ pub(super) enum Act {
     /// Asks lowspeak again in a moment for a start it refused while the microphone was still busy.
     Retry(Target),
     Insert(Target, String),
+    /// The field sends what it holds.
+    Send(Target),
     Failed(Target, Failure),
     NoSpeech(Target),
     /// The recording was too short to transcribe.
@@ -43,6 +45,8 @@ pub(super) struct Desk {
     /// The field whose start waits until the microphone is free.
     pending: Option<Target>,
     transcribing: HashMap<Target, usize>,
+    /// The fields that send once their text is there, and whether the recording they wait for still has to end.
+    sending: HashMap<Target, bool>,
 }
 
 impl Desk {
@@ -120,9 +124,26 @@ impl Desk {
         self.pending == Some(target)
     }
 
+    /// The user sent while dictating into `target`: its recording ends, and the field sends once the last text is in.
+    /// `None` if no dictation ran there.
+    pub(super) fn send(&mut self, target: Target) -> Option<Vec<Act>> {
+        if !self.is_busy(target) {
+            return None;
+        }
+        self.pending = self.pending.filter(|t| *t != target);
+        let records = self.phase(target) != Phase::Idle;
+        if !records && self.transcribing(target) == 0 {
+            return Some(vec![Act::Show(target), Act::Send(target)]);
+        }
+        self.sending.insert(target, records);
+        let stop = records.then_some(Act::Stop(target));
+        Some(stop.into_iter().chain([Act::Show(target)]).collect())
+    }
+
     /// The user cancelled the dictation of `target`; whether one ran.
     pub(super) fn cancel(&mut self, target: Target) -> bool {
         let mut ran = false;
+        self.sending.remove(&target);
         if self.recording.is_some_and(|(t, _)| t == target) {
             self.recording = None;
             ran = true;
@@ -146,6 +167,9 @@ impl Desk {
             Event::LimitReached(t) => vec![Act::LimitReached(t)],
             Event::Transcribing(t) => {
                 *self.transcribing.entry(t).or_default() += 1;
+                if let Some(records) = self.sending.get_mut(&t) {
+                    *records = false;
+                }
                 let mut acts = vec![Act::Show(t)];
                 acts.extend(self.recording_ended(t));
                 acts
@@ -157,6 +181,7 @@ impl Desk {
                 if self.recording.is_none_or(|(r, _)| r != t) {
                     return Vec::new();
                 }
+                self.sending.remove(&t);
                 let mut acts = vec![Act::Failed(t, failure), Act::Ended(t), Act::Show(t)];
                 acts.extend(self.recording_ended(t));
                 acts
@@ -198,7 +223,17 @@ impl Desk {
         if *count == 0 {
             self.transcribing.remove(&target);
         }
-        vec![act, Act::Ended(target), Act::Show(target)]
+        // What failed is missing from the message, so the user sends the rest.
+        if matches!(act, Act::Failed(..)) {
+            self.sending.remove(&target);
+        }
+        let mut acts = vec![act];
+        if self.transcribing(target) == 0 && self.sending.get(&target) == Some(&false) {
+            self.sending.remove(&target);
+            acts.push(Act::Send(target));
+        }
+        acts.extend([Act::Ended(target), Act::Show(target)]);
+        acts
     }
 }
 
@@ -220,6 +255,7 @@ mod tests {
                 Act::Stop(t) => format!("stop {t}"),
                 Act::Retry(t) => format!("retry {t}"),
                 Act::Insert(t, text) => format!("insert {t}: {text}"),
+                Act::Send(t) => format!("send {t}"),
                 Act::Failed(t, _) => format!("failed {t}"),
                 Act::NoSpeech(t) => format!("no speech {t}"),
                 Act::TooShort(t) => format!("too short {t}"),
@@ -317,6 +353,81 @@ mod tests {
         recording(&mut desk, B);
         assert!(desk.cancel(B));
         assert_eq!(desk.recording(), None);
+    }
+
+    #[test]
+    fn sending_while_it_records_ends_the_recording_and_sends_once_the_text_is_in() {
+        let mut desk = Desk::default();
+        assert!(desk.send(A).is_none(), "nothing runs, so the field sends by itself");
+        recording(&mut desk, A);
+        assert_eq!(names(&desk.send(A).unwrap()), ["stop 1"]);
+        desk.event(Event::Transcribing(A));
+        assert!(
+            names(&desk.send(A).unwrap()).is_empty(),
+            "a second press waits for the same text"
+        );
+        assert_eq!(
+            names(&desk.event(Event::Text(A, "hello".into()))),
+            ["insert 1: hello", "send 1", "ended 1"]
+        );
+        recording(&mut desk, A);
+        desk.toggle(A);
+        desk.event(Event::Transcribing(A));
+        assert_eq!(
+            names(&desk.event(Event::Text(A, "more".into()))),
+            ["insert 1: more", "ended 1"],
+            "the next dictation is only inserted"
+        );
+    }
+
+    #[test]
+    fn sending_waits_for_every_text_of_the_field() {
+        let mut desk = Desk::default();
+        recording(&mut desk, A);
+        desk.toggle(A);
+        desk.event(Event::Transcribing(A));
+        recording(&mut desk, A);
+        desk.send(A);
+        assert_eq!(
+            names(&desk.event(Event::Text(A, "one".into()))),
+            ["insert 1: one", "ended 1"],
+            "the second recording still has to end"
+        );
+        desk.event(Event::Transcribing(A));
+        assert_eq!(
+            names(&desk.event(Event::Nothing(A, Nothing::NoSpeech))),
+            ["no speech 1", "send 1", "ended 1"],
+            "what was typed goes out though the last recording heard nothing"
+        );
+    }
+
+    #[test]
+    fn a_failed_or_cancelled_dictation_sends_nothing() {
+        let mut desk = Desk::default();
+        recording(&mut desk, A);
+        desk.send(A);
+        desk.event(Event::Transcribing(A));
+        let failure = Failure::Transcription(TranscriptionError::InvalidResponse);
+        assert_eq!(names(&desk.event(Event::Failed(A, failure))), ["failed 1", "ended 1"]);
+        recording(&mut desk, A);
+        desk.send(A);
+        desk.cancel(A);
+        recording(&mut desk, A);
+        desk.toggle(A);
+        desk.event(Event::Transcribing(A));
+        assert_eq!(
+            names(&desk.event(Event::Text(A, "late".into()))),
+            ["insert 1: late", "ended 1"]
+        );
+    }
+
+    #[test]
+    fn sending_before_the_microphone_was_free_gives_up_the_start() {
+        let mut desk = Desk::default();
+        desk.toggle(A);
+        desk.started(A, false);
+        assert_eq!(names(&desk.send(A).unwrap()), ["send 1"]);
+        assert!(!desk.is_busy(A));
     }
 
     #[test]

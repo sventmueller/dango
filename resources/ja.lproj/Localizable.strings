@@ -1953,6 +1953,7 @@
 "Zur Anfrage" = "リクエストに移動";
 "Filtern" = "絞り込み";
 "Sitzung neu starten" = "セッションを再起動";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "セッションを再起動しますか？バックグラウンドで実行中のコマンドとエージェントは終了します。";
 "Änderungen gelten sofort." = "変更はすぐに反映されます。";
 "Dieser Agent kann eine Sitzung nicht fortsetzen." = "このエージェントはセッションを続行できません。";
 "Erst wenn der Agent fertig ist." = "エージェントが完了してから行われます。";
@@ -3218,6 +3219,7 @@
 "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud." = "Tailscaleまたはトンネル経由で、iPhoneはiCloudを経由せずにサーバに接続します。";
 "„{}“ entfernen?" = "“{}”を削除しますか?";
 "„{}“ ist jetzt direkt erreichbar." = "“{}”に直接接続できるようになりました。";
+"„{}“ verbinden" = "“{}”に接続";
 "„{}“ vergessen" = "“{}”を削除";
 "{} Server …" = "{}サーバ…";
 "Den {} Server auf {} hat jemand anderes installiert" = "{}サーバは{}に別のユーザがインストールしたものです";

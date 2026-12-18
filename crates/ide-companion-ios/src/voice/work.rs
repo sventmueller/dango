@@ -2,7 +2,9 @@
 //! from the Mac (E248), the harmless actions become commands. Commit, push, restoring, accepting and aborting stay on
 //! the screen (E257).
 
-use ide_companion::{Action, Attention, CiView, Detail, Kind, OrderAct, OrderView, Snapshots, Want, attention};
+use ide_companion::{
+    Action, Attention, CiView, Detail, Kind, OrderAct, OrderView, Snapshots, Source, Status, Want, attention, working,
+};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
 
@@ -26,8 +28,9 @@ pub(super) fn schema(function: impl Fn(&str, &str, Value, &[&str]) -> Value) -> 
     vec![
         function(
             "overview",
-            "Lists what needs the user across every Mac: agent threads and orders that wait, failed sessions and \
-             failed CI pipelines, waiting ones first.",
+            "Tells where everything stands across every Mac: what needs the user, waiting ones first, then failed \
+             sessions and CI pipelines; the agent threads and orders at work with their last step; and how many agent \
+             threads and orders rest.",
             json!({}),
             &[],
         ),
@@ -187,7 +190,12 @@ fn overview(found: Option<Snapshots>) -> Value {
         return json!({"error": "iCloud could not be read"});
     };
     let items: Vec<Value> = attention(&found).iter().map(item).collect();
-    json!({ "needs_you": items })
+    let at_work: Vec<Value> = working(&found).iter().map(item).collect();
+    let resting = (found.workspaces().iter())
+        .flat_map(|workspace| found.sessions(&workspace.id))
+        .filter(|session| session.status == Status::Idle && session.kind != Kind::Terminal)
+        .count();
+    json!({ "needs_you": items, "at_work": at_work, "resting": resting })
 }
 
 fn item(item: &Attention) -> Value {

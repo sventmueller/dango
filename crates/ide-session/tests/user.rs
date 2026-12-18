@@ -291,6 +291,20 @@ fn a_users_codex_session_takes_any_option_offered_no_rule_and_messages_into_its_
     harness.until_state("the message in the running turn", |_| {
         (logged(&log).iter()).any(|l| l["method"] == "turn/steer" && l.to_string().contains("mind the tests"))
     });
+    let driver = harness.registry.get_mut(session).unwrap();
+    let joined = driver.join(Prompt::new("and the docs")).unwrap();
+    assert_eq!(driver.queued(), 0, "a prompt joins it too");
+    harness.until_state("the agent took it", |r| {
+        r.get(session).unwrap().delivery(joined) == ide_session::Delivery::Sent(None)
+    });
+    harness.until_state("the prompt in the running turn", |_| {
+        (logged(&log).iter()).any(|l| l["method"] == "turn/steer" && l.to_string().contains("and the docs"))
+    });
+    let driver = harness.registry.get_mut(session).unwrap();
+    driver.send(Prompt::new("after it")).unwrap();
+    driver.join(Prompt::new("behind that")).unwrap();
+    assert_eq!(driver.queued(), 2, "none overtakes a prompt that waits");
+    driver.clear_queue();
     harness.registry.get_mut(session).unwrap().stop_turn();
     assert_eq!(harness.end_of(watcher, slow).outcome, Outcome::Cancelled);
 }
@@ -361,4 +375,37 @@ fn a_users_codex_session_in_a_trusted_folder_joins_the_shared_server_when_asked_
     let shared = (logged(&log).iter())
         .any(|l| l["method"] == "initialize" && l["params"]["capabilities"]["experimentalApi"] == true);
     assert!(shared, "the session went through the shared server");
+}
+
+#[test]
+fn a_prompt_codex_refused_into_its_turn_waits_until_the_next_turn_takes_it() {
+    let scratch = folder("codex-user-refused");
+    let log = scratch.join("sent.ndjson");
+    let path = AgentPath::Codex {
+        program: stand_in(),
+        version: None,
+        shared: false,
+    };
+    let mut env = stand_in_env("codex", &log);
+    env.push(("CODEX_TEST_SCENARIO".into(), "unsteerable".into()));
+    let mut harness = Harness::new();
+    let (session, _) = start(&mut harness, Launch::new(path, &*scratch, env, user()));
+    send(&mut harness, session, "slow please");
+    harness.until_state("the running turn", |r| says(r, session, "Working"));
+    let driver = harness.registry.get_mut(session).unwrap();
+    let joined = driver.join(Prompt::new("slow second")).unwrap();
+    assert_eq!(driver.steer(message("third")), Ok(None));
+    let steered = driver.steered().expect("it waits for the agent");
+    harness.until_state("both on the wire", |_| {
+        (logged(&log).iter()).filter(|l| l["method"] == "turn/steer").count() == 2
+    });
+    harness.registry.flush(session);
+    let driver = harness.registry.get_mut(session).unwrap();
+    assert_eq!(driver.delivery(joined), ide_session::Delivery::Waiting);
+    assert_eq!(driver.delivery(steered), ide_session::Delivery::Waiting);
+    driver.stop_turn();
+    harness.until_state("the next turn took both", |r| {
+        let driver = r.get(session).unwrap();
+        [joined, steered].map(|turn| driver.delivery(turn)) == [const { ide_session::Delivery::Sent(None) }; 2]
+    });
 }

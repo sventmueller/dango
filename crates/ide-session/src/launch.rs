@@ -73,6 +73,14 @@ pub enum PathKind {
     Replay,
 }
 
+impl PathKind {
+    /// Whether the agent takes a message into the turn that runs, where it reads it at its next step; the others take
+    /// one prompt at a time.
+    pub fn joins_turn(self) -> bool {
+        matches!(self, PathKind::Claude | PathKind::Codex)
+    }
+}
+
 impl AgentPath {
     /// Claude Code's `program`, as the user's Claude settings set Remote Control, with no rewind.
     pub fn claude(program: impl Into<PathBuf>) -> AgentPath {

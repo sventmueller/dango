@@ -5,11 +5,13 @@ use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
 use ide_process::{ProcessId, Supervisor};
+use ide_session::SessionId;
 use ide_thread::{Change, Lane};
 use ide_ui_common::util::{main_after, main_soon};
 use objc2::MainThreadMarker;
 
 use crate::Agent;
+use crate::driven::Driven;
 use crate::tab::AgentTab;
 #[cfg(feature = "selftest")]
 use ide_agent_host::parking::PARK_AFTER;
@@ -117,6 +119,9 @@ impl Parking {
         let (Some((session, process)), Some(since)) = (parkable, quiet) else {
             return;
         };
+        let Some(process) = process else {
+            return self.release(tab, session);
+        };
         let done = self.callback(tab, move |tab| tab.parking.park(tab, process, since));
         let _ = ide_core::lane::WORK.ask(
             move || session.has_process_work(),
@@ -126,6 +131,36 @@ impl Parking {
                 }
             },
         );
+    }
+
+    /// Has the server end the resting session of `tab`, which keeps one that works by then.
+    fn release(&self, tab: &AgentTab, session: ide_session::Handle) {
+        let Some(own) = tab.state.borrow().source().tab_session().map(Driven::id) else {
+            return;
+        };
+        let done = self.callback(tab, move |tab| tab.parking.let_go(tab, own));
+        let _ = ide_core::lane::WORK.ask(
+            move || session.release(),
+            move |released| {
+                if released == Some(true) {
+                    main_soon(done);
+                }
+            },
+        );
+    }
+
+    /// The server ended `session`: where `tab` still shows it, the next prompt resumes the conversation, one that
+    /// waits already at once.
+    fn let_go(&self, tab: &AgentTab, session: SessionId) {
+        if tab.state.borrow().source().tab_session().map(Driven::id) != Some(session) {
+            return;
+        }
+        tab.persist();
+        self.released.set(true);
+        let source = tab.state.borrow_mut().end();
+        source.end();
+        tab.refresh();
+        self.resume(tab);
     }
 
     fn parkable(&self, tab: &AgentTab) -> Option<ide_session::Handle> {
@@ -139,19 +174,17 @@ impl Parking {
         state.source().tab_session()?.parkable()
     }
 
-    /// Ends the resting session of `tab`, here with its process `process`, in the server without one, so that the
-    /// next prompt resumes it.
-    fn park(&self, tab: &AgentTab, process: Option<ProcessId>, since: Instant) {
+    /// Ends the resting session of `tab` with its process `process`, so that the next prompt resumes it.
+    fn park(&self, tab: &AgentTab, process: ProcessId, since: Instant) {
         if self.hidden.get().since() != Some(since)
             || !self
                 .parkable(tab)
-                .is_some_and(|session| session.process_id() == process)
+                .is_some_and(|session| session.process_id() == Some(process))
         {
             return;
         }
         tab.persist();
-        self.process.set(process);
-        self.released.set(process.is_none());
+        self.process.set(Some(process));
         let source = tab.state.borrow_mut().end();
         source.end();
         tab.refresh();

@@ -245,14 +245,19 @@ impl Handle {
         }
     }
 
-    /// Whether the agent's process still runs work of its own, such as a command it started; this asks the
-    /// supervisor, which may take a moment.
+    /// Whether the agent still runs work of its own, such as a command it started; this asks the supervisor or the
+    /// server, which may take a moment. A server that does not answer counts as running work.
     pub fn has_process_work(&self) -> bool {
         match &self.0 {
             Inner::Claude(session) => session.has_process_work(),
-            Inner::Remote(remote) => remote.flag(HandleCall::HasProcessWork),
+            Inner::Remote(remote) => remote.call(HandleCall::HasProcessWork) != Some(HandleReply::Flag(false)),
             _ => false,
         }
+    }
+
+    /// Has the server that runs the session end it if it rests; whether it did. This waits for the server.
+    pub fn release(&self) -> bool {
+        matches!(&self.0, Inner::Remote(remote) if remote.flag(HandleCall::Release))
     }
 
     /// Whether the session runs in the shared server Remote Control reaches.

@@ -38,10 +38,10 @@ fn reads_files(typed: &str, attached: &[Attachment]) -> bool {
             .any(|a| matches!(a, Attachment::File { .. } | Attachment::Selection { .. }))
 }
 
-/// Whether a message sent now goes into the turn that runs: Claude Code reads it as soon as its running tool calls
-/// finish, within the turn, as its own prompt does; ACP agents take one prompt at a time and wait in the queue.
-pub(crate) fn reaches_turn(status: Status, sending: bool, claude: bool) -> bool {
-    claude && status == Status::Running && !sending
+/// Whether a message sent now goes into the turn that runs, where the agent `joins` messages to it
+/// ([`ide_session::PathKind::joins_turn`]) and none `waits` before it; else it goes into the queue.
+pub(crate) fn reaches_turn(status: Status, sending: bool, joins: bool, waits: bool) -> bool {
+    joins && status == Status::Running && !sending && !waits
 }
 
 /// The slash command typed at `caret`: the first word of the text when it starts with `/` and the caret is in it,
@@ -68,12 +68,22 @@ fn matching_commands(commands: Vec<(String, String)>, query: &str) -> Vec<(Strin
 }
 
 impl AgentTab {
-    /// Return in the composer: takes a completion, runs a command the app handles, such as an overlay's, else sends
-    /// what was typed or queues it while a turn runs.
+    /// Return in the composer: takes a completion, ends a dictation to send its text, runs a command the app handles,
+    /// such as an overlay's, else sends what was typed or queues it while a turn runs.
     pub fn submit(&self) {
-        if self.composer.field.complete() {
+        if self.composer.field.complete() || self.send_dictation() {
             return;
         }
+        self.submit_typed();
+    }
+
+    /// Ends a dictation into the composer, which sends once its text is in; whether one ran.
+    pub(super) fn send_dictation(&self) -> bool {
+        crate::host::host().send_dictation(&self.composer.field.text_view)
+    }
+
+    /// Sends what the composer holds.
+    pub(super) fn submit_typed(&self) {
         let typed = self.composer.text().trim_end().to_string();
         if super::commands::run_typed(self, &typed) {
             return self.refresh_send(&self.composer.text());
@@ -142,7 +152,7 @@ impl AgentTab {
         }
     }
 
-    /// Sends `message` now, into the running turn where Claude Code takes it there, or queues it while a turn runs or
+    /// Sends `message` now, into the running turn where the agent takes it there, or queues it while a turn runs or
     /// the session is not there yet.
     pub(crate) fn dispatch(&self, message: UserMessage) {
         let route = crate::flow::route(&self.state.borrow());
@@ -291,22 +301,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_claude_takes_a_message_into_a_running_turn() {
-        assert!(reaches_turn(Status::Running, false, true));
+    fn a_message_goes_into_a_running_turn_where_the_agent_takes_it() {
+        assert!(reaches_turn(Status::Running, false, true, false));
         assert!(
-            !reaches_turn(Status::Running, false, false),
+            !reaches_turn(Status::Running, false, true, true),
+            "it does not overtake one that waits"
+        );
+        assert!(
+            !reaches_turn(Status::Running, false, false, false),
             "an ACP agent or the own agent queues it"
         );
         assert!(
-            !reaches_turn(Status::Running, true, true),
+            !reaches_turn(Status::Running, true, true, false),
             "the message before is still being sent"
         );
         assert!(
-            !reaches_turn(Status::RequiresAction, false, true),
+            !reaches_turn(Status::RequiresAction, false, true, false),
             "it waits for an answer first"
         );
         assert!(
-            !reaches_turn(Status::Idle, false, true),
+            !reaches_turn(Status::Idle, false, true, false),
             "an idle session gets it as a new turn"
         );
     }
