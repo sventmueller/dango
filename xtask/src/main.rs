@@ -201,8 +201,10 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = task(&args);
     // Notify a local cache manager without making the build depend on it.
-    if matches!(args.first().map(String::as_str), Some("coverage" | "deploy" | "release" | "ci" | "dmg" | "appstore"))
-        && let Some(home) = std::env::home_dir()
+    if matches!(
+        args.first().map(String::as_str),
+        Some("coverage" | "deploy" | "release" | "ci" | "dmg" | "appstore")
+    ) && let Some(home) = std::env::home_dir()
         && home.join(".cargo/svenos/cargo_build_gc.py").is_file()
     {
         let _ = std::fs::File::create(home.join("Library/Caches/svenos-cargo/request"));

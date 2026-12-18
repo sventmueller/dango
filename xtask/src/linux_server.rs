@@ -44,7 +44,15 @@ fn build_in(sh: &mut dyn Shell, dir: &Path, root: &Path) -> Result<Vec<(PathBuf,
         let from = if index == 0 { root.clone() } else { parent.join(name) };
         let mut rsync = Command::new("rsync");
         rsync.args(["-a", "--delete"]);
-        for skipped in ["target", "dist", ".git", ".claude", "node_modules", "local", ".playwright-mcp"] {
+        for skipped in [
+            "target",
+            "dist",
+            ".git",
+            ".claude",
+            "node_modules",
+            "local",
+            ".playwright-mcp",
+        ] {
             rsync.args(["--exclude", &format!("/{skipped}")]);
         }
         sh.run(rsync.arg(format!("{}/", from.display())).arg(copy.join(name)))?;
