@@ -6490,6 +6490,7 @@ dependencies = [
  "proc-macro2",
  "serde",
  "serde_json",
+ "splat-i18n",
  "syn 3.0.10",
 ]
 

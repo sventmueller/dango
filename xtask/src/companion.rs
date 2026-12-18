@@ -15,13 +15,15 @@ mod entry;
 mod testflight;
 mod widget;
 
+pub(crate) use testflight::api_key;
+
 const PACKAGE: &str = "ide-companion-ios";
 const TARGET: &str = "aarch64-apple-ios-sim";
 pub(crate) const MINIMUM_IOS: &str = "18.0";
 
 /// Builds, bundles and starts the app on a booted iPhone simulator, booting one if none is; `--screenshot` saves the
 /// screen to `target/companion/screen.png`, `--show` opens the Simulator app's window and `--open <workspace>[/<session>]`
-/// starts on that workspace's sessions or that session, and what follows `--` goes to the app's launch as it is; `--check` only runs clippy for the simulator, `--demo` shows fixed sample data instead of iCloud's, `--device` puts the app on the first paired iPhone instead and `--testflight` uploads it to App Store Connect for TestFlight.
+/// starts on that workspace's sessions or that session, and what follows `--` goes to the app's launch as it is; `--check` only runs clippy for the simulator, `--starts` only checks that the app keeps running there, `--demo` shows fixed sample data instead of iCloud's, `--device` puts the app on the first paired iPhone instead and `--testflight` uploads it to App Store Connect for TestFlight.
 /// What the app prints goes to `target/companion/app.log`.
 pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     companion_with(&mut System, &target_dir(), args)
@@ -48,7 +50,7 @@ fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<
         }
         None => (None, args.to_vec()),
     };
-    let [screenshot, show, check, demo, on_device, upload] = flags(
+    let [screenshot, show, check, demo, on_device, upload, survives] = flags(
         &args,
         [
             "--screenshot",
@@ -57,10 +59,14 @@ fn companion_with(sh: &mut dyn Shell, target: &Path, args: &[String]) -> Result<
             "--demo",
             "--device",
             "--testflight",
+            "--starts",
         ],
     )?;
     if upload {
         return testflight::upload(sh, target);
+    }
+    if survives {
+        return starts(sh, target);
     }
     if on_device {
         return device::install(sh, target, demo);
@@ -115,7 +121,7 @@ fn simulator_app(sh: &mut dyn Shell, target: &Path) -> Result<PathBuf, String> {
     Ok(app)
 }
 
-/// How long the app has to keep running in the simulator before an upload.
+/// How long the app has to keep running in the simulator for `--starts`.
 const START: Duration = Duration::from_secs(5);
 
 /// Starts the app with its sample data in the simulator and fails when it stopped running within `START`, since objc2
@@ -138,7 +144,7 @@ fn starts(sh: &mut dyn Shell, target: &Path) -> Result<(), String> {
         .is_ok_and(|out| out.status.success());
     if !running {
         return Err(format!(
-            "the app stopped within {} s of its start in the simulator, so it is not uploaded; its output is in {}",
+            "the app stopped within {} s of its start in the simulator, and would on a phone too; its output is in {}",
             START.as_secs(),
             log.display()
         ));

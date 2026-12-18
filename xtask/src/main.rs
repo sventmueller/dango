@@ -16,6 +16,7 @@ mod coverage;
 mod delta;
 mod deploy;
 mod deps;
+mod detached;
 #[cfg(target_os = "macos")]
 #[expect(unsafe_code, reason = "CoreGraphics' virtual displays and display configuration")]
 mod displays;
@@ -32,6 +33,7 @@ mod job_build;
 mod licenses;
 mod limit;
 mod linux_server;
+mod notary;
 #[expect(
     unsafe_code,
     reason = "Apple's Compression framework, which packs the renderer's scripts"
@@ -93,33 +95,36 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    than 20 % worse than its baseline, report only for one without a baseline or when
                                    the baseline is of another Mac model (sysctl hw.model)
   perf-accept                      take the measurements in target/perf/ as xtask/perf/baseline.json for this Mac model
-  size [--app <bundle>] [--dsyms <folder>]
+  size [--if-built] [--app <bundle>] [--dsyms <folder>]
                                    measure the distribution bundle (target/distribution) and the code of each crate
                                    from its dSYMs' relocation maps (target/universal, or a release's dSYM folder) into
                                    target/size/size.json and compare it with xtask/perf/size.json: fail for a part of the
-                                   bundle more than 3 % or a crate more than 100 KB larger; the release runs it
+                                   bundle more than 3 % or a crate more than 100 KB larger; a release only warns,
+                                   ci fails; --if-built does nothing without a bundle
   size-accept                      take target/size/size.json as xtask/perf/size.json
   integration [--list] [--paid] [--only <group>[,<group>…]]
                                    the checks against real servers, CLIs and services with this Mac's sign-ins;
                                    --list only says what would run and why the rest is skipped; the groups that use
                                    paid accounts run only with --paid or when --only names them
-  release [--notarize] [--layout]  the universal app with dictation, disk image, update feed and Homebrew Cask. Without
+  release [--notarize] [--layout] [--deltas]
+                                   the universal app with dictation, disk image, update feed and Homebrew Cask. Without
                                    --notarize a dry run into target/release-dry-run: signed with the local certificate,
                                    nothing sent to Apple or anywhere, the version unchanged; --layout has Finder lay out the
                                    image window, which opens it on screen. With --notarize: Developer ID, notarized and
-                                   stapled, into dist/; the version unchanged
+                                   stapled, into dist/; the version unchanged. --deltas adds delta updates from the
+                                   last three versions, about 2.5 minutes each
   universal                        target/universal/ide with dictation for Apple Silicon and Intel; needs rustup
   linux-server                     the static ide-server for Linux x86_64 and aarch64 that the app installs on remote
                                    hosts; a release carries it, a debug bundle the last one built; needs rustup, zig and
                                    cargo-zigbuild
   acknowledgements                 target/Acknowledgements.txt, the license texts the distribution carries
-  companion [--check] [--demo] [--device] [--testflight] [--screenshot] [--show] [--open <workspace>[/<session>]] [-- <app arguments>]
+  companion [--check] [--starts] [--demo] [--device] [--testflight] [--screenshot] [--show] [--open <workspace>[/<session>]] [-- <app arguments>]
                                    build the iPhone companion app for the simulator into target/companion/, install
                                    and start it on a booted iPhone simulator (booting one if none is); --screenshot
                                    saves its screen to target/companion/screen.png, --show opens the Simulator window,
                                    --open starts on a workspace's sessions or on one session, -- passes the rest to
                                    the app (such as -rows or -stale with --demo); --check only runs
-                                   clippy on it for the simulator, --demo shows sample data instead of iCloud's, --device installs and starts it on the first
+                                   clippy on it for the simulator, --starts only checks that it keeps running there, --demo shows sample data instead of iCloud's, --device installs and starts it on the first
                                    paired iPhone, --testflight signs it for the App Store and uploads it to TestFlight
   claude-latest [--signed-in]      install the newest Claude CLI into target/claude-latest and check the contract the
                                    app relies on without a sign-in; --signed-in adds a short turn with haiku (R7)
@@ -137,7 +142,8 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    90 % in total or 50 % in any file, or when cargo test alone covers the app crate other
                                    than its floor; --strict when a test or scenario failed
   ci                               cargo fmt, then cargo deny's advisories, check, Tapa's make check in ../tapa if it is
-                                   there (it may change nothing there), coverage --check --strict, perf and fuzz for
+                                   there (it may change nothing there), the Linux servers, the iPhone app's start in the
+                                   simulator, the size of the last release, coverage --check --strict, perf and fuzz for
                                    20 s per target, fail-fast; a complete run seals the working tree's content
                                    in the local ref refs/ci-seals/<green|red>/<fp>; refuses while the screen is locked
   seal fingerprint [--head]        the fingerprint of the working tree's content (or HEAD's): its git tree without
@@ -145,12 +151,15 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    ../splat and ../lowspeak
   seal explain                     the seals of HEAD's content here and on origin, and the paths that separate it from
                                    the nearest green seal
-  deploy [--minor|--major]         on clean main with clean, pushed siblings: notarize the next version (with --minor
+  deploy [--minor|--major] [--background]
+                                   on clean main with clean, pushed siblings: notarize the next version (with --minor
                                    the next minor version, with --major the next major version, the lower numbers 0),
                                    commit the version in Cargo.toml and
                                    the lock files,
                                    upload the draft, push main, its green seal if any and the version tag, then publish
-                                   the release and put its Cask into ../homebrew-tap
+                                   the release and put its Cask into ../homebrew-tap; --background runs it apart from the terminal and
+                                   the session, with the time before each line in target/deploy.log and a notification
+                                   when it ends or says nothing for 20 minutes
   tap                              put the published Cask of the version in Cargo.toml into ../homebrew-tap after brew
                                    style, commit and push it
   thread-locals                    fail for a thread-local that xtask/thread-locals.md does not allow to stay
@@ -273,10 +282,11 @@ fn task(args: &[String]) -> Result<(), String> {
         "deploy" => deploy::deploy(rest),
         "tap" => tap::main(),
         "release" => {
-            let [notarize, layout] = flags(rest, ["--notarize", "--layout"])?;
+            let [notarize, layout, deltas] = flags(rest, ["--notarize", "--layout", "--deltas"])?;
             let out = release::release(release::Options {
                 notarize,
                 layout: layout || notarize,
+                deltas,
             })?;
             println!("{}", out.display());
             Ok(())

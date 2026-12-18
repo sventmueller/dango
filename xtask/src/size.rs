@@ -1,6 +1,6 @@
 //! The size of the distribution as a ratchet: `cargo xtask size` measures a universal bundle and the dSYMs of its
 //! programs into `target/size/size.json` and holds it against the checked-in `xtask/perf/size.json`, the release does so
-//! right after building the bundle, and `size-accept` takes the last measurement as the new baseline. See
+//! right after building the bundle and only warns, `cargo xtask ci` fails, and `size-accept` takes the last measurement as the new baseline. See
 //! docs/development.md, "Size budget".
 
 use std::collections::{BTreeMap, HashSet};
@@ -56,15 +56,19 @@ fn baseline_file() -> PathBuf {
     root().join("xtask/perf/size.json")
 }
 
-/// `cargo xtask size [--app <bundle>] [--dsyms <folder>]`: the distribution bundle and the dSYMs of the last universal
+/// `cargo xtask size [--if-built] [--app <bundle>] [--dsyms <folder>]`, with `--if-built` nothing without a bundle: the distribution bundle and the dSYMs of the last universal
 /// build unless named otherwise, such as a release's `dist/<name>-<version>-dSYMs`.
 pub(crate) fn size(args: &[String]) -> Result<(), String> {
-    let (mut app, mut dsyms) = (None, None);
+    let (mut app, mut dsyms, mut if_built) = (None, None, false);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let target = match arg.as_str() {
             "--app" => &mut app,
             "--dsyms" => &mut dsyms,
+            "--if-built" => {
+                if_built = true;
+                continue;
+            }
             _ => return Err(format!("unknown argument {arg}\n{USAGE}")),
         };
         *target = Some(PathBuf::from(
@@ -72,6 +76,10 @@ pub(crate) fn size(args: &[String]) -> Result<(), String> {
         ));
     }
     let app = app.unwrap_or_else(|| Build::Distribution.app());
+    if if_built && !app.exists() {
+        println!("size: no {} to measure", app.display());
+        return Ok(());
+    }
     check(&app, dsyms.as_deref())
 }
 

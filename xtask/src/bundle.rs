@@ -405,7 +405,7 @@ const LSREGISTER: &str =
 /// Sparkle reading `feed` and the license texts of everything in it; the other builds the programs for this Mac.
 pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>) -> Result<PathBuf, String> {
     let root = root();
-    let programs = programs(build)?;
+    let (programs, servers) = linux_server::beside(build, || programs(build))?;
     let app = build.app();
     if app.exists() {
         files::remove_dir_all(&app)?;
@@ -428,7 +428,7 @@ pub(crate) fn assemble(build: Build, version: &str, feed: Option<&updates::Feed>
         copy_dir(&source, &resources)?;
     }
     copy_render_page(&root.join("../splat/resources"), &resources)?;
-    linux_server::carry(&mut System, build, &resources)?;
+    linux_server::carry(servers, &resources)?;
     copy_icon(&resources)?;
     let plist = contents.join("Info.plist");
     files::write(&plist, info_plist(build, version, &languages(&source)?, feed))?;
