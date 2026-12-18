@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Sessie ontbreekt op de server";
 "{} …" = "{}…";
 "Älterer Server" = "Oudere server";
+"Neu starten" = "Herstart";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Sessie herstarten? Opdrachten en agents die nog op de achtergrond draaien, worden beëindigd.";

@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Brak sesji na serwerze";
 "{} …" = "{}…";
 "Älterer Server" = "Starszy serwer";
+"Neu starten" = "Uruchom ponownie";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Uruchomić ponownie sesję? Polecenia i agenci nadal działający w tle zostaną zakończeni.";

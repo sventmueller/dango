@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Η συνεδρία λείπει από τον διακομιστή";
 "{} …" = "{}…";
 "Älterer Server" = "Παλαιότερος διακομιστής";
+"Neu starten" = "Επανεκκίνηση";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Επανεκκίνηση της συνεδρίας; Οι εντολές και οι πράκτορες που εκτελούνται ακόμη στο παρασκήνιο θα τερματιστούν.";

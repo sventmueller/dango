@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Sessionen mangler på serveren";
 "{} …" = "{}…";
 "Älterer Server" = "Ældre server";
+"Neu starten" = "Genstart";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Vil du genstarte sessionen? Kommandoer og agenter, der stadig kører i baggrunden, afsluttes.";

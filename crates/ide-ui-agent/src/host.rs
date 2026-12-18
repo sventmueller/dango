@@ -56,6 +56,8 @@ pub struct Dictation {
 /// The agent tabs' state, which the app keeps.
 pub trait StateHost {
     fn state(&self) -> Rc<crate::State>;
+    /// Whether the app is quitting, when a closing tab keeps its unsent prompts for the next start.
+    fn is_quitting(&self) -> bool;
     /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet,
     /// so input goes first under load (E331); at once where the app has no such queue.
     fn defer(&self, key: ide_core::defer::Key, job: Box<dyn FnOnce()>) {
@@ -345,6 +347,9 @@ pub(crate) mod tests {
     impl StateHost for Bare {
         fn state(&self) -> Rc<crate::State> {
             Rc::new(crate::State::default())
+        }
+        fn is_quitting(&self) -> bool {
+            false
         }
     }
 

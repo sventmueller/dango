@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Sessione mancante sul server";
 "{} …" = "{}…";
 "Älterer Server" = "Server meno recente";
+"Neu starten" = "Riavvia";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Riavviare la sessione? I comandi e gli agenti ancora in esecuzione in background termineranno.";

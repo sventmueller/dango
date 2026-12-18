@@ -169,7 +169,7 @@ impl OutboxFile {
 
     /// Ends the outbox with the tab: a quit keeps it for the next start, closing the tab drops it with its queue.
     pub(crate) fn close(&self, tab: &AgentTab) {
-        if ide_ui_common::workbench::is_quitting() {
+        if crate::host::host().is_quitting() {
             return self.write(tab, true);
         }
         *self.written.borrow_mut() = None;

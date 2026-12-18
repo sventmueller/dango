@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "La sesión no está en el servidor";
 "{} …" = "{}…";
 "Älterer Server" = "Servidor más antiguo";
+"Neu starten" = "Reiniciar";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "¿Reiniciar la sesión? Los comandos y agentes que aún se ejecutan en segundo plano terminarán.";

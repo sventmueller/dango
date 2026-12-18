@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "Økten mangler på tjeneren";
 "{} …" = "{}…";
 "Älterer Server" = "Eldre tjener";
+"Neu starten" = "Start på nytt";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Vil du starte økten på nytt? Kommandoer og agenter som fortsatt kjører i bakgrunnen, avsluttes.";

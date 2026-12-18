@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "A munkamenet hiányzik a szerverről";
 "{} …" = "{}…";
 "Älterer Server" = "Régebbi szerver";
+"Neu starten" = "Újraindítás";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Újraindítja a munkamenetet? A háttérben még futó parancsok és ágensek ezzel leállnak.";

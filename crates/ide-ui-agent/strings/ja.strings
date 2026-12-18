@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "サーバにセッションがありません";
 "{} …" = "{}…";
 "Älterer Server" = "古いサーバ";
+"Neu starten" = "再起動";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "セッションを再起動しますか？バックグラウンドで実行中のコマンドとエージェントは終了します。";

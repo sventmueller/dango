@@ -686,3 +686,5 @@
 "Sitzung fehlt auf dem Server" = "服务器上缺少会话";
 "{} …" = "{}…";
 "Älterer Server" = "较旧的服务器";
+"Neu starten" = "重新启动";
+"Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "要重新启动会话吗？仍在后台运行的命令和智能体将随之结束。";
