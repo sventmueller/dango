@@ -116,6 +116,10 @@ fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Clie
     });
     apply::took_in(cx, Some(bin), &list.epoch, std::slice::from_ref(list));
     let Some(controller) = window else {
+        let base = cx.server_tabs().there.borrow().get(bin).map(|there| there.base.clone());
+        if base.is_some_and(|base| cx.workspaces().is_coming(&base)) {
+            return;
+        }
         let mut kept = cx.server_tabs().kept.borrow().clone();
         if plan::plan(list, Some(bin), &[], &mut kept)
             .iter()

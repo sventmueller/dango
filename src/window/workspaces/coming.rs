@@ -1,7 +1,7 @@
 //! The workspaces a launch has yet to put back (E202): their rows show in their places from the start, and a click on
 //! one puts it back next and shows it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ide_ui_common::workspace_host::{WindowId, WorkspaceId};
 use ide_ui_workspaces::panel::{Row, Status};
@@ -70,6 +70,12 @@ impl Groups {
             .iter()
             .filter_map(|workspace| workspace.folder.clone())
             .collect()
+    }
+
+    /// Whether the workspace of `folder` is still to come back.
+    pub(crate) fn is_coming(&self, folder: &Path) -> bool {
+        let folder = crate::server_workspaces::resolved(folder);
+        (self.coming_folders().iter()).any(|coming| crate::server_workspaces::resolved(coming) == folder)
     }
 
     /// The workspaces of `group` still to come back, by their places.
