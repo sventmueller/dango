@@ -405,20 +405,16 @@ pub(crate) fn began(cx: &AppContext, thread: Option<String>, entry: Option<&TabE
     }
 }
 
-/// Opens a window of `folder` behind the others without the focus, once per workspace, and reads the lists again
-/// when it is there (R161).
-fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf) {
+/// Opens a window of `folder` with the tabs `fill` opens behind the others without the focus, once per workspace, and
+/// reads the lists again when it is there (R161).
+fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf, fill: impl FnOnce(&WindowController)) {
     if !cx.server_tabs().opening.borrow_mut().insert(workspace.to_owned()) {
         return;
     }
     let Some(mtm) = objc2::MainThreadMarker::new() else {
         return;
     };
-    let controller = WindowController::open_hidden(cx, mtm, Some(folder));
-    controller.restore_layout();
-    if let Some(window) = controller.window() {
-        window.orderBack(None);
-    }
+    crate::window::workspaces::open_behind(cx, mtm, folder, fill);
     cx.server_tabs().opening.borrow_mut().remove(workspace);
     read(cx);
 }

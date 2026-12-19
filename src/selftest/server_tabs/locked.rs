@@ -1,7 +1,9 @@
 //! The scenario's untrusted folder: a terminal tab the iPhone opens there opens the folder's window behind the others
 //! (R161) and shows locked, and runs as the server's tab once the folder is trusted (E441).
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use ide_server::TabOpening;
 use ide_wire::{Call, NewWorkspace, Reply, TabEntry};
@@ -27,12 +29,38 @@ fn shown(root: &std::path::Path, tab: &str) -> Option<(Retained<WindowController
     Some((controller, view))
 }
 
+/// Saves a layout of the welcome page and a file in front for `root`, whose tabs the window gets out of sight.
+fn keep_layout(root: &std::path::Path) {
+    let layout = serde_json::json!({
+        "tabs": [
+            {"root": {"pane": {"documents": [{"kind": "welcome"}], "selected": 0}}},
+            {"root": {"pane": {"documents": [{"kind": "editor", "path": root.join("notes.txt")}], "selected": 0}}},
+        ],
+        "selected": 1,
+    });
+    let saved = serde_json::from_value(layout).is_ok_and(|layout| ide_layout::save(root, &layout).is_ok());
+    check("the untrusted folder has a saved layout", saved, "");
+}
+
+/// Whether a window of `controller` is in front of every other folder's.
+fn in_front(controller: &WindowController) -> bool {
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return false;
+    };
+    let cx = crate::context::app();
+    let ordered = objc2_app_kit::NSApplication::sharedApplication(mtm).orderedWindows();
+    (ordered.iter())
+        .find(|window| cx.windows().all().iter().any(|other| other.owns_window(window)))
+        .is_some_and(|first| controller.owns_window(&first))
+}
+
 /// The iPhone opens a terminal tab in a folder the server lists as not trusted.
 pub(super) fn phone_opens() {
-    let root = match helpers::make_project(FOLDER, &[("README.md", "# Locked\n")]) {
+    let root = match helpers::make_project(FOLDER, &[("notes.txt", "Locked\n")]) {
         Ok(root) => root,
         Err(error) => return super::super::give_up_saying(SCENARIO, "the untrusted folder is made", error.to_string()),
     };
+    keep_layout(&root);
     let folder = root.clone();
     let opened = ask(move |client| {
         let new = NewWorkspace {
@@ -58,8 +86,13 @@ pub(super) fn phone_opens() {
         }
     });
     let (probe, at) = (opened.clone(), root.clone());
+    let raised = Rc::new(Cell::new(false));
+    let seen = Rc::clone(&raised);
     wait_until(
         move || {
+            if helpers::window_of(&at).is_some_and(|window| in_front(&window)) {
+                seen.set(true);
+            }
             let cx = crate::context::app();
             (taken(&probe).flatten())
                 .and_then(|entry| shown(&at, &entry.id))
@@ -72,10 +105,45 @@ pub(super) fn phone_opens() {
                 ok,
                 format!("{entry:?}"),
             );
+            check("its window never came in front of the others", !raised.get(), "");
+            let titles = helpers::window_of(&root).map(|window| crate::window::tab_titles(&window));
+            check(
+                "its window has the tabs of its layout and the server's",
+                titles.as_ref().is_some_and(|titles| titles.len() == 3),
+                format!("{titles:?}"),
+            );
             let Some(entry) = entry.filter(|_| ok) else {
                 return give_up(SCENARIO, "the locked terminal shows");
             };
-            trusts(root, entry);
+            phone_opens_another(root, entry);
+        },
+    );
+}
+
+/// The iPhone opens a second tab in the folder, whose window stays behind the others.
+fn phone_opens_another(root: PathBuf, first: TabEntry) {
+    let Some(workspace) = crate::context::app().server_workspaces().entry_of(&root) else {
+        return give_up(SCENARIO, "the untrusted folder is a workspace");
+    };
+    let _opened = ask(move |client| {
+        let opening = TabOpening::Terminal { spec: None };
+        let _ = client.open_tab("selftest-second", &workspace.id, opening, Some("Second"), None, ASK);
+    });
+    let raised = Rc::new(Cell::new(false));
+    let (seen, at) = (Rc::clone(&raised), root.clone());
+    wait_until(
+        move || {
+            helpers::window_of(&at).is_some_and(|window| {
+                if in_front(&window) {
+                    seen.set(true);
+                }
+                crate::window::tab_titles(&window).len() == 4
+            })
+        },
+        move |ok| {
+            check("a second tab opens in the window behind", ok, "");
+            check("the second tab leaves the window behind", !raised.get(), "");
+            trusts(root, first);
         },
     );
 }

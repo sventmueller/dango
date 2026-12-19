@@ -38,6 +38,7 @@ pub(crate) use ide_ui_workspaces::panel::Status;
 pub(crate) use remote::{ask_for_machine, open_remote};
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+pub(crate) use swap::open_behind;
 pub(in crate::window) use swap::{Away, loosen, place_away};
 
 /// How Dango's windows and workspaces behave where the apps differ: no pinned workspace, the last tab leaves the welcome

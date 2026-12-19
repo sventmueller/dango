@@ -19,8 +19,8 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
-use objc2::DefinedClass;
 use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSColor, NSView, NSWindow, NSWindowOrderingMode};
 
 use crate::editor::{Again, Answer};
@@ -51,6 +51,8 @@ pub(super) struct State {
     target: RefCell<Option<Target>>,
     /// Whether a window tab about to open goes to the end of the tab bar instead of after the one in front.
     at_end: Cell<bool>,
+    /// Whether a tab that is selected leaves the window where it is among the others, without the focus.
+    stays_behind: Cell<bool>,
     restored: restored::Editors,
     /// The tabs of a layout that open after the window's first frame.
     pub(in crate::window) later: crate::window::layout::Waiting,
@@ -64,6 +66,7 @@ impl Default for State {
             next_id: Cell::new(1),
             target: RefCell::default(),
             at_end: Cell::new(false),
+            stays_behind: Cell::new(false),
             restored: restored::Editors::default(),
             later: crate::window::layout::Waiting::default(),
         }
@@ -553,6 +556,29 @@ pub(crate) fn rekey_tab(controller: &WindowController, id: TabId, key: Option<St
         document.set_key(key);
         tab.refresh();
     }
+}
+
+/// Runs `open`, which opens documents in `controller`'s window, and leaves the window behind the one in front of it,
+/// as AppKit orders a window in as another joins its tab group.
+pub(crate) fn open_in_place(controller: &WindowController, open: impl FnOnce()) {
+    let above = window_above(controller);
+    {
+        let _behind = crate::util::FlagGuard::raise(&controller.ivars().documents.stays_behind);
+        open();
+    }
+    if let Some(above) = above.filter(|above| above.isVisible())
+        && let Some(window) = controller.window().filter(|window| window.isVisible())
+    {
+        window.orderWindow_relativeTo(NSWindowOrderingMode::Below, above.windowNumber());
+    }
+}
+
+/// The app's window right in front of `controller`'s on screen.
+fn window_above(controller: &WindowController) -> Option<Retained<NSWindow>> {
+    let ordered = objc2_app_kit::NSApplication::sharedApplication(controller.mtm()).orderedWindows();
+    (ordered.iter().filter(|window| window.isVisible()))
+        .take_while(|window| !controller.owns_window(window))
+        .last()
 }
 
 /// Whether the document `id` of `controller` is still open, also in a window of a workspace off screen.

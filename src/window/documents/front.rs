@@ -169,7 +169,9 @@ impl WindowController {
         // A tab draws the icon of its attributed title only when it gets the title in its tab group.
         tab.refresh();
         if self.current_tab().is_some_and(|current| current.window().isVisible()) || tab.window().isVisible() {
-            tab.window().makeKeyAndOrderFront(None);
+            if !self.ivars().documents.stays_behind.get() {
+                tab.window().makeKeyAndOrderFront(None);
+            }
             self.sync_tab_bar(tab);
         }
         self.make_current(tab);

@@ -41,7 +41,9 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
                 .iter()
                 .any(|step| matches!(step, Step::Open(_)));
             if opens {
-                super::open_behind(cx, &list.workspace, entry.folder.clone());
+                super::open_behind(cx, &list.workspace, entry.folder.clone(), |controller| {
+                    follow(cx, controller, list, &source);
+                });
             }
             continue;
         };
@@ -142,13 +144,19 @@ fn carry(
     let front = controller.selected_tab();
     let document = |local: &Local| shown.iter().find(|(tab, _)| tab.local == *local).map(|(_, id)| *id);
     let mut opened = false;
+    let is_key = || controller.window().is_some_and(|window| window.isKeyWindow());
+    let key = is_key();
     for step in steps {
         match step {
             Step::Bind(id, _) => cx.server_tabs().hosted(&id, source.bin.as_deref()),
             Step::Open(entry) => {
                 // A terminal there may start as it opens, which asks the server the tab is noted at.
                 cx.server_tabs().hosted(&entry.id, source.bin.as_deref());
-                open(cx, controller, &entry);
+                if key {
+                    open(cx, controller, &entry);
+                } else {
+                    crate::window::open_in_place(controller, || open(cx, controller, &entry));
+                }
                 opened = true;
             }
             Step::Close(local) => {
@@ -174,8 +182,7 @@ fn carry(
             }
         }
     }
-    let key = controller.window().is_some_and(|window| window.isKeyWindow());
-    if let Some(front) = front.filter(|_| opened && key) {
+    if let Some(front) = front.filter(|_| opened && is_key()) {
         controller.select_tab_by_id(front);
     }
 }
