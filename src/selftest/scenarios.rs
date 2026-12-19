@@ -38,7 +38,7 @@ pub(crate) struct Scenario {
 }
 
 /// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off (E202).
-pub(crate) const WITH_WORKSPACES: [&str; 13] = [
+pub(crate) const WITH_WORKSPACES: [&str; 14] = [
     "memory",
     "memory-rounds",
     "probe",
@@ -49,6 +49,7 @@ pub(crate) const WITH_WORKSPACES: [&str; 13] = [
     "snappy-workspaces",
     "workspaces",
     "workspaces-restore",
+    "workspaces-server-tabs",
     "workspaces-full-screen",
     "workspaces-welcome",
     "workspaces-welcome-rtl",
@@ -185,6 +186,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("replace-folder", replace::run),
     plain("workspaces", workspaces::run),
     launched("workspaces-restore", workspaces_restore::run, Launches::Quit),
+    launched("workspaces-server-tabs", workspaces_server_tabs::run, Launches::Quit),
     launched("server-detach", server_detach::run, Launches::Quit),
     plain("server-tabs", server_tabs::run),
     Scenario {

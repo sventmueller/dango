@@ -179,6 +179,7 @@ fn finish(later: Later) {
         main_on_run_loop(move || crate::editor::check_recovered(&files));
     }
     crate::session::changed();
+    crate::server_tabs::follow_all(&cx);
 }
 
 #[cfg(test)]

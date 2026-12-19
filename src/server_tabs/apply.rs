@@ -32,6 +32,10 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
             continue;
         };
         let Some(controller) = window_of(cx, &entry.folder) else {
+            // The launch reads the lists again once every workspace is back.
+            if cx.workspaces().is_coming(&entry.folder) {
+                continue;
+            }
             let mut kept = cx.server_tabs().kept.borrow().clone();
             let opens = plan::plan(list, None, &[], &mut kept)
                 .iter()

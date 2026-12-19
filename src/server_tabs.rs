@@ -149,6 +149,15 @@ pub(crate) fn follow(cx: &AppContext) {
     read(cx);
 }
 
+/// Reads the tabs of the app's server and of every remote workspace's again, once a launch put every workspace back.
+pub(crate) fn follow_all(cx: &AppContext) {
+    follow(cx);
+    let bins: Vec<PathBuf> = cx.server_tabs().there.borrow().keys().cloned().collect();
+    for bin in bins {
+        follow_there(cx, &bin);
+    }
+}
+
 /// Reads the lists off the main thread and follows them; a read while one runs, or while a start's answer is on the
 /// way, waits for that.
 fn read(cx: &AppContext) {
