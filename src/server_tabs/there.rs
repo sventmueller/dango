@@ -115,6 +115,10 @@ fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Clie
                 .is_some_and(|remote| ide_remote::registry::bin_for(&remote.base).as_deref() == Some(bin))
     });
     apply::took_in(cx, Some(bin), &list.epoch, std::slice::from_ref(list));
+    let source = Source {
+        client,
+        bin: Some(bin.to_path_buf()),
+    };
     let Some(controller) = window else {
         let base = cx.server_tabs().there.borrow().get(bin).map(|there| there.base.clone());
         if base.is_some_and(|base| cx.workspaces().is_coming(&base)) {
@@ -125,20 +129,16 @@ fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Clie
             .iter()
             .any(|step| matches!(step, Step::Open(_)))
         {
-            open_behind(cx, bin);
+            open_behind(cx, bin, |controller| apply::follow(cx, controller, list, &source));
         }
         return;
-    };
-    let source = Source {
-        client,
-        bin: Some(bin.to_path_buf()),
     };
     apply::follow(cx, &controller, list, &source);
 }
 
-/// Opens the window of the remote workspace whose stand-ins are in `bin` behind the others without the focus, its
-/// machine connecting, once, and reads its tabs again when it is there (R161).
-fn open_behind(cx: &Rc<AppContext>, bin: &Path) {
+/// Opens the window of the remote workspace whose stand-ins are in `bin` with the tabs `fill` opens behind the others
+/// without the focus, its machine connecting, once, and reads its tabs again when it is there (R161).
+fn open_behind(cx: &Rc<AppContext>, bin: &Path, fill: impl FnOnce(&WindowController)) {
     let Some((target, base, workspace)) = (cx.server_tabs().there.borrow().get(bin))
         .map(|there| (there.target.clone(), there.base.clone(), there.workspace.clone()))
     else {
@@ -150,11 +150,7 @@ fn open_behind(cx: &Rc<AppContext>, bin: &Path) {
     if let Some(mtm) = objc2::MainThreadMarker::new() {
         let remote = cx.remotes().at(target, base.clone());
         remote.connect();
-        let controller = WindowController::open_hidden(cx, mtm, Some(base));
-        controller.restore_layout();
-        if let Some(window) = controller.window() {
-            window.orderBack(None);
-        }
+        crate::window::workspaces::open_behind(cx, mtm, base, fill);
     }
     cx.server_tabs().opening.borrow_mut().remove(&workspace);
     follow_there(cx, bin);

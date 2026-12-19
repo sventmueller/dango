@@ -2,18 +2,53 @@
 //! forward whole, then the other leaves the screen with its windows out of their tab group; the windows move as
 //! `ide_ui_workspaces::swap` moves Tapa's.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use ide_ui_workspaces::swap::{hide, place as place_all, regroup, set_aside, still};
-use objc2::DefinedClass;
 use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
 use objc2_foundation::NSRect;
 
 use super::Workspace;
+use crate::context::AppContext;
 use crate::window::sidebar::first_shown;
 use crate::window::tabs::TabWindow;
 use crate::window::{Panel, WindowController, activity_bar};
+
+/// Opens a window of `folder` with the tabs of its layout and those `fill` opens behind the others, without the focus.
+/// The tabs open out of sight, as AppKit orders a window in as soon as another joins its tab group.
+pub(crate) fn open_behind(
+    cx: &Rc<AppContext>,
+    mtm: MainThreadMarker,
+    folder: PathBuf,
+    fill: impl FnOnce(&WindowController),
+) {
+    let controller = WindowController::open_hidden(cx, mtm, Some(folder));
+    let Some(place) = controller.window().map(|window| window.frame()) else {
+        return;
+    };
+    let front = crate::window::frontmost_in(cx, mtm)
+        .filter(|front| front.id() != controller.id() && front.workspace().is_on_screen())
+        .filter(|front| !front.workspace().in_full_screen())
+        .and_then(|front| front.window());
+    crate::window::folder::ask_trust_once_key(&controller);
+    controller.workspace().take_away();
+    controller.restore_layout();
+    controller.restoring().finish();
+    controller.restoring().cancel();
+    fill(&controller);
+    let Some((tab, _)) = controller.workspace().bring_back(place, front.as_deref()) else {
+        return;
+    };
+    tab.window().orderBack(None);
+    crate::window::documents::reshow_titles(&controller);
+    controller.make_current(&tab);
+    controller.sidebar().fit(&tab, tab.sidebar_collapsed());
+    controller.sync_tab_bar(&tab);
+    controller.list_front_tabs();
+}
 
 /// What a workspace off screen kept to come back as it was.
 pub(in crate::window) struct Away {

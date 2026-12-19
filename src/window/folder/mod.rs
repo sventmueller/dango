@@ -45,6 +45,9 @@ pub(super) struct State {
     attachments: Cell<u64>,
     /// Whether the question whether the user trusts the folder waits for the window to show (`ask_waiting_trust`).
     trust_waits: Cell<bool>,
+    /// Whether that question waits for the user to come to the window, which opened behind the others; its sheet would
+    /// bring the window forward.
+    trust_waits_for_key: Cell<bool>,
 }
 
 impl State {
@@ -59,6 +62,7 @@ impl State {
             waiting_part: Cell::default(),
             attachments: Cell::default(),
             trust_waits: Cell::default(),
+            trust_waits_for_key: Cell::default(),
         }
     }
 }
@@ -301,6 +305,11 @@ pub(crate) fn rescan_folder(controller: &WindowController) {
     }
 }
 
+/// Lets the question whether the user trusts the folder of `controller`'s window wait until the window has the focus.
+pub(in crate::window) fn ask_trust_once_key(controller: &WindowController) {
+    controller.ivars().folder.trust_waits_for_key.set(true);
+}
+
 /// Asks whether the user trusts the folder of `controller`'s window once the window shows, if the question waited for
 /// that.
 pub(in crate::window) fn ask_waiting_trust(controller: &WindowController) {
@@ -308,6 +317,11 @@ pub(in crate::window) fn ask_waiting_trust(controller: &WindowController) {
     if !waits.get() || !controller.workspace().is_on_screen() {
         return;
     }
+    let for_key = &controller.ivars().folder.trust_waits_for_key;
+    if for_key.get() && !controller.window().is_some_and(|window| window.isKeyWindow()) {
+        return;
+    }
+    for_key.set(false);
     waits.set(false);
     if let Some(root) = controller
         .folder()
