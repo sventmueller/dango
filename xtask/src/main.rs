@@ -144,11 +144,11 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    alone and the self-test alone beside it per crate, folder and file; --check fails below
                                    90 % in total or 50 % in any file, or when cargo test alone covers the app crate other
                                    than its floor; --strict when a test or scenario failed
-  ci                               cargo fmt, then cargo deny's advisories, check, Tapa's make check in ../tapa if it is
-                                   there (it may change nothing there), compat, the Linux servers, the iPhone app's start in the
-                                   simulator, the size of the last release, coverage --check --strict, perf and fuzz for
-                                   20 s per target, fail-fast; a complete run seals the working tree's content
-                                   in the local ref refs/ci-seals/<green|red>/<fp>; refuses while the screen is locked
+  ci                               cargo fmt, then cargo deny's advisories, check with every test, compat, the Linux
+                                   servers, the iPhone app's start in the simulator and every offline self-test; goes on
+                                   after a failure, skips what passed before for the same content, and seals the working
+                                   tree's content in the local ref refs/ci-seals/<green|red>/<fp>; a locked screen leaves
+                                   only the self-tests out, and nothing is sealed then
   seal fingerprint [--head]        the fingerprint of the working tree's content (or HEAD's): its git tree without
                                    the version in Cargo.toml and the lock files, with the commits and changes of
                                    ../splat and ../lowspeak

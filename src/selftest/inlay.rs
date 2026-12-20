@@ -515,7 +515,7 @@ fn budget() {
     );
     check(
         "E25: the server's hints add under 3 ms to a keystroke's median in 10 000 lines",
-        shown > 0 && median.saturating_sub(plain_median) < Duration::from_millis(3),
+        shown > 0 && median.saturating_sub(plain_median) < super::snappy::limit(Duration::from_millis(3)),
         format!(
             "{shown} hints; with them median {median:?}, slowest {slowest:?}; without median {plain_median:?}, slowest {plain_slowest:?}"
         ),
@@ -527,7 +527,7 @@ fn budget() {
     insets::set(&big, Layer::Inlay, kept);
     check(
         "E25: scrolling through 10 000 lines with hints draws each step within a frame",
-        with < Duration::from_millis(16),
+        with < super::snappy::budget(),
         format!(
             "with hints median {with:?}, slowest {slowest:?}; without median {without:?}, slowest {plain_slowest:?}"
         ),

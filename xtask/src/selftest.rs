@@ -200,7 +200,7 @@ pub(crate) fn selftest_with(scenarios: &[String], env: &[(String, String)], rele
     if locked {
         eprintln!("selftest: {SCREEN_LOCKED}");
     }
-    let failed = run::run_all(&program, &chosen, &reports, env);
+    let failed = run::run_all(&program, &chosen, &reports, env, release);
     if failed.is_empty() {
         Ok(())
     } else if locked || crate::ci::locked_now() {

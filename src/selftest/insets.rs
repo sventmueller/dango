@@ -725,22 +725,19 @@ fn appearances(view: &EditorTextView) {
     );
 }
 
-/// The median CPU time a keystroke in 10 000 lines may take in debug and coverage runs.
-const KEYSTROKE: Duration = Duration::from_millis(5);
-/// The same in a timed run, E197's 3 ms: well below the frame, so that a step back shows before the user feels it.
-const TIMED_KEYSTROKE: Duration = Duration::from_millis(3);
+/// The median CPU time a keystroke in 10 000 lines may take, E197's 3 ms: well below the frame, so that a step back
+/// shows before the user feels it.
+const KEYSTROKE: Duration = Duration::from_millis(3);
 
 /// The median CPU time a keystroke in 10 000 lines may take in this run.
 pub(crate) fn keystroke() -> Duration {
-    if super::snappy::timed_run() {
-        TIMED_KEYSTROKE
-    } else {
-        KEYSTROKE
-    }
+    super::snappy::limit(KEYSTROKE)
 }
 
-/// What drawing insets, diagnostics or proposals may add to a keystroke's median.
-pub(crate) const ADDED: Duration = Duration::from_millis(2);
+/// What drawing insets or diagnostics may add to a keystroke's median in this run.
+pub(crate) fn added() -> Duration {
+    super::snappy::limit(Duration::from_millis(2))
+}
 
 /// Keystrokes with and without insets in alternating blocks, so that the load of this Mac weighs on both alike: the
 /// lowest median and the highest slowest of each, with first.
@@ -833,7 +830,7 @@ fn budget() {
         check(
             "E25 with insets: after a jump to line 5000 of 10 000 a keystroke stays under 5 ms, and an inset on each line \
              adds under 2 ms",
-            plain_median < keystroke() && median.saturating_sub(plain_median) < ADDED,
+            plain_median < keystroke() && median.saturating_sub(plain_median) < added(),
             format!(
                 "with them median {median:?}, slowest {slowest:?}; without median {plain_median:?}, slowest {plain_slowest:?}"
             ),

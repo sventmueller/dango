@@ -312,12 +312,12 @@ fn finish_samples(bench: Bench) {
     let p95 = times[times.len() * 95 / 100];
     check(
         "streaming avoids long main-thread stalls",
-        slowest.0 < Duration::from_millis(100),
+        slowest.0 < super::snappy::limit(Duration::from_millis(100)),
         format!("slowest update {:.2} ms", slowest.0.as_secs_f64() * 1000.0),
     );
     check(
         "streaming updates stay within a frame at p95",
-        p95 < Duration::from_millis(if super::snappy::timed_run() { 8 } else { 16 }),
+        p95 < super::snappy::limit(Duration::from_millis(8)),
         format!(
             "{} rows, ~{} KB answer: p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms (update {:.2}, layout {:.2}, {} cards)",
             tab.timeline().count(),

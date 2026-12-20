@@ -71,7 +71,7 @@ const IDLE_LOAD: f64 = 2.0;
 /// How long to wait for that at most; a busy Mac still gets measured, and its slower numbers then say so.
 const SETTLE_LIMIT: std::time::Duration = std::time::Duration::from_secs(300);
 
-/// Waits until the Mac is idle, as after `/ci`'s coverage stage the measurements would otherwise carry its heat and load.
+/// Waits until the Mac is idle, as the measurements would otherwise carry the heat and load of a build before them.
 pub(crate) fn settle() {
     let started = std::time::Instant::now();
     loop {

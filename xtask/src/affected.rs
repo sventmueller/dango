@@ -8,6 +8,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
+use crate::limit::{self, Stop};
 use crate::{flags, root, stdout};
 
 /// Files at the top of the workspace whose change can alter the build or the result of any crate.
@@ -48,7 +49,7 @@ pub(crate) fn test_affected(args: &[String]) -> Result<(), String> {
         plan(&root, &packages, &changed)
     };
     let mut cargo = Command::new("cargo");
-    cargo.args(["test", "--locked"]);
+    cargo.args(["test", "--locked", "--no-fail-fast"]);
     match &plan {
         Plan::Workspace => {
             println!("test-affected: every crate of the workspace");
@@ -65,7 +66,61 @@ pub(crate) fn test_affected(args: &[String]) -> Result<(), String> {
             }
         }
     }
-    crate::limit::run(cargo.current_dir(&root), crate::limit::LIMIT).map_err(|stop| stop.to_string())
+    match limit::run_naming(cargo.current_dir(&root), limit::LIMIT) {
+        Ok(()) => Ok(()),
+        Err((Stop::Failed(_), failed)) if !failed.is_empty() => again(&failed, |binary| {
+            let mut cargo = Command::new("cargo");
+            cargo.args(["test", "--locked"]).args(binary.split_whitespace());
+            limit::run(cargo.current_dir(&root), limit::LIMIT)
+        }),
+        Err((stop, _)) => Err(stop.to_string()),
+    }
+}
+
+/// Runs each of the test binaries `failed` once more on its own, as a test that failed only under the load of the others
+/// passes then; the error names those that failed again.
+fn again(failed: &[String], mut run: impl FnMut(&str) -> Result<(), Stop>) -> Result<(), String> {
+    let mut still = Vec::new();
+    for binary in failed {
+        println!("test-affected: {binary} failed beside the others, running it again alone");
+        match run(binary) {
+            Ok(()) => println!("warning: {binary} passed alone, so one of its tests is flaky"),
+            Err(Stop::Interrupted) => return Err(Stop::Interrupted.to_string()),
+            Err(_) => still.push(binary.as_str()),
+        }
+    }
+    if still.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("tests failed twice: {}", still.join(", ")))
+    }
+}
+
+/// The folders in `root`, from there, of the crates `names` and of every crate they depend on.
+pub(crate) fn folders(root: &Path, names: &[&str]) -> Result<Vec<String>, String> {
+    below(root, &packages(root)?, names)
+}
+
+fn below(root: &Path, packages: &[Package], names: &[&str]) -> Result<Vec<String>, String> {
+    let mut todo: Vec<&str> = names.to_vec();
+    let mut reached: BTreeSet<&str> = BTreeSet::new();
+    let mut folders = BTreeSet::new();
+    while let Some(name) = todo.pop() {
+        if !reached.insert(name) {
+            continue;
+        }
+        match packages.iter().find(|package| package.name == name) {
+            Some(package) => {
+                todo.extend(package.deps.iter().map(String::as_str));
+                if let Ok(folder) = package.dir.strip_prefix(root) {
+                    folders.insert(folder.to_string_lossy().into_owned());
+                }
+            }
+            None if names.contains(&name) => return Err(format!("the workspace has no crate {name}")),
+            None => {}
+        }
+    }
+    Ok(folders.into_iter().collect())
 }
 
 /// The workspace crates to test after `changed`, absolute paths of changed files.

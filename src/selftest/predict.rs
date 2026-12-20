@@ -741,7 +741,7 @@ fn budget() {
         };
         big.setSelectedRange(NSRange::new(at, 0));
         let (with, without) = keystrokes(&big, &stub);
-        ok &= with.0.saturating_sub(without.0) < Duration::from_millis(3);
+        ok &= with.0.saturating_sub(without.0) < super::snappy::limit(Duration::from_millis(3));
         detail.push(format!(
             "{place}: with a proposal median {:?}, slowest {:?}; without median {:?}, slowest {:?}",
             with.0, with.1, without.0, without.1

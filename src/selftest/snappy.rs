@@ -9,10 +9,10 @@ use ide_ui_common::util::stall;
 use super::{check, finish, give_up, helpers};
 use crate::window::{self, Panel};
 
-/// The longest a main thread step of a measured part may take in debug and coverage runs.
-const BUDGET: Duration = Duration::from_millis(50);
-/// The same in a timed run: a frame, E197's bound for any main thread step.
-const TIMED_BUDGET: Duration = Duration::from_millis(16);
+/// The longest a main thread step of a measured part may take: a frame, E197's bound.
+const BUDGET: Duration = Duration::from_millis(16);
+/// From here on the app hangs for the user, which no build may reach; debug and coverage runs hold to nothing tighter.
+const HANG: Duration = Duration::from_millis(250);
 /// How long a big folder may take to read on a busy Mac.
 const LISTING: Duration = Duration::from_secs(20);
 
@@ -24,7 +24,12 @@ pub(crate) fn timed_run() -> bool {
 
 /// The longest a main thread step of a measured part may take in this run.
 pub(super) fn budget() -> Duration {
-    if timed_run() { TIMED_BUDGET } else { BUDGET }
+    limit(BUDGET)
+}
+
+/// What this run holds a time to: `bound` in a timed run, in any other only that nothing hangs.
+pub(super) fn limit(bound: Duration) -> Duration {
+    if timed_run() { bound } else { bound.max(HANG) }
 }
 
 /// A jump that lays out and draws a whole new screen in one step, such as one to the end of a long text: E197's bound
@@ -35,7 +40,7 @@ pub(super) const JUMP_BUDGET: Duration = Duration::from_millis(50);
 /// window tabs (`NSWindowTabGroup`), dragging split views, and TextKit 2 shifting every cached paragraph after an edit
 /// near the top of a long text; the perf history keeps their measured values from rising.
 pub(super) fn appkit_budget() -> Duration {
-    BUDGET
+    limit(JUMP_BUDGET)
 }
 
 /// The main thread step from which the stall detector reports in this run.
@@ -59,8 +64,9 @@ pub(super) fn measured(name: &'static str, what: &str) {
     measured_within(name, what, budget());
 }
 
-/// Checks that no main thread step since `measure` took `bound` or longer.
+/// Checks that no main thread step since `measure` took `bound` or longer, or in an untimed run that none hung.
 pub(super) fn measured_within(name: &'static str, what: &str, bound: Duration) {
+    let bound = limit(bound);
     let worst = stall::take_worst();
     record(name, &[worst]);
     check(

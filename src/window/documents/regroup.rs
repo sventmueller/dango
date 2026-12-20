@@ -21,6 +21,14 @@ fn regroup_around(front: &NSWindow, windows: &[Retained<NSWindow>]) {
         return;
     }
     still(|| {
+        // AppKit's tab bar keeps the item of a window that left it while the bar still animates, and raises on getting
+        // the window again; out of its group first, `front` starts one with a new bar.
+        let key = front.isKeyWindow();
+        if let Some(group) = front.tabGroup()
+            && group.windows().len() > 1
+        {
+            group.removeWindow(front);
+        }
         for window in before.iter().chain(after) {
             hide(window);
         }
@@ -34,6 +42,9 @@ fn regroup_around(front: &NSWindow, windows: &[Retained<NSWindow>]) {
         }
         if let Some(group) = front.tabGroup() {
             group.setSelectedWindow(Some(front));
+        }
+        if key && !front.isKeyWindow() {
+            front.makeKeyWindow();
         }
     });
 }

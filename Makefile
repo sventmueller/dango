@@ -33,14 +33,15 @@ lint: ## The compiler against its pin, one version everywhere, formatting, the w
 
 check: sweep lint ## sweep and lint, then the tests of the crates changed since the upstream branch and of those that depend on them, ALL=1 every test, and cargo check of Tapa's workspace in ../tapa, which builds the shared crates from here (G11); needs no keychain, no window and no network
 	cargo xtask test-affected $(if $(ALL),--all)
-	@if [ -f ../tapa/Cargo.toml ]; then echo "cargo check of ../tapa"; cd ../tapa && cargo check --locked --workspace --all-targets --features tapa/selftest; else echo "no ../tapa: Tapa not checked"; fi
+# Tapa's lock file names the versions of the crates it takes from here, which each release raises, so cargo updates a copy.
+	@if [ -f ../tapa/Cargo.toml ]; then echo "cargo check of ../tapa"; mkdir -p target/tapa-lock && cp ../tapa/Cargo.lock target/tapa-lock/ && cd ../tapa && cargo check --offline --config "resolver.lockfile-path='$(CURDIR)/target/tapa-lock/Cargo.lock'" --workspace --all-targets --features tapa/selftest; else echo "no ../tapa: Tapa not checked"; fi
 
 check-dictation: ## Clippy and the tests of the app, ide-ui-dictation and ide-ui-editor with dictation, which builds whisper.cpp with cmake; for changes to it
 	cargo clippy --package ide-app --package ide-ui-dictation --package ide-ui-editor --all-targets --features ide-app/dictation,ide-ui-editor/dictation,ide-ui-dictation/engine -- -D warnings
 	cargo clippy --package ide-app --package ide-ui-dictation --package ide-ui-editor --all-targets --features ide-app/dictation,ide-ui-editor/dictation,ide-app/selftest,ide-ui-editor/selftest,ide-ui-dictation/engine,ide-ui-dictation/selftest -- -D warnings
 	cargo test --package ide-app --package ide-ui-dictation --package ide-ui-editor --features ide-app/dictation,ide-ui-editor/dictation,ide-ui-dictation/engine
 
-perf: ## Timing and memory budgets (E25) in a release build and the agent-perf, memory, memory-large-file, snappy-typing and snappy-load self-tests (E317: typing, a loaded tab switch and saving, alone and under load), compared with xtask/perf/baseline.json; meaningful only while the Mac is otherwise idle
+perf: ## Timing and memory budgets (E25) in a release build and the agent-perf, memory, memory-large-file, snappy-typing and snappy-load self-tests (E317: typing, a loaded tab switch and saving, alone and under load), compared with xtask/perf/baseline.json; run by hand only, no part of ci; meaningful only while the Mac is otherwise idle
 	cargo xtask perf-clear
 	cargo xtask limited-test --release -p ide-project -- --ignored --test-threads=1 tree::tests::a_folder_of_many index::tests::twenty_thousand index::tests::two_hundred_thousand
 	cargo xtask limited-test --release -p ide-document -- --ignored --nocapture budget
@@ -64,7 +65,7 @@ ghostty-vt: ## Build the pinned libghostty-vt into ~/.cache/ghostty-vt (needs zi
 coverage: ## Line coverage of the tests and the offline selftest scenarios into target/coverage/; ARGS=--check fails below the goals
 	cargo xtask coverage $(ARGS)
 
-ci: ## The whole pipeline: cargo fmt, check, coverage with every test and offline self-test, perf; seals the content green or red in a local ref
+ci: ## cargo fmt, check with every test, compat, the Linux servers, the iPhone app in the simulator and every offline self-test; run again it does only what failed or changed; seals the content in a local ref. coverage, perf and fuzz run by hand
 	cargo xtask ci
 
 seal-explain: ## The seal of HEAD's content here and on GitHub, and what separates it from the nearest green seal

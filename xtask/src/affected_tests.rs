@@ -138,3 +138,31 @@ fn metadata_gives_path_crates_with_their_dependencies() {
         ]
     );
 }
+
+#[test]
+fn a_crates_folders_are_its_own_and_those_of_all_it_depends_on_in_the_repository() {
+    let folders = |names: &[&str]| below(Path::new("/repo"), &workspace(), names);
+    assert_eq!(folders(&["ide-vim"]).unwrap(), ["crates/ide-vim", "vendor/modalkit"]);
+    assert_eq!(
+        folders(&["ide-ui-git"]).unwrap(),
+        ["crates/ide-git", "crates/ide-ui-git"]
+    );
+    assert!(folders(&["ide-gone"]).is_err());
+}
+
+#[test]
+fn a_test_binary_that_passes_alone_counts_as_passed_and_one_that_fails_again_is_named() {
+    let failed = ["-p ide-flaky --lib".to_string(), "-p ide-broken --lib".to_string()];
+    let run = |binary: &str| {
+        if binary.contains("flaky") {
+            Ok(())
+        } else {
+            Err(Stop::Failed("cargo test failed".into()))
+        }
+    };
+    assert_eq!(again(&failed[..1], run), Ok(()));
+    assert_eq!(
+        again(&failed, run),
+        Err("tests failed twice: -p ide-broken --lib".to_string())
+    );
+}
