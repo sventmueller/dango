@@ -255,7 +255,7 @@ fn budget() {
                  under 2 ms",
                 count == 500
                     && median < super::insets::keystroke()
-                    && median.saturating_sub(plain) < super::insets::ADDED,
+                    && median.saturating_sub(plain) < super::insets::added(),
                 format!("{count} shown, median {median:?}, slowest {slowest:?}; without {plain:?}, {plain_slowest:?}"),
             );
             let _ = editor::save_all();

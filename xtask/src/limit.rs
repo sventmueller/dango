@@ -49,9 +49,21 @@ pub(crate) fn limited_test(args: &[String]) -> Result<(), String> {
 
 /// Runs `cmd`, a `cargo test`, and ends it with everything it started once `limit` passed.
 pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(), Stop> {
+    run_naming(cmd, limit).map_err(|(stop, _)| stop)
+}
+
+/// `run`, whose error also has cargo's arguments for each test binary that failed.
+pub(crate) fn run_naming(cmd: &mut Command, limit: Duration) -> Result<(), (Stop, Vec<String>)> {
+    let progress = Arc::new(Mutex::new(Progress::default()));
+    run_into(cmd, limit, &progress).map_err(|stop| {
+        let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+        (stop, std::mem::take(&mut progress.failed))
+    })
+}
+
+fn run_into(cmd: &mut Command, limit: Duration, progress: &Arc<Mutex<Progress>>) -> Result<(), Stop> {
     cmd.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| Stop::Failed(format!("{cmd:?}: {e}")))?;
-    let progress = Arc::new(Mutex::new(Progress::default()));
     let (done, drained) = channel();
     for stream in [Stream::Out, Stream::Err] {
         let pipe: Option<Box<dyn Read + Send>> = match stream {
@@ -188,6 +200,8 @@ pub(crate) struct Progress {
     last: Option<String>,
     /// Every test that ran over a minute, with its binary.
     pub(crate) slow: Vec<String>,
+    /// cargo's arguments for each test binary that failed.
+    failed: Vec<String>,
     /// The line each stream began and did not end yet.
     partial: [Vec<u8>; 2],
 }
@@ -205,7 +219,9 @@ impl Progress {
 
     fn line(&mut self, line: &str) {
         let trimmed = line.trim_start();
-        if let Some(binary) = trimmed.strip_prefix("Running ") {
+        if let Some((_, again)) = line.split_once("error: test failed, to rerun pass `") {
+            self.failed.push(again.trim_end_matches('`').to_string());
+        } else if let Some(binary) = trimmed.strip_prefix("Running ") {
             self.binary = binary.to_string();
         } else if trimmed.starts_with("Doc-tests ") {
             self.binary = trimmed.to_string();
@@ -317,6 +333,15 @@ mod tests {
         );
         assert_eq!(progress.slow.len(), 2);
         assert!(progress.slow[1].starts_with("a::late ("), "{:?}", progress.slow);
+    }
+
+    #[test]
+    fn cargos_arguments_for_each_failed_binary_come_with_the_failure() {
+        let script = "echo 'error: test failed, to rerun pass `-p ide-core --lib`' >&2; \
+                      echo 'error: test failed, to rerun pass `-p ide-app --bin ide`' >&2; exit 101";
+        let (stop, failed) = run_naming(Command::new("/bin/sh").args(["-c", script]), LIMIT).unwrap_err();
+        assert!(matches!(stop, Stop::Failed(_)));
+        assert_eq!(failed, ["-p ide-core --lib", "-p ide-app --bin ide"]);
     }
 
     #[test]

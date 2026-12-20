@@ -293,17 +293,15 @@ opt-level = 2
 lto = "thin"
 overflow-checks = true
 
-# The disk image's programs; the self-tests build `release`, which links in a fraction of the time.
+# The disk image's programs. Fat LTO and one codegen unit made them no faster (SN-L1 in docs/snappy.md).
 [profile.dist]
 inherits = "release"
-lto = "fat"
-codegen-units = 1
 strip = "symbols"
 # dsymutil writes the line tables into a dSYM beside each program before the strip; the release keeps it in dist/.
 debug = "line-tables-only"
 split-debuginfo = "packed"
 
-# Code off the hot paths, built for size: under fat LTO each function keeps its crate's level as an attribute, and the
+# Code off the hot paths, built for size: under LTO each function keeps its crate's level as an attribute, and the
 # generics a crate instantiates, such as serde's for its types, take that crate's level.
 [profile.dist.package]
 ide-ci = { opt-level = "z" }

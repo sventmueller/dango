@@ -43,8 +43,16 @@ struct Launcher<'a> {
     stage: Stage<'a>,
 }
 
-/// Runs `chosen` and returns the names of those that failed, in the order of `chosen`.
-pub(super) fn run_all(program: &Path, chosen: &[Listed], reports: &Path, env: &[(String, String)]) -> Vec<String> {
+/// Runs `chosen` and returns the names of those that failed, in the order of `chosen`; a `release` without coverage holds
+/// its timings to frame budgets, which the load of the scenarios before would break, so it waits for an idle Mac.
+pub(super) fn run_all(
+    program: &Path,
+    chosen: &[Listed],
+    reports: &Path,
+    env: &[(String, String)],
+    release: bool,
+) -> Vec<String> {
+    let timed = release && std::env::var_os("LLVM_PROFILE_FILE").is_none();
     let lanes = u32::try_from(chosen.len()).unwrap_or(LANES).clamp(1, LANES);
     let made = match on_screen().map_or_else(|| Displays::make(lanes), Err) {
         Ok(made) => Some(made),
@@ -90,8 +98,7 @@ pub(super) fn run_all(program: &Path, chosen: &[Listed], reports: &Path, env: &[
             });
         }
     });
-    if !alone.is_empty() && std::env::var_os("LLVM_PROFILE_FILE").is_none() {
-        // Without coverage the app holds these to frame budgets, which the load of the scenarios before would break.
+    if !alone.is_empty() && timed {
         crate::perf::settle();
     }
     for listed in alone {
@@ -102,7 +109,7 @@ pub(super) fn run_all(program: &Path, chosen: &[Listed], reports: &Path, env: &[
     if chosen.len() < 2 || failed.is_empty() {
         return failed.into_iter().map(|s| s.name.clone()).collect();
     }
-    if std::env::var_os("LLVM_PROFILE_FILE").is_none() {
+    if timed {
         crate::perf::settle();
     }
     again_alone(&failed, |listed| run_one(program, listed, reports, env, stages[0]))

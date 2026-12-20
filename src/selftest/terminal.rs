@@ -471,7 +471,7 @@ fn measure(mut flood: Flood, root: PathBuf) {
         let locks = inspect::view(id).map(|view| view.lock_times()).unwrap_or_default();
         check(
             "the window keeps answering while 17 MB of output arrive",
-            done && flood.worst < Duration::from_millis(50),
+            done && flood.worst < super::snappy::limit(Duration::from_millis(50)),
             format!(
                 "{:.1} s, longest pause {} ms; a snapshot waited up to {:.1} ms for the screen and held it {:.1} ms",
                 (now - flood.started).as_secs_f64(),
