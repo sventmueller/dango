@@ -100,6 +100,7 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
         text: "Summarise the attachments".into(),
         attachments: tab.probe().pending_attachments(),
         message_id: None,
+        actor: None,
     };
     let frame = ide_claude::input::user_frame(&message, "e22", None).to_string();
     check(

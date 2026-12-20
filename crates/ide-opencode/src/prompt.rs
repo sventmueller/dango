@@ -21,7 +21,7 @@ pub(crate) fn body(message: &UserMessage, images: bool, cwd: &Path, steer: bool)
                 }
                 files.push(file);
             }
-            Attachment::Image { .. } => {}
+            Attachment::Image { .. } | Attachment::Unknown(_) => {}
             Attachment::File { path, lines } => parts.push(file(path, &cwd.join(path), &cwd.join(path), *lines)),
             Attachment::Selection {
                 path,
@@ -73,6 +73,7 @@ mod tests {
                 },
             ],
             message_id: None,
+            actor: None,
         };
         let sent = body(&message, true, &dir, false);
         assert_eq!(

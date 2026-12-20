@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use ide_companion::{Action, Image, Line, image_field};
+use ide_companion::{Action, Line, jpegs};
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadOnly};
 
@@ -30,14 +30,7 @@ impl ThreadController {
         let action = Action::Prompt {
             session: self.session(),
             text,
-            images: (images.iter().enumerate())
-                .map(|(at, (_, name))| Image {
-                    name: name.clone(),
-                    media_type: "image/jpeg".into(),
-                    field: image_field(at),
-                    data: None,
-                })
-                .collect(),
+            images: jpegs(images.iter().map(|(_, name)| name.clone())),
         };
         let mut entry = Entry::new(
             link::command(action),

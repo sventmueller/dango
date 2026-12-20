@@ -25,7 +25,15 @@ fn a_draft_comes_back_from_its_folder_with_its_copies() {
     let outside = dir.join("spec.pdf");
     std::fs::write(&outside, b"%PDF").unwrap_or_default();
     let copy = keep(&project, "d-1", &KeptFile::File(outside)).unwrap_or_default();
-    let picture = keep(&project, "d-1", &KeptFile::Picture("pasted.png".into(), vec![1, 2])).unwrap_or_default();
+    let picture = keep(
+        &project,
+        "d-1",
+        &KeptFile::Picture {
+            name: "pasted.png".into(),
+            data: vec![1, 2],
+        },
+    )
+    .unwrap_or_default();
     assert!(copy.starts_with(project.join("drafts/d-1")), "{}", copy.display());
     assert_ne!(copy, picture);
     let mut draft = Draft::new("d-1", 5);
@@ -40,7 +48,15 @@ fn starting_freezes_project_files_by_path_and_copies_outside_ones_for_the_agents
     let dir = scratch("freeze");
     let (root, project) = (dir.join("root"), dir.join("project"));
     std::fs::write(root.join("docs/spec.md"), "# Spec\n").unwrap_or_default();
-    let outside = keep(&project, "d-2", &KeptFile::Picture("shot.png".into(), vec![0x89, 0x50])).unwrap_or_default();
+    let outside = keep(
+        &project,
+        "d-2",
+        &KeptFile::Picture {
+            name: "shot.png".into(),
+            data: vec![0x89, 0x50],
+        },
+    )
+    .unwrap_or_default();
     let mut draft = Draft::new("d-2", 1);
     draft.set_files(vec![
         DraftFile::Project {

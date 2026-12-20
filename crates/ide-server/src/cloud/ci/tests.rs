@@ -5,6 +5,15 @@ use ide_companion::Device;
 use super::*;
 use crate::cloud::snapshot::tests::identity;
 
+/// The iPhone without a command.
+fn by() -> By<'static> {
+    By {
+        key: None,
+        actor: ide_core::actor::Actor::of(ide_core::actor::PHONE),
+        sent: None,
+    }
+}
+
 #[test]
 fn a_job_id_names_its_run_and_job() {
     assert_eq!(parse_job("12-34"), Some((12, 34)));
@@ -66,7 +75,7 @@ fn an_untrusted_folder_does_not_talk_to_the_service() {
     let workspace = identity(Device::Linux).ids().workspace(scratch.path());
     let runs = Action::Fetch(Want::Ci { workspace });
     assert_eq!(
-        carry_out(&hub, &identity(Device::Linux), &[], &runs),
+        carry_out(&hub, &identity(Device::Linux), &[], &runs, &by()),
         Some(refused(not_trusted()))
     );
 }
@@ -89,7 +98,7 @@ fn a_repository_without_a_remote_has_no_ci() {
     let workspace = identity(Device::Linux).ids().workspace(work);
     let runs = Action::Fetch(Want::Ci { workspace });
     assert_eq!(
-        carry_out(&hub, &identity(Device::Linux), &[], &runs),
+        carry_out(&hub, &identity(Device::Linux), &[], &runs, &by()),
         Some(refused(t("Das Repository hat kein Remote.")))
     );
     assert_eq!(summary(&hub, work), None);
@@ -171,13 +180,13 @@ fn a_workspace_the_server_does_not_have_open_or_another_action_is_not_for_ci() {
         workspace: "nowhere".into(),
     });
     assert_eq!(
-        carry_out(&hub, &identity(Device::Linux), &[], &runs),
+        carry_out(&hub, &identity(Device::Linux), &[], &runs, &by()),
         Some(refused(t("Der Arbeitsbereich ist auf dem Server nicht mehr offen.")))
     );
     let git = Action::Fetch(Want::Git {
         workspace: "nowhere".into(),
     });
-    assert_eq!(carry_out(&hub, &identity(Device::Linux), &[], &git), None);
+    assert_eq!(carry_out(&hub, &identity(Device::Linux), &[], &git, &by()), None);
 }
 
 #[test]
@@ -195,7 +204,7 @@ fn a_remote_of_no_known_service_has_no_ci_and_a_repository_without_a_commit_none
         workspace: workspace.clone(),
     });
     assert_eq!(
-        carry_out(&hub, &identity(Device::Linux), &[], &runs),
+        carry_out(&hub, &identity(Device::Linux), &[], &runs, &by()),
         Some(refused(t("Das Repository hat noch keinen Commit.")))
     );
     git(work, &["commit", "-q", "--allow-empty", "-m", "first"]);
@@ -217,7 +226,7 @@ fn a_remote_of_no_known_service_has_no_ci_and_a_repository_without_a_commit_none
     ];
     for action in actions {
         assert_eq!(
-            carry_out(&hub, &identity(Device::Linux), &[], &action),
+            carry_out(&hub, &identity(Device::Linux), &[], &action, &by()),
             Some(unknown.clone()),
             "{action:?}"
         );
@@ -340,14 +349,20 @@ fn a_failure_goes_to_an_agent_only_with_its_job_and_log() {
     let me = identity(Device::Linux);
     let ci = github(recorded(200));
     assert_eq!(
-        fix(&hub, &me, &[], "gone", &ci, 5, 51),
+        fix(&hub, &me, &[], ("gone", &ci), (5, 51), &by()),
         refused(t("Der Arbeitsbereich ist auf dem Server nicht mehr offen.")),
         "the excerpt was made, but the workspace closed meanwhile"
     );
-    assert!(matches!(fix(&hub, &me, &[], "gone", &ci, 5, 99), Handled::Refused(_)));
-    assert!(matches!(fix(&hub, &me, &[], "gone", &ci, 6, 51), Handled::Refused(_)));
+    assert!(matches!(
+        fix(&hub, &me, &[], ("gone", &ci), (5, 99), &by()),
+        Handled::Refused(_)
+    ));
+    assert!(matches!(
+        fix(&hub, &me, &[], ("gone", &ci), (6, 51), &by()),
+        Handled::Refused(_)
+    ));
     let broken = github(recorded(500));
-    let Handled::Refused(why) = fix(&hub, &me, &[], "gone", &broken, 5, 51) else {
+    let Handled::Refused(why) = fix(&hub, &me, &[], ("gone", &broken), (5, 51), &by()) else {
         panic!("a log the service did not give starts no agent");
     };
     assert!(why.contains("500"), "{why}");

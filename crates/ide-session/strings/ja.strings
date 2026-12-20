@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP経由ではサーバにサインインできません。";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP経由ではサーバに再接続できません。";
 "Eigener Agent" = "内蔵エージェント";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "エージェントが停止に反応しません。もう一度停止すると終了します。次のメッセージで会話が続きます。";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "エージェントが停止に反応しません。もう一度停止すると終了します。その後、このエージェントは会話を続けられませんが、会話は表示されたままになります。";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "エージェントを終了しました。次のメッセージで会話が続きます。";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "エージェントを終了しました。この会話は続けられません。次のメッセージで新しい会話が始まります。";
+"Der Agent hat die Nachricht nicht angenommen." = "エージェントがメッセージを受け付けませんでした。";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "エージェントがメッセージを受け付けたかどうかは不明です。再送信する前に会話を確認してください。";

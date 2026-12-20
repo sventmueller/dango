@@ -5,22 +5,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use serde::{Deserialize, Serialize};
+use ide_core::unknown::{readable, readable_value};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+pub use self::growth::Held;
 pub use self::mirror::ThreadPatch;
-use self::requests::{ask, is_preview, keep_asked};
+use self::outputs::{append_output, append_tail, merge_tail, patch_tail};
+use self::requests::{answered_by, ask, is_preview, keep_asked, request_id};
 use crate::model::{
     Activity, BackgroundItem, Decision, Entry, EntryId, EntryKind, Lane, RateLimit, RequestState, Rewind, Status,
     Subagent, TaskStatus, Todo, ToolView, Usage,
 };
 use crate::update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Update, UsagePatch};
 
+mod growth;
 mod mirror;
+mod outputs;
 mod requests;
 #[cfg(test)]
 mod tests;
+mod unfinished;
 
-#[cfg(feature = "fuzzing")]
+#[cfg(any(test, feature = "fuzzing"))]
 #[doc(hidden)]
 pub mod fuzzing;
 
@@ -34,6 +41,16 @@ const KEPT_ENDED: usize = 50;
 /// call keeps only the start of its output (`ToolCall::compact`), so a long session's timeline does not grow by
 /// every output it ever showed. The entries themselves stay, for rewinding, resuming and the iPhone's view.
 const KEPT_WHOLE: usize = 200;
+
+/// Reads a status; one this version does not know is no rest, so nothing takes the agent for idle.
+fn busy_unless_known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Status, D::Error> {
+    readable_value(deserializer).map(|status| status.unwrap_or(Status::Running))
+}
+
+/// Reads a list without what this version cannot read of it.
+fn shared<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Result<Arc<Vec<T>>, D::Error> {
+    readable(deserializer).map(Arc::new)
+}
 
 /// A thread's title from the first message `text`: its first line that is not blank, with an ellipsis when cut at
 /// [`TITLE_LIMIT`] characters; empty for a message without text.
@@ -49,33 +66,68 @@ pub fn title_from(text: &str) -> String {
 
 /// A conversation with one agent: its head, its timeline, its subagents and its background work.
 ///
-/// Entries and lookup indexes are shared; copying a thread copies the entry pointers but no index keys. The UI
-/// can keep a snapshot while the connection goes on changing the original.
+/// Entries, lookup indexes and the lists beside the timelines are shared; copying a thread copies pointers. The UI
+/// can keep a snapshot while the connection goes on changing the original. The indexes are not written: whoever reads a
+/// thread builds its own.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct Thread {
     id: crate::model::ThreadId,
     title: String,
     agent: String,
+    #[serde(rename = "folder", alias = "cwd")]
     cwd: PathBuf,
+    #[serde(rename = "conversation", alias = "session")]
     session: Option<String>,
+    #[serde(deserialize_with = "busy_unless_known")]
     status: Status,
+    #[serde(default, deserialize_with = "readable_value")]
     activity: Option<Activity>,
     mode: Option<String>,
     model: Option<String>,
     effort: Option<String>,
-    usage: Usage,
-    rate_limits: Vec<RateLimit>,
-    todos: Vec<Todo>,
+    #[serde(default)]
+    usage: Arc<Usage>,
+    #[serde(default, deserialize_with = "shared")]
+    rate_limits: Arc<Vec<RateLimit>>,
+    #[serde(default, deserialize_with = "shared")]
+    todos: Arc<Vec<Todo>>,
     main: Vec<Arc<Entry>>,
-    subagents: Vec<Subagent>,
+    #[serde(default)]
+    subagents: Arc<Vec<Subagent>>,
+    #[serde(default)]
     lanes: HashMap<String, Vec<Arc<Entry>>>,
     /// The items that run, in the agent's order, then those that ended, in the order they ended.
-    background: Vec<BackgroundItem>,
-    /// How many items at the start of `background` run.
+    #[serde(default)]
+    background: Arc<Vec<BackgroundItem>>,
+    /// How many items at the start of `background` the agent listed as running last, whatever became of them since.
+    #[serde(skip)]
     running: usize,
+    #[serde(skip)]
+    working_since: Option<SystemTime>,
+    /// The number of the next entry. Files of 1.0.48 have it.
+    #[serde(default, skip_serializing)]
     next: u64,
+    /// The entries by the connection's name for them, which files of 1.0.48 have only here.
+    #[serde(default, skip_serializing)]
     keys: Arc<HashMap<String, EntryId>>,
+    #[serde(skip)]
     places: Arc<HashMap<EntryId, (Lane, usize)>>,
+}
+
+impl Serialize for Thread {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Thread::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Thread {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Thread, D::Error> {
+        let mut thread = Thread::deserialize(deserializer)?;
+        thread.name_entries();
+        thread.repair();
+        Ok(thread)
+    }
 }
 
 impl Thread {
@@ -92,14 +144,15 @@ impl Thread {
             mode: None,
             model: None,
             effort: None,
-            usage: Usage::default(),
-            rate_limits: Vec::new(),
-            todos: Vec::new(),
+            usage: Arc::default(),
+            rate_limits: Arc::default(),
+            todos: Arc::default(),
             main: Vec::new(),
-            subagents: Vec::new(),
+            subagents: Arc::default(),
             lanes: HashMap::new(),
-            background: Vec::new(),
+            background: Arc::default(),
             running: 0,
+            working_since: None,
             next: 1,
             keys: Arc::default(),
             places: Arc::default(),
@@ -133,6 +186,11 @@ impl Thread {
     /// Whether the agent works, waits or rests.
     pub fn status(&self) -> Status {
         self.status
+    }
+
+    /// When the turn that runs began; `None` without one, and in a thread that was read or copied from elsewhere.
+    pub fn working_since(&self) -> Option<SystemTime> {
+        self.working_since
     }
 
     /// What the agent is busy with beyond its turn.
@@ -258,18 +316,34 @@ impl Thread {
     /// Rebuilds the lookup indexes from the timelines, for a thread that a panic left halfway through a change.
     pub fn repair(&mut self) {
         let mut places = HashMap::new();
-        for (index, entry) in self.main.iter().enumerate() {
-            places.insert(entry.id, (Lane::Main, index));
-        }
-        for (owner, timeline) in &self.lanes {
+        let mut keys = HashMap::new();
+        let lanes = (self.lanes.iter()).map(|(owner, timeline)| (Lane::Subagent(owner.clone()), timeline));
+        for (lane, timeline) in std::iter::once((Lane::Main, &self.main)).chain(lanes) {
             for (index, entry) in timeline.iter().enumerate() {
-                places.insert(entry.id, (Lane::Subagent(owner.clone()), index));
+                places.insert(entry.id, (lane.clone(), index));
+                keys.extend(entry.key.clone().map(|key| (key, entry.id)));
             }
         }
-        Arc::make_mut(&mut self.keys).retain(|_, id| places.contains_key(id));
-        self.next = places.keys().map(|id| id.0 + 1).fold(self.next, u64::max);
+        // A turn may have begun with an entry that is gone, whose number stays its own.
+        let turns = self.usage.turns.iter().filter_map(|turn| turn.message.as_ref());
+        let after = |id: &EntryId| id.0.saturating_add(1);
+        self.next = places.keys().chain(turns).map(after).fold(self.next.max(1), u64::max);
         self.places = Arc::new(places);
-        self.running = self.running.min(self.background.len());
+        self.keys = Arc::new(keys);
+        self.running = running(&self.background);
+    }
+
+    /// Gives each entry the key only `keys` has for it.
+    fn name_entries(&mut self) {
+        if self.keys.is_empty() {
+            return;
+        }
+        let names: HashMap<EntryId, &String> = self.keys.iter().map(|(key, id)| (*id, key)).collect();
+        for entry in self.main.iter_mut().chain(self.lanes.values_mut().flatten()) {
+            if let (None, Some(key)) = (&entry.key, names.get(&entry.id)) {
+                Arc::make_mut(entry).key = Some((*key).clone());
+            }
+        }
     }
 
     /// Applies `update` and returns what changed; an update that names an unknown entry changes nothing.
@@ -293,7 +367,14 @@ impl Thread {
         match update {
             Update::Session(session) => set(&mut self.session, Some(session), Field::Session, &mut changes),
             Update::Title(title) => set(&mut self.title, title, Field::Title, &mut changes),
-            Update::Status(status) => set(&mut self.status, status, Field::Status, &mut changes),
+            Update::Status(status) => {
+                if status == Status::Idle {
+                    self.working_since = None;
+                } else if self.status == Status::Idle {
+                    self.working_since = Some(SystemTime::now());
+                }
+                set(&mut self.status, status, Field::Status, &mut changes);
+            }
             Update::Activity(activity) => set(&mut self.activity, activity, Field::Activity, &mut changes),
             Update::Mode(mode) => set(&mut self.mode, Some(mode), Field::Mode, &mut changes),
             Update::Model(model) => set(&mut self.model, Some(model), Field::Model, &mut changes),
@@ -302,14 +383,14 @@ impl Thread {
                 if let Some(turn) = patch.turn.as_mut().filter(|t| t.message.is_none()) {
                     turn.message = self.last_user_message();
                 }
-                if patch_usage(&mut self.usage, patch) {
+                if patch_usage(Arc::make_mut(&mut self.usage), patch) {
                     changes.push(Change::Usage);
                 }
             }
             Update::RateLimit(limit) => self.rate_limit(limit, &mut changes),
             Update::Todos(todos) => {
-                if self.todos != todos {
-                    self.todos = todos;
+                if *self.todos != todos {
+                    self.todos = Arc::new(todos);
                     changes.push(Change::Todos);
                 }
             }
@@ -332,6 +413,12 @@ impl Thread {
                 EntryKind::PlanApproval(p) => replace(&mut p.state, state),
                 _ => false,
             }),
+            Update::AnsweredBy { request, actor } => {
+                let asked = (self.requests().filter(|e| request_id(&e.kind) == Some(&request))).map(|e| e.id);
+                if let Some(id) = asked.max() {
+                    self.edit_id(id, &mut changes, |kind| answered_by(kind, actor));
+                }
+            }
             Update::Ask { key, request_id } => self.edit(&key, &mut changes, |kind| match kind {
                 EntryKind::Question(q) => ask(&mut q.request_id, &mut q.state, request_id),
                 EntryKind::PlanApproval(p) => ask(&mut p.request_id, &mut p.state, request_id),
@@ -385,10 +472,10 @@ impl Thread {
     }
 
     fn rate_limit(&mut self, limit: RateLimit, changes: &mut Vec<Change>) {
-        match self.rate_limits.iter_mut().find(|l| l.window == limit.window) {
-            Some(known) if *known == limit => return,
-            Some(known) => *known = limit,
-            None => self.rate_limits.push(limit),
+        match self.rate_limits.iter().position(|l| l.window == limit.window) {
+            Some(index) if self.rate_limits[index] == limit => return,
+            Some(index) => Arc::make_mut(&mut self.rate_limits)[index] = limit,
+            None => Arc::make_mut(&mut self.rate_limits).push(limit),
         }
         changes.push(Change::Usage);
     }
@@ -429,6 +516,7 @@ impl Thread {
             kind: entry,
             uuid: None,
             follows: None,
+            key: key.clone(),
         }));
         let aged = index
             .checked_sub(KEPT_WHOLE)
@@ -580,7 +668,7 @@ impl Thread {
         let (index, created) = match self.subagents.iter().position(|s| s.key == patch.key) {
             Some(index) => (index, false),
             None => {
-                self.subagents.push(Subagent {
+                Arc::make_mut(&mut self.subagents).push(Subagent {
                     key: patch.key.clone(),
                     task_id: None,
                     agent_type: None,
@@ -602,7 +690,7 @@ impl Thread {
             }
         };
         let before = self.subagents[index].clone();
-        let agent = &mut self.subagents[index];
+        let agent = &mut Arc::make_mut(&mut self.subagents)[index];
         let SubagentPatch {
             key,
             at: _,
@@ -678,21 +766,21 @@ impl Thread {
             .chain(just_ended)
             .filter(|item| !merged.iter().any(|other| other.id == item.id))
             .collect();
-        let now_running = merged.len();
+        self.running = merged.len();
         let excess = ended.len().saturating_sub(KEPT_ENDED);
         merged.extend(ended.into_iter().skip(excess));
-        self.running = now_running;
-        if merged != self.background {
-            self.background = merged;
+        if merged != *self.background {
+            self.background = Arc::new(merged);
             changes.push(Change::Background);
         }
     }
 
     /// Changes one background item; a change of its output alone is told apart, as nothing but the output shows it.
     fn background_patch(&mut self, patch: BackgroundPatch, changes: &mut Vec<Change>) {
-        let Some(item) = self.background.iter_mut().find(|b| b.id == patch.id) else {
+        let Some(index) = self.background.iter().position(|b| b.id == patch.id) else {
             return;
         };
+        let item = &mut Arc::make_mut(&mut self.background)[index];
         let mut moved = false;
         if let Some(status) = patch.status.filter(|status| *status != item.status) {
             item.status = status;
@@ -720,17 +808,17 @@ impl Thread {
 
     fn clear(&mut self, changes: &mut Vec<Change>) {
         self.main.clear();
-        self.subagents.clear();
+        self.subagents = Arc::default();
         self.lanes.clear();
-        self.background.clear();
+        self.background = Arc::default();
         self.running = 0;
-        self.todos.clear();
+        self.todos = Arc::default();
         // Whether the session runs on a subscription is the session's, not the conversation's, and the CLI says it
         // only once, when it starts.
-        self.usage = Usage {
+        self.usage = Arc::new(Usage {
             subscription: self.usage.subscription,
             ..Usage::default()
-        };
+        });
         self.keys = Arc::default();
         self.places = Arc::default();
         changes.push(Change::Cleared);
@@ -803,81 +891,11 @@ fn merge<T>(slot: &mut Option<T>, value: Option<T>) {
     }
 }
 
-/// Puts what `next` knows into `known`, whose fields `next` leaves `None` stay; whether that changed it.
-fn patch_tail(known: &mut crate::model::OutputTail, next: crate::model::OutputTail) -> bool {
-    let mut changed = false;
-    if next.path.is_some() && next.path != known.path {
-        known.path = next.path;
-        changed = true;
-    }
-    if let Some(text) = next.text
-        && (known.text.as_ref() != Some(&text) || known.truncated != next.truncated)
-    {
-        known.text = Some(text);
-        known.truncated = next.truncated;
-        changed = true;
-    }
-    if next.total_bytes.is_some() && next.total_bytes != known.total_bytes {
-        known.total_bytes = next.total_bytes;
-        changed = true;
-    }
-    changed
-}
-
-/// Adds `text` to the end of `tail`, keeping its last [`crate::STREAMED_OUTPUT`] bytes.
-fn append_tail(tail: &mut crate::model::OutputTail, text: &str) {
-    tail.total_bytes = Some(tail.total_bytes.unwrap_or_default().saturating_add(text.len() as u64));
-    let output = tail.text.get_or_insert_with(crate::Text::new);
-    output.push(text);
-    if output.keep_last(crate::STREAMED_OUTPUT) {
-        tail.truncated = true;
-    }
-}
-
-/// Adds `text` to the end of what a command wrote, keeping its last [`crate::STREAMED_OUTPUT`] bytes; whether that
-/// changed the output.
-fn append_output(output: &mut Option<crate::ToolOutput>, text: &str) -> bool {
-    if text.is_empty() {
-        return false;
-    }
-    match output {
-        Some(crate::ToolOutput::Terminal { stdout, .. }) => {
-            stdout.push(text);
-            stdout.keep_last(crate::STREAMED_OUTPUT);
-        }
-        Some(crate::ToolOutput::Text(known)) => {
-            let mut stdout = crate::Text::from(std::mem::take(known));
-            stdout.push(text);
-            stdout.keep_last(crate::STREAMED_OUTPUT);
-            *output = Some(crate::ToolOutput::Terminal {
-                stdout,
-                stderr: String::new(),
-                interrupted: false,
-            });
-        }
-        Some(crate::ToolOutput::Diff { .. }) => return false,
-        None => {
-            *output = Some(crate::ToolOutput::Terminal {
-                stdout: text.into(),
-                stderr: String::new(),
-                interrupted: false,
-            });
-        }
-    }
-    true
-}
-
-fn merge_tail(next: &mut crate::model::OutputTail, known: &crate::model::OutputTail) {
-    if next.path.is_none() {
-        next.path.clone_from(&known.path);
-    }
-    if next.text.is_none() {
-        next.text.clone_from(&known.text);
-        next.truncated = known.truncated;
-    }
-    if next.total_bytes.is_none() {
-        next.total_bytes = known.total_bytes;
-    }
+/// How many items at the start of `background` run, as far as their own status tells.
+fn running(background: &[BackgroundItem]) -> usize {
+    (background.iter())
+        .rposition(|item| !item.status.is_final())
+        .map_or(0, |last| last + 1)
 }
 
 fn patch_usage(usage: &mut Usage, patch: UsagePatch) -> bool {

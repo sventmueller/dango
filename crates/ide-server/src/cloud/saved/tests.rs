@@ -18,6 +18,8 @@ fn tab(client: &str, conversation: &str, agent: &str) -> Tab {
         stopped: false,
         start: None,
         key: None,
+        opened_by: None,
+        changed_by: None,
         kind: Kind::Agent,
         title: "Fix the parser".into(),
         backing: Backing::Agent(conversation.into()),
@@ -33,6 +35,7 @@ fn tab(client: &str, conversation: &str, agent: &str) -> Tab {
             modes: Vec::new(),
             command: None,
         }),
+        more: serde_json::Map::new(),
     }
 }
 

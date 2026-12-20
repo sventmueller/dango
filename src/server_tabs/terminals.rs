@@ -9,7 +9,9 @@ use ide_wire::TabEntry;
 
 use super::{Local, close_kept, keeping};
 use crate::context::AppContext;
-use crate::server_agents::{Answered, TerminalAsk};
+use ide_session::LaunchError;
+
+use crate::server_agents::{Answered, Joined, TerminalAsk};
 
 /// Starts the shell of `view` with `env` through the server's tab where the server keeps the tabs of its workspace;
 /// whether it does, `false` leaving it to start as before.
@@ -31,18 +33,19 @@ pub(crate) fn start(cx: &AppContext, view: &TerminalView, env: &[(String, String
         return true;
     }
     let Some(client) = keeping(cx) else {
-        return false;
+        return start_apart(cx, view, env);
     };
     let ask = match tab {
         Some(tab) => TerminalAsk::Start(tab),
         // A restored view joins the server's terminal it showed while that runs.
-        None if ide_ui_terminal::rejoins(view).is_some() => return false,
+        None if ide_ui_terminal::rejoins(view).is_some() || tabs.apart.borrow().contains_key(&id) => {
+            return start_apart(cx, view, env);
+        }
         None => {
-            let Some(controller) = cx.windows().get(view.window_id().get()) else {
-                return false;
-            };
-            let Some(entry) = crate::window::workspaces::listed_entry(&controller) else {
-                return false;
+            let listed = (cx.windows().get(view.window_id().get()))
+                .and_then(|controller| crate::window::workspaces::listed_entry(&controller));
+            let Some(entry) = listed else {
+                return start_apart(cx, view, env);
             };
             TerminalAsk::Open(
                 entry.id,
@@ -68,6 +71,77 @@ pub(crate) fn start(cx: &AppContext, view: &TerminalView, env: &[(String, String
     super::begin(cx);
     crate::terminal::show_starting(cx, id);
     true
+}
+
+/// Starts the shell of `view` with `env` in the app's server without a tab of its list: in the terminal it showed while
+/// that runs, else in a new one; whether it does, `false` without a server.
+fn start_apart(cx: &AppContext, view: &TerminalView, env: &[(String, String)]) -> bool {
+    let Some(client) = cx.server().client() else {
+        return false;
+    };
+    let (id, tabs) = (view.id(), cx.server_tabs());
+    let key = (tabs.apart.borrow_mut().entry(id))
+        .or_insert_with(|| format!("terminal-{}", ide_thread::ThreadId::new()))
+        .clone();
+    let spec = crate::server_terminal::spec(&ide_ui_terminal::spawn_options(view), env);
+    let back = cx.back();
+    let env = env.to_vec();
+    let then = crate::server_agents::on_main(move |joined: Joined| {
+        back.with(|cx| joined_apart(cx, id, &env, joined));
+    });
+    if !crate::server_agents::terminal_apart(client, ide_ui_terminal::rejoins(view), spec, key, then) {
+        ide_core::diag::report("server", "no thread could start a terminal in the server");
+        tabs.apart.borrow_mut().remove(&id);
+        return false;
+    }
+    tabs.starting.borrow_mut().insert(id);
+    super::begin(cx);
+    crate::terminal::show_starting(cx, id);
+    true
+}
+
+/// The server answered view `id`, which starts without a tab: its shell runs here only where none can run there.
+fn joined_apart(cx: &AppContext, id: u64, env: &[(String, String)], joined: Joined) {
+    let tabs = cx.server_tabs();
+    tabs.starting.borrow_mut().remove(&id);
+    super::began(cx, None, None);
+    let Some(view) = find(id) else {
+        tabs.apart.borrow_mut().remove(&id);
+        if let Ok((terminal, _)) = joined
+            && !crate::session::is_quitting(cx)
+        {
+            crate::server_terminal::close(cx, terminal);
+        }
+        return;
+    };
+    match joined {
+        Err(ide_ui_agent::Unreached::Unanswered | ide_ui_agent::Unreached::Unknowable) => {
+            return no_answer(cx, &view);
+        }
+        Err(_) if distrusted(cx, &view) => {
+            tabs.apart.borrow_mut().remove(&id);
+            return lock(cx, id);
+        }
+        Ok((terminal, pid)) => {
+            cx.server().fronts().started(terminal, pid);
+            tabs.prepared.borrow_mut().insert(id, terminal);
+        }
+        Err(_) => {}
+    }
+    tabs.apart.borrow_mut().remove(&id);
+    tabs.locked.borrow_mut().remove(&id);
+    crate::terminal::show_started(cx, id);
+    view.spawn(env);
+}
+
+/// The server may run the shell of `view`, so none starts here: the view says so and asks again under its key as the
+/// lists are read.
+fn no_answer(cx: &AppContext, view: &TerminalView) {
+    cx.server_tabs().unanswered.borrow_mut().insert(view.id());
+    view.notify(&splat_i18n::tf(
+        "Das Terminal konnte nicht starten: {}",
+        &[splat_i18n::t("Der Server antwortet nicht.")],
+    ));
 }
 
 /// The server answered the start of view `id`'s terminal, which `opens` a new tab: the shell starts as the tab's
@@ -109,15 +183,13 @@ fn answered_with(cx: &AppContext, id: u64, opens: bool, env: &[(String, String)]
         Ok(Ok(_)) => lock(cx, id),
         Ok(Err(_)) if !trusted(cx, &view) => lock(cx, id),
         Err(ide_ui_agent::Unreached::Unanswered | ide_ui_agent::Unreached::Unknowable) => {
-            tabs.unanswered.borrow_mut().insert(id);
-            view.notify(&splat_i18n::tf(
-                "Das Terminal konnte nicht starten: {}",
-                &[splat_i18n::t("Der Server antwortet nicht.")],
-            ));
+            no_answer(cx, &view);
         }
         Ok(Err(_)) | Err(_) => {
-            crate::terminal::show_started(cx, id);
-            view.spawn(env);
+            if !start_apart(cx, &view, env) {
+                crate::terminal::show_started(cx, id);
+                view.spawn(env);
+            }
         }
     }
 }
@@ -129,8 +201,10 @@ fn start_there(cx: &AppContext, id: u64, env: &[(String, String)], tab: String, 
     crate::terminal::show_starting(cx, id);
     let env = env.to_vec();
     crate::server_agents::with_host(cx, bin, move |cx, client| {
-        let Some(client) = client else {
-            return answered_there(cx, id, &env, Err(ide_ui_agent::Unreached::Unreachable));
+        let client = match client {
+            Ok(client) => client,
+            Err(Some(why)) => return answered_there(cx, id, &env, Ok(Err(LaunchError::Start(why.0)))),
+            Err(None) => return answered_there(cx, id, &env, Err(ide_ui_agent::Unreached::Unreachable)),
         };
         let back = cx.back();
         let heard = env.clone();
@@ -168,10 +242,13 @@ fn answered_there(cx: &AppContext, id: u64, env: &[(String, String)], answered: 
             view.spawn(env);
             return;
         }
-        Ok(Ok(_)) => return lock(cx, id),
+        // Also where this Mac may run programs there, as the trust can be taken back on an iPhone.
+        Ok(Ok(_) | Err(LaunchError::Untrusted(_))) => return lock(cx, id),
         Ok(Err(_)) if !remote.runs_there() => return lock(cx, id),
-        Ok(Err(why)) => why.0,
+        Ok(Err(LaunchError::Start(why))) => why,
+        Ok(Err(why)) => why.to_string(),
         Err(ide_ui_agent::Unreached::Unreachable) => splat_i18n::t("Der Server ist nicht erreichbar.").to_owned(),
+        Err(ide_ui_agent::Unreached::Mismatch | ide_ui_agent::Unreached::Unsupported) => ide_ui_agent::mismatch().0,
         Err(_) => splat_i18n::t("Der Server antwortet nicht.").to_owned(),
     };
     crate::terminal::show_started(cx, id);
@@ -185,6 +262,12 @@ fn trusted(cx: &AppContext, view: &TerminalView) -> bool {
         .get(view.window_id().get())
         .and_then(|c| c.folder().project_root());
     root.is_some_and(|root| crate::project::is_trusted(&root))
+}
+
+/// Whether the folder of `view`'s window is one the user does not trust; a window without a folder has none.
+fn distrusted(cx: &AppContext, view: &TerminalView) -> bool {
+    let controller = cx.windows().get(view.window_id().get());
+    (controller.and_then(|c| c.folder().project_root())).is_some_and(|root| !crate::project::is_trusted(&root))
 }
 
 /// Shows view `id` locked until its folder is trusted (E441).

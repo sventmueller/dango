@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agenten har inte bekräftat ändringen än";
 "Der Server führt diese Sitzung nicht mehr." = "Servern kör inte längre den här sessionen.";
 "Der Server ist nicht erreichbar." = "Det går inte att nå servern.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Servern är äldre än appen: ett meddelande vars leverans förblev oklar skickas inte igen.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Servern använder en annan protokollversion än den här appen.";
 "Der Thread bietet diesen Modus nicht an." = "Tråden erbjuder inte det här läget.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Sessionen svarade inte i tid.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Servern passar inte appen";
 "Sitzung fehlt auf dem Server" = "Sessionen saknas på servern";
 "{} …" = "{}…";
-"Älterer Server" = "Äldre server";
 "Neu starten" = "Starta om";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Vill du starta om sessionen? Kommandon och agenter som fortfarande körs i bakgrunden avslutas.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Den här posten kräver en nyare version av appen.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Det gick inte att spara meddelandet på den här Macen, så det skickades inte. Kontrollera det lediga utrymmet och skicka meddelandet igen.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Servern känner inte till det här kommandot. Uppdatera servern.";

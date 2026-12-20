@@ -23,6 +23,39 @@ pub(crate) const COMMANDS: usize = 4096;
 /// How many bytes of answers the hub keeps at most.
 pub(crate) const COMMAND_BYTES: usize = 16 << 20;
 
+/// What commands that stop or answer an agent find beyond that, so a table full of others does not hold them up.
+const RESERVED: usize = 512;
+const RESERVED_BYTES: usize = 1 << 20;
+
+/// The longest id taken; the iPhone's are a few dozen bytes.
+const ID_BYTES: usize = 256;
+
+/// How the hub takes a command, by what it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sort {
+    /// It only reads, so it may run again and is not kept.
+    Read,
+    /// It runs only once its id is on the disk.
+    Lasting,
+    /// It stops an agent or answers it, which nothing the hub lost or cannot keep holds up: carrying it out compares it
+    /// with what runs or waits by then.
+    Urgent,
+}
+
+impl Sort {
+    pub(crate) fn of(action: &Action) -> Sort {
+        match action {
+            Action::Stop { .. } | Action::StopTask { .. } | Action::Answer { .. } => Sort::Urgent,
+            action if lasting(action) => Sort::Lasting,
+            _ => Sort::Read,
+        }
+    }
+}
+
+/// How far the sending time of a command may be off from the server's clock, in milliseconds: the iPhone corrects its
+/// own by at most this much (`ide-companion-ios`, `clock.rs`), and one that measured nothing yet not at all.
+pub(crate) const CLOCKS_MS: f64 = 5.0 * 60.0 * 1000.0;
+
 /// What became of a command the hub took.
 #[derive(Debug, Clone)]
 enum Taken {
@@ -149,7 +182,7 @@ struct Table {
     number: u64,
     /// The file that could not be read, while it cannot.
     blind: Option<PathBuf>,
-    /// When the server read a damaged file: a lasting command sent before it that the hub does not know may have run.
+    /// When the file was found damaged: a lasting command sent before it that the hub does not know may have run.
     damaged: Option<f64>,
 }
 
@@ -171,17 +204,25 @@ impl Table {
 
     /// Reads `file`, or again the one that could not be read; whether what it holds is known now.
     fn read(&mut self, file: &std::path::Path, now: f64) -> bool {
-        match journal::read::<Vec<KeptEntry>>(file) {
-            journal::Read::Held(kept) => self.take_in(kept, now),
-            journal::Read::Missing => {}
-            journal::Read::Damaged => self.damaged = Some(now),
-            journal::Read::Unreadable => {
-                self.blind = Some(file.to_owned());
-                return false;
+        match journal::load::<Vec<KeptEntry>>(file, now, COMMAND_LIFETIME_MS + CLOCKS_MS) {
+            journal::Loaded::Known { held, unsure } => {
+                self.take_in(held.unwrap_or_default(), now);
+                self.damaged = unsure;
+                self.blind = None;
+                true
+            }
+            journal::Loaded::Unreadable => {
+                self.blind.get_or_insert_with(|| file.to_owned());
+                false
             }
         }
-        self.blind = None;
-        true
+    }
+
+    /// Whether a command sent at `sent` that the hub does not know may have run before the file was damaged; one that
+    /// seems sent in the future was sent by a clock that tells nothing.
+    fn may_have_run(&self, sent: f64, now: f64) -> bool {
+        let damaged = (self.damaged).filter(|at| now - at <= COMMAND_LIFETIME_MS + CLOCKS_MS);
+        damaged.is_some_and(|at| sent <= at + CLOCKS_MS || sent > now + CLOCKS_MS)
     }
 
     fn weight(&self) -> usize {
@@ -189,6 +230,12 @@ impl Table {
             .filter_map(|(id, entry)| KeptEntry::of(id, entry))
             .map(|kept| serde_json::to_vec(&kept).map_or(0, |bytes| bytes.len()))
             .sum()
+    }
+
+    /// Whether another command finds room, an `urgent` one in what is reserved for it too.
+    fn is_full(&self, urgent: bool) -> bool {
+        let (count, bytes) = if urgent { (RESERVED, RESERVED_BYTES) } else { (0, 0) };
+        self.taken.len() >= COMMANDS + count || self.weight() >= COMMAND_BYTES + bytes
     }
 }
 
@@ -201,14 +248,18 @@ pub(crate) struct Once {
 }
 
 /// Whether a command that does `action` is kept over a restart: one that only reads may simply run again.
-pub(crate) fn lasting(action: &Action) -> bool {
+fn lasting(action: &Action) -> bool {
     !matches!(action, Action::Fetch(_) | Action::Watch { .. })
 }
 
-/// Why a lasting command was not taken while the file of the commands could not be read or written, or while the hub
-/// keeps as many as it may: for the iPhone, a server that cannot take it now.
+/// Why a lasting command was not taken while the file of the commands could not be read or written (E477).
 pub(crate) fn unkept() -> String {
-    splat_i18n::t("Der Server antwortet nicht.").to_owned()
+    crate::agents::unkept().reason
+}
+
+/// Why a lasting command was not taken while the hub keeps as many as it may.
+fn full() -> String {
+    crate::agents::full().reason
 }
 
 impl Once {
@@ -233,28 +284,40 @@ impl Once {
     }
 
     fn change(&self, mut table: std::sync::MutexGuard<'_, Table>) {
+        if table.blind.is_some() {
+            return;
+        }
         let (number, bytes) = table.snapshot();
         drop(table);
         self.journal.write_soon(number, bytes);
     }
 
     /// Takes command `id`, sent at `sent` in milliseconds since 1970, unless it was taken before; `now` drops those
-    /// whose lifetime ended. A `lasting` one is on the disk before this returns, or refused; another is not kept.
-    pub(crate) fn begin(&self, id: &str, sent: f64, now: f64, lasting: bool) -> Begun {
+    /// whose lifetime ended. A lasting one is on the disk before this returns, or refused; one that only reads is not
+    /// kept.
+    pub(crate) fn begin(&self, id: &str, (sent, now): (f64, f64), sort: Sort) -> Begun {
+        if id.len() > ID_BYTES {
+            return Begun::Refused(full());
+        }
         let mut table = self.lock();
+        let blind = table.blind.clone().filter(|_| sort != Sort::Read);
+        let blind = blind.is_some_and(|file| !table.read(&file, now));
         table.taken.retain(|_, entry| now - entry.sent <= COMMAND_LIFETIME_MS);
         match table.taken.get(id).map(|entry| &entry.taken) {
             Some(Taken::Running) => return Begun::Running,
             Some(Taken::Ended { handled, written }) => return Begun::Ended(handled.clone(), *written),
-            None if !lasting => return Begun::New,
+            None if sort == Sort::Read => return Begun::New,
             None => {}
         }
-        if let Some(file) = table.blind.clone()
-            && !table.read(&file, now)
-        {
+        let urgent = sort == Sort::Urgent;
+        if blind && !urgent {
             return Begun::Refused(unkept());
         }
-        if table.damaged.is_some_and(|damaged| sent < damaged) {
+        if !urgent && table.may_have_run(sent, now) {
+            if table.is_full(false) {
+                // The time of the damage says the same of it for as long as it may come.
+                return Begun::Ended(Box::new(carry::unknown()), false);
+            }
             // Kept as unclear, so a reconcile can claim it like any other (C25).
             let unknown = Taken::Ended {
                 handled: Box::new(carry::unknown()),
@@ -269,8 +332,8 @@ impl Once {
             self.change(table);
             return Begun::Ended(Box::new(carry::unknown()), false);
         }
-        if table.taken.len() >= COMMANDS || table.weight() >= COMMAND_BYTES {
-            return Begun::Refused(unkept());
+        if table.is_full(urgent) {
+            return Begun::Refused(full());
         }
         let entry = Entry {
             sent,
@@ -281,9 +344,15 @@ impl Once {
             },
         };
         table.taken.insert(id.to_owned(), entry);
+        if blind {
+            return Begun::New;
+        }
         let (number, bytes) = table.snapshot();
         drop(table);
         if let Err(error) = self.journal.write_now(number, &bytes) {
+            if urgent {
+                return Begun::New;
+            }
             ide_core::diag::report("server", format!("a command was not kept, so it does not run: {error}"));
             self.lock().taken.remove(id);
             self.ended.notify_all();

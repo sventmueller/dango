@@ -31,6 +31,11 @@ impl Backend {
         self.0.thread()
     }
 
+    /// Whether the agent works on a turn as its session stands now, not as of the last flush.
+    pub(crate) fn works(&self) -> bool {
+        self.busy() || self.snapshot().busy()
+    }
+
     /// Sends `message`, with `schema` for its answer where one is given.
     pub(crate) fn send(
         &self,

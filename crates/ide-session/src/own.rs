@@ -4,50 +4,45 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_agent_core::{AgentError, AgentSession, Choice, ErrorKind};
+use ide_agent_core::{Acceptance, AgentError, AgentSession, Choice, ErrorKind};
 use ide_core::explain::Explain;
-use ide_thread::{Thread, UserMessage};
+use ide_thread::{Thread, Update, UserMessage};
 
 use crate::backend::Backend;
 use crate::inbox::{Inbound, Inbox};
 use crate::launch::LaunchError;
 use crate::start::Common;
 
-/// What a view changes or reads of the own agent's session, as data, so the session may run in the server (E291).
+ide_core::json::named_field!(switched, on);
+ide_core::json::named_field!(of_profile, profile);
+ide_core::json::named_field!(of_approval, approval);
+
+/// What a view changes of the own agent's policy, as data, so the session may run in the server (E291); every command
+/// is answered with the policy as it is then.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OwnCommand {
-    /// Switches the model, with its price and context window as its endpoint lists them.
-    SetModel {
-        model: String,
-        price: Option<ide_agent::Price>,
-        context: Option<u64>,
-    },
-    /// The reasoning effort; the provider's own when `None`.
-    SetEffort(Option<String>),
-    SetProfile(ide_agent::Profile),
-    SetApproval(ide_agent::Approval),
+    SetProfile(#[serde(with = "of_profile")] ide_agent::Profile),
+    SetApproval(#[serde(with = "of_approval")] ide_agent::Approval),
     /// Switches the thread's sandbox, which holds from the next tool call.
-    SetSandbox(bool),
+    SetSandbox(#[serde(with = "switched")] bool),
     /// Takes back the rights beyond the sandbox the user granted the thread.
     RevokeGrants,
-    /// Reads the policy, answered with `Reply::Policy`.
+    /// Changes nothing.
     Policy,
 }
 
 impl OwnCommand {
-    /// Runs the command on `session`; the policy for [`OwnCommand::Policy`].
-    pub(crate) fn run(self, session: &ide_agent::Session) -> Option<ide_agent::Policy> {
+    /// Runs the command on `session`; its policy then.
+    pub(crate) fn run(self, session: &ide_agent::Session) -> ide_agent::Policy {
         match self {
-            OwnCommand::SetModel { model, price, context } => session.set_model(&model, price, context),
-            OwnCommand::SetEffort(effort) => session.set_effort(effort.as_deref()),
             OwnCommand::SetProfile(profile) => session.set_profile(profile),
             OwnCommand::SetApproval(approval) => session.set_approval(approval),
             OwnCommand::SetSandbox(on) => session.set_sandbox(on),
             OwnCommand::RevokeGrants => session.revoke_grants(),
-            OwnCommand::Policy => return Some(session.policy()),
+            OwnCommand::Policy => {}
         }
-        None
+        session.policy()
     }
 }
 
@@ -75,12 +70,24 @@ impl AgentSession for Own {
         self.0.send(message).map(|()| None).map_err(|e| own_error(&e))
     }
 
+    fn handed(&self) -> Option<String> {
+        self.0.handed()
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.0.acceptance(key)
+    }
+
     fn cancel(&self) {
         self.0.cancel();
     }
 
     fn stop(&self, _grace: Duration) {
         self.0.stop();
+    }
+
+    fn tell(&self, updates: Vec<Update>) {
+        self.0.apply(updates);
     }
 
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
@@ -113,6 +120,13 @@ fn sink(inbox: &Arc<Inbox>) -> impl Fn(ide_agent::Event) + Send + Sync + 'static
         }),
         ide_agent::Event::RuleAdded(rule) => inbox.push(Inbound::RuleAdded(rule)),
     }
+}
+
+/// The own agent of `backend` going on with its conversation in a new session, which tells `inbox`; `None` on the other
+/// paths.
+pub(crate) fn renew(backend: &Backend, inbox: &Arc<Inbox>) -> Option<Backend> {
+    let own = backend.get::<Own>()?;
+    Some(Backend::new(Own(own.0.renew(sink(inbox)))))
 }
 
 /// The own agent's session; with `stored`, the conversation the caller read from its store goes on.

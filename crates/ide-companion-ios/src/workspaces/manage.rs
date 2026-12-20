@@ -26,17 +26,21 @@ impl WorkspacesController {
     pub(super) fn footer_text(&self, section: NSInteger) -> Option<&'static str> {
         let (_, workspaces) = self.group(section)?;
         let host = self.host(section);
+        let only_listed = workspaces
+            .first()
+            .and_then(|shown| crate::direct::only_listed(&shown.id));
         let demo = self.ivars().demo;
         let silent = (host.prefix.as_deref()).is_some_and(|prefix| {
             !demo
                 && match self.device(section) {
-                    // A Linux server writes nothing to iCloud; whether it answers is whether the last direct read reached it.
-                    Device::Linux => self.ivars().direct_read.get() && crate::direct::route(prefix).is_none(),
+                    // A Linux server writes nothing to iCloud; whether it answers is whether its last direct read reached it.
+                    Device::Linux => crate::direct::silent(prefix),
                     Device::Mac => matches!(crate::reach::reachable(self.mtm(), prefix), Some((false, _))),
                 }
         });
         match self.device(section) {
-            Device::Linux if silent => Some(t("Der Server antwortet nicht.")),
+            Device::Linux if silent => host.prefix.as_deref().map(crate::direct::why_silent),
+            Device::Linux if only_listed.is_some() => only_listed,
             Device::Mac if silent => Some(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?")),
             _ if workspaces.is_empty() => Some(t("Noch kein Arbeitsbereich")),
             _ => None,
@@ -89,7 +93,7 @@ impl WorkspacesController {
         let host = self.host(path.section());
         let mtm = self.mtm();
         let mut actions = Vec::new();
-        if !workspace.trusted && host.can(CAN_TRUST) {
+        if !workspace.runs() && host.can(CAN_TRUST) {
             let (weak, shown) = (Weak::from(self), workspace.clone());
             actions.push(screen::action(
                 mtm,
@@ -121,15 +125,15 @@ impl WorkspacesController {
     /// Whether the server of `workspace` trusts its folder when the iPhone asks, as the list's menu offers.
     pub(crate) fn can_trust(&self, workspace: &str) -> bool {
         let groups = self.ivars().groups.borrow();
-        let Some(at) = groups
-            .iter()
-            .position(|(_, shown)| shown.iter().any(|w| w.id == workspace))
-        else {
-            return false;
-        };
-        let shown = groups[at].1.iter().find(|w| w.id == workspace);
-        let host = self.ivars().hosts.borrow().get(at).cloned().unwrap_or_default();
-        shown.is_some_and(|w| !w.trusted && w.remote.is_none()) && host.can(CAN_TRUST)
+        let shown = (groups.iter().flat_map(|(_, shown)| shown)).find(|w| w.id == workspace);
+        shown.is_some_and(|w| !w.runs() && w.remote.is_none()) && self.server_can(workspace, CAN_TRUST)
+    }
+
+    /// Whether the server of `workspace` says it can `what`, one of [`ide_companion::SERVER_CAN`].
+    pub(crate) fn server_can(&self, workspace: &str, what: &str) -> bool {
+        let groups = self.ivars().groups.borrow();
+        let at = (groups.iter()).position(|(_, shown)| shown.iter().any(|w| w.id == workspace));
+        at.is_some_and(|at| self.ivars().hosts.borrow().get(at).is_some_and(|host| host.can(what)))
     }
 
     /// Asks whether to take `workspace` off its server's list, saying its files stay.

@@ -25,7 +25,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{AgentError, AgentSession, Core, Done};
+use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, Done, Prompts};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
@@ -219,6 +219,7 @@ struct State {
     interrupt: bool,
     /// The key of a command's user message that waits for OpenCode's id of it, which the event stream names.
     command: Option<String>,
+    prompts: Prompts,
 }
 
 ide_agent_core::session_state!(State);
@@ -479,12 +480,13 @@ fn begin(state: &mut State, message: &UserMessage) -> Vec<Update> {
 /// user message chains it to the entry `user` for rewinding; a refusal is shown and ends a turn that never began.
 fn turn_after(running: bool, user: Option<String>) -> After {
     Box::new(move |result, shared| {
-        let updates = {
+        let (updates, settled) = {
             let mut state = shared.core.state();
             if !running {
                 state.starting = false;
             }
-            match result {
+            let settled = (user.as_ref()).is_some_and(|user| state.prompts.settle(user, sign(result)));
+            let updates = match result {
                 Ok(answer) => {
                     let id = answer.pointer("/data/id").and_then(Value::as_str);
                     user.zip(id)
@@ -494,16 +496,24 @@ fn turn_after(running: bool, user: Option<String>) -> After {
                 }
                 Err(error) => {
                     state.command = None;
-                    let mut updates = state.mapper.error(ErrorKind::Api, error.to_string(), SystemTime::now());
+                    let words = match sign(result) {
+                        Acceptance::Unclear if user.is_some() => unclear(error),
+                        _ => error.to_string(),
+                    };
+                    let mut updates = state.mapper.error(ErrorKind::Api, words, SystemTime::now());
                     if !running && !state.mapper.is_running() {
                         state.interrupt = false;
                         updates.extend(state.mapper.abandon(SystemTime::now()));
                     }
                     updates
                 }
-            }
+            };
+            (updates, settled)
         };
         shared.core.apply(updates);
+        if settled {
+            shared.core.emit(Event::Changed(Vec::new()));
+        }
         let interrupt = {
             let mut state = shared.core.state();
             state.mapper.is_running() && std::mem::take(&mut state.interrupt)
@@ -512,6 +522,17 @@ fn turn_after(running: bool, user: Option<String>) -> After {
             shared.interrupt();
         }
     })
+}
+
+/// What the answer `result` to a message says of it: the server answers once it has durably admitted the message, or
+/// with an error of the request where it did not; a failure of the server itself or no readable answer leaves open
+/// whether it has it.
+fn sign(result: &Result<Value, SessionError>) -> Acceptance {
+    match result {
+        Ok(_) => Acceptance::Taken,
+        Err(SessionError::Server(error)) if error.status < 500 => Acceptance::Refused,
+        Err(_) => Acceptance::Unclear,
+    }
 }
 
 impl Session {
@@ -562,6 +583,7 @@ impl Session {
             starting: false,
             interrupt: false,
             command: None,
+            prompts: Prompts::default(),
         };
         let shared = Arc::new(Shared {
             core: Core::new("opencode", supervisor, started.id, started.stderr, state, sink),
@@ -641,6 +663,9 @@ impl Session {
             updates
         };
         let user = crate::mapping::user_key(&updates);
+        if let Some(user) = &user {
+            self.shared.core.state().prompts.hand(user);
+        }
         self.shared.core.apply(updates);
         let after = turn_after(running, user);
         drop(self.shared.call("POST", path, Some(body), Some(after), unit));
@@ -657,6 +682,14 @@ impl AgentSession for Session {
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
         self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
+    }
+
+    fn handed(&self) -> Option<String> {
+        self.shared.core.state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.core.state().prompts.get(key)
     }
 
     /// Asks OpenCode to stop the turn; open requests are refused and withdrawn.
@@ -704,6 +737,14 @@ impl AgentSession for Session {
     }
 }
 
+/// The words for a message that has no answer saying whether OpenCode has it, as `error` tells.
+fn unclear(error: &SessionError) -> String {
+    let unclear = splat_i18n::t(
+        "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.",
+    );
+    format!("{unclear} ({error})")
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::channel;
@@ -728,5 +769,31 @@ mod tests {
         assert!(testing::hears_end(&rx), "the tab hears the end");
         assert!(session.is_ended());
         assert!(supervisor.wait(session.process(), Duration::from_secs(10)).is_some());
+    }
+
+    #[test]
+    fn a_message_is_taken_by_the_servers_answer_alone() {
+        let answered = |result: Result<Value, SessionError>| {
+            let (session, supervisor, _dir) = stub::idle("opencode-signs");
+            session.shared.core.state().prompts.hand("user-1");
+            assert_eq!(session.handed().as_deref(), Some("user-1"));
+            assert_eq!(session.acceptance("user-1"), Acceptance::Open, "sending it is no sign");
+            turn_after(true, Some("user-1".into()))(&result, &session.shared);
+            let found = session.acceptance("user-1");
+            let told = format!("{:?}", session.snapshot().entries(&ide_thread::Lane::Main));
+            supervisor.stop(session.process(), Duration::ZERO);
+            (found, told.contains("ist unklar"))
+        };
+        let status = |status| {
+            SessionError::Server(ServerError {
+                status,
+                tag: None,
+                message: "no".into(),
+            })
+        };
+        assert_eq!(answered(Ok(json!({"data": {}}))), (Acceptance::Taken, false));
+        assert_eq!(answered(Err(status(409))), (Acceptance::Refused, false));
+        assert_eq!(answered(Err(status(500))), (Acceptance::Unclear, true));
+        assert_eq!(answered(Err(SessionError::Timeout)), (Acceptance::Unclear, true));
     }
 }

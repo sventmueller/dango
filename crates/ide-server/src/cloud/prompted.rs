@@ -29,11 +29,15 @@ struct Pending {
     /// The user lines the session had before the prompt went.
     known: HashSet<u64>,
     sent: f64,
+    /// Its place among the prompts noted, which go to their session in that order.
+    order: u64,
 }
 
 #[derive(Default)]
 struct Book {
     pending: HashMap<String, Pending>,
+    /// How many prompts were noted.
+    noted: u64,
     /// The command each claimed user line came from, by agent session and line.
     lines: HashMap<(u64, u64), String>,
 }
@@ -77,13 +81,16 @@ impl Prompted {
         self.book.lock_repairing("the prompts the iPhone sent", |_| {})
     }
 
-    /// Notes prompt `print` of command `command` before it goes to agent session `agent` of `thread`.
-    fn note(&self, command: &str, agent: u64, print: &str, thread: &Thread) {
+    /// Notes prompt `print` of command `command` before it goes to agent session `agent` of `thread`; a session the prompt
+    /// itself started, or one that takes it up after a restart, notes it when it has its thread (E490).
+    pub(crate) fn note(&self, command: &str, agent: u64, print: &str, thread: &Thread) {
         let now = now_ms();
         let mut book = self.lock();
         book.pending
             .retain(|_, pending| now - pending.sent <= COMMAND_LIFETIME_MS);
         let known = user_messages(thread).map(|(id, _)| id).collect();
+        book.noted += 1;
+        let order = book.noted;
         book.pending.insert(
             command.to_owned(),
             Pending {
@@ -91,6 +98,7 @@ impl Prompted {
                 print: print.to_owned(),
                 known,
                 sent: now,
+                order,
             },
         );
     }
@@ -100,23 +108,21 @@ impl Prompted {
     }
 
     /// Names the command at each user line of `view`, which shows `thread` of agent session `agent`, that came from
-    /// one, claiming the lines of prompts that newly arrived; a prompt two new lines could be stays open.
+    /// one, claiming the lines of prompts that newly arrived: prompts with the same print take theirs in the order they
+    /// went, and where more new lines could be theirs than they are, they stay open.
     pub(crate) fn name_lines(&self, agent: u64, thread: &Thread, view: &mut ThreadView) {
         let mut book = self.lock();
-        let Book { pending, lines } = &mut *book;
+        let Book { pending, lines, .. } = &mut *book;
         let mut arrived = Vec::new();
-        let waiting: Vec<_> = (pending.iter()).filter(|(_, prompt)| prompt.agent == agent).collect();
+        let mut waiting: Vec<_> = (pending.iter()).filter(|(_, prompt)| prompt.agent == agent).collect();
         if !waiting.is_empty() {
             let unclaimed: Vec<(u64, String)> = (user_messages(thread))
                 .filter(|(id, _)| !lines.contains_key(&(agent, *id)))
                 .map(|(id, message)| (id, crate::agents::print(message)))
                 .collect();
-            for (command, prompt) in waiting {
-                let mut found =
-                    (unclaimed.iter()).filter(|(id, print)| !prompt.known.contains(id) && *print == prompt.print);
-                if let (Some((id, _)), None) = (found.next(), found.next()) {
-                    arrived.push((command.clone(), *id));
-                }
+            waiting.sort_by(|(_, a), (_, b)| (&a.print, a.order).cmp(&(&b.print, b.order)));
+            for same in waiting.chunk_by(|(_, a), (_, b)| a.print == b.print) {
+                arrived.extend(claimed(same, &unclaimed));
             }
         }
         for (command, line) in arrived {
@@ -130,10 +136,35 @@ impl Prompted {
         }
     }
 
-    /// Whether the server still knows which lines session `agent` had before command `command` went.
+    /// Whether the server still knows which lines a session had before command `command` went.
     fn knows(&self, command: &str) -> bool {
         self.lock().pending.contains_key(command)
     }
+
+    /// [`Self::knows`] of agent session `agent`, as what an ended session had tells nothing of the one after it.
+    fn knows_in(&self, command: &str, agent: u64) -> bool {
+        (self.lock().pending.get(command)).is_some_and(|pending| pending.agent == agent)
+    }
+}
+
+/// The lines of `unclaimed` that `same`, prompts with one print in the order they went, became; none where one is left
+/// over that could be theirs too (C20).
+fn claimed(same: &[(&String, &Pending)], unclaimed: &[(u64, String)]) -> Vec<(String, u64)> {
+    let Some((_, first)) = same.first() else {
+        return Vec::new();
+    };
+    let mut free: Vec<u64> = (unclaimed.iter())
+        .filter(|(_, print)| *print == first.print)
+        .map(|(id, _)| *id)
+        .collect();
+    let mut found = Vec::new();
+    for (command, prompt) in same {
+        if let Some(at) = free.iter().position(|id| !prompt.known.contains(id)) {
+            found.push(((*command).clone(), free.remove(at)));
+        }
+    }
+    let left = |id: &u64| same.iter().any(|(_, prompt)| !prompt.known.contains(id));
+    if free.iter().any(left) { Vec::new() } else { found }
 }
 
 /// What the user messages of `thread` say of a prompt noted as `noted` when it went, `shown` as `view` shows it:
@@ -268,6 +299,17 @@ pub(crate) fn note_first(
     }
 }
 
+/// Notes `prompt` of command `command`, which waits on the disk, where the server stopped before its note: a first
+/// prompt is kept before it is noted, and without a note the command would run again beside the kept prompt (E455).
+pub(crate) fn note_waiting(hub: &Hub, command: &str, prompt: &ide_session::Prompt) {
+    if !hub.companion().once().matching(command).none_went() {
+        return;
+    }
+    let empty = Thread::new(ide_thread::ThreadId::from(command), "", "");
+    let message = &prompt.message;
+    let _ = note_first(hub, command, Some(&empty), (&message.text, &message.attachments));
+}
+
 /// What became of prompt `action` of command `command`, whose outcome stayed unclear.
 pub(crate) fn reconcile(hub: &Hub, ids: &Ids, command: &str, action: &Action) -> Reconciled {
     if hub.agents().holds_prompt(command) {
@@ -286,7 +328,7 @@ pub(crate) fn reconcile(hub: &Hub, ids: &Ids, command: &str, action: &Action) ->
     let Some(agent) = target(hub, ids, &agents, action) else {
         return stopped(hub, ids, &agents, action, (&shown, &noted));
     };
-    let knows = hub.companion().prompted().knows(command);
+    let knows = hub.companion().prompted().knows_in(command, agent.id);
     let view = crate::bridge::thread_view(hub, ids, agent);
     if user_lines(&view).any(|line| line.command.as_deref() == Some(command)) {
         return Reconciled::Arrived;
@@ -353,24 +395,26 @@ pub(crate) fn again(hub: &Hub, ids: &Ids, command: &Command, handled: Handled) -
     if !matches!(handled, Handled::Unclear(_)) {
         return Again::Answer(Box::new(handled));
     }
+    let once = hub.companion().once();
     // The prompt to look for, `None` for a new thread that opened no tab and so did nothing yet.
     let prompt = match &command.action {
         Action::Prompt { .. } => Some(command.action.clone()),
-        Action::NewThread { prompt, .. } => match (super::open::opened_by(hub, &command.id), prompt) {
+        Action::NewThread { prompt, images, .. } => match (super::open::opened_by(hub, &command.id), prompt) {
+            // The list of the tabs may have lost it since, so only a note from before it opened proves it did nothing.
+            (None, _) if !once.matching(&command.id).none_went() => return Again::Answer(Box::new(handled)),
             (None, _) => None,
-            (Some(_), None) => {
-                hub.companion().once().end(&command.id, &Handled::Done);
+            (Some(_), None) if images.is_empty() => {
+                once.end(&command.id, &Handled::Done);
                 return Again::Answer(Box::new(Handled::Done));
             }
-            (Some(tab), Some(text)) => Some(Action::Prompt {
+            (Some(tab), text) => Some(Action::Prompt {
                 session: ids.tab(&tab),
-                text: text.clone(),
-                images: Vec::new(),
+                text: text.clone().unwrap_or_default(),
+                images: images.clone(),
             }),
         },
         _ => return Again::Answer(Box::new(handled)),
     };
-    let once = hub.companion().once();
     if !once.claim(&command.id) {
         if !once.taken(&command.id) {
             return Again::Answer(Box::new(handled));
@@ -392,351 +436,4 @@ pub(crate) fn again(hub: &Hub, ids: &Ids, command: &Command, handled: Handled) -
 }
 
 #[cfg(test)]
-mod tests {
-    use ide_companion::Device;
-    use ide_thread::ThreadId;
-    use ide_wire::{Call, ClientKind, Reply};
-
-    use super::*;
-    use crate::cloud::carry;
-    use crate::cloud::once::Begun;
-    use crate::cloud::snapshot::tests::{identity, start_claude};
-
-    fn prompt(id: &str, session: &str, text: &str) -> Command {
-        Command {
-            id: id.into(),
-            sent: now_ms(),
-            action: Action::Prompt {
-                session: session.into(),
-                text: text.into(),
-                images: Vec::new(),
-            },
-        }
-    }
-
-    fn direct(hub: &Hub, command: &Command) -> ide_companion::Answered {
-        let call = Call::CompanionCommand(ide_companion::to_json(command));
-        match crate::bridge::answer(hub, 9, Some(ClientKind::Phone), call) {
-            Reply::Companion(json) => ide_companion::from_json(&json).expect("an answer"),
-            other => panic!("no answer: {other:?}"),
-        }
-    }
-
-    /// Records command `command` as taken with an outcome that stayed unclear.
-    fn unclear(hub: &Hub, command: &Command) {
-        let once = hub.companion().once();
-        if !once.taken(&command.id) {
-            once.begin(&command.id, command.sent, now_ms(), true);
-        }
-        once.end(&command.id, &carry::unknown());
-    }
-
-    #[test]
-    fn an_unclear_prompt_is_found_in_its_thread_waits_for_its_turn_or_runs_now() {
-        let dir = ide_core::testing::Scratch::new("server-reconcile");
-        let hub = Hub::new("9.9.9", |_| {});
-        hub.set_companion_identity(identity(Device::Mac));
-        let ids = identity(Device::Mac).ids();
-        let session = ids.agent(start_claude(&hub, dir.path()));
-
-        let absent = prompt("c-absent", &session, "never arrived");
-        unclear(&hub, &absent);
-        assert_eq!(
-            reconcile(&hub, &ids, &absent.id, &absent.action),
-            Reconciled::Absent,
-            "taken but never noted, it never went (F8)"
-        );
-        hub.companion()
-            .once()
-            .note_matching(&absent.id, shown_before(0))
-            .expect("noted");
-        assert_eq!(
-            reconcile(&hub, &ids, &absent.id, &absent.action),
-            Reconciled::Unknown,
-            "noted in a run before, a resumed session's live thread lacks that run's lines and proves nothing"
-        );
-        let agents = state::running(&hub).expect("the agents answer");
-        noting(&hub, &ids, &agents, (&absent.id, &absent.action, &[]), carry::unknown);
-        assert_eq!(reconcile(&hub, &ids, &absent.id, &absent.action), Reconciled::Absent);
-        assert_eq!(again(&hub, &ids, &absent, carry::unknown()), Again::Run, "it runs now");
-        assert_eq!(
-            hub.companion().once().begin(&absent.id, absent.sent, now_ms(), true),
-            Begun::Running
-        );
-        hub.companion().once().drop_it(&absent.id);
-
-        let sent = prompt("c-sent", &session, "went out");
-        assert_eq!(direct(&hub, &sent).outcome, ide_companion::Outcome::Done);
-        let agents = state::running(&hub).expect("the agents answer");
-        let view = crate::bridge::thread_view(&hub, &ids, &agents[0]);
-        let named: Vec<_> = user_lines(&view).map(|line| line.command.as_deref()).collect();
-        assert_eq!(named, [Some("c-sent")], "the line names its command");
-        unclear(&hub, &sent);
-        assert_eq!(reconcile(&hub, &ids, &sent.id, &sent.action), Reconciled::Arrived);
-        assert_eq!(
-            again(&hub, &ids, &sent, carry::unknown()),
-            Again::Answer(Box::new(Handled::Done))
-        );
-        assert_eq!(
-            hub.companion().once().begin(&sent.id, sent.sent, now_ms(), true),
-            Begun::Ended(Box::new(Handled::Done), false),
-            "the resolved outcome is kept"
-        );
-
-        let waiting = prompt("c-waiting", &session, "behind the running turn");
-        unclear(&hub, &waiting);
-        let agents = state::running(&hub).expect("the agents answer");
-        noting(&hub, &ids, &agents, (&waiting.id, &waiting.action, &[]), carry::unknown);
-        assert_eq!(
-            reconcile(&hub, &ids, &waiting.id, &waiting.action),
-            Reconciled::Busy,
-            "the turn of the prompt before still runs"
-        );
-        assert!(matches!(
-            again(&hub, &ids, &waiting, carry::unknown()),
-            Again::Answer(handled) if matches!(*handled, Handled::Unclear(_))
-        ));
-        let elsewhere = prompt("c-gone", &ids.agent(999), "to no session");
-        assert_eq!(
-            reconcile(&hub, &ids, &elsewhere.id, &elsewhere.action),
-            Reconciled::Unknown,
-            "a session that does not run, without a transcript to read, proves nothing missing (C4, F6)"
-        );
-    }
-
-    #[test]
-    fn after_a_restart_only_one_new_line_with_its_text_counts_as_arrived() {
-        let dir = ide_core::testing::Scratch::new("server-reconcile-text");
-        let hub = Hub::new("9.9.9", |_| {});
-        hub.set_companion_identity(identity(Device::Mac));
-        let ids = identity(Device::Mac).ids();
-        let number = start_claude(&hub, dir.path());
-        let session = ids.agent(number);
-        // A line whose command the server no longer names, as after a restart.
-        let send = SessionCommand::Send(ide_session::Prompt::new("same words"));
-        assert!(matches!(
-            state::command(&hub, number, &send),
-            Some(SessionReply::Sent(Ok(_)))
-        ));
-
-        let unknown = prompt("c-unknown", &session, "same words");
-        unclear(&hub, &unknown);
-        let unbased = Noted {
-            print: Some(crate::agents::print_of("same words", &[])),
-            ..Noted::default()
-        };
-        hub.companion()
-            .once()
-            .note_matching(&unknown.id, unbased)
-            .expect("noted");
-        assert_eq!(
-            reconcile(&hub, &ids, &unknown.id, &unknown.action),
-            Reconciled::Ambiguous,
-            "how many lines had the text before is not known"
-        );
-        assert!(matches!(
-            again(&hub, &ids, &unknown, carry::unknown()),
-            Again::Answer(handled) if matches!(*handled, Handled::Unclear(_))
-        ));
-
-        let counted = prompt("c-counted", &session, "same words");
-        unclear(&hub, &counted);
-        hub.companion()
-            .once()
-            .note_matching(&counted.id, shown_before(0))
-            .expect("noted");
-        assert_eq!(reconcile(&hub, &ids, &counted.id, &counted.action), Reconciled::Arrived);
-
-        let earlier = prompt("c-earlier", &session, "same words");
-        unclear(&hub, &earlier);
-        hub.companion()
-            .once()
-            .note_matching(&earlier.id, shown_before(1))
-            .expect("noted");
-        assert_eq!(
-            reconcile(&hub, &ids, &earlier.id, &earlier.action),
-            Reconciled::Busy,
-            "the line was there before it; the turn still runs"
-        );
-    }
-
-    /// Noted as a prompt noted before its print was kept, with `count` lines that showed as it.
-    fn shown_before(count: usize) -> Noted {
-        Noted {
-            shown: Some(count),
-            ..Noted::default()
-        }
-    }
-
-    fn image(data: &[u8]) -> Attachment {
-        Attachment::Image {
-            name: None,
-            media_type: "image/png".into(),
-            data: std::sync::Arc::from(data.to_vec()),
-        }
-    }
-
-    /// A thread of the user messages `messages`, each its text and images, with the view the iPhone gets of it.
-    fn sent(messages: &[(&str, &[Attachment])]) -> (Thread, ThreadView) {
-        let mut thread = Thread::new(ThreadId::from("t"), "claude", "/tmp");
-        for (at, (text, attachments)) in messages.iter().enumerate() {
-            let entry = EntryKind::UserMessage(UserMessage {
-                text: (*text).into(),
-                attachments: attachments.to_vec(),
-                message_id: None,
-            });
-            thread.apply(ide_thread::Update::Put {
-                lane: Lane::Main,
-                key: Some(format!("u{at}")),
-                at: std::time::SystemTime::UNIX_EPOCH,
-                entry,
-            });
-        }
-        let view = crate::cloud::view::view("s", "w", &thread);
-        (thread, view)
-    }
-
-    fn thread(texts: &[(Role, &str)]) -> ThreadView {
-        let lines = (texts.iter().enumerate())
-            .map(|(at, (role, text))| ide_companion::Line {
-                id: at as u64,
-                role: *role,
-                text: (*text).into(),
-                tool: None,
-                streaming: false,
-                command: None,
-            })
-            .collect();
-        ThreadView {
-            lines,
-            ..ThreadView::default()
-        }
-    }
-
-    #[test]
-    fn two_new_lines_with_its_text_leave_a_prompt_unclear() {
-        let two = thread(&[
-            (Role::User, "same words"),
-            (Role::Agent, "done"),
-            (Role::User, "same words"),
-            (Role::User, "other words"),
-        ]);
-        assert_eq!(by_text(&two, "same words", Some(0)), Some(Reconciled::Ambiguous));
-        assert_eq!(by_text(&two, "same words", Some(1)), Some(Reconciled::Arrived));
-        assert_eq!(by_text(&two, "same words", Some(2)), None, "no new line");
-        assert_eq!(by_text(&two, "same words", None), Some(Reconciled::Ambiguous));
-        assert_eq!(by_text(&two, "never sent", None), None);
-        let three = thread(&[(Role::User, "same words"); 3]);
-        assert_eq!(by_text(&three, "same words", Some(0)), Some(Reconciled::Ambiguous));
-    }
-
-    #[test]
-    fn a_stopped_tab_proves_a_prompt_missing_only_from_its_whole_transcript() {
-        let (thread, view) = sent(&[("fix it", &[])]);
-        let whole = Some((&thread, &view));
-        assert_eq!(
-            judged(None, "fix it", &shown_before(1)),
-            Reconciled::Unknown,
-            "no transcript proves nothing (C4)"
-        );
-        assert_eq!(
-            judged(whole, "fix it", &shown_before(1)),
-            Reconciled::Absent,
-            "no new line: it never arrived"
-        );
-        assert_eq!(
-            judged(whole, "fix it", &shown_before(0)),
-            Reconciled::Arrived,
-            "one new line is its line (F6)"
-        );
-        assert_eq!(judged(whole, "other", &Noted::default()), Reconciled::Absent);
-        assert_eq!(judged(whole, "fix it", &Noted::default()), Reconciled::Ambiguous);
-    }
-
-    #[test]
-    fn a_line_is_claimed_by_its_text_with_its_images_and_two_candidates_leave_it_open() {
-        let prompted = Prompted::default();
-        let (empty, _) = sent(&[]);
-        let print = crate::agents::print_of("look", &[image(b"a")]);
-        prompted.note("c-image", 7, &print, &empty);
-        let (thread, mut other_image) = sent(&[("look", &[])]);
-        prompted.name_lines(7, &thread, &mut other_image);
-        assert_eq!(
-            other_image.lines[0].command, None,
-            "the same text without its image is another prompt (C20)"
-        );
-        let (thread, mut both) = sent(&[("look", &[image(b"a")]), ("look", &[image(b"a")])]);
-        prompted.name_lines(7, &thread, &mut both);
-        assert!(
-            both.lines.iter().all(|line| line.command.is_none()),
-            "two lines could be it, so neither is claimed"
-        );
-        let (thread, mut one) = sent(&[("look", &[image(b"a")])]);
-        prompted.name_lines(7, &thread, &mut one);
-        assert_eq!(one.lines[0].command.as_deref(), Some("c-image"));
-        let shown = print_of(&Action::Prompt {
-            session: "s".into(),
-            text: " look ".into(),
-            images: vec![ide_companion::Image {
-                name: None,
-                field: "image0".into(),
-                media_type: "image/png".into(),
-                data: None,
-            }],
-        });
-        assert_eq!(shown.as_deref(), Some(one.lines[0].text.as_str()));
-    }
-
-    #[test]
-    fn two_prompts_of_the_same_text_and_image_count_are_told_apart_by_their_images() {
-        let prompted = Prompted::default();
-        let (empty, _) = sent(&[]);
-        let red = crate::agents::print_of("which is better?", &[image(b"red")]);
-        let blue = crate::agents::print_of("which is better?", &[image(b"blue")]);
-        prompted.note("c-red", 7, &red, &empty);
-        prompted.note("c-blue", 7, &blue, &empty);
-        let (thread, mut view) = sent(&[("which is better?", &[image(b"blue")])]);
-        prompted.name_lines(7, &thread, &mut view);
-        assert_eq!(
-            view.lines[0].command.as_deref(),
-            Some("c-blue"),
-            "the line with the blue image is the blue prompt's, though it shows as the red one's too"
-        );
-
-        // As after a restart, only what the once entry kept tells them apart.
-        let noted = |print: &str| Noted {
-            shown: Some(0),
-            print: Some(print.to_owned()),
-            printed: Some(0),
-            promised: true,
-        };
-        let shown = view.lines[0].text.clone();
-        assert_eq!(
-            counted(&thread, &view, &shown, &noted(&blue)),
-            Some(Reconciled::Arrived)
-        );
-        assert_eq!(
-            counted(&thread, &view, &shown, &noted(&red)),
-            Some(Reconciled::Ambiguous),
-            "a line that only shows as it might be it, read back otherwise, so it does not run again"
-        );
-        let after_blue = Noted {
-            shown: Some(1),
-            ..noted(&red)
-        };
-        assert_eq!(
-            counted(&thread, &view, &shown, &after_blue),
-            None,
-            "sent after the blue one arrived, the red one did not arrive"
-        );
-        assert_eq!(judged(Some((&thread, &view)), &shown, &after_blue), Reconciled::Absent);
-        let (twice, twice_view) = sent(&[
-            ("which is better?", &[image(b"blue")]),
-            ("which is better?", &[image(b"blue")]),
-        ]);
-        assert_eq!(
-            counted(&twice, &twice_view, &shown, &noted(&blue)),
-            Some(Reconciled::Ambiguous)
-        );
-    }
-}
+mod tests;

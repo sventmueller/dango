@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agentul nu a confirmat încă modificarea";
 "Der Server führt diese Sitzung nicht mehr." = "Serverul nu mai rulează această sesiune.";
 "Der Server ist nicht erreichbar." = "Serverul nu poate fi accesat.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Serverul este mai vechi decât aplicația: un mesaj a cărui livrare a rămas neclară nu se trimite din nou.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Serverul folosește altă versiune de protocol decât această aplicație.";
 "Der Thread bietet diesen Modus nicht an." = "Conversația nu oferă acest mod.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Sesiunea nu a răspuns la timp.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Serverul nu se potrivește cu aplicația";
 "Sitzung fehlt auf dem Server" = "Sesiunea lipsește de pe server";
 "{} …" = "{}…";
-"Älterer Server" = "Server mai vechi";
 "Neu starten" = "Reporniți";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Reporniți sesiunea? Comenzile și agenții care încă rulează în fundal se vor încheia.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Această intrare necesită o versiune mai nouă a aplicației.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Mesajul nu a putut fi salvat pe acest Mac, așa că nu a fost trimis. Verificați spațiul liber și trimiteți mesajul din nou.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Serverul nu cunoaște această comandă. Actualizați serverul.";

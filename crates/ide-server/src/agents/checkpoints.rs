@@ -1,15 +1,99 @@
 //! The checkpoints each session took before its prompts (I6), as the signals of its feed tell them, so the iPhone can
 //! list, diff and restore them while no client keeps them.
 
+use std::collections::HashSet;
+use std::time::Duration;
+
 use ide_git::Checkpoint;
-use ide_session::{SessionId, Signal};
+use ide_session::{Driver, SessionId, Signal, SubscriberId, TurnId};
 
 use super::Book;
+
+/// How long the checkpoints of an ended session may take their turns' ends in before they no longer count as work.
+const FINISHING: Duration = Duration::from_secs(60);
+
+/// An ended session whose checkpoints still take the ends of its turns in.
+pub(super) struct Closing {
+    driver: Driver,
+    keeper: SubscriberId,
+    finishing: HashSet<TurnId>,
+}
+
+impl Closing {
+    /// What the session is called.
+    pub(super) fn name(&self) -> String {
+        crate::cloud::state::name_of(self.driver.thread())
+    }
+
+    /// Takes in what its workers reported; whether one still runs.
+    fn goes_on(&mut self) -> bool {
+        self.driver.flush();
+        if let Some(batch) = self.driver.take(self.keeper) {
+            note_finishing(&mut self.finishing, &batch.signals);
+        }
+        !self.finishing.is_empty()
+    }
+}
+
+/// Lets go of `driver`, which ended `session`, once its checkpoints took the ends of its turns in, also that of the
+/// turn its end cut off.
+pub(super) fn close(book: &mut Book, session: SessionId, driver: Driver) {
+    let finishing = book.finishing.remove(&session).unwrap_or_default();
+    let Some(keeper) = book.keepers.get(&session).copied() else {
+        return;
+    };
+    let mut closing = Closing {
+        driver,
+        keeper,
+        finishing,
+    };
+    if !closing.goes_on() {
+        return;
+    }
+    book.closing.insert(session, closing);
+    let jobs = book.jobs.clone();
+    ide_core::timer::after(FINISHING, move || {
+        jobs.send_of(session, Box::new(move |book| give_up(book, session)));
+    });
+}
+
+/// Takes in that a worker of `session` reported, where it ended already.
+pub(super) fn closes(book: &mut Book, session: SessionId) {
+    if book.closing.get_mut(&session).is_some_and(|closing| !closing.goes_on()) {
+        book.closing.remove(&session);
+    }
+}
+
+fn give_up(book: &mut Book, session: SessionId) {
+    if book.closing.remove(&session).is_some() {
+        ide_core::diag::report("server", "a checkpoint of an ended session did not finish in time");
+    }
+}
 
 /// Notes the checkpoints `signals` of `session` report: one taken before a prompt, then the same with its turn's end.
 pub(super) fn heard(book: &mut Book, session: SessionId, signals: &[Signal]) {
     let kept = book.checkpoints.entry(session).or_default();
     note(kept, signals);
+    let finishing = book.finishing.entry(session).or_default();
+    note_finishing(finishing, signals);
+    if finishing.is_empty() {
+        book.finishing.remove(&session);
+    }
+}
+
+/// Keeps in `finishing` the turns that ended while their checkpoint still takes their end in.
+fn note_finishing(finishing: &mut HashSet<TurnId>, signals: &[Signal]) {
+    for signal in signals {
+        match signal {
+            Signal::TurnEnded(end) if end.checkpoint.is_some() => {
+                finishing.insert(end.turn);
+            }
+            Signal::CheckpointFinished { turn, .. } | Signal::CheckpointFailed { turn, .. } => {
+                finishing.remove(turn);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn note(kept: &mut Vec<Checkpoint>, signals: &[Signal]) {
@@ -41,10 +125,10 @@ pub(super) fn newest_first(kept: Option<&Vec<Checkpoint>>) -> Vec<Checkpoint> {
 
 #[cfg(test)]
 mod tests {
-    use ide_session::TurnId;
     use serde_json::json;
 
     use super::*;
+    use crate::cloud::snapshot::tests::wait_until;
 
     fn checkpoint(number: u64, commit: &str, finished: bool) -> Checkpoint {
         serde_json::from_value(json!({
@@ -95,5 +179,124 @@ mod tests {
         );
         assert_eq!(newest_first(Some(&kept)), vec![second, finished]);
         assert!(newest_first(None).is_empty());
+    }
+
+    #[test]
+    fn a_turn_s_checkpoint_is_under_way_until_it_took_the_end_or_failed() {
+        let started = checkpoint(1, &"a".repeat(40), false);
+        let ended = |number, checkpoint| {
+            Signal::TurnEnded(ide_session::TurnEnd {
+                turn: turn(number),
+                outcome: ide_session::Outcome::Succeeded,
+                checkpoint,
+                running_work: 0,
+            })
+        };
+        let mut finishing = HashSet::new();
+        note_finishing(
+            &mut finishing,
+            &[
+                ended(1, Some(started.clone())),
+                ended(2, Some(started.clone())),
+                ended(3, None),
+            ],
+        );
+        assert_eq!(finishing.len(), 2, "a turn without a checkpoint has nothing to finish");
+        note_finishing(
+            &mut finishing,
+            &[Signal::CheckpointFinished {
+                turn: turn(1),
+                started: started.commit.clone(),
+                finished: started,
+            }],
+        );
+        assert_eq!(finishing, HashSet::from([turn(2)]));
+        let failed = Signal::CheckpointFailed {
+            turn: turn(2),
+            message: "git".into(),
+        };
+        note_finishing(&mut finishing, &[failed]);
+        assert!(finishing.is_empty());
+    }
+
+    /// The sessions of `hub` that work.
+    fn working(hub: &crate::Hub) -> Vec<String> {
+        let (tell, heard) = std::sync::mpsc::channel();
+        hub.agents().working(Box::new(move |names| {
+            let _ = tell.send(names);
+        }));
+        heard.recv_timeout(WAIT).expect("an answer")
+    }
+
+    const WAIT: Duration = Duration::from_secs(30);
+
+    /// A session in a repository in `dir` that works on a prompt, whose git stands still while the returned file lies
+    /// there.
+    fn with_a_turn(hub: &crate::Hub, dir: &std::path::Path) -> (u64, std::path::PathBuf) {
+        let (bin, hold) = (dir.join("bin"), dir.join("hold"));
+        std::fs::create_dir(&bin).expect("a folder for git");
+        let script = format!(
+            "#!/bin/sh\nwhile [ -e '{}' ]; do sleep 0.05; done\nPATH=/usr/bin:/bin exec git \"$@\"\n",
+            hold.display()
+        );
+        let git = bin.join("git");
+        std::fs::write(&git, script).expect("a git");
+        std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("executable");
+        let work = dir.join("work");
+        std::fs::create_dir(&work).expect("a folder");
+        let made = (std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&work))
+        .status();
+        assert!(made.is_ok_and(|status| status.success()));
+        let mut launch = crate::cloud::snapshot::tests::claude_stand_in(&work);
+        launch.checkpoints = true;
+        launch.env = vec![("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))];
+        let session = crate::cloud::snapshot::tests::start_launch(hub, &launch);
+        let prompt = ide_session::Command::Send(ide_session::Prompt::new("go"));
+        let _ = crate::cloud::state::command(hub, session, &prompt);
+        wait_until("the prompt goes out after its checkpoint", || {
+            let thread = crate::cloud::state::command(hub, session, &ide_session::Command::Thread);
+            matches!(thread, Some(ide_session::Reply::Thread(thread))
+                if super::super::count_prints(&thread, "go") == 1)
+        });
+        (session, hold)
+    }
+
+    fn end(hub: &crate::Hub, session: u64) {
+        let (tell, ended) = std::sync::mpsc::channel();
+        let answer = move |reply| {
+            let _ = tell.send(reply);
+        };
+        hub.agents().end(session, Box::new(answer));
+        assert_eq!(ended.recv_timeout(WAIT), Ok(ide_wire::Reply::Done));
+    }
+
+    #[test]
+    fn a_checkpoint_counts_as_work_after_its_session_ended_until_it_took_the_end() {
+        let dir = ide_core::testing::Scratch::new("server-checkpoint-closing");
+        let hub = crate::Hub::new("9.9.9", |_| {});
+        let (session, hold) = with_a_turn(&hub, dir.path());
+        std::fs::write(&hold, "").expect("held");
+        end(&hub, session);
+        assert_eq!(working(&hub).len(), 1, "its checkpoint takes the cut-off turn's end in");
+        std::fs::remove_file(&hold).expect("let go");
+        wait_until("nothing works once it did", || working(&hub).is_empty());
+    }
+
+    #[test]
+    fn a_checkpoint_that_hangs_after_its_session_ended_counts_no_longer_than_its_bound() {
+        let dir = ide_core::testing::Scratch::new("server-checkpoint-hangs");
+        let hub = crate::Hub::new("9.9.9", |_| {});
+        let (session, hold) = with_a_turn(&hub, dir.path());
+        std::fs::write(&hold, "").expect("held");
+        end(&hub, session);
+        assert_eq!(working(&hub).len(), 1);
+        hub.agents().post(super::super::Queued::plain(
+            super::super::Kind::Internal,
+            Box::new(move |book| give_up(book, SessionId::new(session))),
+        ));
+        assert!(working(&hub).is_empty());
+        std::fs::remove_file(&hold).expect("let go");
     }
 }

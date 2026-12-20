@@ -19,6 +19,7 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
+use ide_core::defer::Key;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSColor, NSView, NSWindow, NSWindowOrderingMode};
@@ -290,12 +291,26 @@ impl WindowController {
 
     /// Marks the document `id` as having unsaved changes, or not; the first change keeps a preview document.
     pub(crate) fn set_tab_dirty(&self, id: TabId, dirty: bool) {
-        if let Some((tab, document)) = self.find_document(id) {
+        if let Some((_, document)) = self.find_document(id) {
             document.set_dirty(dirty);
             if dirty {
                 document.set_preview(false);
             }
-            tab.refresh();
+            // The first key after a save would otherwise wait for the tabs, the panes and their symbols.
+            let (back, window) = (self.context().back(), self.id());
+            let refresh = move || {
+                let tab = back
+                    .with(|cx| cx.windows().get(window.get())?.tab_of_document(id))
+                    .flatten();
+                if let Some(tab) = tab {
+                    tab.refresh();
+                }
+            };
+            let key = Key::Unsaved {
+                workspace: window.get(),
+                tab: id.get(),
+            };
+            crate::defer::put(self.context(), key, Box::new(refresh));
         }
     }
 

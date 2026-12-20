@@ -3,7 +3,8 @@
 //! whose ids join the setting and its value as the app's do. The permission modes come along (`modes`).
 
 use ide_companion::{ModeChoice, Setting, ThreadView};
-use ide_session::{Command, HandleCall, Offer, Reply as SessionReply};
+use ide_core::actor::Actor;
+use ide_session::{Command, Offer, Reply as SessionReply};
 use ide_thread::{Capabilities, ConfigOption, OptionValue, Thread};
 use splat_i18n::t;
 
@@ -145,9 +146,9 @@ pub(crate) fn of_acp(caps: &Capabilities) -> Offered {
     }
 }
 
-/// Has session `id` run with `model` and `effort`, ids the iPhone read from [`offered`]; `None` keeps what it runs
+/// Has session `id` run with `model` and `effort` for `by`, ids the iPhone read from [`offered`]; `None` keeps what it runs
 /// with, one no longer offered is refused.
-pub(crate) fn configure(hub: &Hub, id: u64, model: Option<&str>, effort: Option<&str>) -> Handled {
+pub(crate) fn configure(hub: &Hub, id: u64, (model, effort): (Option<&str>, Option<&str>), by: &Actor) -> Handled {
     let Some(agent) = state::agent(hub, id) else {
         return refused(t("Die Sitzung gibt es auf dem Server nicht mehr."));
     };
@@ -168,16 +169,13 @@ pub(crate) fn configure(hub: &Hub, id: u64, model: Option<&str>, effort: Option<
                 option: option.to_owned(),
                 value: value.to_owned(),
             };
-            super::carry::took_by(state::ask_command(hub, id, &command), applied)
-        } else if is_effort {
-            match state::ask_handle(hub, id, &HandleCall::SetEffort(wanted.to_owned())) {
-                state::HandleAsked::Reply(_) => Handled::Done,
-                state::HandleAsked::Unknown => super::carry::unknown(),
-                state::HandleAsked::NotRun => refused(t("Der Agent hat den Befehl nicht angenommen.")),
-            }
+            super::carry::took_by(state::ask_command(hub, id, &command, by), applied)
         } else {
-            let command = Command::SetModel(wanted.to_owned());
-            super::carry::took_by(state::ask_command(hub, id, &command), applied)
+            let command = match is_effort {
+                true => Command::SetEffort(Some(wanted.to_owned())),
+                false => Command::SetModel(wanted.to_owned().into()),
+            };
+            super::carry::took_by(state::ask_command(hub, id, &command, by), applied)
         };
         // A switch whose answer did not come is unclear rather than refused, as it may have taken effect (F18).
         if took != Handled::Done {

@@ -64,6 +64,12 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         "remote_transcript",
         &["fuzz/ide-remote/seeds/remote_transcript"],
     ),
+    ("ide-rpc", "pieces", &["fuzz/ide-rpc/seeds/pieces"]),
+    (
+        "ide-session",
+        "session_command",
+        &["fuzz/ide-session/seeds/session_command"],
+    ),
     ("ide-terminal", "scan", &["fuzz/ide-terminal/seeds/scan"]),
     ("ide-terminal", "procargs", &["fuzz/ide-terminal/seeds/procargs"]),
     ("ide-terminal", "terminal", &["fuzz/ide-terminal/seeds/terminal"]),
@@ -75,6 +81,10 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         "coverage_reports",
         &["fuzz/ide-test/seeds/coverage_reports"],
     ),
+    ("ide-thread", "thread_patch", &["fuzz/ide-thread/seeds/thread_patch"]),
+    ("ide-wire", "wire_message", &["fuzz/ide-wire/seeds/wire_message"]),
+    ("ide-wire", "wire_call", &["fuzz/ide-wire/seeds/wire_call"]),
+    ("ide-wire-net", "net_opening", &["fuzz/ide-wire-net/seeds/net_opening"]),
     (
         "ide-ui-terminal",
         "git_files",

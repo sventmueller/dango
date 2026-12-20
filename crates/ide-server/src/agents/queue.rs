@@ -6,11 +6,11 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
 use ide_core::LockRepairing;
-use ide_wire::Reply;
+use ide_wire::{Refusal, Reply, refusal};
 
 use ide_session::SessionId;
 
-use super::{Answer, Book, Job, refused};
+use super::{Answer, Book, Job};
 
 /// How many clients' requests may wait at once.
 pub(super) const REQUESTS: usize = 256;
@@ -18,16 +18,6 @@ pub(super) const REQUESTS: usize = 256;
 pub(super) const BYTES: usize = 64 << 20;
 /// The places beyond [`REQUESTS`] that only stopping and ending take.
 pub(super) const RESERVED: usize = 32;
-
-/// Why a request did not run although it reached the server.
-pub(super) const BUSY: &str = "the server's agents are busy; the request did not run";
-/// Why a request that waited did not run.
-pub(super) const NOT_RUN: &str = "the server's agents stopped before the request ran; it did not run";
-/// Why a request that ran has no answer.
-pub(crate) const UNKNOWN: &str =
-    "the server's agents stopped while the request ran; whether it took effect is unknown, so it is not run again";
-/// Why a request found no thread to run on.
-pub(super) const NO_WORKER: &str = "the server's agents could not start; the request did not run";
 
 /// How a job is let into the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,8 +50,8 @@ impl Pending {
         }
     }
 
-    pub(super) fn refuse(self, reason: &str) {
-        self.send(refused(reason));
+    pub(super) fn refuse(self, why: Refusal) {
+        self.send(Reply::Refused(why));
     }
 
     fn begin(mut self) -> Pending {
@@ -73,7 +63,8 @@ impl Pending {
 impl Drop for Pending {
     fn drop(&mut self) {
         if let Some(answer) = self.answer.take() {
-            answer(refused(if self.begun { UNKNOWN } else { NOT_RUN }));
+            let code = if self.begun { refusal::UNCLEAR } else { refusal::NOT_RUN };
+            answer(Reply::Refused(Refusal::of(code)));
         }
     }
 }
@@ -135,10 +126,11 @@ impl Queued {
         }
     }
 
-    pub(super) fn refuse(self, reason: &str) {
+    /// Refuses the job as `code`.
+    pub(super) fn refuse(self, code: &str) {
         match self.run {
             Run::Plain(_) => {}
-            Run::Answered(pending, _) => pending.refuse(reason),
+            Run::Answered(pending, _) => pending.refuse(Refusal::of(code)),
         }
     }
 }
@@ -182,11 +174,11 @@ impl Queue {
         self.state.lock_repairing("agent job queue", State::repair)
     }
 
-    /// Takes `job` at the end, or gives it back with the reason it was not taken.
+    /// Takes `job` at the end, or gives it back with the code of the refusal.
     pub(super) fn push(&self, job: Queued) -> Result<(), (Queued, &'static str)> {
         let mut state = self.lock();
         if state.closed {
-            return Err((job, NOT_RUN));
+            return Err((job, refusal::NOT_RUN));
         }
         let taken = match job.kind {
             Kind::Request(bytes) => {
@@ -196,7 +188,7 @@ impl Queue {
             Kind::Internal => true,
         };
         if !taken {
-            return Err((job, BUSY));
+            return Err((job, refusal::BUSY));
         }
         match job.kind {
             Kind::Request(bytes) => {

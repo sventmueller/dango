@@ -5,3 +5,4 @@
 "OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "ל-OpenCode עדיין אין מודל. יש לחבר ספק עם ״opencode auth login״ במסוף.";
 "OpenCode: {}" = "‏OpenCode: {}";
 "Standard" = "ברירת המחדל";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "לא ברור אם הסוכן קיבל את ההודעה. יש לעיין בשיחה לפני ששולחים אותה שוב.";

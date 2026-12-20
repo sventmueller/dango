@@ -6,13 +6,13 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_server::{Client, Hub};
 use ide_session::{
-    AgentPath, Batch, Command, HandleCall, HandleReply, Launch, LaunchError, Reply as SessionReply, UserChoices,
+    AgentPath, Command, HandleCall, HandleReply, Launch, LaunchError, Reply as SessionReply, UserChoices,
 };
-use ide_wire::{Call, ClientKind, Endpoint, Reply};
+use ide_wire::{Call, ClientKind, Content, Endpoint, Reply};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -43,26 +43,50 @@ fn claude(dir: &Path) -> Launch {
 
 fn answer<T: serde::de::DeserializeOwned>(reply: Reply) -> Option<T> {
     match reply {
-        Reply::Answer(text) => text.map(|text| serde_json::from_str(&text).unwrap()),
+        Reply::Answer(text) => text.map(|text| text.read().unwrap()),
         other => panic!("no answer: {other:?}"),
     }
 }
 
 fn start(client: &Client, launch: &Launch) -> Result<u64, LaunchError> {
-    let launch = serde_json::to_string(&launch.portable().unwrap()).unwrap();
-    answer(client.call(Call::StartSession(launch), WAIT).unwrap()).unwrap()
+    let key = format!("start-{}", ide_thread::ThreadId::new());
+    match client.start_once(&key, &launch.portable().unwrap(), WAIT) {
+        ide_server::SessionOutcome::Answered(started) => started,
+        other => panic!("no answer: {other:?}"),
+    }
 }
 
 fn command(client: &Client, id: u64, command: &Command) -> Option<SessionReply> {
-    let command = serde_json::to_string(command).unwrap();
-    answer(client.call(Call::Session { id, command }, WAIT).unwrap())
+    let command = Content::of(command).unwrap();
+    answer(
+        client
+            .call(
+                Call::Session {
+                    id,
+                    command,
+                    once: None,
+                },
+                WAIT,
+            )
+            .unwrap(),
+    )
 }
 
 fn sessions(client: &Client) -> Vec<u64> {
-    match client.call(Call::Sessions, WAIT).unwrap() {
-        Reply::Sessions(ids) => ids,
-        other => panic!("no sessions: {other:?}"),
-    }
+    (client.session_list(WAIT).unwrap().sessions.into_iter())
+        .map(|entry| entry.id)
+        .collect()
+}
+
+/// Whether the server answers `command` with the session being gone.
+fn gone(client: &Client, id: u64, command: &Command) -> bool {
+    let command = Content::of(command).unwrap();
+    let call = Call::Session {
+        id,
+        command,
+        once: None,
+    };
+    matches!(client.call(call, WAIT), Err(ide_server::CallError::Refused(why)) if why.is(ide_wire::refusal::GONE))
 }
 
 #[test]
@@ -71,40 +95,61 @@ fn a_session_outlives_its_client_until_one_ends_it() {
     let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
     let session = start(&client, &claude(dir.path())).unwrap();
     assert!(session > ide_wire::SERVER_SESSIONS);
-    let Some(SessionReply::Subscribed {
-        subscriber: Some(subscriber),
-        ..
-    }) = command(&client, session, &Command::Subscribe)
-    else {
-        panic!("a running session takes a subscriber");
+    let Some(SessionReply::Opened(Some(opened))) = command(&client, session, &Command::Open("tab".into())) else {
+        panic!("a running session opens a feed");
     };
-    let Some(SessionReply::Batch(Some(batch))) = command(&client, session, &Command::Take(subscriber)) else {
-        panic!("the first batch is there");
-    };
-    let batch: Batch = batch;
-    assert!(batch.is_redraw());
+    let mut mirror = ide_session::Mirror::default();
+    assert!(
+        mirror.lay(opened.first).unwrap().is_redraw(),
+        "the first batch is there"
+    );
 
-    let call = serde_json::to_string(&HandleCall::IsEnded).unwrap();
-    let ended: Option<HandleReply> = answer(client.call(Call::SessionHandle { id: session, call }, WAIT).unwrap());
+    let call = Content::of(&HandleCall::IsEnded).unwrap();
+    let ended: Option<HandleReply> = answer(
+        client
+            .call(
+                Call::SessionHandle {
+                    id: session,
+                    call,
+                    once: None,
+                },
+                WAIT,
+            )
+            .unwrap(),
+    );
     assert_eq!(ended, Some(HandleReply::Flag(false)));
     drop(client);
 
     let again = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
-    let deadline = Instant::now() + WAIT;
-    while Instant::now() < deadline && sessions(&again) != [session] {
-        std::thread::sleep(Duration::from_millis(50));
-    }
     assert_eq!(sessions(&again), [session]);
     assert!(matches!(
-        command(&again, session, &Command::Subscribe),
-        Some(SessionReply::Subscribed {
-            subscriber: Some(_),
-            ..
-        })
+        command(&again, session, &Command::Open("again".into())),
+        Some(SessionReply::Opened(Some(_)))
     ));
     assert_eq!(again.call(Call::EndSession { id: session }, WAIT).unwrap(), Reply::Done);
     assert!(sessions(&again).is_empty());
-    assert!(command(&again, session, &Command::State).is_none());
+    assert!(gone(&again, session, &Command::State));
+}
+
+#[test]
+fn a_name_for_a_session_is_refused_once_the_list_moved_on() {
+    let (dir, endpoint) = server("srv-name");
+    let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
+    let session = start(&client, &claude(dir.path())).unwrap();
+    let list = client.session_list(WAIT).unwrap();
+    assert!(list.sessions.iter().any(|entry| entry.id == session));
+    let title = "Garden".to_owned();
+    let revision = list.revision + 1;
+    let rename = HandleCall::Act(ide_session::manage::ActCall::Rename { title, revision });
+    let call = Call::SessionHandle {
+        id: session,
+        call: Content::of(&rename).unwrap(),
+        once: Some("n-1".into()),
+    };
+    let Err(ide_server::CallError::Refused(why)) = client.call(call, WAIT) else {
+        panic!("a name given for another list is taken");
+    };
+    assert!(why.is(ide_wire::refusal::OUTDATED), "{why:?}");
 }
 
 #[test]

@@ -8,9 +8,12 @@ use std::sync::Arc;
 
 use ide_agent_core::FailureKind;
 use ide_core::explain::Explained;
-use ide_thread::{Change, Thread};
-use serde::{Deserialize, Serialize};
+use ide_core::json::{As, Keep, Outcome};
+use ide_thread::{Change, Held, Thread};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
+use crate::command::{Delta, Marked};
 use crate::id::{SubscriberId, TurnId};
 use crate::inbox::Coalesced;
 use crate::rule::{RequestKind, Verdict};
@@ -57,9 +60,11 @@ pub enum Signal {
         turn: TurnId,
         /// The agent's id of the message where the path gives one, which rewinding names; or the path's words
         /// when it refused the prompt.
+        #[serde(with = "As::<Outcome<Keep<Option<String>>, Keep<Explained>>>")]
         sent: Result<Option<String>, Explained>,
         /// The checkpoint taken before it.
         #[cfg(feature = "checkpoints")]
+        #[serde(default, deserialize_with = "ide_core::unknown::readable_or_default")]
         checkpoint: Option<ide_git::Checkpoint>,
     },
     /// The checkpoint before a turn's prompt, or its end, could not be recorded.
@@ -94,6 +99,7 @@ pub enum Signal {
         /// The MCP server; `None` for the agent's account.
         server: Option<String>,
         /// Whether it succeeded, or why not where the agent says.
+        #[serde(with = "As::<Outcome<Keep<()>, Keep<Option<String>>>>")]
         outcome: Result<(), Option<String>>,
     },
     Ended {
@@ -104,11 +110,11 @@ pub enum Signal {
 
 /// What a subscriber gets: the thread as it is, the invalidations since its last batch and the control events in
 /// order. `[Change::Cleared]` means redraw everything from `thread`, as the first batch and one after a backlog do.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Batch {
     /// The thread as of the driver's last flush, shared with the driver and the other subscribers.
     pub thread: Arc<Thread>,
-    /// What changed since the subscriber's last batch.
+    /// What changed since the subscriber's last batch; a whole thread in another process is always drawn anew.
     pub changes: Vec<Change>,
     /// The control events since then.
     pub signals: Vec<Signal>,
@@ -119,6 +125,14 @@ impl Batch {
     pub fn is_redraw(&self) -> bool {
         self.changes.contains(&Change::Cleared)
     }
+}
+
+/// Reads control events another process sent, leaving out those this version cannot read (E462).
+pub(crate) fn known_signals<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Signal>, D::Error> {
+    let signals = Vec::<Value>::deserialize(deserializer)?;
+    Ok((signals.into_iter())
+        .filter_map(|signal| serde_json::from_value(signal).ok())
+        .collect())
 }
 
 /// Where a batch stands in its session's feed (E427): a copy at revision `base` of the same generation takes it and is
@@ -149,6 +163,8 @@ struct Feed {
     seen: u64,
     /// The control events dropped since the last batch.
     lost: u64,
+    /// What the subscriber's copy holds of the texts that still grow, where it takes additions (E462).
+    held: Held,
 }
 
 impl Feed {
@@ -158,6 +174,7 @@ impl Feed {
             signals: Vec::new(),
             seen,
             lost: 0,
+            held: Held::default(),
         }
     }
 
@@ -280,6 +297,7 @@ impl Feeds {
     /// What waits for `id`, emptied, with where it stands; `None` for a subscriber that is not there.
     pub(crate) fn take_marked(&mut self, id: SubscriberId, thread: &Arc<Thread>) -> Option<(Batch, FeedMark)> {
         let feed = self.feeds.get_mut(&id)?;
+        feed.held = Held::default();
         let mark = FeedMark {
             generation: self.generation,
             base: std::mem::replace(&mut feed.seen, self.revision),
@@ -294,11 +312,18 @@ impl Feeds {
         Some((batch, mark))
     }
 
-    /// Everything for `id` again, the whole thread with the control events that wait, as for a copy that missed a
-    /// batch; `None` for a subscriber that is not there.
-    pub(crate) fn take_whole(&mut self, id: SubscriberId, thread: &Arc<Thread>) -> Option<(Batch, FeedMark)> {
-        self.feeds.get_mut(&id)?.changes.add([Change::Cleared]);
-        self.take_marked(id, thread)
+    /// What waits for `id`, emptied, for a copy that takes additions to the texts it holds (E462), or everything where
+    /// it takes the `whole` thread; `None` for a subscriber that is not there.
+    pub(crate) fn take_grown(&mut self, id: SubscriberId, whole: bool, thread: &Arc<Thread>) -> Option<Marked> {
+        let feed = self.feeds.get_mut(&id)?;
+        if whole {
+            feed.changes.add([Change::Cleared]);
+        }
+        let mut held = std::mem::take(&mut feed.held);
+        let (batch, mark) = self.take_marked(id, thread)?;
+        let delta = Delta::onto(batch, &mut held);
+        self.feeds.get_mut(&id)?.held = held;
+        Some(Marked { delta, mark })
     }
 }
 
@@ -374,11 +399,13 @@ mod tests {
         let (_, mark) = feeds.take_marked(one, &thread).unwrap();
         assert_eq!((mark.base, mark.revision), (2, 2));
         feeds.publish(&[Change::Usage], &[Signal::Capabilities]);
-        let (whole, mark) = feeds.take_whole(one, &thread).unwrap();
-        assert!(whole.is_redraw(), "a copy that missed a batch takes everything");
+        let Marked { delta, mark } = feeds.take_grown(one, true, &thread).unwrap();
+        let Delta::Whole(whole) = delta else {
+            panic!("a copy that missed a batch takes everything");
+        };
         assert_eq!(whole.signals, [Signal::Capabilities]);
         assert_eq!((mark.base, mark.revision), (2, 3));
-        assert!(feeds.take_whole(SubscriberId(99), &thread).is_none());
+        assert!(feeds.take_grown(SubscriberId(99), true, &thread).is_none());
     }
 
     #[test]

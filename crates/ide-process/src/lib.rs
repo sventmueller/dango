@@ -16,6 +16,7 @@
 
 mod agent_tree;
 pub mod complete;
+mod file_watch;
 pub mod framing;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]

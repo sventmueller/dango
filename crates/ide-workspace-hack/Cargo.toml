@@ -55,10 +55,10 @@ serde_spanned = { version = "1" }
 simd-adler32 = { version = "0.3" }
 similar = { version = "3" }
 smallvec = { version = "1", default-features = false, features = ["const_new", "union"] }
+subtle = { version = "2", features = ["const-generics"] }
 toml_datetime = { version = "1", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
-typenum = { version = "1", default-features = false, features = ["const-generics"] }
 ureq = { version = "3", features = ["platform-verifier"] }
 winnow = { version = "1" }
 yoke = { version = "0.8", features = ["derive"] }
@@ -108,12 +108,12 @@ serde_spanned = { version = "1" }
 simd-adler32 = { version = "0.3" }
 similar = { version = "3" }
 smallvec = { version = "1", default-features = false, features = ["const_new", "union"] }
+subtle = { version = "2", features = ["const-generics"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
 toml_datetime = { version = "1", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
-typenum = { version = "1", default-features = false, features = ["const-generics"] }
 ureq = { version = "3", features = ["platform-verifier"] }
 winnow = { version = "1" }
 yoke = { version = "0.8", features = ["derive"] }

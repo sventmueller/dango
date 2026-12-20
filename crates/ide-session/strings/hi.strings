@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP के ज़रिए किसी सर्वर में साइन इन नहीं होता।";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP के ज़रिए सर्वर से फिर से कनेक्ट नहीं किया जा सकता।";
 "Eigener Agent" = "बिल्ट-इन एजेंट";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "एजेंट रोकने पर प्रतिक्रिया नहीं दे रहा है। उसे ख़त्म करने के लिए एक बार फिर रोकें। अगला संदेश बातचीत को जारी रखता है।";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "एजेंट रोकने पर प्रतिक्रिया नहीं दे रहा है। उसे ख़त्म करने के लिए एक बार फिर रोकें। यह एजेंट उसके बाद बातचीत जारी नहीं रख सकता; वह दिखाई देती रहेगी।";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "एजेंट को ख़त्म कर दिया गया। अगला संदेश बातचीत को जारी रखता है।";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "एजेंट को ख़त्म कर दिया गया। वह इस बातचीत को जारी नहीं रख सकता; अगला संदेश एक नई बातचीत शुरू करता है।";
+"Der Agent hat die Nachricht nicht angenommen." = "एजेंट ने संदेश स्वीकार नहीं किया।";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "यह साफ़ नहीं है कि एजेंट ने संदेश स्वीकार किया या नहीं। उसे फिर से भेजने से पहले बातचीत देखें।";

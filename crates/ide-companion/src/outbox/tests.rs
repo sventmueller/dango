@@ -288,6 +288,22 @@ fn a_prompt_follows_its_server_tab_to_the_session_that_has_it_now() {
 }
 
 #[test]
+fn a_tab_of_the_same_name_on_another_server_takes_no_prompt() {
+    let mut outbox = Outbox::default();
+    outbox.add(prompt("a", "m-a7", 1.0, Vec::new()), 0.0).unwrap();
+    outbox.readdress(&[listed("m-a7", "7")]);
+    assert!(!outbox.readdress(&[listed("n-x7", "7")]));
+    assert_eq!(outbox.get("a").and_then(Entry::session), Some("m-a7"));
+    assert!(outbox.of_thread("n-x7", Some("7")).is_empty());
+    let answering = HashSet::from(["m".to_owned()]);
+    assert_eq!(
+        outbox.close_gone(&[listed("n-x7", "7")], &answering, "gone"),
+        ["a"],
+        "its own server no longer lists it"
+    );
+}
+
+#[test]
 fn a_new_thread_with_its_first_prompt_waits_in_the_outbox_by_its_workspace() {
     let mut outbox = Outbox::default();
     let entry = Entry {
@@ -298,6 +314,7 @@ fn a_new_thread_with_its_first_prompt_waits_in_the_outbox_by_its_workspace() {
                 workspace: "m-w".into(),
                 agent: "claude".into(),
                 prompt: Some("fix it".into()),
+                images: Vec::new(),
             },
         },
         ..prompt("n", "", 1.0, Vec::new())
@@ -311,6 +328,34 @@ fn a_new_thread_with_its_first_prompt_waits_in_the_outbox_by_its_workspace() {
     let json = String::from_utf8(outbox.encode()).unwrap();
     let read: Outbox = serde_json::from_str(&json).unwrap();
     assert_eq!(ids(&read.of_workspace("m-w")), ["n"], "it survives a relaunch");
+}
+
+#[test]
+fn a_prompt_edited_into_a_new_thread_takes_its_images_along_or_stays() {
+    let folder = folder("new-thread");
+    let (here, gone) = (folder.join("here.jpg"), folder.join("gone.jpg"));
+    std::fs::write(&here, b"jpeg").unwrap();
+    let with = |files: Vec<PathBuf>| {
+        let mut entry = prompt("a", "m-s", 1.0, files);
+        if let Action::Prompt { images, .. } = &mut entry.command.action {
+            *images = crate::jpegs([Some("gone".to_owned()), Some("plan".to_owned())]);
+        }
+        entry
+    };
+    let both = with(vec![gone.clone(), here.clone()]);
+    assert_eq!(both.for_new_thread(true), (vec![(here, Some("plan".into()))], true));
+    assert_eq!(
+        both.for_new_thread(false),
+        (Vec::new(), false),
+        "it stays with its images"
+    );
+    assert_eq!(with(Vec::new()).for_new_thread(false), (Vec::new(), true));
+    assert_eq!(
+        with(vec![gone]).for_new_thread(false),
+        (Vec::new(), true),
+        "nothing is left to lose"
+    );
+    let _ = std::fs::remove_dir_all(folder);
 }
 
 #[test]

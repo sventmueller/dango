@@ -14,8 +14,11 @@ use super::send;
 use crate::app::with_outbox;
 use crate::remote::{self, Failure};
 
-/// How long after coming to the front the outbox goes, so the servers that answer directly are known by then.
+/// How long after coming to the front the outbox goes to every server, so those that answer directly are known by then.
 const SETTLE: Duration = Duration::from_secs(2);
+
+/// How long until the prompts iCloud may not take yet are looked at again.
+const ICLOUD_AGAIN: Duration = Duration::from_secs(5);
 
 /// What the Mac answered to a prompt the deliverer sent.
 pub(crate) type Outcome = Delivery;
@@ -34,6 +37,10 @@ pub(crate) struct Deliveries {
     servers: RefCell<HashSet<String>>,
     /// The sessions were listed in this run, so a prompt to a server tab has its session's current id.
     listed: Cell<bool>,
+    /// Prompts no longer wait for the first try of a server that may take them directly.
+    decided: Cell<bool>,
+    /// A look at the prompts iCloud may not take yet is due.
+    looking: Cell<bool>,
 }
 
 impl Deliveries {
@@ -65,23 +72,31 @@ pub(crate) fn foreground(mtm: MainThreadMarker) {
         super::path_monitor::start(mtm);
         send::sweep_images(mtm);
     }
-    remote::after(mtm, SETTLE, |mtm| send::then(mtm, |mtm, _| kick(mtm)));
+    remote::after(mtm, SETTLE, |mtm| {
+        with(mtm, |deliveries| deliveries.decided.set(true));
+        send::then(mtm, |mtm, _| kick(mtm));
+    });
 }
 
-/// A direct read found the servers of `records` answering: a server that did not before counts as reachable again,
-/// while the same servers only let what is due go.
-pub(crate) fn servers(mtm: MainThreadMarker, records: HashSet<String>) {
-    let new = with(mtm, |deliveries| {
-        let mut known = deliveries.servers.borrow_mut();
-        let new = !records.is_subset(&known);
-        *known = records;
-        new
-    });
-    if new == Some(true) {
+/// The server of `record` answered a direct read: one that did not before counts as reachable again, while any other
+/// only lets what is due go.
+pub(crate) fn answers(mtm: MainThreadMarker, record: String) {
+    if with(mtm, |deliveries| deliveries.servers.borrow_mut().insert(record)) == Some(true) {
         kick(mtm);
     } else {
         pump(mtm);
     }
+}
+
+/// The server of `record` no longer answers directly.
+pub(crate) fn silent(mtm: MainThreadMarker, record: &str) {
+    with(mtm, |deliveries| deliveries.servers.borrow_mut().remove(record));
+}
+
+/// Every paired server was tried, so it is known which way each prompt goes.
+pub(crate) fn settled(mtm: MainThreadMarker) {
+    with(mtm, |deliveries| deliveries.decided.set(true));
+    pump(mtm);
 }
 
 /// Something says the Mac may be reachable again: whatever rests goes now.
@@ -100,14 +115,44 @@ pub(crate) fn again(mtm: MainThreadMarker, id: &str) {
 /// their way and none of that thread is.
 pub(crate) fn pump(mtm: MainThreadMarker) {
     // After a change of iCloud account the prompts wait until the user decides what becomes of them (E422).
-    if crate::app::launched_with("-demo") || crate::icloud_account::holds_back() {
+    if crate::app::launched_with("-demo") || crate::icloud_account::holds_back(mtm) {
         return;
     }
-    let queues = send::queues(mtm);
+    let mut queues = send::queues(mtm);
+    if with(mtm, |deliveries| deliveries.decided.get()) == Some(false) {
+        queues.retain(|queue| {
+            let target = queue.first().map_or("", |entry| entry.command.action.target());
+            !crate::direct::undecided(ide_companion::mac_prefix(target))
+        });
+    }
+    let all = queues.len();
+    queues.retain(|queue| {
+        queue
+            .first()
+            .is_none_or(|entry| remote::has_way(mtm, entry.command.action.target()))
+    });
+    if queues.len() < all {
+        look_again(mtm);
+    }
     let going = with(mtm, |deliveries| deliveries.deliverer.borrow_mut().pick(queues)).unwrap_or_default();
     for entry in going {
         deliver(mtm, entry);
     }
+}
+
+/// Looks shortly at the prompts again that neither a server nor iCloud may take now, and asks iCloud for its account
+/// where that is what they wait for.
+fn look_again(mtm: MainThreadMarker) {
+    if with(mtm, |deliveries| deliveries.looking.replace(true)) != Some(false) {
+        return;
+    }
+    remote::after(mtm, ICLOUD_AGAIN, |mtm| {
+        with(mtm, |deliveries| deliveries.looking.set(false));
+        if !crate::icloud_account::is_known(mtm) {
+            crate::app::with_cloud(mtm, crate::icloud_account::check);
+        }
+        pump(mtm);
+    });
 }
 
 fn deliver(mtm: MainThreadMarker, entry: Entry) {

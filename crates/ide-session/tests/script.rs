@@ -8,9 +8,10 @@ mod support;
 
 use std::time::Duration;
 
+use ide_core::actor::{self, Actor};
 use ide_session::{
-    AgentPath, End, Launch, Outcome, Prompt, Registry, RequestKind, Script, ScriptTurn, SendError, SessionId, Signal,
-    Step, UserChoices, UserRule,
+    AgentPath, Command, End, Launch, Outcome, PermissionReply, Prompt, Registry, Reply, RequestKind, Script,
+    ScriptTurn, SendError, SessionId, Signal, Step, UserChoices, UserRule,
 };
 use ide_thread::{Answer, EntryKind, Lane, Notice, Status, UserMessage};
 use serde_json::json;
@@ -97,6 +98,53 @@ fn a_users_turn_writes_in_its_folder_and_leaves_each_request_to_the_user() {
     let started = signals.iter().position(|s| *s == Signal::TurnStarted(first)).unwrap();
     let ended = signals.iter().position(|s| matches!(s, Signal::TurnEnded(_))).unwrap();
     assert!(started < ended);
+}
+
+#[test]
+fn the_thread_names_who_sent_and_who_answered_whatever_the_client_says_of_itself() {
+    let scratch = folder("actors");
+    let ask = Step::Ask {
+        tool: "Bash".into(),
+        input: json!({"command": "ls"}),
+    };
+    let mut harness = Harness::new();
+    let session = scripted(&mut harness, &scratch, vec![ScriptTurn::new(vec![ask], End::Succeed)]);
+    let watcher = harness.follow(session);
+    let phone = Actor {
+        device: Some("d1".into()),
+        name: Some("My phone".into()),
+        ..Actor::of(actor::PHONE)
+    };
+    let mut prompt = Prompt::new("Build it");
+    prompt.message.actor = Some(Actor::of(actor::LOCAL));
+    let driver = harness.registry.get_mut(session).unwrap();
+    let Reply::Sent(Ok(turn)) = driver.apply_by(Command::Send(prompt), &phone) else {
+        panic!("the prompt goes out");
+    };
+    harness.until(watcher, "the permission request", |s| !waited(s).is_empty());
+    let (request, _) = waited(&harness.signals(watcher))[0].clone();
+    let answer = |request: &str| Command::AnswerPermission {
+        request: request.into(),
+        answer: PermissionReply::allow(),
+    };
+    let mac = Actor::of(actor::MAC);
+    let driver = harness.registry.get_mut(session).unwrap();
+    let missed = driver.apply_by(answer("nobody asked"), &mac);
+    assert!(matches!(missed, Reply::Answered(Err(_))));
+    assert!(matches!(
+        driver.apply_by(answer(&request), &mac),
+        Reply::Answered(Ok(()))
+    ));
+    harness.end_of(watcher, turn);
+    let thread = harness.registry.get(session).unwrap().thread().clone();
+    let named: Vec<_> = (thread.entries(&Lane::Main).iter())
+        .filter_map(|entry| match &entry.kind {
+            EntryKind::UserMessage(message) => Some(message.actor.clone()),
+            EntryKind::PermissionRequest(request) => Some(request.answered_by.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(named, [Some(phone), Some(mac)]);
 }
 
 #[test]

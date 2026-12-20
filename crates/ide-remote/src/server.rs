@@ -4,12 +4,12 @@
 //! (E296). Nothing is downloaded on the host. A newer program takes effect once the running server restarts, which
 //! `restart` does with the program installed now.
 
-use std::io::{Read, Write};
+use std::io;
 use std::path::Path;
-use std::process::Stdio;
 use std::time::Duration;
 
-use ide_process::{Ending, Kind, Supervisor};
+use ide_process::Ending;
+use ide_process::complete::Finished;
 
 use crate::Connection;
 use crate::script::{FIND_SERVER, quote, with_server};
@@ -91,15 +91,28 @@ pub(crate) fn later(a: &str, b: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Running {
     pub version: String,
-    /// The work a restart would end; `None` from a server too old to say.
-    #[serde(default)]
-    pub running: Option<Vec<String>>,
+    /// The work a restart would end; programs up to 1.0.48 call it and the next field otherwise.
+    #[serde(rename = "work", alias = "running")]
+    pub running: Vec<String>,
+    /// It could not tell in time what runs in all of it.
+    #[serde(default, rename = "unsure", alias = "unknown")]
+    pub unknown: bool,
+}
+
+/// What became of a restart asked for only if nothing runs.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IdleRestart {
+    /// The program installed there serves now.
+    Restarted,
+    /// It goes on, as this runs in it or it cannot tell.
+    Busy(Running),
 }
 
 impl Running {
     /// Whether nothing runs in it that a restart would end.
     pub fn idle(&self) -> bool {
-        self.running.as_ref().is_some_and(Vec::is_empty)
+        !self.unknown && self.running.is_empty()
     }
 }
 
@@ -175,18 +188,22 @@ fn uninstall_script(id: &str) -> String {
 /// sets up its start; blocks for up to some minutes, so run it off the main thread.
 pub fn install(connection: &Connection, program: &Path, id: &str, version: &str) -> Result<Setup, Failed> {
     let bytes = std::fs::read(program).map_err(|error| Failed::Other(format!("{}: {error}", program.display())))?;
-    let printed = run(connection, &install_script(id, version), &bytes)?;
+    let printed = run(connection, &install_script(id, version), bytes)?;
     serde_json::from_str(printed.trim()).map_err(|error| Failed::Other(format!("setup: {error}: {printed}")))
 }
 
 /// Stops and removes the server the app installed under `id`, with its data there.
 pub fn uninstall(connection: &Connection, id: &str) -> Result<(), Failed> {
-    run(connection, &uninstall_script(id), &[]).map(drop)
+    run(connection, &uninstall_script(id), Vec::new()).map(drop)
 }
 
 /// The server running there, `None` where none answers; blocks, so run it off the main thread.
 pub fn running(connection: &Connection) -> Result<Option<Running>, Failed> {
-    let printed = run(connection, &with_server(r#""$_ide_server" status 2>/dev/null||:"#), &[])?;
+    let printed = run(
+        connection,
+        &with_server(r#""$_ide_server" status 2>/dev/null||:"#),
+        Vec::new(),
+    )?;
     Ok(running_of(&printed))
 }
 
@@ -197,43 +214,42 @@ pub(crate) fn running_of(printed: &str) -> Option<Running> {
 
 /// Ends the server running there and starts the program installed now, ending what runs in it; blocks.
 pub fn restart(connection: &Connection) -> Result<(), Failed> {
-    run(connection, &with_server(r#""$_ide_server" restart"#), &[]).map(drop)
+    run(connection, &with_server(r#""$_ide_server" restart"#), Vec::new()).map(drop)
+}
+
+/// Has the server running there restart with the program installed now if nothing runs in it, in one step so no work
+/// begins in between (E454). Blocks.
+pub fn restart_if_idle(connection: &Connection) -> Result<IdleRestart, Failed> {
+    let printed = run(
+        connection,
+        &with_server(r#""$_ide_server" restart-if-idle"#),
+        Vec::new(),
+    )?;
+    idle_restart_of(&printed)
+}
+
+/// What `restart-if-idle` printed.
+pub(crate) fn idle_restart_of(printed: &str) -> Result<IdleRestart, Failed> {
+    serde_json::from_str(printed.trim()).map_err(|error| Failed::Other(format!("restart: {error}: {printed}")))
 }
 
 /// Runs `script` there with `input` on its standard input and gives what it printed.
-fn run(connection: &Connection, script: &str, input: &[u8]) -> Result<String, Failed> {
-    let mut command = connection.command(script);
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let supervisor = Supervisor::global();
-    let mut spawned = supervisor
-        .spawn_awaited(command, Kind::Tool, "ide-server install")
-        .map_err(|error| Failed::Other(error.to_string()))?;
-    let written = spawned.stdin.take().map(|mut stdin| stdin.write_all(input));
-    let mut printed = String::new();
-    if let Some(mut stdout) = spawned.stdout.take() {
-        let _ = stdout.read_to_string(&mut printed);
-    }
-    let mut said = String::new();
-    if let Some(mut stderr) = spawned.stderr.take() {
-        let _ = stderr.read_to_string(&mut said);
-    }
-    let ending = supervisor.wait(spawned.id, UPLOAD);
-    if ending.is_none() {
-        supervisor.stop(spawned.id, Duration::from_secs(1));
-        supervisor.release(spawned.id);
-    }
-    match ending {
-        Some(Ending::Code(0)) => Ok(printed),
-        Some(Ending::Code(CANNOT_RUN)) => Err(Failed::CannotRun),
-        Some(ending) => Err(Failed::Other(match said.trim() {
+fn run(connection: &Connection, script: &str, input: Vec<u8>) -> Result<String, Failed> {
+    let ended = connection.run(script, "ide-server install", input, UPLOAD);
+    let (finished, cut_short) = ended.map_err(|failure| Failed::Other(failure.to_string()))?;
+    printed(finished, cut_short)
+}
+
+/// What a script printed that ended as `finished`, having left some of its input where it was `cut_short`.
+fn printed(finished: Finished, cut_short: Option<io::Error>) -> Result<String, Failed> {
+    match (finished.ending, cut_short) {
+        (Ending::Code(0), None) => Ok(String::from_utf8_lossy(&finished.stdout).into_owned()),
+        (Ending::Code(0), Some(error)) => Err(Failed::Other(error.to_string())),
+        (Ending::Code(CANNOT_RUN), _) => Err(Failed::CannotRun),
+        (ending, _) => Err(Failed::Other(match finished.stderr.text.trim() {
             "" => format!("{ending:?}"),
             said => said.to_string(),
         })),
-        None if matches!(written, Some(Err(_))) => Err(Failed::Other("the connection ended".into())),
-        None => Err(Failed::Other("took too long".into())),
     }
 }
 

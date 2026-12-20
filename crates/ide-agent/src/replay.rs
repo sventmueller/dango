@@ -65,6 +65,7 @@ pub(crate) fn updates(messages: &[Message], workspace: &Workspace, wording: &dyn
                     text: typed(text).to_string(),
                     attachments: images(&message.content),
                     message_id: None,
+                    actor: None,
                 }),
                 (Role::Assistant, Block::Text { text, .. }) => EntryKind::AgentMessage(AgentMessage {
                     markdown: text.into(),

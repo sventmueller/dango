@@ -18,12 +18,13 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_core::explain::Explained;
 use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_server::Client;
 use ide_server::net::Route;
 use ide_session::{Launch, LaunchError, SessionId};
 use ide_thread::ThreadId;
-use ide_ui_agent::{Link, Then, Unreached};
+use ide_ui_agent::{Then, Unreached};
 use ide_wire::{Event, SERVER_SESSIONS};
 
 use super::health::Backoff;
@@ -31,14 +32,15 @@ use crate::context::AppContext;
 use crate::leitstand::Back;
 
 mod direct;
+mod reaching;
+
+use reaching::{NoWay, dropped, reach};
 
 /// The app numbers the sessions of remote machines' servers after this, apart from its own server's.
 const REMOTE_SESSIONS: u64 = SERVER_SESSIONS << 1;
 
 /// How long a machine without `ide-server` is not asked again.
 const MISSING_FOR: Duration = Duration::from_secs(300);
-/// How long a connection must stay up before its next drop starts the pauses before reconnecting from the shortest.
-const STEADY: Duration = Duration::from_secs(60);
 
 /// The app's id of each session of a machine's server by the id there, which its events name.
 type Ids = Arc<Mutex<HashMap<u64, u64>>>;
@@ -56,6 +58,8 @@ enum Host {
     Lost {
         ids: Ids,
         backoff: Backoff,
+        /// The pause that ends in the next attempt, so one another connection overtook ends in nothing.
+        pause: u64,
     },
     Missing(Instant),
 }
@@ -67,6 +71,7 @@ pub(super) struct Hosts {
     hosts: RefCell<HashMap<PathBuf, Host>>,
     sessions: RefCell<HashMap<SessionId, (PathBuf, u64)>>,
     next: std::cell::Cell<u64>,
+    reaching: reaching::Reaching,
 }
 
 /// Whether `session` runs in a remote machine's server.
@@ -87,6 +92,11 @@ impl Hosts {
             Some(Host::Connected { client, .. }) if client.is_open() => Ok((Arc::clone(client), *there)),
             _ => Err(Unreached::Unreachable),
         }
+    }
+
+    /// The stand-ins folder of the machine whose server runs `session`; `None` for one of the app's own.
+    pub(super) fn bin(&self, session: SessionId) -> Option<PathBuf> {
+        self.sessions.borrow().get(&session).map(|(bin, _)| bin.clone())
     }
 
     /// Lets the session go.
@@ -185,13 +195,21 @@ impl Hosts {
                 });
                 return;
             }
-            let Some(app) = fed_app(&heard, event.as_ref()) else {
+            let Some(Event::SessionFed { id }) = event else {
                 return;
             };
+            let app = fed_app(&heard, event.as_ref());
             ide_core::main_thread::main_soon(move || {
-                back.with(|cx| super::read(cx, SessionId::new(app), Vec::new()));
+                back.with(|cx| {
+                    super::asleep::fed(cx, &Some(folder), id);
+                    if let Some(app) = app {
+                        super::read(cx, SessionId::new(app));
+                    }
+                });
             });
         });
+        let folder = bin.to_path_buf();
+        let _ = back.with(|cx| super::health::follow(cx, &client, move |cx, client| dropped(cx, &folder, &client)));
         let backoff = match self.hosts.borrow_mut().remove(bin) {
             Some(Host::Lost { backoff, .. }) => backoff,
             _ => Backoff::default(),
@@ -252,46 +270,13 @@ struct Start {
     here: Here,
 }
 
-/// What hears the connection to a machine's server with the ids of its sessions, `None` where it has none.
-type Reached = Box<dyn FnOnce(Option<(Arc<Client>, Ids)>)>;
-
-/// Runs `then` with the connection to the server of the machine whose stand-ins are in `bin`, made off the main thread
-/// where none is open; `None` where that machine has none.
-fn reach(back: &Back, bin: &Path, installed: bool, then: Reached) {
-    let Some(agents) = back.with(|cx| Rc::clone(cx.server_agents())) else {
-        return;
-    };
-    if let Some(known) = agents.hosts.known(bin, installed) {
-        return then(known);
-    }
-    let Some(forward) = ide_remote::Forward::of(bin) else {
-        return then(None);
-    };
-    let store = back.with(|cx| cx.secrets().store());
-    let reach_store = store.clone();
-    let (back, bin) = (back.clone(), bin.to_path_buf());
-    let reached = super::on_main(move |reached: Option<(Client, Route)>| {
-        let Some(agents) = back.with(|cx| Rc::clone(cx.server_agents())) else {
-            return;
-        };
-        let Some((client, route)) = reached else {
-            (agents.hosts.hosts.borrow_mut()).insert(bin.clone(), Host::Missing(Instant::now()));
-            return then(None);
-        };
-        let (client, ids) = agents.hosts.install(&back, &bin, client);
-        if let (Route::Bridge, Some(store), Some(forward)) = (route, store, ide_remote::Forward::of(&bin)) {
-            direct::pair_for_later(Arc::clone(&client), &forward, store);
-        }
-        then(Some((client, ids)));
-    });
-    crate::server_link::off_main(move || {
-        reached(direct::reach(&forward, reach_store.as_ref(), &|| bridge(&forward)));
-    });
-}
-
 /// Runs `then` with the connection to the server of the machine whose stand-ins are in `bin`, made where none is open,
-/// or `None` where it could not be, as the Mac follows the tabs of a remote workspace there (docs/phase-30.md, E440).
-pub(crate) fn with_host(cx: &AppContext, bin: &Path, then: impl FnOnce(&AppContext, Option<Arc<Client>>) + 'static) {
+/// or why there is none where the server is of another version, as the Mac follows the tabs of a remote workspace there (docs/phase-30.md, E440).
+pub(crate) fn with_host(
+    cx: &AppContext,
+    bin: &Path,
+    then: impl FnOnce(&AppContext, Result<Arc<Client>, Option<Explained>>) + 'static,
+) {
     let back = cx.back();
     let found = back.clone();
     reach(
@@ -299,7 +284,7 @@ pub(crate) fn with_host(cx: &AppContext, bin: &Path, then: impl FnOnce(&AppConte
         bin,
         false,
         Box::new(move |reached| {
-            let _ = found.with(|cx| then(cx, reached.map(|(client, _)| client)));
+            let _ = found.with(|cx| then(cx, reached.map(|(client, _)| client).map_err(NoWay::words)));
         }),
     );
 }
@@ -322,14 +307,20 @@ impl Start {
             &bin,
             true,
             Box::new(move |reached| match reached {
-                Some((client, ids)) => self.on(client, ids),
-                None => (self.here)(self.launch, self.done),
+                Ok((client, ids)) => self.on(client, ids),
+                Err(NoWay::Missing) => (self.here)(self.launch, self.done),
+                // The session may run in it, which must not start a second time.
+                Err(NoWay::OtherVersion(why)) => (self.done)(Err(LaunchError::Start(why.0))),
             }),
         );
     }
 
-    /// Starts in the server `client` reaches, whose sessions' ids are `ids`, off the main thread.
+    /// Starts in the server `client` reaches, whose sessions' ids are `ids`, off the main thread; through the stand-ins
+    /// where it runs no sessions.
     fn on(self, client: Arc<Client>, ids: Ids) {
+        if !client.can(ide_wire::capability::SESSIONS) {
+            return (self.here)(self.launch, self.done);
+        }
         let thread = self.launch.thread.as_ref().map(|thread| thread.id().to_string());
         let agent = super::routed::agent_of(&self.portable);
         let tab = (self.back)
@@ -341,18 +332,14 @@ impl Start {
                 return;
             };
             match started {
-                (super::calls::Start::There(there), Some(Ok((opened, kind, (learned, state), older)))) => {
+                (super::calls::Start::There(there), Some(Ok((opened, kind, learned)))) => {
                     let session = SessionId::new(agents.hosts.app_id(&ids, there));
                     agents
                         .hosts
                         .sessions
                         .borrow_mut()
                         .insert(session, (self.bin.clone(), there));
-                    let mut mirror = super::mirror::Mirror::prepared(opened, kind, learned, state);
-                    if older {
-                        mirror.link = Link::Older;
-                    }
-                    agents.mirrors.insert(session, mirror);
+                    (agents.mirrors).insert(session, super::mirror::Mirror::prepared(opened, kind, learned));
                     let _ = self.back.with(|cx| super::catch_up(cx, session));
                     (self.done)(Ok(session));
                 }
@@ -388,127 +375,28 @@ impl Start {
     }
 }
 
-/// The connection to the server of the machine whose stand-ins are in `bin` ended or stopped answering: its sessions'
-/// tabs show that, and the app builds it again after a pause.
-fn dropped(cx: &AppContext, bin: &Path, client: &Arc<Client>) {
-    let hosts = &cx.server_agents().hosts;
-    {
-        let mut all = hosts.hosts.borrow_mut();
-        let Some(Host::Connected { client: known, .. }) = all.get(bin) else {
-            return;
-        };
-        if !Arc::ptr_eq(known, client) {
-            return;
-        }
-        let Some(Host::Connected {
-            ids, since, backoff, ..
-        }) = all.remove(bin)
-        else {
-            return;
-        };
-        let backoff = carried(since.elapsed(), backoff);
-        all.insert(bin.to_path_buf(), Host::Lost { ids, backoff });
-    }
-    ide_core::diag::report("remote server", format!("{}: the connection ended", bin.display()));
-    relink(cx, bin, Link::Reconnecting);
-    later(cx, bin);
-}
-
-/// The pauses before reconnecting after a connection that stayed up for `up`: they grow on from where they were while
-/// it keeps dropping soon, and start from the shortest once it stayed up a while (E425).
-fn carried(up: Duration, backoff: Backoff) -> Backoff {
-    if up < STEADY { backoff } else { Backoff::default() }
-}
-
-/// Shows `link` in the tabs on the sessions of the machine whose stand-ins are in `bin`.
-fn relink(cx: &AppContext, bin: &Path, link: Link) {
-    let agents = cx.server_agents();
-    for session in agents.hosts.of(bin) {
-        let link = link.clone();
-        agents.mirrors.with(session, move |mirror| {
-            if mirror.link != Link::Missing {
-                mirror.link = link;
-            }
-        });
-        ide_ui_agent::session_link_changed(cx.agent(), session);
-    }
-}
-
-/// Tries the lost connection to the machine whose stand-ins are in `bin` again after its next pause.
-fn later(cx: &AppContext, bin: &Path) {
-    let pause = match cx.server_agents().hosts.hosts.borrow_mut().get_mut(bin) {
-        Some(Host::Lost { backoff, .. }) => backoff.next(),
-        _ => return,
-    };
-    let (back, bin) = (cx.back(), bin.to_path_buf());
-    ide_core::main_thread::main_after(pause, move || {
-        back.with(|cx| attempt(cx, &bin));
-    });
-}
-
-/// Builds the lost connection to the machine whose stand-ins are in `bin` again, directly or through the bridge as
-/// they answer now, and joins its sessions again; a machine whose tabs all closed is let go.
-fn attempt(cx: &AppContext, bin: &Path) {
-    let agents = cx.server_agents();
-    if agents.hosts.of(bin).is_empty() {
-        agents.hosts.hosts.borrow_mut().remove(bin);
-        return;
-    }
-    let Some(forward) = ide_remote::Forward::of(bin) else {
-        return relink(cx, bin, Link::Lost);
-    };
-    relink(cx, bin, Link::Reconnecting);
-    let store = cx.secrets().store();
-    let (back, folder) = (cx.back(), bin.to_path_buf());
-    let then = super::on_main(move |reached: Option<(Client, Route)>| {
-        back.with(|cx| reached_again(cx, &folder, reached));
-    });
-    crate::server_link::off_main(move || {
-        then(direct::reach(&forward, Some(&store), &|| bridge(&forward)));
-    });
-}
-
-/// Takes in what the attempt to reach the machine whose stand-ins are in `bin` again found.
-fn reached_again(cx: &AppContext, bin: &Path, reached: Option<(Client, Route)>) {
-    let agents = cx.server_agents();
-    if !matches!(agents.hosts.hosts.borrow().get(bin), Some(Host::Lost { .. })) {
-        return;
-    }
-    let Some((client, _)) = reached else {
-        relink(cx, bin, Link::Lost);
-        return later(cx, bin);
-    };
-    agents.hosts.install(&cx.back(), bin, client);
-    for session in agents.hosts.of(bin) {
-        super::rejoin(cx, session);
-    }
-    crate::server_tabs::follow_there(cx, bin);
-}
-
-/// Asks each remote machine's server whether it still answers (E434); one that does not is let go and built again.
-pub(super) fn check(cx: &AppContext) {
-    let connected: Vec<(PathBuf, Arc<Client>)> = (cx.server_agents().hosts.hosts.borrow().iter())
-        .filter_map(|(bin, host)| match host {
-            Host::Connected { client, .. } => Some((bin.clone(), Arc::clone(client))),
-            _ => None,
-        })
-        .collect();
-    for (bin, client) in connected {
-        let back = cx.back();
-        super::health::ask(client, move |client, answered| {
-            if !answered {
-                back.with(|cx| dropped(cx, &bin, &client));
-            }
-        });
-    }
-}
-
 /// A connection of its own to the server of the machine whose stand-ins are in `bin`, directly where this Mac is
-/// paired with it, else through `ide-server bridge`; `None` where the machine has none. Blocks for as long as ssh
-/// takes, so never on the main thread.
-pub(crate) fn connect(bin: &Path, store: Option<&Arc<dyn ide_secrets::SecretStore>>) -> Option<Client> {
-    let forward = ide_remote::Forward::of(bin)?;
-    direct::reach(&forward, store, &|| bridge(&forward)).map(|(client, _)| client)
+/// paired with it, else through `ide-server bridge`; the words where the server there is of another version. Blocks for
+/// as long as ssh takes, so never on the main thread.
+pub(crate) fn connect(
+    bin: &Path,
+    store: Option<&Arc<dyn ide_secrets::SecretStore>>,
+) -> Result<Client, Option<Explained>> {
+    connect_pinned(bin, store).map(|(client, _)| client)
+}
+
+/// [`connect`], with the SHA-256 in hexadecimal of the certificate the server proved, where the way there was direct.
+pub(crate) fn connect_pinned(
+    bin: &Path,
+    store: Option<&Arc<dyn ide_secrets::SecretStore>>,
+) -> Result<(Client, Option<String>), Option<Explained>> {
+    let forward = ide_remote::Forward::of(bin).ok_or(None)?;
+    let (client, route) = direct::reach(&forward, store, &|| bridge(&forward)).map_err(NoWay::words)?;
+    let pinned = match (route, store) {
+        (Route::Direct(_), Some(store)) => direct::pinned(&forward, store.as_ref()),
+        _ => None,
+    };
+    Ok((client, pinned))
 }
 
 /// The app's id of the session a server's `event` says has news, when it is one of `ids`.
@@ -540,6 +428,18 @@ fn bridge(forward: &ide_remote::Forward) -> std::io::Result<UnixStream> {
     Ok(ours)
 }
 
+/// Has `cx` know `client` as the open connection to the machine whose stand-ins are in `bin`.
+#[cfg(test)]
+pub(crate) fn connected_in_test(cx: &AppContext, bin: &Path, client: Arc<Client>) {
+    let connected = Host::Connected {
+        client,
+        ids: Ids::default(),
+        since: Instant::now(),
+        backoff: Backoff::default(),
+    };
+    (cx.server_agents().hosts.hosts.borrow_mut()).insert(bin.to_path_buf(), connected);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -553,21 +453,6 @@ mod tests {
                 since: Instant::now(),
                 backoff: Backoff::default(),
             },
-        );
-    }
-
-    #[test]
-    fn the_pauses_grow_on_while_the_connection_keeps_dropping_soon() {
-        let mut backoff = Backoff::default();
-        backoff.next();
-        backoff.next();
-        let mut soon = carried(Duration::from_secs(5), backoff);
-        assert_eq!(soon.next(), Duration::from_secs(4), "grown on");
-        let mut steady = carried(STEADY, soon);
-        assert_eq!(
-            steady.next(),
-            Duration::from_secs(1),
-            "from the shortest after a while up"
         );
     }
 
@@ -607,6 +492,7 @@ mod tests {
             Host::Lost {
                 ids: Arc::clone(&ids),
                 backoff: Backoff::default(),
+                pause: 0,
             },
         );
         let session = SessionId::new(REMOTE_SESSIONS + 1);
@@ -645,7 +531,7 @@ mod tests {
             Some(REMOTE_SESSIONS + 1)
         );
         assert_eq!(fed_app(&ids, Some(&Event::SessionFed { id: 4 })), None);
-        assert_eq!(fed_app(&ids, Some(&Event::TabsPending)), None);
+        assert_eq!(fed_app(&ids, Some(&Event::Ending)), None);
         assert_eq!(fed_app(&ids, None), None);
     }
 

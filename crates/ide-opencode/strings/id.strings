@@ -5,3 +5,4 @@
 "OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode belum memiliki model. Hubungkan penyedia dengan “opencode auth login” di Terminal.";
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Default";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Tidak jelas apakah agen sudah menerima pesan tersebut. Periksa percakapan sebelum Anda mengirimnya lagi.";

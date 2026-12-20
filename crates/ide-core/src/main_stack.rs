@@ -146,7 +146,12 @@ mod tests {
     fn a_frame_names_its_image_and_offset() {
         let here = describe as *const () as usize;
         let named = describe(here);
-        assert!(named.contains("+0x"), "{named}");
+        // A statically linked Linux program has no loader to ask, so the address stands alone.
+        if cfg!(target_env = "musl") {
+            assert!(named.contains("+0x") || named == format!("{here:#x}"), "{named}");
+        } else {
+            assert!(named.contains("+0x"), "{named}");
+        }
     }
 
     #[test]

@@ -9,10 +9,8 @@
 use std::time::{Duration, Instant};
 
 use ide_server::{Client, Hub};
-use ide_session::{
-    AgentPath, Command, HandleCall, HandleReply, Launch, LaunchError, Reply as SessionReply, UserChoices,
-};
-use ide_wire::{Call, ClientKind, Endpoint, Reply};
+use ide_session::{AgentPath, Command, HandleCall, HandleReply, Launch, Reply as SessionReply, UserChoices};
+use ide_wire::{Call, ClientKind, Content, Endpoint, Reply};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -26,7 +24,7 @@ fn server(name: &str) -> (ide_core::testing::Scratch, Endpoint) {
 
 fn answer<T: serde::de::DeserializeOwned>(reply: Reply) -> Option<T> {
     match reply {
-        Reply::Answer(text) => text.map(|text| serde_json::from_str(&text).unwrap()),
+        Reply::Answer(text) => text.map(|text| text.read().unwrap()),
         other => panic!("no answer: {other:?}"),
     }
 }
@@ -59,22 +57,49 @@ fn acp(dir: &std::path::Path) -> Launch {
 }
 
 fn handle(client: &Client, id: u64, call: &HandleCall) -> Option<HandleReply> {
-    let call = serde_json::to_string(call).unwrap();
-    answer(client.call(Call::SessionHandle { id, call }, WAIT).unwrap())
+    let call = Content::of(call).unwrap();
+    answer(client.call(Call::SessionHandle { id, call, once: None }, WAIT).unwrap())
 }
 
 fn command(client: &Client, id: u64, command: &Command) -> Option<SessionReply> {
-    let command = serde_json::to_string(command).unwrap();
-    answer(client.call(Call::Session { id, command }, WAIT).unwrap())
+    let command = Content::of(command).unwrap();
+    answer(
+        client
+            .call(
+                Call::Session {
+                    id,
+                    command,
+                    once: None,
+                },
+                WAIT,
+            )
+            .unwrap(),
+    )
+}
+
+/// Whether the server answers `command` with the session being gone.
+fn gone(client: &Client, id: u64, command: &Command) -> bool {
+    let command = Content::of(command).unwrap();
+    let call = Call::Session {
+        id,
+        command,
+        once: None,
+    };
+    matches!(client.call(call, WAIT), Err(ide_server::CallError::Refused(why)) if why.is(ide_wire::refusal::GONE))
 }
 
 #[test]
 fn an_acp_agent_runs_in_the_server_and_a_client_reads_its_session() {
     let (dir, endpoint) = server("srv-acp");
     let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
-    let launch = serde_json::to_string(&acp(dir.path()).portable().expect("an ACP agent crosses")).unwrap();
-    let started: Result<u64, LaunchError> = answer(client.call(Call::StartSession(launch), WAIT).unwrap()).unwrap();
-    let session = started.expect("the agent starts");
+    let launch = Content::of(&acp(dir.path()).portable().expect("an ACP agent crosses")).unwrap();
+    let start = Call::StartSession {
+        launch,
+        once: "start-1".into(),
+    };
+    let Ok(Reply::Started { session }) = client.call(start, WAIT) else {
+        panic!("the agent starts");
+    };
     assert!(session > ide_wire::SERVER_SESSIONS);
 
     let deadline = Instant::now() + WAIT;
@@ -96,7 +121,7 @@ fn an_acp_agent_runs_in_the_server_and_a_client_reads_its_session() {
         client.call(Call::EndSession { id: session }, WAIT).unwrap(),
         Reply::Done
     );
-    assert!(command(&client, session, &Command::State).is_none());
+    assert!(gone(&client, session, &Command::State));
 }
 
 #[test]
@@ -107,7 +132,14 @@ fn an_acp_agent_whose_program_is_missing_says_so() {
     if let AgentPath::Acp(agent) = &mut launch.path {
         agent.program = dir.path().join("nowhere");
     }
-    let launch = serde_json::to_string(&launch.portable().unwrap()).unwrap();
-    let started: Result<u64, LaunchError> = answer(client.call(Call::StartSession(launch), WAIT).unwrap()).unwrap();
-    assert!(started.is_err());
+    let launch = Content::of(&launch.portable().unwrap()).unwrap();
+    let start = Call::StartSession {
+        launch,
+        once: "start-1".into(),
+    };
+    let Err(ide_server::CallError::Refused(why)) = client.call(start, WAIT) else {
+        panic!("a missing program starts nothing");
+    };
+    assert!(why.is(ide_wire::refusal::NOT_STARTED), "{why:?}");
+    assert!(why.reason.contains("nowhere"), "it names the program: {why:?}");
 }

@@ -86,6 +86,7 @@ impl Shared {
         let n = self.next_ask.fetch_add(1, Ordering::SeqCst) + 1;
         let updates = {
             let mut state = self.core.state();
+            state.works_on_prompt();
             let id = state.mapper.request_id(n);
             let updates = state
                 .mapper
@@ -279,6 +280,7 @@ mod tests {
             tool_call: "call-q".into(),
             items: Vec::new(),
             state: RequestState::Pending,
+            answered_by: None,
         });
         let put = ide_agent_core::mapping::put("preview".into(), SystemTime::now(), preview);
         session.shared.core.apply(vec![put]);

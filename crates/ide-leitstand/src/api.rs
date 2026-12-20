@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use ide_core::json::named_field;
 use ide_factory::event::BaseRef;
 use ide_factory::options::{NewOrder, OptionChange};
 use ide_factory::panel::{Board, Fleet, Panel};
@@ -25,17 +26,25 @@ use crate::Host;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ListenerId(u64);
 
+named_field!(of_order, order);
+named_field!(of_hash, hash);
+named_field!(of_loosening, loosening);
+
 /// What the user can tell the Leitstand.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Command {
     /// A new order from the sheet (E185); it starts at the working copy's branch and HEAD.
-    New(NewOrder),
+    New(#[serde(with = "of_order")] NewOrder),
     /// G1: approve the specification.
-    Approve(OrderId),
+    Approve(#[serde(with = "of_order")] OrderId),
     /// Comment the specification for the planner.
-    CommentSpec(OrderId, String),
+    CommentSpec {
+        order: OrderId,
+        text: String,
+    },
     /// The user opened the order's diff, which G2 at class high needs first (R70).
-    DiffOpened(OrderId),
+    DiffOpened(#[serde(with = "of_order")] OrderId),
     /// G2: accept the evidence of `fingerprint`, without the `rejected` hunks (C55), named by their file and content
     /// in the diff of the order since its base.
     Accept {
@@ -64,24 +73,33 @@ pub enum Command {
         texts: ide_factory::publish::Outgoing,
     },
     /// Send the order back to the builder with these words.
-    BackToBuilder(OrderId, String),
+    BackToBuilder {
+        order: OrderId,
+        text: String,
+    },
     /// New criteria, one per line (E184).
-    ChangeCriteria(OrderId, String),
+    ChangeCriteria {
+        order: OrderId,
+        text: String,
+    },
     /// Change one of the order's options.
-    ChangeOption(OrderId, OptionChange),
+    ChangeOption {
+        order: OrderId,
+        change: OptionChange,
+    },
     /// Take the order over by hand.
-    ByHand(OrderId),
+    ByHand(#[serde(with = "of_order")] OrderId),
     /// Hand an order taken over by hand back to the Leitstand.
-    BackToLeitstand(OrderId),
+    BackToLeitstand(#[serde(with = "of_order")] OrderId),
     /// The user edited the order's worktree in its review (E368), a new state to commit and review again.
-    Edited(OrderId),
-    Abort(OrderId),
+    Edited(#[serde(with = "of_order")] OrderId),
+    Abort(#[serde(with = "of_order")] OrderId),
     /// Delete the finished order with its log and kept reports.
-    Delete(OrderId),
+    Delete(#[serde(with = "of_order")] OrderId),
     /// Resume one paused order, or all of them (E167).
-    Resume(Option<OrderId>),
+    Resume(#[serde(with = "of_order")] Option<OrderId>),
     /// Let a wait pass, such as a ref change or a changed agent configuration.
-    Continue(OrderId),
+    Continue(#[serde(with = "of_order")] OrderId),
     /// Answer a question of the order's session in the user's words.
     Answer {
         order: OrderId,
@@ -95,11 +113,11 @@ pub enum Command {
         allow: bool,
     },
     /// Confirm the gate command set of this hash (E190).
-    ConfirmGates(String),
+    ConfirmGates(#[serde(with = "of_hash")] String),
     /// Take the change of the order's issue over (E176).
-    TakeIssueChange(OrderId),
+    TakeIssueChange(#[serde(with = "of_order")] OrderId),
     /// Confirm a loosening the workflow file asks for (E190).
-    ConfirmLoosening(Loosening),
+    ConfirmLoosening(#[serde(with = "of_loosening")] Loosening),
     /// Answer the planner's questions, one answer per question (E221).
     AnswerQuestions {
         order: OrderId,
@@ -230,7 +248,7 @@ impl Leitstand {
                 return None;
             }
             Command::Approve(order) => InputKind::Approve(order),
-            Command::CommentSpec(order, text) => InputKind::CommentSpec(order, text),
+            Command::CommentSpec { order, text } => InputKind::CommentSpec(order, text),
             Command::DiffOpened(order) => InputKind::DiffOpened(order),
             Command::Accept {
                 order,
@@ -261,9 +279,9 @@ impl Leitstand {
                 rejected,
                 texts,
             },
-            Command::BackToBuilder(order, text) => InputKind::BackToBuilder(order, text),
-            Command::ChangeCriteria(order, text) => InputKind::ChangeCriteria(order, text),
-            Command::ChangeOption(order, change) => InputKind::ChangeOption(order, change),
+            Command::BackToBuilder { order, text } => InputKind::BackToBuilder(order, text),
+            Command::ChangeCriteria { order, text } => InputKind::ChangeCriteria(order, text),
+            Command::ChangeOption { order, change } => InputKind::ChangeOption(order, change),
             Command::ByHand(order) => InputKind::ByHand(order),
             Command::BackToLeitstand(order) => InputKind::BackToLeitstand(order),
             Command::Edited(order) => InputKind::Edited(order),

@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "एजेंट ने अभी तक बदलाव की पुष्टि नहीं की है";
 "Der Server führt diese Sitzung nicht mehr." = "सर्वर अब यह सेशन नहीं चला रहा।";
 "Der Server ist nicht erreichbar." = "सर्वर तक नहीं पहुँचा जा सका।";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "सर्वर ऐप से पुराना है: जिस संदेश की डिलीवरी अस्पष्ट रही, उसे फिर से नहीं भेजा जाता।";
 "Der Server spricht eine andere Protokollversion als diese App." = "सर्वर इस ऐप से अलग प्रोटोकॉल संस्करण का उपयोग करता है।";
 "Der Thread bietet diesen Modus nicht an." = "थ्रेड यह मोड नहीं देता।";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "सेशन ने समय पर जवाब नहीं दिया।";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "सर्वर ऐप से मेल नहीं खाता";
 "Sitzung fehlt auf dem Server" = "सर्वर पर सेशन नहीं है";
 "{} …" = "{}…";
-"Älterer Server" = "पुराना सर्वर";
 "Neu starten" = "रीस्टार्ट करें";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "सेशन रीस्टार्ट करें? बैकग्राउंड में अभी चल रहे कमांड और एजेंट बंद हो जाएँगे।";
+"Dieser Eintrag braucht eine neuere Version der App." = "इस प्रविष्टि के लिए ऐप का नया संस्करण चाहिए।";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "संदेश इस Mac पर सहेजा नहीं जा सका, इसलिए वह नहीं भेजा गया। ख़ाली जगह जाँचें और संदेश फिर से भेजें।";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "सर्वर इस कमांड को नहीं जानता। सर्वर अपडेट करें।";

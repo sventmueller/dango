@@ -20,6 +20,7 @@ fn the_state_tells_the_listener_its_addresses_and_certificate() {
         listening: Vec::new(),
         fingerprint: "ab12".into(),
         pairing: None,
+        revoked: Vec::new(),
     };
     assert_eq!(
         state_text(&state),
@@ -70,8 +71,29 @@ fn devices_are_listed_until_revoked() {
         },
     )
     .unwrap();
-    assert_eq!(revoked, Reply::Devices(Vec::new()));
+    assert_eq!(revoked, Reply::Done);
     assert_eq!(devices_text(&server.client).unwrap(), "No device is paired.\n");
+}
+
+#[test]
+fn an_iphones_key_is_registered_and_where_it_reaches_the_server_is_printed() {
+    let server = Server::start("cli-enroll");
+    let public = ide_wire_net::KeyPair::new().unwrap().public().to_text();
+    let wanted = ide_server::grant::Enroll {
+        enroll: vec![public.clone()],
+        ..Default::default()
+    };
+    let Some(made) = ide_server::grant::enroll(&server.client, &wanted).unwrap() else {
+        assert!(
+            !ide_wire::listen_addresses()
+                .iter()
+                .any(|address| ide_wire::is_tailnet(*address)),
+            "only a machine in no tailnet is not handed on"
+        );
+        return;
+    };
+    assert_eq!(made.enrolled, [public]);
+    assert_eq!(devices_text(&server.client).unwrap().lines().count(), 1);
 }
 
 #[test]
@@ -101,6 +123,5 @@ fn a_started_server_is_waited_for() {
         wait_for_server(|| Client::connect(&server.endpoint, ClientKind::Cli, "1").map_err(CliError::NoServer))
             .unwrap();
     assert!(client.is_open());
-    assert!(now() > 0);
     assert!(not_started().is_err());
 }

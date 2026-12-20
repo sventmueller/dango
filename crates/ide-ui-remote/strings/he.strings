@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "העדכון הותקן, אבל השרת עדיין פועל בגרסה הישנה.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "הפעלה מחדש מסיימת את מה שרץ בו כרגע: {}.";
 "Jetzt neu starten" = "הפעלה מחדש עכשיו";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "מסופים, סוכנים והזמנות עבודה שפועלים יסתיימו יחד איתו.";
-"Später" = "מאוחר יותר";
 "Wenn fertig" = "בסיום";
 "{} Server auf {} neu starten?" = "להפעיל מחדש את שרת {} ב-{}?";
 "{} Server auf {} nicht neu gestartet" = "שרת {} לא הופעל מחדש ב-{}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "הוא לא יכול לומר כרגע את כל מה שפועל בו; הפעלה מחדש תסיים זאת.";

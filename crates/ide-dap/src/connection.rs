@@ -66,7 +66,7 @@ fn answer(transport: &Transport<Waiting>, recorder: Option<&Recorder>, message: 
 
 fn error_of(error: SendError) -> Error {
     match error {
-        SendError::Congested => Error::Congested,
+        SendError::Congested | SendError::TooLarge => Error::Congested,
         SendError::Closed => Error::Ended,
     }
 }

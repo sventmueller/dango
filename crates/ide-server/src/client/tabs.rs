@@ -1,13 +1,13 @@
 //! The calls a client makes about the server's agent and terminal tabs, typed (docs/phase-30.md, E436–E439): list,
 //! open, start again, close, rename, move and register; [`ide_wire::Event::TabsChanged`] tells a client the tabs of a
-//! workspace changed. A server older than [`TABS_PROTOCOL`] knows none of them, which [`Client::keeps_tabs`] tells.
+//! workspace changed. A server without [`capability::TABS`] knows none of them, which [`Client::keeps_tabs`] tells.
 
 use std::time::Duration;
 
 use ide_session::PortableLaunch;
-use ide_wire::{Call, KnownTab, NewTab, Opening, Reply, TABS_PROTOCOL, TabEntry, TabList, TerminalSpec};
+use ide_wire::{Call, Content, KnownTab, NewTab, Opening, Reply, TabEntry, TabList, TerminalSpec, capability, refusal};
 
-use super::session::outcome_of;
+use super::session::{outcome_of, unexpected};
 use super::{AskError, Client, SessionOutcome};
 
 /// What a client asks [`Client::open_tab`] to open.
@@ -34,7 +34,7 @@ pub enum TabChange {
 impl Client {
     /// Whether the server keeps the agent and terminal tabs and takes the calls of this module.
     pub fn keeps_tabs(&self) -> bool {
-        self.speaks(TABS_PROTOCOL)
+        self.can(capability::TABS)
     }
 
     /// The tabs of workspace `workspace`, of every workspace of the list when `None`.
@@ -63,7 +63,7 @@ impl Client {
         let opening = match opening {
             TabOpening::Agent { agent, launch } => Opening::Agent {
                 agent: agent.to_owned(),
-                launch: match launch.map(serde_json::to_string).transpose() {
+                launch: match launch.map(Content::of).transpose() {
                     Ok(launch) => launch,
                     Err(error) => return SessionOutcome::Refused(error.to_string()),
                 },
@@ -71,13 +71,13 @@ impl Client {
             TabOpening::Terminal { spec } => Opening::Terminal { spec },
         };
         let call = Call::OpenTab(NewTab {
-            key: key.to_owned(),
+            once: key.to_owned(),
             workspace: workspace.to_owned(),
             opening,
             title: title.map(str::to_owned),
             at,
         });
-        tab_outcome(self.ask(call, wait))
+        tab_outcome(self.under_id(call, wait))
     }
 
     /// Starts tab `tab` where nothing runs in it, as after a restart of the server or once its folder is trusted, under
@@ -89,16 +89,16 @@ impl Client {
         launch: Option<&PortableLaunch>,
         wait: Duration,
     ) -> SessionOutcome<TabEntry> {
-        let launch = match launch.map(serde_json::to_string).transpose() {
+        let launch = match launch.map(Content::of).transpose() {
             Ok(launch) => launch,
             Err(error) => return SessionOutcome::Refused(error.to_string()),
         };
         let call = Call::StartTab {
-            key: key.to_owned(),
+            once: key.to_owned(),
             tab: tab.to_owned(),
             launch,
         };
-        tab_outcome(self.ask(call, wait))
+        tab_outcome(self.under_id(call, wait))
     }
 
     /// Closes tab `tab` on every device and ends what runs in it (E438); one that is gone already counts as closed, so
@@ -117,7 +117,7 @@ impl Client {
             title: title.to_owned(),
             revision,
         };
-        change_of(self.ask(call, wait)?)
+        change_of(self.ask(call, wait))
     }
 
     /// Puts tab `tab` at place `to` among its workspace's tabs, as long as they are still at `revision`.
@@ -127,7 +127,7 @@ impl Client {
             to,
             revision,
         };
-        change_of(self.ask(call, wait)?)
+        change_of(self.ask(call, wait))
     }
 
     /// Puts a tab the client opened without the server on the list, or gives the one the server has of the same
@@ -140,15 +140,15 @@ impl Client {
     }
 }
 
-fn unexpected(reply: &Reply) -> AskError {
-    AskError::Unreadable(format!("an answer the call does not take: {reply:?}"))
-}
-
-fn change_of(reply: Reply) -> Result<TabChange, AskError> {
-    match reply {
-        Reply::Done => Ok(TabChange::Done),
-        Reply::Stale(revision) => Ok(TabChange::Stale(revision)),
-        other => Err(unexpected(&other)),
+fn change_of(asked: Result<Reply, AskError>) -> Result<TabChange, AskError> {
+    match asked {
+        Ok(Reply::Done) => Ok(TabChange::Done),
+        Ok(other) => Err(unexpected(&other)),
+        Err(AskError::Refused(why)) if why.is(refusal::OUTDATED) => match why.detail(refusal::REVISION) {
+            Some(revision) => Ok(TabChange::Stale(revision)),
+            None => Err(AskError::Refused(why)),
+        },
+        Err(error) => Err(error),
     }
 }
 

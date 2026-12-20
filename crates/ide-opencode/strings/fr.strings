@@ -5,3 +5,4 @@
 "OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode n’a pas encore de modèle. Connectez un fournisseur avec « opencode auth login » dans Terminal.";
 "OpenCode: {}" = "OpenCode : {}";
 "Standard" = "Par défaut";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On ne sait pas si l’agent a accepté le message. Consultez la conversation avant de le renvoyer.";

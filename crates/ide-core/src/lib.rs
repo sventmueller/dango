@@ -10,6 +10,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod actor;
 #[expect(unsafe_code, reason = "reads the local time zone through libc")]
 pub mod app_log;
 pub mod askpass;
@@ -21,7 +22,9 @@ pub mod diag;
 pub mod explain;
 pub mod git_files;
 pub mod identity;
+pub mod image_text;
 pub mod inline_diff;
+pub mod json;
 pub mod lane;
 #[expect(unsafe_code, reason = "reads the main thread's callback from the pointer it stored")]
 pub mod liveness;
@@ -52,6 +55,7 @@ pub mod prewarm;
     expect(unsafe_code, reason = "sets a thread's QoS class through libc")
 )]
 pub mod priority;
+pub mod private_data;
 pub mod redact;
 pub mod search_engine;
 pub mod settings;
@@ -74,6 +78,7 @@ pub mod thread;
 pub mod timer;
 pub mod unattended;
 pub mod unclean_exit;
+pub mod unknown;
 
 pub use cancel::Cancel;
 pub use identity::{Identity, identity, set_identity};

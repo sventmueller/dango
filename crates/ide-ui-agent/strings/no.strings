@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agenten har ikke bekreftet endringen ennå";
 "Der Server führt diese Sitzung nicht mehr." = "Tjeneren kjører ikke lenger denne økten.";
 "Der Server ist nicht erreichbar." = "Tjeneren kan ikke nås.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Tjeneren er eldre enn appen: en melding der leveringen forble uklar, sendes ikke på nytt.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Serveren bruker en annen protokollversjon enn denne appen.";
 "Der Thread bietet diesen Modus nicht an." = "Tråden tilbyr ikke denne modusen.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Økten svarte ikke i tide.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Tjeneren passer ikke til appen";
 "Sitzung fehlt auf dem Server" = "Økten mangler på tjeneren";
 "{} …" = "{}…";
-"Älterer Server" = "Eldre tjener";
 "Neu starten" = "Start på nytt";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Vil du starte økten på nytt? Kommandoer og agenter som fortsatt kjører i bakgrunnen, avsluttes.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Denne oppføringen krever en nyere versjon av appen.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Meldingen kunne ikke lagres på denne Macen, så den ble ikke sendt. Kontroller den ledige plassen, og send meldingen på nytt.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Tjeneren kjenner ikke denne kommandoen. Oppdater tjeneren.";

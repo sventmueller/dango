@@ -783,7 +783,7 @@ impl AgentTab {
 
     /// Stops the current turn, as `by` asked; background work goes on. The window's foot says what stopped it.
     pub fn stop_turn(&self, by: super::Stop) {
-        if self.status() == Status::Idle {
+        if !self.state.borrow().busy() {
             return;
         }
         ide_core::diag::report("stopping a turn", format!("{by:?}"));

@@ -1,6 +1,7 @@
 //! What the panel "Leitstand" and the Leitstand tab show (E175), without AppKit (E98): the panel's list grouped by
 //! station with its red dot, the station strip with counts that filters the sortable table, and the fleet line.
 
+use ide_core::json::{As, List, named_fields};
 use serde::Serialize;
 
 use crate::Factory;
@@ -78,6 +79,17 @@ impl Hold {
     }
 }
 
+/// A time that counts up, as of when it was read. Any two are equal: what it counts from tells two models apart, not
+/// when they were read.
+#[derive(Debug, Clone, Copy, Serialize, serde::Deserialize)]
+struct Counted(u64);
+
+impl PartialEq for Counted {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
 /// One order as a row of the panel or the table.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Row {
@@ -87,7 +99,7 @@ pub struct Row {
     condition: Condition,
     agent: Option<String>,
     model: Option<String>,
-    runtime_ms: u64,
+    runtime_ms: Counted,
     round: u32,
     spend: Spend,
     waiting_since: Option<u64>,
@@ -105,7 +117,7 @@ impl Row {
             condition: order.condition().clone(),
             agent: current.map(|s| s.entry().agent.to_string()),
             model: current.and_then(|s| s.entry().model.clone()),
-            runtime_ms: done_at(order).unwrap_or(now.wall).saturating_sub(order.created().wall),
+            runtime_ms: Counted(done_at(order).unwrap_or(now.wall).saturating_sub(order.created().wall)),
             round: order.review().rounds() + u32::from(order.station() >= Station::Review),
             spend: *order.accounts().spend(),
             waiting_since: order.waited().since().map(|s| s.wall),
@@ -141,7 +153,14 @@ impl Row {
 
     /// How long it has existed.
     pub fn runtime_ms(&self) -> u64 {
-        self.runtime_ms
+        self.runtime_ms.0
+    }
+
+    /// Moves the runtime of an order that is still open on by `ms`, the time since the row was read.
+    fn age(&mut self, ms: u64) {
+        if self.station != Station::Done && self.condition != Condition::Aborted {
+            self.runtime_ms.0 = self.runtime_ms.0.saturating_add(ms);
+        }
     }
 
     /// The review round it is in, from one; zero before the first review.
@@ -177,9 +196,14 @@ fn done_at(order: &Order) -> Option<u64> {
         .flatten()
 }
 
+named_fields! {
+    Group { station: Station, orders: Vec<Row> }
+}
+
 /// The panel's list: orders grouped by station (E175).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Panel {
+    #[serde(with = "As::<List<Group>>")]
     groups: Vec<(Station, Vec<Row>)>,
 }
 
@@ -194,12 +218,19 @@ impl Panel {
                 .filter(|o| o.station() == station && *o.condition() != Condition::Aborted)
                 .map(|o| Row::of(factory, o, now))
                 .collect();
-            rows.sort_by_key(|r| std::cmp::Reverse(r.runtime_ms));
+            rows.sort_by_key(|r| std::cmp::Reverse(r.runtime_ms()));
             if !rows.is_empty() {
                 groups.push((station, rows));
             }
         }
         Panel { groups }
+    }
+
+    /// Moves the runtimes of open orders on by `ms`, the time since the panel was read.
+    pub fn age(&mut self, ms: u64) {
+        for row in self.groups.iter_mut().flat_map(|(_, rows)| rows) {
+            row.age(ms);
+        }
     }
 
     /// The groups, in the stations' order.
@@ -224,6 +255,7 @@ impl Panel {
 
 /// A column of the Leitstand table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Column {
     Title,
     Station,
@@ -256,6 +288,13 @@ impl Board {
         };
         board.sort_rows();
         board
+    }
+
+    /// Moves the runtimes of open orders on by `ms`, the time since the board was read.
+    pub fn age(&mut self, ms: u64) {
+        for row in &mut self.rows {
+            row.age(ms);
+        }
     }
 
     /// The strip: each station with how many orders stand there.
@@ -367,6 +406,16 @@ impl QuotaLine {
     }
 }
 
+/// What the fleet's median wait rests on, which tells two medians apart whenever they were read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Wait {
+    /// It ended after so many milliseconds.
+    Took(u64),
+    /// It goes on and counts from this wall clock, with the waits before it counted in.
+    From(u64),
+}
+
 /// The fleet line above the table (E175).
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Fleet {
@@ -379,7 +428,9 @@ pub struct Fleet {
     day_spent: Spend,
     day_budget: crate::budget::Budget,
     done_today: usize,
-    median_wait_ms: Option<u64>,
+    median_wait_ms: Option<Counted>,
+    /// Whether that wait still goes on.
+    median_wait: Option<Wait>,
     worktree_bytes: u64,
 }
 
@@ -395,13 +446,17 @@ impl Fleet {
         let failed = count(&|o| matches!(o.condition(), Condition::Failed(_)));
         let done_today =
             count(&|o| o.station() == Station::Done && o.visits().last().is_some_and(|v| v.at.wall >= day_start));
-        let mut waits: Vec<u64> = orders
+        let mut waits: Vec<(u64, Wait)> = orders
             .iter()
-            .map(|o| o.waited().ms(now.wall))
-            .filter(|ms| *ms > 0)
+            .map(|o| (o.waited().ms(now.wall), o.waited().since().is_some()))
+            .filter(|(ms, _)| *ms > 0)
+            .map(|(ms, waits)| {
+                let from = now.wall.saturating_sub(ms);
+                (ms, if waits { Wait::From(from) } else { Wait::Took(ms) })
+            })
             .collect();
         waits.sort_unstable();
-        let median_wait_ms = (!waits.is_empty()).then(|| waits[waits.len() / 2]);
+        let median = waits.get(waits.len() / 2).copied();
         let quotas = quotas
             .observations()
             .map(|o| QuotaLine {
@@ -427,8 +482,16 @@ impl Fleet {
             },
             day_budget: factory.rules().budgets().day().clone(),
             done_today,
-            median_wait_ms,
+            median_wait_ms: median.map(|(ms, _)| Counted(ms)),
+            median_wait: median.map(|(_, wait)| wait),
             worktree_bytes,
+        }
+    }
+
+    /// Moves a median wait that goes on by `ms`, the time since the line was read.
+    pub fn age(&mut self, ms: u64) {
+        if let (Some(median), Some(Wait::From(_))) = (&mut self.median_wait_ms, self.median_wait) {
+            median.0 = median.0.saturating_add(ms);
         }
     }
 
@@ -477,7 +540,7 @@ impl Fleet {
 
     /// The median of the orders' waits for the user.
     pub fn median_wait_ms(&self) -> Option<u64> {
-        self.median_wait_ms
+        self.median_wait_ms.map(|median| median.0)
     }
 
     /// The space the worktrees take.

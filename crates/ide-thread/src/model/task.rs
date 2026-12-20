@@ -2,7 +2,9 @@
 
 use std::time::{Duration, SystemTime};
 
-use serde::{Deserialize, Serialize};
+use ide_core::json::{As, Maybe, Millis, Time};
+use ide_core::unknown::readable_value;
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Where a subagent or background task stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +20,15 @@ pub enum TaskStatus {
     Stopped,
 }
 
+/// Reads a status; a task in one this version does not know has not ended.
+fn running_unless_known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TaskStatus, D::Error> {
+    readable_value(deserializer).map(|status| status.unwrap_or(TaskStatus::Running))
+}
+
+fn other_unless_known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BackgroundKind, D::Error> {
+    readable_value(deserializer).map(|kind| kind.unwrap_or_else(|| BackgroundKind::Other(String::new())))
+}
+
 impl TaskStatus {
     /// Whether it has ended.
     pub fn is_final(self) -> bool {
@@ -31,14 +42,19 @@ pub struct Subagent {
     /// The tool call that started it, or its task id when no call is known; its lane is named after this.
     pub key: String,
     /// The agent's task id for it, which stopping it names.
+    #[serde(rename = "task", alias = "task_id")]
     pub task_id: Option<String>,
     pub agent_type: Option<String>,
     /// What it is to do, in a few words.
     pub description: String,
+    #[serde(deserialize_with = "running_unless_known")]
     pub status: TaskStatus,
+    #[serde(rename = "started_ms", alias = "started", with = "As::<Time>")]
     pub started: SystemTime,
+    #[serde(rename = "ended_ms", alias = "ended", default, with = "As::<Maybe<Time>>")]
     pub ended: Option<SystemTime>,
     /// How long it has run, as the agent last reported.
+    #[serde(rename = "elapsed_ms", alias = "elapsed", with = "As::<Millis>")]
     pub elapsed: Duration,
     pub tokens: u64,
     pub tool_uses: u64,
@@ -85,14 +101,19 @@ pub struct OutputTail {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BackgroundItem {
     /// The agent's task id.
+    #[serde(rename = "task", alias = "id")]
     pub id: String,
+    #[serde(deserialize_with = "other_unless_known")]
     pub kind: BackgroundKind,
     /// What the user reads.
     pub label: String,
+    #[serde(deserialize_with = "running_unless_known")]
     pub status: TaskStatus,
     /// When it started, when known.
+    #[serde(rename = "started_ms", alias = "started", default, with = "As::<Maybe<Time>>")]
     pub started: Option<SystemTime>,
     /// When it ended, when known.
+    #[serde(rename = "ended_ms", alias = "ended", default, with = "As::<Maybe<Time>>")]
     pub ended: Option<SystemTime>,
     /// The tool call that started it.
     pub tool_call: Option<String>,
@@ -101,6 +122,7 @@ pub struct BackgroundItem {
     /// Its latest output.
     pub output: OutputTail,
     /// Whether it was moved to or started in the background.
+    #[serde(rename = "backgrounded", alias = "is_backgrounded")]
     pub is_backgrounded: bool,
     /// Whether it is housekeeping that activity indicators leave out.
     pub ambient: bool,

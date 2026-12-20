@@ -199,6 +199,21 @@ mod carried {
     }
 
     #[test]
+    fn a_lasting_command_waits_while_the_commands_file_cannot_be_read() {
+        let stage = stage(Vec::new());
+        let (cx, fake) = stage.linked("mac");
+        let dir = ide_core::testing::scratch("ran-unreadable");
+        cx.commands.ran.borrow_mut().forget_file();
+        std::fs::create_dir_all(ran::file_in(dir.path(), 1)).unwrap();
+        keep_ran_in(&cx, read_ran(dir.path(), 1));
+        let stopped = command("blind", millis_now(), stop("mac-1-2"));
+        carry_out(&cx, vec![(stopped.record(), Some(stopped.clone()))]);
+        assert_eq!(receipt(&fake, "blind"), None);
+        assert!(fake.names("delete").is_empty(), "its record stays for a later read");
+        assert!(ran::file_in(dir.path(), 1).is_dir(), "what is there stays");
+    }
+
+    #[test]
     fn commands_sent_before_the_launch_look_for_an_earlier_answer_first() {
         let stage = stage(Vec::new());
         let (cx, fake) = stage.linked("mac");
@@ -388,6 +403,7 @@ mod carried {
             workspace: workspace(),
             agent: "claude".into(),
             prompt: None,
+            images: Vec::new(),
         };
         assert_eq!(carried(&cx, new_thread), refused(no_workspace()));
         let commit = Action::Commit {
@@ -463,6 +479,7 @@ mod carried {
             workspace: second.clone(),
             agent: "claude".into(),
             prompt: Some("go".into()),
+            images: Vec::new(),
         };
         execute(&cx, "mac", &new_thread, Vec::new(), sent);
         assert_eq!(got.try_recv().ok(), Some(Forwarded::refused(not_trusted())));

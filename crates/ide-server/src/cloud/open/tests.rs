@@ -12,9 +12,12 @@ fn a_new_claude_session_gets_a_version_4_uuid() {
 use std::path::Path;
 use std::sync::Arc;
 
-use ide_companion::{Report, ReportedWorkspace};
+use ide_companion::{Device, Report, ReportedWorkspace};
+use ide_core::actor::{self, Actor};
 
 use crate::cloud::snapshot::tests::{agent as session, claude_stand_in, identity, open_terminal};
+use crate::origin::local;
+use crate::tabs::owned::{Remembered, Trust as _};
 
 fn mac() -> Identity {
     identity(Device::Mac)
@@ -33,13 +36,22 @@ fn agent(
         agent,
         prompt,
         attachments: Vec::new(),
-        key: None,
+        by: &By {
+            key: None,
+            actor: Actor::of(actor::PHONE),
+            sent: None,
+        },
     };
     agent_with(hub, identity, agents, new)
 }
 
 fn terminal(hub: &Hub, identity: &Identity, agents: &[Agent], workspace: &str, command: Option<&str>) -> Handled {
-    super::terminal(hub, identity, agents, workspace, (command, None))
+    let by = By {
+        key: None,
+        actor: Actor::of(actor::PHONE),
+        sent: None,
+    };
+    super::terminal(hub, identity, agents, workspace, (command, &by))
 }
 
 /// A hub whose client reported the workspace of `folder`.
@@ -47,7 +59,6 @@ fn hub_with(folder: &str, remote: Option<&str>, trusted: bool) -> Arc<Hub> {
     let hub = Hub::new("9.9.9", |_| {});
     hub.tabs().report(
         1,
-        ide_wire::SESSIONS_PROTOCOL,
         Report {
             workspaces: vec![ReportedWorkspace {
                 client: "local-1".into(),
@@ -80,14 +91,16 @@ fn a_remote_workspace_starts_nothing_without_the_mac() {
 }
 
 #[test]
-fn nothing_starts_in_a_folder_the_user_does_not_trust() {
+fn nothing_starts_in_a_folder_the_user_does_not_trust_on_any_system() {
     let hub = hub_with("/w/new", None, false);
-    let why = refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut."));
-    assert_eq!(
-        agent(&hub, &mac(), &[], &workspace("/w/new"), "claude", Some("hi")),
-        why
-    );
-    assert_eq!(terminal(&hub, &mac(), &[], &workspace("/w/new"), Some("ls")), why);
+    let why = refused(not_trusted());
+    let at = workspace("/w/new");
+    for device in [Device::Mac, Device::Linux] {
+        let identity = identity(device);
+        assert_eq!(agent(&hub, &identity, &[], &at, "claude", Some("hi")), why);
+        assert_eq!(terminal(&hub, &identity, &[], &at, Some("ls")), why);
+    }
+    assert!(hub.terminals().list().is_empty() && state::agents(&hub).is_empty());
 }
 
 #[test]
@@ -99,30 +112,62 @@ fn a_workspace_the_server_does_not_have_is_refused() {
 }
 
 #[test]
-fn the_folder_of_running_work_takes_new_work_only_on_linux() {
+fn the_folder_of_running_work_takes_new_work_once_it_is_trusted() {
+    let dir = ide_core::testing::Scratch::new("open-terminal-folder");
+    let folder = std::fs::canonicalize(dir.path()).expect("resolved");
     let hub = Hub::new("9.9.9", |_| {});
+    let trust = Arc::new(Remembered::default());
+    hub.tabs().use_trust(trust.clone());
+    open_terminal(&hub, &folder, "exec cat");
+    let at = workspace(&folder.display().to_string());
+    for device in [Device::Mac, Device::Linux] {
+        let found = place(&hub, &identity(device), &[], &at).expect("found");
+        assert_eq!(found.folder, folder);
+        assert!(!found.runs() && !found.trusted, "{device:?}");
+        assert_eq!(
+            terminal(&hub, &identity(device), &[], &at, None),
+            refused(not_trusted())
+        );
+    }
     let agents = vec![session(7, "codex", "/srv/api", None, "")];
-    assert_eq!(
-        agent(&hub, &mac(), &agents, &workspace("/srv/api"), "claude", None),
-        refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut."))
-    );
     assert_eq!(
         agent(
             &hub,
             &identity(Device::Linux),
             &agents,
             &workspace("/srv/api"),
-            "gemini",
+            "claude",
             None
         ),
-        refused(t("Dieser Agent ist auf dem Server nicht installiert."))
+        refused(not_trusted()),
+        "nor where only an agent runs"
     );
-    let dir = ide_core::testing::Scratch::new("open-terminal-folder");
-    let id = open_terminal(&hub, dir.path(), "exec cat");
-    let found = place(&hub, &identity(Device::Linux), &[], &mac().ids().workspace(dir.path())).expect("found");
-    assert_eq!(found.folder, dir.path());
-    assert!(found.runs && !found.trusted);
-    hub.terminals().close(id);
+    assert_eq!(hub.terminals().list().len(), 1, "what runs there goes on");
+
+    trust.trust(&folder).expect("trusted");
+    for repeat in ["first", "a tab beside the list now keeps the folder"] {
+        let found = place(&hub, &identity(Device::Linux), &[], &at).expect("found");
+        assert!(found.runs() && found.trusted, "{repeat}");
+        assert!(matches!(
+            terminal(&hub, &identity(Device::Linux), &[], &at, None),
+            Handled::Detail(_)
+        ));
+    }
+    trust.revoke(&folder).expect("revoked");
+    assert!(!place(&hub, &mac(), &[], &at).expect("found").runs());
+    for terminal in hub.terminals().list() {
+        hub.terminals().close(terminal.id);
+    }
+}
+
+#[test]
+fn a_folder_the_client_lets_run_untrusted_starts_work_without_trust() {
+    let hub = hub_with("/w/loose", None, false);
+    let mut kept = workspace_of(&hub, &mac().ids(), &workspace("/w/loose")).expect("kept");
+    assert!(!place_of(&kept).expect("a place").runs());
+    kept.runs_untrusted = true;
+    let place = place_of(&kept).expect("a place");
+    assert!(place.runs() && !place.trusted, "it runs, its hooks and settings do not");
 }
 
 #[test]
@@ -167,6 +212,7 @@ fn the_server_launches_claude_codex_and_opencode_in_the_folder() {
 fn a_launch_starts_on_the_agents_thread_or_says_it_did_not() {
     let dir = ide_core::testing::Scratch::new("open-start");
     let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().list_for_test(dir.path(), true);
     let mut missing = claude_stand_in(dir.path());
     missing.path = PortablePath::Claude {
         program: dir.path().join("nowhere"),
@@ -212,6 +258,7 @@ fn the_iphones_mode_without_a_client_wins_over_the_apps_and_the_rest_stays() {
 fn a_start_whose_answer_comes_late_is_unclear_and_its_session_ended() {
     let dir = ide_core::testing::Scratch::new("open-start-late");
     let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().list_for_test(dir.path(), true);
     let held = hub.agents().hold();
     let (launched, late) = start_within(&hub, &claude_stand_in(dir.path()), Duration::from_millis(1));
     assert_eq!(launched, Launched::Unclear, "no answer in time is no refusal (C14)");
@@ -232,15 +279,20 @@ fn a_new_thread_or_terminal_repeated_under_its_command_opens_one_tab() {
     let linux = identity(Device::Linux);
     let workspace_id = hub.tabs().list_for_test(dir.path(), true);
     let shown = linux.ids().workspace(dir.path());
-    let open = || super::terminal(&hub, &linux, &[], &shown, (None, Some("c-1")));
+    let by = By {
+        key: Some("c-1"),
+        actor: Actor::of(actor::PHONE),
+        sent: None,
+    };
+    let open = || super::terminal(&hub, &linux, &[], &shown, (None, &by));
     assert!(matches!(open(), Handled::Detail(_)));
     assert!(matches!(open(), Handled::Detail(_)), "the repeat finds the tab");
     let lists = hub.tabs().tab_lists(Some(&workspace_id)).expect("listed");
     assert_eq!(lists[0].tabs.len(), 1, "one tab for one command (C8)");
-    assert_eq!(lists[0].tabs[0].key.as_deref(), Some("c-1"));
+    assert_eq!(lists[0].tabs[0].once.as_deref(), Some("c-1"));
     let tab = opened_by(&hub, "c-1").expect("found by the command");
     assert_eq!(tab, lists[0].tabs[0].id);
-    crate::tabs::serve::close(&hub, &tab);
+    crate::tabs::serve::close(&hub, &tab, &local());
     assert_eq!(
         open(),
         Handled::Refused(t("Die Sitzung gibt es auf dem Server nicht mehr.").to_owned()),

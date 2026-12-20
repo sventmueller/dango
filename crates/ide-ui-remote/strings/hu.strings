@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "A frissítés telepítve van, de a szerver még a régi verziót futtatja.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Az újraindítás leállítja, ami most fut benne: {}.";
 "Jetzt neu starten" = "Újraindítás most";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "A futó terminálok, ügynökök és munkarendelések vele együtt leállnak.";
-"Später" = "Később";
 "Wenn fertig" = "Ha kész";
 "{} Server auf {} neu starten?" = "Újraindítja a(z) {} szervert itt: {}?";
 "{} Server auf {} nicht neu gestartet" = "A(z) {} szerver nem indult újra itt: {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Most nem tudja megmondani, mi minden fut benne; az újraindítás leállítja.";

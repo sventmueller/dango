@@ -67,8 +67,11 @@ struct Loop {
 impl Loop {
     fn answer(&self, call: HandleCall) -> Option<HandleReply> {
         let call: HandleCall = serde_json::from_str(&serde_json::to_string(&call).ok()?).ok()?;
-        let HandleCall::Manage { place, call } = call else {
-            return None;
+        let (place, call) = match call {
+            HandleCall::Manage { place, call } => (place, call),
+            HandleCall::IsReady => return Some(HandleReply::Flag(true)),
+            HandleCall::IsEnded => return Some(HandleReply::Flag(false)),
+            _ => return None,
         };
         self.places.lock().unwrap().push(place);
         let (tx, rx) = channel();
@@ -186,7 +189,7 @@ fn calls_and_replies_cross_as_json_text_unchanged() {
             tokens_used: 3,
             seconds_used: 4,
         }))),
-        ManageReply::Facts(Ok(Box::new(Facts::of(&Fake::default())))),
+        ManageReply::Abilities(Ok(Box::new(Facts::of(&Fake::default())))),
     ];
     for reply in replies {
         let text = serde_json::to_string(&reply).unwrap();

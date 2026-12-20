@@ -1,0 +1,5 @@
+[
+{"outcome":"done","detail":{"any":1},"asset":"text","unclear":true},
+{"outcome":{"refused":"text"},"detail":{"any":1},"asset":null,"unclear":true},
+{"outcome":"done","detail":{"any":1},"asset":null,"unclear":true}
+]

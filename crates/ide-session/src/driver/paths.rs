@@ -4,6 +4,7 @@
 use ide_agent_core::{AgentError, AgentSession, Choice, PermissionAnswer};
 use ide_thread::{EntryKind, PermissionOption, PermissionRequest};
 
+use super::requests::pending;
 use super::{AnswerError, Driver};
 use crate::PathKind;
 
@@ -37,7 +38,7 @@ impl Driver {
     /// for the whole session, or with none, which dismisses it; on the paths whose answer is one of the request's
     /// options, and on Claude's, whose answer allows or refuses, as the option says.
     pub fn answer_option(&mut self, request: &str, option: Option<usize>) -> Result<(), AnswerError> {
-        let Some(EntryKind::PermissionRequest(asked)) = self.pending(request) else {
+        let Some(EntryKind::PermissionRequest(asked)) = pending(&self.backend, request) else {
             return Err(AnswerError::NoRequest(request.into()));
         };
         let choice = option.map_or(Choice::Dismiss, Choice::Option);
@@ -52,16 +53,27 @@ impl Driver {
     /// The modes and settings the session lets the user choose, as an ACP agent's; `None` where the path has its
     /// own, as Claude has.
     pub fn settings(&self) -> Option<ide_thread::Capabilities> {
-        self.backend.settings()
+        match self.halt.held_settings() {
+            Some(held) => Some(held.clone()),
+            None => self.backend.settings(),
+        }
     }
 
     /// Switches the session to the mode `mode` of its settings; the path's words where it cannot.
-    pub fn set_mode(&self, mode: &str) -> Result<(), AgentError> {
+    pub fn set_mode(&mut self, mode: &str) -> Result<(), AgentError> {
+        let held = self.halt.hold_mode(mode);
+        if let Some(held) = self.kept(held) {
+            return held;
+        }
         self.backend.set_mode(mode)
     }
 
     /// Sets the setting `option` of its settings to `value`; the path's words where it cannot.
-    pub fn set_option(&self, option: &str, value: &str) -> Result<(), AgentError> {
+    pub fn set_option(&mut self, option: &str, value: &str) -> Result<(), AgentError> {
+        let held = self.halt.hold_option(option, value);
+        if let Some(held) = self.kept(held) {
+            return held;
+        }
         self.backend.set_option(option, value)
     }
 }
@@ -83,7 +95,7 @@ fn claude_answer(asked: &PermissionRequest, choice: Choice) -> Option<Permission
             always: vec![*suggestion],
         }),
         PermissionOption::Deny => Some(deny()),
-        PermissionOption::DenyAlways => None,
+        PermissionOption::DenyAlways | PermissionOption::Unknown(_) => None,
     }
 }
 
@@ -106,6 +118,7 @@ mod tests {
             options,
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         }
     }
 

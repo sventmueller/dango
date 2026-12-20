@@ -1,16 +1,16 @@
 //! The agent and terminal tabs the server keeps per workspace (docs/phase-30.md, E436): their ids, order and revision,
-//! as clients list, name, order and register them, and how a report of a client takes them in (E443).
+//! as clients list, name, order and register them, and how a report of a client takes them in.
 
 use ide_companion::{Backing, Kind};
 use ide_core::LockRepairing;
+use ide_core::actor::Actor;
 use ide_wire::{KnownTab, TabEntry, TabKind, TabList};
 
 use super::owned::Refusal;
-use super::{KEPT_LOCK, Kept, Start, Tab, Tabs, Workspace};
+use super::{Closed, KEPT_LOCK, Kept, Start, Tab, Tabs, Workspace};
 
 impl Tab {
-    /// A tab of the server's own, opened in a workspace before what it runs started; it waits for an older client to
-    /// adopt it (E443).
+    /// A tab of the server's own, opened in a workspace before what it runs started.
     pub(crate) fn kept_new(kind: Kind, title: &str, agent: Option<String>, start: Option<Start>) -> Tab {
         let backing = match kind {
             Kind::Terminal => Backing::Terminal(0),
@@ -20,7 +20,7 @@ impl Tab {
             id: super::owned::new_id(),
             stopped: true,
             start,
-            ..Tab::pending(kind, title, backing, agent, None)
+            ..Tab::new(kind, title, backing, agent, None)
         }
     }
 
@@ -55,7 +55,7 @@ pub(crate) fn entry(workspace: &Workspace, tab: &Tab) -> TabEntry {
         session: tab.session.filter(|_| !tab.stopped),
         terminal: tab.terminal(),
         trusted: workspace.trusted,
-        key: tab.key.clone(),
+        once: tab.key.clone(),
     }
 }
 
@@ -67,7 +67,6 @@ pub(crate) fn list_of(workspace: &Workspace, epoch: &str) -> TabList {
         tabs: (workspace.tabs.iter().filter(|tab| tab.kept()))
             .map(|tab| entry(workspace, tab))
             .collect(),
-        reported: workspace.live.as_ref().is_some_and(super::Live::reports_tabs),
         epoch: epoch.to_owned(),
     }
 }
@@ -82,7 +81,7 @@ pub(super) fn count_changes(before: &Kept, after: &mut Kept) -> Vec<(String, u64
             .find(|w| w.id == workspace.id)
             .map(|w| list_of(w, ""));
         let differs = match was {
-            Some(was) => (was.tabs, was.reported) != (now.tabs, now.reported),
+            Some(was) => was.tabs != now.tabs,
             None => !now.tabs.is_empty(),
         };
         if differs {
@@ -106,45 +105,30 @@ pub(super) fn index_of_place(workspace: &Workspace, place: Option<usize>) -> usi
     }
 }
 
-/// The tabs of a workspace once a client of `protocol` reported `reported`, each with the server's id it names: a
-/// reported tab the server keeps gains what the client says of it. A client older than protocol 4 orders them and
-/// closed those it showed and no longer reports, as before; the server's tabs no client showed stay (E443). For a
-/// newer client the server's tabs stay as they are, in their order, followed by what only the client has.
-pub(super) fn merged(mut known: Vec<Tab>, reported: Vec<(Option<String>, Tab)>, protocol: u32) -> Vec<Tab> {
-    let older = protocol < ide_wire::TABS_PROTOCOL;
-    let mut shown: Vec<Tab> = Vec::new();
+/// The tabs of a workspace once a client reported `reported`, each with the server's id it names: the server's tabs
+/// stay as they are, in their order, and gain what the client says of them, followed by what only the client has.
+pub(super) fn merged(mut known: Vec<Tab>, reported: Vec<(Option<String>, Tab)>) -> Vec<Tab> {
+    let mut own: Vec<Tab> = Vec::new();
     let mut matched: Vec<String> = Vec::new();
     for (id, mut tab) in reported {
         let found = (known.iter()).position(|k| id.as_deref().is_some_and(|id| k.id == id) || k.same(&tab));
         let Some(at) = found else {
-            shown.push(tab);
+            own.push(tab);
             continue;
         };
         let Some(known_tab) = known.get_mut(at) else {
             continue;
         };
         if known_tab.kept() {
-            if older {
-                // A client older than protocol 4 names its tabs itself and the server never hears a rename of it.
-                known_tab.title = tab.title;
-            }
             known_tab.client = tab.client;
-            known_tab.pending = false;
             matched.push(known_tab.id.clone());
-            if older {
-                shown.push(known.remove(at));
-            }
         } else {
             tab.session = known.remove(at).session;
-            shown.push(tab);
+            own.push(tab);
         }
     }
-    if older {
-        shown.extend((known.into_iter()).filter(|tab| tab.pending || (tab.kept() && tab.client.is_none())));
-        return shown;
-    }
     let mut tabs: Vec<Tab> = (known.into_iter())
-        .filter(|tab| tab.kept() || tab.pending)
+        .filter(Tab::kept)
         .map(|mut tab| {
             if !matched.contains(&tab.id) {
                 tab.client = None;
@@ -152,7 +136,7 @@ pub(super) fn merged(mut known: Vec<Tab>, reported: Vec<(Option<String>, Tab)>, 
             tab
         })
         .collect();
-    tabs.extend(shown);
+    tabs.extend(own);
     tabs
 }
 
@@ -184,30 +168,31 @@ impl Tabs {
         self.tab(id).map(|(workspace, tab)| entry(&workspace, &tab))
     }
 
-    /// Takes the server's tab `id` off its workspace, as a client closed it, and gives it; its open's key is
-    /// remembered as closed. `None` when it is gone already or the change could not be kept.
-    pub(crate) fn take_tab(&self, id: &str) -> Option<Tab> {
-        self.taken(id, true)
+    /// Takes the server's tab `id` off its workspace, as `by` closed it, and gives it; its open's key is remembered as
+    /// closed. `None` when it is gone already, and a refusal when the change could not be kept.
+    pub(crate) fn take_tab(&self, id: &str, by: &Actor) -> Result<Option<Tab>, Refusal> {
+        self.taken(id, Some(by))
     }
 
     /// Takes the server's tab `id` off its workspace as it did not start, so its open may come again.
     pub(crate) fn discard_tab(&self, id: &str) -> Option<Tab> {
-        self.taken(id, false)
+        self.taken(id, None).ok().flatten()
     }
 
-    fn taken(&self, id: &str, closed: bool) -> Option<Tab> {
-        let taken = self.commit(|kept| {
+    fn taken(&self, id: &str, closed: Option<&Actor>) -> Result<Option<Tab>, Refusal> {
+        self.commit(|kept| {
             let taken = kept.workspaces.iter_mut().find_map(|workspace| {
                 let at = workspace.tabs.iter().position(|tab| tab.kept() && tab.id == id)?;
                 Some(workspace.tabs.remove(at))
             });
             kept.workspaces.retain(Workspace::stays);
-            if closed && let Some(key) = taken.as_ref().and_then(|tab| tab.key.clone()) {
-                remember_closed(kept, key);
+            if let Some(by) = closed
+                && let Some(key) = taken.as_ref().and_then(|tab| tab.key.clone())
+            {
+                remember_closed(kept, key, by.clone());
             }
             Ok(taken)
-        });
-        taken.ok().flatten()
+        })
     }
 
     /// Changes the server's tab `id` with `change`, as long as its workspace's tabs are still at `revision`.
@@ -231,8 +216,8 @@ impl Tabs {
         })
     }
 
-    /// Names the server's tab `id` anew, as long as its workspace's tabs are still at `revision`.
-    pub(crate) fn rename_tab(&self, id: &str, title: &str, revision: u64) -> Result<(), Refusal> {
+    /// Names the server's tab `id` anew for `by`, as long as its workspace's tabs are still at `revision`.
+    pub(crate) fn rename_tab(&self, id: &str, title: &str, revision: u64, by: &Actor) -> Result<(), Refusal> {
         let title = title.trim();
         if title.is_empty() {
             return Err(Refusal::Refused("a tab needs a title".into()));
@@ -240,29 +225,33 @@ impl Tabs {
         self.change_tab(id, revision, |workspace, at| {
             if let Some(tab) = workspace.tabs.get_mut(at) {
                 tab.title = title.to_owned();
+                tab.changed_by = Some(by.clone());
             }
             Ok(())
         })
     }
 
-    /// Puts the server's tab `id` at place `to` among its workspace's tabs, as long as they are still at `revision`.
-    pub(crate) fn move_tab(&self, id: &str, to: usize, revision: u64) -> Result<(), Refusal> {
+    /// Puts the server's tab `id` at place `to` among its workspace's tabs for `by`, as long as they are still at
+    /// `revision`.
+    pub(crate) fn move_tab(&self, id: &str, to: usize, revision: u64, by: &Actor) -> Result<(), Refusal> {
         self.change_tab(id, revision, |workspace, at| {
-            let moving = workspace.tabs.remove(at);
+            let mut moving = workspace.tabs.remove(at);
+            moving.changed_by = Some(by.clone());
             let place = index_of_place(workspace, Some(to));
             workspace.tabs.insert(place, moving);
             Ok(())
         })
     }
 
-    /// Records that the server's tab `id` runs on `backing`, its agent session being `session`, and gives it as
-    /// clients list it.
+    /// Records that `by` started the server's tab `id`, which runs on `backing`, its agent session being `session`, and
+    /// gives it as clients list it.
     pub(crate) fn started(
         &self,
         id: &str,
         backing: Backing,
         session: Option<u64>,
         start: Option<Start>,
+        by: &Actor,
     ) -> Option<TabEntry> {
         self.change(|kept| {
             let workspace =
@@ -271,6 +260,7 @@ impl Tabs {
             tab.backing = backing;
             tab.session = session;
             tab.stopped = false;
+            tab.changed_by = Some(by.clone());
             if start.is_some() {
                 tab.start = start;
             }
@@ -308,9 +298,9 @@ impl Tabs {
         });
     }
 
-    /// Marks the server's tabs of agent session `session`, which a client ended, as stopped, so starting such a tab
-    /// starts it anew instead of naming the ended session.
-    pub(crate) fn session_ended(&self, session: u64) {
+    /// Marks the server's tabs of agent session `session`, which `by` ended, as stopped, so starting such a tab starts
+    /// it anew instead of naming the ended session.
+    pub(crate) fn session_ended(&self, session: u64, by: &Actor) {
         let shown = {
             let kept = self.kept.lock_repairing(KEPT_LOCK, |_| {});
             (kept.workspaces.iter().flat_map(|w| w.tabs.iter())).any(|tab| tab.kept() && tab.session == Some(session))
@@ -323,31 +313,33 @@ impl Tabs {
             for tab in tabs.filter(|tab| tab.kept() && tab.session == Some(session)) {
                 tab.session = None;
                 tab.stopped = true;
+                tab.changed_by = Some(by.clone());
             }
         });
     }
 
-    /// Puts the tab a client opened without the server on the list of workspace `known.workspace`, or gives the one
+    /// Puts the tab `by` opened without the server on the list of workspace `known.workspace`, or gives the one
     /// the server has of the same session, terminal or conversation (R162); `start` starts it again after a restart.
-    pub(crate) fn register(&self, known: KnownTab, start: Option<Start>) -> Result<TabEntry, Refusal> {
+    pub(crate) fn register(&self, known: KnownTab, start: Option<Start>, by: &Actor) -> Result<TabEntry, Refusal> {
+        let kind = kind_of(&known.kind)
+            .ok_or_else(|| Refusal::Refused("the server does not know this kind of tab".to_owned()))?;
         self.commit(|kept| {
             let workspace = (kept.workspaces.iter_mut())
                 .find(|w| w.owned() && w.id == known.workspace)
                 .ok_or(Refusal::Unknown)?;
-            let keyed = |tab: &Tab| tab.kept() && known.key.is_some() && tab.key == known.key;
+            let keyed = |tab: &Tab| tab.kept() && known.opened_once.is_some() && tab.key == known.opened_once;
             let found = (workspace.tabs.iter().position(keyed))
                 .or_else(|| workspace.tabs.iter().position(|tab| registered_as(tab, &known)));
             let at = match found {
                 Some(at) => at,
                 None => {
-                    workspace
-                        .tabs
-                        .push(Tab::kept_new(kind_of(known.kind), &known.title, None, None));
+                    workspace.tabs.push(Tab::kept_new(kind, &known.title, None, None));
                     workspace.tabs.len() - 1
                 }
             };
             let tab = workspace.tabs.get_mut(at).ok_or(Refusal::Unknown)?;
             take_known(tab, known, start);
+            tab.opened_by.get_or_insert_with(|| by.clone());
             let tab = tab.clone();
             Ok(entry(workspace, &tab))
         })
@@ -358,32 +350,35 @@ impl Tabs {
 const CLOSED_FOR_SECS: u64 = 7 * 24 * 60 * 60;
 const CLOSED_AT_MOST: usize = 1024;
 
-/// Remembers that the tab the open of `key` made was closed, forgetting keys past their time or beyond the count.
-fn remember_closed(kept: &mut Kept, key: String) {
+/// Remembers that `by` closed the tab the open of `key` made, forgetting keys past their time or beyond the count.
+pub(super) fn remember_closed(kept: &mut Kept, key: String, by: Actor) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    kept.closed.retain(|_, at| now.saturating_sub(*at) < CLOSED_FOR_SECS);
+    kept.closed
+        .retain(|_, closed| now.saturating_sub(closed.at) < CLOSED_FOR_SECS);
     while kept.closed.len() >= CLOSED_AT_MOST {
         let oldest = (kept.closed.iter())
-            .min_by_key(|(_, at)| **at)
+            .min_by_key(|(_, closed)| closed.at)
             .map(|(key, _)| key.clone());
         let Some(oldest) = oldest else { break };
         kept.closed.remove(&oldest);
     }
-    kept.closed.insert(key, now);
+    kept.closed.insert(key, Closed { at: now, by: Some(by) });
 }
 
-fn kind_of(kind: TabKind) -> Kind {
+/// `None` for a kind of a newer client.
+fn kind_of(kind: &TabKind) -> Option<Kind> {
     match kind {
-        TabKind::Agent => Kind::Agent,
-        TabKind::Terminal => Kind::Terminal,
+        TabKind::Agent => Some(Kind::Agent),
+        TabKind::Terminal => Some(Kind::Terminal),
+        TabKind::Unknown(_) => None,
     }
 }
 
 /// Whether `tab` is the one `known` registers: the same running terminal, session or conversation.
 fn registered_as(tab: &Tab, known: &KnownTab) -> bool {
-    if tab.kind != kind_of(known.kind) {
+    if Some(tab.kind) != kind_of(&known.kind) {
         return false;
     }
     let terminal = known.terminal.is_some()
@@ -399,7 +394,6 @@ fn take_known(tab: &mut Tab, known: KnownTab, start: Option<Start>) {
     if !tab.kept() {
         tab.id = super::owned::new_id();
     }
-    tab.pending = false;
     if tab.agent.is_none() {
         tab.agent = known.agent;
     }
@@ -407,7 +401,7 @@ fn take_known(tab: &mut Tab, known: KnownTab, start: Option<Start>) {
         tab.start = start;
     }
     if tab.key.is_none() {
-        tab.key = known.key;
+        tab.key = known.opened_once;
     }
     if let Some(terminal) = known.terminal {
         tab.backing = Backing::Terminal(terminal);

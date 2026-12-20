@@ -160,9 +160,26 @@ pub(crate) fn left_out(cx: &AppContext, folder: &Path) -> bool {
     lists.migrated.get() && lists.revision() > 0 && lists.entry_of(folder).is_none()
 }
 
+/// Whether the server answers but keeps no list of workspaces, so folders open without being on one.
+fn keeps_none(cx: &AppContext) -> bool {
+    (cx.server().client()).is_some_and(|client| !client.can(ide_wire::capability::WORKSPACES))
+}
+
+/// Why the list cannot change now.
+pub(crate) fn why_not_live(cx: &AppContext) -> Failure {
+    if let Some(why) = cx.server().outdated() {
+        return Failure::Refused(why.0.into());
+    }
+    if keeps_none(cx) {
+        let why = t("Der Server bietet keine Arbeitsbereiche an. Aktualisiere den Server.");
+        return Failure::Refused(why.into());
+    }
+    Failure::Unreachable
+}
+
 /// The server answers: its list is read, and the windows of the record before it owned the list go onto it once.
 pub(crate) fn connected(cx: &AppContext) {
-    cx.server_workspaces().live.set(true);
+    cx.server_workspaces().live.set(!keeps_none(cx));
     cx.server_workspaces().first_read.set(true);
     read(cx);
 }
@@ -261,9 +278,10 @@ pub(crate) fn unopened(cx: &AppContext, coming: &[PathBuf]) -> Vec<WorkspaceEntr
 
 /// Runs `then` once `folder` is a workspace on the server: at once when the list holds it, else on the main thread's
 /// next turn after the server made it, waiting a while for a server that does not answer yet (E384); the main thread
-/// never waits for the server (E197). A failure is shown, and `then` does not run.
+/// never waits for the server (E197). A failure is shown, and `then` does not run. At once as well where the server keeps
+/// no list.
 pub(crate) fn ensure(cx: &Rc<AppContext>, folder: &Path, then: impl FnOnce(&Rc<AppContext>) + 'static) {
-    if cx.server_workspaces().entry_of(folder).is_some() {
+    if cx.server_workspaces().entry_of(folder).is_some() || keeps_none(cx) {
         then(cx);
         return;
     }

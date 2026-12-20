@@ -121,6 +121,11 @@ impl Inbox {
         })
     }
 
+    /// An empty inbox whose hops flush the same session.
+    pub(crate) fn renewed(&self) -> Arc<Inbox> {
+        Inbox::new(self.session, self.wake.clone())
+    }
+
     /// What came; after a panic halfway through adding invalidations they cannot be trusted, so the next hop redraws
     /// everything.
     fn pending(&self) -> MutexGuard<'_, Pending> {

@@ -89,9 +89,9 @@ func starting(_ text: String) -> String {
 
 func colour(_ status: String) -> Color {
     switch status {
-    case "Waiting": return .orange
-    case "Failed": return .red
-    case "Running": return .green
+    case "waiting", "Waiting": return .orange
+    case "failed", "Failed": return .red
+    case "running", "Running": return .green
     default: return .secondary
     }
 }

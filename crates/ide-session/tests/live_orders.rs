@@ -747,7 +747,7 @@ fn output(call: &ToolCall) -> String {
         Some(ToolOutput::Text(text)) => text.clone(),
         Some(ToolOutput::Terminal { stdout, stderr, .. }) => format!("{stderr}\n{stdout}"),
         Some(ToolOutput::Diff { path, .. }) => format!("changed {path}"),
-        None => String::new(),
+        Some(ToolOutput::Unknown(_)) | None => String::new(),
     }
 }
 

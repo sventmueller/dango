@@ -3,8 +3,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use ide_wire::Reply;
+use ide_wire::refusal::{BUSY, NO_WORKER, NOT_RUN, UNCLEAR};
 
-use super::super::queue::{BUSY, Kind, NO_WORKER, Pending, Queued, REQUESTS, UNKNOWN};
+use super::super::queue::{Kind, Pending, Queued, REQUESTS};
 use super::super::{Agents, Answer};
 use super::*;
 
@@ -18,9 +19,10 @@ fn reply() -> (Answer, mpsc::Receiver<Reply>) {
     (answer, heard)
 }
 
-fn reason(reply: Reply) -> String {
+/// The code of the refusal `reply`.
+fn code(reply: Reply) -> String {
     match reply {
-        Reply::Refused { reason } => reason,
+        Reply::Refused(why) => why.code,
         other => panic!("not refused: {other:?}"),
     }
 }
@@ -31,8 +33,15 @@ fn hold(agents: &Agents) -> mpsc::Sender<()> {
 
 fn sessions(agents: &Agents) -> Reply {
     let (answer, heard) = reply();
-    agents.list(answer);
+    agents.session_list(answer);
     heard.recv_timeout(WAIT).expect("the list is answered")
+}
+
+fn listed(agents: &Agents) -> Vec<ide_wire::SessionEntry> {
+    match sessions(agents) {
+        Reply::SessionList(list) => list.sessions,
+        other => panic!("no list: {other:?}"),
+    }
 }
 
 /// A request that counts how often it ran and answers `Done`.
@@ -50,11 +59,11 @@ fn counted(agents: &Agents, kind: Kind, runs: &Arc<AtomicUsize>) -> mpsc::Receiv
 fn a_thread_that_does_not_start_refuses_and_the_next_call_starts_one() {
     let mut agents = Agents::new(Weak::new());
     agents.spawner = |_| Err(std::io::Error::other("no thread"));
-    assert_eq!(reason(sessions(&agents)), NO_WORKER);
+    assert_eq!(code(sessions(&agents)), NO_WORKER);
     assert!(agents.worker.lock_ignoring_poison().is_none());
 
     agents.spawner = thread;
-    assert_eq!(sessions(&agents), Reply::Sessions(Vec::new()));
+    assert_eq!(listed(&agents), []);
 }
 
 #[test]
@@ -72,7 +81,7 @@ fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on() {
     let ended = counted(&agents, Kind::Control, &runs);
     drop(release);
 
-    assert_eq!(reason(failed.recv_timeout(WAIT).unwrap()), UNKNOWN);
+    assert_eq!(code(failed.recv_timeout(WAIT).unwrap()), UNCLEAR);
     assert!(
         failed.recv_timeout(Duration::from_millis(100)).is_err(),
         "answered once"
@@ -88,7 +97,7 @@ fn a_job_that_panics_is_answered_once_and_those_behind_it_run_on() {
         }),
     ));
     assert_eq!(generation.recv_timeout(WAIT).unwrap(), 0, "the book stays");
-    assert_eq!(sessions(&agents), Reply::Sessions(Vec::new()));
+    assert_eq!(listed(&agents), []);
     assert_eq!(panicked.load(Ordering::SeqCst), 1, "the failed job is not run again");
     assert_eq!(runs.load(Ordering::SeqCst), 2, "each waiting job ran once");
 }
@@ -104,7 +113,7 @@ fn a_session_whose_agent_goes_away_mid_call_ends_the_call_without_an_answer() {
     let callback = kept.recv_timeout(WAIT).unwrap();
     assert!(heard.recv_timeout(Duration::from_millis(100)).is_err());
     drop(callback);
-    assert_eq!(reason(heard.recv_timeout(WAIT).unwrap()), UNKNOWN);
+    assert_eq!(code(heard.recv_timeout(WAIT).unwrap()), UNCLEAR);
 }
 
 #[test]
@@ -117,9 +126,9 @@ fn a_thread_that_ended_refuses_what_waited_and_the_next_call_starts_one() {
         .ok()
         .unwrap();
     drop(Gone(&queue));
-    assert_eq!(reason(heard.recv_timeout(WAIT).unwrap()), NOT_RUN);
+    assert_eq!(code(heard.recv_timeout(WAIT).unwrap()), NOT_RUN);
     *agents.worker.lock_ignoring_poison() = Some(queue);
-    assert_eq!(sessions(&agents), Reply::Sessions(Vec::new()));
+    assert_eq!(listed(&agents), []);
 }
 
 #[test]
@@ -138,9 +147,9 @@ fn under_backpressure_the_limits_hold_order_is_kept_and_ending_gets_through() {
         answers.push(heard);
     }
     let (answer, refused) = reply();
-    agents.list(answer);
+    agents.session_list(answer);
     assert_eq!(
-        reason(refused.recv_timeout(WAIT).unwrap()),
+        code(refused.recv_timeout(WAIT).unwrap()),
         BUSY,
         "refused at once, not dropped"
     );

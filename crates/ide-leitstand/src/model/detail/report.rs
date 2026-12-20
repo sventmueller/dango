@@ -2,6 +2,7 @@
 //! checks passed, the costs, and only those deviations that bear on the judgement; below, folded, the notes that do
 //! not, commit, fingerprint, the checks' logs, the review rounds and where each turn's work came from.
 
+use ide_core::json::{As, List, Maybe, named_fields};
 use ide_factory::evidence::{Deviation, Evidence, GateRecord};
 use ide_factory::order::Order;
 use ide_factory::verdict::{Judgement, RoundOutcome};
@@ -10,8 +11,17 @@ use splat_i18n::{t, tf};
 use super::super::list::agent;
 use super::super::words;
 
+named_fields! {
+    Checks { passed: usize, total: usize }
+}
+
+named_fields! {
+    Finding { file: String, line: Option<u32>, text: String }
+}
+
 /// How the reviewer judged a criterion, or that it has not yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Mark {
     Met,
     NotMet,
@@ -71,6 +81,7 @@ impl Criterion {
 pub struct Report {
     criteria: Vec<Criterion>,
     /// Checks passed and checks that ran, once any ran.
+    #[serde(default, with = "As::<Maybe<Checks>>")]
     checks: Option<(usize, usize)>,
     deviations: Vec<String>,
     notes: Vec<String>,
@@ -81,6 +92,7 @@ pub struct Report {
     costs: Vec<String>,
     provenance: Vec<String>,
     /// The last round's findings: file, line and words.
+    #[serde(with = "As::<List<Finding>>")]
     findings: Vec<(String, Option<u32>, String)>,
 }
 

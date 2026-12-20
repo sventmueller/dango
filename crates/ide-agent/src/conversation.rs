@@ -115,6 +115,31 @@ impl Block {
     }
 }
 
+/// What the model reads of a call whose turn was ended while it ran.
+const ENDED: &str = "The user ended the agent while this call ran; it may have taken effect.";
+
+/// The results of the calls the last of `messages` makes, which no turn will answer any more and without which no
+/// provider takes the conversation again.
+pub(crate) fn unanswered(messages: &[Message]) -> Option<Message> {
+    let last = messages.last().filter(|last| last.role == Role::Assistant)?;
+    let results: Vec<Block> = (last.content.iter())
+        .filter_map(|block| match block {
+            Block::ToolUse { id, name, .. } => Some(Block::ToolResult {
+                tool_use_id: id.clone(),
+                name: name.clone(),
+                content: ENDED.into(),
+                is_error: true,
+                note: None,
+            }),
+            _ => None,
+        })
+        .collect();
+    (!results.is_empty()).then_some(Message {
+        role: Role::User,
+        content: results,
+    })
+}
+
 /// Consecutive messages of the same role as one, which every protocol takes.
 pub(crate) fn merged(messages: &[Message]) -> Vec<Message> {
     let mut out: Vec<Message> = Vec::with_capacity(messages.len());
@@ -130,6 +155,36 @@ pub(crate) fn merged(messages: &[Message]) -> Vec<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calls_no_turn_answers_any_more_get_a_failed_result_and_nothing_else_does() {
+        let call = |id: &str| Block::ToolUse {
+            id: id.into(),
+            name: "bash".into(),
+            input: serde_json::json!({}),
+            signature: None,
+            invalid: None,
+        };
+        let asked = Message {
+            role: Role::Assistant,
+            content: vec![call("t1"), call("t2")],
+        };
+        let answer = unanswered(&[Message::user("hi"), asked]).expect("two calls wait");
+        assert_eq!(answer.role, Role::User);
+        let failed: Vec<&str> = (answer.content.iter())
+            .filter_map(|block| match block {
+                Block::ToolResult {
+                    tool_use_id,
+                    is_error: true,
+                    ..
+                } => Some(tool_use_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failed, ["t1", "t2"]);
+        assert!(unanswered(&[Message::user("hi")]).is_none());
+        assert!(unanswered(&[]).is_none());
+    }
 
     #[test]
     fn a_conversation_survives_storage_but_an_invalid_input_does_not() {

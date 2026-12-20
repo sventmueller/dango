@@ -5,3 +5,4 @@
 "OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode zatím nemá žádný model. Připojte poskytovatele příkazem „opencode auth login“ v Terminálu.";
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Výchozí";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Není jasné, zda agent zprávu přijal. Než ji odešlete znovu, podívejte se do konverzace.";

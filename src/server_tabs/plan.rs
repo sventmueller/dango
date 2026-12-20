@@ -68,7 +68,7 @@ impl Shown {
             session: None,
             terminal: self.terminal,
             launch: None,
-            key: match &self.local {
+            opened_once: match &self.local {
                 Local::Agent(thread) => Some(agent_key(thread)),
                 Local::Terminal(_) => None,
             },
@@ -122,10 +122,12 @@ impl Kept {
         })
     }
 
-    /// Whether the Mac closed the tab `id` of `workspace` in `server` and the server has not taken it yet.
+    /// Whether the Mac closed the tab `id` of `workspace` in `server` and the server has not taken it yet; a tab closed
+    /// before any list showed it has no known workspace.
     pub(crate) fn is_closing(&self, server: Option<&Path>, workspace: &str, id: &str) -> bool {
+        let of_workspace = |closing: &Closing| closing.workspace.is_empty() || closing.workspace == workspace;
         (self.closing.iter())
-            .any(|closing| closing.server.as_deref() == server && closing.workspace == workspace && closing.id == id)
+            .any(|closing| closing.server.as_deref() == server && closing.id == id && of_workspace(closing))
     }
 
     /// The closes of `server` to send again as `lists` of it read now: those whose tab a list still shows, and those
@@ -160,7 +162,7 @@ impl Kept {
 }
 
 /// One thing the Mac does to follow the list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Step {
     /// Its tab `Local` is the server's tab of this id.
     Bind(String, Local),
@@ -223,7 +225,8 @@ pub(crate) fn plan(list: &TabList, server: Option<&Path>, shown: &[Shown], kept:
     }
     let fresh = bind(list, shown, kept, &mut steps);
     for entry in &list.tabs {
-        if !kept.bound.contains_key(&entry.id) && !kept.is_closing(server, &list.workspace, &entry.id) {
+        let known = !matches!(entry.kind, TabKind::Unknown(_));
+        if known && !kept.bound.contains_key(&entry.id) && !kept.is_closing(server, &list.workspace, &entry.id) {
             steps.push(Step::Open(entry.clone()));
         }
     }
@@ -244,16 +247,16 @@ pub(crate) fn plan(list: &TabList, server: Option<&Path>, shown: &[Shown], kept:
     steps
 }
 
-/// Binds the Mac's tabs the server has by the key the Mac opened them under (F4), the same conversation or terminal,
-/// and pairs restored terminals that did not start yet with the server's stopped ones, in order, so neither side
-/// doubles them (R162). A tab bound here takes the server's title, which may have changed while the Mac was away
-/// (C21); the ids bound.
 /// Whether the server runs the terminal `tab` showed; a restored view keeps the number of one the server lost.
 fn runs_there(list: &TabList, tab: &Shown) -> bool {
     tab.terminal
         .is_some_and(|terminal| (list.tabs.iter()).any(|entry| entry.terminal == Some(terminal)))
 }
 
+/// Binds the Mac's tabs the server has by the key the Mac opened them under (F4), the same conversation or terminal,
+/// and pairs restored terminals that did not start yet with the server's stopped ones, in order, so neither side
+/// doubles them (R162). A tab bound here takes the server's title, which may have changed while the Mac was away
+/// (C21); the ids bound.
 fn bind(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>) -> HashSet<String> {
     let mut fresh = HashSet::new();
     for entry in &list.tabs {
@@ -261,7 +264,7 @@ fn bind(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>)
             continue;
         }
         let free = |tab: &&Shown| kept.tab_of(&tab.local).is_none();
-        let keyed = (entry.key.as_ref())
+        let keyed = (entry.once.as_ref())
             .and_then(|key| (shown.iter().filter(free)).find(|tab| kept.key_of(&tab.local).as_ref() == Some(key)));
         let same = keyed.or_else(|| {
             shown.iter().filter(free).find(|tab| match tab.local {

@@ -10,8 +10,11 @@ use ide_wire_net::Fingerprint;
 
 use super::{Connection, Server};
 
-/// How often a kept connection calls, well within the minute after which the server ends a silent iPhone's connection.
+/// How often a kept connection calls at least; more often where a server allows less than three times that of silence.
 const PING: Duration = Duration::from_secs(20);
+
+/// The least time between two pings, whatever a server says.
+const SHORTEST_PING: Duration = Duration::from_secs(1);
 
 type Slot = Arc<Mutex<Option<Connection>>>;
 
@@ -149,14 +152,25 @@ fn keep() -> bool {
     true
 }
 
-/// Calls every kept connection that is not in use every [`PING`], and drops those that no longer answer.
+/// Calls every kept connection that is not in use every [`PING`] or as often as a server wants, and drops those that no
+/// longer answer.
 fn ping() {
     loop {
-        std::thread::sleep(PING);
+        std::thread::sleep(pause());
         if !ping_once() {
             return;
         }
     }
+}
+
+/// How long the pings may rest, by what the servers of the kept connections allow.
+fn pause() -> Duration {
+    let slots: Vec<Slot> = pool().slots.iter().map(|(_, slot)| Arc::clone(slot)).collect();
+    let allowed = slots.iter().filter_map(|slot| {
+        let kept = slot.try_lock().ok()?;
+        Some(kept.as_ref()?.silence()? / 3)
+    });
+    allowed.fold(PING, Duration::min).max(SHORTEST_PING)
 }
 
 /// One round of [`ping`]; whether the pings go on.
@@ -172,7 +186,7 @@ fn ping_once() -> bool {
     for slot in slots {
         let Ok(mut kept) = slot.try_lock() else { continue };
         if let Some(connection) = kept.as_mut()
-            && connection.status().is_err()
+            && connection.ping().is_err()
         {
             kept.take();
         }

@@ -84,7 +84,7 @@ pub(super) fn settle(book: &mut Book, session: SessionId) {
     let Some(wanted) = book.choices.get_mut(&session) else {
         return;
     };
-    let Some(driver) = book.registry.get(session) else {
+    let Some(driver) = book.registry.get_mut(session) else {
         return;
     };
     let Some(caps) = driver.settings() else {

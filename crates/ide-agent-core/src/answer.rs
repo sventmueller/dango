@@ -1,10 +1,13 @@
 //! The user's answers to what an agent asks: a permission, a choice among a request's options, a plan.
 
+use ide_core::json::named_field;
 use ide_thread::{PermissionOption, PermissionRequest};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{AgentError, ErrorKind};
+
+named_field!(of_changes, changes);
 
 /// The user's answer to a permission request, as one of its options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +88,7 @@ pub fn can_decline(request: &PermissionRequest) -> bool {
 pub enum PlanAnswer {
     Approve,
     /// Plan again, with what to change.
-    Revise(Option<String>),
+    Revise(#[serde(with = "of_changes")] Option<String>),
     /// Do not carry it out, and end the turn.
     Reject,
 }
@@ -110,6 +113,7 @@ mod tests {
             options,
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         }
     }
 

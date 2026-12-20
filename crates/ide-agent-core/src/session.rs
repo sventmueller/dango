@@ -5,9 +5,10 @@ use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_thread::{Answer, Capabilities, PermissionRequest, Thread, UserMessage};
+use ide_thread::{Answer, Capabilities, PermissionRequest, Thread, Update, UserMessage};
 use serde_json::Value;
 
+use crate::acceptance::Acceptance;
 use crate::answer::{Choice, PermissionAnswer, PlanAnswer};
 use crate::error::AgentError;
 
@@ -35,6 +36,10 @@ macro_rules! core_calls {
 
         fn is_ended(&self) -> bool {
             self.$($core).+.is_ended()
+        }
+
+        fn tell(&self, updates: ::std::vec::Vec<::ide_thread::Update>) {
+            self.$($core).+.apply(updates);
         }
     };
     ($($core:ident).+, settings) => {
@@ -105,6 +110,23 @@ pub trait AgentSession: Any {
         false
     }
 
+    /// The key of the prompt the last of the sending calls handed to the agent, by which [`AgentSession::acceptance`]
+    /// tells of it; `None` on a path whose agent gives no sign.
+    fn handed(&self) -> Option<String> {
+        None
+    }
+
+    /// What the agent showed of the prompt `key`, as its path tells it (E474); the session reports a change with it.
+    fn acceptance(&self, _key: &str) -> Acceptance {
+        Acceptance::Open
+    }
+
+    /// A new id for a prompt, which [`UserMessage::go_as`] gives it and the agent keeps in its own record, so the
+    /// record tells later whether the prompt arrived; `None` on a path without one.
+    fn prompt_id(&self) -> Option<String> {
+        None
+    }
+
     /// Whether a prompt can carry a schema for its answer, as the factory's reviews need for their verdicts (C63).
     fn takes_schema(&self) -> bool {
         false
@@ -117,6 +139,10 @@ pub trait AgentSession: Any {
 
     /// Stops the running turn; background work goes on. Where the agent refuses, the session tells it as a failure.
     fn cancel(&self);
+
+    /// Applies `updates` to the thread beside what the agent does, as a notice the app adds; also after the end. A path
+    /// that shows none of the app's own leaves them out.
+    fn tell(&self, _updates: Vec<Update>) {}
 
     /// Ends the session and its process, which gets `grace` to end on its own before the supervisor's signals.
     fn stop(&self, grace: Duration);
@@ -252,6 +278,7 @@ mod tests {
             options,
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         }
     }
 
@@ -291,6 +318,12 @@ mod tests {
     fn what_a_path_does_not_offer_is_refused_in_words() {
         let session = Bare(thread());
         assert!(!session.busy() && !session.takes_schema());
+        assert!(session.handed().is_none() && session.prompt_id().is_none());
+        assert_eq!(
+            session.acceptance("p"),
+            Acceptance::Open,
+            "no sign is never an acceptance"
+        );
         assert!(!session.is_ready() && session.is_ended());
         assert_eq!(
             session.submit_with_schema(UserMessage::default(), Value::Null),

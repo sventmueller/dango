@@ -19,6 +19,7 @@ fn state(listen: Listen) -> NetworkState {
         listening: Vec::new(),
         fingerprint: String::new(),
         pairing: None,
+        revoked: Vec::new(),
     }
 }
 
@@ -48,7 +49,7 @@ fn the_listener_and_devices_read_as_the_server_keeps_them() {
     let read_first = read(&client).expect("the server reports its listener");
     assert!(read_first.devices.is_empty(), "nothing is paired yet");
     let settings = read_first.state.settings;
-    let changed = client.call(Call::SetNetwork(listening(settings, false)), super::super::ASK);
+    let changed = client.call(Call::SetNetwork(listening(settings.clone(), false)), super::super::ASK);
     assert!(matches!(changed, Ok(Reply::Network(_))), "{changed:?}");
     let read_again = read(&client).expect("the server still reports its listener");
     assert_eq!(read_again.state.settings, listening(settings, false));

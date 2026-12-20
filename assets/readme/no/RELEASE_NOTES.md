@@ -1,10 +1,11 @@
 ## iPhone
-- Talesamtalen om alle prosjekter er laget for bilen: En lyd avbryter den ikke lenger og teller ikke som et ord, og svarene er korte og sier først hvordan det står til.
-- Den forteller deg også hva agentene dine jobber med, og iPhone låser seg ikke selv mens du snakker.
+- Oppdater iPhone-appen sammen med Mac-appen: Begge og tjenerne bruker en ny protokoll, og der to versjoner ikke passer sammen, sier Dango hvilken side som må oppdateres.
+- En ny iPhone når tjenerne dine direkte først når du har tillatt den på Macen og sammenlignet en kode; en enhet som ikke har vært tilkoblet på 180 dager, mister tilgangen.
+- Når sammenkobling eller tilkobling til en tjener mislykkes, sier iPhone hvorfor, for eksempel feil kode, et annet sertifikat eller ikke noe svar.
 
 ## Agenter
-- En Claude-fane som ikke er synlig, stopper ikke lenger kommandoer og agenter som fortsatt kjører i bakgrunnen; hittil kunne Dango avslutte dem etter tre minutter.
-- Det du skriver mens Codex arbeider, går rett inn i den pågående runden i stedet for å vente til den er ferdig, på Mac og iPhone, slik som med Claude Code.
-- Før en økt starter på nytt, som ved sandkassebryteren eller tilbakespoling, spør Dango hvis kommandoer eller agenter fortsatt kjører i bakgrunnen, og en feil i én økt på serveren avslutter ikke lenger de andre.
-- Send-knappen virker også under diktering, på Mac og iPhone: Den avslutter dikteringen og sender teksten så snart den er klar.
-- Kontrollert mot Claude Code 2.1.352, Codex 0.179.0 og OpenCode 2.6.4.
+- En melding går ikke lenger tapt når agenten eller tjeneren avsluttes før den er tatt imot: Tjeneren kontrollerer om den kom fram og sender den på nytt, eller sier at det er uklart.
+- Hvis en agent ikke reagerer på stopp, avslutter et nytt stopp den, og den neste meldingen din fortsetter samtalen hvis agenten kan det.
+- I en mappe du ikke stoler på, starter heller ikke tjenere på Linux terminaler eller agenter lenger.
+- En fane som åpnes fra iPhone, henter ikke lenger et annet vindu fram på Macen.
+- Kontrollert mot Claude Code 2.1.353, Codex 0.179.0 og OpenCode 2.6.5.

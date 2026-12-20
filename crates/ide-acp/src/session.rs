@@ -19,7 +19,7 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest};
 use futures::channel::oneshot;
-use ide_agent_core::{AgentError, AgentSession, Core};
+use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, Prompts};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
@@ -38,6 +38,7 @@ pub mod fuzzing;
 mod handover;
 mod permission;
 mod sign_out;
+mod signs;
 
 /// How long the agent's output may stay open after its process is gone; what it wrote last is still read meanwhile.
 const EXIT_GRACE: Duration = Duration::from_secs(1);
@@ -203,6 +204,7 @@ struct State {
     asks: HashMap<String, Ask>,
     /// The fork answering a question beside the conversation, while it does.
     side: Option<aside::Side>,
+    prompts: Prompts,
 }
 
 ide_agent_core::session_state!(State);
@@ -227,16 +229,21 @@ impl Shared {
     }
 
     fn on_update(&self, notification: acp::SessionNotification) {
-        let (updates, learned) = {
+        let (updates, learned, taken) = {
             let mut state = self.core.state();
             if let Some(side) = state.side.as_mut().filter(|side| side.is(&notification.session_id)) {
                 side.take(&notification.update);
                 return;
             }
+            let taken = signs::is_of_turn(&notification.update) && state.works_on_prompt();
             let State { mapper, caps, .. } = &mut *state;
-            mapper.update(&notification.update, caps, SystemTime::now())
+            let (updates, learned) = mapper.update(&notification.update, caps, SystemTime::now());
+            (updates, learned, taken)
         };
         self.core.apply(updates);
+        if taken {
+            self.core.emit(Event::Changed(Vec::new()));
+        }
         if learned {
             self.core.emit(Event::Capabilities);
         }
@@ -345,6 +352,7 @@ impl Session {
             session: None,
             asks: HashMap::new(),
             side: None,
+            prompts: Prompts::default(),
         };
         let shared = Arc::new(Shared {
             core: Core::new("acp", supervisor, started.id, started.stderr, state, sink),
@@ -399,10 +407,13 @@ impl Session {
     /// Sends `message` as a prompt; the turn runs until the agent answers it.
     pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
         let (connection, session) = self.ready()?;
-        let (blocks, updates) = {
+        let (blocks, updates, key) = {
             let mut state = self.shared.core.state();
             let blocks = prompt::blocks(&message, &state.caps, &self.shared.launch);
-            (blocks, state.mapper.begin_turn(&message, SystemTime::now()))
+            let updates = state.mapper.begin_turn(&message, SystemTime::now());
+            let key = state.mapper.prompt_key();
+            state.prompts.hand(&key);
+            (blocks, updates, key)
         };
         self.shared.core.apply(updates);
         let shared = self.shared.clone();
@@ -416,6 +427,11 @@ impl Session {
                 }
                 let updates = {
                     let mut state = shared.core.state();
+                    let found = match &result {
+                        Ok(_) => Acceptance::Taken,
+                        Err(_) => Acceptance::Refused,
+                    };
+                    state.prompts.settle(&key, found);
                     match &result {
                         Ok(response) => {
                             let mut updates = state.mapper.end_turn(response.stop_reason, SystemTime::now());
@@ -535,6 +551,14 @@ impl AgentSession for Session {
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
         self.send(message).map(|()| None).map_err(|e| AgentError::explained(&e))
+    }
+
+    fn handed(&self) -> Option<String> {
+        self.shared.core.state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.core.state().prompts.get(key)
     }
 
     /// Asks the agent to stop the turn; open permission requests are withdrawn.

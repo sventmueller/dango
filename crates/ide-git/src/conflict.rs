@@ -102,7 +102,7 @@ pub fn conflict_stages(repo: &Repository, path: &Path) -> Result<Option<Conflict
 }
 
 /// The contents of the blobs `names`, in order, through one `git cat-file --batch`.
-fn blobs<'a>(repo: &Repository, names: impl Iterator<Item = &'a str>) -> Result<Vec<Vec<u8>>> {
+pub(crate) fn blobs<'a>(repo: &Repository, names: impl Iterator<Item = &'a str>) -> Result<Vec<Vec<u8>>> {
     let mut input = Vec::new();
     for name in names {
         input.extend_from_slice(name.as_bytes());

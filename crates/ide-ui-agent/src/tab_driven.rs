@@ -145,6 +145,19 @@ impl AgentTab {
         self.header.set_link(&link);
     }
 
+    /// Reads the session again after its server and the app did not understand each other (E471).
+    pub(crate) fn read_again(&self) {
+        let driven = {
+            let state = self.state.borrow();
+            let source = state.source();
+            source.tab_session().or_else(|| source.driven()).cloned()
+        };
+        // The registry shows the new link in this tab, which borrows the state anew.
+        if let Some(driven) = driven {
+            driven.read_again();
+        }
+    }
+
     /// Whether the tab follows a session of the registry it did not start; it stays so after the session ended.
     pub(crate) fn is_driven(&self) -> bool {
         self.state.borrow().source().driven().is_some()
@@ -178,7 +191,7 @@ fn ask_delivery(tab: &AgentTab) {
 }
 
 /// The registry's session whose feed the tab takes in: one it follows, or its own.
-fn fed_session(tab: &AgentTab) -> Option<SessionId> {
+pub(crate) fn fed_session(tab: &AgentTab) -> Option<SessionId> {
     let state = tab.state.borrow();
     state
         .source()
@@ -208,6 +221,9 @@ fn take_driven_feed(tab: &AgentTab, driven: &Driven) {
     let changes: &[Change] = &batch.changes;
     tab.absorb(batch.thread, changes);
     super::dialogs::requests_changed(tab);
+    if ended {
+        crate::flow::give_up_unclear(tab);
+    }
     if learned || ended {
         tab.refresh();
     }

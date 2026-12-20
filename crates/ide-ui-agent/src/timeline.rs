@@ -462,7 +462,12 @@ fn hidden_in_focus(entry: &Entry) -> bool {
         EntryKind::PermissionRequest(r) => r.state != ide_thread::RequestState::Pending,
         EntryKind::Question(_) | EntryKind::PlanApproval(_) => false,
         EntryKind::Notice(ide_thread::Notice::Error { .. }) => false,
-        EntryKind::ToolCall(_) | EntryKind::Thought(_) | EntryKind::Todos(_) | EntryKind::Notice(_) => true,
+        EntryKind::Notice(ide_thread::Notice::Info { level, .. }) => *level != ide_thread::InfoLevel::Warning,
+        EntryKind::ToolCall(_)
+        | EntryKind::Thought(_)
+        | EntryKind::Todos(_)
+        | EntryKind::Notice(_)
+        | EntryKind::Unknown(_) => true,
     }
 }
 

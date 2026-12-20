@@ -35,6 +35,7 @@ fn ask(id: &str, state: RequestState) -> EntryKind {
         options: Vec::new(),
         default_to_no: false,
         state,
+        answered_by: None,
     })
 }
 

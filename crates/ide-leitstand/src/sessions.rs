@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use ide_factory::budget::UsageReport;
 use ide_factory::event::{Phase, TurnOutcome};
 use ide_factory::input::RequestKind;
-use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
+use ide_factory::quota::QuotaObservation;
 use ide_factory::routing::{Agent, RankEntry, Readiness};
 use ide_factory::{Asked, InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
 use ide_process::Supervisor;
@@ -19,7 +19,7 @@ use ide_session::{
     AgentPath, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal, SubscriberId,
     TurnId,
 };
-use ide_thread::{BackgroundKind, EntryKind, Lane, LimitStatus, Status, Thread, ToolStatus};
+use ide_thread::{BackgroundKind, EntryKind, Lane, Status, Thread, ToolStatus};
 use splat_i18n::{t, tf};
 
 use super::{Back, Delivery, Leitstand};
@@ -28,6 +28,8 @@ use crate::Host;
 mod attach;
 pub use attach::{Found, SessionAccess};
 mod pace;
+mod usage;
+use usage::{changed_limits, changed_usage};
 
 /// How long the git of a session's checkpoints may take altogether; a session lives that long at most.
 const CHECKPOINT_DEADLINE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -111,6 +113,8 @@ struct Activity {
 #[derive(Default)]
 pub(super) struct Sessions {
     registry: Option<Registry>,
+    /// After which number the registry numbers its sessions.
+    pub(super) numbered: u64,
     pub(super) links: BTreeMap<SessionId, Link>,
     pace: Arc<pace::Pace>,
 }
@@ -136,6 +140,7 @@ pub(super) struct View<'a> {
 
 impl Sessions {
     fn registry(&mut self, back: &Back) -> &mut Registry {
+        let numbered = self.numbered;
         self.registry.get_or_insert_with(|| {
             let back = back.clone();
             let pace = self.pace.clone();
@@ -144,7 +149,7 @@ impl Sessions {
                     Duration::ZERO => back.deliver(Delivery::Flush(session)),
                     wait => back.deliver_after(wait, Delivery::Flush(session)),
                 });
-            Registry::new(Supervisor::global().clone(), wake)
+            Registry::new(Supervisor::global().clone(), wake).numbered_after(numbered)
         })
     }
 
@@ -210,7 +215,9 @@ pub(super) fn still_wanted(phase: Option<&Phase>, role: ide_factory::Role, index
 fn readiness_of(error: &LaunchError) -> Readiness {
     match error {
         LaunchError::NotFound(_) => Readiness::NotInstalled,
-        LaunchError::NoRole(_) => Readiness::StartFailed(t("Dieser Agent übernimmt in Aufträgen keine Rolle.").into()),
+        LaunchError::NoRole { .. } => {
+            Readiness::StartFailed(t("Dieser Agent übernimmt in Aufträgen keine Rolle.").into())
+        }
         LaunchError::Unsupported { .. } => {
             Readiness::StartFailed(t("Dieser Agent kann die Grenzen des Auftrags nicht einhalten.").into())
         }
@@ -481,7 +488,7 @@ impl Sessions {
         match stop {
             Stop::Turn => {
                 if let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) {
-                    driver.stop_turn();
+                    driver.ask_to_stop();
                 }
             }
             Stop::Background => {
@@ -762,69 +769,9 @@ fn changed_activity(link: &mut Link, view: &View<'_>) -> Option<SessionEvent> {
     })
 }
 
-/// The session's usage, when it changed: dollars only where the user pays them, not on a subscription (E57).
-fn changed_usage(link: &mut Link, thread: &Thread) -> Option<UsageReport> {
-    let usage = thread.usage();
-    let tokens = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens;
-    let report = UsageReport {
-        dollars: usage.cost_usd.filter(|_| !usage.subscription),
-        tokens: (tokens > 0).then_some(tokens),
-        tokens_reliable: matches!(link.agent, Agent::Claude | Agent::Codex | Agent::Own),
-    };
-    if report == UsageReport::default() || link.usage == Some(report) {
-        return None;
-    }
-    link.usage = Some(report);
-    Some(report)
-}
-
 /// The billing service of a session's agent, by whether it runs on a subscription (E171, C65).
 pub(super) fn service(agent: &Agent, subscription: bool) -> String {
     format!("{agent}-{}", if subscription { "subscription" } else { "api" })
-}
-
-/// The quota windows the session reported anew.
-fn changed_limits(link: &mut Link, view: &View<'_>) -> Vec<QuotaObservation> {
-    let limits = view.thread.rate_limits();
-    if limits == link.limits.as_slice() {
-        return Vec::new();
-    }
-    link.limits = limits.to_vec();
-    let service = service(&link.agent, view.thread.usage().subscription);
-    limits
-        .iter()
-        .map(|limit| QuotaObservation {
-            key: QuotaKey {
-                account: link.agent.to_string(),
-                service: service.clone(),
-                window: limit.window.clone(),
-            },
-            utilization: limit.utilization,
-            status: match limit.status {
-                LimitStatus::Allowed => QuotaStatus::Allowed,
-                LimitStatus::Warning => QuotaStatus::Warning,
-                LimitStatus::Rejected => QuotaStatus::Rejected,
-            },
-            window_seconds: window_seconds(&limit.window),
-            resets_at: limit.resets_at.and_then(|at| {
-                at.duration_since(std::time::UNIX_EPOCH)
-                    .ok()
-                    .and_then(|d| u64::try_from(d.as_millis()).ok())
-            }),
-            observed_at: view.now.wall,
-        })
-        .collect()
-}
-
-/// How long a window of this name lasts; a day for one the name does not tell.
-fn window_seconds(window: &str) -> u64 {
-    let hour = 60 * 60;
-    match window {
-        w if w.contains("five_hour") || w.contains("5h") => 5 * hour,
-        w if w.contains("seven_day") || w.contains("week") => 7 * 24 * hour,
-        w if w.contains("hour") => hour,
-        _ => 24 * hour,
-    }
 }
 
 #[cfg(test)]

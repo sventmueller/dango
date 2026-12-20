@@ -1,8 +1,9 @@
 //! The one version of the project (docs/development.md, "Builds"): `version` in `[workspace.package]` of the root
 //! `Cargo.toml`, which every member inherits but the shared crates and the workspace-hack, which Tapa builds too: they
-//! keep a fixed version of their own, so a release of Dango leaves Tapa's lock file alone (A5 in docs/phase-15.md). `cargo xtask versions`, a step of
-//! `make lint`, fails for any place that holds another; `deploy` raises it in the manifest and in the lock files, and
-//! the seal's fingerprint leaves it out.
+//! keep a fixed version of their own, so a release of Dango leaves Tapa's lock file alone (A5 in docs/phase-15.md).
+//! `cargo xtask versions`, a step of `make lint`, fails for any place that holds another, and for a change to the
+//! recorded messages of a released protocol ([`released`]); `deploy` raises the version in the manifest and in the lock
+//! files and lists the protocol folder that release is the first to speak, and the seal's fingerprint leaves both out.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -15,8 +16,11 @@ use crate::*;
 /// The manifest that holds the version.
 pub(crate) const MANIFEST: &str = "Cargo.toml";
 
-/// Every file a version bump changes: the manifest and the lock files that list the workspace's members.
-pub(crate) const FILES: [&str; 3] = [MANIFEST, "Cargo.lock", "fuzz/Cargo.lock"];
+/// The lock files that list the workspace's members.
+const LOCKS: [&str; 2] = ["Cargo.lock", "fuzz/Cargo.lock"];
+
+/// Every file a release changes with its version.
+pub(crate) const FILES: [&str; 4] = [MANIFEST, LOCKS[0], LOCKS[1], released::FILE];
 
 /// What the fingerprint puts in place of the version.
 const NEUTRAL: &str = "0.0.0";
@@ -113,10 +117,13 @@ fn locked_members<'a>(lock: &'a str, members: &BTreeSet<String>) -> Vec<(&'a str
         .collect()
 }
 
-/// `text` of the file `path` with the version left out, for the fingerprint.
-pub(crate) fn neutral(path: &str, text: &str, members: &BTreeSet<String>) -> String {
+/// `text` of the file `path` without what a release changes, for the fingerprint of a checkout that holds the files
+/// `tracked`.
+pub(crate) fn neutral(path: &str, text: &str, members: &BTreeSet<String>, tracked: &str) -> String {
     if path == MANIFEST {
         with_workspace_version(text, NEUTRAL).unwrap_or_else(|_| text.to_string())
+    } else if path == released::FILE {
+        released::neutral(text, tracked)
     } else {
         lock_with(text, members, NEUTRAL)
     }
@@ -156,6 +163,17 @@ fn metadata(sh: &mut dyn Shell, dir: &Path, extra: &[&str]) -> Result<String, St
     )
 }
 
+/// What a release changes in the checkout in `dir`: lists its newest protocol folder as released, where it has any,
+/// and bumps to `version`.
+pub(crate) fn raise(sh: &mut dyn Shell, dir: &Path, members: &BTreeSet<String>, version: &str) -> Result<(), String> {
+    if dir.join(released::FILE).exists()
+        && let Some(folder) = released::freeze(sh, dir)?
+    {
+        println!("{version} is the first release of protocol folder {folder}, which stays as it is from now on");
+    }
+    bump(dir, members, version)
+}
+
 /// Writes `version` into the manifest in `dir` and into each of its lock files there is, for `members`.
 pub(crate) fn bump(dir: &Path, members: &BTreeSet<String>, version: &str) -> Result<(), String> {
     let manifest = dir.join(MANIFEST);
@@ -163,7 +181,7 @@ pub(crate) fn bump(dir: &Path, members: &BTreeSet<String>, version: &str) -> Res
         &manifest,
         with_workspace_version(&files::read_to_string(&manifest)?, version)?,
     )?;
-    for lock in &FILES[1..] {
+    for lock in LOCKS {
         let path = dir.join(lock);
         if path.exists() {
             files::write(&path, lock_with(&files::read_to_string(&path)?, members, version))?;
@@ -213,7 +231,19 @@ fn package_version(manifest: &str) -> (bool, bool) {
 }
 
 /// `cargo xtask versions`.
-pub(crate) fn check() -> Result<(), String> {
+pub(crate) fn versions(args: &[String]) -> Result<(), String> {
+    let [freeze] = flags(args, ["--freeze"])?;
+    if freeze {
+        released::tested(&mut System, &root())?;
+        match released::freeze(&mut System, &root())? {
+            Some(folder) => println!("the recorded messages in folder {folder} count as released"),
+            None => println!("the newest folder of recorded messages is released already"),
+        }
+    }
+    check()
+}
+
+fn check() -> Result<(), String> {
     let sh: &mut dyn Shell = &mut System;
     let dir = root();
     let version = read(&dir)?;
@@ -240,7 +270,7 @@ pub(crate) fn check() -> Result<(), String> {
             ));
         }
     }
-    for lock in &FILES[1..] {
+    for lock in LOCKS {
         let path = dir.join(lock);
         if !path.exists() {
             continue;
@@ -252,6 +282,8 @@ pub(crate) fn check() -> Result<(), String> {
         }
     }
     problems.extend(others(sh, &dir, &manifests, &version)?);
+    problems.extend(released::dropped(sh, &seal::Git::at(&dir))?);
+    problems.extend(released::changed(sh, &dir)?);
     if problems.is_empty() {
         println!(
             "{version} everywhere: {} members, their lock entries and the tag v{version}; {} crates Tapa builds \
@@ -374,14 +406,14 @@ mod tests {
         let lock = lock_with(LOCK, &app(), "0.3.5");
         let manifest = with_workspace_version(MANIFEST_TEXT, "0.3.5").unwrap();
         assert_eq!(
-            neutral("Cargo.lock", &lock, &app()),
-            neutral("Cargo.lock", LOCK, &app())
+            neutral("Cargo.lock", &lock, &app(), ""),
+            neutral("Cargo.lock", LOCK, &app(), "")
         );
         assert_eq!(
-            neutral(MANIFEST, &manifest, &app()),
-            neutral(MANIFEST, MANIFEST_TEXT, &app())
+            neutral(MANIFEST, &manifest, &app(), ""),
+            neutral(MANIFEST, MANIFEST_TEXT, &app(), "")
         );
-        assert_ne!(neutral(MANIFEST, MANIFEST_TEXT, &app()), MANIFEST_TEXT);
+        assert_ne!(neutral(MANIFEST, MANIFEST_TEXT, &app(), ""), MANIFEST_TEXT);
     }
 
     #[test]

@@ -2,13 +2,16 @@
 //! the endings apart is the typed notice the path puts last into the turn: an interruption, an error, an error of the
 //! process, or a turn the agent's server stopped for another reason than the user, such as its shutdown.
 
+#[cfg(feature = "checkpoints")]
+use ide_core::unknown::readable_or_default;
+use ide_core::unknown::reads_unknown_as;
 use ide_thread::{EntryId, EntryKind, ErrorKind, Lane, Notice, Thread};
 use serde::{Deserialize, Serialize};
 
 use crate::id::TurnId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum Outcome {
     /// The agent finished its answer.
     Succeeded,
@@ -20,12 +23,15 @@ pub enum Outcome {
     ConnectionLost,
 }
 
+reads_unknown_as!(Outcome, |unknown| Outcome::Failed(unknown.kind().to_owned()));
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnEnd {
     pub turn: TurnId,
     pub outcome: Outcome,
     /// The checkpoint taken before its prompt (I6), when there is one.
     #[cfg(feature = "checkpoints")]
+    #[serde(default, deserialize_with = "readable_or_default")]
     pub checkpoint: Option<ide_git::Checkpoint>,
     /// How many subagents and background items still run (E189); the turn is over only once none does.
     pub running_work: usize,

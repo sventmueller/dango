@@ -7,11 +7,12 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentOffer, CiSummary, Detail, GitSummary, Kind, Outcome, Status};
+use crate::{AgentOffer, CiSummary, Detail, GitSummary, Kind, Outcome, Status, lenient};
 
 /// The workspaces of a Mac client's windows, in the sidebar's order.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
+    #[serde(deserialize_with = "lenient::entries")]
     pub workspaces: Vec<ReportedWorkspace>,
     /// The user lets the iPhone see this Mac, which the server's iCloud bridge follows.
     #[serde(default)]
@@ -41,13 +42,16 @@ pub struct ReportedWorkspace {
     pub trusted: bool,
     pub runs_untrusted: bool,
     pub orders: bool,
+    #[serde(deserialize_with = "lenient::entries")]
     pub agents: Vec<AgentOffer>,
     pub git: Option<GitSummary>,
+    #[serde(default, deserialize_with = "lenient::or_default")]
     pub ci: Option<CiSummary>,
     /// For a remote workspace, the id its own server shows it to the iPhone by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub served: Option<String>,
     /// Its terminals, agent threads and orders, in the order of the tab bar.
+    #[serde(deserialize_with = "lenient::entries")]
     pub tabs: Vec<ReportedTab>,
     /// The files below its folder with changes an editor has not saved.
     pub unsaved: Vec<PathBuf>,
@@ -61,6 +65,7 @@ pub struct ReportedTab {
     pub kind: Kind,
     pub title: String,
     pub detail: String,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub status: Status,
     pub agent: Option<String>,
     pub finished: u64,
@@ -90,28 +95,12 @@ pub enum Backing {
     Client,
 }
 
-/// What a Mac client opens as a tab: a session or a terminal the server started while no client was connected.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Adopt {
-    /// An agent session, which the client's tab joins by the agent's id for it.
-    Agent {
-        folder: PathBuf,
-        /// The agent, such as `claude`.
-        agent: String,
-        /// The agent's id of the session.
-        session: String,
-        title: String,
-    },
-    /// A terminal of the server, which the client's tab joins by its id.
-    Terminal { folder: PathBuf, id: u64 },
-}
-
 /// What a Mac client answers to a command the server handed on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Forwarded {
     pub outcome: Outcome,
-    /// The detail as JSON, for a fetch.
+    /// The detail as JSON, for a fetch, which travels as the value it is.
+    #[serde(default, with = "lenient::text")]
     pub detail: Option<String>,
     /// The file that goes with the detail as its asset, as a preview's does (E264).
     pub asset: Option<PathBuf>,
@@ -144,6 +133,7 @@ impl Forwarded {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Answered {
     pub outcome: Outcome,
+    #[serde(default, deserialize_with = "lenient::or_default")]
     pub detail: Option<Detail>,
     /// A preview's file in base64, which iCloud would bring as the detail's asset (E264).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -197,10 +187,5 @@ mod tests {
         };
         let json = crate::to_json(&report);
         assert_eq!(crate::from_json::<Report>(&json), Some(report));
-        let adopt = Adopt::Terminal {
-            folder: "/w".into(),
-            id: 4,
-        };
-        assert_eq!(crate::from_json::<Adopt>(&crate::to_json(&adopt)), Some(adopt));
     }
 }

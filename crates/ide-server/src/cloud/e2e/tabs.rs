@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use base64::Engine;
 use ide_companion::prompts::{Sending, Unsent};
 use ide_companion::{Action, Answered, COMMAND_LIFETIME_MS, Command, Outcome};
 use ide_session::{Command as SessionCommand, HandleCall, PortableLaunch};
@@ -30,8 +31,18 @@ impl World {
     }
 
     /// Waits until the agents' thread did what was asked of it before, as a question to it is answered after.
-    fn agents_caught_up(&self, session: u64) {
+    pub(super) fn agents_caught_up(&self, session: u64) {
         let _ = super::super::state::command(&self.server().hub, session, &SessionCommand::Thread);
+    }
+
+    /// Waits until the agent of `session` said that it took the prompt of command `id`, which the server then lets go
+    /// of.
+    pub(super) fn agent_takes(&self, id: &str, session: u64) {
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while self.server().hub.agents().holds_prompt(id) {
+            assert!(std::time::Instant::now() < until, "the agent took {id}");
+            self.agents_caught_up(session);
+        }
     }
 
     /// The mode tab `tab` starts again with, as the server keeps it.
@@ -64,11 +75,12 @@ impl World {
     }
 }
 
-fn new_thread(workspace: &str, prompt: &str) -> Action {
+pub(super) fn new_thread(workspace: &str, prompt: &str) -> Action {
     Action::NewThread {
         workspace: workspace.to_owned(),
         agent: "claude".into(),
         prompt: Some(prompt.to_owned()),
+        images: Vec::new(),
     }
 }
 
@@ -84,7 +96,11 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
         action: new_thread(&shown, "opened after the restart"),
     };
     let once = world.server().hub.companion().once();
-    once.begin(&early.id, early.sent, super::super::bridge::now_ms(), true);
+    once.begin(
+        &early.id,
+        (early.sent, super::super::bridge::now_ms()),
+        crate::cloud::once::Sort::Lasting,
+    );
     world.crash();
     assert_eq!(world.server().direct(&early).outcome, Outcome::Done);
     assert_eq!(
@@ -100,7 +116,11 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
         action: new_thread(&shown, "sent into the started tab"),
     };
     let once = world.server().hub.companion().once();
-    once.begin(&started.id, started.sent, super::super::bridge::now_ms(), true);
+    once.begin(
+        &started.id,
+        (started.sent, super::super::bridge::now_ms()),
+        crate::cloud::once::Sort::Lasting,
+    );
     world.open_tab(&workspace, &started.id);
     world.crash();
     let again = world.server().direct(&started);
@@ -117,6 +137,14 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
     world.crash();
     assert_eq!(world.server().direct(&done).outcome, Outcome::Done);
 
+    let early = world
+        .server()
+        .hub
+        .tabs()
+        .by_key("n-early")
+        .and_then(|tab| world.tab(&tab));
+    assert_eq!(early.map(|tab| tab.title).as_deref(), Some("opened after the restart"));
+
     let tabs = world.tabs_of(&workspace);
     for key in ["n-early", "n-started", "n-done"] {
         let opened = world.server().hub.tabs().by_key(key);
@@ -132,6 +160,29 @@ fn a_new_thread_cut_off_while_it_starts_opens_one_tab_and_sends_its_prompt_once(
         Some(&1),
         "once, into the tab it opened (F8)"
     );
+}
+
+#[test]
+fn a_new_thread_s_images_reach_its_agent_once_also_where_the_command_comes_again() {
+    let (mut world, workspace, _) = World::with_tab("e2e-new-thread-images");
+    let (shown, _) = world.folder_of(&workspace);
+    let opening = |text: &str, id: &str| {
+        let mut action = new_thread(&shown, text);
+        if let Action::NewThread { images, .. } = &mut action {
+            *images = ide_companion::jpegs([None]);
+            images[0].data = Some(base64::engine::general_purpose::STANDARD.encode(super::tabbed::photo(id, 0)));
+        }
+        action
+    };
+    for (id, text) in [("n-photo", "like this"), ("n-only", "")] {
+        let (command, answered) = world.command(id, opening(text, id));
+        assert_eq!(answered.outcome, Outcome::Done);
+        world.server().hub.companion().once().flush();
+        world.crash();
+        assert_eq!(world.server().direct(&command).outcome, Outcome::Done);
+        assert_eq!(world.images_with(text), [super::tabbed::photo(id, 0)], "{id}");
+    }
+    assert_eq!(world.tabs_of(&workspace).len(), 3, "one tab for each command");
 }
 
 #[test]
@@ -224,9 +275,13 @@ fn a_mode_switch_the_restart_cut_off_stays_unclear_and_starts_nothing_in_it() {
         },
     };
     let once = world.server().hub.companion().once();
-    once.begin(&switch.id, switch.sent, super::super::bridge::now_ms(), true);
-    let call = serde_json::to_string(&HandleCall::SetPermissionMode("plan".into())).expect("serializes");
-    world.server().hub.agents().handle(session, call, Box::new(|_| {}));
+    once.begin(
+        &switch.id,
+        (switch.sent, super::super::bridge::now_ms()),
+        crate::cloud::once::Sort::Lasting,
+    );
+    let call = ide_wire::Content::of(&HandleCall::SetPermissionMode("plan".into())).expect("serializes");
+    world.server().hub.agents().handle(session, &call, Box::new(|_| {}));
     world.agents_caught_up(session);
     world.crash();
     std::fs::remove_file(&mute).expect("unmuted");
@@ -368,6 +423,12 @@ fn damaged_and_unreadable_files_at_a_restart_run_nothing_twice_and_lose_no_tab()
     world.settle_direct();
     let row = world.phone.rows(world.now()).get(&cut).map(|shown| shown.state.clone());
     assert_eq!(row, Some(Sending::Unclear), "the direct way says the same");
+    // Long enough ago that no difference of the clocks puts what the iPhone sends now before it.
+    world.crash_with(|dir| {
+        let long_ago = crate::cloud::bridge::now_ms() - 10.0 * 60.0 * 1000.0;
+        let note = crate::journal::unsure_note(&dir.join("server-commands.json"));
+        std::fs::write(note, long_ago.to_string()).expect("aged");
+    });
     let fresh = world.send("after the damage");
     assert!(world.phone.outbox.get(&fresh).is_none());
     assert!(

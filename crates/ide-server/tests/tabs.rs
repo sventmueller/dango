@@ -5,7 +5,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use ide_server::{Client, Hub, SessionOutcome, TabChange, TabOpening};
-use ide_wire::{Call, ClientKind, Endpoint, Event, KnownTab, NewWorkspace, Reply, TabKind};
+use ide_wire::{Call, ClientKind, Content, Endpoint, Event, KnownTab, NewWorkspace, Reply, TabKind};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -73,7 +73,7 @@ fn a_client_keeps_the_tabs_through_the_server_and_hears_each_change() {
         session: None,
         terminal: None,
         launch: None,
-        key: None,
+        opened_once: None,
     };
     let registered = client.register_tab(&known, WAIT).unwrap();
     assert_eq!(
@@ -99,4 +99,29 @@ fn a_client_keeps_the_tabs_through_the_server_and_hears_each_change() {
         .take_while(|revision| *revision < last)
         .collect();
     assert_eq!(heard, [3, 4, 5], "renamed, moved, registered, then closed at {last}");
+}
+
+#[test]
+fn a_mac_client_that_leaves_has_the_others_report_again() {
+    let dir = ide_core::testing::Scratch::new("server-reports");
+    let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    ide_server::serve(endpoint.listen().unwrap(), Hub::new("9.9.9", |_| {})).unwrap();
+    let stays = Client::connect(&endpoint, ClientKind::Mac, "1.0.0").unwrap();
+    let (tell, asked) = mpsc::channel();
+    let again = Event::Addon {
+        addon: ide_wire::capability::WINDOW.to_owned(),
+        event: Content::of(&ide_companion::wire::WindowEvent::ReportAgain).unwrap(),
+    };
+    stays.on_event(move |event| {
+        if event.as_ref() == Some(&again) {
+            let _ = tell.send(());
+        }
+    });
+    drop(Client::connect(&endpoint, ClientKind::Phone, "1.0.0").unwrap());
+    assert!(
+        asked.recv_timeout(Duration::from_millis(300)).is_err(),
+        "an iPhone reports nothing"
+    );
+    drop(Client::connect(&endpoint, ClientKind::Mac, "1.0.0").unwrap());
+    asked.recv_timeout(WAIT).expect("asked to report");
 }

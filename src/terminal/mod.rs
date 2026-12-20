@@ -130,10 +130,10 @@ pub(crate) fn server_terminal_of_tab(controller: &WindowController, tab: TabId) 
 
 /// A name for a new remote terminal that no other terminal of the host's server has.
 fn new_remote_name() -> u64 {
-    let nanos = std::time::SystemTime::now()
+    let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    u64::try_from(nanos & u128::from(u64::MAX)).unwrap_or(0)
+        .unwrap_or_default();
+    u64::try_from(since.as_micros()).unwrap_or(0)
 }
 
 /// The terminal that document `tab` of `controller`'s window shows, if it is a terminal.
@@ -375,9 +375,13 @@ pub(crate) fn wake(cx: &AppContext, view: &TerminalView) {
     }
 }
 
-/// Starts the shell once the app knows whether it has a server, then as `start_now`.
+/// Starts the shell once the app knows whether it has a server, then as `start_now`; the terminal says so where an
+/// outdated server has to restart first, which may still run its shell.
 fn start(cx: &AppContext, view: &TerminalView) {
     let id = view.id();
+    if let Some(why) = cx.server().outdated() {
+        view.notify(&why.0);
+    }
     crate::server_link::when_settled(cx, move |cx| {
         if let Some(view) = find(id).filter(|view| !view.is_started()) {
             start_now(cx, &view);

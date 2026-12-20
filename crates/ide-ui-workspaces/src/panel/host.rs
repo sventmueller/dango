@@ -54,6 +54,10 @@ pub struct Section {
     pub title: String,
     /// How its connection stands while it is not connected.
     pub detail: Option<String>,
+    /// The whole reason behind `detail`, for the heading's tooltip.
+    pub why: Option<String>,
+    /// Whether a workspace can be made on it.
+    pub takes_new: bool,
     pub rows: Vec<Row>,
 }
 

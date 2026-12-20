@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ide_core::main_soon;
 use ide_core::settings::{State, StateKey};
-use ide_remote::server::{Failed, Found, Running, Server, Setup};
+use ide_remote::server::{Failed, Found, IdleRestart, Running, Server, Setup};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::MainThreadOnly;
 use splat_i18n::{t, tf};
@@ -211,7 +211,9 @@ impl Remote {
                 match result {
                     Ok(()) => {
                         remote.server.borrow_mut().server = None;
+                        remote.restart_due.set(false);
                         set_declined(&remote.target().account(), true);
+                        host().server_removed(&remote.target().account());
                     }
                     Err(failed) => {
                         let why = match failed {
@@ -250,56 +252,92 @@ impl Remote {
             .as_ref()
             .map(|server| server.version.clone());
         let Ok(Some(running)) = running else {
-            return;
+            // What went wrong may pass, and the user waits for the restart.
+            return self.wait_until_idle();
         };
         if installed.is_none_or(|installed| installed == running.version) {
             self.restart_due.set(false);
-        } else if running.idle() {
-            self.restart_server(false);
-        } else if self.restart_due.get() {
-            self.wait_until_idle();
+        } else if running.idle() || self.restart_due.get() {
+            self.restart_when_idle();
         } else {
             self.ask_restart(&running);
         }
     }
 
-    /// Asks whether the outdated server there restarts now or once its work is done; one too old to name its work
-    /// has only now or later, which the next connect asks again.
+    /// Asks whether the outdated server there restarts now or once its work is done.
     fn ask_restart(self: &Rc<Self>, running: &Running) {
         let Some(window) = host().window_of(&self.base) else {
             return;
         };
-        let names = running.running.as_deref();
         let weak = Rc::downgrade(self);
-        let waits = names.is_some();
         Alert::new(
             window.mtm(),
             &tf("{} Server auf {} neu starten?", &[name(), &self.target().account()]),
         )
-        .informative(&informative(names))
-        .button(if waits { t("Wenn fertig") } else { t("Später") }, Role::Plain)
+        .informative(&informative(running))
+        .button(t("Wenn fertig"), Role::Plain)
         .button(t("Jetzt neu starten"), Role::Destructive)
         .sheet(&window, move |response| {
             let Some(remote) = weak.upgrade() else { return };
             if !ide_ui_common::alert::first(response) {
                 remote.restart_server(true);
-            } else if waits {
+            } else {
                 remote.restart_due.set(true);
                 remote.wait_until_idle();
             }
         });
     }
 
-    /// Looks again after a while whether the server there is free to restart, as long as the user waits for it.
+    /// Looks again after a while whether the server there is free to restart, as long as the user waits for it, also
+    /// over an end of the connection.
     fn wait_until_idle(&self) {
+        if !self.restart_due.get() || self.restart_look.replace(true) {
+            return;
+        }
         let token = self.token.clone();
         ide_core::main_after(POLL, move || {
-            if let Some(remote) = host().by_token(&token)
-                && remote.restart_due.get()
-            {
+            let Some(remote) = host().by_token(&token) else { return };
+            remote.restart_look.set(false);
+            if remote.state() != ide_remote::State::Connected {
+                remote.wait_until_idle();
+            } else if remote.restart_due.get() {
                 remote.look_at_running();
             }
         });
+    }
+
+    /// Has the server there restart with the program installed now if nothing runs in it as it takes the call; else it
+    /// is asked again later where the user waits for it, or the user now.
+    fn restart_when_idle(self: &Rc<Self>) {
+        let connection = self.connection();
+        let token = self.token.clone();
+        ide_core::thread::detach_or_run("restarting the server there", move || {
+            let result = ide_remote::server::restart_if_idle(&connection);
+            main_soon(move || {
+                if let Some(remote) = host().by_token(&token) {
+                    remote.idle_restarted(result);
+                }
+            });
+        });
+    }
+
+    fn idle_restarted(self: &Rc<Self>, result: Result<IdleRestart, Failed>) {
+        match result {
+            Ok(IdleRestart::Restarted) => {
+                self.restart_due.set(false);
+                host().resume(self);
+            }
+            Ok(IdleRestart::Busy(_)) if self.restart_due.get() => self.wait_until_idle(),
+            Ok(IdleRestart::Busy(running)) => self.ask_restart(&running),
+            Err(Failed::CannotRun) => {
+                let waited = self.restart_due.replace(false);
+                self.not_restarted(waited, if waited { "" } else { "it cannot run" });
+            }
+            Err(Failed::Other(why)) => {
+                ide_core::diag::report("restarting the server there", why);
+                self.wait_until_idle();
+            }
+        }
     }
 
     /// Restarts the server there with the program installed now; `asked` when the user chose it, who then hears of a
@@ -317,19 +355,24 @@ impl Remote {
                     Err(Failed::CannotRun) => String::new(),
                     Err(Failed::Other(why)) => why,
                 };
-                if asked {
-                    remote.tell(
-                        &tf(
-                            "{} Server auf {} nicht neu gestartet",
-                            &[name(), &remote.target().account()],
-                        ),
-                        &why,
-                    );
-                } else {
-                    ide_core::diag::report("restarting the server there", why);
-                }
+                remote.not_restarted(asked, &why);
             });
         });
+    }
+
+    /// The server there did not restart for the reason `why`, which the user hears where they `asked` for it.
+    fn not_restarted(&self, asked: bool, why: &str) {
+        if asked {
+            self.tell(
+                &tf(
+                    "{} Server auf {} nicht neu gestartet",
+                    &[name(), &self.target().account()],
+                ),
+                why,
+            );
+        } else {
+            ide_core::diag::report("restarting the server there", why);
+        }
     }
 
     fn tell(&self, message: &str, detail: &str) {
@@ -343,17 +386,25 @@ impl Remote {
     }
 }
 
-/// The text of the restart question for a server whose running work is `running`, `None` from one too old to say.
-fn informative(running: Option<&[String]>) -> String {
-    let lead = t("Das Update ist installiert, der Server läuft aber noch mit der alten Version.");
-    let ends = match running {
-        Some(names) => tf(
-            "Ein Neustart beendet, was gerade in ihm läuft: {}.",
-            &[names.join(", ").as_str()],
-        ),
-        None => t("Laufende Terminals, Agenten und Aufträge enden mit ihm.").to_string(),
+/// The text of the restart question for a server in which `running` runs, as far as it says so.
+fn informative(running: &Running) -> String {
+    let mut text = t("Das Update ist installiert, der Server läuft aber noch mit der alten Version.").to_string();
+    let mut add = |sentence: &str| {
+        text.push(' ');
+        text.push_str(sentence);
     };
-    format!("{lead} {ends}")
+    if !running.running.is_empty() {
+        add(&tf(
+            "Ein Neustart beendet, was gerade in ihm läuft: {}.",
+            &[running.running.join(", ").as_str()],
+        ));
+    }
+    if running.unknown {
+        add(t(
+            "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es.",
+        ));
+    }
+    text
 }
 
 #[cfg(test)]
@@ -362,9 +413,41 @@ mod tests {
 
     #[test]
     fn the_restart_question_names_the_work_it_ends() {
-        let names = ["claude".to_owned(), "bash".to_owned()];
-        assert!(informative(Some(&names)).contains("claude, bash"));
-        assert!(informative(None).contains(t("Laufende Terminals, Agenten und Aufträge enden mit ihm.")));
+        let running = |names: &[&str], unknown| Running {
+            version: "1.0.48".into(),
+            running: names.iter().map(ToString::to_string).collect(),
+            unknown,
+        };
+        let cannot = t("Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es.");
+        let known = informative(&running(&["claude", "bash"], false));
+        assert!(known.contains("claude, bash") && !known.contains(cannot));
+        assert!(informative(&running(&[], true)).contains(cannot));
+        let some = informative(&running(&["claude"], true));
+        assert!(some.contains("claude") && some.contains(cannot), "{some}");
+    }
+
+    #[test]
+    fn the_restart_the_user_waits_for_outlasts_an_error_that_may_pass() {
+        let bench = crate::testing::Bench::new("remote-restart-due", "box", "app");
+        let remote = &bench.remote;
+        let failed = || Failed::Other("the connection ended".into());
+        remote.running_found(Err(failed()));
+        assert!(!remote.restart_look.get(), "nobody waits for it");
+        for fail in [
+            (|remote, failed| remote.running_found(Err(failed))) as fn(&Rc<Remote>, Failed),
+            |remote, _| remote.running_found(Ok(None)),
+            |remote, failed| remote.idle_restarted(Err(failed)),
+        ] {
+            remote.restart_due.set(true);
+            remote.restart_look.set(false);
+            fail(remote, failed());
+            assert!(remote.restart_due.get() && remote.restart_look.get(), "it looks again");
+        }
+        remote.idle_restarted(Err(Failed::CannotRun));
+        assert!(!remote.restart_due.get(), "that does not pass");
+        remote.restart_due.set(true);
+        remote.idle_restarted(Ok(IdleRestart::Restarted));
+        assert!(!remote.restart_due.get());
     }
 
     #[test]

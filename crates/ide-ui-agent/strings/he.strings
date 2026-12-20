@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "הסוכן עדיין לא אישר את השינוי";
 "Der Server führt diese Sitzung nicht mehr." = "השרת כבר לא מריץ את הסשן הזה.";
 "Der Server ist nicht erreichbar." = "לא ניתן להגיע לשרת.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "השרת ישן יותר מהאפליקציה: הודעה שמסירתה נותרה לא ברורה לא תישלח שוב.";
 "Der Server spricht eine andere Protokollversion als diese App." = "השרת משתמש בגרסת פרוטוקול שונה מזו של האפליקציה הזו.";
 "Der Thread bietet diesen Modus nicht an." = "השרשור לא מציע את המצב הזה.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "הסשן לא הגיב בזמן.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "השרת אינו תואם לאפליקציה";
 "Sitzung fehlt auf dem Server" = "הסשן חסר בשרת";
 "{} …" = "{}…";
-"Älterer Server" = "שרת ישן יותר";
 "Neu starten" = "הפעלה מחדש";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "להפעיל מחדש את הסשן? פקודות וסוכנים שעדיין פועלים ברקע יסתיימו.";
+"Dieser Eintrag braucht eine neuere Version der App." = "רשומה זו דורשת גרסה חדשה יותר של האפליקציה.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "לא ניתן היה לשמור את ההודעה ב-Mac הזה, ולכן היא לא נשלחה. יש לבדוק את השטח הפנוי ולשלוח אותה שוב.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "השרת אינו מכיר את הפקודה הזו. יש לעדכן את השרת.";

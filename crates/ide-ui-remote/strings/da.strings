@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Opdateringen er installeret, men serveren kører stadig den gamle version.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "En genstart afslutter det, der kører i den lige nu: {}.";
 "Jetzt neu starten" = "Genstart nu";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Kørende terminaler, agenter og arbejdsordrer slutter med den.";
-"Später" = "Senere";
 "Wenn fertig" = "Når det er færdigt";
 "{} Server auf {} neu starten?" = "Genstart {}-serveren på {}?";
 "{} Server auf {} nicht neu gestartet" = "{}-server ikke genstartet på {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Den kan ikke sige lige nu, hvad der alt sammen kører i den; en genstart afslutter det.";

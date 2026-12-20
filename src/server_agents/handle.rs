@@ -23,9 +23,6 @@ const FRESH: Duration = Duration::from_secs(1);
 const ASK: Duration = Duration::from_secs(10);
 /// How long an agent may take for what it answers later, such as rewinding files.
 const LATER: Duration = Duration::from_secs(120);
-/// How long a change whose outcome stayed unclear is asked after: well inside the six hours a server remembers ids
-/// (F12).
-const ASK_WITHIN: Duration = Duration::from_secs(5 * 60 * 60);
 
 /// What the handle's reads found last, by the call, and which are being asked again.
 #[derive(Default)]
@@ -58,7 +55,7 @@ fn reads(call: &HandleCall) -> bool {
         | HandleCall::Usage
         | HandleCall::SharesRemote
         | HandleCall::Commands => true,
-        HandleCall::Manage { call, .. } => matches!(**call, ManageCall::Facts | ManageCall::Live),
+        HandleCall::Manage { call, .. } => matches!(**call, ManageCall::Abilities),
         _ => false,
     }
 }
@@ -81,11 +78,11 @@ impl Kept {
         new
     }
 
-    /// Takes the changes to ask after again by `now`, letting go of those asked after as long as the server remembers
-    /// their ids (F12).
-    fn take_unclear(&mut self, now: Instant) -> Vec<(String, HandleCall, Instant)> {
+    /// Takes the changes to ask after again by `now`, letting go of those asked after for as long as `within`, while the
+    /// server remembers their ids (F12).
+    fn take_unclear(&mut self, now: Instant, within: Duration) -> Vec<(String, HandleCall, Instant)> {
         let mut unclear = std::mem::take(&mut self.unclear);
-        unclear.retain(|(_, _, since)| now.duration_since(*since) < ASK_WITHIN);
+        unclear.retain(|(_, _, since)| now.duration_since(*since) < within);
         unclear
     }
 
@@ -100,6 +97,11 @@ impl Kept {
         }
     }
 
+    /// Whether a change waits for the next heartbeat to ask after it (E424).
+    pub(super) fn holds_unclear(kept: &Mutex<Kept>) -> bool {
+        !ServerHandle::lock(kept).unclear.is_empty()
+    }
+
     /// After a panic halfway through a change no read is under way any more, so each is asked again.
     fn repair(&mut self) {
         self.asking.clear();
@@ -110,24 +112,6 @@ impl ServerHandle {
     fn lock(kept: &Mutex<Kept>) -> std::sync::MutexGuard<'_, Kept> {
         kept.lock_repairing("the kept reads of a server session's handle", Kept::repair)
     }
-}
-
-/// Whether `call` changes the session, so the server runs it at most once under an id (E424); as the server's
-/// `handle_changes`.
-fn changes(call: &HandleCall) -> bool {
-    !matches!(
-        call,
-        HandleCall::IsReady
-            | HandleCall::IsEnded
-            | HandleCall::SessionId
-            | HandleCall::RemoteControl
-            | HandleCall::Usage
-            | HandleCall::TaskOutput(_)
-            | HandleCall::HasProcessWork
-            | HandleCall::SharesRemote
-            | HandleCall::Commands
-            | HandleCall::CodexThreads(_)
-    )
 }
 
 type Done = Box<dyn FnOnce(Option<HandleReply>) + Send>;
@@ -176,7 +160,7 @@ impl ServerHandle {
 
     /// Asks again under its id each call whose outcome stayed unclear, on the session's lane (E424).
     pub(super) fn ask_after_unclear(&self) {
-        let unclear = Self::lock(&self.kept).take_unclear(Instant::now());
+        let unclear = Self::lock(&self.kept).take_unclear(Instant::now(), self.way.asks_within());
         for asked in unclear {
             self.send_once(&self.lane, asked, LATER, Box::new(drop));
         }
@@ -228,7 +212,7 @@ impl HandleLink for ServerHandle {
     fn call(&self, call: HandleCall) -> Option<HandleReply> {
         if !reads(&call) {
             if MainThreadMarker::new().is_none() {
-                if !changes(&call) {
+                if call.reads() {
                     return self.way.handle(self.id, &call, ASK);
                 }
                 return self.changed(call);
@@ -262,7 +246,7 @@ impl HandleLink for ServerHandle {
     }
 
     fn call_then(&self, call: HandleCall, done: Done) {
-        if changes(&call) {
+        if !call.reads() {
             let asked = (format!("handle-{}", ide_thread::ThreadId::new()), call, Instant::now());
             let (kept, tabs) = (Arc::clone(&self.kept), self.tabs.clone());
             let done: Done = Box::new(move |reply| {
@@ -273,7 +257,29 @@ impl HandleLink for ServerHandle {
             return self.send_once(&self.lane, asked, LATER, done);
         }
         let (way, id) = (Arc::clone(&self.way), self.id);
-        crate::server_link::off_main(move || done(way.handle(id, &call, LATER)));
+        let after_changes = matches!(call, HandleCall::Manage { .. });
+        let done = Arc::new(Mutex::new(Some(done)));
+        let answered = Arc::clone(&done);
+        let read = move || {
+            crate::server_link::off_main(move || {
+                if let Some(done) = take(&answered) {
+                    done(way.handle(id, &call, LATER));
+                }
+            });
+        };
+        if !after_changes {
+            return read();
+        }
+        // The read itself runs beside the lane, as an agent's list of plugins takes seconds a prompt should not wait.
+        let job: lane::Job = Box::new(move || {
+            read();
+            lane::Step::Done
+        });
+        if lane::run_on(&self.lane, job).is_err()
+            && let Some(done) = take(&done)
+        {
+            done(None);
+        }
     }
 }
 
@@ -284,15 +290,18 @@ mod tests {
     #[test]
     fn a_change_left_unclear_is_asked_after_only_while_the_server_remembers_its_id() {
         let mut kept = Kept::default();
-        let start = Instant::now();
-        kept.unclear.push(("h-1".into(), HandleCall::RefreshContext, start));
-        assert_eq!(kept.take_unclear(start + ASK_WITHIN / 2).len(), 1);
+        let (start, within) = (Instant::now(), Duration::from_secs(60));
+        kept.unclear.push(("h-1".into(), HandleCall::Release, start));
+        assert_eq!(kept.take_unclear(start + within / 2, within).len(), 1);
         assert!(
             kept.unclear.is_empty(),
             "taken to be asked, put back only while still unclear"
         );
-        kept.unclear.push(("h-1".into(), HandleCall::RefreshContext, start));
-        assert!(kept.take_unclear(start + ASK_WITHIN).is_empty(), "then let go (F12)");
+        kept.unclear.push(("h-1".into(), HandleCall::Release, start));
+        assert!(
+            kept.take_unclear(start + within, within).is_empty(),
+            "then let go (F12)"
+        );
     }
 
     #[test]
@@ -319,7 +328,7 @@ mod tests {
     #[test]
     fn only_what_reads_is_served_from_what_was_kept() {
         assert!(reads(&HandleCall::RemoteControl));
-        assert!(!reads(&HandleCall::StartRemote));
+        assert!(!reads(&HandleCall::SetRemoteControl(true)));
         assert!(!reads(&HandleCall::Authenticate("m".into())));
         let place = ide_session::manage::PlaceSpec {
             cwd: "/p".into(),
@@ -329,7 +338,7 @@ mod tests {
             place: place.clone(),
             call: Box::new(call),
         };
-        assert!(reads(&manage(ManageCall::Facts)));
+        assert!(reads(&manage(ManageCall::Abilities)));
         assert!(!reads(&manage(ManageCall::Status)));
     }
 
@@ -344,7 +353,7 @@ mod tests {
             tabs: None,
         };
         assert_eq!(
-            link.call(HandleCall::StartRemote),
+            link.call(HandleCall::SetRemoteControl(true)),
             None,
             "off the main thread it waits for the answer"
         );
@@ -376,10 +385,6 @@ mod tests {
             None
         }
 
-        fn keeps_ids(&self) -> bool {
-            true
-        }
-
         fn handle(&self, _: u64, _: &HandleCall, _: Duration) -> Option<HandleReply> {
             Some(HandleReply::Flag(true))
         }
@@ -392,10 +397,6 @@ mod tests {
             _: Duration,
         ) -> Option<ide_server::SessionOutcome<HandleReply>> {
             Some(ide_server::SessionOutcome::Answered(HandleReply::Flag(true)))
-        }
-
-        fn running(&self, _: &str, _: Duration) -> Option<u64> {
-            None
         }
 
         fn end(&self, _: u64, _: Duration) {}
@@ -431,7 +432,7 @@ mod tests {
         let (tell, heard) = std::sync::mpsc::channel();
         let (inside, after) = (Arc::clone(&link), tell.clone());
         let first: lane::Job = Box::new(move || {
-            let reply = inside.call(HandleCall::StartRemote);
+            let reply = inside.call(HandleCall::SetRemoteControl(true));
             after.send(("change", reply)).unwrap_or_default();
             lane::Step::Done
         });

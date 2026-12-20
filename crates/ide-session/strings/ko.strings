@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP를 통해서는 서버에 로그인할 수 없습니다.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP를 통해서는 서버에 다시 연결할 수 없습니다.";
 "Eigener Agent" = "내장 에이전트";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "에이전트가 중단에 반응하지 않습니다. 종료하려면 한 번 더 중단하십시오. 다음 메시지로 대화가 이어집니다.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "에이전트가 중단에 반응하지 않습니다. 종료하려면 한 번 더 중단하십시오. 이 에이전트는 그 후 대화를 이어 갈 수 없으며, 대화는 계속 표시됩니다.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "에이전트가 종료되었습니다. 다음 메시지로 대화가 이어집니다.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "에이전트가 종료되었습니다. 이 대화를 이어 갈 수 없으며, 다음 메시지로 새로운 대화가 시작됩니다.";
+"Der Agent hat die Nachricht nicht angenommen." = "에이전트가 메시지를 받아들이지 않았습니다.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "에이전트가 메시지를 받아들였는지 불분명합니다. 다시 보내기 전에 대화를 확인하십시오.";

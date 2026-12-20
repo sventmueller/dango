@@ -1,6 +1,7 @@
 //! What a session tells the one who started it, on the session's own threads, and what a failure it reports means.
 
 use ide_core::explain::Explain;
+use ide_core::unknown::reads_unknown_as;
 use ide_thread::Change;
 use serde::{Deserialize, Serialize};
 
@@ -45,7 +46,7 @@ pub enum Event<E> {
 
 /// What a failure a session reports means for the one who started it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum FailureKind {
     NotFound,
     /// The process or its session did not start, in the path's words.
@@ -61,6 +62,8 @@ pub enum FailureKind {
     /// Anything else, such as a request of a running session the agent refused.
     Other,
 }
+
+reads_unknown_as!(FailureKind, |_| FailureKind::Other);
 
 /// A path's error as a session reports it.
 pub trait Failure: Explain {

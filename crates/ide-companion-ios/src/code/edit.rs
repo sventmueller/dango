@@ -56,7 +56,7 @@ fn edit(this: &CodeController, file: &FileText) {
     let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
     crate::writing::present_code(
         this,
-        (&name, t("Sichern ersetzt die Datei auf dem Mac."), t("Sichern")),
+        (&name, t("Sichern ersetzt die Datei im Projekt."), t("Sichern")),
         &file.text,
         move |text| {
             let Some(this) = weak.load() else { return };

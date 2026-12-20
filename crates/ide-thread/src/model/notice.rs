@@ -2,13 +2,15 @@
 
 use std::time::Duration;
 
+use ide_core::json::{As, Millis};
+use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};
 
 use super::RateLimit;
 
 /// A status line in the timeline.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum Notice {
     Compaction {
         /// Whether the user or the agent started it.
@@ -24,6 +26,7 @@ pub enum Notice {
         /// How many attempts are made at most.
         max_attempts: u32,
         /// How long the agent waits before the next one.
+        #[serde(rename = "delay_ms", alias = "delay", with = "As::<Millis>")]
         delay: Duration,
         /// The agent's name for the error.
         error: String,
@@ -56,7 +59,12 @@ pub enum Notice {
     RewindRejected { detail: String },
     /// Anything else the agent wants shown.
     Info { level: InfoLevel, text: String },
+    /// A notice of a kind a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(Notice);
 
 impl Notice {
     /// The tokens a compaction freed, when it is one and the agent reported the result.
@@ -73,8 +81,8 @@ impl Notice {
 }
 
 /// What sort of failure an error notice reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ErrorKind {
     /// The agent is not signed in or its sign-in was refused; the user signs in with the agent's own command.
     Auth,
@@ -88,19 +96,29 @@ pub enum ErrorKind {
     /// The disk is full, so the agent could not save the conversation; the message is the system's error code.
     Disk,
     Other,
+    /// A sort a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+keeps_unknown!(ErrorKind);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum HookOutcome {
     Running,
     Success,
     Error,
     Cancelled,
+    /// An outcome a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+keeps_unknown!(HookOutcome);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum InfoLevel {
     /// Only for those who look closely.
     Info,
@@ -110,7 +128,12 @@ pub enum InfoLevel {
     Suggestion,
     /// Shown as a warning.
     Warning,
+    /// A level a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(InfoLevel);
 
 /// Rewinding the conversation to just before a prompt: the agent resumes at `fork_at` as a new branch and checks
 /// that this drops only the turn the prompt `drops_turn` started.

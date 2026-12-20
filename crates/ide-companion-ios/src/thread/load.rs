@@ -4,7 +4,6 @@
 use std::time::Duration;
 
 use dispatch2::{DispatchQueue, DispatchTime};
-use ide_cloud::CloudError;
 use ide_companion::{Taken, ThreadCopy, ThreadView};
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_ui_kit::{
@@ -65,7 +64,7 @@ impl ThreadController {
         }
     }
 
-    fn fetched(&self, tag: &Tag, copy: ThreadCopy, taken: Result<Taken, Option<CloudError>>, whole: bool) {
+    fn fetched(&self, tag: &Tag, copy: ThreadCopy, taken: Result<Taken, Option<String>>, whole: bool) {
         if !self.ivars().reads.borrow().current(tag, &self.session()) {
             // Read for the session before a rebind: its copy and what it found are not this thread's.
             self.ivars().loading.set(false);
@@ -84,7 +83,6 @@ impl ThreadController {
                 }
             }
             Err(why) => {
-                let why = why.as_ref().map(crate::icloud_error::say);
                 self.ivars().reads.borrow_mut().unreached(why);
                 None
             }
@@ -143,7 +141,10 @@ impl ThreadController {
         } else if empty {
             let (symbol, text, secondary) = tab.unwrap_or_else(|| match outcome {
                 Outcome::Unreachable => (
-                    "icloud.slash",
+                    match crate::direct::direct_only(ide_companion::mac_prefix(&self.session())) {
+                        Some(_) => "server.rack",
+                        None => "icloud.slash",
+                    },
                     t("Nicht erreichbar"),
                     (self.ivars().reads.borrow().why().map(str::to_owned))
                         .unwrap_or_else(|| t("Der Verlauf ließ sich weder direkt noch über iCloud lesen.").to_owned()),

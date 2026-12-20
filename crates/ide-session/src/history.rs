@@ -13,6 +13,8 @@ use ide_thread::{Thread, ThreadIndex};
 use crate::agents::CODEX_PRESET;
 use crate::handle::{Handle, Inner};
 
+mod recorded;
+
 pub use ide_claude::history::PastSession;
 
 /// A past session to continue.
@@ -78,6 +80,13 @@ fn newest_per_session(mut past: Vec<(Resume, SystemTime)>) -> Vec<(Resume, Syste
 /// folder, when it did. Reads the disk.
 pub fn transcript(env: &[(String, String)], cwd: &Path, session: &str) -> Option<PathBuf> {
     transcript_in(&config_dir(env), cwd, session)
+}
+
+/// Whether Claude Code's record of its session `session` in the folder of `driver` names the message `id`, also in a
+/// branch of the conversation that changed since `since`; `None` where it saved no record, or one that cannot be read or
+/// is damaged. Reads the disk.
+pub fn recorded(driver: &crate::Driver, session: &str, id: &str, since: SystemTime) -> Option<bool> {
+    recorded::find(&config_dir(driver.env()), driver.folder(), session, id, since)
 }
 
 /// The sessions Claude Code saved for `cwd` from a terminal, as its own session list shows them, with the login

@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ide_core::explain::Explained;
 use ide_remote::Target;
 use ide_server::Client;
 use ide_wire::{Call, NewWorkspace, Reply, WorkspaceEntry, WorkspaceList};
@@ -37,6 +38,28 @@ pub(crate) enum Reach {
     Connected,
     /// It could not be reached, with what went wrong.
     Failed(String),
+    /// It answers, but one of the two sides has to be updated first.
+    Mismatch(Mismatch),
+}
+
+/// Which side of an added server's connection is too old for the other, briefly for its heading and in a sentence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Mismatch {
+    pub(crate) brief: &'static str,
+    pub(crate) why: String,
+}
+
+/// Why an added server is not connected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Lost {
+    Away(Explained),
+    Mismatch(Mismatch),
+}
+
+impl From<Explained> for Lost {
+    fn from(why: Explained) -> Lost {
+        Lost::Away(why)
+    }
 }
 
 /// An added server with its connection and the list it gave last.
@@ -76,6 +99,15 @@ impl Servers {
 
     pub(crate) fn client(&self, key: &str) -> Option<Arc<Client>> {
         self.find(key, |server| server.client.clone()).flatten()
+    }
+
+    /// Why waiting for server `key` is in vain, as one of the two sides has to be updated.
+    pub(crate) fn mismatch(&self, key: &str) -> Option<String> {
+        self.find(key, |server| match &server.reach {
+            Reach::Mismatch(mismatch) => Some(mismatch.why.clone()),
+            _ => None,
+        })
+        .flatten()
     }
 
     pub(crate) fn entry(&self, key: &str, id: &str) -> Option<WorkspaceEntry> {
@@ -126,19 +158,29 @@ impl Servers {
     }
 
     /// Notes the connection to server `key` that was made, or failed with `failure`; whether it was made.
-    fn reached(&self, key: &str, client: Result<Arc<Client>, ide_core::explain::Explained>) -> bool {
+    fn reached(&self, key: &str, client: Result<Arc<Client>, Lost>) -> bool {
         let made = client.is_ok();
         self.update(key, |server| match client {
             Ok(client) => {
                 server.reach = Reach::Connected;
                 server.client = Some(client);
             }
-            Err(failure) => {
-                server.reach = Reach::Failed(failure.0);
+            Err(lost) => {
+                server.reach = match lost {
+                    Lost::Away(why) => Reach::Failed(why.0),
+                    Lost::Mismatch(mismatch) => Reach::Mismatch(mismatch),
+                };
                 server.client = None;
             }
         });
         made
+    }
+
+    /// Lets go of `client`, server `key`'s that stopped answering, whose end the app then hears of.
+    fn let_go(&self, key: &str, client: &Arc<Client>) {
+        self.update(key, |server| {
+            (server.client).take_if(|known| Arc::ptr_eq(known, client));
+        });
     }
 
     /// The machine of server `key` to connect once more, which now counts as connecting; none while it is connected
@@ -202,10 +244,11 @@ pub(crate) fn add(cx: &AppContext, target: Target) {
     keep(cx);
 }
 
-/// Forgets the added server `key`, whose workspaces stay on it.
+/// Forgets the added server `key`, whose workspaces stay on it, and which the iPhones are handed no longer.
 pub(crate) fn remove(cx: &AppContext, key: &str) {
     cx.servers().remove(key);
     keep(cx);
+    crate::companion::grant::removed(cx, key);
     crate::server_workspaces::refresh_panels(cx);
 }
 
@@ -218,7 +261,11 @@ fn attach(cx: &AppContext, target: Target) {
 }
 
 /// The connection to server `key` was made, or failed with `failure`.
-fn reached(cx: &AppContext, key: &str, client: Result<Arc<Client>, ide_core::explain::Explained>) {
+fn reached(cx: &AppContext, key: &str, client: Result<Arc<Client>, Lost>) {
+    if let Ok(client) = &client {
+        let key = key.to_owned();
+        crate::server_agents::follow_health(cx, client, move |cx, client| cx.servers().let_go(&key, &client));
+    }
     if cx.servers().reached(key, client) {
         read(cx, key);
     } else {

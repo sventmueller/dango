@@ -55,6 +55,8 @@ pub trait Host {
     fn runs_there_changed(&self, _remote: &Rc<Remote>) {}
     /// The user just let `remote` run programs on its server (E209).
     fn running_allowed(&self, _remote: &Rc<Remote>) {}
+    /// The user removed the server from the machine of `account`.
+    fn server_removed(&self, _account: &str) {}
     /// Whether the app is quitting, which ends every connection without the user losing one.
     fn is_quitting(&self) -> bool {
         false

@@ -61,7 +61,7 @@ mod tests {
         };
         let json = serde_json::to_string(&state).expect("serializes");
         assert!(
-            json.contains("\"status\":\"Waiting\""),
+            json.contains("\"status\":\"waiting\""),
             "the widget's Swift reads the status by this name"
         );
         assert_eq!(serde_json::from_str::<WidgetState>(&json).expect("reads"), state);

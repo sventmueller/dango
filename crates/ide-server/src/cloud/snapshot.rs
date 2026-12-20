@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use ide_companion::{Backing, Device, Kind, Session, Snapshot, Status, Workspace as Shown};
+use ide_companion::{Backing, Kind, Session, Snapshot, Status, Workspace as Shown};
 use ide_wire::TerminalInfo;
 
 use super::state::{Agent, Ids, folder_name, shown};
@@ -143,7 +143,7 @@ fn session(
             session.id = ids.terminal(*number);
             if client.is_none() {
                 session.title = terminal_title(info);
-                session.detail = info.foreground.clone().unwrap_or_default();
+                session.detail = info.front.name().unwrap_or_default().to_owned();
                 session.status = if info.running { Status::Running } else { Status::Idle };
             }
             Some(session)
@@ -208,7 +208,7 @@ fn orphans(hub: &Hub, running: &Running<'_>, ids: &Ids, kept: &[PathBuf]) -> BTr
             workspace: ids.workspace(&folder),
             kind: Kind::Terminal,
             title: terminal_title(terminal),
-            detail: terminal.foreground.clone().unwrap_or_default(),
+            detail: terminal.front.name().unwrap_or_default().to_owned(),
             status: if terminal.running {
                 Status::Running
             } else {
@@ -250,8 +250,6 @@ fn terminal_title(terminal: &TerminalInfo) -> String {
 
 fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identity) -> Shown {
     let live = workspace.live.as_ref();
-    let runs_untrusted = workspace.runs_untrusted || identity.device == Device::Linux;
-    let runs = workspace.trusted || runs_untrusted;
     Shown {
         served: live.and_then(|live| live.served.clone()),
         id: id.to_owned(),
@@ -261,11 +259,11 @@ fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identi
         remote: workspace.remote.clone(),
         agents: match live {
             Some(live) => live.agents.clone(),
-            None if runs && workspace.remote.is_none() => super::catalogue::offers(hub),
+            None if workspace.runs() && workspace.remote.is_none() => super::catalogue::offers(hub),
             None => Vec::new(),
         },
         trusted: workspace.trusted,
-        runs_untrusted,
+        runs_untrusted: workspace.runs_untrusted,
         orders: live.map_or_else(|| super::orders::offered(hub, workspace), |live| live.orders),
         git: match live {
             Some(live) => live.git.clone(),
@@ -280,10 +278,10 @@ fn shown_workspace(hub: &Hub, workspace: &Workspace, id: &str, identity: &Identi
     }
 }
 
-/// The workspace of a folder no client reported: on Linux it runs untrusted, as it always did; on a Mac nothing starts
-/// there before a client said the user trusts it (E22).
+/// The workspace of a folder that is on no list and only has work running in it: nothing new starts there before the
+/// user trusts it (E22, E478).
 fn orphan_workspace(hub: &Hub, folder: &Path, id: &str, identity: &Identity) -> Shown {
-    let linux = identity.device == Device::Linux;
+    let trusted = hub.tabs().trusts(folder);
     Shown {
         served: None,
         id: id.to_owned(),
@@ -291,37 +289,24 @@ fn orphan_workspace(hub: &Hub, folder: &Path, id: &str, identity: &Identity) -> 
         path: shown(folder),
         mac: identity.name.clone(),
         remote: None,
-        agents: if linux {
+        agents: if trusted {
             super::catalogue::offers(hub)
         } else {
             Vec::new()
         },
-        trusted: false,
-        runs_untrusted: linux,
+        trusted,
+        runs_untrusted: false,
         orders: false,
-        git: super::git::summary(hub, folder, false),
+        git: super::git::summary(hub, folder, trusted),
         ci: None,
     }
 }
 
 /// The client and its id of what the iPhone knows as `target`, if a connected client has it open.
 pub(crate) fn client_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str) -> Option<(u64, String)> {
-    target_of(hub, agents, ids, target, false)
-}
-
-/// [`client_target`] where the client reports its tabs itself, as one older than protocol 4 does, which opens and
-/// closes them (E443); a newer client follows the server's tabs.
-pub(crate) fn reporting_target(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str) -> Option<(u64, String)> {
-    target_of(hub, agents, ids, target, true)
-}
-
-fn target_of(hub: &Hub, agents: &[Agent], ids: &Ids, target: &str, reporting: bool) -> Option<(u64, String)> {
     let kept = hub.tabs().kept();
     for workspace in &kept.workspaces {
         let Some(live) = &workspace.live else { continue };
-        if reporting && !live.reports_tabs() {
-            continue;
-        }
         if ids.workspace(&workspace.folder) == target {
             return Some((live.connection, live.client.clone()));
         }
@@ -383,11 +368,11 @@ pub(crate) fn prune(hub: &Hub, agents: &[Agent]) {
     });
 }
 
-/// Learns the agent's id of each pending session that has one by now, which a client needs to open it.
-pub(crate) fn name_pending(hub: &Hub, agents: &[Agent]) {
+/// Learns the agent's id of each tab's session that has one by now, which a client needs to open it.
+pub(crate) fn name_conversations(hub: &Hub, agents: &[Agent]) {
     let kept = hub.tabs().kept();
     let unnamed = (kept.workspaces.iter().flat_map(|w| w.tabs.iter()))
-        .filter(|tab| tab.pending && tab.backing == Backing::Agent(String::new()))
+        .filter(|tab| tab.backing == Backing::Agent(String::new()))
         .filter_map(|tab| tab.session);
     for session in unnamed.collect::<Vec<u64>>() {
         let named = (agents.iter().find(|agent| agent.id == session)).and_then(|agent| agent.thread.session());

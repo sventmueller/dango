@@ -1,4 +1,6 @@
-//! The process table through libproc.
+//! The process table through libproc and sysctl.
+
+use std::sync::OnceLock;
 
 /// `PROC_PGRP_ONLY` from `<sys/proc_info.h>`, which the libc crate does not define.
 const PROC_PGRP_ONLY: u32 = 2;
@@ -72,6 +74,45 @@ pub fn name(pid: i32) -> Option<String> {
     let length = unsafe { libc::proc_name(pid, buffer.as_mut_ptr().cast(), capacity) };
     let length = usize::try_from(length).ok().filter(|&n| n > 0)?;
     Some(String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).into_owned())
+}
+
+/// The arguments `pid` was started with, `None` when the system does not tell (another user's process, a zombie);
+/// `buffer` is the room the system writes into, which a caller asking about many processes keeps for the next.
+pub fn arguments(pid: i32, buffer: &mut Vec<u8>) -> Option<Vec<String>> {
+    let space = argument_space()?;
+    if buffer.len() < space {
+        buffer.resize(space, 0);
+    }
+    let size = sysctl(&mut [libc::CTL_KERN, libc::KERN_PROCARGS2, pid], &mut buffer[..space])?;
+    super::parse_procargs(&buffer[..size.min(space)])
+}
+
+/// Reads the value `mib` names into `out`; how many bytes it took, `None` when the system refused.
+fn sysctl(mib: &mut [libc::c_int], out: &mut [u8]) -> Option<usize> {
+    let names = libc::c_uint::try_from(mib.len()).ok()?;
+    let mut size = out.len();
+    // SAFETY: mib holds `names` integers, `out` holds `size` bytes and sysctl writes no more than that into it.
+    let status = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            names,
+            out.as_mut_ptr().cast(),
+            &raw mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (status == 0).then_some(size)
+}
+
+/// The most bytes a process's arguments and environment take, which is what `KERN_PROCARGS2` needs room for.
+fn argument_space() -> Option<usize> {
+    static SPACE: OnceLock<Option<usize>> = OnceLock::new();
+    *SPACE.get_or_init(|| {
+        let mut value = [0u8; size_of::<libc::c_int>()];
+        sysctl(&mut [libc::CTL_KERN, libc::KERN_ARGMAX], &mut value)?;
+        usize::try_from(libc::c_int::from_ne_bytes(value)).ok()
+    })
 }
 
 /// The working directory of `pid`, where the system tells (not for another user's process).

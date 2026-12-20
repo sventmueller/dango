@@ -1,0 +1,28 @@
+[package]
+name = "ide-wire-fuzz"
+description = "Fuzz targets of ide-wire (E480); `cargo xtask fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-wire = { path = "../../crates/ide-wire" }
+ide-process = { path = "../../crates/ide-process" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+
+[[bin]]
+name = "wire_message"
+path = "fuzz_targets/wire_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_call"
+path = "fuzz_targets/wire_call.rs"
+test = false
+doc = false
+bench = false

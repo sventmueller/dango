@@ -6,6 +6,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -147,6 +148,11 @@ pub fn create(path: &Path, bytes: &[u8]) -> io::Result<()> {
     created
 }
 
+/// Moves the file at `path`, which could not be read, to `to`, out of the way of the next write.
+pub fn set_aside(path: &Path, to: &Path) -> io::Result<()> {
+    std::fs::rename(path, to)
+}
+
 /// Where [`read_json`] keeps a copy of the file at `path` it could not read.
 pub fn bad_copy(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -154,13 +160,24 @@ pub fn bad_copy(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// A new, empty file beside the one called `name` in `dir`, named after it, the process and a counter.
+/// A new, empty file beside the one called `name` in `dir`, named after it, the process and a counter; in the data
+/// folder one only the user may read (E479).
 fn create_beside(dir: &Path, name: &str) -> io::Result<(PathBuf, File)> {
+    create_beside_in(dir, name, &crate::paths::data_dir())
+}
+
+/// [`create_beside`] for the data folder `data`.
+fn create_beside_in(dir: &Path, name: &str, data: &Path) -> io::Result<(PathBuf, File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mode = if dir.starts_with(data) {
+        crate::private_data::FILE_MODE
+    } else {
+        0o666
+    };
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = dir.join(format!(".{name}.{}-{n}.tmp", std::process::id()));
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
+        match OpenOptions::new().write(true).create_new(true).mode(mode).open(&path) {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
@@ -181,6 +198,20 @@ mod tests {
         write(&path, b"second").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"second");
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_new_file_in_the_data_folder_is_the_users_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("atomic-write-private");
+        let data = dir.join("data");
+        fs::create_dir_all(data.join("threads")).unwrap();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let (inside, _) = create_beside_in(&data.join("threads"), "t.json", &data).unwrap();
+        assert_eq!(mode(&inside), 0o600);
+        let (outside, _) = create_beside_in(dir.path(), "notes.md", &data).unwrap();
+        fs::write(dir.join("plain"), "x").unwrap();
+        assert_eq!(mode(&outside), mode(&dir.join("plain")), "as any other file elsewhere");
     }
 
     #[test]

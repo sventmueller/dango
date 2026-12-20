@@ -5,3 +5,4 @@
 "OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode har ingen modell än. Anslut en leverantör med ”opencode auth login” i Terminal.";
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Förval";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det är oklart om agenten tog emot meddelandet. Titta i konversationen innan du skickar det igen.";

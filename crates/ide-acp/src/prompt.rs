@@ -71,7 +71,7 @@ pub(crate) fn blocks(message: &UserMessage, caps: &Capabilities, launch: &Launch
                     media_type.clone(),
                 )));
             }
-            Attachment::Image { .. } => {}
+            Attachment::Image { .. } | Attachment::Unknown(_) => {}
             Attachment::File { path, lines } => {
                 let full = launch.cwd.join(path);
                 out.extend(file(&full, &named(&full), *lines, caps));
@@ -138,6 +138,7 @@ mod tests {
                 },
             ],
             message_id: None,
+            actor: None,
         };
         let launch = Launch::new("a", "A", "/bin/a", Vec::new(), Vec::new(), dir.to_path_buf());
         let plain = blocks(&message, &Capabilities::default(), &launch);

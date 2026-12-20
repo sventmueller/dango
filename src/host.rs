@@ -99,26 +99,15 @@ impl ide_ui_terminal::Host for TerminalHost {
         std::sync::Arc::new(ide_process::Supervisor::global().clone())
     }
 
-    fn relay(
-        &self,
-        options: &ide_terminal::Options,
-        env: &[(String, String)],
-        known: Option<u64>,
-    ) -> Option<ide_ui_terminal::Relay> {
-        self.0
-            .with(|cx| crate::server_terminal::relay(cx, options, env, known))
-            .flatten()
-    }
-
     fn relay_view(
         &self,
         view: u64,
         options: &ide_terminal::Options,
-        env: &[(String, String)],
-        known: Option<u64>,
+        _env: &[(String, String)],
+        _known: Option<u64>,
     ) -> Option<ide_ui_terminal::Relay> {
         self.0
-            .with(|cx| crate::server_terminal::relay_view(cx, view, options, env, known))
+            .with(|cx| crate::server_terminal::relay_view(cx, view, options))
             .flatten()
     }
 

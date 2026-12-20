@@ -2,6 +2,8 @@
 //! Codex refuses to take into a turn, as a review or a compaction takes none and a turn may end just then, goes out
 //! again as soon as it can.
 
+use splat_i18n::t;
+
 use super::*;
 
 /// A message on its way to Codex.
@@ -10,7 +12,7 @@ pub(super) struct Outgoing {
     /// Its `input` items, read once, as the running turn may change an attached file before it goes out again.
     input: Vec<Value>,
     /// The key the thread shows it under, once it does.
-    shown: Option<String>,
+    pub(super) shown: Option<String>,
 }
 
 /// How a message goes to Codex.
@@ -108,12 +110,15 @@ impl Shared {
                 params["outputSchema"] = schema;
             }
             state.starting = true;
+            state.opening = Some(key.clone());
+            state.prompts.hand(&key);
             (params, overrides, updates, key)
         };
         self.core.apply(updates);
         let after: After = Box::new(move |result, shared| {
+            // Before the thread shows the turn's end, which would otherwise be taken for the sign.
+            shared.settled(&key, sign(result));
             shared.turn_answered(result, overrides);
-            shared.taken(&key);
         });
         self.call(method::TURN_START, params, Some(after), reply::unit)
             .submitted()
@@ -132,6 +137,7 @@ impl Shared {
                     Vec::new()
                 }
                 Err(error) => {
+                    state.opening = None;
                     // A stop asked for while this turn was starting has nothing left to stop.
                     state.interrupt = false;
                     state.overrides.restore(overrides);
@@ -140,7 +146,7 @@ impl Shared {
                             error.data.as_ref().map_or(ErrorKind::Api, crate::mapping::error_kind),
                             error.message.clone(),
                         ),
-                        error => (ErrorKind::Process, error.to_string()),
+                        error => (ErrorKind::Process, unsettled(error)),
                     };
                     let mut updates = state.mapper.error(kind, message, SystemTime::now());
                     updates.extend(state.mapper.abandon(SystemTime::now()));
@@ -154,10 +160,14 @@ impl Shared {
         }
     }
 
-    /// Message `key` waits for Codex no more; tells so, as nothing in the thread may change with it.
-    fn taken(&self, key: &str) {
-        let held = self.core.state().untaken.remove(key);
-        if held {
+    /// Message `key` waits for Codex no more, as `found` says; tells so, as nothing in the thread may change with it.
+    pub(super) fn settled(&self, key: &str, found: Acceptance) {
+        let changed = {
+            let mut state = self.core.state();
+            let held = state.untaken.remove(key);
+            state.prompts.settle(key, found) || held
+        };
+        if changed {
             self.core.emit(Event::Changed(Vec::new()));
         }
     }
@@ -174,6 +184,7 @@ impl Shared {
                 None => state.mapper.steered(&outgoing.message, SystemTime::now()),
             };
             state.untaken.insert(key.clone());
+            state.prompts.hand(&key);
             (key, updates)
         };
         outgoing.shown = Some(key.clone());
@@ -184,7 +195,7 @@ impl Shared {
         self.core.apply(updates);
         let sent = key.clone();
         let after: After = Box::new(move |result, shared| match result {
-            Ok(_) => shared.taken(&sent),
+            Ok(_) => shared.settled(&sent, Acceptance::Taken),
             // Codex answers so only before it took the message, so sending it again cannot run it twice.
             Err(SessionError::Server(error)) if error.code == RpcError::INVALID_REQUEST => {
                 let moved_on = {
@@ -197,9 +208,9 @@ impl Shared {
                 }
             }
             Err(error) => {
-                let updates = (shared.core.state().mapper).error(ErrorKind::Turn, error.to_string(), SystemTime::now());
+                shared.settled(&sent, sign(result));
+                let updates = (shared.core.state().mapper).error(ErrorKind::Turn, unsettled(error), SystemTime::now());
                 shared.core.apply(updates);
-                shared.taken(&sent);
             }
         });
         let submitted = (self.call(method::TURN_STEER, params, Some(after), reply::unit)).submitted();
@@ -238,5 +249,29 @@ impl Shared {
                 }
             }
         }
+    }
+}
+
+/// What the answer `result` to a message says of it (E477): only an answer of Codex settles it, while one that did not
+/// come in time or cannot be read leaves open whether Codex took it; one that was never written can go again.
+fn sign(result: &Answer) -> Acceptance {
+    match result {
+        Ok(_) => Acceptance::Taken,
+        Err(SessionError::Server(_)) => Acceptance::Refused,
+        Err(SessionError::Closed | SessionError::Congested) => Acceptance::Absent,
+        Err(_) => Acceptance::Unclear,
+    }
+}
+
+/// The words for a message Codex did not take as `error` says.
+fn unsettled(error: &SessionError) -> String {
+    match sign(&Err(error.clone())) {
+        Acceptance::Unclear => {
+            let unclear = t(
+                "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.",
+            );
+            format!("{unclear} ({error})")
+        }
+        _ => error.to_string(),
     }
 }

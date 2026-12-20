@@ -176,7 +176,7 @@ impl ide_ui_agent::Sessions for Registry {
                 .with(session, |mirror| mirror.leave(subscriber))
                 .flatten();
             if let Some(there) = there {
-                self.send(session, Command::Unsubscribe(there), None, Box::new(drop));
+                self.run(session, move |way, id| calls::leave(way, id, there), drop);
             }
             return done(Ok(Reply::Done));
         }
@@ -190,28 +190,22 @@ impl ide_ui_agent::Sessions for Registry {
         }
         let feed = format!("feed-{}", ThreadId::new());
         let agents = Rc::clone(&self.agents);
-        let work = move |way: &dyn Way, id| {
-            let (opened, kind) = calls::open(way, id, &feed)?;
-            Ok((opened, kind, calls::learn(way, id), calls::state(way, id).ok()))
-        };
+        let work = move |way: &dyn Way, id| calls::open(way, id, &feed);
         self.run(session, work, move |found| {
-            let Ok((opened, kind, learned, state)) = found else {
+            let Ok((opened, kind, learned)) = found else {
                 return done(None);
             };
-            let mut opened = Some(opened);
-            let added = agents
-                .mirrors
-                .with(session, |mirror| opened.take().map(|opened| mirror.add_feed(opened)));
-            let subscriber = match (added.flatten(), opened) {
-                (Some(subscriber), _) => Some(subscriber),
-                (None, Some(opened)) => {
-                    let mut mirror = Mirror::prepared(opened, kind, learned, state);
-                    let claimed = mirror.claim().map(|(subscriber, _)| subscriber);
-                    agents.mirrors.insert(session, mirror);
-                    claimed
-                }
-                _ => None,
-            };
+            let mut fresh = Some((opened, learned));
+            let added = agents.mirrors.with(session, |mirror| {
+                fresh.take().map(|(opened, learned)| mirror.add_feed(opened, learned))
+            });
+            let subscriber = added.flatten().or_else(|| {
+                let (opened, learned) = fresh?;
+                let mut mirror = Mirror::prepared(opened, kind, learned);
+                let claimed = mirror.claim().map(|(subscriber, _)| subscriber);
+                agents.mirrors.insert(session, mirror);
+                claimed
+            });
             done(subscriber.map(|subscriber| (subscriber, kind)));
         });
     }
@@ -225,6 +219,16 @@ impl ide_ui_agent::Sessions for Registry {
         Some(Handle::remote(kind?, Arc::new(link)))
     }
 
+    fn rest(&self, _: &std::path::Path, resume: &str) -> Option<ide_ui_agent::Sleeper> {
+        self.agents.asleep.rest(None, resume)
+    }
+
+    fn end_resting(&self, sleeper: &ide_ui_agent::Sleeper) {
+        if let Some(there) = self.agents.asleep.end(sleeper) {
+            self.net.end(there, calls::COMMAND);
+        }
+    }
+
     fn outlives_app(&self, _: SessionId) -> bool {
         true
     }
@@ -234,7 +238,7 @@ impl ide_ui_agent::Sessions for Registry {
     }
 
     fn runs_once(&self, _: SessionId) -> bool {
-        self.net.keeps_ids()
+        self.net.runs_once()
     }
 
     fn start(&self, _: Launch) -> Result<SessionId, LaunchError> {
@@ -255,7 +259,7 @@ impl ide_ui_agent::Sessions for Registry {
             .unwrap_or_else(|| format!("start-{}", ThreadId::new()));
         let keys = (key, format!("feed-{}", ThreadId::new()));
         let tabs = Rc::clone(&self.tabs);
-        let agents = Rc::clone(&self.agents);
+        let (agents, net) = (Rc::clone(&self.agents), Arc::clone(&self.net));
         let job: lane::Job = match tab {
             Some(tab) => {
                 let then = self.pump.hop(move |(started, entry): tabbed::Tabbed| {
@@ -266,14 +270,14 @@ impl ide_ui_agent::Sessions for Registry {
                     if let (Some(thread), Some(entry)) = (thread, entry.as_ref()) {
                         tabs.bind(&entry.id, Local::Agent(thread), Some(&entry.title));
                     }
-                    started_there(&agents, started, done);
+                    started_there(&agents, &net, started, done);
                 });
                 Box::new(move || tabbed::start(client, portable, tab, &known, keys, then))
             }
             None => {
                 let then = self
                     .pump
-                    .hop(move |started: Started| started_there(&agents, started, done));
+                    .hop(move |started: Started| started_there(&agents, &net, started, done));
                 Box::new(move || routed::start_there(client, portable, &known, keys, then))
             }
         };
@@ -302,16 +306,13 @@ impl ide_ui_agent::Sessions for Registry {
 }
 
 /// Takes in what a start in the server found, as `Routed::started` does.
-fn started_there(agents: &Agents, started: Started, done: Then<Result<SessionId, LaunchError>>) {
+fn started_there(agents: &Agents, net: &Net, started: Started, done: Then<Result<SessionId, LaunchError>>) {
     match started {
-        (calls::Start::There(there), Some(Ok((opened, kind, learned, older)))) => {
+        (calls::Start::There(there), Some(Ok((opened, kind, learned)))) => {
+            net.wake(there);
             let session = SessionId::new(there);
             agents.known.borrow_mut().insert(session);
-            let mut mirror = Mirror::prepared(opened, kind, learned.0, learned.1);
-            if older {
-                mirror.link = Link::Older;
-            }
-            agents.mirrors.insert(session, mirror);
+            agents.mirrors.insert(session, Mirror::prepared(opened, kind, learned));
             done(Ok(session));
         }
         (calls::Start::There(_), _) | (calls::Start::Unclear, _) => done(Err(routed::unclear_start())),

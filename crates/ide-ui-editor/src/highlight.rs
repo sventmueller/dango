@@ -151,7 +151,8 @@ fn paint_due(view: &EditorTextView, lines: &Range<usize>) -> bool {
         .unstyled
         .borrow_mut()
         .take_in(&on_screen(view, lines));
-    if let Some(restyle) = restyle.clone() {
+    let painted = !due.is_empty() || !restyle.is_empty();
+    for restyle in restyle {
         if traits::paint(view, restyle.clone()) {
             // Markdown's font traits change the heights of the lines they style.
             super::viewport::forget(view);
@@ -159,17 +160,22 @@ fn paint_due(view: &EditorTextView, lines: &Range<usize>) -> bool {
             view.ivars().paint.unstyled.borrow_mut().add(restyle);
         }
     }
-    let Some(due) = due else { return restyle.is_some() };
-    if let Some(utf16) = paint_shown(view, due.clone()) {
-        crate::lsp::paint_tokens(view, &utf16);
-        view.paint_found();
-        if utf16.start < utf16.end && crate::host::style().redraw_painted_lines {
-            redraw(view, &due);
+    let mut coloured = false;
+    for due in due {
+        if let Some(utf16) = paint_shown(view, due.clone()) {
+            crate::lsp::paint_tokens(view, &utf16);
+            coloured = true;
+            if utf16.start < utf16.end && crate::host::style().redraw_painted_lines {
+                redraw(view, &due);
+            }
+        } else {
+            view.ivars().paint.unpainted.borrow_mut().add(due);
         }
-    } else {
-        view.ivars().paint.unpainted.borrow_mut().add(due);
     }
-    true
+    if coloured {
+        view.paint_found();
+    }
+    painted
 }
 
 /// Has the paragraphs of `lines` that TextKit already drew draw again: a change of rendering attributes alone leaves

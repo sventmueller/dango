@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Ο πράκτορας δεν έχει επιβεβαιώσει ακόμη την αλλαγή";
 "Der Server führt diese Sitzung nicht mehr." = "Ο διακομιστής δεν εκτελεί πλέον αυτήν τη συνεδρία.";
 "Der Server ist nicht erreichbar." = "Ο διακομιστής δεν είναι προσβάσιμος.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Ο διακομιστής είναι παλαιότερος από την εφαρμογή: ένα μήνυμα του οποίου η παράδοση παρέμεινε ασαφής δεν αποστέλλεται ξανά.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Ο διακομιστής χρησιμοποιεί διαφορετική έκδοση πρωτοκόλλου από αυτή την εφαρμογή.";
 "Der Thread bietet diesen Modus nicht an." = "Το νήμα δεν προσφέρει αυτή τη λειτουργία.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Η συνεδρία δεν απάντησε εγκαίρως.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Ο διακομιστής δεν ταιριάζει με την εφαρμογή";
 "Sitzung fehlt auf dem Server" = "Η συνεδρία λείπει από τον διακομιστή";
 "{} …" = "{}…";
-"Älterer Server" = "Παλαιότερος διακομιστής";
 "Neu starten" = "Επανεκκίνηση";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Επανεκκίνηση της συνεδρίας; Οι εντολές και οι πράκτορες που εκτελούνται ακόμη στο παρασκήνιο θα τερματιστούν.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Αυτή η καταχώριση χρειάζεται νεότερη έκδοση της εφαρμογής.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Δεν ήταν δυνατή η αποθήκευση του μηνύματος σε αυτό το Mac, γι’ αυτό δεν στάλθηκε. Ελέγξτε τον ελεύθερο χώρο και στείλτε το ξανά.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Ο διακομιστής δεν γνωρίζει αυτή την εντολή. Ενημερώστε τον διακομιστή.";

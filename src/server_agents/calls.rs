@@ -1,19 +1,23 @@
 //! The calls to a server's session as the lanes make them, off the main thread: commands under the tab's id where the
-//! server runs each id at most once (E424), feeds that subscribe under a key and read with their revisions (E427,
-//! E428), and what the reply tells apart: a session the server does not run, a server out of reach, an answer that did
-//! not come and a message one side could not read (E426, E434).
+//! server runs each id at most once (E424), feeds opened under a key and read with their revisions (E427, E428), and
+//! what the reply tells apart: a session the server does not run, a server out of reach, an answer that did not come
+//! and a message one side could not read (E426, E434).
 
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
-use ide_server::{AskError, Client, SessionOutcome};
+use ide_server::{AskError, Client, Front, SessionOutcome};
 use ide_session::{
-    Command, HandleCall, HandleReply, LaunchError, Offer, PathKind, PortableLaunch, Reply, SessionState, SubscriberId,
+    Command, FeedAsk, HandleCall, HandleReply, LaunchError, Marked, PortableLaunch, Reply, SessionState, SubscriberId,
 };
-use ide_thread::Capabilities;
 use ide_ui_agent::Unreached;
+use ide_wire::{Refusal, refusal};
 
+use super::Opening;
+use super::health::Backoff;
 use super::lane::Step;
-use super::mirror::{Copy, Opened, Read, Rejoined, Taken, blank, learns};
+use super::mirror::{Asked, Opened, Read, Rejoined};
 use super::way::Way;
 
 /// How long a command may take before its outcome counts as unclear and it is asked after under its id.
@@ -31,20 +35,44 @@ pub(super) fn unreached(error: &AskError) -> Unreached {
     match error {
         AskError::NotSent => Unreached::Unreachable,
         AskError::Closed | AskError::Expired => Unreached::Unanswered,
+        // It did not run now, which says nothing of the session (E473).
+        AskError::Refused(why) if why.passing => Unreached::Unreachable,
         AskError::Refused(_) => Unreached::Gone,
-        AskError::Unsupported(_) | AskError::Unreadable(_) => Unreached::Mismatch,
+        AskError::Unsupported(why) => not_taken(why),
+        AskError::Unreadable(_) => Unreached::Mismatch,
+    }
+}
+
+/// What a call the server does not take for `why` means: one it does not know fails alone (E486), one it could not read
+/// says that the two do not understand each other.
+pub(super) fn not_taken(why: &Refusal) -> Unreached {
+    if why.is(refusal::UNKNOWN) {
+        Unreached::Unsupported
+    } else {
+        Unreached::Mismatch
+    }
+}
+
+/// What the failure of a call means without which the app cannot follow a session at all.
+fn needed(why: Unreached) -> Unreached {
+    match why {
+        Unreached::Unsupported => Unreached::Mismatch,
+        why => why,
     }
 }
 
 /// What a session's outcome means for the tab; `None` while asking again under the same id may tell more.
-fn settled<T>(outcome: SessionOutcome<T>) -> Option<Result<T, Unreached>> {
+pub(super) fn settled<T>(outcome: SessionOutcome<T>) -> Option<Result<T, Unreached>> {
     match outcome {
         SessionOutcome::Answered(reply) => Some(Ok(reply)),
-        SessionOutcome::Absent | SessionOutcome::Refused(_) => Some(Err(Unreached::Gone)),
-        SessionOutcome::Running | SessionOutcome::Unanswered => None,
+        SessionOutcome::Absent | SessionOutcome::Refused(_) | SessionOutcome::Untrusted(_) => {
+            Some(Err(Unreached::Gone))
+        }
+        SessionOutcome::Running | SessionOutcome::Unanswered | SessionOutcome::Busy(_) => None,
         SessionOutcome::Unclear(_) => Some(Err(Unreached::Unknowable)),
         SessionOutcome::NotSent => Some(Err(Unreached::Unreachable)),
-        SessionOutcome::Unsupported(_) | SessionOutcome::Unreadable(_) => Some(Err(Unreached::Mismatch)),
+        SessionOutcome::Unsupported(why) => Some(Err(not_taken(&why))),
+        SessionOutcome::Unreadable(_) => Some(Err(Unreached::Mismatch)),
     }
 }
 
@@ -55,23 +83,67 @@ pub(super) fn asking<T: Send + 'static>(
     done: impl FnOnce(Result<T, Unreached>) + Send + 'static,
     left: usize,
 ) -> Step {
-    ask_again(ask, done, left, false)
+    asking_then(
+        ask,
+        move |settled| {
+            done(settled);
+            Step::Done
+        },
+        left,
+    )
+}
+
+/// [`asking`] where `then` says what the lane does next with the outcome.
+pub(super) fn asking_then<T: Send + 'static>(
+    ask: impl FnMut() -> Option<Result<T, Unreached>> + Send + 'static,
+    then: impl FnOnce(Result<T, Unreached>) -> Step + Send + 'static,
+    left: usize,
+) -> Step {
+    ask_again(ask, then, left, false)
 }
 
 fn ask_again<T: Send + 'static>(
     mut ask: impl FnMut() -> Option<Result<T, Unreached>> + Send + 'static,
-    done: impl FnOnce(Result<T, Unreached>) + Send + 'static,
+    then: impl FnOnce(Result<T, Unreached>) -> Step + Send + 'static,
     left: usize,
     went_out: bool,
 ) -> Step {
     match ask() {
         // An earlier ask went out and may have run, so a connection that closed since leaves it unclear (E424).
-        Some(Err(Unreached::Unreachable)) if went_out => done(Err(Unreached::Unanswered)),
-        Some(settled) => done(settled),
-        None if left <= 1 => done(Err(Unreached::Unanswered)),
-        None => return Step::Again(RUNNING, Box::new(move || ask_again(ask, done, left - 1, true))),
+        Some(Err(Unreached::Unreachable)) if went_out => then(Err(Unreached::Unanswered)),
+        Some(settled) => then(settled),
+        None if left <= 1 => then(Err(Unreached::Unanswered)),
+        None => Step::Again(RUNNING, Box::new(move || ask_again(ask, then, left - 1, true))),
     }
-    Step::Done
+}
+
+/// How often a feed is opened before the tab hears that its session did not answer.
+const OPENS: usize = 5;
+
+/// Opens what `open` opens in `way`'s server, again after growing pauses while the server has no room for the thread
+/// now (E473), then goes on with `then`; opening again under the same key opens nothing twice.
+pub(super) fn opening<T: Send + 'static>(
+    way: Arc<dyn Way>,
+    open: impl FnMut(&dyn Way) -> Result<T, Unreached> + Send + 'static,
+    then: impl FnOnce(Result<T, Unreached>) -> Step + Send + 'static,
+) -> Step {
+    open_again(way, open, then, Backoff::default(), OPENS)
+}
+
+fn open_again<T: Send + 'static>(
+    way: Arc<dyn Way>,
+    mut open: impl FnMut(&dyn Way) -> Result<T, Unreached> + Send + 'static,
+    then: impl FnOnce(Result<T, Unreached>) -> Step + Send + 'static,
+    mut pauses: Backoff,
+    left: usize,
+) -> Step {
+    match open(&*way) {
+        Err(Unreached::Unreachable) if left > 1 && way.is_open() => Step::Again(
+            pauses.next(),
+            Box::new(move || open_again(way, open, then, pauses, left - 1)),
+        ),
+        opened => then(opened),
+    }
 }
 
 /// One ask of `command` on session `id` under `once` where the tab named it, so asking again runs it at most once;
@@ -89,6 +161,11 @@ pub(super) fn command(
         Some(outcome) => settled(outcome),
         None => Some(way.plain(id, command, COMMAND)),
     }
+}
+
+/// Ends the feed `there` of session `id`, of that generation (E473).
+pub(super) fn leave(way: &dyn Way, id: u64, (subscriber, generation): (SubscriberId, u64)) -> Result<Reply, Unreached> {
+    way.plain(id, &Command::Close { subscriber, generation }, COMMAND)
 }
 
 /// One ask of the handle's `call` on session `id` under `once`, so asking again runs it at most once (E424); `None`
@@ -127,16 +204,7 @@ pub(super) fn start(
     key: &str,
     launch: &PortableLaunch,
 ) -> Option<Result<Result<u64, LaunchError>, Unreached>> {
-    unrepeated(settled(client.start_once(key, launch, COMMAND)), client.keeps_ids())
-}
-
-/// `outcome` as a server that `keeps_ids` or not lets it be asked again: one without ids would start a second agent
-/// for a start asked again, so a start whose answer did not come is unclear at once (F16).
-fn unrepeated<T>(outcome: Option<Result<T, Unreached>>, keeps_ids: bool) -> Option<Result<T, Unreached>> {
-    match outcome {
-        None if !keeps_ids => Some(Err(Unreached::Unanswered)),
-        outcome => outcome,
-    }
+    settled(client.start_once(key, launch, COMMAND))
 }
 
 /// What a start's outcome means.
@@ -150,134 +218,133 @@ pub(super) fn started(outcome: Result<Result<u64, LaunchError>, Unreached>) -> S
     }
 }
 
-/// A new feed of session `id` under `key`, with its first batch, the whole thread: with revisions where the server
-/// keeps them, else as an older server feeds (R158).
-pub(super) fn open(way: &dyn Way, id: u64, key: &str) -> Result<(Opened, PathKind), Unreached> {
-    let marked = way.keeps_ids();
-    let subscribe = match marked {
-        true => Command::SubscribeAs(key.to_owned()),
-        false => Command::Subscribe,
-    };
-    let Reply::Subscribed {
-        subscriber: Some(there),
-        kind,
-    } = way.plain(id, &subscribe, READ)?
-    else {
+/// A new feed of session `id` under `key`, with its first batch, the whole thread, the offer, the settings and the
+/// flags (E462). A tab just opened waits for it, so its thread takes the next turn.
+pub(super) fn open(way: &dyn Way, id: u64, key: &str) -> Result<Opening, Unreached> {
+    open_in_turn(way, id, key, &Arc::new(true.into()))
+}
+
+/// [`open`] in the turn of the session that is on screen while `front` says so (E471).
+fn open_in_turn(way: &dyn Way, id: u64, key: &str, front: &Front) -> Result<Opening, Unreached> {
+    let _turn = way.turn(front);
+    let opened = way.plain(id, &Command::Open(key.to_owned()), READ);
+    let Reply::Opened(Some(opened)) = opened.map_err(needed)? else {
         return Err(Unreached::Gone);
     };
-    let (copy, taken) = match marked {
-        true => (
-            Copy::Marked(ide_session::Mirror::default()),
-            take(way, id, &Command::TakeWhole(there))?,
-        ),
-        false => (Copy::Plain(blank()), take(way, id, &Command::TakeDelta(there))?),
-    };
-    let mut copy = copy;
-    let first = match (&mut copy, taken) {
-        (Copy::Marked(mirror), Taken::Marked(marked)) => mirror.lay(*marked).map_err(|_| Unreached::Mismatch)?,
-        (Copy::Plain(thread), Taken::Plain(delta)) => delta.into_batch(thread),
-        _ => return Err(Unreached::Mismatch),
-    };
-    let opened = Opened {
-        there,
+    let mut copy = ide_session::Mirror::default();
+    let first = copy.lay(opened.first).map_err(|_| Unreached::Mismatch)?;
+    let feed = Opened {
+        there: opened.subscriber,
         key: key.to_owned(),
         copy,
         first,
     };
-    Ok((opened, kind))
-}
-
-/// What `command`, a take of a feed, found; `Gone` for a subscriber the server does not know.
-fn take(way: &dyn Way, id: u64, command: &Command) -> Result<Taken, Unreached> {
-    match way.plain(id, command, READ)? {
-        Reply::Marked(Some(marked)) => Ok(Taken::Marked(marked)),
-        Reply::Delta(Some(delta)) => Ok(Taken::Plain(delta)),
-        _ => Err(Unreached::Gone),
-    }
-}
-
-/// The agent's offer and settings.
-pub(super) fn learn(way: &dyn Way, id: u64) -> (Option<Offer>, Option<Capabilities>) {
-    let offer = match way.plain(id, &Command::Offer, READ) {
-        Ok(Reply::Offer(offer)) => offer,
-        _ => None,
-    };
-    let settings = match way.plain(id, &Command::Settings, READ) {
-        Ok(Reply::Settings(settings)) => settings,
-        _ => None,
-    };
-    (offer, settings)
+    let learned = (opened.offered.offer, opened.offered.settings);
+    Ok((feed, opened.state.kind, (learned, opened.state)))
 }
 
 /// The session's flags; `None` where the server did not say.
 pub(super) fn state(way: &dyn Way, id: u64) -> Result<SessionState, Unreached> {
-    match way.plain(id, &Command::State, READ)? {
+    match way.plain(id, &Command::State, READ).map_err(needed)? {
         Reply::State(state) => Ok(state),
         _ => Err(Unreached::Mismatch),
     }
 }
 
-/// What each of `feeds` holds, by the tab's subscriber: the whole thread for those in `whole`, as they missed a batch
-/// (E427); with the flags, and the offer and settings where the agent said they changed or a signal that may have said
-/// so was lost (C23).
-pub(super) fn read(way: &dyn Way, id: u64, feeds: &[(SubscriberId, SubscriberId)], whole: &[SubscriberId]) -> Read {
-    let marked = way.keeps_ids();
+/// What each of `feeds` holds, by the tab's subscriber: the whole thread for those that missed a batch (E427); with the
+/// flags, and the offer and settings where the agent said they changed or a signal that may have said so was lost
+/// (C23). `Mismatch` where the answer could not be read, which asking again does not change (E471).
+pub(super) fn read(way: &dyn Way, id: u64, feeds: &[Asked]) -> Result<Read, Unreached> {
+    let asks = (feeds.iter())
+        .map(|feed| FeedAsk {
+            subscriber: feed.there,
+            whole: feed.whole,
+            generation: feed.generation,
+        })
+        .collect();
     let mut read = Read::default();
-    for (tab, there) in feeds {
-        let command = match (marked, whole.contains(tab)) {
-            (true, true) => Command::TakeWhole(*there),
-            (true, false) => Command::TakeMarked(*there),
-            (false, _) => Command::TakeDelta(*there),
-        };
-        match take(way, id, &command) {
-            Ok(taken) => read.feeds.push((*tab, Some(taken))),
-            Err(Unreached::Gone) => read.feeds.push((*tab, None)),
-            // What the take drained there is lost with its answer, so the feed takes the whole thread next (F19).
-            Err(_) => read.failed.push(*tab),
+    let mut unread = Vec::new();
+    let mut found: HashMap<SubscriberId, Marked> = match way.plain(id, &Command::Read(asks), READ).map_err(needed) {
+        Ok(Reply::Read(found)) => {
+            read.state = Some(found.state);
+            read.learned = found.offered.map(|offered| (offered.offer, offered.settings));
+            unread = found.unread;
+            (found.feeds.into_iter())
+                .filter_map(|(there, taken)| Some((there, taken?)))
+                .collect()
         }
-    }
-    let learned =
-        (read.feeds.iter()).any(|(_, taken)| taken.as_ref().is_some_and(|taken| learns(taken) || taken.lost()));
-    let learned = learned || !read.failed.is_empty();
-    read.learned = learned.then(|| learn(way, id));
-    read.state = state(way, id).ok();
-    read
+        Err(Unreached::Gone) => HashMap::new(),
+        Ok(_) | Err(Unreached::Mismatch) => return Err(Unreached::Mismatch),
+        // What the read drained there is lost with its answer, so every feed takes the whole thread next (F19).
+        Err(_) => {
+            read.failed = feeds.iter().map(|feed| feed.tab).collect();
+            return Ok(read);
+        }
+    };
+    let (missed, feeds): (Vec<&Asked>, Vec<&Asked>) = feeds.iter().partition(|feed| unread.contains(&feed.there));
+    read.failed = missed.iter().map(|feed| feed.tab).collect();
+    read.feeds = (feeds.iter())
+        .map(|feed| {
+            let marked = found.remove(&feed.there);
+            (feed.tab, marked.map(Box::new))
+        })
+        .collect();
+    Ok(read)
 }
 
-/// The session the app knew as `id` on the new connection `client`: under the same number, or found by the agent's
-/// `resume` id after the server started again; each feed subscribed under its key again, with a whole snapshot. Where
-/// the other side keeps no keys, the feeds it knew as `left` there end first, so none stays behind (R158).
-pub(super) fn rejoin(
-    way: &dyn Way,
-    id: u64,
-    resume: Option<&str>,
-    keys: &[(SubscriberId, String)],
-    left: &[SubscriberId],
-) -> Result<(u64, Rejoined), Unreached> {
-    let (id, state) = match state(way, id).and_then(|state| same_conversation(way, id, resume).map(|()| state)) {
-        Ok(state) => {
-            end_left(way, id, left);
-            (id, state)
-        }
+/// What the app knows of a session it joins again: the agent's id, and each feed's key by the tab's subscriber.
+pub(super) struct Before {
+    pub(super) resume: Option<String>,
+    pub(super) keys: Vec<(SubscriberId, String)>,
+    /// Whether the session is on screen, as it is while the rejoin waits for its turn.
+    pub(super) front: Front,
+}
+
+/// A session joined again, or left asleep.
+pub(super) enum Joined {
+    /// Its number there and what its feeds start with.
+    Again(u64, Box<Rejoined>),
+    /// It sleeps there under this number and this id of the agent's, and nothing woke it (E453).
+    Asleep(u64, String),
+}
+
+/// Joins the session the app knew as `id` with `before` again, as [`rejoin`] does; where its tabs `rest` and it sleeps
+/// there, it stays asleep, asked before any command that would wake it.
+pub(super) fn join_again(way: &dyn Way, id: u64, before: &Before, rest: bool) -> Result<Joined, Unreached> {
+    if let Some(resume) = before.resume.as_deref().filter(|_| rest)
+        && let Some(there) = super::asleep::found(way, resume)?
+    {
+        return Ok(Joined::Asleep(there, resume.to_owned()));
+    }
+    rejoin(way, id, before).map(|(there, rejoined)| Joined::Again(there, Box::new(rejoined)))
+}
+
+/// The session the app knew as `id` with `before` on the new connection `way`: under the same number, or found by the
+/// agent's id after the server started again; each feed opened under its key again, with a whole snapshot.
+fn rejoin(way: &dyn Way, id: u64, before: &Before) -> Result<(u64, Rejoined), Unreached> {
+    let resume = before.resume.as_deref();
+    let (id, mut flags) = match state(way, id).and_then(|state| same_conversation(way, id, resume).map(|()| state)) {
+        Ok(state) => (id, state),
         Err(Unreached::Gone) => {
-            let found = resume
-                .and_then(|resume| way.running(resume, READ))
+            let found = way
+                .running(resume.ok_or(Unreached::Gone)?, READ)?
                 .ok_or(Unreached::Gone)?;
             (found, state(way, found)?)
         }
         Err(error) => return Err(error),
     };
-    let mut feeds = Vec::new();
-    for (tab, key) in keys {
-        let (opened, _) = open(way, id, key)?;
+    let mut feeds: Vec<(SubscriberId, Opened)> = Vec::new();
+    let mut offered = None;
+    for (tab, key) in &before.keys {
+        let (opened, _, (offer, state)) = open_in_turn(way, id, key, &before.front)?;
         feeds.push((*tab, opened));
+        offered = Some(offer);
+        flags = state;
     }
-    let (offer, settings) = learn(way, id);
     let rejoined = Rejoined {
         feeds,
-        state: Some(state),
-        offer,
-        settings,
+        state: flags,
+        offered,
     };
     Ok((id, rejoined))
 }
@@ -294,217 +361,5 @@ fn same_conversation(way: &dyn Way, id: u64, resume: Option<&str>) -> Result<(),
     }
 }
 
-/// Ends the feeds `left` of session `id` there, where the other side keeps no keys that would take them over.
-fn end_left(way: &dyn Way, id: u64, left: &[SubscriberId]) {
-    if !way.keeps_ids() {
-        for there in left {
-            let _ = way.plain(id, &Command::Unsubscribe(*there), READ);
-        }
-    }
-}
-
 #[cfg(test)]
-pub(super) mod tests {
-    use super::*;
-
-    #[test]
-    fn a_call_tells_apart_what_did_not_go_out_what_got_no_answer_and_what_was_not_understood() {
-        assert_eq!(unreached(&AskError::NotSent), Unreached::Unreachable);
-        assert_eq!(unreached(&AskError::Expired), Unreached::Unanswered);
-        assert_eq!(unreached(&AskError::Closed), Unreached::Unanswered);
-        assert_eq!(unreached(&AskError::Refused("no".into())), Unreached::Gone);
-        assert_eq!(unreached(&AskError::Unsupported("v".into())), Unreached::Mismatch);
-        assert_eq!(unreached(&AskError::Unreadable("v".into())), Unreached::Mismatch);
-    }
-
-    #[test]
-    fn only_a_command_still_running_or_unanswered_is_asked_after_again() {
-        assert!(settled(SessionOutcome::<u8>::Running).is_none());
-        assert!(settled(SessionOutcome::<u8>::Unanswered).is_none());
-        assert_eq!(settled(SessionOutcome::Answered(1)), Some(Ok(1)));
-        assert_eq!(settled(SessionOutcome::<u8>::Absent), Some(Err(Unreached::Gone)));
-        assert_eq!(
-            settled(SessionOutcome::<u8>::Unclear("restart".into())),
-            Some(Err(Unreached::Unknowable)),
-            "unclear for good: it ran when the server stopped, so it is asked after no more (F12)"
-        );
-        assert_eq!(
-            settled(SessionOutcome::<u8>::NotSent),
-            Some(Err(Unreached::Unreachable))
-        );
-        assert_eq!(
-            settled(SessionOutcome::<u8>::Unreadable("x".into())),
-            Some(Err(Unreached::Mismatch))
-        );
-    }
-
-    #[test]
-    fn a_session_the_server_does_not_run_is_gone_and_cannot_be_joined() {
-        let (_dir, _hub, client) = crate::server_agents::tests::served("calls-gone");
-        let way: &dyn Way = &*client;
-        assert_eq!(way.plain(9, &Command::State, READ).err(), Some(Unreached::Gone));
-        assert_eq!(
-            command(way, 9, &Command::StopTurn, Some("c-1")).map(|reply| reply.err()),
-            Some(Some(Unreached::Gone))
-        );
-        assert!(matches!(open(way, 9, "k"), Err(Unreached::Gone)));
-        assert!(matches!(
-            rejoin(way, 9, Some("agent-1"), &[], &[]),
-            Err(Unreached::Gone)
-        ));
-        assert_eq!(way.running("agent-1", READ), None);
-        assert!(way.handle(9, &ide_session::HandleCall::SessionId, READ).is_none());
-    }
-
-    /// Runs `step` and every ask it makes again at once, as the lane does after each pause.
-    pub(crate) fn through(step: Step) {
-        let mut step = step;
-        while let Step::Again(_, again) = step {
-            step = again();
-        }
-    }
-
-    #[test]
-    fn what_still_runs_is_asked_again_until_it_settles_and_is_unclear_after_the_last_ask() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let asks = std::sync::Arc::new(AtomicUsize::new(0));
-        let (tell, heard) = std::sync::mpsc::channel();
-        let counted = std::sync::Arc::clone(&asks);
-        through(asking(
-            move || (counted.fetch_add(1, Ordering::SeqCst) == 1).then_some(Ok(7)),
-            move |settled| tell.send(settled).unwrap_or_default(),
-            ASKS,
-        ));
-        assert_eq!(heard.try_recv().ok(), Some(Ok(7)), "settled on the second ask");
-        let (tell, heard) = std::sync::mpsc::channel();
-        let counted = std::sync::Arc::clone(&asks);
-        through(asking(
-            move || {
-                counted.fetch_add(1, Ordering::SeqCst);
-                None::<Result<u8, Unreached>>
-            },
-            move |settled| tell.send(settled).unwrap_or_default(),
-            ASKS,
-        ));
-        assert_eq!(heard.try_recv().ok(), Some(Err(Unreached::Unanswered)));
-        assert_eq!(asks.load(Ordering::SeqCst), 2 + ASKS);
-    }
-
-    #[test]
-    fn a_call_that_went_out_is_unclear_once_the_connection_closed_and_one_that_did_not_is_unreached() {
-        for (first, expected) in [
-            (None, Unreached::Unanswered),
-            (Some(Err(Unreached::Unreachable)), Unreached::Unreachable),
-        ] {
-            let (tell, heard) = std::sync::mpsc::channel();
-            let mut asks = 0;
-            through(asking(
-                move || {
-                    asks += 1;
-                    if asks == 1 {
-                        first
-                    } else {
-                        Some(Err::<u8, _>(Unreached::Unreachable))
-                    }
-                },
-                move |settled| tell.send(settled).unwrap_or_default(),
-                ASKS,
-            ));
-            assert_eq!(heard.try_recv().ok(), Some(Err(expected)));
-        }
-    }
-
-    /// A way that answers nothing and notes what it hears, keeping ids or not.
-    struct Noting {
-        keeps: bool,
-        heard: std::sync::Mutex<Vec<Command>>,
-    }
-
-    impl Way for Noting {
-        fn plain(&self, _: u64, command: &Command, _: Duration) -> Result<Reply, Unreached> {
-            self.heard.lock().unwrap().push(command.clone());
-            Err(Unreached::Gone)
-        }
-
-        fn once(&self, _: u64, _: &str, _: &Command, _: Duration) -> Option<SessionOutcome<Reply>> {
-            None
-        }
-
-        fn keeps_ids(&self) -> bool {
-            self.keeps
-        }
-
-        fn handle(&self, _: u64, _: &ide_session::HandleCall, _: Duration) -> Option<ide_session::HandleReply> {
-            None
-        }
-
-        fn running(&self, _: &str, _: Duration) -> Option<u64> {
-            None
-        }
-
-        fn end(&self, _: u64, _: Duration) {}
-    }
-
-    /// A way whose session 3 holds conversation `holds`.
-    struct Holding {
-        holds: &'static str,
-    }
-
-    impl Way for Holding {
-        fn plain(&self, _: u64, _: &Command, _: Duration) -> Result<Reply, Unreached> {
-            Err(Unreached::Gone)
-        }
-
-        fn once(&self, _: u64, _: &str, _: &Command, _: Duration) -> Option<SessionOutcome<Reply>> {
-            None
-        }
-
-        fn keeps_ids(&self) -> bool {
-            true
-        }
-
-        fn handle(&self, _: u64, call: &HandleCall, _: Duration) -> Option<HandleReply> {
-            matches!(call, HandleCall::SessionId).then(|| HandleReply::Text(Some(self.holds.to_owned())))
-        }
-
-        fn running(&self, _: &str, _: Duration) -> Option<u64> {
-            None
-        }
-
-        fn end(&self, _: u64, _: Duration) {}
-    }
-
-    #[test]
-    fn a_start_in_a_server_without_ids_is_not_asked_again_but_unclear() {
-        assert_eq!(unrepeated::<u8>(None, true), None, "asked again under its key");
-        assert_eq!(unrepeated::<u8>(None, false), Some(Err(Unreached::Unanswered)), "F16");
-        assert_eq!(unrepeated(Some(Ok(4)), false), Some(Ok(4)));
-    }
-
-    #[test]
-    fn a_number_that_holds_another_conversation_now_is_not_joined_again() {
-        let way = Holding { holds: "agent-2" };
-        assert_eq!(same_conversation(&way, 3, Some("agent-1")), Err(Unreached::Gone), "C16");
-        assert_eq!(same_conversation(&way, 3, Some("agent-2")), Ok(()));
-        assert_eq!(
-            same_conversation(&way, 3, None),
-            Ok(()),
-            "a session that named none yet is taken as it is"
-        );
-    }
-
-    #[test]
-    fn joining_again_where_no_keys_are_kept_ends_the_feeds_left_there_and_otherwise_keeps_them() {
-        let there: SubscriberId = serde_json::from_str("7").unwrap();
-        for keeps in [false, true] {
-            let way = Noting {
-                keeps,
-                heard: std::sync::Mutex::default(),
-            };
-            end_left(&way, 3, &[there]);
-            let heard = way.heard.lock().unwrap();
-            let ended = (heard.iter()).any(|c| matches!(c, Command::Unsubscribe(gone) if *gone == there));
-            assert_eq!(ended, !keeps);
-        }
-    }
-}
+pub(super) mod tests;

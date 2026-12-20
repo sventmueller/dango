@@ -4,6 +4,7 @@
 
 pub mod askpass;
 mod connection;
+mod ended;
 #[doc(hidden)]
 #[cfg(feature = "fuzzing")]
 pub mod fuzzing;

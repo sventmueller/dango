@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "通过 ACP 无法登录服务器。";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "通过 ACP 无法重新连接服务器。";
 "Eigener Agent" = "内置智能体";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "智能体对停止没有反应。请再停止一次以结束它。下一条消息会继续对话。";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "智能体对停止没有反应。请再停止一次以结束它。此后该智能体无法继续对话；对话内容仍会显示。";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "智能体已结束。下一条消息会继续对话。";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "智能体已结束。它无法继续此对话；下一条消息会开始新的对话。";
+"Der Agent hat die Nachricht nicht angenommen." = "智能体没有接受该消息。";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "不清楚智能体是否已接受该消息。重新发送前，请先查看对话内容。";

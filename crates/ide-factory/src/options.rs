@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use ide_core::json::{As, named_fields};
 use serde::{Deserialize, Serialize};
 
 use crate::budget::{Budget, Spend, Unit};
@@ -240,6 +241,10 @@ fn check_casting(
     }
 }
 
+named_fields! {
+    Cast { role: Role, entry: Option<RankEntry> }
+}
+
 /// A change of an option after the order was created (E185).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "option", content = "value")]
@@ -251,7 +256,7 @@ pub enum OptionChange {
     /// The budget; at any time, never below what is spent.
     Budget(Option<Budget>),
     /// A fixed entry for a role, or its ranked list again; until the role's station begins.
-    Casting(Role, Option<RankEntry>),
+    Casting(#[serde(with = "As::<Cast>")] (Role, Option<RankEntry>)),
     /// Skipping G1; until the specification begins.
     SkipSpecApproval(bool),
 }
@@ -278,7 +283,7 @@ pub fn locking_station(change: &OptionChange) -> Option<Station> {
         OptionChange::Risk(_) | OptionChange::Scope(_) => Some(Station::Build),
         OptionChange::SkipSpecApproval(_) => Some(Station::Spec),
         OptionChange::Budget(_) => None,
-        OptionChange::Casting(role, _) => Some(match role {
+        OptionChange::Casting((role, _)) => Some(match role {
             Role::Planner | Role::Scout => Station::Spec,
             Role::Builder => Station::Build,
             Role::Reviewer => Station::Review,
@@ -445,7 +450,7 @@ mod tests {
                 station: Station::Build
             })
         );
-        let reviewer = OptionChange::Casting(Role::Reviewer, None);
+        let reviewer = OptionChange::Casting((Role::Reviewer, None));
         assert_eq!(check_change(&reviewer, Station::Build, &spent), Ok(()));
         let low = OptionChange::Budget(Some(Budget::new(Some(2.0), None, None)));
         assert_eq!(

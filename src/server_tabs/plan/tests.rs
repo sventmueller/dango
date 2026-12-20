@@ -3,14 +3,14 @@ use super::*;
 fn entry(id: &str, kind: TabKind) -> TabEntry {
     TabEntry {
         id: id.into(),
-        kind,
         title: id.into(),
         agent: (kind == TabKind::Agent).then(|| "claude".into()),
+        kind,
         conversation: None,
         session: None,
         terminal: None,
         trusted: true,
-        key: None,
+        once: None,
     }
 }
 
@@ -19,7 +19,6 @@ fn list(tabs: Vec<TabEntry>) -> TabList {
         workspace: "w1".into(),
         revision: 7,
         tabs,
-        reported: false,
         epoch: String::new(),
     }
 }
@@ -61,6 +60,22 @@ fn bound(pairs: &[(&str, Local)]) -> Kept {
 }
 
 #[test]
+fn a_tab_of_a_kind_this_app_does_not_know_is_left_alone() {
+    let mut newer = entry("t1", TabKind::Unknown(ide_core::unknown::Unknown::named("hologram")));
+    newer.terminal = Some(4);
+    let shown = [terminal(1, Some(5), true)];
+    let steps = plan_in(
+        &list(vec![newer, entry("t2", TabKind::Agent)]),
+        &shown,
+        &mut Kept::default(),
+    );
+    let opens: Vec<_> = (steps.iter())
+        .filter(|step| matches!(step, Step::Open(_) | Step::Bind(..)))
+        .collect();
+    assert_eq!(opens, [&Step::Open(entry("t2", TabKind::Agent))], "{steps:?}");
+}
+
+#[test]
 fn a_tab_the_iphone_opened_opens_on_the_mac_and_one_it_closed_closes() {
     let mut kept = bound(&[("t1", Local::Agent("a".into()))]);
     let shown = [agent("a", "t1")];
@@ -80,6 +95,19 @@ fn a_tab_the_iphone_opened_opens_on_the_mac_and_one_it_closed_closes() {
         "the closing tab is not registered anew"
     );
     assert!(kept.bound.is_empty(), "the closed tab is no longer the server's");
+}
+
+#[test]
+fn a_tab_closed_before_a_list_showed_it_does_not_open_again_either() {
+    let mut kept = Kept::default();
+    kept.closing.insert(Closing {
+        server: None,
+        workspace: String::new(),
+        id: "t1".into(),
+    });
+    let listed = list(vec![entry("t1", TabKind::Terminal)]);
+    assert!(plan_in(&listed, &[], &mut kept).is_empty());
+    assert_eq!(kept.closing.len(), 1, "until the server took it");
 }
 
 #[test]
@@ -263,7 +291,7 @@ fn a_tab_bound_the_first_time_takes_the_servers_title_instead_of_sending_its_own
 #[test]
 fn a_tab_whose_open_got_no_answer_binds_to_the_tab_opened_under_its_key() {
     let mut opened = entry("t1", TabKind::Terminal);
-    opened.key = Some("terminal-k".into());
+    opened.once = Some("terminal-k".into());
     opened.terminal = Some(9);
     let mut kept = Kept::default();
     kept.keys.insert(Local::Terminal(4), "terminal-k".into());
@@ -275,7 +303,7 @@ fn a_tab_whose_open_got_no_answer_binds_to_the_tab_opened_under_its_key() {
     );
     assert!(kept.keys.is_empty(), "the key is done with");
     let mut agent_tab = entry("t2", TabKind::Agent);
-    agent_tab.key = Some(agent_key("a"));
+    agent_tab.once = Some(agent_key("a"));
     let steps = plan_in(&list(vec![agent_tab]), &[agent("a", "t2")], &mut Kept::default());
     assert_eq!(
         steps,
@@ -287,7 +315,7 @@ fn a_tab_whose_open_got_no_answer_binds_to_the_tab_opened_under_its_key() {
 #[test]
 fn a_server_that_lost_its_state_has_its_tabs_registered_instead_of_closed() {
     let mut kept = Kept::default();
-    assert!(!kept.new_epoch(None, ""), "an older server says nothing");
+    assert!(!kept.new_epoch(None, ""), "a server that names no generation");
     assert!(!kept.new_epoch(None, "e1"), "the first generation is no change");
     assert!(!kept.new_epoch(None, "e1"));
     assert!(!kept.new_epoch(Some(Path::new("/bin/m")), "e9"), "each server apart");

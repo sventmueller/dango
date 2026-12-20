@@ -5,11 +5,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use ide_core::actor::Actor;
 use ide_factory::{OrderId, RequestId, SessionEvent};
-use ide_session::{Command as SessionCommand, HandleCall, HandleReply, Reply as SessionReply, SessionId, SubscriberId};
+use ide_session::{
+    Command as SessionCommand, HandleCall, HandleReply, PathKind, Reply as SessionReply, SessionId, SubscriberId,
+};
 use serde_json::{Value, json};
 
-use super::{Call, FoundSession, Notices, TabEvent, not_now};
+use super::{Call, FoundSession, Notices, Ordered, ReviewFiles, StartedSession, TabEvent, Working, not_now};
 use crate::api::Command;
 use crate::{Host, Leitstand, SessionAccess};
 
@@ -27,8 +30,8 @@ fn to<T: serde::Serialize>(value: T) -> Value {
 }
 
 impl Served {
-    /// The answer to `call` of the client `client`, as the call names it.
-    pub fn answer(&self, cx: &dyn Host, client: u64, call: Call) -> Value {
+    /// The answer to `call`, as the call names it.
+    pub fn answer(&self, cx: &dyn Host, call: Call) -> Value {
         let leitstand = cx.leitstand();
         match call {
             Call::Attach(root) => {
@@ -48,37 +51,48 @@ impl Served {
                 }
                 json!(self.revision.get())
             }
-            Call::Session(id, command) => self.session(leitstand, client, id, command),
-            Call::Tab(id, event) => {
+            Call::Tab { id, event } => {
                 tab_event(cx, SessionId::new(id), event);
                 Value::Null
             }
-            Call::StartUserSession(portable) => {
-                let started = portable
+            Call::StartUserSession { launch, .. } => {
+                let started = launch
                     .into_launch(ide_process::Supervisor::global())
                     .and_then(|launch| SessionAccess(leitstand).start_user_session(launch))
                     .map(SessionId::get);
-                to(started)
-            }
-            Call::EndUserSession(id) => {
-                SessionAccess(leitstand).end_user_session(SessionId::new(id));
-                Value::Null
+                to(StartedSession(started))
             }
             call => read_or_command(cx, call),
         }
     }
 
-    /// Runs `call` on the handle of session `id` of the factory's registry and hands the JSON value of its
-    /// `Option<HandleReply>` to `done`, at once or from the thread the agent answers on.
-    pub fn handle(&self, leitstand: &Leitstand, id: u64, call: HandleCall, done: Box<dyn FnOnce(Value) + Send>) {
+    /// The path of session `id` of the factory's registry.
+    pub fn kind(&self, leitstand: &Leitstand, id: u64) -> Option<PathKind> {
+        SessionAccess(leitstand).with_session(SessionId::new(id), |driver| driver.kind())
+    }
+
+    /// Ends the user's session `id` of the factory's registry.
+    pub fn end(&self, leitstand: &Leitstand, id: u64) {
+        SessionAccess(leitstand).end_user_session(SessionId::new(id));
+    }
+
+    /// Runs `call` on the handle of session `id` of the factory's registry and hands its reply to `done`, at once or
+    /// from the thread the agent answers on; `None` where the registry has no such session.
+    pub fn handle(
+        &self,
+        leitstand: &Leitstand,
+        id: u64,
+        call: HandleCall,
+        done: Box<dyn FnOnce(Option<HandleReply>) + Send>,
+    ) {
         let mut done = Some(done);
         let ran = SessionAccess(leitstand).with_session(SessionId::new(id), |driver| {
             if let Some(done) = done.take() {
-                call.run(driver, Box::new(move |reply: Option<HandleReply>| done(to(reply))));
+                call.run(driver, done);
             }
         });
         if let (None, Some(done)) = (ran, done) {
-            done(Value::Null);
+            done(None);
         }
     }
 
@@ -91,26 +105,33 @@ impl Served {
         }
     }
 
-    fn session(&self, leitstand: &Leitstand, client: u64, id: u64, command: SessionCommand) -> Value {
+    /// Runs `command` of `client`, who is `by`, on session `id` of the factory's registry; `None` where it has no such session.
+    pub fn command(
+        &self,
+        leitstand: &Leitstand,
+        (client, by): (u64, &Actor),
+        id: u64,
+        command: SessionCommand,
+    ) -> Option<SessionReply> {
         let session = SessionId::new(id);
-        let unsubscribed = match &command {
-            SessionCommand::Unsubscribe(subscriber) => Some(*subscriber),
+        let closed = match &command {
+            SessionCommand::Close { subscriber, .. } => Some(*subscriber),
             _ => None,
         };
-        let reply = SessionAccess(leitstand).with_session(session, |driver| driver.apply(command));
+        let reply = SessionAccess(leitstand).with_session(session, |driver| driver.apply_by(command, by));
         let mut followers = self.followers.borrow_mut();
-        let followed = followers.entry(client).or_default();
-        if let Some(SessionReply::Subscribed {
-            subscriber: Some(subscriber),
-            ..
-        }) = &reply
-        {
-            followed.insert((session, *subscriber));
+        if let Some(SessionReply::Opened(Some(opened))) = &reply {
+            let feed = (session, opened.subscriber);
+            // A client that came back opens its feed again under the same key, and its lost connection may not end it.
+            for (_, followed) in followers.iter_mut().filter(|(other, _)| **other != client) {
+                followed.remove(&feed);
+            }
+            followers.entry(client).or_default().insert(feed);
         }
-        if let Some(subscriber) = unsubscribed {
+        if let (Some(subscriber), Some(followed)) = (closed, followers.get_mut(&client)) {
             followed.remove(&(session, subscriber));
         }
-        to(reply)
+        reply
     }
 }
 
@@ -136,31 +157,33 @@ fn read_or_command(cx: &dyn Host, call: Call) -> Value {
         Call::Board(root) => to(leitstand.board(&root)),
         Call::Fleet(root) => to(leitstand.fleet(&root)),
         Call::Metrics(root) => to(leitstand.metrics(&root)),
-        Call::Detail(root, order) => to(leitstand.detail(&root, &order)),
-        Call::ReviewFiles(root, order) => to(crate::review_files(leitstand, &root, &order)),
+        Call::Detail { root, order } => to(leitstand.detail(&root, &order)),
+        Call::ReviewFiles { root, order } => to(ReviewFiles(crate::review_files(leitstand, &root, &order))),
         Call::Has(root) => json!(leitstand.has(&root)),
         Call::Notices(root) => to(Notices {
             errors: leitstand.errors(&root),
             loosenings: leitstand.pending_loosenings(&root),
             problems: leitstand.restore_problems(&root),
         }),
-        Call::New(root, order) => to(leitstand.command(cx, &root, Command::New(*order)).ok_or_else(not_now)),
-        Call::Command(root, command) => {
+        Call::New { root, order, .. } => to(Ordered(
+            leitstand.command(cx, &root, Command::New(*order)).ok_or_else(not_now),
+        )),
+        Call::Command { root, command, .. } => {
             let command = leitstand.confirming_gates(&root, command);
             leitstand.command(cx, &root, command);
             to(leitstand.refusals(&root))
         }
-        Call::CheckIssue(root, order) => {
+        Call::CheckIssue { root, order } => {
             leitstand.check_issue(&root, &order);
             Value::Null
         }
-        Call::Spec(root, order) => to(leitstand
+        Call::Spec { root, order } => to(leitstand
             .with_order(&root, &order, |o| o.review().spec().map(str::to_string))
             .flatten()),
-        Call::Worktree(root, order) => to(leitstand.worktree(&root, &order)),
-        Call::OrderSession(root, order) => to(found(leitstand, &root, &order)),
-        Call::Activity(root) => to(SessionAccess(leitstand).activity(&root)),
-        Call::StopTurn(key) => {
+        Call::Worktree { root, order } => to(leitstand.worktree(&root, &order)),
+        Call::OrderSession { root, order } => to(found(leitstand, &root, &order)),
+        Call::Activity(root) => to(Working(SessionAccess(leitstand).activity(&root))),
+        Call::StopTurn { key, .. } => {
             SessionAccess(leitstand).stop_turn(&key);
             Value::Null
         }
@@ -184,16 +207,16 @@ fn drafts_and_setup(leitstand: &Leitstand, call: Call) -> Value {
         Call::DraftContext(root) => to(crate::draft_context(leitstand, &root)),
         Call::Drafts(root) => to(crate::drafts(leitstand, &root)),
         Call::DraftId(root) => json!(crate::draft_id(leitstand, &root)),
-        Call::SaveDraft(root, draft) => {
+        Call::SaveDraft { root, draft } => {
             crate::save_draft(leitstand, &root, draft);
             Value::Null
         }
-        Call::KeepFile(root, draft, file) => to(crate::keep_file(leitstand, &root, &draft, &file)),
-        Call::DiscardDraft(root, draft) => {
+        Call::KeepFile { root, draft, file } => to(crate::keep_file(leitstand, &root, &draft, &file)),
+        Call::DiscardDraft { root, draft } => {
             crate::discard_draft(leitstand, &root, &draft);
             Value::Null
         }
-        Call::StartDraft(root, draft) => {
+        Call::StartDraft { root, draft, .. } => {
             crate::start_draft(leitstand, &root, draft);
             Value::Null
         }

@@ -3,6 +3,9 @@ use std::sync::Arc;
 
 use super::*;
 
+mod keeping;
+mod steering;
+
 /// How the registry in the tests answers prompts.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Answering {
@@ -21,18 +24,30 @@ type Waiting = (Command, Then<Result<Reply, Unreached>>);
 /// The app's registry as the tabs reach it, which can answer late or not at all as a server's may.
 struct Slow {
     registry: RefCell<ide_session::Registry>,
+    /// Hears each time a session has something new.
+    woken: std::sync::mpsc::Receiver<()>,
     answering: Cell<Answering>,
     later: RefCell<Vec<Waiting>>,
+    /// Whether it runs a command sent again under its id at most once, as a server does.
+    once: Cell<bool>,
+    /// The ids the prompts were sent under, in their order.
+    ids: RefCell<Vec<Option<String>>>,
     answered: RefCell<Vec<String>>,
 }
 
 impl Slow {
     fn new() -> Rc<Slow> {
-        let wake: Arc<dyn ide_session::Wake> = Arc::new(|_: SessionId| {});
+        let (tell, woken) = std::sync::mpsc::channel();
+        let wake: Arc<dyn ide_session::Wake> = Arc::new(move |_: SessionId| {
+            let _ = tell.send(());
+        });
         Rc::new(Slow {
+            woken,
             registry: RefCell::new(ide_session::Registry::new(ide_process::Supervisor::new(), wake)),
             answering: Cell::new(Answering::AtOnce),
             later: RefCell::default(),
+            once: Cell::new(false),
+            ids: RefCell::default(),
             answered: RefCell::default(),
         })
     }
@@ -67,13 +82,20 @@ impl Sessions for Slow {
         &self,
         session: SessionId,
         command: Command,
-        _once: Option<String>,
+        once: Option<String>,
         done: Then<Result<Reply, Unreached>>,
     ) {
+        if matches!(command, Command::Send(_) | Command::Steer(_)) {
+            self.ids.borrow_mut().push(once);
+        }
         match self.answering.get() {
             Answering::Later => self.later.borrow_mut().push((command, done)),
             _ => done(self.ask(session, command)),
         }
+    }
+
+    fn runs_once(&self, _session: SessionId) -> bool {
+        self.once.get()
     }
 
     fn with_local_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool {

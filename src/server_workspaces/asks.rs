@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ide_server::CallError;
-use ide_wire::{Call, Reply};
+use ide_wire::{Call, Refusal, Reply};
 use splat_i18n::t;
 
 use crate::context::AppContext;
@@ -35,12 +35,12 @@ pub(crate) enum Failure {
     /// No server answered in time.
     Unreachable,
     /// The server said no, for this reason.
-    Refused(String),
+    Refused(Refusal),
 }
 
 impl Failure {
     pub(crate) fn unexpected(reply: &Reply) -> Failure {
-        Failure::Refused(format!("{reply:?}"))
+        Failure::Refused(format!("{reply:?}").into())
     }
 }
 
@@ -48,7 +48,7 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Failure::Unreachable => f.write_str(t("Der Server ist nicht erreichbar.")),
-            Failure::Refused(reason) => f.write_str(reason),
+            Failure::Refused(why) => f.write_str(&why.reason),
         }
     }
 }
@@ -97,18 +97,34 @@ pub(super) fn ask_now(
 
 fn send(back: Back, server: Option<String>, id: u64, call: Call, deadline: Instant) {
     let again = back.clone();
-    back.with(move |cx| match client_of(cx, server.as_deref()) {
-        Some(client) => crate::server_link::off_main(move || {
-            let answer = answer(client.call(call, CALL));
-            ide_core::main_thread::main_soon(move || {
-                again.with(|cx| answered(cx, id, answer));
-            });
-        }),
-        None if Instant::now() < deadline => {
-            ide_core::main_thread::main_after(RETRY, move || send(again, server, id, call, deadline));
+    back.with(move |cx| {
+        if server.is_none() && super::keeps_none(cx) {
+            return answered(cx, id, Err(super::why_not_live(cx)));
         }
-        None => answered(cx, id, Err(Failure::Unreachable)),
+        if let Some(client) = client_of(cx, server.as_deref()) {
+            return crate::server_link::off_main(move || {
+                let answer = answer(client.call(call, CALL));
+                ide_core::main_thread::main_soon(move || {
+                    again.with(|cx| answered(cx, id, answer));
+                });
+            });
+        }
+        if let Some(why) = no_way(cx, server.as_deref()) {
+            return answered(cx, id, Err(Failure::Refused(why.into())));
+        }
+        if Instant::now() >= deadline {
+            return answered(cx, id, Err(Failure::Unreachable));
+        }
+        ide_core::main_thread::main_after(RETRY, move || send(again, server, id, call, deadline));
     });
+}
+
+/// Why waiting for the server changes nothing, as it is of another version.
+fn no_way(cx: &AppContext, server: Option<&str>) -> Option<String> {
+    match server {
+        Some(key) => cx.servers().mismatch(key),
+        None => cx.server().outdated().map(|why| why.0),
+    }
 }
 
 fn client_of(cx: &AppContext, server: Option<&str>) -> Option<std::sync::Arc<ide_server::Client>> {
@@ -120,7 +136,7 @@ fn client_of(cx: &AppContext, server: Option<&str>) -> Option<std::sync::Arc<ide
 
 pub(crate) fn answer(result: Result<Reply, CallError>) -> Result<Reply, Failure> {
     match result {
-        Ok(Reply::Refused { reason }) | Err(CallError::Refused(reason)) => Err(Failure::Refused(reason)),
+        Ok(Reply::Refused(why)) | Err(CallError::Refused(why)) => Err(Failure::Refused(why)),
         Ok(reply) => Ok(reply),
         Err(CallError::Closed | CallError::Expired) => Err(Failure::Unreachable),
     }

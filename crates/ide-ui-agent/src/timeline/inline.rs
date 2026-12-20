@@ -157,7 +157,7 @@ fn tool(old: &ToolCall, new: &ToolCall, open: bool) -> Take {
         return Take::Same;
     }
     match new.view {
-        ToolView::Command { .. } | ToolView::Mcp { .. } | ToolView::Other => {
+        ToolView::Command { .. } | ToolView::Mcp { .. } | ToolView::Other | ToolView::Unknown(_) => {
             let shape = cards::output_shape(new);
             match (shape == cards::output_shape(old), shape) {
                 (false, _) => Take::Build,

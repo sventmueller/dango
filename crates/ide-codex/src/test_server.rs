@@ -272,6 +272,7 @@ impl<W: Write> Server<W> {
             "thread/start" => self.opened(id, params, false),
             "thread/resume" => self.opened(id, params, true),
             "turn/start" => self.turn_start(id, params),
+            "turn/steer" | "turn/interrupt" if self.scenario == "deaf" => {}
             "turn/steer" if self.scenario == "unsteerable" && self.turns == 1 => {
                 self.error(id, -32600, "cannot steer a compact turn");
             }

@@ -72,7 +72,7 @@ fn the_mcp_servers_go_over_when_the_session_opens() {
     let json: serde_json::Value = serde_json::from_str(line.trim_start_matches("mcpServers: ")).unwrap();
     assert_eq!(json.as_array().unwrap().len(), 2, "{json}");
     assert_eq!(json[0]["name"], "prog");
-    assert_eq!(json[0]["command"], "/bin/sh");
+    assert!(json[0]["command"].as_str().unwrap().ends_with("/bin/sh"), "{json}");
     assert_eq!(json[1]["type"], "http");
     session.stop(Duration::from_millis(500));
 }

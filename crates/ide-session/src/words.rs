@@ -10,6 +10,41 @@ pub fn gone() -> Explained {
     Explained::of(&ide_claude::SessionError::Closed)
 }
 
+/// That the agent does not react to being stopped and a further stop ends it; `goes_on` tells whether the next message
+/// takes the conversation up again.
+pub(crate) fn stop_unheeded(goes_on: bool) -> &'static str {
+    if goes_on {
+        t(
+            "Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort.",
+        )
+    } else {
+        t(
+            "Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar.",
+        )
+    }
+}
+
+/// That the user ended the agent; `goes_on` as in [`stop_unheeded`].
+pub(crate) fn agent_ended(goes_on: bool) -> &'static str {
+    if goes_on {
+        t("Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort.")
+    } else {
+        t(
+            "Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue.",
+        )
+    }
+}
+
+/// That nobody can tell whether the agent took a prompt, so the user decides whether it goes again (E474).
+pub fn unclear_prompt() -> &'static str {
+    t("Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.")
+}
+
+/// That the agent did not take a prompt.
+pub fn refused_prompt() -> &'static str {
+    t("Der Agent hat die Nachricht nicht angenommen.")
+}
+
 /// A token count like `950` or `13 k`.
 pub fn tokens(count: u64) -> String {
     match count {
@@ -88,7 +123,7 @@ pub fn choice(option: &ConfigOption, value: &str, agents_name: &str) -> String {
 pub fn current(option: &ConfigOption) -> String {
     match &option.value {
         OptionValue::Select { current, .. } => choice(option, current, &option.current_name()),
-        OptionValue::Bool(_) => option.current_name(),
+        OptionValue::Bool(_) | OptionValue::Unknown(_) => option.current_name(),
     }
 }
 

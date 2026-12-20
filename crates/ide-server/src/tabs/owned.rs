@@ -8,6 +8,7 @@ use std::sync::Arc;
 #[cfg(test)]
 use ide_core::LockIgnoringPoison;
 use ide_core::LockRepairing;
+use ide_core::actor::{self, Actor};
 use ide_core::explain::Explained;
 
 use super::KEPT_LOCK;
@@ -24,6 +25,10 @@ pub(crate) trait Trust: Send + Sync {
     fn is_trusted(&self, folder: &Path) -> bool;
     fn trust(&self, folder: &Path) -> Result<(), Explained>;
     fn revoke(&self, folder: &Path) -> Result<(), Explained>;
+    /// Whether `folder` holds far more than a project, such as a home folder, so it is never trusted as a whole.
+    fn too_broad(&self, folder: &Path) -> bool {
+        ide_project::trust::too_broad(&resolved(folder), &resolved(&ide_core::paths::home()))
+    }
 }
 
 /// The trust file in the data folder.
@@ -59,18 +64,10 @@ pub(crate) enum Refusal {
 }
 
 /// What identifies the list as clients see it, so a change of anything else does not raise the revision.
-pub(super) fn listed(kept: &Kept) -> Vec<(&str, &Path, &str, bool, bool)> {
+pub(super) fn listed(kept: &Kept) -> Vec<(WorkspaceEntry, bool)> {
     (kept.workspaces.iter())
         .filter(|w| w.owned())
-        .map(|w| {
-            (
-                w.id.as_str(),
-                w.folder.as_path(),
-                w.name.as_str(),
-                w.trusted,
-                w.trusted_on_phone,
-            )
-        })
+        .map(|w| (entry(w), w.runs_untrusted))
         .collect()
 }
 
@@ -88,7 +85,7 @@ pub(super) fn new_id() -> String {
 }
 
 /// `folder` resolved on disk, `folder` itself where it does not resolve.
-fn resolved(folder: &Path) -> PathBuf {
+pub(crate) fn resolved(folder: &Path) -> PathBuf {
     std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
 }
 
@@ -102,8 +99,8 @@ pub(super) fn migrate(kept: &mut Kept) {
     kept.revision += 1;
 }
 
-/// Makes the tabs the server opened for the iPhone and no client adopted yet its own; one whose agent never named its
-/// session cannot be resumed and goes.
+/// Makes the tabs an older server opened for the iPhone its own; one whose agent never named its session cannot be
+/// resumed and goes.
 fn keep_pending_tabs(kept: &mut Kept) {
     for workspace in &mut kept.workspaces {
         workspace
@@ -149,8 +146,14 @@ fn entry(workspace: &Workspace) -> WorkspaceEntry {
         name: workspace.name.clone(),
         shown: workspace.path.clone(),
         trusted: workspace.trusted,
-        trusted_on_phone: workspace.trusted && workspace.trusted_on_phone,
+        trusted_by: trusted_by(workspace),
     }
+}
+
+/// Who trusted `workspace`: a server of 1.0.48 kept only that it was done on the phone.
+fn trusted_by(workspace: &Workspace) -> Option<Actor> {
+    let phone = || workspace.trusted_on_phone.then(|| Actor::of(actor::PHONE));
+    (workspace.trusted_by.clone().or_else(phone)).filter(|_| workspace.trusted)
 }
 
 impl Tabs {
@@ -189,12 +192,12 @@ impl Tabs {
     }
 
     /// Makes the workspace `new` asks for, relative folders below `home`, or gives the one of the same folder; trusts
-    /// it when asked, and says why where it cannot.
+    /// it when asked as [`Tabs::set_trusted`] does, and says why where it cannot.
     pub(crate) fn create(
         &self,
         new: NewWorkspace,
         home: &Path,
-        from: Asker,
+        from: &Asker,
     ) -> Result<(WorkspaceEntry, Option<String>), Refusal> {
         let folder = if new.folder.is_absolute() {
             new.folder.clone()
@@ -209,7 +212,8 @@ impl Tabs {
             return Err(Refusal::Refused(format!("{} is not a folder", folder.display())));
         }
         let trust = self.trust();
-        let untrusted = (new.trust && !trust.is_trusted(&folder))
+        let allowed = new.trust && trust.too_broad(&folder);
+        let untrusted = (new.trust && !allowed && !trust.is_trusted(&folder))
             .then(|| trust.trust(&folder).err().map(|error| error.0))
             .flatten();
         let name = (new.name.as_deref().map(str::trim))
@@ -221,20 +225,24 @@ impl Tabs {
                 .find(|w| resolved(&w.folder) == folder);
             if let Some(found) = found {
                 if new.trust {
-                    found.trusted_on_phone = from == Asker::Phone;
+                    from.trusts(found);
+                    found.runs_untrusted |= allowed;
                 }
                 return Ok(entry(found));
             }
             let passing = kept.workspaces.iter().position(|w| !w.owned() && w.folder == folder);
-            let workspace = Workspace {
+            let mut workspace = Workspace {
                 id: new_id(),
                 name,
                 path: crate::cloud::state::shown(&folder),
                 orders: true,
-                trusted_on_phone: new.trust && from == Asker::Phone,
+                runs_untrusted: allowed,
                 folder,
                 ..Workspace::default()
             };
+            if new.trust {
+                from.trusts(&mut workspace);
+            }
             let made = entry(&workspace);
             match passing.and_then(|at| kept.workspaces.get_mut(at)) {
                 Some(entry) => {
@@ -243,6 +251,8 @@ impl Tabs {
                     entry.path = workspace.path;
                     entry.orders = true;
                     entry.trusted_on_phone = workspace.trusted_on_phone;
+                    entry.trusted_by = workspace.trusted_by;
+                    entry.runs_untrusted |= allowed;
                     entry.remote = None;
                 }
                 None => kept.workspaces.push(workspace),
@@ -308,11 +318,15 @@ impl Tabs {
         })
     }
 
-    /// Trusts the folder of workspace `id` or takes the trust back, and gives its folder.
-    pub(crate) fn set_trusted(&self, id: &str, trusted: bool, from: Asker) -> Result<PathBuf, Refusal> {
+    /// Trusts the folder of workspace `id` or takes the trust back, and gives its folder. A folder too broad to trust
+    /// as a whole only lets new work run from then on, untrusted (E478): its hooks and settings stay without trust.
+    pub(crate) fn set_trusted(&self, id: &str, trusted: bool, from: &Asker) -> Result<PathBuf, Refusal> {
         let workspace = self.find(id).ok_or(Refusal::Unknown)?;
         let trust = self.trust();
-        let done = if trusted {
+        let allowed = trusted && trust.too_broad(&workspace.folder);
+        let done = if allowed {
+            Ok(())
+        } else if trusted {
             trust.trust(&workspace.folder)
         } else {
             trust.revoke(&workspace.folder)
@@ -320,7 +334,12 @@ impl Tabs {
         done.map_err(|error| Refusal::Refused(error.0))?;
         self.commit(|kept| {
             if let Some(workspace) = kept.workspaces.iter_mut().find(|w| w.owned() && w.id == id) {
-                workspace.trusted_on_phone = trusted && from == Asker::Phone;
+                workspace.trusted_on_phone = false;
+                workspace.trusted_by = None;
+                if trusted {
+                    from.trusts(workspace);
+                }
+                workspace.runs_untrusted = allowed || (trusted && workspace.runs_untrusted);
             }
             Ok(())
         })?;
@@ -328,11 +347,31 @@ impl Tabs {
     }
 }
 
-/// Who asks for a change of the list: a client such as the Mac or the command line, or the iPhone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Asker {
-    Client,
-    Phone,
+/// Who asks for a change of the list, as the server tells from the connection.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Asker {
+    pub(crate) actor: Actor,
+    /// It is no client at a Mac or at the server's own machine, so the Mac shows where the trust came from.
+    pub(crate) on_phone: bool,
+}
+
+impl Asker {
+    /// `actor` on an iPhone.
+    pub(crate) fn phone(actor: Actor) -> Asker {
+        Asker { actor, on_phone: true }
+    }
+
+    /// A client at the server's own machine, for tests.
+    #[cfg(test)]
+    pub(crate) fn client() -> Asker {
+        crate::origin::Origin::Local.asker()
+    }
+
+    /// Notes in `workspace` that it gave the trust.
+    fn trusts(&self, workspace: &mut Workspace) {
+        workspace.trusted_on_phone = self.on_phone;
+        workspace.trusted_by = Some(self.actor.clone());
+    }
 }
 
 /// Trust kept in memory for tests: a folder is trusted when it or one above it was.
@@ -382,6 +421,15 @@ impl Tabs {
             });
         });
         id
+    }
+
+    /// Lets new work run in the listed `folder` without trusting it, for tests.
+    pub(crate) fn let_run_for_test(&self, folder: &Path) {
+        self.change(|kept| {
+            for workspace in kept.workspaces.iter_mut().filter(|w| w.folder == folder) {
+                workspace.runs_untrusted = true;
+            }
+        });
     }
 }
 

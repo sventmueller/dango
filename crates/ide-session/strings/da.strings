@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Via ACP kan man ikke logge ind på en server.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Via ACP kan en server ikke forbindes igen.";
 "Eigener Agent" = "Egen agent";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Agenten reagerer ikke på at blive stoppet. Stop igen for at afslutte den. Den næste besked fortsætter samtalen.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Agenten reagerer ikke på at blive stoppet. Stop igen for at afslutte den. Denne agent kan ikke fortsætte samtalen bagefter; den forbliver synlig.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Agenten blev afsluttet. Den næste besked fortsætter samtalen.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Agenten blev afsluttet. Den kan ikke fortsætte denne samtale; den næste besked begynder en ny.";
+"Der Agent hat die Nachricht nicht angenommen." = "Agenten modtog ikke beskeden.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Det er uklart, om agenten modtog beskeden. Se efter i samtalen, før du sender den igen.";

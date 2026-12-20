@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Tác nhân chưa xác nhận thay đổi";
 "Der Server führt diese Sitzung nicht mehr." = "Máy chủ không còn chạy phiên này.";
 "Der Server ist nicht erreichbar." = "Không thể kết nối với máy chủ.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Máy chủ cũ hơn ứng dụng: tin nhắn chưa rõ đã được gửi hay chưa sẽ không được gửi lại.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Máy chủ dùng phiên bản giao thức khác với ứng dụng này.";
 "Der Thread bietet diesen Modus nicht an." = "Luồng không có chế độ này.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Phiên không phản hồi kịp thời.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Máy chủ không khớp với ứng dụng";
 "Sitzung fehlt auf dem Server" = "Phiên không có trên máy chủ";
 "{} …" = "{}…";
-"Älterer Server" = "Máy chủ cũ hơn";
 "Neu starten" = "Khởi động lại";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Khởi động lại phiên? Các lệnh và tác nhân còn chạy nền sẽ kết thúc.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Mục này cần phiên bản mới hơn của ứng dụng.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Không thể lưu tin nhắn trên máy Mac này nên tin nhắn chưa được gửi. Hãy kiểm tra dung lượng trống rồi gửi lại tin nhắn.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Máy chủ không nhận ra lệnh này. Hãy cập nhật máy chủ.";

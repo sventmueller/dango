@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Güncelleme yüklendi ancak sunucu hâlâ eski sürümle çalışıyor.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Yeniden başlatma, şu anda içinde çalışanları sonlandırır: {}.";
 "Jetzt neu starten" = "Şimdi Yeniden Başlat";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Çalışan terminaller, ajanlar ve iş emirleri onunla birlikte sona erer.";
-"Später" = "Daha Sonra";
 "Wenn fertig" = "Bitince";
 "{} Server auf {} neu starten?" = "{} Sunucusu {} Üzerinde Yeniden Başlatılsın mı?";
 "{} Server auf {} nicht neu gestartet" = "{} Sunucusu Şurada Yeniden Başlatılamadı: {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Şu anda içinde nelerin çalıştığını söyleyemiyor; yeniden başlatma bunları sonlandırır.";

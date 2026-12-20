@@ -2,12 +2,14 @@
 
 use std::time::{Duration, SystemTime};
 
+use ide_core::json::{As, LineCounts, Maybe, Millis, Time};
+use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The sort of work a tool does, as ACP names it, for the card's icon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ToolKind {
     Read,
     /// Changes files.
@@ -27,10 +29,15 @@ pub enum ToolKind {
     /// A tool of an MCP server.
     Mcp,
     Other,
+    /// A sort a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+keeps_unknown!(ToolKind);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ToolStatus {
     /// Its input is still arriving or it waits for permission.
     Pending,
@@ -38,11 +45,17 @@ pub enum ToolStatus {
     Completed,
     /// It failed or was refused.
     Failed,
+    /// A status a newer version added; the call has not ended, as far as this one can tell.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(ToolStatus);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolCall {
     /// The agent's id for the call.
+    #[serde(rename = "tool_call", alias = "call_id")]
     pub call_id: String,
     /// The tool's name as the agent knows it.
     pub name: String,
@@ -56,9 +69,12 @@ pub struct ToolCall {
     pub view: ToolView,
     pub output: Option<ToolOutput>,
     /// When it began to run.
+    #[serde(rename = "started_ms", alias = "started", default, with = "As::<Maybe<Time>>")]
     pub started: Option<SystemTime>,
+    #[serde(rename = "ended_ms", alias = "ended", default, with = "As::<Maybe<Time>>")]
     pub ended: Option<SystemTime>,
     /// How long it ran, as the agent last reported or as measured at its end.
+    #[serde(rename = "elapsed_ms", alias = "elapsed", default, with = "As::<Maybe<Millis>>")]
     pub elapsed: Option<Duration>,
     /// The tool call that started the subagent this call belongs to.
     pub parent: Option<String>,
@@ -67,8 +83,10 @@ pub struct ToolCall {
     /// The background task it became, when it runs in the background.
     pub background_task: Option<String>,
     /// How many lines of the output were dropped once the call ended.
+    #[serde(rename = "lines_left_out", alias = "left_out", default)]
     pub(crate) left_out: usize,
     /// How many added and removed lines of a diff output were dropped once the call ended.
+    #[serde(default, with = "As::<LineCounts>")]
     pub(crate) changes_left_out: (usize, usize),
 }
 
@@ -124,7 +142,7 @@ impl ToolCall {
         if !self.has_ended() {
             return;
         }
-        if !matches!(self.view, ToolView::Mcp { .. } | ToolView::Other) {
+        if !matches!(self.view, ToolView::Mcp { .. } | ToolView::Other | ToolView::Unknown(_)) {
             self.input = Value::Null;
         }
         if matches!(self.output, Some(ToolOutput::Diff { .. })) {
@@ -157,11 +175,11 @@ impl ToolCall {
                 Some(ToolOutput::Diff { hunks, .. }) => {
                     hunks.iter().map(|hunk| hunk.lines.len()).sum::<usize>() + hunks.len().saturating_sub(1) > lines
                 }
-                None => false,
+                Some(ToolOutput::Unknown(_)) | None => false,
             }
     }
 
-    fn has_ended(&self) -> bool {
+    pub(crate) fn has_ended(&self) -> bool {
         matches!(self.status, ToolStatus::Completed | ToolStatus::Failed)
     }
 
@@ -185,7 +203,7 @@ impl ToolCall {
                 self.changes_left_out.1 += removed;
                 (dropped > 0).then_some(dropped)
             }
-            None => None,
+            Some(ToolOutput::Unknown(_)) | None => None,
         };
         self.left_out += cut.unwrap_or(0);
         cut.is_some()
@@ -269,7 +287,7 @@ fn fits(text: &str, lines: usize, chars: usize) -> bool {
 
 /// The input of a tool call field by field, for the tools whose cards show more than the raw input.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ToolView {
     /// A shell command.
     Command {
@@ -277,6 +295,7 @@ pub enum ToolView {
         /// What the agent says it does.
         description: Option<String>,
         background: bool,
+        #[serde(rename = "timeout_ms", alias = "timeout", default, with = "As::<Maybe<Millis>>")]
         timeout: Option<Duration>,
     },
     Read {
@@ -329,7 +348,12 @@ pub enum ToolView {
     },
     /// No view beyond the raw input.
     Other,
+    /// A view a newer version added; the raw input stands for it.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(ToolView);
 
 impl ToolView {
     /// The first and last line a read covers, counted from 1, when it does not read the whole file.
@@ -352,7 +376,7 @@ pub struct TextEdit {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ToolOutput {
     Text(String),
     /// What a command wrote.
@@ -367,7 +391,12 @@ pub enum ToolOutput {
         path: String,
         hunks: Vec<Hunk>,
     },
+    /// An output of a kind a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(ToolOutput);
 
 /// One changed region of a file in unified-diff form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -393,10 +422,15 @@ pub struct Todo {
     pub status: TodoStatus,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum TodoStatus {
     Pending,
     InProgress,
     Completed,
+    /// A status a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(TodoStatus);

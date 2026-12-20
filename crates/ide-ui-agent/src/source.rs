@@ -205,10 +205,14 @@ impl Source {
     /// order's session takes neither, as its bounds decide what it may do (E173).
     pub(crate) fn answer(&self, request: &str, answer: PermissionAnswer) -> Result<(), Explained> {
         if let Some(driven) = self.driven() {
-            return match &answer {
-                PermissionAnswer::Allow { .. } => driven.answer_permission(request, true, None),
-                PermissionAnswer::Deny { message, .. } => driven.answer_permission(request, false, Some(message)),
+            let answer = match answer {
+                PermissionAnswer::Allow { .. } => PermissionAnswer::allow(),
+                PermissionAnswer::Deny { message, .. } => PermissionAnswer::Deny {
+                    message,
+                    interrupt: false,
+                },
             };
+            return driven.answer_permission_as(request, answer);
         }
         match self.tab_session().filter(|driven| !driven.is_replay()) {
             Some(driven) => driven.answer_permission_as(request, answer),
@@ -266,8 +270,8 @@ impl Source {
     }
 
     pub(crate) fn set_effort(&self, level: &str) {
-        if let Some(session) = self.session() {
-            session.set_effort(level);
+        if let Some(driven) = self.driven().or_else(|| self.tab_session()) {
+            driven.set_effort(level);
         }
     }
 
@@ -305,6 +309,11 @@ impl Sender {
         match self {
             Sender::Steer(driven) | Sender::Send(driven) => driven.runs_once(),
         }
+    }
+
+    /// Whether the message goes into the turn that runs.
+    pub(crate) fn steers(&self) -> bool {
+        matches!(self, Sender::Steer(_))
     }
 
     /// Sends `message`; `done` hears the agent's id for it, which an ACP agent does not give, on the main thread

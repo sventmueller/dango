@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ide_core::explain::Explained;
+use ide_core::json::{As, Keep, Maybe, Outcome, named_field};
 use ide_thread::Thread;
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,7 @@ use super::model::{
     Account, App, Aside, AutoMemory, Behavior, Blocked, Exported, Feature, Features, FeedbackKind, Goal, GoalStatus,
     Hook, HookDraft, Hooks, MarketChange, McpCaps, McpDraft, McpServer, Memory, PermissionCaps, PermissionRule,
     Permissions, PluginCaps, PluginChange, PluginStep, Plugins, ReviewTarget, Scope, Settings, Skill, StatusSection,
+    Styles,
 };
 use super::{Done, Manage, Unavailable, claude, codex, opencode};
 use crate::handle::{Handle, Inner, Offer, Remote};
@@ -25,12 +27,14 @@ use crate::handle::{Handle, Inner, Offer, Remote};
 /// What of the tab's place the process that runs the session cannot know itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaceSpec {
+    #[serde(rename = "folder", alias = "cwd")]
     pub cwd: PathBuf,
     /// Claude's output style in effect and the ones to choose from, as the tab last learned them.
+    #[serde(default, with = "As::<Maybe<Styles>>")]
     pub styles: Option<(String, Vec<String>)>,
 }
 
-/// What a management answers at once, asked once per management.
+/// What a management lets the user change, asked once per management.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Facts {
     #[serde(with = "blocked")]
@@ -57,12 +61,17 @@ impl Facts {
     }
 }
 
+named_field!(of_name, name);
+named_field!(of_source, source);
+named_field!(of_style, style);
+named_field!(switched, on);
+named_field!(of_target, target);
+
 /// A call of [`Manage`] as data, with its arguments.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ManageCall {
-    Live,
-    Facts,
+    Abilities,
     Status,
     Export,
     Plugins,
@@ -72,15 +81,20 @@ pub enum ManageCall {
         update: bool,
         accept: Option<String>,
     },
-    PluginChange {
+    SetPlugin {
         id: String,
         scope: Scope,
-        change: PluginChange,
+        on: bool,
     },
-    MarketChange {
-        name: String,
-        change: MarketChange,
+    PluginRemove {
+        id: String,
+        scope: Scope,
     },
+    /// Adds the marketplace at this source.
+    MarketAdd(#[serde(with = "of_source")] String),
+    /// Fetches the marketplace of that name again.
+    MarketUpdate(#[serde(with = "of_name")] String),
+    MarketRemove(#[serde(with = "of_name")] String),
     Account,
     SignOut,
     SendFeedback {
@@ -89,6 +103,7 @@ pub enum ManageCall {
         description: String,
     },
     SetSetting {
+        #[serde(rename = "setting")]
         key: String,
         value: String,
     },
@@ -97,17 +112,17 @@ pub enum ManageCall {
         before: Vec<Aside>,
     },
     McpServers,
-    McpToggle {
+    SetMcp {
         name: String,
-        enabled: bool,
+        on: bool,
     },
-    McpReconnect(String),
-    McpSignIn(String),
+    McpReconnect(#[serde(with = "of_name")] String),
+    McpSignIn(#[serde(with = "of_name")] String),
     McpSignInAnswer {
         name: String,
         url: String,
     },
-    McpSignOut(String),
+    McpSignOut(#[serde(with = "of_name")] String),
     McpAdd(McpDraft),
     McpRemove {
         name: String,
@@ -128,11 +143,11 @@ pub enum ManageCall {
     },
     HookRemove(Hook),
     Memory,
-    SetAutoMemory(bool),
+    SetAutoMemory(#[serde(with = "switched")] bool),
     AutoMemory,
     MemoryReset,
     Settings,
-    SetStyle(String),
+    SetStyle(#[serde(with = "of_style")] String),
     Skills,
     SetSkill {
         skill: Skill,
@@ -144,7 +159,7 @@ pub enum ManageCall {
         status: Option<GoalStatus>,
     },
     ClearGoal,
-    Review(ReviewTarget),
+    Review(#[serde(with = "of_target")] ReviewTarget),
     Apps,
     Features,
     SetFeature {
@@ -165,7 +180,7 @@ macro_rules! replies {
         #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
         pub enum ManageReply {
-            $($variant(Result<$answer, Explained>),)*
+            $($variant(#[serde(with = "As::<Outcome<Keep<_>, Keep<Explained>>>")] Result<$answer, Explained>),)*
         }
 
         $(impl Carried for $answer {
@@ -184,8 +199,7 @@ macro_rules! replies {
 }
 
 replies! {
-    Live(bool),
-    Facts(Box<Facts>),
+    Abilities(Box<Facts>),
     Status(Vec<StatusSection>),
     Exported(Exported),
     Plugins(Plugins),
@@ -213,11 +227,32 @@ fn back<T: Carried>(done: Box<dyn FnOnce(ManageReply) + Send>) -> Done<T> {
 }
 
 impl ManageCall {
+    /// Whether it only reads.
+    pub fn reads(&self) -> bool {
+        matches!(
+            self,
+            ManageCall::Abilities
+                | ManageCall::Status
+                | ManageCall::Export
+                | ManageCall::Plugins
+                | ManageCall::Account
+                | ManageCall::McpServers
+                | ManageCall::Permissions
+                | ManageCall::Hooks
+                | ManageCall::Memory
+                | ManageCall::AutoMemory
+                | ManageCall::Settings
+                | ManageCall::Skills
+                | ManageCall::Goal
+                | ManageCall::Apps
+                | ManageCall::Features
+        )
+    }
+
     /// Runs the call on `manage`, in the process that runs the session, and hands the reply to `done`.
     pub fn run(self, manage: &dyn Manage, done: Box<dyn FnOnce(ManageReply) + Send>) {
         match self {
-            ManageCall::Live => done(ManageReply::Live(Ok(manage.live()))),
-            ManageCall::Facts => done(ManageReply::Facts(Ok(Box::new(Facts::of(manage))))),
+            ManageCall::Abilities => done(ManageReply::Abilities(Ok(Box::new(Facts::of(manage))))),
             ManageCall::Status => manage.status(back(done)),
             ManageCall::Export => manage.export(back(done)),
             ManageCall::Plugins => manage.plugins(back(done)),
@@ -227,8 +262,6 @@ impl ManageCall {
                 update,
                 accept,
             } => manage.plugin_install(&id, scope, update, accept, back(done)),
-            ManageCall::PluginChange { id, scope, change } => manage.plugin_change(&id, scope, change, back(done)),
-            ManageCall::MarketChange { name, change } => manage.market_change(&name, change, back(done)),
             ManageCall::Account => manage.account(back(done)),
             ManageCall::SignOut => manage.sign_out(back(done)),
             ManageCall::SendFeedback {
@@ -245,7 +278,7 @@ impl ManageCall {
     fn run_more(self, manage: &dyn Manage, done: Box<dyn FnOnce(ManageReply) + Send>) {
         match self {
             ManageCall::McpServers => manage.mcp_servers(back(done)),
-            ManageCall::McpToggle { name, enabled } => manage.mcp_toggle(&name, enabled, back(done)),
+            ManageCall::SetMcp { name, on } => manage.mcp_toggle(&name, on, back(done)),
             ManageCall::McpReconnect(name) => manage.mcp_reconnect(&name, back(done)),
             ManageCall::McpSignIn(name) => manage.mcp_sign_in(&name, back(done)),
             ManageCall::McpSignInAnswer { name, url } => manage.mcp_sign_in_answer(&name, &url, back(done)),
@@ -280,6 +313,26 @@ impl ManageCall {
             ManageCall::Apps => manage.apps(back(done)),
             ManageCall::Features => manage.features(back(done)),
             ManageCall::SetFeature { feature, on } => manage.set_feature(&feature, on, back(done)),
+            call => call.run_plugins(manage, done),
+        }
+    }
+
+    fn run_plugins(self, manage: &dyn Manage, done: Box<dyn FnOnce(ManageReply) + Send>) {
+        match self {
+            ManageCall::SetPlugin { id, scope, on } => {
+                let change = if on {
+                    PluginChange::Enable
+                } else {
+                    PluginChange::Disable
+                };
+                manage.plugin_change(&id, scope, change, back(done));
+            }
+            ManageCall::PluginRemove { id, scope } => {
+                manage.plugin_change(&id, scope, PluginChange::Uninstall, back(done));
+            }
+            ManageCall::MarketAdd(source) => manage.market_change(&source, MarketChange::Add, back(done)),
+            ManageCall::MarketUpdate(name) => manage.market_change(&name, MarketChange::Update, back(done)),
+            ManageCall::MarketRemove(name) => manage.market_change(&name, MarketChange::Remove, back(done)),
             _ => done(ManageReply::Done(Err(super::unavailable()))),
         }
     }

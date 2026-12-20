@@ -26,7 +26,7 @@ pub(crate) fn in_worktree(order: Option<&Order>, folder: &Path) -> Result<(), La
 /// Refuses an order on `path`, which nothing bounds technically (C48, C72).
 pub(crate) fn refuse(path: PathKind, common: &Common) -> Result<(), LaunchError> {
     match common.order {
-        Some(_) => Err(LaunchError::NoRole(path)),
+        Some(_) => Err(LaunchError::NoRole { path }),
         None => Ok(()),
     }
 }

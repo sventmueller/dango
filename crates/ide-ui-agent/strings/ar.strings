@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "لم يؤكد الوكيل التغيير بعد";
 "Der Server führt diese Sitzung nicht mehr." = "لم يعد الخادم يشغّل هذه الجلسة.";
 "Der Server ist nicht erreichbar." = "يتعذّر الوصول إلى الخادم.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "الخادم أقدم من التطبيق: لا تُرسَل مجددًا رسالة بقي تسليمها غير واضح.";
 "Der Server spricht eine andere Protokollversion als diese App." = "يستخدم الخادم إصدارًا مختلفًا من البروتوكول عن هذا التطبيق.";
 "Der Thread bietet diesen Modus nicht an." = "لا تتيح السلسلة هذا الوضع.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "لم تستجب الجلسة في الوقت المناسب.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "الخادم لا يتوافق مع التطبيق";
 "Sitzung fehlt auf dem Server" = "الجلسة غير موجودة على الخادم";
 "{} …" = "{}…";
-"Älterer Server" = "خادم أقدم";
 "Neu starten" = "إعادة التشغيل";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "هل تريد إعادة تشغيل الجلسة؟ سينتهي معها ما لا يزال يعمل في الخلفية من أوامر ووكلاء.";
+"Dieser Eintrag braucht eine neuere Version der App." = "يحتاج هذا الإدخال إلى إصدار أحدث من التطبيق.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "تعذّر حفظ الرسالة على جهاز Mac هذا، لذلك لم تُرسَل. تحقق من المساحة المتوفرة وأرسلها مرة أخرى.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "لا يعرف الخادم هذا الأمر. حدّث الخادم.";

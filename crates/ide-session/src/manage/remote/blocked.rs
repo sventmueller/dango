@@ -1,6 +1,7 @@
 //! Why an action is greyed, across the socket: the reason crosses as its text and comes back as this process's text
 //! of the same key, since the model holds it as a `&'static str`.
 
+use ide_core::json::{Came, Form, List, named_fields};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use splat_i18n::{n, t};
 
@@ -50,19 +51,24 @@ pub(crate) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<
     Ok(Option::<String>::deserialize(deserializer)?.map(|text| known(&text)))
 }
 
+named_fields! {
+    /// Where a plugin may be installed, or why not there.
+    Place { scope: Scope, blocked: Option<String> }
+}
+
 /// The same for the places of `PluginCaps`, each with its reason.
 pub(crate) mod scoped {
     use super::*;
 
     pub(crate) fn serialize<S: Serializer>(scopes: &[(Scope, Blocked)], serializer: S) -> Result<S::Ok, S::Error> {
-        scopes.serialize(serializer)
+        let places = scopes.iter().map(|(scope, why)| (*scope, why.map(str::to_owned)));
+        <List<Place> as Form>::write(&places.collect(), serializer)
     }
 
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<(Scope, Blocked)>, D::Error> {
-        let scopes = Vec::<(Scope, Option<String>)>::deserialize(deserializer)?;
-        Ok(scopes
-            .into_iter()
-            .map(|(scope, why)| (scope, why.map(|why| known(&why))))
+        let places = ide_core::unknown::readable::<D, Came<Place>>(deserializer)?;
+        Ok((places.into_iter())
+            .map(|Came((scope, why))| (scope, why.map(|why| known(&why))))
             .collect())
     }
 }

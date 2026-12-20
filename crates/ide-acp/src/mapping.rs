@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_client_protocol::v1::schema as acp;
 use ide_agent_core::mapping::{finish_all, put};
@@ -25,8 +25,19 @@ enum Streaming {
     Thought,
 }
 
-/// Counts mappers, so that one taking over a thread another one filled never reuses its keys.
+/// The newest mapper's generation.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// A generation above every earlier one, those of processes before this one included as it begins with the time: a
+/// mapper that takes over a thread another one filled never reuses its keys, and an answer to a request of then finds
+/// none of now.
+fn next_generation() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let now = u64::try_from(now.as_nanos()).unwrap_or_default();
+    let above = |last: u64| now.max(last.saturating_add(1));
+    let last = GENERATION.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| Some(above(last)));
+    above(last.unwrap_or_default())
+}
 
 /// Turns what the agent reports into changes of the thread.
 #[derive(Debug, Default)]
@@ -39,6 +50,8 @@ pub struct Mapper {
     user: Option<(String, String)>,
     /// A prompt the user sent is being answered; the thread shows it already, so the agent's echo of it is left out.
     prompting: bool,
+    /// The key of the turn's user message.
+    prompt: String,
     next: u64,
     turn: u64,
     /// The tool calls so far by the agent's id: their name, title and, until they end, input, which a permission request
@@ -93,7 +106,7 @@ fn field<'a>(input: &'a Value, names: &[&str]) -> Option<&'a str> {
 
 /// The input field by field, as far as the kind and the input say it.
 fn view(
-    kind: ToolKind,
+    kind: &ToolKind,
     input: &Value,
     content: &[acp::ToolCallContent],
     locations: &[acp::ToolCallLocation],
@@ -251,7 +264,7 @@ impl Mapper {
     /// A mapper for a thread, new or one an earlier session filled.
     pub fn new() -> Mapper {
         Mapper {
-            generation: GENERATION.fetch_add(1, Ordering::Relaxed) + 1,
+            generation: next_generation(),
             ..Mapper::default()
         }
     }
@@ -259,7 +272,7 @@ impl Mapper {
     /// The app's id for the session's `n`th permission request, which no request of an earlier session that filled
     /// the thread had, so that a new request never takes an old one's entry.
     pub(crate) fn request_id(&self, n: u64) -> String {
-        format!("p{}-{n}", self.generation)
+        format!("p{:x}-{n}", self.generation)
     }
 
     fn key(&mut self, prefix: &str) -> String {
@@ -279,9 +292,15 @@ impl Mapper {
         self.prompting = true;
         let mut out = self.settle(at);
         let key = self.key("user");
+        self.prompt.clone_from(&key);
         out.push(put(key, at, EntryKind::UserMessage(message.clone())));
         out.push(Update::Status(Status::Running));
         out
+    }
+
+    /// The key of the user message the last turn began with.
+    pub(crate) fn prompt_key(&self) -> String {
+        self.prompt.clone()
     }
 
     /// The turn ended for `reason`, the agent's stop reason as it named it on the wire.
@@ -379,15 +398,16 @@ impl Mapper {
         let ended = matches!(status, ToolStatus::Completed | ToolStatus::Failed);
         let kept = if ended { Value::Null } else { input.clone() };
         self.tools.insert(id.clone(), (name.clone(), call.title.clone(), kept));
+        let view = view(&kind, &input, &call.content, &call.locations);
         let mut entry = ToolCall::new(id.clone(), name, kind);
         entry.title = call.title.clone();
-        entry.status = status;
-        entry.view = view(kind, &input, &call.content, &call.locations);
-        entry.output = output(&call.content, call.raw_output.as_ref());
-        entry.input = input;
         if status != ToolStatus::Pending {
             entry.started = Some(at);
         }
+        entry.status = status;
+        entry.view = view;
+        entry.output = output(&call.content, call.raw_output.as_ref());
+        entry.input = input;
         if ended {
             entry.ended = Some(at);
         }
@@ -432,7 +452,7 @@ impl Mapper {
         let input = fields.raw_input.clone();
         let view = (input.is_some() || !content.is_empty()).then(|| {
             view(
-                kind.unwrap_or(ToolKind::Other),
+                kind.as_ref().unwrap_or(&ToolKind::Other),
                 input.as_ref().unwrap_or(&Value::Null),
                 content,
                 fields.locations.as_deref().unwrap_or_default(),
@@ -442,10 +462,10 @@ impl Mapper {
             input,
             title: fields.title.clone(),
             view: view.filter(|v| *v != ToolView::Other),
-            status,
-            output: output(content, fields.raw_output.as_ref()),
             started: (status == Some(ToolStatus::InProgress)).then_some(at),
             ended: matches!(status, Some(ToolStatus::Completed | ToolStatus::Failed)).then_some(at),
+            status,
+            output: output(content, fields.raw_output.as_ref()),
             ..ToolPatch::default()
         };
         out.push(Update::Tool { key: id, patch });
@@ -481,6 +501,7 @@ impl Mapper {
             options: permission_options(options),
             default_to_no: destructive,
             state: RequestState::Pending,
+            answered_by: None,
         };
         out.push(put(
             format!("permission-{request}"),
@@ -693,6 +714,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_request_id_is_of_its_mapper_alone_also_after_a_restart() {
+        let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let (one, two) = (Mapper::new(), Mapper::new());
+        assert!(
+            u128::from(one.generation) >= before,
+            "above what any process before counted"
+        );
+        assert!(two.generation > one.generation);
+        assert_ne!(one.request_id(1), two.request_id(1));
+    }
+
     /// A `tool_call` update for the call `id` of `kind` with `input` and the further fields `extra`.
     fn tool(id: &str, kind: &str, input: Value, extra: Value) -> Value {
         let mut call = json!({"sessionUpdate": "tool_call", "toolCallId": id, "title": id, "kind": kind,
@@ -889,7 +922,7 @@ mod tests {
             (Some("deep"), Some("high"), Some("code"))
         );
         assert_eq!(caps.mode.as_deref(), Some("plan"));
-        let statuses: Vec<TodoStatus> = thread.todos().iter().map(|t| t.status).collect();
+        let statuses: Vec<TodoStatus> = thread.todos().iter().map(|t| t.status.clone()).collect();
         assert_eq!(
             statuses,
             [TodoStatus::Completed, TodoStatus::InProgress, TodoStatus::Pending]

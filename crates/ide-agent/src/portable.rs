@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ide_core::json::{As, List, NameValue};
 use ide_process::Supervisor;
 use ide_thread::ThreadId;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,7 @@ pub struct PortableConfig {
     pub effort: Option<String>,
     pub root: PathBuf,
     pub allowed: Vec<PathBuf>,
+    #[serde(with = "As::<List<NameValue>>")]
     pub environment: Vec<(String, String)>,
     pub rules_from: Option<PathBuf>,
     pub checkpointed: bool,

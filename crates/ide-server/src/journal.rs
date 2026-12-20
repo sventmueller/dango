@@ -37,6 +37,57 @@ pub(crate) fn read<T: DeserializeOwned>(file: &Path) -> Read<T> {
     }
 }
 
+/// What loading the calls a kept file holds found.
+#[derive(Debug)]
+pub(crate) enum Loaded<T> {
+    Known {
+        held: Option<T>,
+        /// When the file was last found damaged, in milliseconds since 1970: a call from before it that the file does
+        /// not hold may have run (E476).
+        unsure: Option<f64>,
+    },
+    /// What it holds, or since when it may lack calls, could not be read or noted now: it must not be written over.
+    Unreadable,
+}
+
+/// Loads the calls kept in `file` at `now`, each remembered for `lifetime`, both in milliseconds. A damaged file is set
+/// aside, and the time of it is on the disk before this returns, so a later run of the server still knows it.
+pub(crate) fn load<T: DeserializeOwned>(file: &Path, now: f64, lifetime: f64) -> Loaded<T> {
+    let note = unsure_note(file);
+    let held = match read::<T>(file) {
+        Read::Held(held) => Some(held),
+        Read::Missing if !file.exists() => None,
+        Read::Missing | Read::Damaged => {
+            if let Err(error) = ide_core::atomic_write::write_json(&note, &now) {
+                ide_core::diag::report("server", format!("the damage of a kept file was not noted: {error}"));
+                return Loaded::Unreadable;
+            }
+            return Loaded::Known {
+                held: None,
+                unsure: Some(now),
+            };
+        }
+        Read::Unreadable => return Loaded::Unreadable,
+    };
+    let unsure = match read::<f64>(&note) {
+        Read::Held(at) => Some(at),
+        Read::Missing if !note.exists() => None,
+        Read::Missing | Read::Damaged => Some(now),
+        Read::Unreadable => return Loaded::Unreadable,
+    };
+    Loaded::Known {
+        held,
+        unsure: unsure.filter(|at| now - at <= lifetime),
+    }
+}
+
+/// The file beside `file` that keeps when it was found damaged.
+pub(crate) fn unsure_note(file: &Path) -> PathBuf {
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(".unsure");
+    file.with_file_name(name)
+}
+
 #[derive(Default)]
 struct State {
     file: Option<PathBuf>,
@@ -191,5 +242,28 @@ mod tests {
         let folder = scratch.path().join("a-folder.json");
         std::fs::create_dir(&folder).unwrap();
         assert!(matches!(read::<Vec<u8>>(&folder), Read::Unreadable));
+    }
+
+    #[test]
+    fn the_time_of_a_damage_outlives_the_file_written_over_it_until_its_calls_expired() {
+        let scratch = ide_core::testing::Scratch::new("server-journal-unsure");
+        let file = scratch.path().join("kept.json");
+        let found = |now: f64| match load::<Vec<u8>>(&file, now, 100.0) {
+            Loaded::Known { held, unsure } => Some((held, unsure)),
+            Loaded::Unreadable => None,
+        };
+        assert_eq!(found(5.0), Some((None, None)), "no file yet");
+        std::fs::write(&file, b"{damaged").unwrap();
+        assert_eq!(found(10.0), Some((None, Some(10.0))));
+        std::fs::write(&file, b"[1]").unwrap();
+        assert_eq!(found(20.0), Some((Some(vec![1]), Some(10.0))), "a later run knows it");
+        assert_eq!(found(111.0), Some((Some(vec![1]), None)), "no call from then can come");
+        std::fs::write(&file, b"").unwrap();
+        assert_eq!(found(120.0), Some((None, Some(120.0))), "a torn file lost its calls");
+
+        std::fs::remove_file(unsure_note(&file)).unwrap();
+        std::fs::create_dir(unsure_note(&file)).unwrap();
+        assert_eq!(found(130.0), None, "a damage that cannot be noted is not written over");
+        assert!(std::fs::read(&file).unwrap().is_empty());
     }
 }

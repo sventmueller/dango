@@ -91,6 +91,8 @@ pub struct State {
     wanted: Cell<bool>,
     /// The app's server writes to iCloud in this app's place, which then writes nothing there itself.
     bridged: Cell<bool>,
+    /// The app's server connected and did not say yet whether it writes to iCloud, so this app holds still.
+    unsure: Cell<bool>,
     /// Takes what the app tells its server about its windows, while one is connected.
     reporter: RefCell<Option<Reporter>>,
     /// [`report::modes_now`] as of the last report, so a tab's new mode goes to the server at once.
@@ -122,7 +124,7 @@ impl State {
     }
 
     fn link(&self) -> Option<&Link> {
-        if !writes(self.enabled.get(), self.bridged.get()) {
+        if !writes(self.enabled.get(), self.bridged.get() || self.unsure.get()) {
             return None;
         }
         self.link.get()
@@ -140,22 +142,30 @@ fn writes(enabled: bool, bridged: bool) -> bool {
     enabled && !bridged
 }
 
-/// The app's server connected with `reporter` taking the reports of the windows, or went away with `None`; with
-/// `bridged` it writes to iCloud from now on and this app stops, without it this app writes as before.
-pub fn serve_through(cx: &State, reporter: Option<Reporter>, bridged: bool) {
+/// The app's server connected with `reporter` taking the reports of the windows. Until [`bridge_answered`] or
+/// [`bridge`] says whether it writes to iCloud, this app writes nothing there.
+pub fn serve_through(cx: &State, reporter: Reporter) {
     cx.gone.set(cx.gone.get() + 1);
-    cx.reporter.replace(reporter);
-    bridge(cx, bridged);
+    cx.reporter.replace(Some(reporter));
+    cx.unsure.set(true);
+    report_now(cx);
 }
 
-/// The app's server went away: its reports stop, but where its bridge wrote to iCloud this app takes over only after
+/// The connected server answered whether its bridge writes to iCloud; what it reported by itself meanwhile is newer.
+pub fn bridge_answered(cx: &State, bridged: bool) {
+    if cx.unsure.get() {
+        bridge(cx, bridged);
+    }
+}
+
+/// The app's server went away: its reports stop, but where its bridge wrote to iCloud, or may have, this app takes over only after
 /// [`TAKEOVER_GRACE`] without a server, since the server's record outlives a restart and the iPhone would list this
 /// Mac twice meanwhile (F13).
 pub fn server_gone(cx: &State) {
     cx.reporter.replace(None);
     let gone = cx.gone.get() + 1;
     cx.gone.set(gone);
-    if !cx.bridged.get() {
+    if !cx.bridged.get() && !cx.unsure.get() {
         return bridge(cx, false);
     }
     main_after(TAKEOVER_GRACE, move || {
@@ -174,15 +184,17 @@ fn takes_over(cx: &State, gone: u64) -> bool {
 /// The connected server's iCloud bridge started or stopped writing, so this app stops or writes again.
 pub fn bridge(cx: &State, bridged: bool) {
     let bridged = bridged && cx.reporter.borrow().is_some();
-    let was = cx.bridged.replace(bridged);
+    let (was, unsure) = (cx.bridged.replace(bridged), cx.unsure.replace(false));
     if bridged && !was && cx.link.get().is_some() && cx.enabled.get() {
         // The server writes under an instance prefix of its own, so this app's record goes.
         cx.last.borrow_mut().clear();
         cx.remove.set(true);
         publish(cx);
-    } else if !bridged && was {
-        cx.last.borrow_mut().clear();
-        cx.due.set(None);
+    } else if !bridged && (was || unsure) {
+        if was {
+            cx.last.borrow_mut().clear();
+            cx.due.set(None);
+        }
         if let Some(mtm) = MainThreadMarker::new() {
             start(cx, mtm);
         }
@@ -218,11 +230,8 @@ pub fn entitled() -> bool {
 }
 
 /// Starts the link as the app launched, if the user turned it on (`enabled`).
-pub fn launched(enabled: bool, mtm: MainThreadMarker) {
-    let cx = state();
-    cx.wanted.set(enabled);
-    cx.enabled.set(entitled() && enabled);
-    start(&cx, mtm);
+pub fn launched(enabled: bool, _mtm: MainThreadMarker) {
+    set_enabled(enabled);
 }
 
 /// The user turned the link on or off; on starts it, off takes this Mac off the iPhone.

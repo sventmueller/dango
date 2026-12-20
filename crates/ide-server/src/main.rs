@@ -6,20 +6,21 @@ use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use ide_server::{Client, Ending, Hub};
-use ide_wire::{Call, ClientKind, Endpoint, Listening, Reply};
+use ide_server::{Client, ConnectError, Ending, Hub, handover};
+use ide_wire::{Call, ClientKind, Endpoint, Listening, Reply, Status};
 
 mod cli_error;
 mod net_cli;
+mod restart;
 mod run;
 mod service;
 mod workspace_cli;
 
 use cli_error::CliError;
 
-const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | bridge | run [--name <name>] -- <program> … | run --id <terminal id> | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | workspace … | setup | uninstall | version";
+const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | restart-if-idle | bridge | run [--name <name>] -- <program> … | run --id <terminal id> | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | workspace … | setup | uninstall | version";
 const ASK: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
@@ -51,6 +52,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "terminals" => terminals(endpoint),
         "stop" => stop(endpoint),
         "restart" => restart_at(endpoint, service::start),
+        restart::IF_IDLE => restart::if_idle(endpoint),
         "bridge" => bridge(endpoint),
         "pair" => net_cli::pair(endpoint),
         "grant" => net_cli::grant(endpoint),
@@ -84,8 +86,23 @@ fn identity() -> ide_core::identity::Identity {
     }
 }
 
+/// Listens at `endpoint`, where a server that goes may hold the lock a moment longer than its socket.
+fn listen(endpoint: &Endpoint) -> std::io::Result<Listening> {
+    let until = Instant::now() + Duration::from_secs(2);
+    loop {
+        match endpoint.listen() {
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse && Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            listening => return listening,
+        }
+    }
+}
+
 fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
-    let listening = endpoint.listen()?;
+    let listening = listen(endpoint)?;
+    ide_server::keep_data_private();
+    ide_server::end_what_a_crash_left();
     let (ended, end) = std::sync::mpsc::channel();
     let hub = Hub::new(ide_product::VERSION, move |ending| {
         let _ = ended.send(ending);
@@ -143,15 +160,30 @@ fn connect(endpoint: &Endpoint) -> Result<Client, CliError> {
     Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION).map_err(CliError::NoServer)
 }
 
+/// The server at `endpoint`, started by `start` where none answers, as on a host without `systemd --user` (E296).
+fn connect_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<Client, CliError> {
+    match connect(endpoint) {
+        Err(error) if !error.is_of_another_version() => {
+            start()?;
+            net_cli::wait_for_server(|| connect(endpoint))
+        }
+        connected => connected,
+    }
+}
+
 fn status(endpoint: &Endpoint) -> Result<(), CliError> {
-    println!("{}", status_of(&connect(endpoint)?)?);
+    let status = match connect(endpoint) {
+        Err(CliError::NoServer(ConnectError::Older(status))) => *status,
+        client => status_of(&client?)?,
+    };
+    println!("{}", serde_json::to_string_pretty(&status)?);
     Ok(())
 }
 
-/// What `status` prints of the server `client` talks to.
-fn status_of(client: &Client) -> Result<String, CliError> {
+/// What the server `client` talks to says of itself.
+fn status_of(client: &Client) -> Result<Status, CliError> {
     match client.call(Call::Status, ASK)? {
-        Reply::Status(status) => Ok(serde_json::to_string_pretty(&status).unwrap_or_default()),
+        Reply::Status(status) => Ok(status),
         _ => Err(CliError::Unexpected),
     }
 }
@@ -164,25 +196,37 @@ fn terminals(endpoint: &Endpoint) -> Result<(), CliError> {
 /// What `terminals` prints of the server `client` talks to.
 fn terminals_of(client: &Client) -> Result<String, CliError> {
     match client.call(Call::Terminals, ASK)? {
-        Reply::Terminals(list) => Ok(serde_json::to_string_pretty(&list).unwrap_or_default()),
+        Reply::Terminals(list) => Ok(serde_json::to_string_pretty(&list.terminals).unwrap_or_default()),
         _ => Err(CliError::Unexpected),
     }
 }
 
 fn stop(endpoint: &Endpoint) -> Result<(), CliError> {
-    stop_at(&connect(endpoint)?)
+    match connect(endpoint) {
+        Err(CliError::NoServer(ConnectError::Older(_))) => ask_older(endpoint, &handover::Ask::Shutdown).map(drop),
+        client => stop_at(&client?),
+    }
 }
 
 fn stop_at(client: &Client) -> Result<(), CliError> {
     Ok(client.call(Call::Shutdown, ASK).map(drop)?)
 }
 
+/// Has the server of 1.0.48 at `endpoint` carry out `ask`; what it says of itself where it answers with that.
+fn ask_older(endpoint: &Endpoint, ask: &handover::Ask) -> Result<Option<Status>, CliError> {
+    let stream = endpoint.connect()?;
+    Ok(handover::ask(stream, ClientKind::Cli, ide_product::VERSION, ask)?)
+}
+
 /// `restart`: ends the server running at `endpoint` and lets `start` start this program in its place, so an installed
 /// update takes effect; a server's own restart would start the program it was started from, which the update replaced.
 fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<(), CliError> {
-    if let Ok(client) = connect(endpoint) {
-        stop_at(&client)?;
-        drop(client);
+    let runs = match stop(endpoint) {
+        // Nothing can be asked of a server that does not answer, so this program takes its place if it can.
+        Err(CliError::NoServer(error)) if !error.is_of_another_version() => false,
+        stopped => stopped.map(|()| true)?,
+    };
+    if runs {
         let deadline = std::time::Instant::now() + ASK;
         while endpoint.connect().is_ok() {
             if std::time::Instant::now() >= deadline {

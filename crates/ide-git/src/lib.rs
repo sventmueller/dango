@@ -34,6 +34,7 @@
 
 #![forbid(unsafe_code)]
 
+mod as_text;
 mod blame;
 mod branch;
 mod changed;

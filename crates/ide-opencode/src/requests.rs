@@ -218,6 +218,7 @@ impl Mapper {
             options: picks.iter().enumerate().map(|(n, p)| p.option(n, &rule)).collect(),
             default_to_no: destructive,
             state: RequestState::Pending,
+            answered_by: None,
         };
         let key = format!("permission-{id}");
         let mut out = Vec::new();
@@ -266,6 +267,7 @@ impl Mapper {
             tool_call: item.clone().unwrap_or_default(),
             items,
             state: RequestState::Pending,
+            answered_by: None,
         };
         let out = vec![
             put(key.clone(), at, EntryKind::Question(entry)),

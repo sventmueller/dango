@@ -9,6 +9,7 @@ use objc2::rc::Retained;
 use splat_i18n::t;
 
 use super::{check, finish, give_up, give_up_saying, helpers, snapshot, type_into};
+use crate::editor::EditorTextView;
 use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "tabs";
@@ -111,13 +112,14 @@ fn replaced(root: PathBuf) {
         crate::window::tab_count(&controller) == before && has(&controller, "b.rs", false),
         tabs_of(&controller),
     );
-    keeping(&controller, &root);
-    turned_off(&controller, &root);
-    drawn(&root.clone(), move || {
-        if let Some(window) = window_of(&root).and_then(|c| c.window()) {
-            snapshot(&window, "tabs-kept");
-        }
-        variety(root);
+    keeping(&controller, root, |controller, root| {
+        turned_off(&controller, &root);
+        drawn(&root.clone(), move || {
+            if let Some(window) = window_of(&root).and_then(|c| c.window()) {
+                snapshot(&window, "tabs-kept");
+            }
+            variety(root);
+        });
     });
 }
 
@@ -368,7 +370,11 @@ fn toolbar_items(controller: &WindowController) {
     );
 }
 
-fn keeping(controller: &WindowController, root: &Path) {
+fn keeping(
+    controller: &Retained<WindowController>,
+    root: PathBuf,
+    then: impl FnOnce(Retained<WindowController>, PathBuf) + 'static,
+) {
     let before = crate::window::tab_count(controller);
     let file: PathBuf = root.join("c.rs");
     crate::window::click_in_tree(controller, &file, false);
@@ -381,16 +387,31 @@ fn keeping(controller: &WindowController, root: &Path) {
         crate::window::tab_count(controller) == before + 1 && has(controller, "c.rs", false),
         tabs_of(controller),
     );
-    let native = crate::window::native_tabs(controller);
-    check(
-        "the native tab names its document and shows its unsaved changes",
-        native.iter().any(|(title, _, edited)| title == "c.rs" && *edited),
-        format!("{native:?}"),
+    let (probe, controller) = (controller.clone(), controller.clone());
+    // The mark follows the key in a turn of its own.
+    helpers::wait_until(
+        move || edited(&probe),
+        move |shown| {
+            check(
+                "the native tab names its document and shows its unsaved changes",
+                shown,
+                format!("{:?}", crate::window::native_tabs(&controller)),
+            );
+            kept(&controller, &root, before, editor);
+            then(controller, root);
+        },
     );
+}
 
+fn edited(controller: &WindowController) -> bool {
+    (crate::window::native_tabs(controller).iter()).any(|(title, _, edited)| title == "c.rs" && *edited)
+}
+
+/// Other ways to keep a previewed file's tab, with `before` tabs open before `c.rs`, which `editor` shows.
+fn kept(controller: &WindowController, root: &Path, before: usize, editor: Option<Retained<EditorTextView>>) {
     // Quitting with unsaved changes would ask what to do with them.
-    if let Some(editor) = &editor {
-        crate::editor::save_view(editor);
+    if let Some(editor) = editor {
+        crate::editor::save_view(&editor);
     }
     crate::window::click_in_tree(controller, &root.join("d.rs"), false);
     let previewed = has(controller, "d.rs", true);

@@ -34,6 +34,9 @@ const RECOVERY_GRACE: Duration = Duration::from_secs(2);
 /// How long a quit waits for what the app wrote down to reach the disk; it ends without it after that.
 const WRITE_LIMIT: Duration = Duration::from_secs(5);
 
+/// How long quitting waits for the prompts that did not go out yet, which nothing else keeps.
+const PROMPTS_LIMIT: Duration = Duration::from_secs(30);
+
 /// The interface texts in the language macOS picks for the app, as a `.strings` file; empty outside a bundle.
 pub(crate) fn localized_strings() -> String {
     NSBundle::mainBundle()
@@ -433,6 +436,7 @@ struct Quit {
     written: Option<mpsc::Receiver<()>>,
     /// Answers once the record of the windows and the layouts given before the quit are written.
     remembered: mpsc::Receiver<()>,
+    prompts: ide_ui_agent::LastWrites,
     /// Whether processes the app started still run.
     stops: bool,
     server: Box<dyn FnOnce() + Send>,
@@ -454,6 +458,7 @@ impl Quit {
             orders: Box::new(move || orders.wait()),
             written: queued.is_ok().then_some(written),
             remembered: cx.session().all_written(),
+            prompts: ide_ui_agent::keep_for_next_start(cx.agent()),
             stops: Supervisor::global().has_managed_processes(),
             server: crate::server_link::ending_with_app(cx),
         }
@@ -461,7 +466,8 @@ impl Quit {
 
     /// Waits for the copies, the orders, the processes and the writes, each within its bound.
     fn finish(self) {
-        let until = Instant::now() + WRITE_LIMIT;
+        let began = Instant::now();
+        let until = began + WRITE_LIMIT;
         let mut slow = Slow::default();
         self.copies.finish(RECOVERY_GRACE);
         slow.mark("recovery copies");
@@ -490,6 +496,10 @@ impl Quit {
             std::thread::sleep(Duration::from_millis(5));
         }
         slow.mark("settings");
+        if !self.prompts.wait(until, began + PROMPTS_LIMIT) {
+            ide_core::diag::report("quit", "prompts that had not gone out were not written in time");
+        }
+        slow.mark("prompts");
         crate::health::quit();
     }
 }

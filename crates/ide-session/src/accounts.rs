@@ -284,7 +284,7 @@ pub fn codex_usage_of(env: Vec<(String, String)>, cwd: &Path) -> Option<Vec<crat
     let windows = limits.into_iter().map(|limit| crate::UsageWindow {
         name: limit.window,
         utilization: limit.utilization.map(|share| share * 100.0),
-        resets_at: limit.resets_at.map(iso8601),
+        resets_at: limit.resets_at,
     });
     Some(windows.collect())
 }
@@ -301,33 +301,9 @@ pub fn usage_of(exe: &Path, env: Vec<(String, String)>, cwd: &Path) -> Option<Ve
     let windows = report.ok()?.windows.into_iter().map(|window| crate::UsageWindow {
         name: window.name,
         utilization: window.utilization,
-        resets_at: window.resets_at,
+        resets_at: window.resets_at.as_deref().and_then(crate::iso::read),
     });
     Some(windows.collect())
-}
-
-/// `at` as ISO 8601 in UTC, as Claude names when a window resets.
-fn iso8601(at: std::time::SystemTime) -> String {
-    let seconds = at
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let (days, rest) = (seconds / 86_400, seconds % 86_400);
-    // Howard Hinnant's days-to-civil algorithm, for dates from 1970 on.
-    let z = days + 719_468;
-    let era = z / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + u64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3600,
-        rest / 60 % 60,
-        rest % 60
-    )
 }
 
 /// What a login account's folder never takes from the user's: the login `claude` keeps there on some systems.
@@ -549,13 +525,6 @@ mod tests {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
         let _ = std::fs::remove_dir_all(&folder);
-    }
-
-    #[test]
-    fn a_reset_time_reads_as_iso_8601() {
-        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_765_282_245);
-        assert_eq!(iso8601(at), "2025-12-09T12:10:45Z");
-        assert_eq!(iso8601(std::time::UNIX_EPOCH), "1970-01-01T00:00:00Z");
     }
 
     #[test]

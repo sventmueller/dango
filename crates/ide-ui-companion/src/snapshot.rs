@@ -14,6 +14,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
         mac: mac.to_owned(),
         app: ide_core::identity::identity().name.clone(),
         sealed: true,
+        can: vec![ide_companion::CAN_OPEN_WITH_IMAGES.to_owned()],
         ..Snapshot::default()
     };
     for workspace in shown_here() {
@@ -165,6 +166,7 @@ mod tests {
             options: Vec::new(),
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         });
         thread.apply(Update::Put {
             lane: Lane::Main,

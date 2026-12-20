@@ -7,12 +7,12 @@
 mod checkpoints;
 mod claude;
 mod delivery;
-#[cfg(feature = "orders")]
-mod orders;
+mod handing;
 mod paths;
 mod requests;
+mod stopping;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,11 +20,16 @@ use std::time::Duration;
 
 use ide_agent_core::AgentError;
 use ide_core::explain::Explained;
+#[cfg(feature = "checkpoints")]
+use ide_core::json::{As, Bytes, List, named_fields};
+use ide_core::timer::Clock;
+use ide_core::unknown::reads_unknown_as;
 use ide_process::Supervisor;
 use ide_thread::{EntryId, Thread, UserMessage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::PickedModel;
 use crate::backend::{Backend, GRACE};
 use crate::feed::{Batch, Feeds, Signal};
 use crate::id::{SessionId, SubscriberId, TurnId};
@@ -35,7 +40,15 @@ use crate::rule::RequestRule;
 use crate::turn::{self, Outcome, TurnEnd};
 
 pub use delivery::Delivery;
-pub use requests::AnswerError;
+pub use handing::Gate;
+pub use requests::{AnswerError, PermissionReply};
+pub use stopping::TrustGate;
+
+#[cfg(feature = "checkpoints")]
+named_fields! {
+    /// What an editor holds of a file that is not saved.
+    Buffer { path: PathBuf, content: Vec<u8> as Bytes }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Prompt {
@@ -44,6 +57,7 @@ pub struct Prompt {
     pub schema: Option<Value>,
     /// Unsaved editor contents by path, which the checkpoint before the prompt keeps.
     #[cfg(feature = "checkpoints")]
+    #[serde(default, with = "As::<List<Buffer>>")]
     pub buffers: Vec<(PathBuf, Vec<u8>)>,
 }
 
@@ -60,7 +74,7 @@ impl Prompt {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum SendError {
     /// The session has ended or is being stopped.
     Ended,
@@ -71,6 +85,8 @@ pub enum SendError {
     /// Too many prompts wait already (E435).
     Full,
 }
+
+reads_unknown_as!(SendError, |unknown| SendError::Refused(unknown.kind().to_owned()));
 
 impl std::fmt::Display for SendError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -166,9 +182,11 @@ pub struct Driver {
     env: Vec<(String, String)>,
     backend: Backend,
     inbox: Arc<Inbox>,
+    /// What the agent reports to; one that starts again gets a new one, so nothing late from the one before counts.
+    agent: Arc<Inbox>,
     thread: Arc<Thread>,
     feeds: Feeds,
-    rule: Box<dyn RequestRule>,
+    requests: requests::Requests,
     /// The work order the session works on; the user's session when `None`.
     #[cfg(feature = "orders")]
     order: Option<crate::order::Order>,
@@ -178,9 +196,6 @@ pub struct Driver {
     open: Option<Open>,
     queue: VecDeque<(TurnId, Prompt)>,
     last_end: Option<TurnEnd>,
-    /// The requests the rule saw, and those of them it left to the user.
-    handled: HashSet<String>,
-    left: HashSet<String>,
     stream: StreamState,
     ready: bool,
     ended: bool,
@@ -190,11 +205,12 @@ pub struct Driver {
     /// Whether a later try of a prompt the path was busy for is set; any flush before it tries as well.
     retry_set: Arc<AtomicBool>,
     deliveries: delivery::Deliveries,
-    /// The prompts sent into a turn that the agent has not taken yet, by their keys in the session.
-    held: Vec<(TurnId, String)>,
-    /// The turn of the last message [`Driver::steer`] sent that did not reach the agent at once.
+    /// The prompts handed to the agent, until it shows that it took them.
+    handing: handing::Handing,
+    /// The turn of the last message [`Driver::steer`] sent.
     steered: Option<TurnId>,
     generation: u64,
+    halt: stopping::Stopping,
 }
 
 impl Driver {
@@ -206,8 +222,10 @@ impl Driver {
         rule: Box<dyn RequestRule>,
         supervisor: &Supervisor,
         wake: Arc<dyn Wake>,
+        clock: Arc<dyn Clock>,
     ) -> Result<Driver, LaunchError> {
         let inbox = Inbox::new(id, wake);
+        let agent = inbox.renewed();
         let kind = launch.path.kind();
         let folder = launch.folder.clone();
         let env = launch.env.clone();
@@ -215,7 +233,8 @@ impl Driver {
         let order = launch.order.clone();
         #[cfg(feature = "checkpoints")]
         let git = launch.git.clone();
-        let backend = crate::start::start(launch, supervisor, &inbox)?;
+        let halt = stopping::Stopping::new(launch.again(), supervisor.clone(), clock);
+        let backend = crate::start::start(launch, supervisor, &agent)?;
         let thread = backend.snapshot();
         #[cfg(feature = "checkpoints")]
         let checkpointer = git.map(|git| {
@@ -234,9 +253,10 @@ impl Driver {
             env,
             backend,
             inbox,
+            agent,
             thread,
             feeds: Feeds::new(generation),
-            rule,
+            requests: requests::Requests::new(rule),
             #[cfg(feature = "orders")]
             order,
             #[cfg(feature = "checkpoints")]
@@ -245,8 +265,6 @@ impl Driver {
             open: None,
             queue: VecDeque::new(),
             last_end: None,
-            handled: HashSet::new(),
-            left: HashSet::new(),
             stream: StreamState::Live,
             ready: false,
             ended: false,
@@ -254,9 +272,10 @@ impl Driver {
             outbox: Vec::new(),
             retry_set: Arc::new(AtomicBool::new(false)),
             deliveries: delivery::Deliveries::default(),
-            held: Vec::new(),
+            handing: handing::Handing::default(),
             steered: None,
             generation,
+            halt,
         })
     }
 
@@ -347,7 +366,7 @@ impl Driver {
         if prompt.schema.is_some() && !self.backend.takes_schema() {
             return Err(SendError::NoSchema(self.kind));
         }
-        if !self.has_room(&prompt) {
+        if !delivery::has_room(&self.queue, &prompt) {
             return Err(SendError::Full);
         }
         self.next_turn += 1;
@@ -357,39 +376,10 @@ impl Driver {
         let mut signals = Vec::new();
         self.advance(&mut signals);
         self.later(signals);
-        Ok(turn)
-    }
-
-    /// Stops the turn that runs; background work goes on (E23). A prompt still waiting for its checkpoint, or one the
-    /// session was still busy for, does not go out. For the user, it also stops a turn the agent began by itself, as
-    /// an agent tab does.
-    pub fn stop_turn(&mut self) {
-        let user = self.for_user();
-        let Some(open) = self.open.as_mut() else {
-            if user {
-                self.backend.cancel();
-            }
-            return;
-        };
-        match open.phase {
-            Phase::Checkpointing(_) | Phase::Retrying(_) => {
-                let mut signals = Vec::new();
-                self.end_turn(Outcome::Cancelled, &mut signals);
-                self.later(signals);
-                if user && self.agent_works() {
-                    self.backend.cancel();
-                }
-            }
-            Phase::Running => {
-                open.cancel = true;
-                self.backend.cancel();
-            }
+        if self.halt.rests() {
+            self.inbox.poke();
         }
-    }
-
-    /// Whether the agent works on a turn as its session stands now, not as of the last flush.
-    fn agent_works(&self) -> bool {
-        self.backend.busy() || self.backend.snapshot().busy()
+        Ok(turn)
     }
 
     /// Drops the prompts that wait; each of their turns ends as cancelled. How many there were.
@@ -430,7 +420,44 @@ impl Driver {
                 SendError::Ended.to_string(),
             ));
         }
+        let held = self.halt.hold_model(model);
+        if let Some(held) = self.kept(held) {
+            return held;
+        }
         self.backend.set_model(model)
+    }
+
+    /// [`Driver::set_model`] with what the app's own agent takes beside the model's name.
+    pub fn pick_model(&mut self, picked: &PickedModel) -> Result<(), AgentError> {
+        #[cfg(feature = "own-agent")]
+        if let Some(own) = self.own() {
+            own.set_model(&picked.model, picked.price, picked.context);
+            return Ok(());
+        }
+        self.set_model(&picked.model)
+    }
+
+    /// Switches the session's reasoning effort while it runs, to the provider's own with none, which only the app's own
+    /// agent takes; the path's words where it cannot.
+    pub fn set_effort(&mut self, effort: Option<&str>) -> Result<(), AgentError> {
+        #[cfg(feature = "own-agent")]
+        if let Some(own) = self.own() {
+            own.set_effort(effort);
+            return Ok(());
+        }
+        let Some(effort) = effort.filter(|_| self.kind == PathKind::Claude) else {
+            return Err(AgentError::unsupported("switch of the effort"));
+        };
+        let ended = || AgentError::new(ide_agent_core::ErrorKind::Closed, SendError::Ended.to_string());
+        if self.is_ended() {
+            return Err(ended());
+        }
+        let held = self.halt.hold_effort(effort);
+        if let Some(held) = self.kept(held) {
+            return held;
+        }
+        self.handle().ok_or_else(ended)?.set_effort(effort);
+        Ok(())
     }
 
     /// What the agent's own CLI offers, such as the models a view lets the user switch to; `None` on the paths whose
@@ -447,18 +474,17 @@ impl Driver {
             return;
         }
         self.stopping = true;
-        self.backend.stop(GRACE);
         let mut signals = Vec::new();
+        if self.halt.give_up() {
+            signals.push(Signal::Ended { stderr: String::new() });
+        } else {
+            self.backend.stop(GRACE);
+        }
         if self.open.is_some() {
             self.end_turn(Outcome::Cancelled, &mut signals);
         }
         signals.extend(self.queue.drain(..).map(|(turn, _)| cancelled(turn, &self.thread)));
         self.later(signals);
-    }
-
-    /// Reads messages, waiting requests and usage from the agent again, as after a gap whose reading failed (C62).
-    pub fn resync(&mut self) {
-        self.begin_resync();
     }
 
     /// A new subscriber; its first batch, which `take` hands out at once, is the snapshot.
@@ -489,18 +515,30 @@ impl Driver {
     /// whose feed was empty and now holds a batch, which the app tells.
     pub fn flush(&mut self) -> Vec<SubscriberId> {
         let mut pending = self.inbox.take();
+        let mut reported = self.agent.take();
         let mut signals = std::mem::take(&mut self.outbox);
         for inbound in pending.inbound.drain(..) {
             self.take_in(inbound, &mut signals);
         }
+        for inbound in reported.inbound.drain(..) {
+            self.take_reported(inbound, &mut signals);
+        }
+        pending.changes.add(reported.changes.take());
         self.thread = self.backend.snapshot();
-        self.settle_held();
+        self.handing.settle(&self.backend, &mut self.deliveries);
+        self.check_rest(&mut signals);
+        if self.halt.rests() {
+            return self.publish(&pending.changes.take(), &signals);
+        }
         if !self.ready && !self.is_ended() && self.backend.is_ready() {
             self.ready = true;
+            self.halt.resumed(&self.backend);
+            self.tell_lost();
             signals.push(Signal::Ready);
         }
-        self.decide_requests(&mut signals);
+        (self.requests).decide(&self.thread, &self.backend, &mut signals);
         self.check_turn(&mut signals);
+        self.check_stop();
         self.retry(&mut signals);
         self.advance(&mut signals);
         let changes = pending.changes.take();
@@ -529,7 +567,7 @@ impl Driver {
                 }
                 signals.push(Signal::StreamGap);
             }
-            Inbound::Resumed => self.begin_resync(),
+            Inbound::Resumed => self.resync(),
             Inbound::Resynced(Ok(())) => {
                 if self.stream == StreamState::Resyncing {
                     self.stream = StreamState::Live;
@@ -550,11 +588,12 @@ impl Driver {
         }
     }
 
-    fn begin_resync(&mut self) {
-        if self.stream == StreamState::Resyncing || self.is_ended() {
+    /// Reads messages, waiting requests and usage from the agent again, as after a gap whose reading failed (C62).
+    pub fn resync(&mut self) {
+        if self.stream == StreamState::Resyncing || self.is_ended() || self.halt.rests() {
             return;
         }
-        let inbox = self.inbox.clone();
+        let inbox = self.agent.clone();
         self.stream = if self
             .backend
             .resync(Box::new(move |result| inbox.push(Inbound::Resynced(result))))
@@ -585,7 +624,9 @@ impl Driver {
             return self.end_turn(outcome, signals);
         }
         let rests = !busy && self.thread.pending_requests().is_empty();
-        if rests && (open.running_seen || turn::answered(&self.thread, open.since)) {
+        // The session's own notice that the agent does not react is no answer of the agent.
+        let answered = !self.halt.shows_notice() && turn::answered(&self.thread, open.since);
+        if rests && (open.running_seen || answered) {
             let outcome = turn::outcome(&self.thread, open.since);
             self.end_turn(outcome, signals);
         }
@@ -593,8 +634,12 @@ impl Driver {
 
     fn end_turn(&mut self, outcome: Outcome, signals: &mut Vec<Signal>) {
         let Some(open) = self.open.take() else { return };
+        let runs_on = !self.is_ended() && !self.backend.is_ended() && !self.halt.rests();
+        if matches!(open.phase, Phase::Running) && runs_on {
+            self.handing.turn_over(open.turn, self.kind);
+        }
         #[cfg(feature = "checkpoints")]
-        self.finish_checkpoint(&open);
+        checkpoints::finish(self, &open);
         let end = TurnEnd {
             turn: open.turn,
             outcome,
@@ -625,21 +670,27 @@ impl Driver {
         self.deliver(prompt, signals);
     }
 
-    /// Sends the prompt of the open turn; a session still starting the turn before gets it with the next flush.
+    /// Sends the prompt of the open turn; a session still starting the turn before gets it with the next flush. A
+    /// user's prompt whose agent ended meanwhile goes on waiting, as those behind it do.
     fn deliver(&mut self, prompt: Prompt, signals: &mut Vec<Signal>) {
-        if self.open.is_none() {
+        let for_user = self.for_user();
+        let Some(open) = self.open.as_mut() else { return };
+        let turn = open.turn;
+        if for_user && self.backend.is_ended() {
+            open.phase = Phase::Retrying(prompt);
             return;
+        }
+        if !self.handing.may_go(turn, &self.backend) {
+            return self.retry_later(prompt);
         }
         let since = turn::last_entry(&self.backend.snapshot());
         let sent = self.backend.send(prompt.message.clone(), prompt.schema.clone());
-        let working = self.backend.busy() || self.backend.snapshot().busy();
+        let working = self.backend.works();
         let Some(open) = self.open.as_mut() else { return };
         let sent = match sent {
-            Err(error) if error.is_busy() => {
+            Err(error) if error.is_busy() => return self.retry_later(prompt),
+            Err(_) if for_user && self.backend.is_ended() => {
                 open.phase = Phase::Retrying(prompt);
-                open.busy += 1;
-                let wait = retry_delay(open.busy);
-                self.retry_after(wait);
                 return;
             }
             Ok(id) => Ok(id),
@@ -657,27 +708,18 @@ impl Driver {
             #[cfg(feature = "checkpoints")]
             checkpoint: open.checkpoint.clone(),
         });
-        if let Err(Explained(message)) = sent {
-            self.end_turn(Outcome::Failed(message), signals);
+        match sent {
+            Ok(_) => self.handing.hand(turn, &self.backend, (true, false)),
+            Err(Explained(message)) => self.end_turn(Outcome::Failed(message), signals),
         }
     }
 
-    /// Has a flush come after `wait`, unless one is set already: a path's busy state may end without an event.
-    fn retry_after(&self, wait: Duration) {
-        if self.retry_set.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let set = self.retry_set.clone();
-        let inbox = self.inbox.clone();
-        let spawned = std::thread::Builder::new().name("session-retry".into()).spawn(move || {
-            std::thread::sleep(wait);
-            set.store(false, Ordering::SeqCst);
-            inbox.poke();
-        });
-        if spawned.is_err() {
-            self.retry_set.store(false, Ordering::SeqCst);
-            self.inbox.poke();
-        }
+    /// Keeps the prompt of the open turn and tries it again after a while.
+    fn retry_later(&mut self, prompt: Prompt) {
+        let Some(open) = self.open.as_mut() else { return };
+        open.phase = Phase::Retrying(prompt);
+        open.busy = open.busy.saturating_add(1);
+        flush_after(&self.inbox, &self.retry_set, retry_delay(open.busy));
     }
 
     /// Sends a prompt again that the session was not ready to take.
@@ -691,13 +733,31 @@ impl Driver {
         };
         self.deliver(prompt, signals);
     }
-}
 
-#[cfg(not(feature = "orders"))]
-impl Driver {
     /// Whether the session works for the user rather than an order; without orders, always.
     fn for_user(&self) -> bool {
+        #[cfg(feature = "orders")]
+        return self.order.is_none();
+        #[cfg(not(feature = "orders"))]
         true
+    }
+}
+
+/// Has `inbox` flush after `wait`, unless `set` says that one is set already: a path's busy state may end without an
+/// event.
+fn flush_after(inbox: &Arc<Inbox>, set: &Arc<AtomicBool>, wait: Duration) {
+    if set.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (theirs, woken) = (Arc::clone(set), Arc::clone(inbox));
+    let spawned = std::thread::Builder::new().name("session-retry".into()).spawn(move || {
+        std::thread::sleep(wait);
+        theirs.store(false, Ordering::SeqCst);
+        woken.poke();
+    });
+    if spawned.is_err() {
+        set.store(false, Ordering::SeqCst);
+        inbox.poke();
     }
 }
 

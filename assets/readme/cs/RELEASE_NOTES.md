@@ -1,10 +1,11 @@
 ## iPhone
-- Hlasový rozhovor o všech projektech je dělaný do auta: hluk ho už nepřeruší a nepočítá se jako slovo a odpovědi jsou krátké a nejprve řeknou, jak věci stojí.
-- Řekne také, na čem vaši agenti pracují, a iPhone se během hovoru sám nezamkne.
+- Aktualizujte aplikaci na iPhonu spolu s aplikací na Macu: obě i servery používají nový protokol, a kde k sobě dvě verze nepasují, Dango řekne, kterou stranu aktualizovat.
+- Nový iPhone se k vašim serverům připojí přímo, až když ho na Macu povolíte a porovnáte přitom kód; zařízení, které se 180 dní nepřipojilo, přístup ztratí.
+- Když se párování nebo připojení k serveru nezdaří, iPhone uvede důvod, například nesprávný kód, jiný certifikát nebo žádnou odpověď.
 
 ## Agenti
-- Karta Claude, která není vidět, už nezastaví příkazy a agenty, kteří ještě běží na pozadí; dosud je Dango mohl po třech minutách ukončit.
-- Co napíšete, zatímco Codex pracuje, jde rovnou do probíhajícího tahu a nečeká na jeho konec, na Macu i iPhonu, stejně jako u Claude Code.
-- Než se relace spustí znovu, třeba při přepnutí sandboxu nebo přetočení zpět, Dango se zeptá, pokud na jejím pozadí ještě běží příkazy nebo agenti, a chyba v jedné relaci na serveru už neukončí ostatní.
-- Tlačítko odeslání funguje na Macu i iPhonu také během diktování: ukončí ho a odešle text, jakmile je k dispozici.
-- Ověřeno s Claude Code 2.1.352, Codex 0.179.0 a OpenCode 2.6.4.
+- Zpráva se už neztratí, když agent nebo server skončí dřív, než ji přijme: server ověří, zda dorazila, a pošle ji znovu, nebo vám řekne, že to není jasné.
+- Když agent nereaguje na zastavení, druhé zastavení ho ukončí a vaše další zpráva pokračuje v konverzaci, pokud to agent umí.
+- Ve složce, které nedůvěřujete, už ani servery na Linuxu nespouštějí terminály ani agenty.
+- Panel otevřený z iPhonu už na Macu nepřenese do popředí jiné okno.
+- Ověřeno s Claude Code 2.1.353, Codex 0.179.0 a OpenCode 2.6.5.

@@ -127,6 +127,10 @@ fn attachment_row(ctx: &Ctx<'_>, attachments: &[Attachment]) -> Retained<objc2_a
                 Attachment::External { label, .. } => {
                     return outside_chip(ctx, label);
                 }
+                Attachment::Unknown(_) => (
+                    t("Dieser Eintrag braucht eine neuere Version der App.").to_string(),
+                    "questionmark.square.dashed",
+                ),
             };
             chip(ctx, symbol_name, &name)
         })
@@ -301,13 +305,15 @@ pub(super) fn todos(ctx: &Ctx<'_>, todos: &[Todo]) -> Retained<NSView> {
                 NSColor::controlAccentColor(),
                 todo.active_form.clone().unwrap_or_else(|| todo.content.clone()),
             ),
-            TodoStatus::Pending => ("circle", NSColor::tertiaryLabelColor(), todo.content.clone()),
+            TodoStatus::Pending | TodoStatus::Unknown(_) => {
+                ("circle", NSColor::tertiaryLabelColor(), todo.content.clone())
+            }
         };
         let icon = ui::icon(mtm, symbol_name, &text, style::chat(12.0), &color);
         let (font, text_color) = match todo.status {
             TodoStatus::InProgress => (style::medium(style::chat(style::BODY)), NSColor::labelColor()),
             TodoStatus::Completed => (style::chat_body(), NSColor::secondaryLabelColor()),
-            TodoStatus::Pending => (style::chat_body(), NSColor::labelColor()),
+            TodoStatus::Pending | TodoStatus::Unknown(_) => (style::chat_body(), NSColor::labelColor()),
         };
         let label = ui::wrapping(mtm, &text, &font, &text_color, ctx.width - 24.0);
         if todo.status == TodoStatus::Completed {

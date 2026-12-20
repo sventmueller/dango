@@ -67,6 +67,7 @@ impl Mapper {
                 text: text.join("\n"),
                 attachments: images,
                 message_id: u.uuid.clone(),
+                actor: None,
             };
             keys.extend(key.clone());
             out.push(put(&lane, key, now, EntryKind::UserMessage(message)));
@@ -115,6 +116,7 @@ impl Mapper {
             text,
             attachments: images,
             message_id: None,
+            actor: None,
         };
         self.user_message(message, uuid, now)
     }

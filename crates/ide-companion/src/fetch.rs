@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CiEnd, Status};
+use crate::{CiEnd, Status, lenient};
 
 /// The record type of what a Mac fetched for a `Fetch` command; one record per command, named [`detail_record`].
 pub const DETAIL_TYPE: &str = "Detail";
@@ -51,10 +51,13 @@ pub fn live_record(session: &str) -> String {
 
 /// What a `Fetch` command asks a Mac for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Want {
     /// The checkpoints of agent thread `session` with the files each changed.
+    #[serde(alias = "Changes")]
     Changes { session: String },
     /// The diff of `file` in checkpoint `checkpoint` of agent thread `session`.
+    #[serde(alias = "CheckpointDiff")]
     CheckpointDiff {
         session: String,
         /// The [`Checkpoint::id`].
@@ -63,44 +66,54 @@ pub enum Want {
         file: String,
     },
     /// Workspace `workspace`'s branch and the files changed in its working copy.
+    #[serde(alias = "Git")]
     Git { workspace: String },
     /// The diff of `file` in workspace `workspace`'s working copy.
+    #[serde(alias = "WorkingDiff")]
     WorkingDiff {
         workspace: String,
         /// The file's path in the project.
         file: String,
     },
     /// The CI runs of workspace `workspace`'s branch with their jobs.
+    #[serde(alias = "Ci")]
     Ci { workspace: String },
     /// The end of the log of job `job` in workspace `workspace`'s CI.
+    #[serde(alias = "JobLog")]
     JobLog {
         workspace: String,
         /// The [`CiJob::id`].
         job: String,
     },
     /// The last [`TERMINAL_LINES`] lines of terminal `session`.
+    #[serde(alias = "Terminal")]
     Terminal { session: String },
     /// The entries of folder `path` of workspace `workspace`, `""` for the project's folder.
+    #[serde(alias = "Folder")]
     Folder {
         workspace: String,
         /// The folder's path in the project.
         path: String,
     },
     /// The text of file `path` of workspace `workspace`.
+    #[serde(alias = "File")]
     File {
         workspace: String,
         /// The file's path in the project.
         path: String,
     },
     /// File `path` of workspace `workspace` to preview, with its content (E264).
+    #[serde(alias = "Preview")]
     Preview {
         workspace: String,
         /// The file's path in the project.
         path: String,
     },
     /// Order `session` of the Software Factory.
+    #[serde(alias = "Order")]
     Order { session: String },
     /// The diff of `file` in order `session`'s branch against its base.
+    #[serde(alias = "OrderDiff")]
     OrderDiff {
         session: String,
         /// The file's path in the project.
@@ -108,6 +121,7 @@ pub enum Want {
     },
     /// The folders inside `folder` on the server that `server` names, [`crate::server_target`]; its home folder when
     /// `None`.
+    #[serde(alias = "Folders")]
     Folders {
         server: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -156,40 +170,58 @@ impl Want {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Detail {
     /// For [`Want::Changes`].
+    #[serde(alias = "Changes")]
     Changes(Changes),
     /// For [`Want::CheckpointDiff`], [`Want::WorkingDiff`] and [`Want::OrderDiff`].
+    #[serde(alias = "Diff")]
     Diff(FileDiff),
     /// For [`Want::Git`].
+    #[serde(alias = "Git")]
     Git(GitView),
     /// For [`Want::Ci`].
+    #[serde(alias = "Ci")]
     Ci(CiView),
     /// For [`Want::JobLog`] and [`Want::Terminal`].
+    #[serde(alias = "Text")]
     Text(TextTail),
     /// For [`Want::Folder`].
+    #[serde(alias = "Folder")]
     Folder(Listing),
     /// For [`Want::File`].
+    #[serde(alias = "File")]
     File(FileText),
     /// For [`Want::Preview`].
+    #[serde(alias = "Preview")]
     Preview(crate::FilePreview),
     /// For [`Want::Order`].
+    #[serde(alias = "Order")]
     Order(OrderView),
     /// For [`Want::Folders`].
+    #[serde(alias = "Folders")]
     Folders(crate::FolderList),
     /// For a [`crate::Action::RemoveWorkspace`] that did not end what runs in the workspace: its terminals and agent
     /// sessions by name.
+    #[serde(alias = "Busy")]
     Busy(Vec<String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Change {
+    #[serde(alias = "Added")]
     Added,
+    #[serde(alias = "Modified")]
     Modified,
+    #[serde(alias = "Deleted")]
     Deleted,
     /// It moved, maybe changing too.
+    #[serde(alias = "Renamed")]
     Renamed,
     /// Git does not track it yet.
+    #[serde(alias = "Untracked")]
     Untracked,
 }
 
@@ -213,12 +245,14 @@ pub struct Checkpoint {
     /// When it was taken, in milliseconds since 1970.
     pub at: Option<u64>,
     /// The files changed since.
+    #[serde(deserialize_with = "lenient::entries")]
     pub files: Vec<FileChange>,
 }
 
 /// The checkpoints of an agent thread, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Changes {
+    #[serde(deserialize_with = "lenient::entries")]
     pub checkpoints: Vec<Checkpoint>,
     /// The HEAD commit when they were read, which a restore names.
     pub head: String,
@@ -227,12 +261,17 @@ pub struct Changes {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DiffKind {
     /// A hunk's header, such as `@@ -1,3 +1,4 @@`.
+    #[serde(alias = "Hunk")]
     Hunk,
     /// Unchanged.
+    #[serde(alias = "Context")]
     Context,
+    #[serde(alias = "Added")]
     Added,
+    #[serde(alias = "Removed")]
     Removed,
 }
 
@@ -248,6 +287,7 @@ pub struct FileDiff {
     /// Its path in the project.
     pub path: String,
     /// Its lines, at most [`MAX_LINES`].
+    #[serde(deserialize_with = "lenient::entries")]
     pub lines: Vec<DiffLine>,
     /// Lines were left out.
     pub truncated: bool,
@@ -313,6 +353,7 @@ pub struct GitView {
     /// Commits its upstream has that the branch lacks.
     pub behind: u32,
     /// The files changed in the working copy.
+    #[serde(deserialize_with = "lenient::entries")]
     pub files: Vec<FileChange>,
     /// Commit and push are allowed: the folder is trusted.
     pub trusted: bool,
@@ -346,6 +387,7 @@ pub struct CiRun {
     pub commit: String,
     /// When it started, in milliseconds since 1970.
     pub at: Option<u64>,
+    #[serde(deserialize_with = "lenient::entries")]
     pub jobs: Vec<CiJob>,
 }
 
@@ -353,6 +395,7 @@ pub struct CiRun {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CiView {
     pub branch: String,
+    #[serde(deserialize_with = "lenient::entries")]
     pub runs: Vec<CiRun>,
     /// Why there are none, such as no CI signed in.
     pub reason: Option<String>,
@@ -447,19 +490,27 @@ pub struct OrderCheck {
 
 /// What the user can do with an order in the state it is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum OrderAction {
     /// Approve the specification (G1).
+    #[serde(alias = "Approve")]
     Approve,
     /// Comment on the specification.
+    #[serde(alias = "Comment")]
     Comment,
     /// Send it back to the builder with a text.
+    #[serde(alias = "Back")]
     Back,
     /// Accept the result (G2).
+    #[serde(alias = "Accept")]
     Accept,
     /// Go on after a pause.
+    #[serde(alias = "Continue")]
     Continue,
     /// Resume after a failure.
+    #[serde(alias = "Resume")]
     Resume,
+    #[serde(alias = "Abort")]
     Abort,
 }
 
@@ -467,6 +518,7 @@ pub enum OrderAction {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderView {
     pub title: String,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub status: Status,
     /// Its station and state in words, such as „Bau · läuft“.
     pub state: String,
@@ -478,12 +530,14 @@ pub struct OrderView {
     /// The checks of its result.
     pub checks: Vec<OrderCheck>,
     /// The files its branch changes.
+    #[serde(deserialize_with = "lenient::entries")]
     pub files: Vec<FileChange>,
     /// The fingerprint of the result an [`OrderAct::Accept`] names.
     pub fingerprint: Option<String>,
     /// The diff must be opened before it can be accepted.
     pub needs_diff: bool,
     /// What the user can do now.
+    #[serde(deserialize_with = "lenient::entries")]
     pub actions: Vec<OrderAction>,
     /// What the user may still change, while it is a draft that has not started (E219); `None` for an order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -518,48 +572,65 @@ pub struct DraftEdit {
 
 /// What an [`crate::Action::Order`] does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum OrderAct {
+    #[serde(alias = "Approve")]
     Approve,
+    #[serde(alias = "Comment")]
     Comment(String),
     /// Sends the order back to the builder.
+    #[serde(alias = "Back")]
     Back(String),
     /// Answers question `request` in words.
+    #[serde(alias = "Answer")]
     Answer {
         /// The [`OrderRequest::id`].
         request: String,
         text: String,
     },
     /// Allows or refuses request `request`.
+    #[serde(alias = "Decide")]
     Decide {
         /// The [`OrderRequest::id`].
         request: String,
         allow: bool,
     },
     /// The user saw the diff.
+    #[serde(alias = "DiffOpened")]
     DiffOpened,
     /// Accepts the result with fingerprint `fingerprint`.
+    #[serde(alias = "Accept")]
     Accept {
         /// The [`OrderView::fingerprint`] the user saw.
         fingerprint: String,
     },
     /// Goes on after a pause.
+    #[serde(alias = "Continue")]
     Continue,
     /// Resumes after a failure.
+    #[serde(alias = "Resume")]
     Resume,
+    #[serde(alias = "Abort")]
     Abort,
     /// Deletes the order once it finished, aborting it first while it is still open (E270); discards a draft.
+    #[serde(alias = "Delete")]
     Delete,
     /// Keeps a draft as the edit reads.
+    #[serde(alias = "EditDraft")]
     EditDraft(DraftEdit),
     /// Keeps a draft as the edit reads and starts it as an order.
+    #[serde(alias = "StartDraft")]
     StartDraft(DraftEdit),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     /// Carried out; for a `Fetch`, its detail is there.
+    #[serde(alias = "Done")]
     Done,
     /// Not carried out, with why in one sentence.
+    #[serde(alias = "Refused")]
     Refused(String),
 }
 
@@ -618,136 +689,4 @@ pub fn relative_path(path: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{from_json, to_json};
-
-    #[test]
-    fn a_unified_diff_becomes_lines_without_its_headers() {
-        let text =
-            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n\\ No newline at end of file\n";
-        let diff = FileDiff::parse("x", text);
-        let kinds: Vec<DiffKind> = diff.lines.iter().map(|l| l.kind).collect();
-        assert_eq!(
-            kinds,
-            [DiffKind::Hunk, DiffKind::Context, DiffKind::Removed, DiffKind::Added]
-        );
-        assert_eq!(diff.lines[2].text, "old");
-        assert!(!diff.truncated);
-        let long: String = std::iter::once("@@ -1 +1 @@\n".to_owned())
-            .chain((0..MAX_LINES + 5).map(|n| format!("+{n}\n")))
-            .collect();
-        let diff = FileDiff::parse("y", &long);
-        assert_eq!(diff.lines.len(), MAX_LINES);
-        assert!(diff.truncated);
-    }
-
-    #[test]
-    fn a_tail_keeps_the_newest_lines() {
-        let lines: Vec<String> = (0..10).map(|n| n.to_string()).collect();
-        let tail = TextTail::of("t", lines.clone(), 3);
-        assert_eq!(tail.lines, ["7", "8", "9"]);
-        assert!(tail.truncated);
-        assert!(!TextTail::of("t", lines, 10).truncated);
-    }
-
-    #[test]
-    fn key_files_are_never_handed_out() {
-        for secret in [
-            ".env",
-            "app/.env.local",
-            "id_rsa",
-            "id_ed25519.pub",
-            "certs/server.pem",
-            "a.KEY",
-            ".netrc",
-            ".git-credentials",
-            "AuthKey_ABC123.p8",
-            ".pgpass",
-            ".kube/config",
-            "home/.docker/config.json",
-            "prod.tfvars",
-            "prod.tfvars.json",
-            "terraform.tfstate",
-            "terraform.tfstate.backup",
-            "login.keychain-db",
-            "service-account-prod.json",
-            ".ssh/known_hosts",
-            "backup/.aws/config",
-            ".gnupg/pubring.kbx",
-            ".env/settings.txt",
-        ] {
-            assert!(is_secret_file(secret), "{secret}");
-        }
-        for plain in [
-            "src/main.rs",
-            "README.md",
-            "environment.rs",
-            "keyboard.rs",
-            "docs/keys.md",
-            "config",
-            "docker/config.json",
-            "kube/config",
-            "service-account.md",
-            "src/ssh.rs",
-        ] {
-            assert!(!is_secret_file(plain), "{plain}");
-        }
-    }
-
-    #[test]
-    fn paths_stay_inside_the_project() {
-        assert_eq!(relative_path("src//./main.rs").as_deref(), Some("src/main.rs"));
-        assert_eq!(relative_path("").as_deref(), Some(""));
-        assert_eq!(relative_path("../etc/passwd"), None);
-        assert_eq!(relative_path("src/../../x"), None);
-        assert_eq!(relative_path("/etc/passwd"), None);
-    }
-
-    #[test]
-    fn details_and_receipts_survive_their_records() {
-        let detail = Detail::Order(OrderView {
-            title: "Login".into(),
-            requests: vec![OrderRequest {
-                id: "r1".into(),
-                permission: false,
-                text: "Which database?".into(),
-            }],
-            actions: vec![OrderAction::Approve, OrderAction::Abort],
-            draft: None,
-            ..OrderView::default()
-        });
-        assert_eq!(from_json::<Detail>(&to_json(&detail)), Some(detail));
-        let receipt = Receipt {
-            command: "c1".into(),
-            outcome: Outcome::Refused("HEAD moved".into()),
-            at: 1,
-            unclear: false,
-        };
-        assert!(
-            !to_json(&receipt).contains("unclear"),
-            "an older iPhone reads it as before"
-        );
-        assert_eq!(from_json::<Receipt>(&to_json(&receipt)), Some(receipt));
-        assert_eq!(detail_record("c1"), "detail-c1");
-        assert_eq!(receipt_record("c1"), "receipt-c1");
-        let want = Want::JobLog {
-            workspace: "abcd1234-7".into(),
-            job: "9".into(),
-        };
-        assert_eq!(want.target(), "abcd1234-7");
-    }
-
-    #[test]
-    fn a_ci_job_says_it_was_skipped_and_one_from_an_older_mac_counts_as_success() {
-        let job = CiJob {
-            id: "5-51".into(),
-            name: "contract".into(),
-            status: Status::Idle,
-            end: CiEnd::Skipped,
-        };
-        assert_eq!(from_json::<CiJob>(&to_json(&job)), Some(job));
-        let older = r#"{"id":"5-51","name":"contract","status":"Idle"}"#;
-        assert_eq!(from_json::<CiJob>(older).map(|job| job.end), Some(CiEnd::Success));
-    }
-}
+mod tests;

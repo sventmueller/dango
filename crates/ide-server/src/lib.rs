@@ -16,14 +16,24 @@ pub mod factory;
 pub mod grant;
 mod hub;
 mod journal;
+mod limits;
 pub mod net;
+mod origin;
+mod place;
+mod reading;
+mod roster;
+mod running;
 mod serve;
 pub mod tabs;
 mod terminals;
 mod workspaces;
 
-pub use client::{AskError, CallError, Client, ConnectError, SessionOutcome, TabChange, TabOpening};
+pub use client::{
+    AskError, CallError, Client, ConnectError, Expected, Front, Question, SessionOutcome, TabChange, TabOpening, Turn,
+    Turns, handover,
+};
 pub use hub::{Ending, Hub};
+pub use running::Running;
 pub use serve::serve;
 
 /// The variable that names the bundle id whose data folder the server serves, as the app that starts it sets it, so a
@@ -62,18 +72,60 @@ pub fn end_when_idle_in_selftests(hub: &std::sync::Arc<Hub>) {
     }
 }
 
-/// Where the server of this data folder listens: `server` in the data folder, or in the temporary folder when that
-/// path is too long for a socket.
+/// Ends the agents and other long-lived processes a server of this data folder that crashed left running, and records
+/// those of this one for the next (E459); for the process that holds the lock of [`endpoint`], as only one does.
+pub fn end_what_a_crash_left() {
+    let folder = ide_core::paths::data_dir().join("server-processes");
+    ide_process::leftovers::record_alone(ide_process::Supervisor::global(), &folder).keep();
+}
+
+/// The folders of the data folder that hold whole projects or programs, whose files keep their own permissions behind
+/// the closed folder.
+const APART: [&str; 4] = ["agents", "checkpoints", "tools", "worktrees"];
+
+/// Lets nobody but the user enter the data folder or read a file in it, also what an older version left open (E479);
+/// for the process that holds the lock of [`endpoint`]. The folder is shut when this returns, its files soon after.
+pub fn keep_data_private() {
+    let data = ide_core::paths::data_dir();
+    let report = |done: std::io::Result<()>| {
+        if let Err(error) = done {
+            ide_core::diag::report("closing the data folder to others", error.to_string());
+        }
+    };
+    report(ide_core::private_data::close(&data));
+    ide_core::thread::detach_or_run("server-data-private", move || {
+        report(ide_core::private_data::close_contents(&data, &APART));
+    });
+}
+
+/// Whether systemd started this process or one above it.
+pub fn runs_under_systemd() -> bool {
+    std::env::var_os("INVOCATION_ID").is_some()
+}
+
+/// The user's runtime folder on Linux for a server under systemd; logind removes the folder with the user's last
+/// session, and a server that outlives that would be out of reach with its socket in there.
+fn runtime_dir() -> Option<std::path::PathBuf> {
+    if !cfg!(target_os = "linux") || !runs_under_systemd() {
+        return None;
+    }
+    std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from)
+}
+
+/// Where the server of this data folder listens: `server` in the data folder, or, when that path is too long for a
+/// socket, in a folder of its own in the runtime folder or the temporary one.
 pub fn endpoint() -> ide_wire::Endpoint {
     let data = ide_core::paths::data_dir();
     // Self-tests run apps of several homes at once, so the fallback names the data folder it stands for.
     let mut hasher = std::hash::DefaultHasher::new();
     std::hash::Hash::hash(&data, &mut hasher);
     // The data folder's hash, not the bundle id, keeps the fallback short enough for a socket below `/var/folders`.
-    let fallback = ide_process::sandbox::user_temp_dir().join(format!(
+    let name = format!(
         "{}{:012x}",
         ide_process::sandbox::SERVER_FALLBACK_PREFIX,
         std::hash::Hasher::finish(&hasher) >> 16
-    ));
+    );
+    let fallback = ide_process::sandbox::user_temp_dir().join(&name);
     ide_wire::Endpoint::new(&data.join("server"), &fallback)
+        .with_runtime(runtime_dir().map(|runtime| runtime.join(&name)))
 }

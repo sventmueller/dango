@@ -6,6 +6,7 @@ mod rows;
 mod servers;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
@@ -63,10 +64,14 @@ pub(crate) struct Ivars {
     footer: Footer,
     /// What the iPhone keeps of the servers it reads directly (E306).
     kept: RefCell<crate::kept::Kept>,
-    /// The records shown from what was kept until the first direct read, with when each server last answered.
+    /// The records shown from what was kept until their server answers or all were tried, with when each last answered.
     provisional: RefCell<Vec<(String, f64)>>,
-    /// A direct read of the paired servers has ended since launch, so one missing from it does not answer.
-    direct_read: Cell<bool>,
+    /// The records shown from what was kept whose servers did not answer in this run.
+    unheard: RefCell<Vec<crate::kept::Unheard>>,
+    /// The prefixes of the servers whose lists the outbox knows.
+    answering: RefCell<HashSet<String>>,
+    /// `kept` holds snapshots its file does not yet.
+    unwritten: Cell<bool>,
 }
 
 /// A screen to show once the snapshots are there.
@@ -251,7 +256,9 @@ impl WorkspacesController {
             footer: Footer::new(mtm, demo),
             kept: RefCell::default(),
             provisional: RefCell::default(),
-            direct_read: Cell::new(demo),
+            unheard: RefCell::default(),
+            answering: RefCell::default(),
+            unwritten: Cell::new(false),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -333,11 +340,12 @@ impl WorkspacesController {
     /// Asks CloudKit for every Mac's snapshot and shows them when they arrive.
     fn load(&self) {
         self.expire();
+        // Reads of a server that overlap are one, so a paired server never waits for iCloud's answer.
+        self.load_direct();
         if self.ivars().loading.replace(true) {
             self.ivars().reload.set(true);
             return;
         }
-        self.load_direct();
         self.take_grants();
         let mtm = self.mtm();
         let this = MainThreadBound::new(Weak::from(self), mtm);
@@ -364,6 +372,10 @@ impl WorkspacesController {
     /// Reads the snapshot of record `record` by name, as a push about it names it, and shows it; a query may not see
     /// the change yet. A read that fails falls back to the query.
     fn load_one(&self, record: &str) {
+        // The Mac writes its snapshot often, which spares this iPhone a push for the user's yes there.
+        if crate::direct::standing().is_some_and(|own| own.waits) {
+            self.take_grants();
+        }
         let mtm = self.mtm();
         let this = MainThreadBound::new(Weak::from(self), mtm);
         let name = record.to_owned();
@@ -464,7 +476,9 @@ impl WorkspacesController {
     }
 
     fn show_active(&self, found: Snapshots) {
-        if self.ivars().active.borrow().as_deref() == Some(&found) {
+        let same = self.ivars().active.borrow().as_deref() == Some(&found);
+        self.tell_outbox(&found, !same);
+        if same {
             return;
         }
         *self.ivars().groups.borrow_mut() = found.groups();
@@ -478,15 +492,6 @@ impl WorkspacesController {
                 .map(|session| (session.id, Vec::new()))
                 .collect(),
         );
-        let sessions = (found.workspaces().iter())
-            .flat_map(|workspace| found.sessions(&workspace.id))
-            .collect();
-        if !self.ivars().demo {
-            let answering = (found.workspaces().iter())
-                .map(|workspace| ide_companion::mac_prefix(&workspace.id).to_owned())
-                .collect();
-            crate::outbox::send::readdress(self.mtm(), sessions, answering);
-        }
         let active = Rc::new(found);
         *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
         let source: Rc<dyn Source> = active.clone();

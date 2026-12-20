@@ -3,6 +3,7 @@
 //! says it was not sent and its text can be taken back (E413).
 
 mod file;
+mod writes;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Action, Command, Session, image_field, mac_prefix};
 
 pub use file::{sweep, write_atomic};
+pub use writes::{Landing, Writes};
 
 /// How many prompts the outbox keeps at most (E421).
 pub const MOST_ENTRIES: usize = 64;
@@ -121,6 +123,21 @@ impl Entry {
             .collect()
     }
 
+    /// Its images that are still there, with their names, for the first prompt of a new thread in its place, and whether
+    /// that one may replace it: where the server takes none there (`takes`), this one stays with its images instead.
+    pub fn for_new_thread(&self, takes: bool) -> (Vec<(PathBuf, Option<String>)>, bool) {
+        let named = self.command.action.images();
+        let left: Vec<(PathBuf, Option<String>)> = (self.images.iter().enumerate())
+            .filter(|(_, path)| path.exists())
+            .map(|(at, path)| (path.clone(), named.get(at).and_then(|image| image.name.clone())))
+            .collect();
+        if takes || left.is_empty() {
+            (left, true)
+        } else {
+            (Vec::new(), false)
+        }
+    }
+
     /// Why the prompt can no longer go under its id at `now`, if it cannot.
     pub fn hold(&self, now: f64) -> Option<Hold> {
         if self.command.expired(now) {
@@ -138,6 +155,13 @@ impl Entry {
         !matches!(self.note, Some(Note::Refused(_) | Note::Closed(_)))
             && self.unclear < UNCLEAR_TRIES
             && self.hold(now).is_none()
+    }
+
+    /// Whether the prompt goes to the tab of `listed`: another server may have a tab of the same name.
+    fn is_to(&self, listed: &Session) -> bool {
+        self.tab.is_some()
+            && self.tab == listed.tab
+            && (self.session()).is_some_and(|session| mac_prefix(session) == mac_prefix(&listed.id))
     }
 
     fn size(&self) -> usize {
@@ -229,12 +253,12 @@ impl Outbox {
     pub fn readdress(&mut self, sessions: &[Session]) -> bool {
         let mut changed = false;
         for kept in &mut self.entries {
+            let now = sessions.iter().find(|listed| kept.is_to(listed));
             let Action::Prompt { session, .. } = &mut kept.command.action else {
                 continue;
             };
             match &kept.tab {
-                Some(tab) => {
-                    let now = sessions.iter().find(|listed| listed.tab.as_ref() == Some(tab));
+                Some(_) => {
                     if let Some(now) = now.filter(|now| now.id != *session) {
                         *session = now.id.clone();
                         changed = true;
@@ -266,10 +290,10 @@ impl Outbox {
     pub fn close_gone(&mut self, sessions: &[Session], answering: &HashSet<String>, why: &str) -> Vec<String> {
         let mut closed = Vec::new();
         for kept in &mut self.entries {
-            let (Action::Prompt { session, .. }, Some(tab)) = (&kept.command.action, &kept.tab) else {
+            let (Action::Prompt { session, .. }, Some(_)) = (&kept.command.action, &kept.tab) else {
                 continue;
             };
-            let listed = (sessions.iter()).any(|listed| listed.id == *session || listed.tab.as_ref() == Some(tab));
+            let listed = (sessions.iter()).any(|listed| listed.id == *session || kept.is_to(listed));
             let refused = matches!(kept.note, Some(Note::Refused(_) | Note::Closed(_)));
             if listed || refused || !answering.contains(mac_prefix(session)) {
                 continue;
@@ -361,8 +385,11 @@ impl Outbox {
 
     /// [`Self::of_session`], also with the prompts to server tab `tab` under an id the tab no longer has.
     pub fn of_thread(&self, session: &str, tab: Option<&str>) -> Vec<Entry> {
+        let same_server = |kept: &Entry| (kept.session()).is_some_and(|to| mac_prefix(to) == mac_prefix(session));
         (self.entries.iter())
-            .filter(|kept| kept.session() == Some(session) || (tab.is_some() && kept.tab.as_deref() == tab))
+            .filter(|kept| {
+                kept.session() == Some(session) || (tab.is_some() && kept.tab.as_deref() == tab && same_server(kept))
+            })
             .cloned()
             .collect()
     }

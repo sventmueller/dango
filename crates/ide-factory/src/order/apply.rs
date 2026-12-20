@@ -311,7 +311,7 @@ impl Order {
             OptionChange::Risk(risk) => self.options.risk = *risk,
             OptionChange::Scope(scope) => self.options.scope.clone_from(scope),
             OptionChange::Budget(budget) => self.options.budget.clone_from(budget),
-            OptionChange::Casting(role, entry) => match entry {
+            OptionChange::Casting((role, entry)) => match entry {
                 Some(entry) => {
                     self.options.casting.insert(*role, entry.clone());
                 }

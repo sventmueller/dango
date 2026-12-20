@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "id": 7, "method": "terminal/open", "params": {"once": "k", "spec": {"program": {"login_shell": "/bin/zsh"}, "folder": "/w", "columns": 80, "rows": 24, "env": [], "shell_integration": true, "ssh_integration": false, "scrollback": 100, "name": null}}}

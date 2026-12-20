@@ -151,12 +151,14 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry, i
         let old = state.end();
         let replaying = old.is_replay();
         old.end();
+        // As the session ended it, so a refused rewind brings back no work that still runs.
+        let before = Thread::clone(state.thread());
         state.rewound(
             kept.clone(),
             Fork {
                 session,
                 rewind,
-                before: thread.clone(),
+                before,
                 prompted: false,
                 kept_entry,
             },

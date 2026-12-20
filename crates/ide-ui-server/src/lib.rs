@@ -16,6 +16,14 @@ use objc2_app_kit::{
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
+/// What ending the server would stop, by name: agent sessions at work, agents in front of terminals, running orders.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Running {
+    pub names: Vec<String>,
+    /// Part of the server did not say in time what runs in it, so more may run.
+    pub unknown: bool,
+}
+
 /// What the menu's items do, and what it says about the server.
 pub trait Host {
     /// The product's name, as the items name the app.
@@ -24,9 +32,8 @@ pub trait Host {
     fn state(&self) -> String;
     fn open_app(&self);
     fn open_settings(&self);
-    /// What ending the server would stop, by name: agent sessions at work, agents in front of terminals, running
-    /// orders.
-    fn running(&self) -> Vec<String>;
+    /// What ending the server would stop.
+    fn running(&self) -> Running;
     /// Ends the server and starts it anew; the menu asked first if work runs.
     fn restart(&self);
     /// Ends the server; the menu asked first if work runs.
@@ -39,15 +46,16 @@ enum End {
     Quit,
 }
 
-/// Whether ending the server may go on: nothing runs, or `ask`, given what runs, hears the user end it anyway.
-fn may_end(host: &dyn Host, ask: impl FnOnce(&[String]) -> bool) -> bool {
+/// Whether ending the server may go on: nothing runs for certain, or `ask`, given what runs, hears the user end it
+/// anyway.
+fn may_end(host: &dyn Host, ask: impl FnOnce(&Running) -> bool) -> bool {
     let running = host.running();
-    running.is_empty() || ask(&running)
+    (running.names.is_empty() && !running.unknown) || ask(&running)
 }
 
 /// The question before ending the server while `running` works, worded as the app asks before quitting; Return keeps
 /// the server running (HIG, E101).
-fn question(mtm: MainThreadMarker, running: &[String], end: End) -> Alert {
+fn question(mtm: MainThreadMarker, running: &Running, end: End) -> Alert {
     let (message, effect, action) = match end {
         End::Quit => (
             t("Beenden, während Agenten noch arbeiten?"),
@@ -62,10 +70,22 @@ fn question(mtm: MainThreadMarker, running: &[String], end: End) -> Alert {
     };
     Alert::new(mtm, message)
         .warning()
-        .informative(&format!("{}\n{effect}", tf("Läuft noch: {}", &[&running.join(", ")])))
+        .informative(&format!("{}\n{effect}", still(running)))
         // NSAlert gives a first button titled Cancel the Escape key instead of Return, which leaves no default button.
         .button(t("Abbrechen"), Role::CancelOnReturn)
         .button(action, Role::Destructive)
+}
+
+/// The lines of the question that say what still runs.
+fn still(running: &Running) -> String {
+    let mut lines = Vec::new();
+    if !running.names.is_empty() {
+        lines.push(tf("Läuft noch: {}", &[&running.names.join(", ")]));
+    }
+    if running.unknown {
+        lines.push(t("Was alles im Server läuft, lässt sich gerade nicht feststellen.").to_string());
+    }
+    lines.join("\n")
 }
 
 /// Whether the user lets `end` go on, asked in front of every app, as the server has no window of its own.
@@ -193,7 +213,7 @@ mod tests {
 
     use super::*;
 
-    struct Working(Vec<String>);
+    struct Working(Running);
 
     impl Host for Working {
         fn app_name(&self) -> String {
@@ -204,7 +224,7 @@ mod tests {
         }
         fn open_app(&self) {}
         fn open_settings(&self) {}
-        fn running(&self) -> Vec<String> {
+        fn running(&self) -> Running {
             self.0.clone()
         }
         fn restart(&self) {}
@@ -216,17 +236,29 @@ mod tests {
         let asked = Cell::new(0);
         let ask = |answer: bool| {
             let asked = &asked;
-            move |running: &[String]| {
-                assert!(!running.is_empty());
+            move |running: &Running| {
+                assert!(!still(running).is_empty());
                 asked.set(asked.get() + 1);
                 answer
             }
         };
-        assert!(may_end(&Working(Vec::new()), ask(false)), "nothing runs, so it ends");
+        assert!(
+            may_end(&Working(Running::default()), ask(false)),
+            "nothing runs, so it ends"
+        );
         assert_eq!(asked.get(), 0, "and nobody is asked");
-        let busy = Working(vec!["Claude Code".into(), "CSV export".into()]);
+        let busy = Working(Running {
+            names: vec!["Claude Code".into(), "CSV export".into()],
+            unknown: false,
+        });
         assert!(!may_end(&busy, ask(false)), "the user keeps it running");
         assert!(may_end(&busy, ask(true)), "the user ends it anyway");
         assert_eq!(asked.get(), 2);
+        let unsure = Working(Running {
+            names: Vec::new(),
+            unknown: true,
+        });
+        assert!(!may_end(&unsure, ask(false)), "no answer is not idle (E454)");
+        assert_eq!(asked.get(), 3);
     }
 }

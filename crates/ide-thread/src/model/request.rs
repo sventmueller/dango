@@ -1,22 +1,29 @@
 //! What the agent asks the user: permissions, questions and plans to approve.
 
+use ide_core::actor::Actor;
+use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Where a request to the user stands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum RequestState {
     /// It waits for the user.
     Pending,
     Decided(Decision),
     /// The agent no longer needs an answer.
     Withdrawn,
+    /// A state a newer version added: nobody answers here, so no request is answered twice.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(RequestState);
 
 /// What the user decided on a request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum Decision {
     /// The tool may run, once or, with a stored rule, from now on.
     Allowed {
@@ -37,7 +44,12 @@ pub enum Decision {
         /// Whether the user rejected the plan outright, which ends the turn, rather than asking for another.
         stop: bool,
     },
+    /// A decision a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(Decision);
 
 /// The answer to every question of a request the user declined, which the model reads, so not translated.
 pub const DECLINED_ANSWER: &str = "The user declined to answer this question.";
@@ -53,6 +65,7 @@ pub struct Answer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PermissionRequest {
     /// The agent's id for the request, which the answer names.
+    #[serde(rename = "request", alias = "request_id")]
     pub request_id: String,
     pub tool_call: Option<String>,
     pub tool_name: String,
@@ -70,11 +83,14 @@ pub struct PermissionRequest {
     /// Whether no option may be preselected as allowing.
     pub default_to_no: bool,
     pub state: RequestState,
+    /// Who answered it (E485), as the server tells from the connection; `None` where no server took the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<Actor>,
 }
 
 /// One answer the user can give to a permission request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum PermissionOption {
     AllowOnce,
     /// Allow this call and store a rule so that similar calls need no question.
@@ -88,10 +104,15 @@ pub enum PermissionOption {
     Deny,
     /// Refuse this call and every similar one from now on (E284).
     DenyAlways,
+    /// An answer a newer version added, which keeps its place in the list but cannot be given here.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
 
+keeps_unknown!(PermissionOption);
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum RuleScope {
     /// Until the session ends.
     Session,
@@ -103,17 +124,26 @@ pub enum RuleScope {
     User,
     /// A place the agent names in its own words, empty when it names none.
     Other(String),
+    /// A reach a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(RuleScope);
 
 /// The agent asks the user questions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Question {
     /// The agent's id for the request, once the agent waits for the answer.
+    #[serde(rename = "request", alias = "request_id")]
     pub request_id: Option<String>,
     /// The tool call that asks.
     pub tool_call: String,
     pub items: Vec<QuestionItem>,
     pub state: RequestState,
+    /// Who answered it (E485), as the server tells from the connection; `None` where no server took the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<Actor>,
 }
 
 /// One question with its options; the user may also answer in their own words.
@@ -137,10 +167,51 @@ pub struct QuestionOption {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanApproval {
     /// The agent's id for the request, once the agent waits for the answer.
+    #[serde(rename = "request", alias = "request_id")]
     pub request_id: Option<String>,
     /// The tool call that asks.
     pub tool_call: String,
     /// The plan as markdown.
     pub plan: String,
     pub state: RequestState,
+    /// Who answered it (E485), as the server tells from the connection; `None` where no server took the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<Actor>,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// `known` reads back as it is and a variant a newer version added keeps what came, so it is passed on unchanged.
+    fn keeps<T>(known: &T)
+    where
+        T: serde::Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    {
+        let written = serde_json::to_value(known).unwrap();
+        assert_eq!(serde_json::from_value::<T>(written).unwrap(), *known);
+        for newer in [json!("holographic"), json!({ "holographic": { "depth": 3 } })] {
+            let read: T = serde_json::from_value(newer.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+        }
+    }
+
+    #[test]
+    fn what_a_newer_version_added_to_a_request_is_kept_as_it_came() {
+        keeps(&RequestState::Decided(Decision::Allowed {
+            always: true,
+            edited: false,
+        }));
+        keeps(&Decision::Denied {
+            message: Some("no".into()),
+        });
+        keeps(&PermissionOption::AllowAlways {
+            suggestion: 1,
+            rule: "Bash(ls)".into(),
+            scope: RuleScope::ProjectLocal,
+        });
+        keeps(&RuleScope::Other("team".into()));
+    }
 }

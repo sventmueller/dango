@@ -4,9 +4,10 @@
 //! that was running, which counts as unclear then.
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use ide_companion::{Action, COMMAND_LIFETIME_MS, Command};
+use ide_companion::{Action, COMMAND_AHEAD_MS, COMMAND_LIFETIME_MS, Command};
 use ide_core::explain::Explained;
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
@@ -103,6 +104,11 @@ pub(crate) struct Ran {
     taken: HashMap<String, Entry>,
     /// The file the lasting ones are kept in, once the link has one.
     file: Option<PathBuf>,
+    /// The file that could not be read, until it is read again; lasting commands wait meanwhile.
+    blind: Option<PathBuf>,
+    /// When the file was found damaged: a lasting command that is not known may have run if it was sent before then, by
+    /// a clock that may be [`COMMAND_AHEAD_MS`] ahead.
+    unsure: Option<f64>,
 }
 
 impl Ran {
@@ -124,14 +130,23 @@ impl Ran {
                 _ => Begun::Read,
             };
         }
+        let lasting = lasting(&command.action);
+        let may_have_run = lasting && (self.unsure).is_some_and(|damaged| command.sent <= damaged + COMMAND_AHEAD_MS);
         let entry = Entry {
             sent: command.sent,
-            lasting: lasting(&command.action),
-            outcome: Kept::Running,
-            answered: None,
+            lasting,
+            outcome: if may_have_run {
+                Kept::Unclear(unknown().0)
+            } else {
+                Kept::Running
+            },
+            answered: may_have_run.then_some(now),
             prompt: None,
         };
         self.taken.insert(command.id.clone(), entry);
+        if may_have_run {
+            return Begun::Ended(Err(Failed::Unclear(unknown())));
+        }
         Begun::New
     }
 
@@ -171,8 +186,17 @@ impl Ran {
 
     /// Keeps the lasting commands in `file` from now on, taking in those `read` from it whose lifetime did not end at
     /// `now`; the ids of those that ran when the app quit, which are unclear now and still owe their answer. A prompt
-    /// among them whose thread was noted is reconciled against it once the iPhone asks again instead (F17).
-    pub(crate) fn keep_in(&mut self, file: PathBuf, read: Vec<KeptEntry>, now: f64) -> Vec<String> {
+    /// among them whose thread was noted is reconciled against it once the iPhone asks again instead (F17). A file that
+    /// could not be read is not written over; [`Ran::take_blind`] gives it to be read again.
+    pub(crate) fn keep_in(&mut self, file: PathBuf, read: Read, now: f64) -> Vec<String> {
+        let (read, unsure) = match read {
+            Read::Known { kept, unsure } => (kept, unsure),
+            Read::Unreadable => {
+                self.blind = Some(file);
+                return Vec::new();
+            }
+        };
+        self.unsure = unsure;
         let mut owed = Vec::new();
         for kept in read.into_iter().filter(|kept| now - kept.sent <= COMMAND_LIFETIME_MS) {
             let outcome = match kept.outcome {
@@ -194,6 +218,11 @@ impl Ran {
         }
         self.file = Some(file);
         owed
+    }
+
+    /// The file that could not be read, for one more try, after which [`Ran::keep_in`] follows.
+    pub(crate) fn take_blind(&mut self) -> Option<PathBuf> {
+        self.blind.take()
     }
 
     /// Forgets the file, as before the link knew its instance.
@@ -228,21 +257,62 @@ pub(crate) fn file_in(dir: &Path, slot: u32) -> PathBuf {
     dir.join(format!("commands-{slot}.json"))
 }
 
-/// The commands file `file` keeps; a damaged one is put aside and counts as empty.
-pub(crate) fn read(file: &Path) -> Vec<KeptEntry> {
-    let Ok(bytes) = std::fs::read(file) else {
-        return Vec::new();
-    };
-    match serde_json::from_slice(&bytes) {
-        Ok(kept) => kept,
-        Err(error) => {
-            ide_core::diag::report("the commands this Mac took were damaged", &error);
-            if let Err(error) = std::fs::rename(file, file.with_extension("damaged.json")) {
-                ide_core::diag::report("putting the damaged commands aside", &error);
-            }
-            Vec::new()
+/// What reading the commands file found.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Read {
+    Known {
+        kept: Vec<KeptEntry>,
+        /// When the file was last found damaged, in milliseconds since 1970: a lasting command from before it that the
+        /// file does not hold may have run (E476).
+        unsure: Option<f64>,
+    },
+    /// What it holds, or since when it may lack commands, could not be read or noted now: it must not be written over.
+    Unreadable,
+}
+
+/// The commands file `file` keeps, read at `now`. Of a damaged one a copy stays beside it, and the time of it is on the
+/// disk before this returns, so a later launch still knows it.
+pub(crate) fn read(file: &Path, now: f64) -> Read {
+    let note = unsure_note(file);
+    let damaged = |why: &dyn std::fmt::Display| {
+        ide_core::diag::report("the commands this Mac took were damaged", why);
+        match ide_core::atomic_write::write_json(&note, &now) {
+            Ok(()) => Read::Known {
+                kept: Vec::new(),
+                unsure: Some(now),
+            },
+            Err(error) => unreadable(&error),
         }
+    };
+    let kept = match ide_core::atomic_write::read_json(file) {
+        Ok(Some(kept)) => kept,
+        Ok(None) if !file.exists() => Vec::new(),
+        Ok(None) => return damaged(&"the file is empty"),
+        Err(error) if error.kind() == ErrorKind::InvalidData => return damaged(&error),
+        Err(error) => return unreadable(&error),
+    };
+    let unsure = match ide_core::atomic_write::read_json::<f64>(&note) {
+        Ok(None) if !note.exists() => None,
+        Ok(at) => Some(at.unwrap_or(now)),
+        Err(error) if error.kind() == ErrorKind::InvalidData => Some(now),
+        Err(error) => return unreadable(&error),
+    };
+    Read::Known {
+        kept,
+        unsure: unsure.filter(|at| now - at <= COMMAND_LIFETIME_MS + COMMAND_AHEAD_MS),
     }
+}
+
+fn unreadable(why: &std::io::Error) -> Read {
+    ide_core::diag::report("reading the commands this Mac took", why);
+    Read::Unreadable
+}
+
+/// The file beside `file` that keeps when it was found damaged.
+fn unsure_note(file: &Path) -> PathBuf {
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(".unsure");
+    file.with_file_name(name)
 }
 
 #[cfg(test)]

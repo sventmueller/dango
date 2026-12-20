@@ -5,3 +5,4 @@
 "OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCodella ei ole vielä mallia. Yhdistä palveluntarjoaja komennolla ”opencode auth login” Päätteessä.";
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "Oletus";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On epäselvää, ottiko agentti viestin vastaan. Tarkista keskustelu, ennen kuin lähetät viestin uudelleen.";

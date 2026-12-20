@@ -12,6 +12,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use ide_core::json::{As, Time};
+use ide_core::unknown::{Unknown, keeps_unknown};
+
 pub use message::*;
 pub use notice::*;
 pub use request::*;
@@ -105,19 +108,38 @@ pub enum Activity {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     /// Its number in the thread.
+    #[serde(rename = "entry", alias = "id")]
     pub id: EntryId,
+    #[serde(rename = "at_ms", alias = "at", with = "As::<Time>")]
     pub at: SystemTime,
     pub kind: EntryKind,
     /// The agent's id for the last frame of the conversation this entry stands for; resuming up to and including
     /// the entry names it. None for what is not part of the conversation, such as notices and subagent entries.
+    #[serde(rename = "frame", alias = "uuid")]
     pub uuid: Option<String>,
     /// The agent's id for the frame of the conversation just before this entry; resuming there drops the entry and
     /// everything after it. None for the conversation's first entry.
     pub follows: Option<String>,
+    /// The connection's name for the entry, by which a task names the call it began with.
+    pub(crate) key: Option<String>,
+}
+
+impl Entry {
+    /// An entry the agent has no ids for.
+    pub fn new(id: EntryId, at: SystemTime, kind: EntryKind) -> Self {
+        Self {
+            id,
+            at,
+            kind,
+            uuid: None,
+            follows: None,
+            key: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum EntryKind {
     UserMessage(UserMessage),
     /// The agent's answer as markdown, possibly still streaming.
@@ -134,7 +156,12 @@ pub enum EntryKind {
     PlanApproval(PlanApproval),
     /// A status line: compaction, a retry, an error, hook output, a limit.
     Notice(Notice),
+    /// An entry of a kind a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(EntryKind);
 
 #[cfg(test)]
 mod tests {

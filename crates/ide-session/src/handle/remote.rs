@@ -5,11 +5,21 @@ use std::sync::Arc;
 
 use ide_agent_core::{AgentError, ErrorKind};
 use ide_core::explain::Explained;
+use ide_core::json::{As, Keep, List, Maybe, Outcome, named_field};
 use serde::{Deserialize, Serialize};
 
-use super::{Handle, Pairing, RemoteControl, UsageWindow};
+use super::{Handle, OfferedCommand, Pairing, RemoteControl, UsageWindow};
 use crate::launch::PathKind;
 use crate::manage::{ManageCall, ManageReply, PlaceSpec};
+
+named_field!(switched, on);
+named_field!(of_task, task);
+named_field!(of_tool_call, tool_call);
+named_field!(of_mode, mode);
+named_field!(of_effort, effort);
+named_field!(of_method, method);
+named_field!(of_message, message);
+named_field!(of_folder, folder);
 
 /// A call on a session's [`Handle`] as data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -19,32 +29,32 @@ pub enum HandleCall {
     IsEnded,
     SessionId,
     RemoteControl,
-    SetRemoteControl(bool),
+    /// Connects the session to Remote Control or disconnects it; for Codex, whose Remote Control is the Mac's shared
+    /// server, starts that or switches it off.
+    SetRemoteControl(#[serde(with = "switched")] bool),
     Usage,
     RefreshContext,
-    TaskOutput(String),
-    Background(String),
-    SetPermissionMode(String),
-    SetEffort(String),
-    Authenticate(String),
+    TaskOutput(#[serde(with = "of_task")] String),
+    Background(#[serde(with = "of_tool_call")] String),
+    SetPermissionMode(#[serde(with = "of_mode")] String),
+    SetEffort(#[serde(with = "of_effort")] String),
+    Authenticate(#[serde(with = "of_method")] String),
     HasProcessWork,
     /// Ends the session if it rests, which the server looks at and does in one step, and says whether it did.
     Release,
     SharesRemote,
-    StartRemote,
     PairPhone,
-    DisableRemote,
     Commands,
     RunCommand {
         name: String,
         text: String,
     },
-    Revert(String),
-    RewindFiles(String),
+    Revert(#[serde(with = "of_message")] String),
+    RewindFiles(#[serde(with = "of_message")] String),
     /// An action command such as `/compact`, which the process that runs the session carries out.
     Act(crate::manage::ActCall),
     /// The stored Codex threads of a folder, also those begun outside the app.
-    CodexThreads(std::path::PathBuf),
+    CodexThreads(#[serde(with = "of_folder")] std::path::PathBuf),
     /// A call of the overlays' management, built in the process that runs the session.
     Manage {
         place: PlaceSpec,
@@ -63,14 +73,17 @@ pub enum HandleReply {
     Done,
     /// The session said no, in the user's words.
     Refused(String),
-    Agent(Result<(), AgentError>),
-    Pairing(Result<Pairing, AgentError>),
-    Outcome(Result<(), Explained>),
-    Commands(Option<Vec<(String, String)>>),
-    Ran(Option<Result<(), Explained>>),
-    Files(Result<Vec<String>, Explained>),
+    Agent(#[serde(with = "As::<Outcome<Keep<()>, Keep<AgentError>>>")] Result<(), AgentError>),
+    Pairing(#[serde(with = "As::<Outcome<Keep<Pairing>, Keep<AgentError>>>")] Result<Pairing, AgentError>),
+    Outcome(#[serde(with = "As::<Outcome<Keep<()>, Keep<Explained>>>")] Result<(), Explained>),
+    Commands(#[serde(with = "As::<Maybe<List<OfferedCommand>>>")] Option<Vec<(String, String)>>),
+    Ran(#[serde(with = "As::<Maybe<Outcome<Keep<()>, Keep<Explained>>>>")] Option<Result<(), Explained>>),
+    Files(#[serde(with = "As::<Outcome<Keep<Vec<String>>, Keep<Explained>>>")] Result<Vec<String>, Explained>),
     Manage(ManageReply),
-    Acted(crate::manage::Acted),
+    Acted(
+        #[serde(with = "As::<Outcome<Keep<crate::manage::Acted>, Keep<Explained>>>")]
+        Result<crate::manage::Acted, Explained>,
+    ),
     /// The threads `thread/list` named, in the form the session list keeps; `None` when Codex could not list them.
     Threads(Option<Vec<serde_json::Value>>),
 }
@@ -140,10 +153,7 @@ impl Remote {
     }
 
     pub(crate) fn start_remote(&self) -> Result<(), Explained> {
-        match self.link.call(HandleCall::StartRemote) {
-            Some(HandleReply::Outcome(result)) => result,
-            _ => Err(crate::words::gone()),
-        }
+        outcome(self.link.call(HandleCall::SetRemoteControl(true)))
     }
 
     pub(crate) fn pair_phone(&self) -> Result<Pairing, AgentError> {
@@ -189,6 +199,25 @@ pub(crate) fn outcome(reply: Option<HandleReply>) -> Result<(), Explained> {
 }
 
 impl HandleCall {
+    /// Whether it changes nothing of the session or its agent, so running it twice is the same as running it once.
+    pub fn reads(&self) -> bool {
+        match self {
+            HandleCall::IsReady
+            | HandleCall::IsEnded
+            | HandleCall::SessionId
+            | HandleCall::RemoteControl
+            | HandleCall::Usage
+            | HandleCall::RefreshContext
+            | HandleCall::TaskOutput(_)
+            | HandleCall::HasProcessWork
+            | HandleCall::SharesRemote
+            | HandleCall::Commands
+            | HandleCall::CodexThreads(_) => true,
+            HandleCall::Manage { call, .. } => call.reads(),
+            _ => false,
+        }
+    }
+
     /// Runs the call on the session `driver` drives, in the process that runs it, and hands the reply to `done`, at
     /// once or from the thread the agent answers on; none where the session has no handle.
     pub fn run(self, driver: &crate::Driver, done: Box<dyn FnOnce(Option<HandleReply>) + Send>) {
@@ -213,8 +242,7 @@ impl HandleCall {
             HandleCall::SessionId => done(HandleReply::Text(handle.session_id())),
             HandleCall::RemoteControl => done(HandleReply::RemoteControl(handle.remote_control())),
             HandleCall::SetRemoteControl(on) => {
-                handle.set_remote_control(on);
-                done(HandleReply::Done);
+                handle.switch_remote(on, |switched| done(HandleReply::Outcome(switched)))
             }
             HandleCall::Usage => handle.usage(move |usage| done(HandleReply::Usage(usage))),
             HandleCall::RefreshContext => {
@@ -235,7 +263,6 @@ impl HandleCall {
             // Only the server's agents, which own the session, end it.
             HandleCall::Release => done(HandleReply::Flag(false)),
             HandleCall::SharesRemote => done(HandleReply::Flag(handle.shares_remote())),
-            HandleCall::StartRemote => done(HandleReply::Outcome(handle.start_remote())),
             HandleCall::PairPhone => done(HandleReply::Pairing(handle.pair_phone())),
             HandleCall::Commands => done(HandleReply::Commands(handle.commands())),
             HandleCall::RunCommand { name, text } => {
@@ -259,15 +286,6 @@ fn run_answered(call: HandleCall, handle: &Handle, done: Box<dyn FnOnce(HandleRe
                     Err(error) => HandleReply::Refused(error.explain()),
                 });
             }),
-        (HandleCall::DisableRemote, Inner::Codex(session)) => match session.disable_remote_control() {
-            Ok(reply) => reply.then(move |result| {
-                done(match result {
-                    Ok(_) => HandleReply::Flag(true),
-                    Err(error) => HandleReply::Refused(error.explain()),
-                });
-            }),
-            Err(_) => done(HandleReply::Flag(false)),
-        },
         (HandleCall::Revert(turn), Inner::Codex(_) | Inner::OpenCode(_)) => {
             handle.revert(&turn, move |result| done(HandleReply::Outcome(result)));
         }
@@ -279,9 +297,7 @@ fn run_answered(call: HandleCall, handle: &Handle, done: Box<dyn FnOnce(HandleRe
         }
         (HandleCall::CodexThreads(_), _) => done(HandleReply::Threads(None)),
         (HandleCall::Act(call), _) => crate::manage::remote_actions::serve(call, handle, done),
-        (HandleCall::DisableRemote | HandleCall::Revert(_) | HandleCall::RewindFiles(_), _) => {
-            done(HandleReply::Flag(false))
-        }
+        (HandleCall::Revert(_) | HandleCall::RewindFiles(_), _) => done(HandleReply::Flag(false)),
         _ => done(HandleReply::Done),
     }
 }
@@ -314,8 +330,136 @@ mod tests {
     #[test]
     fn a_session_elsewhere_is_released_only_once_its_process_says_so() {
         let released = |reply| Handle::remote(PathKind::Claude, Arc::new(Answers(reply))).release();
-        assert!(!released(None), "an older server does not know the call");
+        assert!(!released(None), "no answer");
         assert!(!released(Some(HandleReply::Flag(false))));
         assert!(released(Some(HandleReply::Flag(true))));
+    }
+
+    /// What `call` answers where it runs on a session of `kind` that yet another process holds and answers `reply` for.
+    fn ran(kind: PathKind, call: HandleCall, reply: Option<HandleReply>) -> HandleReply {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let handle = Handle::remote(kind, Arc::new(Answers(reply)));
+        call.run_on(&handle, Box::new(move |reply| drop(tx.send(reply))));
+        rx.try_recv().expect("an answer at once")
+    }
+
+    #[test]
+    fn a_reply_comes_back_as_the_process_that_runs_the_session_gave_it() {
+        let text = || "x".to_owned();
+        let window = UsageWindow {
+            name: text(),
+            utilization: Some(0.5),
+            resets_at: None,
+        };
+        let pairing = Pairing {
+            code: text(),
+            expires: std::time::UNIX_EPOCH,
+        };
+        for (call, reply) in [
+            (HandleCall::IsReady, HandleReply::Flag(true)),
+            (HandleCall::IsEnded, HandleReply::Flag(true)),
+            (HandleCall::SharesRemote, HandleReply::Flag(true)),
+            (HandleCall::HasProcessWork, HandleReply::Flag(false)),
+            (HandleCall::SessionId, HandleReply::Text(Some(text()))),
+            (HandleCall::TaskOutput(text()), HandleReply::Text(Some(text()))),
+            (
+                HandleCall::RemoteControl,
+                HandleReply::RemoteControl(RemoteControl::Unavailable),
+            ),
+            (HandleCall::Usage, HandleReply::Usage(Some(vec![window]))),
+            (HandleCall::RefreshContext, HandleReply::Done),
+            (HandleCall::Background(text()), HandleReply::Done),
+            (HandleCall::SetEffort(text()), HandleReply::Done),
+            (HandleCall::Authenticate(text()), HandleReply::Agent(Ok(()))),
+            (HandleCall::PairPhone, HandleReply::Pairing(Ok(pairing))),
+            (
+                HandleCall::Commands,
+                HandleReply::Commands(Some(vec![(text(), text())])),
+            ),
+            (
+                HandleCall::RunCommand {
+                    name: text(),
+                    text: text(),
+                },
+                HandleReply::Ran(Some(Ok(()))),
+            ),
+        ] {
+            assert_eq!(
+                ran(PathKind::OpenCode, call.clone(), Some(reply.clone())),
+                reply,
+                "{call:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_session_whose_process_does_not_answer_is_gone() {
+        assert_eq!(
+            ran(PathKind::Codex, HandleCall::SessionId, None),
+            HandleReply::Text(None)
+        );
+        assert_eq!(ran(PathKind::Codex, HandleCall::Usage, None), HandleReply::Usage(None));
+        assert_eq!(
+            ran(PathKind::Codex, HandleCall::Commands, None),
+            HandleReply::Commands(None)
+        );
+        assert_eq!(
+            ran(PathKind::Codex, HandleCall::RemoteControl, None),
+            HandleReply::RemoteControl(RemoteControl::Unavailable)
+        );
+        assert!(matches!(
+            ran(PathKind::Codex, HandleCall::PairPhone, None),
+            HandleReply::Pairing(Err(_))
+        ));
+        assert!(matches!(
+            ran(PathKind::Acp, HandleCall::Authenticate("m".into()), None),
+            HandleReply::Agent(Err(_))
+        ));
+        assert_eq!(
+            ran(
+                PathKind::Codex,
+                HandleCall::CodexThreads("/p".into()),
+                Some(HandleReply::Done)
+            ),
+            HandleReply::Threads(None),
+            "only the process that has the session lists its threads"
+        );
+        assert_eq!(
+            ran(PathKind::Codex, HandleCall::Release, Some(HandleReply::Flag(true))),
+            HandleReply::Flag(false),
+            "only the server's agents end a session"
+        );
+        let gone = Handle::remote(PathKind::Codex, Arc::new(Answers(None)));
+        assert_eq!(gone.start_remote(), Err(crate::words::gone()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(gone.disable_remote(move |why| drop(tx.send(why))));
+        assert_eq!(rx.try_recv(), Ok(crate::words::gone().0));
+        let claude = Handle::remote(PathKind::Claude, Arc::new(Answers(None)));
+        assert!(!claude.disable_remote(|_| {}), "only Codex shares a server");
+        assert!(!claude.runs_commands());
+    }
+
+    #[test]
+    fn a_mode_the_session_refuses_and_a_commands_outcome_reach_whoever_asked() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let refuses = Handle::remote(
+            PathKind::Claude,
+            Arc::new(Answers(Some(HandleReply::Refused("no".into())))),
+        );
+        let told = tx.clone();
+        refuses.set_permission_mode("plan", move |why| drop(told.send(why)));
+        assert_eq!(rx.try_recv().as_deref(), Ok("no"));
+        let takes = Handle::remote(PathKind::Claude, Arc::new(Answers(Some(HandleReply::Done))));
+        takes.set_permission_mode("plan", move |why| drop(tx.send(why)));
+        assert!(rx.try_recv().is_err(), "nothing to tell");
+        let outcome = |reply| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let handle = Handle::remote(PathKind::OpenCode, Arc::new(Answers(reply)));
+            assert!(handle.runs_commands());
+            handle.run_command_then("init", "", move |ran| drop(tx.send(ran)));
+            rx.try_recv().expect("an answer at once")
+        };
+        assert_eq!(outcome(Some(HandleReply::Ran(Some(Ok(()))))), Some(Ok(())));
+        assert_eq!(outcome(None), Some(Err(crate::words::gone())));
     }
 }

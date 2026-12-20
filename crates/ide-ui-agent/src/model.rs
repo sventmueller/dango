@@ -45,6 +45,8 @@ pub(crate) struct State {
     confirmed: Vec<(settings::Setting, String)>,
     /// The prompts handed to the session whose going out is not settled yet (E429).
     in_flight: Vec<outbox::Pending>,
+    /// The commands of those that go out only once the outbox on the disk holds them (E475).
+    held: Vec<String>,
 }
 
 /// The tab's session, with what the tab knows of its agent beyond it.
@@ -98,7 +100,8 @@ struct Turn {
     /// The checkpoint of the turn that runs.
     checkpoint: Option<Checkpoint>,
     /// The message the registry's driver holds until its checkpoint is taken and it goes out, with its turn.
-    handed: Option<(ide_session::TurnId, UserMessage)>,
+    /// The last is the id it went out under.
+    handed: Option<(ide_session::TurnId, UserMessage, String)>,
     /// The user asked the agent to compact, which has not shown yet that it does (E286).
     compact_asked: bool,
 }
@@ -167,6 +170,7 @@ impl State {
             asks: settings::Asks::default(),
             confirmed: Vec::new(),
             in_flight: Vec::new(),
+            held: Vec::new(),
         }
     }
 
@@ -193,6 +197,7 @@ impl State {
         if self.running() || !self.run.source.is_live() || self.queue.is_empty() {
             return None;
         }
+        self.commands.left(0);
         Some(self.queue.remove(0))
     }
 
@@ -269,6 +274,7 @@ impl State {
     }
 
     pub(crate) fn enqueue(&mut self, message: UserMessage) {
+        self.commands.joined(self.queue.len());
         self.queue.push(message);
     }
 
@@ -324,15 +330,27 @@ impl State {
     }
 
     /// Takes the session off the tab, for the caller to end it; a message its driver still held before its checkpoint
-    /// goes back to the head of the queue, for the next session. No turn runs without a session, also where its end
-    /// never came, as when the server that ran it stopped (F1).
+    /// goes back to the head of the queue, for the next session, as does one that waits for the disk. No turn, subagent or
+    /// background command runs without a session, also where its end never came, as when the server that ran it stopped
+    /// (F1).
     pub(crate) fn end(&mut self) -> Source {
-        if let Some((_, message)) = self.turn.handed.take() {
+        self.requeue_held();
+        if let Some((_, message, once)) = self.turn.handed.take() {
             self.turn.sending = false;
+            self.commands.put_before(1);
+            self.commands.back(&once, 0);
             self.queue.insert(0, message);
         }
-        if self.thread.status() != Status::Idle {
-            Arc::make_mut(&mut self.thread).apply(ide_thread::Update::Status(Status::Idle));
+        if self.thread.status() != Status::Idle || ide_agent_host::finish::delegates(&self.thread) {
+            let mut updates = self.thread.unfinished(std::time::SystemTime::now());
+            updates.retain(|update| {
+                use ide_thread::Update;
+                matches!(
+                    update,
+                    Update::Subagent(_) | Update::BackgroundItem(_) | Update::Status(_)
+                )
+            });
+            Arc::make_mut(&mut self.thread).apply_all(updates);
         }
         self.turn.status = Status::Idle;
         std::mem::replace(&mut self.run.source, Source::Idle)
@@ -465,20 +483,20 @@ impl State {
         self.turn.sending = true;
     }
 
-    /// Notes that the registry's driver took `message`, which begins `turn` once its checkpoint is taken.
-    pub(crate) fn handed_over(&mut self, turn: ide_session::TurnId, message: UserMessage) {
-        self.turn.handed = Some((turn, message));
+    /// Notes that the registry's driver took `message` under `once`, which begins `turn` once its checkpoint is taken.
+    pub(crate) fn handed_over(&mut self, turn: ide_session::TurnId, message: UserMessage, once: String) {
+        self.turn.handed = Some((turn, message, once));
     }
 
     /// The turn whose message the registry's driver holds before it goes out.
     pub(crate) fn handed_turn(&self) -> Option<ide_session::TurnId> {
-        self.turn.handed.as_ref().map(|(turn, _)| *turn)
+        self.turn.handed.as_ref().map(|(turn, ..)| *turn)
     }
 
-    /// The message that began `turn` and went out now, which the driver took from the tab.
-    pub(crate) fn take_handed(&mut self, turn: ide_session::TurnId) -> Option<UserMessage> {
+    /// The message that began `turn` and went out now, which the driver took from the tab, and the id it went under.
+    pub(crate) fn take_handed(&mut self, turn: ide_session::TurnId) -> Option<(UserMessage, String)> {
         match self.turn.handed.take() {
-            Some((handed, message)) if handed == turn => Some(message),
+            Some((handed, message, once)) if handed == turn => Some((message, once)),
             other => {
                 self.turn.handed = other;
                 None
@@ -497,7 +515,6 @@ impl State {
             fork.prompted = true;
         }
         self.rewind.last_sent = Some(message.clone());
-        self.commands.delivering(message);
     }
 
     /// The commands of the iPhone that sent the tab's messages.
@@ -516,7 +533,6 @@ impl State {
         expect(unreachable_code, reason = "without the feature no checkpoint exists")
     )]
     pub(crate) fn sent(&mut self, id: Option<String>, checkpoint: Option<Checkpoint>) {
-        self.commands.sent(id.as_deref());
         if let Some(checkpoint) = checkpoint {
             if let Some(id) = id {
                 self.checkpoints.insert(id, checkpoint.clone());
@@ -557,6 +573,7 @@ impl State {
     pub(crate) fn rewind_undone(&mut self, before: Thread, message: Option<UserMessage>) {
         self.restart_with(before);
         if let Some(message) = message {
+            self.commands.put_before(1);
             self.queue.insert(0, message);
         }
     }
@@ -569,6 +586,9 @@ impl State {
 
     pub(crate) fn remove_queued(&mut self, index: usize) {
         if index < self.queue.len() {
+            self.commands.left(index);
+            // Whoever sent it heard that it was queued.
+            drop(self.commands.dispatched());
             self.queue.remove(index);
         }
     }
@@ -721,5 +741,6 @@ mod selftest_probe;
 mod tests;
 
 pub(crate) mod commands;
+pub(crate) mod keeping;
 pub(crate) mod outbox;
 pub(crate) mod settings;

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Accounts, Session, Source, Workspace, mac_prefix};
+use crate::{Accounts, Session, Source, Workspace, lenient, mac_prefix};
 
 /// The record type of a Mac's publication; one record per running instance.
 pub const RECORD_TYPE: &str = "Mac";
@@ -19,8 +19,10 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub app: String,
     /// The workspaces in the order the Mac's sidebar lists them.
+    #[serde(deserialize_with = "lenient::entries")]
     pub workspaces: Vec<Workspace>,
     /// The sessions of all of them.
+    #[serde(deserialize_with = "lenient::entries")]
     pub sessions: Vec<Session>,
     /// The Mac reads commands from their encrypted twins and writes its threads and answers there (E272).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -29,10 +31,18 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub watch: bool,
     /// What kind of machine wrote it; older snapshots are all from Macs.
-    #[serde(default, skip_serializing_if = "Device::is_mac")]
+    #[serde(
+        default,
+        skip_serializing_if = "Device::is_mac",
+        deserialize_with = "lenient::or_default"
+    )]
     pub device: Device,
     /// The agent accounts the iPhone switches, while the user turned them on on this Mac (E238).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::or_default"
+    )]
     pub accounts: Option<Accounts>,
     /// The prefix of its ids, which names a server without workspaces too (R146); empty in older snapshots.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -44,11 +54,14 @@ pub struct Snapshot {
 
 /// What kind of machine publishes a snapshot.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Device {
     /// A Mac with Dango.
     #[default]
+    #[serde(alias = "Mac")]
     Mac,
     /// A Linux server with `ide-server`, which the iPhone reads directly (E304).
+    #[serde(alias = "Linux")]
     Linux,
 }
 
@@ -268,9 +281,11 @@ impl Source for Snapshots {
         self.0.iter().flat_map(|s| s.workspaces.iter().cloned()).collect()
     }
 
+    /// Only those the workspace's own machine lists: another one's would stand in it and take what is meant for it.
     fn sessions(&self, workspace: &str) -> Vec<Session> {
         self.0
             .iter()
+            .filter(|s| s.workspaces.iter().any(|own| own.id == workspace))
             .flat_map(|s| s.sessions.iter())
             .filter(|s| s.workspace == workspace)
             .cloned()
@@ -493,7 +508,35 @@ mod tests {
             ..Snapshot::default()
         }
         .to_json();
-        assert!(json.contains("Linux") && !Snapshot::default().to_json().contains("device"));
+        assert!(json.contains("\"linux\"") && !Snapshot::default().to_json().contains("device"));
+    }
+
+    #[test]
+    fn a_session_another_server_lists_for_a_workspace_is_left_out() {
+        let workspace = |id: &str| Workspace {
+            id: id.into(),
+            ..Demo.workspaces().remove(0)
+        };
+        let session = |id: &str, workspace: &str| Session {
+            id: id.into(),
+            workspace: workspace.into(),
+            ..Demo.sessions("app").remove(0)
+        };
+        let shown = Snapshots(vec![
+            Snapshot {
+                workspaces: vec![workspace("a.0-w1")],
+                sessions: vec![session("a.0-a1", "a.0-w1")],
+                ..Snapshot::default()
+            },
+            Snapshot {
+                workspaces: vec![workspace("b.0-w1")],
+                sessions: vec![session("b.0-a1", "a.0-w1"), session("b.0-a2", "b.0-w1")],
+                ..Snapshot::default()
+            },
+        ]);
+        let ids = |workspace| shown.sessions(workspace).into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids("a.0-w1"), ["a.0-a1"]);
+        assert_eq!(ids("b.0-w1"), ["b.0-a2"]);
     }
 
     #[test]

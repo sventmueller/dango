@@ -153,8 +153,8 @@ pub(crate) fn rate_limits(info: &Value, at: SystemTime) -> Vec<Update> {
                 .map(|d| UNIX_EPOCH + d),
         };
         out.push(Update::RateLimit(limit.clone()));
-        if status != LimitStatus::Allowed {
-            let key = format!("limit:{window}:{status:?}");
+        if limit.status != LimitStatus::Allowed {
+            let key = format!("limit:{window}:{:?}", limit.status);
             out.push(put(key, at, EntryKind::Notice(Notice::RateLimit(limit))));
         }
     }
@@ -216,7 +216,7 @@ mod tests {
         let limits: Vec<(String, LimitStatus)> = updates
             .iter()
             .filter_map(|u| match u {
-                Update::RateLimit(l) => Some((l.window.clone(), l.status)),
+                Update::RateLimit(l) => Some((l.window.clone(), l.status.clone())),
                 _ => None,
             })
             .collect();

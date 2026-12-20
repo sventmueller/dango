@@ -9,7 +9,7 @@ use ide_core::settings::Key;
 use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
-use ide_ui_settings::model::server::{DeviceView, NetworkView, ServerView};
+use ide_ui_settings::model::server::{DeviceView, NetworkView, RefusedView, ServerView};
 use ide_ui_settings::model::sync::Status;
 use ide_wire::{ClientInfo, ClientKind};
 use objc2::MainThreadMarker;
@@ -63,7 +63,7 @@ impl ide_ui_settings::ServerHost for AppHost {
     fn server(&self) -> Option<ServerView> {
         let status = self.context().server().status()?;
         let clients = status.clients.iter().map(client_name).collect();
-        Some(ServerView::new(status.version, status.started, clients))
+        Some(ServerView::new(status.version, status.started_ms / 1000, clients))
     }
 
     fn server_failure(&self) -> Option<ide_core::explain::Explained> {
@@ -93,17 +93,34 @@ impl ide_ui_settings::ServerHost for AppHost {
     }
 
     fn server_network(&self) -> Option<NetworkView> {
+        let client = self.context().server().client();
+        let offers = |name: &str| client.as_ref().is_some_and(|client| client.can(name));
+        if client.is_some() && !offers(ide_wire::capability::NETWORK) {
+            return Some(NetworkView::not_offered());
+        }
         let network = self.context().server().network()?;
-        Some(NetworkView::new(
-            network.state.settings.listen == ide_wire::Listen::Automatic,
+        let devices = (network.devices.into_iter())
+            .map(|device| {
+                DeviceView::new(device.id, device.name, device.seen_ms.map(|seen| seen / 1000)).lapsed(device.lapsed)
+            })
+            .collect();
+        let view = NetworkView::new(
+            network.state.settings.listen != ide_wire::Listen::Off,
             network.state.listening,
-            network.state.pairing.map(|pairing| (pairing.code, pairing.until)),
             network
-                .devices
-                .into_iter()
-                .map(|device| DeviceView::new(device.id, device.name))
-                .collect(),
-        ))
+                .state
+                .pairing
+                .map(|pairing| (pairing.code, pairing.until_ms / 1000)),
+            devices,
+        );
+        let refused = crate::companion::grant::refused().into_iter();
+        Some(
+            view.pairing(offers(ide_wire::capability::DEVICES)).with_refused(
+                refused
+                    .map(|(id, name, mark)| RefusedView::new(id, name, mark))
+                    .collect(),
+            ),
+        )
     }
 
     fn open_pairing(&self) {
@@ -114,6 +131,10 @@ impl ide_ui_settings::ServerHost for AppHost {
         server_link::network::revoke(&self.context(), id);
     }
 
+    fn allow_device(&self, id: &str) {
+        crate::companion::grant::allow(&self.context(), id);
+    }
+
     fn allow_network(&self, allowed: bool) {
         server_link::network::allow(&self.context(), allowed);
     }
@@ -121,11 +142,12 @@ impl ide_ui_settings::ServerHost for AppHost {
 
 /// A client of the server as the settings' Server page lists it, with its version.
 fn client_name(client: &ClientInfo) -> String {
-    let kind = match client.kind {
+    let kind = match &client.kind {
         ClientKind::Mac => "Mac",
         ClientKind::Cli => t("Kommandozeile"),
         ClientKind::Bridge => t("ssh-Brücke"),
         ClientKind::Phone => "iPhone",
+        ClientKind::Unknown(kind) => kind.kind(),
     };
     format!("{kind} {}", client.version)
 }

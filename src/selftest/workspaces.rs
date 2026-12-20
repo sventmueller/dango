@@ -534,6 +534,7 @@ fn close_group(f: Folders) {
         return give_up(SCENARIO, "the first folder joins again");
     };
     let before = crate::window::workspace_folders(&a).0.len();
+    let clicked = a.id();
     if let Some(mtm) = MainThreadMarker::new() {
         helpers::open_beside(mtm, &f.c);
     }
@@ -546,8 +547,9 @@ fn close_group(f: Folders) {
                 "the close button closes every workspace of the window",
                 before == 2 && closed,
                 format!(
-                    "{before} workspaces, open {:?}",
-                    window::open_projects(&crate::context::app())
+                    "{before} workspaces, open {:?}, the one clicked {clicked:?}, there now {:?}",
+                    window::open_projects(&crate::context::app()),
+                    window_of(&f.a).map(|w| (w.id(), w.workspace().is_away(), crate::window::tab_titles(&w))),
                 ),
             );
             open(&f.a);

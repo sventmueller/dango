@@ -308,6 +308,7 @@ impl Probe<'_> {
                     path.display().to_string()
                 }
                 ide_thread::Attachment::External { label, .. } => format!("{label} (external)"),
+                ide_thread::Attachment::Unknown(came) => came.kind().to_owned(),
             })
             .collect()
     }

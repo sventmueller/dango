@@ -6,6 +6,7 @@ use ide_thread::UserMessage;
 
 use crate::flow::{Back, Shell};
 use crate::model::State;
+use crate::model::keeping::Kept;
 use crate::tab::AgentTab;
 use crate::tab_ref::TabRef;
 
@@ -25,6 +26,16 @@ impl Shell for AgentTab {
 
     fn save_outbox(&self) {
         self.composer.outbox.save(self);
+    }
+
+    fn save_then(&self, done: Kept) {
+        self.composer.outbox.save_then(self, done);
+    }
+
+    fn wake(&self) {
+        self.refresh_queue();
+        self.parking.resume(self);
+        AgentTab::send_queued(self);
     }
 
     fn refresh_composer(&self) {

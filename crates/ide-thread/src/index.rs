@@ -2,8 +2,9 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
+use ide_core::json::{As, Time};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -29,7 +30,7 @@ pub struct IndexEntry {
     #[serde(default)]
     pub archived: bool,
     /// When something last happened in it.
-    #[serde(with = "millis")]
+    #[serde(with = "As::<Time>")]
     pub last_activity: SystemTime,
     /// Its status when it was last recorded.
     #[serde(default)]
@@ -37,7 +38,7 @@ pub struct IndexEntry {
     /// The agent's own id for the conversation, which resuming names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "folder", alias = "cwd", default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<PathBuf>,
     /// What the session cost, in US dollars, as the agent last reported it; none on a subscription (E57).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -272,24 +273,13 @@ fn read(path: &Path) -> (Vec<IndexEntry>, bool) {
     }
 }
 
-mod millis {
-    use super::{Duration, SystemTime, UNIX_EPOCH};
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub(super) fn serialize<S: Serializer>(time: &SystemTime, serializer: S) -> Result<S::Ok, S::Error> {
-        let millis = time.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-        serializer.serialize_u64(u64::try_from(millis).unwrap_or(u64::MAX))
-    }
-
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SystemTime, D::Error> {
-        Ok(UNIX_EPOCH + Duration::from_millis(u64::deserialize(deserializer)?))
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::time::{Duration, UNIX_EPOCH};
+
     use ide_core::testing::scratch;
+
+    use super::*;
 
     fn entry(id: &str, title: &str, seconds: u64) -> IndexEntry {
         IndexEntry {

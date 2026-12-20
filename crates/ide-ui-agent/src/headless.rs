@@ -13,9 +13,10 @@ use ide_thread::{Thread, ThreadId, UserMessage};
 use crate::driven::Driven;
 use crate::flow::{self, Back, Route, Shell};
 use crate::model::State;
+use crate::model::keeping::{Keeping, Kept};
 use crate::model::outbox::{self, Draft, Stage};
 use crate::source::{Problem, Source};
-use crate::{Agent, Link, Sessions};
+use crate::{Agent, Link, Rested, Sessions, Sleeper};
 
 /// Makes the launch of the tab's session from the agent's id of the conversation it resumes.
 pub type Launcher = Box<dyn Fn(Option<String>) -> Launch>;
@@ -39,6 +40,9 @@ pub struct Headless {
     sessions: Rc<dyn Sessions>,
     launch: Launcher,
     file: PathBuf,
+    keeping: RefCell<Keeping>,
+    /// The writes that are through and that the tab has not heard of, while [`Headless::hold_disk`] has it so.
+    unheard: RefCell<Option<Vec<(u64, bool)>>>,
     /// Whether the user looks at the tab.
     front: Cell<bool>,
     trusted: Cell<bool>,
@@ -46,6 +50,8 @@ pub struct Headless {
     lost: Cell<bool>,
     /// Whether the session waits to start until the tab comes to the front or gets a prompt.
     deferred: Cell<bool>,
+    /// The session the tab rests on while it sleeps in its server (E453).
+    asleep: RefCell<Option<Sleeper>>,
     shown: RefCell<Shown>,
 }
 
@@ -67,26 +73,72 @@ impl Headless {
             sessions,
             launch,
             file,
+            keeping: RefCell::default(),
+            unheard: RefCell::default(),
             front: Cell::new(false),
             trusted: Cell::new(true),
             lost: Cell::new(false),
             deferred: Cell::new(false),
+            asleep: RefCell::default(),
             shown: RefCell::default(),
         });
-        if let Some(saved) = outbox::read(&tab.file) {
-            let (give_back, _) = tab.state.borrow_mut().restore_outbox(saved);
-            for message in &give_back {
-                tab.give_back(message);
+        match outbox::read(&tab.file) {
+            Ok(saved) => {
+                let (give_back, _) = tab.state.borrow_mut().restore_outbox(saved.unwrap_or_default());
+                for message in &give_back {
+                    tab.give_back(message);
+                }
+                tab.keeping.borrow_mut().read_back();
+            }
+            Err(error) => {
+                ide_core::diag::report(outbox::READING, error);
+                drop(tab.keeping.borrow_mut().refuse());
             }
         }
         tab.save_outbox();
         tab
     }
 
+    /// With `held` the tab hears of no write of its outbox until this is called without, as a tab in a window hears of
+    /// one only once its lane got to it.
+    pub fn hold_disk(&self, held: bool) {
+        if held {
+            self.unheard.borrow_mut().get_or_insert_default();
+            return;
+        }
+        let through = self.unheard.borrow_mut().take().unwrap_or_default();
+        for (number, kept) in through {
+            self.wrote(number, kept);
+        }
+    }
+
+    fn wrote(&self, number: u64, kept: bool) {
+        let waited = self.keeping.borrow_mut().wrote(number, kept);
+        for done in waited {
+            done(kept);
+        }
+    }
+
+    fn write_outbox(&self) {
+        let saved = self.state.borrow().outbox(Draft::default());
+        let due = self.keeping.borrow_mut().due(&saved, false);
+        let Some(number) = due else { return };
+        let written = outbox::write(&self.file, &saved);
+        let kept = written.is_ok();
+        if let Err(error) = written {
+            ide_core::diag::report("keeping the prompts that have not gone out", error);
+        }
+        if let Some(unheard) = self.unheard.borrow_mut().as_mut() {
+            return unheard.push((number, kept));
+        }
+        self.wrote(number, kept);
+    }
+
     /// Starts the tab's session as the launcher of a tab in a window does, resuming its conversation; in a folder the
     /// user does not trust nothing starts (E441).
     pub fn start(&self) {
         self.deferred.set(false);
+        self.asleep.take();
         if !self.trusted.get() {
             self.state.borrow_mut().set_problem(Some(Problem::NotTrusted));
             return;
@@ -202,6 +254,66 @@ impl Headless {
         self.deferred.set(true);
     }
 
+    /// As [`Headless::rest`] for a tab that comes back with the conversation `resume`, which the server may keep
+    /// asleep; it joins one that runs (E453).
+    pub fn come_back(&self, resume: &str) {
+        if let Some(sleeper) = self.sleeper(resume) {
+            self.fall_asleep(sleeper);
+        } else if self.sessions.keeps(resume) {
+            self.start();
+        } else {
+            self.rest();
+        }
+    }
+
+    fn sleeper(&self, resume: &str) -> Option<Sleeper> {
+        let thread = self.thread();
+        self.sessions.rest(thread.cwd(), resume)
+    }
+
+    fn fall_asleep(&self, sleeper: Sleeper) {
+        self.deferred.set(true);
+        *self.asleep.borrow_mut() = Some(sleeper);
+    }
+
+    /// Whether the tab needs its session now, as `session_needed` asks of a tab in a window.
+    pub fn needs_session(&self) -> bool {
+        self.front.get() || self.state.borrow().holds_prompts()
+    }
+
+    /// The server keeps the tab's session asleep as `sleeper`, as `session_rests` tells a tab in a window.
+    pub fn session_rests(&self, sleeper: &Sleeper) {
+        let _asleep = self.state.borrow_mut().end();
+        self.fall_asleep(sleeper.clone());
+    }
+
+    /// What became of the session `sleeper` the tab may rest on, as `session_rested` tells a tab in a window.
+    pub fn session_rested(&self, sleeper: &Sleeper, now: &Rested) {
+        if self.asleep.borrow().as_ref() != Some(sleeper) {
+            return;
+        }
+        match now {
+            Rested::Sleeps(thread) => self.state.borrow_mut().absorbed(Arc::clone(thread)),
+            Rested::Woke => self.start(),
+            Rested::Gone => {
+                self.asleep.take();
+            }
+        }
+    }
+
+    /// The session of the server's tab this tab shows sleeps there, as `server_tab_rests` has it.
+    pub fn server_tab_rests(&self) {
+        if !self.deferred.get() || self.asleep.borrow().is_some() {
+            return;
+        }
+        let resume = self.thread().session().map(str::to_owned);
+        let resume = resume.filter(|_| !self.needs_session());
+        match resume.and_then(|resume| self.sleeper(&resume)) {
+            Some(sleeper) => self.fall_asleep(sleeper),
+            None => self.server_tab_runs(),
+        }
+    }
+
     /// The registry reaches the session differently now (E425, E426).
     pub fn link_changed(&self) {
         flow::link_changed(self);
@@ -259,6 +371,10 @@ impl Headless {
     pub fn close(&self) {
         let source = self.state.borrow_mut().end();
         source.end();
+        let asleep = self.asleep.borrow_mut().take();
+        if let Some(sleeper) = asleep {
+            self.sessions.end_resting(&sleeper);
+        }
     }
 
     /// The registry's session the tab runs.
@@ -283,6 +399,11 @@ impl Headless {
     /// Whether the session waits to start until the tab comes to the front or gets a prompt.
     pub fn waits(&self) -> bool {
         self.deferred.get()
+    }
+
+    /// Whether the tab rests on a session that sleeps in its server (E453).
+    pub fn rests(&self) -> bool {
+        self.asleep.borrow().is_some()
     }
 
     /// Whether the tab shows that its folder is not trusted.
@@ -342,10 +463,23 @@ impl Shell for Headless {
     }
 
     fn save_outbox(&self) {
-        let saved = self.state.borrow().outbox(Draft::default());
-        if let Err(error) = outbox::write(&self.file, &saved) {
-            ide_core::diag::report("keeping the prompts that have not gone out", error);
+        self.write_outbox();
+    }
+
+    fn save_then(&self, done: Kept) {
+        if self.keeping.borrow().is_refused() {
+            return done(false);
         }
+        self.keeping.borrow_mut().wait(done);
+        self.write_outbox();
+    }
+
+    fn wake(&self) {
+        self.save_outbox();
+        if self.deferred.get() && !self.state.borrow().queue().is_empty() {
+            self.start();
+        }
+        self.send_queued();
     }
 
     fn refresh_composer(&self) {
@@ -385,7 +519,6 @@ impl Shell for Headless {
         let Some(next) = self.state.borrow_mut().next_queued() else {
             return;
         };
-        self.save_outbox();
         self.send_message(next);
     }
 }

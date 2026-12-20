@@ -11,7 +11,7 @@ use ide_server::{CallError, ConnectError};
 pub(crate) enum CliError {
     /// The words after the program are not a command it takes; how to use it.
     Usage(&'static str),
-    /// No server answered the connection.
+    /// No server answered the connection, or one of another version did.
     NoServer(ConnectError),
     /// No server answered at its socket.
     NoSocket(io::Error),
@@ -39,6 +39,7 @@ impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CliError::Usage(usage) => f.write_str(usage),
+            CliError::NoServer(error) if error.is_of_another_version() => error.fmt(f),
             CliError::NoServer(error) => write!(f, "no server answers: {error}"),
             CliError::NoSocket(error) => write!(f, "no server answers: {error}"),
             CliError::Call(error) => error.fmt(f),
@@ -51,6 +52,13 @@ impl fmt::Display for CliError {
             CliError::NotEnabled => f.write_str("systemctl --user could not enable the server"),
             CliError::Io(error) => error.fmt(f),
         }
+    }
+}
+
+impl CliError {
+    /// Whether a server runs that cannot talk to this program for its version, so starting or awaiting one is in vain.
+    pub(crate) fn is_of_another_version(&self) -> bool {
+        matches!(self, CliError::NoServer(error) if error.is_of_another_version())
     }
 }
 

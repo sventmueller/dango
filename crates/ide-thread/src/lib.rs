@@ -11,6 +11,7 @@ pub mod model;
 pub mod shell;
 pub mod text;
 pub mod thread;
+pub mod unknown;
 pub mod update;
 
 pub use capabilities::{
@@ -22,8 +23,9 @@ pub use text::Text;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub use thread::fuzzing;
-pub use thread::{Thread, ThreadPatch, title_from};
-pub use update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Update, UsagePatch};
+pub use thread::{Held, Thread, ThreadPatch, title_from};
+pub use unknown::Unknown;
+pub use update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Update, UsagePatch, known_changes};
 
 #[cfg(test)]
 mod tests {
@@ -363,6 +365,7 @@ mod tests {
                 tool_call: "q".into(),
                 items: vec![],
                 state: RequestState::Pending,
+                answered_by: None,
             }),
         ));
         thread.apply(Update::Ask {
@@ -392,6 +395,7 @@ mod tests {
             options: vec![PermissionOption::AllowOnce, PermissionOption::Deny],
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         };
         let allowed = RequestState::Decided(Decision::Allowed {
             always: false,

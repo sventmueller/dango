@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "id": 7, "method": "agent/set_goal", "params": {"session": 1, "once": "k", "folder": "/w", "styles": null, "goal": "g"}}

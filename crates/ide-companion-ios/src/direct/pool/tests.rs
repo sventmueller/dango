@@ -6,16 +6,15 @@ use ide_wire_net::{Credentials, Key};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::direct::Limits;
+use crate::direct::capability::Capabilities;
 
 fn server(mark: u8) -> Server {
     Server {
         name: format!("box-{mark}"),
         addresses: Vec::new(),
-        credentials: Credentials {
-            device: "phone".into(),
-            key: Key([0; 32]),
-            fingerprint: Fingerprint([mark; 32]),
-        },
+        credentials: Credentials::shared("phone".into(), Key([0; 32]), Fingerprint([mark; 32])),
+        prefix: None,
     }
 }
 
@@ -24,6 +23,8 @@ fn connection(stream: UnixStream) -> Connection {
         stream,
         next: 0,
         address: "box:7".into(),
+        can: Capabilities::default(),
+        limits: Limits::default(),
     }
 }
 
@@ -33,15 +34,14 @@ fn hung_up_connection() -> Connection {
     connection(ours)
 }
 
-/// A connection whose server answers one status call.
+/// A connection whose server answers one sign of life.
 fn answering() -> (Connection, JoinHandle<()>) {
     let (ours, mut theirs) = UnixStream::pair().unwrap();
     let server = std::thread::spawn(move || {
         let body = ide_wire_net::read_frame(&mut theirs).unwrap().unwrap();
         let call: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(call["call"]["call"], "status");
-        let reply = json!({ "type": "reply", "id": call["id"], "reply": { "reply": "status",
-            "with": { "instance": "i", "version": "v", "started": 1 } } });
+        assert_eq!(call["method"], "connection/ping");
+        let reply = json!({ "jsonrpc": "2.0", "id": call["id"], "result": { "instance": "i" } });
         ide_wire_net::write_frame(&mut theirs, reply.to_string().as_bytes()).unwrap();
     });
     (connection(ours), server)
@@ -139,7 +139,12 @@ fn pings_drop_what_no_longer_answers(alive: &Server, gone: &Server) {
     its_server.join().unwrap();
     assert!(kept(alive), "a connection that answers the ping stays");
     assert!(!kept(gone), "one that does not is dropped");
+    assert_eq!(pause(), PING);
     let busy = slot(alive.credentials.fingerprint);
+    if let Some(connection) = lock(&busy).as_mut() {
+        connection.limits.silence_ms = Some(9_000);
+    }
+    assert_eq!(pause(), Duration::from_secs(3), "a server that allows less silence");
     let held = lock(&busy);
     assert!(ping_once(), "a connection in use is passed over");
     drop(held);

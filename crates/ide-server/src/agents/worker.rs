@@ -10,8 +10,9 @@ use std::sync::{Arc, Mutex, Weak};
 use ide_core::LockIgnoringPoison;
 use ide_process::Supervisor;
 use ide_session::{Registry, SessionId};
+use ide_wire::refusal::NOT_RUN;
 
-use super::queue::{NOT_RUN, Poster, Queue};
+use super::queue::{Poster, Queue};
 use super::{Book, Finishes, SharedNotifier, flush, watch};
 use crate::hub::Hub;
 
@@ -27,6 +28,7 @@ pub(super) struct Setup {
     /// The highest session number given, which a later book numbers after so no client meets an id again.
     pub(super) numbered: Arc<AtomicU64>,
     pub(super) kept: Arc<Mutex<super::kept::Kept>>,
+    pub(super) listed: super::Listed,
 }
 
 /// What a failed book leaves its successor: the released sessions, which hold no process.
@@ -34,6 +36,7 @@ pub(super) struct Setup {
 struct Carried {
     parked: HashMap<SessionId, watch::Parked>,
     launches: HashMap<SessionId, ide_session::PortableLaunch>,
+    vouched: HashSet<SessionId>,
     checkpoints: HashMap<SessionId, Vec<ide_git::Checkpoint>>,
     login: Option<Vec<(String, String)>>,
 }
@@ -107,9 +110,12 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
         keepers: HashMap::new(),
         followers: HashMap::new(),
         launches: carried.launches,
+        vouched: carried.vouched,
         watches: HashMap::new(),
         parked: carried.parked,
         checkpoints: carried.checkpoints,
+        finishing: HashMap::new(),
+        closing: HashMap::new(),
         choices: HashMap::new(),
         hub: setup.hub.clone(),
         jobs: poster,
@@ -119,6 +125,7 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
         generation,
         numbered: Arc::clone(&setup.numbered),
         kept: Arc::clone(&setup.kept),
+        listed: Arc::clone(&setup.listed),
     }
 }
 
@@ -126,10 +133,18 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
 pub(super) fn serve(queue: &Queue, book: &mut Book) -> bool {
     while let Some(job) = queue.pop() {
         let session = job.session();
-        if catch_unwind(AssertUnwindSafe(|| job.run(book))).is_ok() {
+        let ran = catch_unwind(AssertUnwindSafe(|| {
+            job.run(book);
+            super::calls::tell_changes(book);
+        }));
+        if ran.is_ok() {
             continue;
         }
-        if catch_unwind(AssertUnwindSafe(|| contain(book, session))).is_err() {
+        let contained = || {
+            contain(book, session);
+            super::calls::tell_changes(book);
+        };
+        if catch_unwind(AssertUnwindSafe(contained)).is_err() {
             ide_core::diag::report(
                 "server",
                 "a job of the agents failed and left no order; their sessions end and start afresh",
@@ -154,11 +169,15 @@ fn contain(book: &mut Book, failed: Option<SessionId>) {
         book.keepers.remove(&session);
         book.watches.remove(&session);
         book.choices.remove(&session);
+        // No later signal of the failed session would take them out.
+        book.finishing.remove(&session);
+        book.closing.remove(&session);
         for followed in book.followers.values_mut() {
             followed.retain(|(followed, _)| *followed != session);
         }
         if !book.parked.contains_key(&session) {
             book.launches.remove(&session);
+            book.vouched.remove(&session);
             book.checkpoints.remove(&session);
         }
         if let Some(hub) = book.hub.upgrade() {
@@ -177,6 +196,7 @@ fn let_go(book: &mut Book, session: SessionId) {
     if resumable && !followed {
         watch::park(book, session);
     } else {
+        super::waiting::released(book, session);
         book.registry.remove(session);
     }
 }
@@ -189,11 +209,14 @@ fn salvage(mut book: Book) -> Carried {
     let parked = std::mem::take(&mut book.parked);
     let mut launches = std::mem::take(&mut book.launches);
     let mut checkpoints = std::mem::take(&mut book.checkpoints);
+    let mut vouched = std::mem::take(&mut book.vouched);
     launches.retain(|session, _| parked.contains_key(session));
     checkpoints.retain(|session, _| parked.contains_key(session));
+    vouched.retain(|session| parked.contains_key(session));
     Carried {
         parked,
         launches,
+        vouched,
         checkpoints,
         login: book.login.take(),
     }

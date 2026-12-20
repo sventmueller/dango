@@ -1,10 +1,11 @@
 ## iPhone
-- Glasovni pogovor o vseh projektih je narejen za avto: hrup ga ne prekine več in ne šteje kot beseda, odgovori pa so kratki in najprej povedo, kako stvari stojijo.
-- Pove vam tudi, na čem delajo vaši agenti, iPhone pa se med pogovorom ne zaklene sam.
+- Posodobite aplikacijo na iPhonu skupaj z aplikacijo na Macu: obe in strežniki uporabljajo nov protokol, in kjer se dve različici ne ujemata, Dango pove, katero stran je treba posodobiti.
+- Nov iPhone doseže vaše strežnike neposredno šele, ko ga na Macu dovolite in pri tem primerjate kodo; naprava, ki se 180 dni ni povezala, izgubi dostop.
+- Ko seznanjanje ali povezava s strežnikom ne uspe, iPhone pove zakaj, na primer napačna koda, drugo potrdilo ali brez odgovora.
 
 ## Agenti
-- Zavihek Claude, ki ni viden, ne ustavi več ukazov in agentov, ki še tečejo v ozadju; doslej jih je Dango lahko končal po treh minutah.
-- Kar napišete, medtem ko Codex dela, gre na Macu in iPhonu takoj v potekajoči krog, namesto da bi čakalo na njegov konec, tako kot pri Claude Code.
-- Preden se seja znova zažene, na primer ob preklopu peskovnika ali previjanju nazaj, Dango vpraša, če se v ozadju še izvajajo ukazi ali agenti, napaka v eni seji na strežniku pa ne konča več drugih.
-- Gumb za pošiljanje deluje tudi med narekovanjem, na Macu in iPhonu: konča narekovanje in pošlje besedilo, takoj ko je pripravljeno.
-- Preverjeno s Claude Code 2.1.352, Codex 0.179.0 in OpenCode 2.6.4.
+- Sporočilo se ne izgubi več, ko se agent ali strežnik konča, preden ga sprejme: strežnik preveri, ali je prispelo, in ga pošlje znova ali vam pove, da to ni jasno.
+- Če se agent ne odzove na ustavitev, ga ponovna ustavitev konča, vaše naslednje sporočilo pa nadaljuje pogovor, če agent to zmore.
+- V mapi, ki ji ne zaupate, tudi strežniki v Linuxu ne zaganjajo več terminalov ali agentov.
+- Zavihek, odprt z iPhona, na Macu ne prinese več drugega okna v ospredje.
+- Preverjeno s Claude Code 2.1.353, Codex 0.179.0 in OpenCode 2.6.5.

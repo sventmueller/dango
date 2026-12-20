@@ -14,9 +14,9 @@ use ide_git::{Repository, StatusOptions, Untracked};
 use ide_thread::Attachment;
 use splat_i18n::{t, tf};
 
-use super::carry::{Handled, refused};
-use super::git::{not_trusted, repo};
-use super::open::place;
+use super::carry::{By, Handled, refused};
+use super::git::repo;
+use super::open::{not_trusted, place};
 use super::state::Agent;
 use crate::bridge::Identity;
 use crate::hub::Hub;
@@ -31,7 +31,13 @@ const EXCERPT_LINES: usize = 120;
 const ASK_TOKEN: Duration = Duration::from_secs(10);
 
 /// What the server does with `action` about a workspace's CI, `None` for any other action.
-pub(crate) fn carry_out(hub: &Hub, identity: &Identity, agents: &[Agent], action: &Action) -> Option<Handled> {
+pub(crate) fn carry_out(
+    hub: &Hub,
+    identity: &Identity,
+    agents: &[Agent],
+    action: &Action,
+    by: &By<'_>,
+) -> Option<Handled> {
     let workspace = match action {
         Action::Fetch(Want::Ci { workspace } | Want::JobLog { workspace, .. })
         | Action::RerunCi { workspace, .. }
@@ -66,7 +72,7 @@ pub(crate) fn carry_out(hub: &Hub, identity: &Identity, agents: &[Agent], action
             Err(_) => refused(gone()),
         },
         Action::FixCi { job, .. } => match parse_job(job) {
-            Some((run, job)) => fix(hub, identity, agents, workspace, &ci, run, job),
+            Some((run, job)) => fix(hub, identity, agents, (workspace, &ci), (run, job), by),
             None => refused(gone()),
         },
         _ => return None,
@@ -160,10 +166,9 @@ fn fix(
     hub: &Hub,
     identity: &Identity,
     agents: &[Agent],
-    workspace: &str,
-    ci: &FolderCi,
-    run: u64,
-    job: u64,
+    (workspace, ci): (&str, &FolderCi),
+    (run, job): (u64, u64),
+    by: &By<'_>,
 ) -> Handled {
     let (run, job) = match ci.find(run, Some(job)) {
         Ok((run, Some(job))) => (run, job),
@@ -190,7 +195,11 @@ fn fix(
         agent: "claude",
         prompt: Some(&draft),
         attachments: vec![log],
-        key: None,
+        by: &By {
+            key: None,
+            actor: by.actor.clone(),
+            sent: by.sent,
+        },
     };
     super::open::agent_with(hub, identity, agents, new)
 }

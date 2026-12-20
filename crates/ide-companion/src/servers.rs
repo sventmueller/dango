@@ -13,8 +13,10 @@ pub const CAN_REMOVE: &str = "workspaces.remove";
 pub const CAN_TRUST: &str = "workspaces.trust";
 /// The server lists its folders, as [`crate::Want::Folders`] asks.
 pub const CAN_BROWSE: &str = "folders.browse";
+/// The first message of a new thread may bring images; an older server would drop them without a word.
+pub const CAN_OPEN_WITH_IMAGES: &str = "threads.images";
 /// Everything a server of this version can about its workspaces.
-pub const SERVER_CAN: [&str; 4] = [CAN_CREATE, CAN_REMOVE, CAN_TRUST, CAN_BROWSE];
+pub const SERVER_CAN: [&str; 5] = [CAN_CREATE, CAN_REMOVE, CAN_TRUST, CAN_BROWSE, CAN_OPEN_WITH_IMAGES];
 
 /// What the id that names the server itself ends in.
 const SERVER_SUFFIX: &str = "server";

@@ -85,10 +85,15 @@ mod tests {
     }
 
     #[test]
-    fn data_lives_under_the_identity_in_the_library() {
+    fn data_lives_under_the_identity_in_the_systems_folder_for_it() {
         let dir = data_dir();
         assert!(dir.ends_with(&identity().bundle_id));
-        assert!(dir.parent().unwrap().ends_with("Library/Application Support"));
+        let of_the_system = if cfg!(target_vendor = "apple") {
+            "Library/Application Support"
+        } else {
+            ".local/share"
+        };
+        assert!(dir.parent().unwrap().ends_with(of_the_system), "{}", dir.display());
         assert_ne!(data_dir(), cache_dir());
     }
 

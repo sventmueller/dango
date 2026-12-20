@@ -3,7 +3,7 @@
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -23,8 +23,8 @@ fn log_file() -> PathBuf {
     target_dir().join("deploy.log")
 }
 
-/// Starts the deploy with `raise`, `--minor` or `--major` if any, and returns at once.
-pub(crate) fn start(raise: &[&str]) -> Result<(), String> {
+/// Starts the deploy with the flags `given` and returns at once.
+pub(crate) fn start(given: &[&str]) -> Result<(), String> {
     drop(locked()?);
     let log = log_file();
     files::write(&log, "")?;
@@ -35,7 +35,7 @@ pub(crate) fn start(raise: &[&str]) -> Result<(), String> {
         .args(["-MPOSIX=setsid", "-e", "setsid() >= 0 or die; exec @ARGV or die"])
         .arg(program)
         .args(["deploy", WORKER])
-        .args(raise)
+        .args(given)
         .current_dir(root())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -51,15 +51,18 @@ pub(crate) fn start(raise: &[&str]) -> Result<(), String> {
 
 /// The lock a running deploy holds.
 fn locked() -> Result<File, String> {
-    let path = target_dir().join("deploy.lock");
-    let file = File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    lock(&target_dir().join("deploy.lock"))
+}
+
+fn lock(path: &Path) -> Result<File, String> {
+    let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
     file.try_lock()
         .map_err(|_| format!("a deploy is already running; {} shows it", log_file().display()))?;
     Ok(file)
 }
 
 /// Runs the deploy and keeps its log, in the process `start` left behind.
-pub(crate) fn work(raise: &[&str]) -> Result<(), String> {
+pub(crate) fn work(given: &[&str]) -> Result<(), String> {
     let lock = locked()?;
     let path = log_file();
     let mut log = File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -68,17 +71,21 @@ pub(crate) fn work(raise: &[&str]) -> Result<(), String> {
         .arg("-i")
         .arg(std::env::current_exe().map_err(|e| e.to_string())?)
         .arg("deploy")
-        .args(raise)
+        .args(given)
         .stdin(Stdio::null());
     let result = logged(&mut deploy, &mut log, SILENCE, &mut |text| notify(text));
-    let last = match &result {
-        Ok(took) => format!("deploy: done after {}", clock(*took)),
-        Err(error) => format!("deploy: failed: {error}"),
-    };
+    let last = last_line(&result);
     writeln!(log, "{last}").map_err(|e| e.to_string())?;
     notify(&last);
     drop(lock);
     result.map(drop)
+}
+
+fn last_line(result: &Result<Duration, String>) -> String {
+    match result {
+        Ok(took) => format!("deploy: done after {}", clock(*took)),
+        Err(error) => format!("deploy: failed: {error}"),
+    }
 }
 
 /// Runs `command` with everything it prints in `log`, each line after the time since the start, and calls `silent`
@@ -172,5 +179,19 @@ mod tests {
     #[test]
     fn the_clock_counts_minutes_past_the_hour() {
         assert_eq!(clock(Duration::from_secs(3723)), "62:03");
+    }
+
+    #[test]
+    fn one_deploy_holds_the_lock_and_the_log_ends_with_how_it_went() {
+        let path = std::env::temp_dir().join(format!("deploy-lock-{}", std::process::id()));
+        let held = lock(&path).unwrap();
+        assert!(lock(&path).unwrap_err().contains("deploy.log"));
+        // A process another test starts meanwhile holds a copy of the file until it runs its program.
+        held.unlock().unwrap();
+        assert!(lock(&path).is_ok());
+        assert!(lock(&path.join("below")).is_err(), "no such folder");
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(last_line(&Ok(Duration::from_secs(61))), "deploy: done after 01:01");
+        assert_eq!(last_line(&Err("red".into())), "deploy: failed: red");
     }
 }

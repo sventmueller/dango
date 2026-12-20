@@ -56,10 +56,10 @@ impl WorkspacesPanel {
     pub(super) fn fill_context_menu(&self, menu: &NSMenu, row: isize) {
         menu.removeAllItems();
         if let Some(Some(_)) = self.heading_at(row) {
-            for (title, action) in [
-                (t("Neuer Arbeitsbereich …"), sel!(ideWorkspaceCreateOn:)),
-                (t("Server entfernen"), sel!(ideWorkspaceRemoveServer:)),
-            ] {
+            let create = (t("Neuer Arbeitsbereich …"), sel!(ideWorkspaceCreateOn:));
+            let remove = (t("Server entfernen"), sel!(ideWorkspaceRemoveServer:));
+            let create = self.takes_new(row).then_some(create);
+            for (title, action) in create.into_iter().chain([remove]) {
                 let entry = tagged(self.mtm(), title, action, "", row);
                 set_target(&entry, self);
                 menu.addItem(&entry);

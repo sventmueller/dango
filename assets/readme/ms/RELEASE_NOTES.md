@@ -1,10 +1,11 @@
 ## iPhone
-- Perbualan suara tentang semua projek dibuat untuk di dalam kereta: bunyi bising tidak lagi mengganggunya atau dikira sebagai perkataan, dan jawapannya ringkas serta menyatakan keadaan dahulu.
-- Ia juga memberitahu anda apa yang sedang dikerjakan oleh ejen anda, dan iPhone tidak mengunci sendiri semasa anda bercakap.
+- Kemas kini app iPhone bersama app Mac: kedua-duanya dan pelayan menggunakan protokol baharu, dan apabila dua versi tidak sepadan, Dango memberitahu pihak mana yang perlu dikemas kini.
+- iPhone baharu hanya boleh mencapai pelayan anda secara terus selepas anda membenarkannya pada Mac dengan membandingkan kod; peranti yang tidak bersambung selama 180 hari hilang aksesnya.
+- Apabila pemasangan atau sambungan ke pelayan gagal, iPhone menyatakan sebabnya, seperti kod salah, sijil berbeza atau tiada jawapan.
 
 ## Ejen
-- Tab Claude yang tidak kelihatan tidak lagi menghentikan arahan dan ejen yang masih berjalan di latar belakang; sebelum ini Dango boleh menamatkannya selepas tiga minit.
-- Apa yang anda tulis semasa Codex bekerja terus masuk ke giliran yang sedang berjalan tanpa menunggu ia tamat, pada Mac dan iPhone, seperti dengan Claude Code.
-- Sebelum sesi dimulakan semula, seperti untuk suis kotak pasir atau undur semula, Dango bertanya jika perintah atau ejen masih berjalan di latar belakang, dan ralat dalam satu sesi pada pelayan tidak lagi menamatkan sesi lain.
-- Butang hantar juga berfungsi semasa imlak, pada Mac dan iPhone: ia menamatkan imlak dan menghantar teks sebaik sahaja sedia.
-- Disemak dengan Claude Code 2.1.352, Codex 0.179.0 dan OpenCode 2.6.4.
+- Mesej tidak lagi hilang apabila ejen atau pelayan tamat sebelum menerimanya: pelayan menyemak sama ada mesej itu sampai dan menghantarnya semula, atau memberitahu anda bahawa perkara itu tidak jelas.
+- Jika ejen tidak bertindak balas apabila dihentikan, menghentikannya sekali lagi akan menamatkannya, dan mesej anda yang seterusnya menyambung perbualan jika ejen boleh berbuat demikian.
+- Dalam folder yang tidak anda percayai, pelayan pada Linux juga tidak lagi memulakan terminal atau ejen.
+- Tab yang dibuka daripada iPhone tidak lagi membawa tetingkap lain ke hadapan pada Mac.
+- Disemak dengan Claude Code 2.1.353, Codex 0.179.0 dan OpenCode 2.6.5.

@@ -42,7 +42,13 @@ mod tests {
         let file = dir.join("a.txt");
         std::fs::write(&file, "x").unwrap();
         assert_eq!(mode(&file), None);
-        set(&file, 0o100_644).unwrap();
+        match set(&file, 0o100_644) {
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => {
+                eprintln!("skipped: {} keeps no extended attributes of a user", dir.display());
+                return;
+            }
+            set => set.unwrap(),
+        }
         assert_eq!(mode(&file), Some(0o644));
         assert_eq!(writable_there(&file), Some(true));
         set(&file, 0o444).unwrap();

@@ -4,6 +4,7 @@
 //! whose thread records what reached it, and restarts of the app and the server. [`World::verdict`] holds every prompt
 //! to one execution and a visible outcome.
 
+mod first;
 mod history;
 mod phone;
 mod restarts;
@@ -20,13 +21,14 @@ use std::time::{Duration, Instant};
 
 use ide_companion::deliver::{Delivery, Failure};
 use ide_companion::prompts::{Retry, Sending, retry};
+use ide_companion::wire::PhoneCall;
 use ide_companion::{
     Answered, COMMAND_FIELD, COMMAND_TYPE, Command, Device, RECEIPT_FIELD, Receipt, Role, Snapshot, THREAD_FIELD,
     Taken, ThreadRead, from_json, receipt_record, thread_record, to_json,
 };
 use ide_core::testing::{Deterministic, Scratch};
 use ide_session::{Command as SessionCommand, Delivery as TurnDelivery, Reply as SessionReply, TurnId};
-use ide_wire::{Call, ClientKind, Reply};
+use ide_wire::{Call, Content, Reply, capability};
 
 use super::bridge::Bridge;
 use super::snapshot::tests::{claude_stand_in, identity, start_launch};
@@ -68,22 +70,26 @@ impl Server {
         }
     }
 
-    fn call(&self, call: Call) -> Option<String> {
-        match crate::bridge::answer(&self.hub, PHONE, Some(ClientKind::Phone), call) {
-            Reply::Companion(json) => Some(json),
+    fn call(&self, call: &PhoneCall) -> Option<String> {
+        let call = Call::Addon {
+            addon: capability::PHONE.into(),
+            call: Content::of(call).expect("a call"),
+        };
+        match crate::bridge::answer(&self.hub, PHONE, call) {
+            Reply::Answer(answer) => answer.map(|answer| answer.text().to_owned()),
             _ => None,
         }
     }
 
     /// Command `command` the direct way, answered at once.
     fn direct(&self, command: &Command) -> Answered {
-        let json = self.call(Call::CompanionCommand(to_json(command)));
+        let json = self.call(&PhoneCall::Command(command.clone()));
         json.and_then(|json| from_json(&json))
             .expect("the direct way answers a command")
     }
 
     fn snapshot(&self) -> Snapshot {
-        let json = self.call(Call::CompanionSnapshot).expect("a snapshot");
+        let json = self.call(&PhoneCall::Snapshot).expect("a snapshot");
         Snapshot::from_json(&json).expect("a snapshot")
     }
 
@@ -364,7 +370,7 @@ impl World {
     fn read_direct(&mut self) -> Option<Taken> {
         let tag = self.phone.begin_read();
         let session = self.phone.session.clone();
-        let json = self.server().call(Call::CompanionThread { session })?;
+        let json = self.server().call(&PhoneCall::Thread { session })?;
         self.take(&tag, json)
     }
 
@@ -451,7 +457,10 @@ impl World {
         let entry = self.phone.outbox.get(id).expect("the prompt waits").clone();
         let now = super::bridge::now_ms();
         let once = self.server().hub.companion().once();
-        assert_eq!(once.begin(id, entry.command.sent, now, true), super::once::Begun::New);
+        assert_eq!(
+            once.begin(id, (entry.command.sent, now), crate::cloud::once::Sort::Lasting),
+            super::once::Begun::New
+        );
         self.server = None;
     }
 
@@ -460,6 +469,27 @@ impl World {
     fn server_runs(&mut self, id: &str) {
         let command = self.phone.outbox.get(id).expect("the prompt waits").command.clone();
         assert_eq!(self.server().direct(&command).outcome, ide_companion::Outcome::Done);
+        self.line_names(id);
+    }
+
+    /// Waits until the agent took the prompt of command `id` and its line names the command: the line comes with the
+    /// agent's word that it took the prompt, which the answer does not wait for (E474).
+    fn line_names(&self, id: &str) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.server().hub.agents().holds_prompt(id) || !self.shows_line_of(id) {
+            assert!(
+                Instant::now() < deadline,
+                "the agent never took {id}, or its line does not name it"
+            );
+        }
+    }
+
+    /// Whether the session's thread has the line of command `id`.
+    fn shows_line_of(&self, id: &str) -> bool {
+        let session = self.phone.session.clone();
+        let view = self.server().call(&PhoneCall::Thread { session });
+        let view: Option<ide_companion::ThreadView> = view.and_then(|json| from_json(&json));
+        view.is_some_and(|view| view.lines.iter().any(|line| line.command.as_deref() == Some(id)))
     }
 
     /// The server's outcome of command `id` stayed unclear, as when the agent's answer did not come in time; whether
@@ -470,7 +500,11 @@ impl World {
         let hub = &self.server().hub;
         let once = hub.companion().once();
         if !once.taken(id) {
-            once.begin(id, command.sent, super::bridge::now_ms(), true);
+            once.begin(
+                id,
+                (command.sent, super::bridge::now_ms()),
+                crate::cloud::once::Sort::Lasting,
+            );
             let ids = hub.companion().identity().ids();
             let agents = super::state::running(hub).expect("the agents answer");
             let noted = (id, &command.action, &[][..]);

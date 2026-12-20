@@ -269,6 +269,10 @@ impl<W: Write> Agent<W> {
         if params["sessionId"] == FORK {
             return self.ask_aside(id, &text);
         }
+        if text.contains("vanish") {
+            self.exit = true;
+            return;
+        }
         self.prompt = Some(id);
         self.notify(json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": text}}));
         if self.scenario.starts_with("usage-") {

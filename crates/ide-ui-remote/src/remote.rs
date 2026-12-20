@@ -229,6 +229,8 @@ pub struct Remote {
     served: RefCell<Option<String>>,
     /// The user chose to restart the outdated server there once nothing runs in it, which the app waits for.
     restart_due: Cell<bool>,
+    /// The next look whether it can restart is on its way.
+    restart_look: Cell<bool>,
 }
 
 type Opening = Box<dyn FnOnce(PathBuf)>;
@@ -265,6 +267,7 @@ impl Remote {
             server: RefCell::default(),
             served: RefCell::new(None),
             restart_due: Cell::new(false),
+            restart_look: Cell::new(false),
         })
     }
 
@@ -308,6 +311,7 @@ impl Remote {
         std::mem::replace(&mut *self.mirror.lock_ignoring_poison(), mirror).close();
         *self.connection.borrow_mut() = connection;
         *self.target.borrow_mut() = target;
+        self.restart_due.set(false);
         self.home.borrow_mut().take();
         self.connect();
     }

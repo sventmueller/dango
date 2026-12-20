@@ -4,11 +4,14 @@
 
 use std::path::PathBuf;
 
+use ide_core::json::named_field;
+use ide_core::unknown::reads_unknown_as;
 use ide_thread::Thread;
 use serde::{Deserialize, Serialize};
 
 mod portable;
 
+pub(crate) use portable::confirmed;
 pub use portable::{PortableLaunch, PortablePath};
 
 /// The four paths to an agent, the own agent, and the scripted session of the tests.
@@ -57,9 +60,10 @@ pub enum AgentPath {
     Replay(Box<ide_claude::replay::Replay>),
 }
 
-/// Which path a session takes, without what it needs to start.
+/// Which path a session takes, without what it needs to start; one a newer version added reads as ACP, whose sessions
+/// offer only what they say themselves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum PathKind {
     Claude,
     Codex,
@@ -73,11 +77,23 @@ pub enum PathKind {
     Replay,
 }
 
+reads_unknown_as!(PathKind, |_| PathKind::Acp);
+
 impl PathKind {
     /// Whether the agent takes a message into the turn that runs, where it reads it at its next step; the others take
     /// one prompt at a time.
     pub fn joins_turn(self) -> bool {
         matches!(self, PathKind::Claude | PathKind::Codex)
+    }
+
+    /// Whether the session itself tells of every prompt that it was taken, so the end of a turn is no sign of it: the
+    /// own agent may answer a prompt it could not keep, and Codex rests as well where a turn never began.
+    pub(crate) fn proves_taking(self) -> bool {
+        match self {
+            #[cfg(feature = "own-agent")]
+            PathKind::Own => true,
+            kind => kind == PathKind::Codex,
+        }
     }
 }
 
@@ -114,6 +130,7 @@ pub struct UserChoices {
     /// when `None`.
     pub mode: Option<String>,
     /// Whether Claude's shell commands run in its sandbox.
+    #[serde(default)]
     pub sandbox: bool,
 }
 
@@ -180,19 +197,79 @@ impl Launch {
             order: None,
         }
     }
+
+    /// The launch once more without its thread, to start the agent again; `None` for a recording and the own agent,
+    /// which no launch starts again.
+    pub(crate) fn again(&self) -> Option<Launch> {
+        let path = match &self.path {
+            AgentPath::Claude {
+                program,
+                remote_control,
+                rewind,
+            } => AgentPath::Claude {
+                program: program.clone(),
+                remote_control: *remote_control,
+                rewind: rewind.clone(),
+            },
+            AgentPath::Codex {
+                program,
+                version,
+                shared,
+            } => AgentPath::Codex {
+                program: program.clone(),
+                version: *version,
+                shared: *shared,
+            },
+            AgentPath::OpenCode { program, version } => AgentPath::OpenCode {
+                program: program.clone(),
+                version: *version,
+            },
+            AgentPath::Acp(launch) => AgentPath::Acp(launch.clone()),
+            #[cfg(feature = "own-agent")]
+            AgentPath::Own(_) | AgentPath::OwnStored(..) => return None,
+            #[cfg(any(test, feature = "selftest"))]
+            AgentPath::Scripted(script) => AgentPath::Scripted(script.clone()),
+            #[cfg(any(test, feature = "selftest"))]
+            AgentPath::Replay(_) => return None,
+        };
+        Some(Launch {
+            path,
+            folder: self.folder.clone(),
+            env: self.env.clone(),
+            model: self.model.clone(),
+            effort: self.effort.clone(),
+            resume: self.resume.clone(),
+            session_id: self.session_id.clone(),
+            thread: None,
+            trusted: self.trusted,
+            choices: self.choices.clone(),
+            there: self.there.clone(),
+            record_traffic: self.record_traffic,
+            #[cfg(feature = "checkpoints")]
+            git: None,
+            #[cfg(feature = "orders")]
+            order: self.order.clone(),
+        })
+    }
 }
 
+named_field!(of_reason, reason);
+named_field!(of_program, program);
+
+/// Why a session did not start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LaunchError {
     /// The agent cannot skip the project's configuration and the workspace is not trusted; the words for the user.
-    Untrusted(String),
-    NotFound(PathBuf),
+    Untrusted(#[serde(with = "of_reason")] String),
+    NotFound(#[serde(with = "of_program")] PathBuf),
     /// The session did not start; the path's own words.
-    Start(String),
+    Start(#[serde(with = "of_reason")] String),
     /// The path takes no role in work orders: nothing bounds it technically (C48, C72).
     #[cfg(feature = "orders")]
-    NoRole(PathKind),
+    NoRole {
+        path: PathKind,
+    },
     /// The path lacks what the order's contract needs in the release this build was tested with (C59).
     #[cfg(feature = "orders")]
     Unsupported {

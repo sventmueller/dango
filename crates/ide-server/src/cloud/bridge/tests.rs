@@ -163,11 +163,8 @@ fn receipts(store: &Fake) -> Vec<(String, Outcome)> {
 #[test]
 fn a_round_publishes_the_state_once_and_then_only_as_a_heartbeat() {
     let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs().report(
-        1,
-        ide_wire::SESSIONS_PROTOCOL,
-        report(vec![tab("t-1", Kind::Terminal, Backing::Client)]),
-    );
+    hub.tabs()
+        .report(1, report(vec![tab("t-1", Kind::Terminal, Backing::Client)]));
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
     assert_eq!(bridge.round(&hub), Duration::from_secs(60), "no iPhone in front");
@@ -230,11 +227,8 @@ fn a_command_for_this_server_is_carried_out_answered_and_deleted_once() {
 #[test]
 fn without_an_answer_from_the_agents_thread_a_round_keeps_the_commands_and_the_published_state() {
     let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs().report(
-        1,
-        ide_wire::SESSIONS_PROTOCOL,
-        report(vec![tab("t-1", Kind::Terminal, Backing::Client)]),
-    );
+    hub.tabs()
+        .report(1, report(vec![tab("t-1", Kind::Terminal, Backing::Client)]));
     let store = Fake::ready();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
     bridge.round(&hub);
@@ -326,7 +320,7 @@ fn the_iphones_presence_carries_its_commands_and_keeps_the_server_alive() {
 #[test]
 fn what_only_the_mac_can_do_is_handed_on_and_answered_through_the_wakes() {
     let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report(Vec::new()));
+    hub.tabs().report(1, report(Vec::new()));
     let store = Fake::ready();
     let (mut bridge, wakes) = bridge(&store, Device::Mac);
     let push = command(
@@ -524,6 +518,7 @@ fn threads_and_waiting_requests_are_written_when_they_change_and_deleted_when_th
             options: vec![ide_thread::PermissionOption::AllowOnce],
             default_to_no: false,
             state: ide_thread::RequestState::Pending,
+            answered_by: None,
         }),
     });
     let agents = vec![working];
@@ -578,7 +573,7 @@ fn turned_off_the_server_leaves_the_iphone_at_once() {
     assert!(!mac.allowed(&hub), "only after its app said so");
     let mut off = report(Vec::new());
     off.companion = false;
-    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, off);
+    hub.tabs().report(1, off);
     mac.last_snapshot = "{}".into();
     assert!(!mac.allowed(&hub));
     assert_eq!(store.deleted(), [(Priority::State, vec!["mac-abc.def.0".to_owned()])]);

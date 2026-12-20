@@ -88,8 +88,7 @@ impl Host for RemoteHost {
             }
         });
         ide_ui_agent::resume_in(&remote.base);
-        self.back
-            .with(|cx| crate::companion::served::connected(cx, remote, false));
+        self.back.with(|cx| crate::companion::served::connected(cx, remote));
         self.back.with(|cx| orders_changed(cx, &remote.base));
     }
 
@@ -114,12 +113,12 @@ impl Host for RemoteHost {
             crate::debug::trust_changed(cx, &remote.base);
         });
         ide_ui_agent::resume_in(&remote.base);
-        self.back
-            .with(|cx| crate::companion::served::connected(cx, remote, true));
+        self.back.with(|cx| crate::companion::served::connected(cx, remote));
         self.back.with(|cx| orders_changed(cx, &remote.base));
     }
 
     fn running_allowed(&self, remote: &Rc<Remote>) {
+        crate::companion::served::allowed(remote);
         let Some(home) = remote.home_there() else { return };
         let folder = remote.target().folder_in(&home);
         // A whole home folder is never trusted, so the server's factory would refuse its orders without a word.
@@ -134,6 +133,10 @@ impl Host for RemoteHost {
                 .button(t("OK"), Role::Plain)
                 .sheet(&window, |_| {});
         }
+    }
+
+    fn server_removed(&self, account: &str) {
+        self.back.with(|cx| crate::companion::grant::uninstalled(cx, account));
     }
 
     fn passwords(&self) -> &'static dyn Passwords {

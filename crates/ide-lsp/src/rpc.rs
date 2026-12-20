@@ -35,6 +35,10 @@ impl Call for Waiting {
         let _ = send_control(transport, &cancel_request(id));
         (self.0)(Err(Error::Timeout));
     }
+
+    fn unsent(self, _: RequestId, _: &Transport<Self>) {
+        (self.0)(Err(Error::Timeout));
+    }
 }
 
 /// One JSON-RPC connection.
@@ -156,7 +160,7 @@ fn send_control(transport: &Transport<Waiting>, message: &Value) -> Result<(), E
 
 fn error_of(error: SendError) -> Error {
     match error {
-        SendError::Congested => Error::Congested,
+        SendError::Congested | SendError::TooLarge => Error::Congested,
         SendError::Closed => Error::ServerGone,
     }
 }

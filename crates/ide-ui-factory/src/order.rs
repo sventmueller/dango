@@ -23,6 +23,7 @@ use splat_i18n::{t, tf};
 use crate::actions::Target;
 use crate::host::{SpecAction, host};
 use crate::model::detail::{AcceptBlock, Command, Detail};
+use crate::model::words::Tone;
 use crate::ui;
 use ide_ui_common::style::space;
 use request::{RequestUi, request_card, show_request};
@@ -49,6 +50,8 @@ pub(crate) struct OrderIvars {
     detail: RefCell<Option<Detail>>,
     /// Whether the views show `detail`, which a step that leaves the order as it was does not build again.
     shown: Cell<bool>,
+    /// The title and whether the red dot shows, as the tab last got them.
+    marked: RefCell<Option<(String, bool)>>,
     /// Whether a reload came while the tab was out of view, which it catches up on in view.
     stale: Cell<bool>,
     /// The timeline's labels, whose ages move on without the rest of the tab.
@@ -220,6 +223,7 @@ impl OrderTab {
             tab: Cell::new(None),
             detail: RefCell::new(None),
             shown: Cell::new(false),
+            marked: RefCell::new(None),
             stale: Cell::new(false),
             ages: RefCell::new(Vec::new()),
             ageing: Cell::new(false),
@@ -355,24 +359,36 @@ impl OrderTab {
         self.ivars().detail.borrow().clone()
     }
 
-    /// Reads the order again and shows it; out of view only its tab's title and red dot follow until it comes back.
+    /// Reads the order again and shows it; out of view only its tab's title and red dot follow, from the folder's
+    /// board, which every hidden tab shares, until it comes back.
     pub(crate) fn reload(&self) {
-        let detail = host().order(self.root(), self.order());
-        if let Some(detail) = &detail {
-            let live: BTreeSet<HunkId> = detail.sections().iter().map(|s| s.id().clone()).collect();
-            self.ivars().rejected.borrow_mut().retain(|id| live.contains(id));
-        }
-        let changed = *self.ivars().detail.borrow() != detail;
-        if changed {
-            self.ivars().shown.set(false);
-            self.mark_tab(detail.as_ref());
-        }
-        *self.ivars().detail.borrow_mut() = detail;
         let away = !ui::on_screen(self);
         self.ivars().stale.set(away);
         if !away {
+            self.read_order();
             self.show_detail();
+        } else if let Some(board) = host().board(self.root())
+            && let Some(row) = board.rows().into_iter().find(|row| row.id() == self.order())
+        {
+            self.mark_tab(row.title(), Tone::of(row.station(), row.condition()));
         }
+    }
+
+    /// Reads the order again; while the folder's orders cannot be read, as before a server answered, the last stays.
+    fn read_order(&self) {
+        let detail = host().order(self.root(), self.order());
+        if detail.is_none() && self.ivars().detail.borrow().is_some() && !host().loaded(self.root()) {
+            return;
+        }
+        if let Some(detail) = &detail {
+            let live: BTreeSet<HunkId> = detail.sections().iter().map(|s| s.id().clone()).collect();
+            self.ivars().rejected.borrow_mut().retain(|id| live.contains(id));
+            self.mark_tab(detail.title(), detail.tone());
+        }
+        if *self.ivars().detail.borrow() != detail {
+            self.ivars().shown.set(false);
+        }
+        *self.ivars().detail.borrow_mut() = detail;
     }
 
     /// Reads the order again if it is in view now and a reload came while it was out of view, or its ages stopped.
@@ -424,6 +440,7 @@ impl OrderTab {
         }
         let Some(detail) = detail else { return };
         self.show_notes(&detail);
+        self.show_headline(&detail);
         let texts = crate::order_view::timeline_texts(&detail);
         let ages = self.ivars().ages.borrow();
         if ages.len() != texts.len() {
@@ -436,6 +453,12 @@ impl OrderTab {
                 label.setStringValue(&ns(text));
             }
         }
+    }
+
+    fn show_headline(&self, detail: &Detail) {
+        let (label, words) = (&self.ui().headline, detail.headline());
+        label.setStringValue(&ns(words.as_deref().unwrap_or("")));
+        label.setHidden(words.is_none());
     }
 
     /// What keeps acceptance back, and that a command of the user's has no outcome yet, under the headline.
@@ -462,14 +485,16 @@ impl OrderTab {
         ui.accept_note.setHidden(notes.is_empty());
     }
 
-    /// Gives the order's tab its title and, while the order waits for the user, the red dot.
-    fn mark_tab(&self, detail: Option<&Detail>) {
-        let (Some(detail), Some(tab)) = (detail, self.tab()) else {
+    /// Gives the order's tab its `title` and, while the order waits for the user, the red dot.
+    fn mark_tab(&self, title: &str, tone: Tone) {
+        let waits = tone == Tone::Waiting;
+        let Some(tab) = self.tab() else { return };
+        let mark = Some((title.to_string(), waits));
+        if self.ivars().marked.replace(mark.clone()) == mark {
             return;
-        };
+        }
         let window = self.ivars().target.window();
-        window.set_tab_title(tab, detail.title());
-        let waits = detail.tone() == crate::model::words::Tone::Waiting;
+        window.set_tab_title(tab, title);
         window.set_tab_status(tab, if waits { AgentStatus::Waiting } else { AgentStatus::Idle });
     }
 
@@ -501,9 +526,7 @@ impl OrderTab {
             WIDTH,
         ));
         ui.condition.addArrangedSubview(&ui::note(mtm, detail.risk(), WIDTH));
-        ui.headline
-            .setStringValue(&ns(detail.headline().as_deref().unwrap_or("")));
-        ui.headline.setHidden(detail.headline().is_none());
+        self.show_headline(detail);
         self.show_commands(Some(detail));
         self.show_notes(detail);
         show_request(&ui.request, detail);

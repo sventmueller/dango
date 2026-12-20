@@ -28,6 +28,7 @@ struct FileViews {
 struct Records {
     session: crate::session::Saving,
     companion: Rc<ide_ui_companion::State>,
+    iphones: crate::companion::grant::Looks,
 }
 
 /// The stored secrets and the machines of the remote workspaces, which sign in with them.
@@ -290,6 +291,11 @@ impl AppContext {
     /// The servers on other machines the user added (E385).
     pub(crate) fn servers(&self) -> &crate::servers::Servers {
         &self.access.servers
+    }
+
+    /// The looks at what the user's iPhones lack at the servers this Mac is connected to (E304).
+    pub(crate) fn iphones(&self) -> &crate::companion::grant::Looks {
+        &self.records.iphones
     }
 
     /// The way back to this context for work that starts now (E143).

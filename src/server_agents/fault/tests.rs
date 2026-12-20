@@ -129,7 +129,7 @@ fn settings_picked_through_lost_and_late_replies_take_once_and_the_pills_show_wh
         "asked again under its id, Claude's mode switch heard its answer"
     );
     world.net.delay(1);
-    let model = world.pick(Command::SetModel("claude-opus-5-5".into()));
+    let model = world.pick(Command::SetModel("claude-opus-5-5".to_owned().into()));
     assert!(matches!(model, Ok(Reply::Applied(Ok(())))), "{model:?}");
     assert_eq!(world.net.deliver_late(), 1);
     world.settle("the pills show the settings in effect", |world| {
@@ -197,20 +197,25 @@ fn a_sessions_lane_holds_a_bounded_number_of_calls() {
 fn a_feed_nobody_takes_drops_its_oldest_events_and_the_tab_still_converges() {
     let mut world = World::new("fault-feed");
     let there = world.there(&world.tab()).expect("a session");
-    let subscribe = Command::SubscribeAs("idle".into());
-    let Ok(Reply::Subscribed {
-        subscriber: Some(idle), ..
-    }) = world.server().direct.plain(there, &subscribe, WAIT)
-    else {
+    let open = Command::Open("idle".into());
+    let Ok(Reply::Opened(Some(idle))) = world.server().direct.plain(there, &open, WAIT) else {
         panic!("a feed nobody takes");
     };
     let texts: Vec<String> = (0..BURST).map(|n| format!("burst {n:03}")).collect();
     for text in &texts {
         send_resting(&mut world, text);
     }
-    let taken = world.server().direct.plain(there, &Command::TakeMarked(idle), WAIT);
-    let Ok(Reply::Marked(Some(marked))) = taken else {
+    let ask = ide_session::FeedAsk {
+        subscriber: idle.subscriber,
+        whole: false,
+        generation: idle.first.mark.generation,
+    };
+    let taken = world.server().direct.plain(there, &Command::Read(vec![ask]), WAIT);
+    let Ok(Reply::Read(read)) = taken else {
         panic!("the idle feed answers");
+    };
+    let [(_, Some(marked))] = &read.feeds[..] else {
+        panic!("the idle feed is known");
     };
     let signals = match &marked.delta {
         ide_session::Delta::Whole(batch) => batch.signals.len(),
@@ -224,6 +229,37 @@ fn a_feed_nobody_takes_drops_its_oldest_events_and_the_tab_still_converges() {
     world.settle_all();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     world.verdict(&texts);
+}
+
+#[test]
+fn a_message_for_the_running_turn_whose_answers_are_lost_reaches_it_once_and_does_not_come_back() {
+    let mut world = World::new("fault-steer");
+    world.agent.hold(true);
+    world.send("long work");
+    world.settle("the turn to run", |world| {
+        world.tab().running() && !world.tab().handed()
+    });
+    world.net.lose(super::super::calls::ASKS + 1);
+    world.send("answer lost");
+    assert_eq!(world.tab().unclear(), ["answer lost"]);
+    world.heartbeat();
+    assert!(gone_out(&world.tab(), "answer lost"), "the server says it went out");
+
+    world.net.delay(super::super::calls::ASKS + 1);
+    world.send("never arrived");
+    assert_eq!(world.tab().unclear(), ["never arrived"]);
+    world.heartbeat();
+    assert!(gone_out(&world.tab(), "never arrived"), "the repeat took it there");
+    assert!(world.net.deliver_late() > 0);
+    let read = world.handle_call(HandleCall::SetPermissionMode("plan".into()));
+    assert!(
+        read.recv_timeout(WAIT).expect("the handle answers").is_some(),
+        "the agent read all that went before"
+    );
+    for text in ["long work", "answer lost", "never arrived"] {
+        assert_eq!(world.agent.prompted(text), 1, "{text}");
+    }
+    world.verdict(&["long work", "answer lost", "never arrived"]);
 }
 
 /// Prompts enough for their turns' events to overflow a feed that nobody takes.

@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ide_session::{Command, Handle, PathKind, Reply, SessionId, SubscriberId};
 use ide_thread::ThreadId;
@@ -11,7 +12,7 @@ use ide_ui_agent::{Link, Then, Unreached};
 
 use super::mirror::{self, Mirror};
 use super::way::Way;
-use super::{Agents, calls, handle, on_server, run, run_asking};
+use super::{Agents, calls, handle, run_asking, run_opening};
 use crate::context::AppContext;
 use crate::leitstand::Back;
 
@@ -30,11 +31,43 @@ fn reads(command: &Command) -> bool {
     )
 }
 
+/// The id `command` goes under: the tab's, or a new one for a prompt without, which a server refuses (E424).
+fn id_of(command: &Command, once: Option<String>) -> Option<String> {
+    let is_prompt = matches!(command, Command::Send(_) | Command::Steer(_));
+    once.or_else(|| is_prompt.then(|| ThreadId::new().to_string()))
+}
+
+impl Agents {
+    /// Lets go of what the app keeps of the factories' sessions that no tab follows any more; the sessions run on. A tab
+    /// that owns a session ends it instead.
+    pub(super) fn release_unfollowed(&self) {
+        let unfollowed = |session: SessionId| {
+            crate::leitstand::remote::is_factory(session)
+                && self.mirrors.with(session, |mirror| mirror.is_unfollowed()) == Some(true)
+        };
+        for session in self.mirrors.sessions(crate::leitstand::remote::is_factory) {
+            if unfollowed(session) {
+                self.mirrors.remove(session);
+                self.lanes.close(session);
+            }
+        }
+    }
+}
+
 impl Served {
     pub(crate) fn new(cx: &AppContext) -> Served {
         Served {
             back: cx.back(),
             agents: Rc::clone(cx.server_agents()),
+        }
+    }
+
+    /// One of an app that keeps nothing yet, without a context.
+    #[cfg(test)]
+    pub(crate) fn unbound(back: Back) -> Served {
+        Served {
+            back,
+            agents: Rc::default(),
         }
     }
 
@@ -106,6 +139,7 @@ impl Served {
         once: Option<String>,
         done: impl FnOnce(&AppContext, Result<Reply, Unreached>) + 'static,
     ) {
+        let once = id_of(&command, once);
         let ask = move |way: &dyn Way, id| calls::command(way, id, &command, once.as_deref());
         if self.back.with(|cx| run_asking(cx, session, ask, done)).is_none() {
             ide_core::diag::report("server", "the app context is gone before a command went out");
@@ -120,7 +154,10 @@ impl Served {
             .with(session, |mirror| mirror.leave(subscriber))
             .flatten();
         if let Some(there) = there {
-            self.send(session, Command::Unsubscribe(there), None, Box::new(drop));
+            let ask = move |way: &dyn Way, id| Some(calls::leave(way, id, there));
+            let _ = self.back.with(|cx| {
+                run_asking(cx, session, ask, |cx, _| cx.server_agents().release_unfollowed());
+            });
         }
     }
 
@@ -214,37 +251,28 @@ impl Served {
         if let Some(Some(claimed)) = claimed {
             return done(Some(claimed));
         }
-        let known = claimed.is_some();
         let feed = format!("feed-{}", ThreadId::new());
-        let work = move |way: &dyn Way, id| {
-            let (opened, kind) = calls::open(way, id, &feed)?;
-            let fresh = (!known).then(|| (calls::learn(way, id), calls::state(way, id).ok(), !way.keeps_ids()));
-            Ok((opened, kind, fresh))
-        };
-        let opened = move |cx: &AppContext, found: Result<_, Unreached>| {
-            let Ok((opened, kind, fresh)) = found else {
+        let work = move |way: &dyn Way, id| calls::open(way, id, &feed);
+        let opened = move |cx: &AppContext, found: Result<super::Opening, Unreached>| {
+            let Ok((opened, kind, learned)) = found else {
                 return done(None);
             };
             let mirrors = &cx.server_agents().mirrors;
-            let mut opened = Some(opened);
-            let added = mirrors.with(session, |mirror| opened.take().map(|opened| mirror.add_feed(opened)));
-            let subscriber = match (added.flatten(), opened, fresh) {
-                (Some(subscriber), _, _) => Some(subscriber),
-                (None, Some(opened), Some((learned, state, older))) => {
-                    let mut mirror = mirror::Mirror::prepared(opened, kind, learned, state);
-                    if older && on_server(session) {
-                        mirror.link = Link::Older;
-                    }
-                    let claimed = mirror.claim().map(|(subscriber, _)| subscriber);
-                    mirrors.insert(session, mirror);
-                    claimed
-                }
-                _ => None,
-            };
+            let mut fresh = Some((opened, learned));
+            let added = mirrors.with(session, |mirror| {
+                fresh.take().map(|(opened, learned)| mirror.add_feed(opened, learned))
+            });
+            let subscriber = added.flatten().or_else(|| {
+                let (opened, learned) = fresh?;
+                let mut mirror = Mirror::prepared(opened, kind, learned);
+                let claimed = mirror.claim().map(|(subscriber, _)| subscriber);
+                mirrors.insert(session, mirror);
+                claimed
+            });
             done(subscriber.map(|subscriber| (subscriber, kind)));
             super::catch_up(cx, session);
         };
-        if self.back.with(|cx| run(cx, session, work, opened)).is_none() {
+        if self.back.with(|cx| run_opening(cx, session, work, opened)).is_none() {
             ide_core::diag::report("server", "the app context is gone before a feed opened");
         }
     }
@@ -254,19 +282,29 @@ impl Served {
         self.agents.link_of(session)
     }
 
+    /// Reads `session` again after its server and the app did not understand each other (E471).
+    pub(crate) fn read_again(&self, session: SessionId) {
+        self.back.with(|cx| super::read_again(cx, session));
+    }
+
     /// Whether the other side runs a command sent again under the same id at most once (E424).
     pub(crate) fn runs_once(&self, session: SessionId) -> bool {
         (self.back)
-            .with(|cx| self.agents.link(cx, session).is_ok_and(|(way, _)| way.keeps_ids()))
+            .with(|cx| self.agents.link(cx, session).is_ok_and(|(way, _)| way.runs_once()))
             .unwrap_or(false)
+    }
+
+    /// How long the other side is asked after an id.
+    pub(crate) fn asks_within(&self, session: SessionId) -> Duration {
+        let way = self.back.with(|cx| self.agents.link(cx, session).ok()).flatten();
+        way.map_or(ide_ui_agent::ASK_WITHIN, |(way, _)| way.asks_within())
     }
 
     /// Takes in the session a start there opened with `opened`, whose subscription the tab that started it claims.
     pub(crate) fn prepare(&self, session: SessionId, opened: mirror::Opened, kind: PathKind, learned: super::Learned) {
-        let (learned, state) = learned;
         self.agents
             .mirrors
-            .insert(session, Mirror::prepared(opened, kind, learned, state));
+            .insert(session, Mirror::prepared(opened, kind, learned));
         let _ = self.back.with(|cx| super::catch_up(cx, session));
     }
 
@@ -288,5 +326,18 @@ impl Served {
             self.on_lane(session, last);
         }
         self.agents.lanes.close(session);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_prompt_goes_under_an_id_and_the_tabs_own_stays() {
+        let prompt = || Command::Send(ide_session::Prompt::default());
+        assert_eq!(id_of(&prompt(), Some("p1".into())), Some("p1".into()));
+        assert!(id_of(&prompt(), None).is_some_and(|id| !id.is_empty()));
+        assert_eq!(id_of(&Command::State, None), None);
     }
 }

@@ -3,7 +3,7 @@
 //! list off the main thread and makes its windows show it, a window of the folder opened behind the others where none
 //! shows it (R161); it closes what the server closed, takes titles and order from it and sends its own, and registers
 //! the tabs it opened without the server instead of losing them (R162). A tab in a folder the user does not trust
-//! shows locked until they trust it (E441). A server older than protocol 4 keeps today's way (E443).
+//! shows locked until they trust it (E441).
 
 mod apply;
 pub(crate) mod plan;
@@ -44,6 +44,8 @@ pub(crate) struct ServerTabs {
     reading: Cell<bool>,
     /// Counts what bound a tab apart from a read, so a list read before it is read again.
     epoch: Cell<u64>,
+    /// Counts the reads of the remote workspaces' lists.
+    turns: Cell<u64>,
     /// The workspaces whose window opens behind the others now (R161).
     opening: RefCell<HashSet<String>>,
     /// The machine of each tab a remote workspace's server keeps, by the stand-ins folder (E440).
@@ -58,6 +60,8 @@ pub(crate) struct ServerTabs {
     locked: RefCell<HashSet<u64>>,
     /// The terminal views whose open got no answer, which start again under the same key as the lists are read (F4).
     unanswered: RefCell<HashSet<u64>>,
+    /// The key under which each terminal view without a tab opens its terminal, until the server told what came of it.
+    apart: RefCell<std::collections::HashMap<u64, String>>,
     /// Whether the closes kept on disk were read (C11).
     closes_read: Cell<bool>,
     /// The closes on their way to a server.
@@ -158,6 +162,9 @@ pub(crate) fn follow_all(cx: &AppContext) {
     }
 }
 
+/// The tabs a server listed and its sessions right after, which say whether a tab's session sleeps (E453).
+type Read<T> = (Option<T>, Option<Vec<ide_wire::SessionEntry>>);
+
 /// Reads the lists off the main thread and follows them; a read while one runs, or while a start's answer is on the
 /// way, waits for that.
 fn read(cx: &AppContext) {
@@ -174,9 +181,12 @@ fn read(cx: &AppContext) {
     let epoch = tabs.epoch.get();
     let back = cx.back();
     let client_of = Arc::clone(&client);
-    let then = crate::server_agents::on_main(move |lists: Option<Vec<TabList>>| {
+    let then = crate::server_agents::on_main(move |(lists, sessions): Read<Vec<TabList>>| {
         back.with(|cx| {
             let tabs = cx.server_tabs();
+            if let Some(sessions) = sessions {
+                crate::server_agents::listed(cx, None, &sessions);
+            }
             tabs.reading.set(false);
             match lists {
                 Some(_) if tabs.epoch.get() != epoch || tabs.busy.get() > 0 => tabs.due.set(true),
@@ -188,7 +198,12 @@ fn read(cx: &AppContext) {
             }
         });
     });
-    crate::server_link::off_main(move || then(client.tabs(None, ASK).ok()));
+    crate::server_link::off_main(move || {
+        then((
+            client.tabs(None, ASK).ok(),
+            client.session_list(ASK).ok().map(|list| list.sessions),
+        ))
+    });
 }
 
 /// The windows of `folder` that are open.
@@ -250,7 +265,8 @@ fn close_kept(cx: &AppContext, local: &Local) {
 }
 
 /// Sends `closing` to its server unless it is on its way; a server that took it, or knows no such tab, is done with
-/// it, which forgets a close whose workspace the Mac did not know at once.
+/// it, which forgets a close whose workspace the Mac did not know at once. One the server could not keep goes again with
+/// its next list.
 fn send_close(cx: &AppContext, closing: Closing) {
     let tabs = cx.server_tabs();
     if !tabs.closes_sending.borrow_mut().insert(closing.clone()) {
@@ -271,20 +287,27 @@ fn send_close(cx: &AppContext, closing: Closing) {
             let tabs = cx.server_tabs();
             tabs.closes_sending.borrow_mut().remove(&sent);
             if taken && sent.workspace.is_empty() && tabs.kept.borrow_mut().closing.remove(&sent) {
+                // A list asked for before the server took the close still shows the tab.
+                tabs.epoch.set(tabs.epoch.get() + 1);
                 save_closes(cx);
             }
         });
     });
     crate::server_link::off_main(move || {
         let taken = match client.close_tab(&closing.id, ASK) {
-            Ok(_) | Err(ide_server::AskError::Refused(_)) => true,
+            Ok(()) => true,
             Err(error) => {
                 ide_core::diag::report("closing a tab on the server", error.to_string());
-                false
+                is_settled(&error)
             }
         };
         then(taken);
     });
+}
+
+/// Whether a close that failed with `error` would fail so again.
+fn is_settled(error: &ide_server::AskError) -> bool {
+    matches!(error, ide_server::AskError::Refused(why) if !why.passing && !why.is(ide_wire::refusal::FAILED))
 }
 
 /// Sends again the closes of `server` whose tab its `lists` still show, and those whose workspace the Mac did not know.
@@ -400,9 +423,13 @@ pub(crate) fn began(cx: &AppContext, thread: Option<String>, entry: Option<&TabE
     if let (Some(thread), Some(entry)) = (thread, entry) {
         tabs.bind(&entry.id, Local::Agent(thread), Some(&entry.title));
     }
-    if tabs.busy.get() == 0 && tabs.due.get() {
+    if tabs.busy.get() > 0 {
+        return;
+    }
+    if tabs.due.get() {
         read(cx);
     }
+    there::read_due(cx);
 }
 
 /// Opens a window of `folder` with the tabs `fill` opens behind the others without the focus, once per workspace, and
@@ -417,4 +444,26 @@ fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf, fill: impl
     crate::window::workspaces::open_behind(cx, mtm, folder, fill);
     cx.server_tabs().opening.borrow_mut().remove(workspace);
     read(cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_server::AskError;
+    use ide_wire::{Refusal, refusal};
+
+    use super::is_settled;
+
+    #[test]
+    fn a_close_the_server_could_not_keep_is_not_settled() {
+        let refused = |code| AskError::Refused(Refusal::coded(code, "why"));
+        assert!(is_settled(&refused(refusal::GONE)));
+        for error in [
+            refused(refusal::FAILED),
+            refused(refusal::BUSY),
+            AskError::Expired,
+            AskError::Closed,
+        ] {
+            assert!(!is_settled(&error), "{error}");
+        }
+    }
 }

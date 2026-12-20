@@ -1,10 +1,11 @@
 ## iPhone
-- La conversa de veu sobre tots els projectes està pensada per al cotxe: un soroll ja no la interromp ni compta com a paraula, i les respostes són breus i comencen per l’estat de les coses.
-- També et diu en què treballen els teus agents, i l’iPhone no es bloqueja sol mentre parles.
+- Actualitza l’app de l’iPhone juntament amb la del Mac: totes dues i els servidors parlen un protocol nou i, quan dues versions no encaixen, Dango diu quin costat cal actualitzar.
+- Un iPhone nou només arriba directament als teus servidors quan l’has permès al Mac comparant-hi un codi; un dispositiu que no s’ha connectat durant 180 dies perd l’accés.
+- Quan falla l’enllaç o la connexió amb un servidor, l’iPhone en diu el motiu, com ara un codi incorrecte, un certificat diferent o cap resposta.
 
 ## Agents
-- Una pestanya de Claude que no es veu ja no atura les ordres i els agents que encara s’executen en segon pla; fins ara, Dango els podia acabar al cap de tres minuts.
-- El que escrius mentre Codex treballa entra directament al seu torn en curs en lloc d’esperar que acabi, al Mac i a l’iPhone, com amb Claude Code.
-- Abans de reiniciar una sessió, com en canviar el sandbox o en rebobinar, Dango pregunta si encara s’hi executen ordres o agents en segon pla, i un error en una sessió del servidor ja no acaba les altres.
-- El botó d’enviar també funciona durant un dictat, al Mac i a l’iPhone: acaba el dictat i envia el text tan bon punt arriba.
-- Comprovat amb Claude Code 2.1.352, Codex 0.179.0 i OpenCode 2.6.4.
+- Un missatge ja no es perd quan l’agent o el servidor acaba abans d’acceptar-lo: el servidor comprova si ha arribat i el torna a enviar, o et diu que no està clar.
+- Si un agent no reacciona quan l’atures, aturar-lo un altre cop el finalitza, i el missatge següent continua la conversa si l’agent ho pot fer.
+- En una carpeta en què no confies, els servidors amb Linux tampoc no inicien ja terminals ni agents.
+- Una pestanya oberta des de l’iPhone ja no porta una altra finestra al davant al Mac.
+- Comprovat amb Claude Code 2.1.353, Codex 0.179.0 i OpenCode 2.6.5.

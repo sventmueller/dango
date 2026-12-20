@@ -258,8 +258,10 @@ impl Back {
 }
 
 impl Leitstand {
-    /// Binds the Leitstand to the host that holds it and to the app's services, once, as the app starts.
-    pub fn bind(&self, host: Weak<dyn Host>, services: Arc<dyn Services>, mtm: MainThread) {
+    /// Binds the Leitstand to the host that holds it and to the app's services, once, as the app starts. Its sessions
+    /// are numbered after `last`, so a host that runs other sessions too tells them apart.
+    pub fn bind(&self, host: Weak<dyn Host>, services: Arc<dyn Services>, last: u64, mtm: MainThread) {
+        self.sessions.borrow_mut().numbered = last;
         let _ = self.bridge.back.set(Back(Arc::new(MainBound::new(host, mtm))));
         let _ = self.bridge.services.set(services);
         self.intake.borrow_mut().start_intake(&self.back());

@@ -1,0 +1,1 @@
+{"send": {"message": {"text": "explain this", "attachments": [], "message": null}, "schema": {"type": "object", "maximum": 1.5e+300}, "buffers": [{"path": "/w/main.rs", "content": "Zm4="}]}}

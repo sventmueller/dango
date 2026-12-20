@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "เอเจนต์ยังไม่ได้ยืนยันการเปลี่ยนแปลง";
 "Der Server führt diese Sitzung nicht mehr." = "เซิร์ฟเวอร์ไม่ได้เรียกใช้เซสชันนี้แล้ว";
 "Der Server ist nicht erreichbar." = "ไม่สามารถเข้าถึงเซิร์ฟเวอร์ได้";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "เซิร์ฟเวอร์เก่ากว่าแอป ข้อความที่ยังไม่ชัดเจนว่าส่งถึงหรือไม่จะไม่ถูกส่งซ้ำ";
 "Der Server spricht eine andere Protokollversion als diese App." = "เซิร์ฟเวอร์ใช้เวอร์ชันโปรโตคอลต่างจากแอปนี้";
 "Der Thread bietet diesen Modus nicht an." = "เธรดนี้ไม่มีโหมดนี้";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "เซสชันไม่ตอบสนองทันเวลา";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "เซิร์ฟเวอร์ไม่ตรงกับแอป";
 "Sitzung fehlt auf dem Server" = "ไม่มีเซสชันบนเซิร์ฟเวอร์";
 "{} …" = "{}…";
-"Älterer Server" = "เซิร์ฟเวอร์รุ่นเก่ากว่า";
 "Neu starten" = "เริ่มใหม่";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "เริ่มเซสชันใหม่หรือไม่ คำสั่งและเอเจนต์ที่ยังทำงานอยู่เบื้องหลังจะสิ้นสุดลง";
+"Dieser Eintrag braucht eine neuere Version der App." = "รายการนี้ต้องใช้แอปเวอร์ชันที่ใหม่กว่า";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "ไม่สามารถบันทึกข้อความบน Mac เครื่องนี้ได้ ข้อความจึงไม่ได้ถูกส่ง ตรวจสอบพื้นที่ว่างแล้วส่งข้อความอีกครั้ง";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "เซิร์ฟเวอร์ไม่รู้จักคำสั่งนี้ อัปเดตเซิร์ฟเวอร์";

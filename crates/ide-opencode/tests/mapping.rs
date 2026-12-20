@@ -154,7 +154,7 @@ fn a_turn_with_every_tool_maps_onto_cards_messages_and_notices() {
     assert!(shell.elapsed.is_some());
 
     let todos = thread.todos();
-    let states: Vec<TodoStatus> = todos.iter().map(|t| t.status).collect();
+    let states: Vec<TodoStatus> = todos.iter().map(|t| t.status.clone()).collect();
     assert_eq!(
         states,
         [TodoStatus::Completed, TodoStatus::InProgress, TodoStatus::Completed]
@@ -206,7 +206,7 @@ fn interrupted_and_failed_turns_end_with_one_notice_each() {
     let errors: Vec<(ErrorKind, String)> = kinds
         .iter()
         .filter_map(|k| match k {
-            EntryKind::Notice(Notice::Error { kind, message }) => Some((*kind, message.clone())),
+            EntryKind::Notice(Notice::Error { kind, message }) => Some((kind.clone(), message.clone())),
             _ => None,
         })
         .collect();

@@ -10,11 +10,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::agent_tree::AgentTree;
 
+mod descendants;
 mod fence;
 mod repair;
 
 use repair::Locked;
 
+pub(crate) use descendants::WeakSupervisor;
 pub use ide_core::{Ending, ProcessId};
 
 /// What a process is there for.

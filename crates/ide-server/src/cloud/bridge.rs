@@ -110,7 +110,10 @@ pub(crate) fn now_ms() -> f64 {
 /// started has to stop writing itself, or the iPhone lists this Mac twice.
 fn bridging(hub: &Hub, on: bool) {
     if hub.companion().set_bridging(on) {
-        hub.tell_macs(&ide_wire::Event::CompanionBridge(on));
+        hub.tell_windows(
+            ide_wire::capability::PHONE,
+            &ide_companion::wire::PhoneEvent::Bridge { on },
+        );
     }
 }
 
@@ -210,6 +213,8 @@ impl<S: Store> Bridge<S> {
         // Without an answer from the agents' thread the commands wait for the next round (E405).
         if let Some(agents) = state::running(hub).filter(|_| !commands.is_empty()) {
             for (record, command) in commands {
+                // While a restart is decided the commands wait for the next round, here or on the next server (E454).
+                let Some(_admitted) = hub.gate().try_enter() else { break };
                 self.carry_out(hub, &agents, &record, &command)?;
             }
         }
@@ -226,7 +231,7 @@ impl<S: Store> Bridge<S> {
         // No answer is no list of sessions: what the iPhone has of them stays for a round rather than going (E405).
         if let Some(agents) = state::running(hub) {
             snapshot::prune(hub, &agents);
-            snapshot::name_pending(hub, &agents);
+            snapshot::name_conversations(hub, &agents);
             self.publish(hub, &agents, now)?;
             self.write_threads(hub, &agents)?;
         }
@@ -284,8 +289,8 @@ impl<S: Store> Bridge<S> {
     ) -> Result<(), Error> {
         let now = now_ms();
         // One command runs once, whichever way it came first (E410).
-        let lasting = super::once::lasting(&command.action);
-        match hub.companion().once().begin(&command.id, command.sent, now, lasting) {
+        let sort = super::once::Sort::of(&command.action);
+        match hub.companion().once().begin(&command.id, (command.sent, now), sort) {
             Begun::New => {}
             // Another way runs it, or the hub cannot keep it now: the record stays for the next round.
             Begun::Running => return Ok(()),
@@ -322,17 +327,16 @@ impl<S: Store> Bridge<S> {
             let done = if images::complete(&command.action, &files) {
                 let attachments = images::attachments(&command.action, files.clone());
                 let sent = attachments.clone();
+                // Nothing in the record proves which device wrote it, so none is named.
+                let by = carry::By {
+                    key: Some(&command.id),
+                    actor: ide_core::actor::Actor::of(ide_core::actor::PHONE),
+                    sent: Some(command.sent),
+                };
                 let noted = (command.id.as_str(), &command.action, sent.as_slice());
                 super::prompted::noting(hub, &self.ids, agents, noted, || {
                     super::born::noting(hub, &command.id, &command.action, || {
-                        carry::carry_out_keyed(
-                            hub,
-                            &self.identity,
-                            agents,
-                            &command.action,
-                            attachments,
-                            Some(&command.id),
-                        )
+                        carry::carry_out_keyed(hub, &self.identity, agents, &command.action, attachments, &by)
                     })
                 })
             } else {

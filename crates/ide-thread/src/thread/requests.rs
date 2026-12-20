@@ -1,5 +1,7 @@
 //! What a thread knows of the requests in it: whether one waits, and what a repeat of the agent's call keeps (E282).
 
+use ide_core::actor::Actor;
+
 use super::replace;
 use crate::model::{EntryKind, RequestState};
 
@@ -44,6 +46,7 @@ pub(super) fn keep_asked(old: &EntryKind, new: &mut EntryKind) {
             if same {
                 new.request_id = new.request_id.take().or_else(|| old.request_id.clone());
                 keep_state(&old.state, &mut new.state);
+                new.answered_by = new.answered_by.take().or_else(|| old.answered_by.clone());
             }
         }
         (EntryKind::PlanApproval(old), EntryKind::PlanApproval(new)) => {
@@ -53,6 +56,7 @@ pub(super) fn keep_asked(old: &EntryKind, new: &mut EntryKind) {
             if same {
                 new.request_id = new.request_id.take().or_else(|| old.request_id.clone());
                 keep_state(&old.state, &mut new.state);
+                new.answered_by = new.answered_by.take().or_else(|| old.answered_by.clone());
             }
         }
         (EntryKind::PermissionRequest(old), EntryKind::PermissionRequest(new)) if same => {
@@ -60,6 +64,11 @@ pub(super) fn keep_asked(old: &EntryKind, new: &mut EntryKind) {
                 new.input = old.input.clone();
             }
             keep_state(&old.state, &mut new.state);
+            new.answered_by = new.answered_by.take().or_else(|| old.answered_by.clone());
+        }
+        // The agent's own record of a message it repeats does not say who sent it.
+        (EntryKind::UserMessage(old), EntryKind::UserMessage(new)) => {
+            new.actor = new.actor.take().or_else(|| old.actor.clone());
         }
         _ => {}
     }
@@ -71,7 +80,16 @@ fn keep_state(old: &RequestState, new: &mut RequestState) {
     }
 }
 
-fn request_id(kind: &EntryKind) -> Option<&str> {
+pub(super) fn answered_by(kind: &mut EntryKind, actor: Actor) -> bool {
+    match kind {
+        EntryKind::PermissionRequest(r) => replace(&mut r.answered_by, Some(actor)),
+        EntryKind::Question(q) => replace(&mut q.answered_by, Some(actor)),
+        EntryKind::PlanApproval(p) => replace(&mut p.answered_by, Some(actor)),
+        _ => false,
+    }
+}
+
+pub(super) fn request_id(kind: &EntryKind) -> Option<&str> {
     match kind {
         EntryKind::PermissionRequest(r) => Some(&r.request_id),
         EntryKind::Question(q) => q.request_id.as_deref(),

@@ -53,6 +53,9 @@ pub(super) enum Item {
         server: Option<String>,
         title: String,
         detail: Option<String>,
+        why: Option<String>,
+        /// Whether a workspace can be made on its server.
+        takes_new: bool,
     },
     Row(Row),
 }
@@ -67,6 +70,8 @@ pub(super) fn items(rows: Vec<Row>, sections: Vec<super::host::Section>) -> Vec<
         server: None,
         title: t("Dieser Mac").to_owned(),
         detail: None,
+        why: None,
+        takes_new: false,
     }];
     items.extend(rows.into_iter().map(Item::Row));
     for section in sections {
@@ -74,6 +79,8 @@ pub(super) fn items(rows: Vec<Row>, sections: Vec<super::host::Section>) -> Vec<
             server: Some(section.server),
             title: section.title,
             detail: section.detail,
+            why: section.why,
+            takes_new: section.takes_new,
         });
         items.extend(section.rows.into_iter().map(Item::Row));
     }
@@ -335,6 +342,8 @@ mod tests {
             server: "me@box".into(),
             title: "me@box".into(),
             detail: Some("offline".into()),
+            why: None,
+            takes_new: true,
             rows: vec![Row {
                 id: WorkspaceId::new(7),
                 ..row(None)

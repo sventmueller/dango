@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Η ενημέρωση εγκαταστάθηκε, αλλά ο διακομιστής εκτελεί ακόμη την παλιά έκδοση.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Η επανεκκίνηση τερματίζει ό,τι εκτελείται σε αυτόν τώρα: {}.";
 "Jetzt neu starten" = "Επανεκκίνηση τώρα";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Τα τερματικά, οι πράκτορες και τα δελτία εργασίας που εκτελούνται τερματίζονται μαζί του.";
-"Später" = "Αργότερα";
 "Wenn fertig" = "Όταν τελειώσει";
 "{} Server auf {} neu starten?" = "Επανεκκίνηση του διακομιστή {} στο {};";
 "{} Server auf {} nicht neu gestartet" = "Ο διακομιστής {} δεν επανεκκινήθηκε στο {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Αυτή τη στιγμή δεν μπορεί να πει τι εκτελείται συνολικά σε αυτόν· μια επανεκκίνηση το τερματίζει.";

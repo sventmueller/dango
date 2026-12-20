@@ -7,12 +7,14 @@
 
 mod accounts;
 mod born;
+mod changed_lines;
 mod control;
 pub mod deliver;
 mod demo;
 mod fetch;
 pub mod follow;
 mod grant;
+mod lenient;
 pub mod outbox;
 mod overview;
 mod preview;
@@ -23,6 +25,7 @@ mod servers;
 mod snapshot;
 mod tail;
 mod widget;
+pub mod wire;
 
 pub use accounts::{ACCOUNTS_TARGET, AccountShown, Accounts, AgentAccounts, UsageShown};
 pub use born::Born;
@@ -33,7 +36,7 @@ pub use control::{
     IMAGES_MARK, Image, Line, MAX_IMAGES, ModeChoice, Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting,
     Step, TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION,
     WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS, WATCH_MOST, command_record, fit, from_json,
-    hint_json, hinted, image_field, mac_prefix, request_token, thread_record, to_json, wait_record, with_images,
+    hint_json, hinted, image_field, jpegs, mac_prefix, request_token, thread_record, to_json, wait_record, with_images,
     without_images,
 };
 pub use demo::Demo;
@@ -44,13 +47,17 @@ pub use fetch::{
     OrderRequest, OrderView, Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want,
     detail_record, is_secret_file, live_record, receipt_record, relative_path,
 };
-pub use grant::{GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, grant_record, granted_fingerprint};
+pub use grant::{
+    GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, GrantedPhone, KeyGrant, PHONE_KEY_LIFE, PhoneKey,
+    RefusedPhone, grant_record, granted_fingerprint, is_tailnet, key_mark, phone_of_record, phone_record, tailnet_only,
+};
 pub use overview::{Activity, Attention, activity, attention, working};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
-pub use report::{Adopt, Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};
+pub use report::{Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};
 use serde::{Deserialize, Serialize};
 pub use servers::{
-    CAN_BROWSE, CAN_CREATE, CAN_REMOVE, CAN_TRUST, FolderList, Host, SERVER_CAN, is_server_target, server_target,
+    CAN_BROWSE, CAN_CREATE, CAN_OPEN_WITH_IMAGES, CAN_REMOVE, CAN_TRUST, FolderList, Host, SERVER_CAN,
+    is_server_target, server_target,
 };
 pub use snapshot::{Abilities, Device, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
 pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
@@ -70,7 +77,7 @@ pub struct Workspace {
     /// The server it runs on, for a workspace on another machine.
     pub remote: Option<String>,
     /// The agents a new thread in it can run, as the Mac's menu offers them; empty from a Mac before this field.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::entries")]
     pub agents: Vec<AgentOffer>,
     /// The user trusts its folder, so commits, pushes, orders and new threads may run there (E22).
     #[serde(default)]
@@ -86,7 +93,7 @@ pub struct Workspace {
     #[serde(default)]
     pub git: Option<GitSummary>,
     /// Its branch's latest CI run, when the folder has CI.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::or_default")]
     pub ci: Option<CiSummary>,
     /// The id the workspace's own Dango server shows it by, for a remote workspace a Mac shows too; a companion that
     /// sees that id fresh shows the workspace only there.
@@ -117,7 +124,7 @@ pub struct GitSummary {
     /// Commits behind it.
     pub behind: u32,
     /// Lines added and removed against HEAD; `None` from a Mac that does not count them.
-    #[serde(default)]
+    #[serde(default, with = "changed_lines")]
     pub lines: Option<(u32, u32)>,
 }
 
@@ -134,14 +141,19 @@ pub struct CiSummary {
 
 /// How a CI run or job that is [`Status::Idle`] ended; a Mac that does not send it means success.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CiEnd {
     #[default]
+    #[serde(alias = "Success")]
     Success,
     /// Someone stopped it.
+    #[serde(alias = "Cancelled")]
     Cancelled,
     /// It did not run, as its condition was false.
+    #[serde(alias = "Skipped")]
     Skipped,
     /// It ended without a verdict.
+    #[serde(alias = "Neutral")]
     Neutral,
 }
 
@@ -155,10 +167,14 @@ pub struct AgentOffer {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Kind {
+    #[serde(alias = "Terminal")]
     Terminal,
+    #[serde(alias = "Agent")]
     Agent,
     /// A Software Factory order.
+    #[serde(alias = "Order")]
     Order,
 }
 
@@ -168,14 +184,19 @@ impl Kind {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Status {
     /// It works: a command runs, an agent answers, an order is being done.
+    #[serde(alias = "Running")]
     Running,
     /// It waits for the user, such as an agent asking for approval.
+    #[serde(alias = "Waiting")]
     Waiting,
     /// Nothing runs.
     #[default]
+    #[serde(alias = "Idle")]
     Idle,
+    #[serde(alias = "Failed")]
     Failed,
 }
 
@@ -188,6 +209,7 @@ pub struct Session {
     pub title: String,
     /// One line about it: a terminal's command, an agent's last step, an order's stage.
     pub detail: String,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub status: Status,
     /// The agent's id for an agent thread or order, such as `claude` or `codex`.
     pub agent: Option<String>,

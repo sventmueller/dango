@@ -60,17 +60,14 @@ pub fn send_remote_then(
         text: text.to_string(),
         attachments,
         message_id: None,
+        actor: None,
     };
     {
         let mut state = tab.state.borrow_mut();
-        let commands = state.commands_mut();
-        if let Some(command) = command {
-            commands.wait(&message, command);
-        }
-        commands.answer_when(&message, crate::model::commands::Owed::new(done));
+        (state.commands_mut()).dispatching(command, crate::model::commands::Owed::new(done));
     }
-    tab.dispatch(message.clone());
-    let queued = tab.state.borrow_mut().commands_mut().queued(&message);
+    tab.dispatch(message);
+    let queued = tab.state.borrow_mut().commands_mut().dispatched();
     if let Some(owed) = queued {
         owed.pay(Ok(()));
     }
@@ -138,16 +135,17 @@ pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> Result<(), Re
     match (&found.kind, reply) {
         (EntryKind::PermissionRequest(request), Reply::Permission(index)) => {
             let option = request.options.get(index).ok_or(Refused::Unfit)?;
+            let tag = tag_of(option).ok_or(Refused::Unfit)?;
             if tab.agent.is_acp() {
                 return card.acp_permission(ALLOW_ONCE, Some(index));
             }
             #[cfg(feature = "own-agent")]
             if tab.agent.is_own() {
-                return crate::own::own_permission(tab, entry, tag_of(option));
+                return crate::own::own_permission(tab, entry, tag);
             }
             match option {
                 PermissionOption::AllowAlways { suggestion, .. } => card.allow_rule(*suggestion),
-                other => card.permission(tag_of(other), None),
+                _ => card.permission(tag, None),
             }
         }
         (EntryKind::Question(asked), Reply::Question { question, option }) => {
@@ -239,14 +237,15 @@ pub fn finished(tab: &AgentTab) -> u64 {
     tab.attention.finished()
 }
 
-/// The tag of the permission card's button that stands for `option`.
-fn tag_of(option: &PermissionOption) -> u8 {
-    match option {
+/// The tag of the permission card's button that stands for `option`; none for one this version cannot read.
+fn tag_of(option: &PermissionOption) -> Option<u8> {
+    Some(match option {
         PermissionOption::AllowOnce => ALLOW_ONCE,
         PermissionOption::AllowAlways { .. } => super::cards::request::ALLOW_ALWAYS,
         PermissionOption::Deny => DENY,
         PermissionOption::DenyAlways => DENY_ALWAYS,
-    }
+        PermissionOption::Unknown(_) => return None,
+    })
 }
 
 /// One model or effort the tab's picker offers.

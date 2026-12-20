@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizácia je nainštalovaná, ale server stále beží v starej verzii.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Reštart ukončí, čo v ňom práve beží: {}.";
 "Jetzt neu starten" = "Reštartovať teraz";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Bežiace terminály, agenti a zákazky skončia s ním.";
-"Später" = "Neskôr";
 "Wenn fertig" = "Keď to skončí";
 "{} Server auf {} neu starten?" = "Reštartovať server {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Server {} na {} nebol reštartovaný";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Práve teraz nevie povedať, čo všetko v ňom beží; reštart to ukončí.";

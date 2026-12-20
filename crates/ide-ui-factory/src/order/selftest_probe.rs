@@ -7,6 +7,7 @@ use crate::selftest::OrderSeen;
 impl OrderTab {
     /// What the tab shows: the texts of its condition and body, its buttons and its commands.
     pub(crate) fn seen(&self) -> OrderSeen {
+        self.read_if_stale();
         if !self.ivars().shown.get() {
             self.show_detail();
         }
@@ -57,8 +58,16 @@ impl OrderTab {
         seen
     }
 
+    /// Reads the order where a reload came while the tab was out of view, as coming into view does.
+    pub(crate) fn read_if_stale(&self) {
+        if self.ivars().stale.get() {
+            self.read_order();
+        }
+    }
+
     /// Runs `command` as its button does.
     pub(crate) fn press(&self, command: Command) {
+        self.read_if_stale();
         self.run(command);
     }
 

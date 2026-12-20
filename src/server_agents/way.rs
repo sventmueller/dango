@@ -3,24 +3,30 @@
 
 use std::time::Duration;
 
-use ide_server::{Client, SessionOutcome};
+use ide_server::{Client, Expected, Front, SessionOutcome, Turn};
 use ide_session::{Command, HandleCall, HandleReply, Reply};
 use ide_ui_agent::Unreached;
-use ide_wire::{Call, Reply as WireReply};
+use ide_wire::{Call, Content, Reply as WireReply, SessionEntry};
 
 /// How a session's calls reach the process that runs it; blocks, so never on the main thread.
 pub(crate) trait Way: Send + Sync {
     /// The reply to `command` on session `id`, sent without an id.
     fn plain(&self, id: u64, command: &Command, wait: Duration) -> Result<Reply, Unreached>;
     /// The outcome of `command` on session `id` under `once`, which the other side runs at most once (E424); `None`
-    /// where it keeps no ids, as an older server (R158).
+    /// where it does not, as for a command of the factory's registry that only reads.
     fn once(&self, id: u64, once: &str, command: &Command, wait: Duration) -> Option<SessionOutcome<Reply>>;
-    /// Whether the other side keeps the ids of commands and the revisions of feeds (E424, E427).
-    fn keeps_ids(&self) -> bool;
+    /// Whether the other side runs a command sent again under its id at most once (E424).
+    fn runs_once(&self) -> bool {
+        false
+    }
+    /// How long the other side is asked after an id, well inside the time it remembers one (F12).
+    fn asks_within(&self) -> Duration {
+        ide_ui_agent::ASK_WITHIN
+    }
     /// The answer to the handle's `call` on session `id`; `None` where none came.
     fn handle(&self, id: u64, call: &HandleCall, wait: Duration) -> Option<HandleReply>;
     /// The outcome of the handle's `call` on session `id` under `once`, which the other side runs at most once
-    /// (E424); `None` where it keeps no ids.
+    /// (E424); `None` where it does not.
     fn handle_once(
         &self,
         _id: u64,
@@ -30,34 +36,69 @@ pub(crate) trait Way: Send + Sync {
     ) -> Option<SessionOutcome<HandleReply>> {
         None
     }
-    /// The session the agent knows as `resume`, where the other side can say.
-    fn running(&self, resume: &str, wait: Duration) -> Option<u64>;
+    /// The session the agent knows as `resume`; [`Unreached::Unanswered`] where the other side did not say what it
+    /// runs, which is no word that the session is gone.
+    fn running(&self, resume: &str, wait: Duration) -> Result<Option<u64>, Unreached> {
+        let sessions = self.sessions(wait).ok_or(Unreached::Unanswered)?;
+        Ok((sessions.into_iter())
+            .find(|entry| entry.resume.as_deref() == Some(resume))
+            .map(|entry| entry.id))
+    }
+    /// Every session the other side runs with the agent's id and whether it sleeps, read without waking one; `None`
+    /// where it cannot say or did not answer.
+    fn sessions(&self, _wait: Duration) -> Option<Vec<SessionEntry>> {
+        None
+    }
     /// Ends session `id` there.
     fn end(&self, id: u64, wait: Duration);
+    /// Waits for the turn of a session, on screen or not, to have a whole thread sent on the way's connection (E471);
+    /// `None` where threads take no turns.
+    fn turn(&self, _front: &Front) -> Option<Turn> {
+        None
+    }
+    /// Announces that the session will take a turn.
+    fn expect_turn(&self, _front: &Front) -> Option<Expected> {
+        None
+    }
+    /// Whether the connection still carries calls.
+    fn is_open(&self) -> bool {
+        true
+    }
 }
 
 impl Way for Client {
     fn plain(&self, id: u64, command: &Command, wait: Duration) -> Result<Reply, Unreached> {
-        let text = serde_json::to_string(command).map_err(|_| Unreached::Mismatch)?;
-        match self.ask(Call::Session { id, command: text }, wait) {
-            Ok(WireReply::Answer(Some(text))) => serde_json::from_str(&text).map_err(|_| Unreached::Mismatch),
+        let command = Content::of(command).map_err(|_| Unreached::Mismatch)?;
+        match self.ask(
+            Call::Session {
+                id,
+                command,
+                once: None,
+            },
+            wait,
+        ) {
+            Ok(WireReply::Answer(Some(answer))) => answer.read().map_err(|_| Unreached::Mismatch),
             Ok(_) => Err(Unreached::Gone),
             Err(error) => Err(super::calls::unreached(&error)),
         }
     }
 
     fn once(&self, id: u64, once: &str, command: &Command, wait: Duration) -> Option<SessionOutcome<Reply>> {
-        self.keeps_ids().then(|| self.command_once(id, once, command, wait))
+        Some(self.command_once(id, once, command, wait))
     }
 
-    fn keeps_ids(&self) -> bool {
-        Client::keeps_ids(self)
+    fn runs_once(&self) -> bool {
+        true
+    }
+
+    fn asks_within(&self) -> Duration {
+        self.remembers_for().unwrap_or(ide_ui_agent::ASK_WITHIN)
     }
 
     fn handle(&self, id: u64, call: &HandleCall, wait: Duration) -> Option<HandleReply> {
-        let text = serde_json::to_string(call).ok()?;
-        match self.ask(Call::SessionHandle { id, call: text }, wait) {
-            Ok(WireReply::Answer(Some(text))) => serde_json::from_str(&text).ok(),
+        let call = Content::of(call).ok()?;
+        match self.ask(Call::SessionHandle { id, call, once: None }, wait) {
+            Ok(WireReply::Answer(Some(answer))) => answer.read().ok(),
             _ => None,
         }
     }
@@ -69,18 +110,26 @@ impl Way for Client {
         call: &HandleCall,
         wait: Duration,
     ) -> Option<SessionOutcome<HandleReply>> {
-        self.keeps_ids()
-            .then(|| Client::handle_once(self, id, once, call, wait))
+        Some(Client::handle_once(self, id, once, call, wait))
     }
 
-    fn running(&self, resume: &str, wait: Duration) -> Option<u64> {
-        let sessions = self.session_list(wait).ok()?;
-        (sessions.into_iter())
-            .find(|entry| entry.resume.as_deref() == Some(resume))
-            .map(|entry| entry.id)
+    fn sessions(&self, wait: Duration) -> Option<Vec<SessionEntry>> {
+        self.session_list(wait).ok().map(|list| list.sessions)
     }
 
     fn end(&self, id: u64, wait: Duration) {
         let _ = self.ask(Call::EndSession { id }, wait);
+    }
+
+    fn turn(&self, front: &Front) -> Option<Turn> {
+        Some(self.turns().take(front))
+    }
+
+    fn expect_turn(&self, front: &Front) -> Option<Expected> {
+        Some(self.turns().expect(front))
+    }
+
+    fn is_open(&self) -> bool {
+        Client::is_open(self)
     }
 }

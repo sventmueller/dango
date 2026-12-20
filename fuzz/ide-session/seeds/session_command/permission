@@ -1,0 +1,1 @@
+{"answer_permission": {"request": "r1", "answer": {"allow": {"input": {"command": "ls"}, "always": [0]}}}}

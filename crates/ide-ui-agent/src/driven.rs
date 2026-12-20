@@ -10,14 +10,14 @@ use std::rc::Rc;
 
 use ide_core::explain::Explained;
 use ide_session::{
-    Batch, Command, Delivery, Driver, Handle, Launch, LaunchError, Offer, PathKind, PermissionAnswer, PlanAnswer,
-    Prompt, Reply, SessionId, SessionState, SubscriberId, TurnId,
+    Batch, Command, Delivery, Driver, Handle, Launch, LaunchError, Offer, PathKind, PermissionAnswer, PermissionReply,
+    PlanAnswer, Prompt, Reply, SessionId, SessionState, SubscriberId, TurnId,
 };
 use ide_thread::{Answer, Thread, UserMessage};
 
 mod sessions;
 
-pub use sessions::{Link, Sessions, Then, Unreached, Unsent};
+pub use sessions::{Link, Rested, Sessions, Sleeper, Then, Unreached, Unsent};
 
 /// What an agent tab attaches to: a running session of the registry, the badge that says whom it works for, and the
 /// title the tab shows.
@@ -35,6 +35,15 @@ type Receipt = Then<Result<(), Unsent>>;
 
 /// A tab's own session as it started, with the first batch, or why it did not.
 type Started = Result<(Driven, Option<Batch>), LaunchError>;
+
+/// How a prompt the registry took went out.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Handed {
+    /// The session holds it for the turn it begins.
+    Turn(TurnId),
+    /// It went out, or the server keeps it until it does, with the agent's id of the message where one is known.
+    Out(Option<String>),
+}
 
 /// An agent tab's subscription to its session in the registry.
 #[derive(Clone)]
@@ -126,9 +135,19 @@ impl Driven {
         self.sessions.link(self.session)
     }
 
+    /// Reads the session again after its server and the app did not understand each other (E471).
+    pub(crate) fn read_again(&self) {
+        self.sessions.read_again(self.session);
+    }
+
     /// Whether a prompt whose outcome was unclear can go out again under its id (E424).
     pub(crate) fn runs_once(&self) -> bool {
         self.sessions.runs_once(self.session)
+    }
+
+    /// How long the id of a prompt whose outcome was unclear is asked after.
+    pub(crate) fn asks_within(&self) -> std::time::Duration {
+        self.sessions.asks_within(self.session)
     }
 
     /// The session's reply to `command`; `None` once the registry let it go.
@@ -251,12 +270,8 @@ impl Driven {
     /// Switches the mode and hands `done` whether it took, on the main thread.
     pub(crate) fn set_mode_then(&self, mode: &str, done: impl FnOnce(Result<(), Explained>) + 'static) {
         let command = Command::SetMode(mode.to_string());
-        self.sessions.ask_then(
-            self.session,
-            command,
-            None,
-            Box::new(move |reply| done(applied(reply.ok()))),
-        );
+        self.sessions
+            .ask_then(self.session, command, None, Box::new(move |reply| done(applied(reply))));
     }
 
     /// Sets the setting `option` to `value` and hands `done` whether it took, on the main thread.
@@ -270,12 +285,8 @@ impl Driven {
             option: option.to_string(),
             value: value.to_string(),
         };
-        self.sessions.ask_then(
-            self.session,
-            command,
-            None,
-            Box::new(move |reply| done(applied(reply.ok()))),
-        );
+        self.sessions
+            .ask_then(self.session, command, None, Box::new(move |reply| done(applied(reply))));
     }
 
     /// The reply to `command` where the registry gives it at once; `None` while it is under way, and `late` gets it
@@ -314,13 +325,13 @@ impl Driven {
     }
 
     /// Hands `prompt` to the driver, which sends it once no turn runs; `done` hears the turn it begins, on the main
-    /// thread, after the commands sent before it (E430), or `None` where a server that runs `once` at most once says
-    /// it holds the prompt already from before it started again, keeping it until it goes out (E424, C2).
+    /// thread, after the commands sent before it (E430), or that it went out where a server that runs `once` at most
+    /// once took it before: it keeps it until it goes out (E424, C2), or took it into the turn that ran (E457).
     pub(crate) fn prompt_then(
         &self,
         prompt: Prompt,
         once: Option<String>,
-        done: impl FnOnce(Result<Option<TurnId>, Unsent>) + 'static,
+        done: impl FnOnce(Result<Handed, Unsent>) + 'static,
     ) {
         if let Some(once) = &once {
             self.unsettled.borrow_mut().insert(once.clone(), prompt.clone());
@@ -344,7 +355,7 @@ impl Driven {
         message: UserMessage,
         buffers: Vec<(std::path::PathBuf, Vec<u8>)>,
         once: String,
-        done: impl FnOnce(Result<Option<TurnId>, Unsent>) + 'static,
+        done: impl FnOnce(Result<Handed, Unsent>) + 'static,
     ) {
         let kept = self.unsettled.borrow().get(&once).cloned();
         #[cfg(not(feature = "checkpoints"))]
@@ -358,17 +369,19 @@ impl Driven {
         self.prompt_then(prompt, Some(once), done);
     }
 
-    /// Hands `message` to the turn that runs, at once; `done` hears the agent's id of it, on the main thread.
+    /// Hands `message` to the turn that runs, at once; `done` hears the agent's id of it, on the main thread. Sent again
+    /// under its `once`, a server that never saw it takes it as the next prompt where the turn ended meanwhile (E457).
     pub(crate) fn steer_then(
         &self,
         message: UserMessage,
         once: Option<String>,
         done: impl FnOnce(Result<Option<String>, Unsent>) + 'static,
     ) {
-        let then = move |asked: Result<Reply, Unreached>| match asked {
-            Ok(Reply::Steered(Ok(id))) => done(Ok(id)),
-            Ok(Reply::Steered(Err(error))) => done(Err(Unsent::Refused(Explained(error.to_string())))),
-            asked => done(Err(not_sent(asked))),
+        let then = move |asked: Result<Reply, Unreached>| {
+            done(handed(asked).map(|handed| match handed {
+                Handed::Out(id) => id,
+                Handed::Turn(_) => None,
+            }));
         };
         self.sessions
             .ask_then(self.session, Command::Steer(message), once, Box::new(then));
@@ -409,7 +422,18 @@ impl Driven {
             Ok(Reply::Applied(Err(why))) => ide_core::diag::report("switching the model", why),
             _ => {}
         };
-        let command = Command::SetModel(model.to_string());
+        let command = Command::SetModel(model.to_string().into());
+        self.sessions.ask_then(self.session, command, None, Box::new(then));
+    }
+
+    /// Switches the session's reasoning effort, where the path can while it runs.
+    pub(crate) fn set_effort(&self, effort: &str) {
+        let then = |reply: Result<Reply, Unreached>| {
+            if let Ok(Reply::Applied(Err(why))) = reply {
+                ide_core::diag::report("switching the effort", why);
+            }
+        };
+        let command = Command::SetEffort(Some(effort.to_string()));
         self.sessions.ask_then(self.session, command, None, Box::new(then));
     }
 
@@ -417,9 +441,9 @@ impl Driven {
     pub(crate) fn answer_permission_as(&self, request: &str, answer: PermissionAnswer) -> Result<(), Explained> {
         self.answer(
             request,
-            Command::AnswerPermissionAs {
+            Command::AnswerPermission {
                 request: request.to_string(),
-                answer,
+                answer: answer.into(),
             },
         )
     }
@@ -428,9 +452,9 @@ impl Driven {
     pub(crate) fn answer_option(&self, request: &str, option: Option<usize>) -> Result<(), Explained> {
         self.answer(
             request,
-            Command::AnswerOption {
+            Command::AnswerPermission {
                 request: request.to_string(),
-                option,
+                answer: option.map_or(PermissionReply::Dismiss, PermissionReply::Option),
             },
         )
     }
@@ -445,24 +469,12 @@ impl Driven {
         )
     }
 
-    pub(crate) fn answer_plan(&self, request: &str, reply: PlanAnswer) -> Result<(), Explained> {
+    pub(crate) fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), Explained> {
         self.answer(
             request,
             Command::AnswerPlan {
                 request: request.to_string(),
-                reply,
-            },
-        )
-    }
-
-    /// Allows the permission request `request` once or refuses it, telling the agent `reason`.
-    pub(crate) fn answer_permission(&self, request: &str, allow: bool, reason: Option<&str>) -> Result<(), Explained> {
-        self.answer(
-            request,
-            Command::AnswerPermission {
-                request: request.to_string(),
-                allow,
-                reason: reason.map(str::to_string),
+                answer,
             },
         )
     }
@@ -546,7 +558,7 @@ pub(crate) struct OwnAgent(Driven);
 impl OwnAgent {
     /// Hands `command` to the session after the commands before it (E430); where it did not take it, the tabs on the
     /// session say so.
-    fn run(&self, command: ide_session::OwnCommand) {
+    fn run(&self, command: Command) {
         let session = self.0.session;
         let then = move |reply: Result<Reply, Unreached>| {
             if let Err(why) = applied_own(reply) {
@@ -554,41 +566,39 @@ impl OwnAgent {
                 crate::tab_driven::tell_tabs(session, &why.0);
             }
         };
-        self.0
-            .sessions
-            .ask_then(session, Command::Own(command), None, Box::new(then));
+        self.0.sessions.ask_then(session, command, None, Box::new(then));
     }
 
     /// Switches the model, with its price and context window as its endpoint lists them.
     pub(crate) fn set_model(&self, model: &str, price: Option<ide_agent::Price>, context: Option<u64>) {
-        self.run(ide_session::OwnCommand::SetModel {
+        self.run(Command::SetModel(ide_session::PickedModel {
             model: model.to_string(),
             price,
             context,
-        });
+        }));
     }
 
     /// The reasoning effort; the provider's own when `None`.
     pub(crate) fn set_effort(&self, effort: Option<&str>) {
-        self.run(ide_session::OwnCommand::SetEffort(effort.map(str::to_string)));
+        self.run(Command::SetEffort(effort.map(str::to_string)));
     }
 
     pub(crate) fn set_profile(&self, profile: ide_agent::Profile) {
-        self.run(ide_session::OwnCommand::SetProfile(profile));
+        self.run(Command::Own(ide_session::OwnCommand::SetProfile(profile)));
     }
 
     pub(crate) fn set_approval(&self, approval: ide_agent::Approval) {
-        self.run(ide_session::OwnCommand::SetApproval(approval));
+        self.run(Command::Own(ide_session::OwnCommand::SetApproval(approval)));
     }
 
     /// Switches the thread's sandbox, which holds from the next tool call.
     pub(crate) fn set_sandbox(&self, on: bool) {
-        self.run(ide_session::OwnCommand::SetSandbox(on));
+        self.run(Command::Own(ide_session::OwnCommand::SetSandbox(on)));
     }
 
     /// Takes back the rights beyond the sandbox the user granted the thread (E359).
     pub(crate) fn revoke_grants(&self) {
-        self.run(ide_session::OwnCommand::RevokeGrants);
+        self.run(Command::Own(ide_session::OwnCommand::RevokeGrants));
     }
 
     /// The session's policy; `None` once it is gone, or while a registry in another process has not told it yet.
@@ -607,18 +617,24 @@ fn sent_as(
     sessions: &Rc<dyn Sessions>,
     session: SessionId,
     own: bool,
-    done: impl FnOnce(Result<Option<TurnId>, Unsent>),
+    done: impl FnOnce(Result<Handed, Unsent>),
 ) {
+    let handed = handed(asked);
+    if !own && matches!(handed, Ok(Handed::Turn(_))) {
+        sessions.intervened(session);
+    }
+    done(handed);
+}
+
+/// What the registry's reply `asked` to a prompt or a message for the running turn says. Either is answered as the
+/// other was where a server that runs an id once answers again what it answered the first time (E457).
+fn handed(asked: Result<Reply, Unreached>) -> Result<Handed, Unsent> {
     match asked {
-        Ok(Reply::Sent(Ok(turn))) => {
-            if !own {
-                sessions.intervened(session);
-            }
-            done(Ok(Some(turn)));
-        }
-        Ok(Reply::Done) => done(Ok(None)),
-        Ok(Reply::Sent(Err(error))) => done(Err(Unsent::Refused(Explained(error.to_string())))),
-        asked => done(Err(not_sent(asked))),
+        Ok(Reply::Sent(Ok(turn))) => Ok(Handed::Turn(turn)),
+        Ok(Reply::Steered(Ok(id))) => Ok(Handed::Out(id)),
+        Ok(Reply::Done) => Ok(Handed::Out(None)),
+        Ok(Reply::Sent(Err(error)) | Reply::Steered(Err(error))) => Err(Unsent::Refused(Explained(error.to_string()))),
+        asked => Err(not_sent(asked)),
     }
 }
 
@@ -626,9 +642,11 @@ fn sent_as(
 #[cfg(feature = "own-agent")]
 fn applied_own(reply: Result<Reply, Unreached>) -> Result<(), Explained> {
     match reply {
-        Ok(Reply::Policy(_)) => Ok(()),
+        Ok(Reply::Policy(_) | Reply::Applied(Ok(()))) => Ok(()),
+        Ok(Reply::Applied(Err(why))) => Err(Explained(why.text)),
         Err(Unreached::Unreachable) => Err(unreachable()),
         Err(Unreached::Mismatch) => Err(mismatch()),
+        Err(Unreached::Unsupported) => Err(unsupported()),
         Err(Unreached::Unanswered) => Err(Explained(
             splat_i18n::t("Die Sitzung hat nicht rechtzeitig geantwortet.").to_owned(),
         )),
@@ -637,10 +655,11 @@ fn applied_own(reply: Result<Reply, Unreached>) -> Result<(), Explained> {
 }
 
 /// What came of switching a mode or setting, as the user reads it.
-fn applied(reply: Option<Reply>) -> Result<(), Explained> {
+fn applied(reply: Result<Reply, Unreached>) -> Result<(), Explained> {
     match reply {
-        Some(Reply::Applied(Ok(()))) => Ok(()),
-        Some(Reply::Applied(Err(error))) => Err(Explained::of(&error)),
+        Ok(Reply::Applied(Ok(()))) => Ok(()),
+        Ok(Reply::Applied(Err(error))) => Err(Explained::of(&error)),
+        Err(Unreached::Unsupported) => Err(unsupported()),
         _ => Err(gone()),
     }
 }
@@ -653,6 +672,7 @@ fn answered(reply: Result<Reply, Unreached>) -> Result<(), Unsent> {
         unanswered @ Err(Unreached::Unanswered) => Err(not_sent(unanswered)),
         Err(Unreached::Unreachable) => Err(Unsent::Refused(unreachable())),
         Err(Unreached::Mismatch) => Err(Unsent::Refused(mismatch())),
+        Err(Unreached::Unsupported) => Err(Unsent::Refused(unsupported())),
         _ => Err(Unsent::Refused(gone())),
     }
 }
@@ -668,6 +688,7 @@ fn not_sent(asked: Result<Reply, Unreached>) -> Unsent {
         )),
         Err(Unreached::Unreachable) => Unsent::Refused(unreachable()),
         Err(Unreached::Mismatch) => Unsent::Refused(mismatch()),
+        Err(Unreached::Unsupported) => Unsent::Refused(unsupported()),
         _ => Unsent::Refused(gone()),
     }
 }
@@ -675,6 +696,11 @@ fn not_sent(asked: Result<Reply, Unreached>) -> Unsent {
 /// Why a call did not take effect: the server and the app did not understand each other.
 pub fn mismatch() -> Explained {
     Explained(splat_i18n::t("Der Server spricht eine andere Protokollversion als diese App.").to_owned())
+}
+
+/// Why a command did not take effect: the server does not know it.
+pub(crate) fn unsupported() -> Explained {
+    Explained(splat_i18n::t("Der Server kennt diesen Befehl nicht. Aktualisiere den Server.").to_owned())
 }
 
 /// Why a call did not reach the session: the server that runs it is not connected.

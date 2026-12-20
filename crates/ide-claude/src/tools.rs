@@ -139,7 +139,7 @@ pub(crate) fn describe(name: &str, input: &Value) -> (ToolKind, String, ToolView
         ToolView::WebSearch { query } => query.clone(),
         ToolView::Agent { description, .. } => description.clone(),
         ToolView::Mcp { server, tool } => format!("{server}: {tool}"),
-        ToolView::Other => name.to_string(),
+        ToolView::Other | ToolView::Unknown(_) => name.to_string(),
     };
     let title = if title.is_empty() { name.to_string() } else { title };
     (kind, title, view)

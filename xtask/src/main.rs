@@ -12,6 +12,7 @@ mod ci;
 mod claude_latest;
 mod companion;
 mod compare;
+mod compat;
 mod coverage;
 mod delta;
 mod deploy;
@@ -40,7 +41,9 @@ mod notary;
 )]
 mod packing;
 mod perf;
+mod phone_first;
 mod release;
+mod released;
 mod remote_testbed;
 mod rules;
 mod seal;
@@ -142,7 +145,7 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    90 % in total or 50 % in any file, or when cargo test alone covers the app crate other
                                    than its floor; --strict when a test or scenario failed
   ci                               cargo fmt, then cargo deny's advisories, check, Tapa's make check in ../tapa if it is
-                                   there (it may change nothing there), the Linux servers, the iPhone app's start in the
+                                   there (it may change nothing there), compat, the Linux servers, the iPhone app's start in the
                                    simulator, the size of the last release, coverage --check --strict, perf and fuzz for
                                    20 s per target, fail-fast; a complete run seals the working tree's content
                                    in the local ref refs/ci-seals/<green|red>/<fp>; refuses while the screen is locked
@@ -151,7 +154,7 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    ../splat and ../lowspeak
   seal explain                     the seals of HEAD's content here and on origin, and the paths that separate it from
                                    the nearest green seal
-  deploy [--minor|--major] [--background]
+  deploy [--minor|--major] [--iphone-installed] [--background]
                                    on clean main with clean, pushed siblings: notarize the next version (with --minor
                                    the next minor version, with --major the next major version, the lower numbers 0),
                                    commit the version in Cargo.toml and
@@ -159,13 +162,17 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    upload the draft, push main, its green seal if any and the version tag, then publish
                                    the release and put its Cask into ../homebrew-tap; --background runs it apart from the terminal and
                                    the session, with the time before each line in target/deploy.log and a notification
-                                   when it ends or says nothing for 20 minutes
+                                   when it ends or says nothing for 20 minutes; a release the last one's iPhone app
+                                   cannot talk to needs its own app on TestFlight and --iphone-installed (R173)
   tap                              put the published Cask of the version in Cargo.toml into ../homebrew-tap after brew
                                    style, commit and push it
   thread-locals                    fail for a thread-local that xtask/thread-locals.md does not allow to stay
-  versions                         fail unless every member inherits the version of [workspace.package] but the shared
+  versions [--freeze]              fail unless every member inherits the version of [workspace.package] but the shared
                                    crates and the workspace-hack, which keep a fixed one (A5), the lock files lock them
-                                   at it, no other manifest or crate names one of its own and its tag exists
+                                   at it, no other manifest or crate names one of its own and its tag exists; also fail when
+                                   a recorded message of a released protocol changed (E484); --freeze adds the newest
+                                   folder of them to the released ones, as deploy does with the version, once their
+                                   tests and compat went well
   toolchain                        fail when rustc is not the version rust-toolchain.toml pins or a package's
                                    rust-version is not its minor version
   structure                        fail for a Rust file over 1000 lines or a model.rs that uses objc2 (E98), a type
@@ -195,6 +202,10 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    std::fs and .recv() calls past their ratchets in the app's AppKit code, for a
                                    discarded spawn anywhere, for a self-test scenario that ends early without give_up
                                    or skip, and for a citation in the docs whose file or symbol is gone (E342)
+  compat [<tag>]                   this build's server and client against those of a release, both ways, as they are and
+                                   with each optional name and each method taken away once; the newest release and the
+                                   oldest one of the last 12 months unless <tag> names a revision, and this build itself
+                                   while none speaks protocol 6; then the handover with the last release before it; in scratch folders, without the network
   compare [--apps dango,zed|--app <app>] [--only <phase>,…] [--runs N] [--cold N] [--out <dir>] [--debug-frames]
           [--check]
                                    how fast the installed apps answer input, measured from outside: key to screen,
@@ -280,6 +291,7 @@ fn task(args: &[String]) -> Result<(), String> {
         "ci" => ci::ci(rest),
         "seal" => seal::seal(rest),
         "deploy" => deploy::deploy(rest),
+        "compat" => compat::compat(rest),
         "tap" => tap::main(),
         "release" => {
             let [notarize, layout, deltas] = flags(rest, ["--notarize", "--layout", "--deltas"])?;
@@ -310,16 +322,16 @@ fn task(args: &[String]) -> Result<(), String> {
             flags(rest, [])?;
             compile_icon()
         }
-        "thread-locals" | "structure" | "rules" | "toolchain" | "versions" => {
+        "thread-locals" | "structure" | "rules" | "toolchain" => {
             flags(rest, [])?;
             match task.as_str() {
                 "thread-locals" => thread_locals::check(),
                 "structure" => structure::check(),
                 "rules" => rules::check(),
-                "toolchain" => toolchain::check(),
-                _ => versions::check(),
+                _ => toolchain::check(),
             }
         }
+        "versions" => versions::versions(rest),
         "sweep" => sweep::sweep(rest),
         "test-affected" => affected::test_affected(rest),
         "limited-test" => limit::limited_test(rest),
@@ -561,6 +573,7 @@ mod tests {
             &["thread-locals", "x"],
             &["structure", "x"],
             &["rules", "x"],
+            &["versions", "--thaw"],
             &["sweep", "--force"],
         ] {
             let refused = task(&strings(args)).unwrap_err();

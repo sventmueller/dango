@@ -5,14 +5,16 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use ide_server::Client;
-use ide_wire::{Call, ClientKind, Endpoint, Event, Reply, TerminalProgram, TerminalSpec};
+use ide_server::{CallError, Client, SessionOutcome};
+use ide_thread::ThreadId;
+use ide_wire::{Call, Endpoint, Event, Reply, TerminalProgram, TerminalSpec};
 
-use crate::CliError;
+use crate::{CliError, connect, connect_or_start};
 
 const ASK: Duration = Duration::from_secs(5);
-/// How long a server started here may take until it answers.
-const STARTUP: Duration = Duration::from_secs(5);
+/// How often a terminal is asked for whose answer does not come, and the pause before the next time.
+const TRIES: usize = 3;
+const AGAIN: Duration = Duration::from_millis(300);
 /// How long the server's word that the terminal ended may trail the end of its output.
 const SETTLE: Duration = Duration::from_secs(2);
 /// How long a server that ended may take to come back by itself, as after `restart` or under systemd, before this
@@ -74,7 +76,14 @@ const BY_ID: &str = "usage: ide-server run --id <terminal id>";
 fn running(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>, id: u64) -> Result<Client, CliError> {
     let client = connect_or_start(endpoint, start)?;
     match client.call(Call::Terminals, ASK)? {
-        Reply::Terminals(list) if list.iter().any(|terminal| terminal.id == id && terminal.running) => Ok(client),
+        Reply::Terminals(list)
+            if list
+                .terminals
+                .iter()
+                .any(|terminal| terminal.id == id && terminal.running) =>
+        {
+            Ok(client)
+        }
         Reply::Terminals(_) => Err(CliError::Refused(format!("the server runs no terminal {id}"))),
         _ => Err(CliError::Unexpected),
     }
@@ -117,19 +126,47 @@ fn wait_for_comeback(endpoint: &Endpoint) {
 }
 
 /// The connection to the server at `endpoint`, started by `start` where none answers, and its terminal named `name`,
-/// or a new one running `program` with its arguments.
+/// or a new one running `program` with its arguments. Where the answer did not come, it connects and asks again under
+/// the same id, so one call opens no two terminals.
 fn terminal(
     endpoint: &Endpoint,
-    start: impl FnOnce() -> Result<(), CliError>,
+    start: impl Fn() -> Result<(), CliError>,
     (program, arguments): (&str, &[String]),
     name: Option<String>,
 ) -> Result<(Client, u64), CliError> {
-    let client = connect_or_start(endpoint, start)?;
-    let id = match name.as_deref().and_then(|name| find(&client, name)) {
-        Some(id) => id,
-        None => open(&client, program, arguments, name)?,
-    };
-    Ok((client, id))
+    let mut asked: Option<(String, String)> = None;
+    let mut tries = TRIES;
+    loop {
+        let client = connect_or_start(endpoint, &start)?;
+        if let Some(id) = name.as_deref().and_then(|name| find(&client, name)) {
+            return Ok((client, id));
+        }
+        // The terminals of a server end with it, so the next one is asked anew.
+        let instance = &client.welcome().instance;
+        let once = match asked.take() {
+            Some((before, once)) if before == *instance => once,
+            _ => ThreadId::new().to_string(),
+        };
+        asked = Some((instance.clone(), once.clone()));
+        tries -= 1;
+        match client.open_terminal(&once, spec(program, arguments, name.clone()), ASK) {
+            SessionOutcome::Answered(opened) => return Ok((client, opened.id)),
+            outcome if tries > 0 && (outcome.is_open() || outcome == SessionOutcome::NotSent) => {
+                std::thread::sleep(AGAIN);
+            }
+            SessionOutcome::Refused(why)
+            | SessionOutcome::Untrusted(why)
+            | SessionOutcome::Busy(why)
+            | SessionOutcome::Unclear(why) => {
+                return Err(CliError::Refused(why));
+            }
+            SessionOutcome::Running | SessionOutcome::Unanswered => return Err(CliError::Call(CallError::Expired)),
+            SessionOutcome::NotSent => return Err(CliError::Call(CallError::Closed)),
+            SessionOutcome::Absent | SessionOutcome::Unsupported(_) | SessionOutcome::Unreadable(_) => {
+                return Err(CliError::Unexpected);
+            }
+        }
+    }
 }
 
 /// `close --name <name>`: ends the server's terminal of that name, if there is one.
@@ -137,8 +174,10 @@ pub(crate) fn close(endpoint: &Endpoint, args: &[String]) -> Result<(), CliError
     let (Some(name), _) = named(args) else {
         return Err(CliError::Usage("usage: ide-server close --name <name>"));
     };
-    let Ok(client) = Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION) else {
-        return Ok(());
+    let client = match connect(endpoint) {
+        Ok(client) => client,
+        Err(error) if error.is_of_another_version() => return Err(error),
+        Err(_) => return Ok(()),
     };
     if let Some(id) = find(&client, &name) {
         client.call(Call::CloseTerminal { id }, ASK)?;
@@ -165,7 +204,7 @@ fn named(args: &[String]) -> (Option<String>, &[String]) {
 
 fn find(client: &Client, name: &str) -> Option<u64> {
     match client.call(Call::Terminals, ASK) {
-        Ok(Reply::Terminals(list)) => list
+        Ok(Reply::Terminals(list)) => (list.terminals)
             .into_iter()
             .find(|terminal| terminal.running && terminal.name.as_deref() == Some(name))
             .map(|terminal| terminal.id),
@@ -173,9 +212,9 @@ fn find(client: &Client, name: &str) -> Option<u64> {
     }
 }
 
-fn open(client: &Client, program: &str, arguments: &[String], name: Option<String>) -> Result<u64, CliError> {
+fn spec(program: &str, arguments: &[String], name: Option<String>) -> TerminalSpec {
     let (columns, rows) = ide_server::attach::terminal_size();
-    let spec = TerminalSpec {
+    TerminalSpec {
         program: TerminalProgram::Command {
             program: program.into(),
             args: arguments.to_vec(),
@@ -188,28 +227,6 @@ fn open(client: &Client, program: &str, arguments: &[String], name: Option<Strin
         ssh_integration: false,
         scrollback: 10_000,
         name,
-    };
-    match client.call(Call::OpenTerminal(spec), ASK) {
-        Ok(Reply::Terminal { id, .. }) => Ok(id),
-        Ok(_) => Err(CliError::Unexpected),
-        Err(error) => Err(CliError::Call(error)),
-    }
-}
-
-/// The server, started by `start` when none answers, as on a host without `systemd --user` (E296).
-fn connect_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<Client, CliError> {
-    if let Ok(client) = Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION) {
-        return Ok(client);
-    }
-    start()?;
-    let deadline = std::time::Instant::now() + STARTUP;
-    loop {
-        std::thread::sleep(Duration::from_millis(100));
-        match Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION) {
-            Ok(client) => return Ok(client),
-            Err(error) if std::time::Instant::now() >= deadline => return Err(CliError::NoServer(error)),
-            Err(_) => {}
-        }
     }
 }
 

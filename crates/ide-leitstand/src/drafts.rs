@@ -46,7 +46,7 @@ pub(super) fn keep(project: &Path, id: &str, source: &KeptFile) -> std::io::Resu
                 .map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
             kept::put(&dir, &name, Source::Copy(path))
         }
-        KeptFile::Picture(name, bytes) => kept::put(&dir, name, Source::Bytes(bytes)),
+        KeptFile::Picture { name, data } => kept::put(&dir, name, Source::Bytes(data)),
     }
 }
 

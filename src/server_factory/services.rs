@@ -16,6 +16,7 @@ use ide_process::Supervisor;
 use ide_server::Hub;
 use ide_session::accounts::{Chosen, Harness};
 use ide_thread::ThreadId;
+use ide_wire::Content;
 use serde::de::DeserializeOwned;
 
 /// How long capturing the login shell's environment may take before the server's own environment is used.
@@ -30,7 +31,7 @@ pub(super) struct ServerServices {
     git: OnceLock<ide_git::Git>,
     network: Arc<ide_ci::Network>,
     /// The last answers of a Mac client, by question, for while none answers.
-    kept: Arc<Mutex<Vec<(String, String)>>>,
+    kept: Arc<Mutex<Vec<(String, Content)>>>,
 }
 
 impl ServerServices {
@@ -62,32 +63,33 @@ impl ServerServices {
     /// while a fresh one is asked for behind it.
     fn ask<T: DeserializeOwned>(&self, ask: &Ask) -> Option<T> {
         let key = serde_json::to_string(ask).ok()?;
-        let text = if objc2::MainThreadMarker::new().is_some() {
-            self.ask_behind(&key);
+        let answer = if objc2::MainThreadMarker::new().is_some() {
+            self.ask_behind(ask, &key);
             self.last(&key)
         } else {
-            self.ask_now(&key).or_else(|| self.last(&key))
+            self.ask_now(ask, &key).or_else(|| self.last(&key))
         }?;
-        serde_json::from_str(&text).ok()
+        answer.read().ok()
     }
 
-    fn last(&self, key: &str) -> Option<String> {
+    fn last(&self, key: &str) -> Option<Content> {
         let kept = self.kept.lock_ignoring_poison();
         kept.iter()
             .find(|(asked, _)| asked == key)
             .map(|(_, answer)| answer.clone())
     }
 
-    fn ask_now(&self, key: &str) -> Option<String> {
-        let answer = self.hub.upgrade()?.ask_factory(key)?;
+    fn ask_now(&self, ask: &Ask, key: &str) -> Option<Content> {
+        let answer = self.hub.upgrade()?.ask_factory(ask)?;
         keep(&self.kept, key, &answer);
         Some(answer)
     }
 
-    fn ask_behind(&self, key: &str) {
-        let (hub, key, kept) = (self.hub.clone(), key.to_string(), Arc::clone(&self.kept));
+    fn ask_behind(&self, ask: &Ask, key: &str) {
+        let (hub, kept) = (self.hub.clone(), Arc::clone(&self.kept));
+        let (ask, key) = (ask.clone(), key.to_string());
         let started = ide_ui_common::util::spawn("factory-ask", move || {
-            if let Some(answer) = hub.upgrade().and_then(|hub| hub.ask_factory(&key)) {
+            if let Some(answer) = hub.upgrade().and_then(|hub| hub.ask_factory(&ask)) {
                 keep(&kept, &key, &answer);
             }
         });
@@ -97,10 +99,10 @@ impl ServerServices {
     }
 }
 
-fn keep(kept: &Mutex<Vec<(String, String)>>, key: &str, answer: &str) {
+fn keep(kept: &Mutex<Vec<(String, Content)>>, key: &str, answer: &Content) {
     let mut kept = kept.lock_ignoring_poison();
     kept.retain(|(asked, _)| asked != key);
-    kept.push((key.to_string(), answer.to_string()));
+    kept.push((key.to_string(), answer.clone()));
 }
 
 impl ide_leitstand::LoginHost for ServerServices {
@@ -234,17 +236,18 @@ mod tests {
 
     fn kept_answer(services: &ServerServices, ask: &Ask, answer: &impl serde::Serialize) {
         let key = serde_json::to_string(ask).unwrap();
-        keep(&services.kept, &key, &serde_json::to_string(answer).unwrap());
+        keep(&services.kept, &key, &Content::of(answer).unwrap());
     }
 
     #[test]
     fn a_new_answer_replaces_the_one_kept_for_the_same_question() {
         let services = services();
-        keep(&services.kept, "a", "1");
-        keep(&services.kept, "b", "2");
-        keep(&services.kept, "a", "3");
-        assert_eq!(services.last("a").as_deref(), Some("3"));
-        assert_eq!(services.last("b").as_deref(), Some("2"));
+        let [one, two, three] = [1, 2, 3].map(|answer| Content::of(&answer).unwrap());
+        keep(&services.kept, "a", &one);
+        keep(&services.kept, "b", &two);
+        keep(&services.kept, "a", &three);
+        assert_eq!(services.last("a"), Some(three));
+        assert_eq!(services.last("b"), Some(two));
         assert_eq!(services.last("c"), None);
         assert_eq!(services.kept.lock_ignoring_poison().len(), 2);
     }

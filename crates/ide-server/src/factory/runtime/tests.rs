@@ -33,6 +33,8 @@ fn factory_of(hub: Arc<Hub>, notifier: Arc<Kept>, attached: &[&str]) -> ServerFa
 struct WithMac {
     hub: Arc<Hub>,
     heard: std::sync::mpsc::Receiver<Event>,
+    /// The sessions the client heard to have something new.
+    fed: std::sync::mpsc::Receiver<u64>,
     _client: crate::Client,
     _dir: ide_core::testing::Scratch,
 }
@@ -44,16 +46,22 @@ fn with_mac(name: &str) -> WithMac {
     crate::serve(endpoint.listen().unwrap(), Arc::clone(&hub)).unwrap();
     let client = crate::Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap();
     let (tell, heard) = std::sync::mpsc::channel();
-    client.on_event(move |event| {
-        if let Some(ide_wire::Event::Factory(text)) = event
-            && let Ok(event) = serde_json::from_str::<Event>(&text)
-        {
-            let _ = tell.send(event);
+    let (tell_fed, fed) = std::sync::mpsc::channel();
+    client.on_event(move |event| match event {
+        Some(ide_wire::Event::Addon { event, .. }) => {
+            if let Ok(event) = event.read::<Event>() {
+                let _ = tell.send(event);
+            }
         }
+        Some(ide_wire::Event::SessionFed { id }) => {
+            let _ = tell_fed.send(id);
+        }
+        _ => {}
     });
     WithMac {
         hub,
         heard,
+        fed,
         _client: client,
         _dir: dir,
     }
@@ -111,7 +119,11 @@ fn the_clients_hear_what_the_views_show_anew() {
     factory.refresh_activity(Path::new("/w"));
     assert_eq!(mac.next(), Event::Activity(PathBuf::from("/w")));
     factory.session_fed(SessionId::new(5));
-    assert_eq!(mac.next(), Event::SessionFed(5));
+    assert_eq!(
+        mac.fed.recv_timeout(std::time::Duration::from_secs(10)),
+        Ok(5),
+        "as of every other session"
+    );
     factory.draft_started(Path::new("/w"), "d-1", Err(vec!["no goal".into()]));
     assert_eq!(
         mac.next(),

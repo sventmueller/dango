@@ -12,7 +12,7 @@ pub(crate) mod send;
 use std::path::PathBuf;
 
 #[cfg(target_os = "ios")]
-pub(crate) use ide_companion::outbox::{Entry, Full, Note, Outbox};
+pub(crate) use ide_companion::outbox::{Entry, Full, Landing, Note, Outbox, Writes};
 
 /// Where the outbox is kept: with the app's data, which iOS does not clear like its caches.
 pub(crate) fn path() -> Option<PathBuf> {

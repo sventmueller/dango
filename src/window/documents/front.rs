@@ -221,6 +221,7 @@ impl WindowController {
         crate::ci_panel::came_to_front(self);
         crate::terminal::came_to_front(self);
         ide_ui_agent::came_to_front(self.context().agent(), self);
+        crate::server_agents::came_to_front(self.context());
     }
 
     /// A window tab came on screen or left it: one on screen beside the tab in front shows a picture of the sidebar.

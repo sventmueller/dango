@@ -1,0 +1,7 @@
+[
+{"method":"changed","params":{"folder":"text"}},
+{"method":"activity","params":{"folder":"text"}},
+{"method":"draft_started","params":{"folder":"/home/w","draft":"d","outcome":{"ok":"o"}}},
+{"method":"notify","params":{"folder":"/home/w","order":"o","title":"t","body":"b"}},
+{"method":"draft_started","params":{"folder":"/home/w","draft":"d","outcome":{"error":["No."]}}}
+]

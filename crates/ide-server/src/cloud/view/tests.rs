@@ -5,10 +5,10 @@ use ide_thread::{EntryId, PermissionRequest, RequestState};
 use super::*;
 
 fn permission_entry() -> Entry {
-    Entry {
-        id: serde_json::from_value::<EntryId>(serde_json::json!(7)).expect("an entry id"),
-        at: SystemTime::UNIX_EPOCH,
-        kind: EntryKind::PermissionRequest(PermissionRequest {
+    Entry::new(
+        serde_json::from_value::<EntryId>(serde_json::json!(7)).expect("an entry id"),
+        SystemTime::UNIX_EPOCH,
+        EntryKind::PermissionRequest(PermissionRequest {
             request_id: "req-1".into(),
             tool_call: None,
             tool_name: "Bash".into(),
@@ -20,10 +20,9 @@ fn permission_entry() -> Entry {
             options: vec![PermissionOption::AllowOnce, PermissionOption::Deny],
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         }),
-        uuid: None,
-        follows: None,
-    }
+    )
 }
 
 #[test]
@@ -42,35 +41,47 @@ fn a_permission_request_offers_its_options_and_takes_them_back() {
     };
     assert!(matches!(
         answer(&entry, "codex", &given("p1")),
-        Some(Command::AnswerOption { option: Some(1), .. })
+        Some(Command::AnswerPermission {
+            answer: PermissionReply::Option(1),
+            ..
+        })
     ));
     assert!(answer(&entry, "codex", &given("p9")).is_none());
     assert!(matches!(
         answer(&entry, "codex", &given(TEXT_CHOICE)),
-        Some(Command::AnswerPermission { allow: false, .. })
+        Some(Command::AnswerPermission {
+            answer: PermissionReply::Deny { .. },
+            ..
+        })
     ));
     assert!(matches!(
         answer(&entry, "codex", &given(CANCEL_CHOICE)),
         Some(Command::AnswerPermission {
-            allow: false,
-            reason: None,
+            answer: PermissionReply::Deny {
+                reason: None,
+                stop: false,
+            },
             ..
         })
     ));
     let EntryKind::PermissionRequest(asked) = entry.kind else {
         panic!("a permission request");
     };
-    let only_allows = Entry {
-        kind: EntryKind::PermissionRequest(PermissionRequest {
+    let only_allows = Entry::new(
+        entry.id,
+        entry.at,
+        EntryKind::PermissionRequest(PermissionRequest {
             options: vec![PermissionOption::AllowOnce],
             ..asked
         }),
-        ..entry
-    };
+    );
     assert!(!declinable(&only_allows.kind, "claude"));
     assert!(matches!(
         answer(&only_allows, "claude", &given(CANCEL_CHOICE)),
-        Some(Command::AnswerOption { option: None, .. })
+        Some(Command::AnswerPermission {
+            answer: PermissionReply::Dismiss,
+            ..
+        })
     ));
 }
 
@@ -81,13 +92,11 @@ fn a_request_s_token_is_the_one_the_mac_would_give() {
 }
 
 fn entry(id: u64, kind: EntryKind) -> Entry {
-    Entry {
-        id: serde_json::from_value::<EntryId>(serde_json::json!(id)).expect("an entry id"),
-        at: SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(5),
+    Entry::new(
+        serde_json::from_value::<EntryId>(serde_json::json!(id)).expect("an entry id"),
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(5),
         kind,
-        uuid: None,
-        follows: None,
-    }
+    )
 }
 
 fn question(request_id: Option<&str>) -> EntryKind {
@@ -112,6 +121,7 @@ fn question(request_id: Option<&str>) -> EntryKind {
             },
         ],
         state: RequestState::Pending,
+        answered_by: None,
     })
 }
 
@@ -121,6 +131,7 @@ fn plan(request_id: Option<&str>) -> EntryKind {
         tool_call: "call-p".into(),
         plan: "1. build\n2. test".into(),
         state: RequestState::Pending,
+        answered_by: None,
     })
 }
 
@@ -159,6 +170,7 @@ fn busy_thread() -> Thread {
             text: "look".into(),
             attachments: vec![image(), image()],
             message_id: None,
+            actor: None,
         }),
     );
     put(
@@ -355,12 +367,14 @@ fn one_image_is_counted_in_the_singular_and_none_leaves_the_text() {
         text: "see".into(),
         attachments: vec![image()],
         message_id: None,
+        actor: None,
     };
     assert_eq!(user_text(&one), ide_companion::with_images("see", t("1 Bild")));
     let plain = UserMessage {
         text: "plain".into(),
         attachments: Vec::new(),
         message_id: None,
+        actor: None,
     };
     assert_eq!(user_text(&plain), "plain");
 }
@@ -377,7 +391,11 @@ fn every_permission_option_becomes_a_choice() {
         PermissionOption::Deny,
         PermissionOption::DenyAlways,
     ];
-    let choices: Vec<Choice> = options.iter().enumerate().map(|(n, o)| permission(n, o)).collect();
+    let choices: Vec<Choice> = options
+        .iter()
+        .enumerate()
+        .filter_map(|(n, o)| permission(n, o))
+        .collect();
     assert_eq!(
         choices
             .iter()
@@ -455,9 +473,9 @@ fn questions_take_the_answers_or_one_text() {
 fn a_plan_is_approved_rejected_or_revised() {
     let asked = entry(4, plan(Some("p-1")));
     let reply = |choice, text| match answer(&asked, "codex", &given(choice, text, &[])) {
-        Some(Command::AnswerPlan { request, reply }) => {
+        Some(Command::AnswerPlan { request, answer }) => {
             assert_eq!(request, "p-1");
-            Some(reply)
+            Some(answer)
         }
         _ => None,
     };
@@ -472,7 +490,7 @@ fn a_plan_is_approved_rejected_or_revised() {
     assert!(matches!(
         answer(&asked, "claude", &given(CANCEL_CHOICE, None, &[])),
         Some(Command::AnswerPlan {
-            reply: PlanAnswer::Revise(None),
+            answer: PlanAnswer::Revise(None),
             ..
         })
     ));
@@ -487,4 +505,30 @@ fn a_declined_question_tells_the_agent_for_each_of_its_questions() {
     };
     assert_eq!(answers.len(), 2);
     assert!(answers.iter().all(|a| a.answer == DECLINED_ANSWER));
+}
+
+#[test]
+fn a_warning_of_the_session_is_a_line_so_the_user_can_stop_once_more() {
+    let mut thread = Thread::new(ide_thread::ThreadId::from("t"), "claude", "/work");
+    for (level, text) in [(InfoLevel::Notice, "quiet"), (InfoLevel::Warning, "stop once more")] {
+        let text = text.into();
+        put(&mut thread, EntryKind::Notice(Notice::Info { level, text }));
+    }
+    let lines: Vec<_> = (view("s", "w", &thread).lines.into_iter())
+        .map(|line| (line.role, line.text))
+        .collect();
+    assert_eq!(lines, [(Role::Notice, "stop once more".to_owned())]);
+}
+
+#[test]
+fn an_entry_or_notice_of_a_newer_version_is_a_neutral_line_that_asks_for_nothing() {
+    let mut thread = Thread::new(ide_thread::ThreadId::from("t"), "claude", "/work");
+    for newer in [r#"{"hologram":{"depth":3}}"#, r#"{"notice":{"foreseen":7}}"#] {
+        put(&mut thread, serde_json::from_str(newer).expect("an entry"));
+    }
+    let shown = view("s", "w", &thread);
+    let text = "Dieser Eintrag braucht eine neuere Version der App.".to_owned();
+    let lines: Vec<_> = (shown.lines.into_iter()).map(|line| (line.role, line.text)).collect();
+    assert_eq!(lines, [(Role::Notice, text.clone()), (Role::Notice, text)]);
+    assert!(shown.requests.is_empty());
 }

@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP:n kautta palvelimeen ei voi kirjautua.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP:n kautta palvelinta ei voi yhdistää uudelleen.";
 "Eigener Agent" = "Oma agentti";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Agentti ei reagoi pysäytykseen. Lopeta se pysäyttämällä uudelleen. Seuraava viesti jatkaa keskustelua.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Agentti ei reagoi pysäytykseen. Lopeta se pysäyttämällä uudelleen. Tämä agentti ei voi jatkaa keskustelua sen jälkeen; se jää näkyviin.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Agentti lopetettiin. Seuraava viesti jatkaa keskustelua.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Agentti lopetettiin. Se ei voi jatkaa tätä keskustelua; seuraava viesti aloittaa uuden.";
+"Der Agent hat die Nachricht nicht angenommen." = "Agentti ei ottanut viestiä vastaan.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On epäselvää, ottiko agentti viestin vastaan. Tarkista keskustelu, ennen kuin lähetät viestin uudelleen.";

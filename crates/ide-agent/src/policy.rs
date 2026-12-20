@@ -8,9 +8,10 @@ mod widen;
 
 pub use hard::Forbidden;
 pub(crate) use hard::{Places, forbidden};
+use ide_core::unknown::{readable, readable_value};
 pub use ide_thread::shell::{Destructive, destructive_git};
 use ide_thread::shell::{segments, words};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 pub use widen::{Grant, Widen};
 
 /// Which tools the model is offered.
@@ -165,14 +166,27 @@ pub enum Reason {
     Destructive(Destructive),
 }
 
+/// Reads a profile; one this version does not know gives the fewest rights.
+fn known_profile<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Profile, D::Error> {
+    readable_value(deserializer).map(|profile| profile.unwrap_or(Profile::Ask))
+}
+
+/// Reads an approval mode; one this version does not know asks the most.
+fn known_approval<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Approval, D::Error> {
+    readable_value(deserializer).map(|approval| approval.unwrap_or(Approval::Manual))
+}
+
 /// The thread's settings that decide.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Policy {
+    #[serde(deserialize_with = "known_profile")]
     pub profile: Profile,
+    #[serde(deserialize_with = "known_approval")]
     pub approval: Approval,
     /// Whether the thread's sandbox is on: no paths beyond the project and the allowed folders, no network.
     pub sandbox: bool,
     /// The rules stored for the project.
+    #[serde(deserialize_with = "readable")]
     pub rules: Vec<Rule>,
     /// Whether the thread works on a Software Factory order, whose sandbox is never widened.
     #[serde(default)]

@@ -20,10 +20,10 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
-use crate::leitstand::remote::Read;
+use crate::leitstand::remote::{Read, new_id};
 use crate::leitstand::{Back, Command};
 use crate::window::WindowController;
-use ide_leitstand::wire::Call;
+use ide_leitstand::wire::{Call, Ordered, ReviewFiles};
 
 /// Puts the Leitstand panel of the window's folder in place.
 pub(crate) fn attach(controller: &WindowController) {
@@ -80,7 +80,7 @@ impl Orders {
 fn command(kind: InputKind) -> Option<Command> {
     Some(match kind {
         InputKind::Approve(id) => Command::Approve(id),
-        InputKind::CommentSpec(id, text) => Command::CommentSpec(id, text),
+        InputKind::CommentSpec(id, text) => Command::CommentSpec { order: id, text },
         InputKind::DiffOpened(id) => Command::DiffOpened(id),
         InputKind::Accept {
             order,
@@ -111,9 +111,9 @@ fn command(kind: InputKind) -> Option<Command> {
             rejected,
             texts,
         },
-        InputKind::BackToBuilder(id, text) => Command::BackToBuilder(id, text),
-        InputKind::ChangeCriteria(id, text) => Command::ChangeCriteria(id, text),
-        InputKind::ChangeOption(id, change) => Command::ChangeOption(id, change),
+        InputKind::BackToBuilder(id, text) => Command::BackToBuilder { order: id, text },
+        InputKind::ChangeCriteria(id, text) => Command::ChangeCriteria { order: id, text },
+        InputKind::ChangeOption(id, change) => Command::ChangeOption { order: id, change },
         InputKind::ByHand(id) => Command::ByHand(id),
         InputKind::BackToLeitstand(id) => Command::BackToLeitstand(id),
         InputKind::Edited(id) => Command::Edited(id),
@@ -149,7 +149,7 @@ fn not_now() -> Vec<Refusal> {
 impl Orders {
     /// What the server last answered to the read `call` while the orders run there, asking it again off the main
     /// thread (E430); `None` while they run here.
-    fn read<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> Call) -> Option<Read<T>> {
+    fn read<T: ide_leitstand::wire::Kept>(&self, call: impl FnOnce() -> Call) -> Option<Read<T>> {
         let call = call();
         (self.0)
             .with(|cx| {
@@ -159,7 +159,7 @@ impl Orders {
     }
 
     /// As [`Orders::read`], `Some(None)` while no answer came.
-    fn served<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> Call) -> Option<Option<T>> {
+    fn served<T: ide_leitstand::wire::Kept>(&self, call: impl FnOnce() -> Call) -> Option<Option<T>> {
         self.read(call).map(Read::answer)
     }
 
@@ -232,15 +232,21 @@ impl ide_ui_factory::OrdersHost for Orders {
     }
 
     fn order(&self, root: &Path, order: &OrderId) -> Option<Detail> {
-        if let Some(detail) = self.served(|| Call::Detail(root.into(), order.clone())) {
+        if let Some(detail) = self.served(|| Call::Detail {
+            root: root.into(),
+            order: order.clone(),
+        }) {
             return detail.flatten();
         }
         self.0.with(|cx| cx.leitstand().detail(root, order)).flatten()
     }
 
     fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)> {
-        if let Some(files) = self.served(|| Call::ReviewFiles(root.into(), order.clone())) {
-            return files.unwrap_or_default();
+        if let Some(files) = self.served(|| Call::ReviewFiles {
+            root: root.into(),
+            order: order.clone(),
+        }) {
+            return files.map_or_else(Vec::new, |ReviewFiles(files)| files);
         }
         self.0
             .with(|cx| crate::leitstand::review_files(cx.leitstand(), root, order))
@@ -255,7 +261,12 @@ impl ide_ui_factory::OrdersHost for Orders {
     }
 
     fn notices(&self, root: &Path) -> ide_ui_factory::FolderNotices {
-        if let Some(blocked) = crate::leitstand::remote::why_not(root) {
+        let not_taken = || {
+            (self.0)
+                .with(|cx| crate::leitstand::remote::not_taken(cx, root))
+                .flatten()
+        };
+        if let Some(blocked) = crate::leitstand::remote::why_not(root).or_else(not_taken) {
             return ide_ui_factory::FolderNotices {
                 blocked: Some(blocked),
                 ..ide_ui_factory::FolderNotices::default()
@@ -295,14 +306,21 @@ impl ide_ui_factory::OrdersHost for Orders {
 impl ide_ui_factory::CommandsHost for Orders {
     fn new_order(&self, root: &Path, order: NewOrder, then: Then<Result<OrderId, Vec<Refusal>>>) {
         let then =
-            move |started: Option<Result<OrderId, Vec<Refusal>>>| then(started.unwrap_or_else(|| Err(not_now())));
-        let Some(then) = self.commanded(|| Call::New(root.into(), Box::new(order.clone())), then) else {
+            move |started: Option<Ordered>| then(started.map_or_else(|| Err(not_now()), |Ordered(started)| started));
+        let Some(then) = self.commanded(
+            || Call::New {
+                root: root.into(),
+                order: Box::new(order.clone()),
+                once: new_id(),
+            },
+            then,
+        ) else {
             return;
         };
         let started = (self.0)
             .with(|cx| cx.leitstand().command(&**cx, root, Command::New(order)))
             .flatten();
-        then(Some(started.ok_or_else(not_now)));
+        then(Some(Ordered(started.ok_or_else(not_now))));
     }
 
     fn send(&self, root: &Path, kind: InputKind, then: Then<Vec<Refusal>>) {
@@ -333,7 +351,10 @@ impl ide_ui_factory::CommandsHost for Orders {
     }
 
     fn check_issue(&self, root: &Path, order: &OrderId) {
-        if !self.told(|| Call::CheckIssue(root.into(), order.clone())) {
+        if !self.told(|| Call::CheckIssue {
+            root: root.into(),
+            order: order.clone(),
+        }) {
             self.0.with(|cx| cx.leitstand().check_issue(root, order));
         }
     }
@@ -343,7 +364,14 @@ impl Orders {
     /// Runs the user's `command` on the factory of `root`, wherever it runs; `then` hears what its step refused.
     fn run(&self, root: &Path, command: Command, then: Then<Vec<Refusal>>) {
         let then = move |refused: Option<Vec<Refusal>>| then(refused.unwrap_or_else(not_now));
-        let Some(then) = self.commanded(|| Call::Command(root.into(), command.clone()), then) else {
+        let Some(then) = self.commanded(
+            || Call::Command {
+                root: root.into(),
+                command: command.clone(),
+                once: new_id(),
+            },
+            then,
+        ) else {
             return;
         };
         let refused = (self.0).with(|cx| {
@@ -391,7 +419,10 @@ impl ide_ui_factory::DraftsHost for Orders {
     }
 
     fn save_draft(&self, root: &Path, draft: Draft) {
-        if !self.told(|| Call::SaveDraft(root.into(), draft.clone())) {
+        if !self.told(|| Call::SaveDraft {
+            root: root.into(),
+            draft: draft.clone(),
+        }) {
             self.0
                 .with(|cx| crate::leitstand::save_draft(cx.leitstand(), root, draft));
         }
@@ -399,7 +430,14 @@ impl ide_ui_factory::DraftsHost for Orders {
 
     fn keep_file(&self, root: &Path, draft: &str, file: KeptFile, then: Then<Option<std::path::PathBuf>>) {
         let then = move |kept: Option<Option<std::path::PathBuf>>| then(kept.flatten());
-        let Some(then) = self.commanded(|| Call::KeepFile(root.into(), draft.to_string(), file.clone()), then) else {
+        let Some(then) = self.commanded(
+            || Call::KeepFile {
+                root: root.into(),
+                draft: draft.to_string(),
+                file: file.clone(),
+            },
+            then,
+        ) else {
             return;
         };
         let kept = (self.0).with(|cx| crate::leitstand::keep_file(cx.leitstand(), root, draft, &file));
@@ -407,14 +445,21 @@ impl ide_ui_factory::DraftsHost for Orders {
     }
 
     fn discard_draft(&self, root: &Path, draft: &str) {
-        if !self.told(|| Call::DiscardDraft(root.into(), draft.to_string())) {
+        if !self.told(|| Call::DiscardDraft {
+            root: root.into(),
+            draft: draft.to_string(),
+        }) {
             self.0
                 .with(|cx| crate::leitstand::discard_draft(cx.leitstand(), root, draft));
         }
     }
 
     fn start_draft(&self, root: &Path, draft: Draft) {
-        if !self.told(|| Call::StartDraft(root.into(), draft.clone())) {
+        if !self.told(|| Call::StartDraft {
+            root: root.into(),
+            draft: draft.clone(),
+            once: new_id(),
+        }) {
             self.0
                 .with(|cx| crate::leitstand::start_draft(cx.leitstand(), root, draft));
         }
@@ -475,7 +520,10 @@ impl ide_ui_factory::OpenHost for Orders {
             if !crate::leitstand::remote::served(cx) {
                 return reveal(cx, cx.leitstand().worktree(root, order));
             }
-            let call = Call::Worktree(root.into(), order.clone());
+            let call = Call::Worktree {
+                root: root.into(),
+                order: order.clone(),
+            };
             crate::leitstand::remote::call_then(cx, call, move |cx, answer| {
                 reveal(
                     cx,
@@ -590,7 +638,10 @@ impl ide_ui_factory::ViewsHost for Orders {
         then: std::rc::Rc<dyn Fn(ide_ui_factory::SpecAction)>,
     ) -> Option<Retained<objc2_app_kit::NSView>> {
         // The factory's text is the file's: the specification's file is written from it after the step's log.
-        let markdown = match self.served::<Option<String>>(|| Call::Spec(root.into(), order.clone())) {
+        let markdown = match self.served::<Option<String>>(|| Call::Spec {
+            root: root.into(),
+            order: order.clone(),
+        }) {
             Some(spec) => spec.flatten(),
             None => self
                 .0

@@ -38,9 +38,9 @@ impl Unpainted {
         self.add(first..new_end + 1);
     }
 
-    /// Takes out the lines of `lines` and returns the stretch they span.
-    pub(super) fn take_in(&mut self, lines: &Range<usize>) -> Option<Range<usize>> {
-        let mut taken: Option<Range<usize>> = None;
+    /// Takes out the lines of `lines` and returns them.
+    pub(super) fn take_in(&mut self, lines: &Range<usize>) -> Vec<Range<usize>> {
+        let mut taken = Vec::new();
         let mut kept = Vec::with_capacity(self.0.len() + 1);
         for range in std::mem::take(&mut self.0) {
             let (start, end) = (range.start.max(lines.start), range.end.min(lines.end));
@@ -48,7 +48,7 @@ impl Unpainted {
                 kept.push(range);
                 continue;
             }
-            taken = Some(taken.map_or(start..end, |t| t.start.min(start)..t.end.max(end)));
+            taken.push(start..end);
             kept.extend(
                 [range.start..start, end..range.end]
                     .into_iter()
@@ -89,9 +89,13 @@ mod tests {
         assert!(!lines.meets(&(25..30)) && !lines.meets(&(0..10)) && !lines.meets(&(40..50)));
         lines.add(5..31);
         assert_eq!(lines.0, one(5..40));
-        assert_eq!(lines.take_in(&(12..18)), Some(12..18));
+        assert_eq!(lines.take_in(&(12..18)), one(12..18));
         assert_eq!(lines.0, [5..12, 18..40]);
-        assert_eq!(lines.take_in(&(0..100)), Some(5..40));
+        assert_eq!(
+            lines.take_in(&(0..100)),
+            [5..12, 18..40],
+            "not the lines between, which are painted"
+        );
         assert!(lines.is_empty());
     }
 

@@ -36,7 +36,7 @@ impl Setup {
             make_folder: false,
             trust: false,
         };
-        self.tabs.create(new, self.dir.path(), Asker::Client).unwrap().0
+        self.tabs.create(new, self.dir.path(), &Asker::client()).unwrap().0
     }
 }
 
@@ -66,7 +66,7 @@ fn a_relative_folder_is_below_home_and_a_new_one_is_made() {
         make_folder: true,
         trust: true,
     };
-    let (made, untrusted) = setup.tabs.create(new, setup.dir.path(), Asker::Client).unwrap();
+    let (made, untrusted) = setup.tabs.create(new, setup.dir.path(), &Asker::client()).unwrap();
     assert!(setup.dir.path().join("fresh").is_dir());
     assert_eq!(made.name, "Neu");
     assert!(made.trusted && untrusted.is_none());
@@ -77,7 +77,7 @@ fn a_relative_folder_is_below_home_and_a_new_one_is_made() {
         trust: false,
     };
     assert!(matches!(
-        setup.tabs.create(missing, setup.dir.path(), Asker::Client),
+        setup.tabs.create(missing, setup.dir.path(), &Asker::client()),
         Err(Refusal::Refused(_))
     ));
 }
@@ -110,25 +110,71 @@ fn trust_is_the_servers_and_changes_the_list() {
     let app = setup.create(&setup.folder("app"));
     assert!(!app.trusted);
     let before = setup.tabs.list().revision;
-    setup.tabs.set_trusted(&app.id, true, Asker::Client).unwrap();
+    setup.tabs.set_trusted(&app.id, true, &Asker::client()).unwrap();
     let list = setup.tabs.list();
-    assert!(list.workspaces[0].trusted && !list.workspaces[0].trusted_on_phone);
+    assert!(list.workspaces[0].trusted && !list.workspaces[0].trusted_on_phone());
     assert_eq!(list.revision, before + 1);
     assert_eq!(setup.tabs.kept().order_folders(), std::slice::from_ref(&app.folder));
-    setup.tabs.set_trusted(&app.id, true, Asker::Phone).unwrap();
+    setup
+        .tabs
+        .set_trusted(
+            &app.id,
+            true,
+            &Asker::phone(ide_core::actor::Actor::of(ide_core::actor::PHONE)),
+        )
+        .unwrap();
     let list = setup.tabs.list();
     assert!(
-        list.workspaces[0].trusted_on_phone,
+        list.workspaces[0].trusted_on_phone(),
         "the Mac sees that the iPhone trusted it"
     );
     assert_eq!(list.revision, before + 2);
-    setup.tabs.set_trusted(&app.id, false, Asker::Client).unwrap();
+    setup.tabs.set_trusted(&app.id, false, &Asker::client()).unwrap();
     let entry = &setup.tabs.list().workspaces[0];
-    assert!(!entry.trusted && !entry.trusted_on_phone);
+    assert!(!entry.trusted && !entry.trusted_on_phone());
     assert_eq!(
-        setup.tabs.set_trusted("unknown", true, Asker::Client),
+        setup.tabs.set_trusted("unknown", true, &Asker::client()),
         Err(Refusal::Unknown)
     );
+}
+
+#[test]
+fn a_home_folder_is_never_trusted_but_runs_new_work_once_the_user_says_so() {
+    let setup = Setup::new("owned-home");
+    let home = std::fs::canonicalize(ide_core::home()).unwrap();
+    let entry = setup.create(&home);
+    let runs = || setup.tabs.find(&entry.id).unwrap().runs();
+    assert!(!runs());
+    let before = setup.tabs.list().revision;
+    setup.tabs.set_trusted(&entry.id, true, &Asker::client()).unwrap();
+    assert!(runs());
+    assert!(
+        !setup.tabs.list().workspaces[0].trusted,
+        "its hooks and settings stay without trust (E22)"
+    );
+    assert_eq!(setup.tabs.list().revision, before + 1, "the clients hear of it");
+    let again = Tabs::default();
+    again.use_trust(Arc::new(Remembered::default()));
+    again.keep_in(setup.dir.path().join("server-state.json"));
+    assert!(again.find(&entry.id).unwrap().runs(), "also after a restart");
+    setup.tabs.set_trusted(&entry.id, false, &Asker::client()).unwrap();
+    assert!(!runs());
+    let new = NewWorkspace {
+        folder: home,
+        name: None,
+        make_folder: false,
+        trust: true,
+    };
+    let (_, untrusted) = setup
+        .tabs
+        .create(
+            new,
+            setup.dir.path(),
+            &Asker::phone(ide_core::actor::Actor::of(ide_core::actor::PHONE)),
+        )
+        .unwrap();
+    assert_eq!(untrusted, None);
+    assert!(runs(), "as each client allows it");
 }
 
 #[test]
@@ -170,7 +216,7 @@ fn a_report_updates_the_list_but_never_adds_to_it() {
         accounts: None,
     };
     let before = setup.tabs.list().revision;
-    setup.tabs.report(1, ide_wire::SESSIONS_PROTOCOL, report);
+    setup.tabs.report(1, report);
     let list = setup.tabs.list();
     assert_eq!(list.revision, before, "a report changes no name and adds nothing");
     assert_eq!(list.workspaces[0].name, "app");
@@ -190,7 +236,7 @@ fn a_report_updates_the_list_but_never_adds_to_it() {
 fn a_tab_the_iphone_opens_lands_in_the_workspace_of_the_list() {
     let setup = Setup::new("owned-opened");
     let app = setup.create(&setup.folder("app"));
-    let tab = Tab::pending(Kind::Terminal, "zsh", Backing::Terminal(4), None, None);
+    let tab = Tab::new(Kind::Terminal, "zsh", Backing::Terminal(4), None, None);
     setup.tabs.opened(&app.folder, tab);
     let kept = setup.tabs.kept();
     assert_eq!(kept.workspaces.len(), 1);
@@ -238,7 +284,7 @@ fn a_damaged_file_is_put_aside_and_the_last_good_one_read() {
         make_folder: false,
         trust: false,
     };
-    setup_tabs.create(new, dir.path(), Asker::Client).unwrap();
+    setup_tabs.create(new, dir.path(), &Asker::client()).unwrap();
     let good = Tabs::default();
     good.use_trust(Arc::new(Remembered::default()));
     good.keep_in(file.clone());

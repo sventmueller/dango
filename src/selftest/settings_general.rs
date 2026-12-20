@@ -3,7 +3,7 @@
 //! of the Terminal tab; the open window follows the interface size its stepper stores; the Agents tab lists the agents
 //! again when they change while it is open, in a page as tall as the list; a change of the CI settings from elsewhere
 //! reaches the open window; the own agent keeps and forgets its rules, endpoints and keys and starts on the service
-//! that has a key.
+//! that has a key; a new iPhone is asked about and, refused, listed on the Server page, where it can be let in.
 
 use ide_core::settings::{Key, SearchEngine, Settings, keys};
 use objc2::rc::Retained;
@@ -12,7 +12,9 @@ use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_app_kit::{NSApplication, NSButton, NSControl, NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSView};
 
 use super::helpers::wait_until;
-use super::{check, finish, give_up};
+use super::{check, give_up};
+
+mod iphones;
 
 const NAME: &str = "settings-general";
 
@@ -374,7 +376,7 @@ fn agents() {
             format!("{rows:?}"),
         );
         own_agent();
-        finish(NAME);
+        iphones::asks();
     });
 }
 

@@ -45,6 +45,7 @@ pub fn user_frame(message: &UserMessage, uuid: &str, there: Option<&PathMap>) ->
                 "type": "text",
                 "text": ide_thread::external_text(source, text),
             })),
+            Attachment::Unknown(_) => {}
         }
     }
     let mut content = vec![json!({ "type": "text", "text": text })];
@@ -125,6 +126,7 @@ mod tests {
             text: "Look".into(),
             attachments: vec![file("a.rs"), file("/Users/me/copy/b.rs"), file("/Users/me/c.pdf")],
             message_id: None,
+            actor: None,
         };
         let map = PathMap::new("/Users/me/copy", "/srv/app");
         let frame = user_frame(&message, "u-1", Some(&map));
@@ -164,6 +166,7 @@ mod tests {
                 },
             ],
             message_id: None,
+            actor: None,
         };
         let frame = user_frame(&message, "u-1", None);
         assert_eq!(frame["type"], "user");

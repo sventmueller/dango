@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Bản cập nhật đã được cài đặt, nhưng máy chủ vẫn chạy phiên bản cũ.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Khởi động lại sẽ kết thúc những gì đang chạy trong đó: {}.";
 "Jetzt neu starten" = "Khởi động lại ngay";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Các terminal, tác nhân và phiếu công việc đang chạy sẽ kết thúc cùng với nó.";
-"Später" = "Để sau";
 "Wenn fertig" = "Khi xong";
 "{} Server auf {} neu starten?" = "Khởi động lại máy chủ {} trên {}?";
 "{} Server auf {} nicht neu gestartet" = "Chưa khởi động lại máy chủ {} trên {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Hiện máy chủ không thể cho biết tất cả những gì đang chạy trong đó; khởi động lại sẽ kết thúc chúng.";

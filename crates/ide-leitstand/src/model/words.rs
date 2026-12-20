@@ -47,6 +47,7 @@ pub fn risk(class: RiskClass) -> &'static str {
 
 /// How a condition looks: its shape and words, never its colour alone (E101).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Tone {
     /// The factory works on it.
     Running,

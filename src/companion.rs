@@ -2,7 +2,7 @@
 //! it on, and the orders and CI only Dango has (`orders`, `ci`), which the shared crate reaches through the app's host.
 
 mod ci;
-mod grant;
+pub(crate) mod grant;
 pub(crate) mod served;
 pub(crate) use ide_server::factory::order_core;
 mod orders;
@@ -26,7 +26,7 @@ pub(crate) use ide_ui_companion::entitled;
 pub(crate) const ENABLED: Key<bool> = Key::user("iphoneCompanion", Sharing::PerMac, || false);
 
 /// The settings of the iPhone link, for the registry of every setting.
-pub(crate) const SETTINGS: &[Declared] = &[ENABLED.declared()];
+pub(crate) const SETTINGS: &[Declared] = &[ENABLED.declared(), grant::PHONES.declared()];
 
 /// Starts the link as the app launched, if the user turned it on.
 pub(crate) fn launched(mtm: MainThreadMarker) {
