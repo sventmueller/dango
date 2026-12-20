@@ -138,7 +138,7 @@ impl Git {
         Section {
             header: Some(t("Änderungen").to_owned()),
             footer: (!view.trusted)
-                .then(|| t("Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust.").to_owned()),
+                .then(|| t("Commit und Push gehen nur in einem Ordner, dem du vertraust.").to_owned()),
             rows,
         }
     }

@@ -1,7 +1,10 @@
+use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_leitstand::wire;
 use ide_wire::{Call, ClientKind, Endpoint, Event, Reply};
+use serde_json::{Value, json};
 
 use super::*;
 use crate::Client;
@@ -21,8 +24,8 @@ struct Echo {
 }
 
 impl Factory for Echo {
-    fn call(&self, client: u64, call: String, answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        answer(Some(format!("{client}:{call}")));
+    fn call(&self, call: wire::Call, answer: Answer) {
+        answer(Content::of(&call).ok());
     }
 
     fn client_left(&self, client: u64) {
@@ -42,11 +45,47 @@ fn until(what: impl Fn() -> bool) {
 }
 
 #[test]
-fn a_server_without_a_factory_answers_nothing() {
-    let (_dir, endpoint, _hub) = server("factory-none");
+fn a_server_without_a_factory_knows_no_orders() {
+    let (_dir, endpoint, hub) = server("factory-none");
     let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
-    let reply = client.call(Call::Factory("\"running\"".into()), WAIT).unwrap();
-    assert_eq!(reply, Reply::Answer(None));
+    assert!(!client.can(ORDERS), "it does not name what it has not (E481)");
+    let asked = client.addon(ORDERS, &wire::Call::Running, WAIT);
+    assert!(
+        matches!(asked, Err(crate::AskError::Unsupported(_))),
+        "the client does not even ask: {asked:?}"
+    );
+    let refused = hub
+        .read_factory_call(&Content::of(&wire::Call::Running).unwrap())
+        .expect_err("no factory reads it");
+    assert!(refused.is(refusal::UNKNOWN), "{refused:?}");
+}
+
+#[test]
+fn a_call_the_factory_does_not_know_or_cannot_read_is_refused_as_every_other() {
+    let (_dir, endpoint, hub) = server("factory-strange");
+    let ask = |method: &str, params: &Value| {
+        let stream = endpoint.connect().unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+        let mut said = |id: u64, method: &str, params: &Value| -> Value {
+            let call = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
+            write!(&stream, "Content-Length: {}\r\n\r\n{call}", call.len()).unwrap();
+            let answer = ide_process::framing::read(&mut reader).unwrap().unwrap();
+            serde_json::from_slice(&answer).unwrap()
+        };
+        let hello = json!({"kind": "notebook", "version": "1", "protocols": {"oldest": 6, "newest": 6}});
+        said(1, "connection/hello", &hello);
+        said(2, method, params)["error"]["data"]["code"].clone()
+    };
+    let check = |known: &str| {
+        for once in [json!(null), json!("a-call")] {
+            assert_eq!(ask("orders/water", &json!({"once": once})), "unknown");
+            assert_eq!(ask("orders/new", &json!({"folder": 7, "once": once})), known);
+        }
+    };
+    check("unknown");
+    hub.set_factory(Arc::new(Echo::default()));
+    check("malformed");
 }
 
 #[test]
@@ -55,10 +94,10 @@ fn the_factory_answers_calls_and_hears_of_clients_leaving() {
     let echo = Arc::new(Echo::default());
     hub.set_factory(echo.clone());
     let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
-    let Reply::Answer(Some(text)) = client.call(Call::Factory("x".into()), WAIT).unwrap() else {
-        panic!("the factory answers");
-    };
-    assert!(text.ends_with(":x"));
+    let answer = client.addon(ORDERS, &wire::Call::Has("/w/app".into()), WAIT).unwrap();
+    let answer: Value = answer.expect("the factory answers").read().unwrap();
+    let expected = json!({"method": "has", "params": {"folder": "/w/app"}});
+    assert_eq!(answer, expected, "as a value, not as text (E483)");
     drop(client);
     until(|| !echo.left.lock().unwrap().is_empty());
     assert_eq!(echo.left.lock().unwrap().len(), 1, "the factory heard the client leave");
@@ -67,23 +106,19 @@ fn the_factory_answers_calls_and_hears_of_clients_leaving() {
 #[test]
 fn the_factory_asks_a_mac_client_and_takes_no_answer_without_one() {
     let (_dir, endpoint, hub) = server("factory-ask");
-    assert_eq!(hub.ask_factory("\"own_choice\""), None);
+    let ask = wire::Ask::Account("claude".into());
+    assert_eq!(hub.ask_factory(&ask), None);
     assert!(!hub.has_mac_client());
     let client = Arc::new(Client::connect(&endpoint, ClientKind::Mac, "1").unwrap());
     let replier = Arc::downgrade(&client);
-    client.on_event(move |event| {
-        if let Some(Event::FactoryAsk { id, ask }) = event {
-            let replier = replier.clone();
-            std::thread::spawn(move || {
-                if let Some(client) = replier.upgrade() {
-                    let answer = Some(format!("answered {ask}"));
-                    let _ = client.call(Call::Answer { id, answer }, WAIT);
-                }
-            });
+    client.on_question(move |question| {
+        if let Some(client) = replier.upgrade() {
+            client.answer(&question, Some(question.call.clone()));
         }
     });
     until(|| hub.has_mac_client());
-    assert_eq!(hub.ask_factory("q").as_deref(), Some("answered q"));
+    let answer = hub.ask_factory(&ask).expect("the client answers");
+    assert_eq!(answer.read::<wire::Ask>().unwrap(), ask, "the question as it was");
 }
 
 #[test]
@@ -93,14 +128,15 @@ fn the_factorys_events_reach_every_client() {
     let heard = Arc::new(Mutex::new(Vec::new()));
     let into = Arc::clone(&heard);
     client.on_event(move |event| {
-        if let Some(Event::Factory(text)) = event {
-            into.lock().unwrap().push(text);
+        if let Some(Event::Addon { addon, event }) = event {
+            into.lock().unwrap().push((addon, event.read::<wire::Event>().unwrap()));
         }
     });
     until(|| hub.has_mac_client());
-    hub.factory_event("changed".into());
+    let changed = wire::Event::Changed("/w/app".into());
+    hub.factory_event(&changed);
     until(|| !heard.lock().unwrap().is_empty());
-    assert_eq!(*heard.lock().unwrap(), vec!["changed".to_string()]);
+    assert_eq!(*heard.lock().unwrap(), vec![(ORDERS.to_owned(), changed)]);
 }
 
 #[test]
@@ -110,10 +146,10 @@ fn the_status_names_what_a_restart_would_end() {
     let Reply::Status(idle) = client.call(Call::Status, WAIT).unwrap() else {
         panic!("a status");
     };
-    assert_eq!(idle.running, Some(Vec::new()), "an idle server says so");
+    assert!(idle.is_idle(), "an idle server says so");
     hub.set_factory(Arc::new(Echo::default()));
     let Reply::Status(busy) = client.call(Call::Status, WAIT).unwrap() else {
         panic!("a status");
     };
-    assert_eq!(busy.running, Some(vec!["order".to_owned()]));
+    assert_eq!(busy.running, ["order"]);
 }

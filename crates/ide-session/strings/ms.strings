@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP tidak menawarkan daftar masuk ke pelayan.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP tidak dapat menyambung semula pelayan.";
 "Eigener Agent" = "Ejen Terbina Dalam";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Ejen tidak bertindak balas terhadap henti. Hentikan sekali lagi untuk menamatkannya. Mesej seterusnya meneruskan perbualan.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Ejen tidak bertindak balas terhadap henti. Hentikan sekali lagi untuk menamatkannya. Ejen ini tidak dapat meneruskan perbualan selepas itu; perbualan kekal kelihatan.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Ejen telah ditamatkan. Mesej seterusnya meneruskan perbualan.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Ejen telah ditamatkan. Ejen tidak dapat meneruskan perbualan ini; mesej seterusnya memulakan yang baharu.";
+"Der Agent hat die Nachricht nicht angenommen." = "Ejen tidak menerima mesej itu.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Tidak jelas sama ada ejen telah menerima mesej itu. Semak perbualan sebelum anda menghantarnya semula.";

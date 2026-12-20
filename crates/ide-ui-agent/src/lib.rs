@@ -50,7 +50,7 @@ mod figures;
 mod flow;
 mod format;
 mod header;
-#[cfg(feature = "headless")]
+#[cfg(any(test, feature = "headless"))]
 pub mod headless;
 mod host;
 mod in_view;
@@ -120,16 +120,18 @@ pub use cards::request::scope_name;
 pub use cards::{notice_text, window_name};
 #[cfg(feature = "checkpoints")]
 pub use checkpoint::{checkpoints_of, restore_checkpoint, with_checkpoints};
+pub use compose::{LastWrites, keep_for_next_start};
 pub use dialogs::remove_claude_rule;
-pub use driven::{Attach, Link, Sessions, Then, Unreached, Unsent, mismatch};
+pub use driven::{Attach, Link, Rested, Sessions, Sleeper, Then, Unreached, Unsent, mismatch};
 pub use field::{ComposeField, ComposerOwner, ComposerSetup};
 pub use format::{age, elapsed, percent, tokens};
-pub(crate) use format::{iso_time, short_age, time_of_day};
+pub(crate) use format::{short_age, time_of_day};
 pub use host::{
     AgentChoice, CheckpointsHost, ChoicesHost, ContextHost, DictatedField, Dictation, DictationHost, Hit, Host,
     OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost, ViewsHost, host, install, state,
 };
 pub use ide_ui_common::workspace_host::AgentStatus;
+pub use model::outbox::ASK_WITHIN;
 pub use outside::{ci_log, terminal_block};
 #[cfg(feature = "own-agent")]
 pub use own::{fill_menu as fill_own_menu, menu_choice as own_menu_choice};
@@ -142,7 +144,9 @@ pub use steer::{
 pub use stop::Stop;
 pub use tab::AgentTab;
 pub use tab_driven::{attach, retry_unclear, session_changed, session_fed, session_link_changed, session_resynced};
-pub use tab_parking::server_tab_runs;
+pub use tab_parking::{
+    server_tab_rests, server_tab_runs, session_needed, session_rested, session_rests, session_shown,
+};
 pub use text_size::{CHAT_FONT_MAX, CHAT_FONT_MIN, CHAT_FONT_SIZE, current as text_size, set_text_size};
 pub use ui::{framed, icon, insets, separator};
 pub use usage::{Window as UsageWindowShare, account_usage, ask_usage, learn_usage, learn_usage_soon};
@@ -579,6 +583,7 @@ fn remove(state: &State, key: AgentKey) {
     };
     if let Some(tab) = removed {
         tab.close();
+        tab.parking.close(&tab);
         host::host().thread_changed(&tab);
         if let Some(controller) = tab.controller() {
             plan::close_docs(state, &controller, key);

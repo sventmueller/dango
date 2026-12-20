@@ -6,12 +6,11 @@ use std::path::PathBuf;
 use ide_ui_agent::AgentKey;
 
 use super::agent::{controller_of, tab_of};
-use super::agent_actions::soon;
-use super::check;
+use super::agent_actions::{NAME, soon, stand_in};
+use super::{check, give_up};
 
-/// Clicks the link of the last answer once it shows and checks that the editor shows its file, then goes on with
-/// `then`.
-pub(super) fn link(root: PathBuf, key: AgentKey, then: impl FnOnce(PathBuf, AgentKey) + 'static) {
+/// Clicks the link of the last answer once it shows and checks that the editor shows its file, then switches the sandbox.
+pub(super) fn link(root: PathBuf, key: AgentKey) {
     let shown = move || {
         tab_of(key).is_some_and(|tab| {
             tab.timeline()
@@ -30,6 +29,28 @@ pub(super) fn link(root: PathBuf, key: AgentKey, then: impl FnOnce(PathBuf, Agen
             !before && open(),
             format!("open before {before}, clicked {clicked:?}"),
         );
-        then(root, key);
+        sandbox(root, key);
     });
+}
+
+/// The sandbox switch starts a resting session again with the sandbox on.
+fn sandbox(root: PathBuf, key: AgentKey) {
+    let Some(tab) = tab_of(key) else {
+        return give_up(NAME, "the AI tab is open");
+    };
+    let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
+    tab.toggle_sandbox();
+    soon(
+        "the session starts again with the sandbox",
+        move || !stand_in().args().is_empty() && tab_of(key).is_some_and(|t| t.probe().is_live()),
+        move || {
+            let args = stand_in().args().join(" ");
+            check(
+                "switching the sandbox on restarts the resting session with it",
+                args.contains("sandbox"),
+                args,
+            );
+            super::agent_sessions::panel(root, key);
+        },
+    );
 }

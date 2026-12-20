@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Via ACP kun je niet bij een server inloggen.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Via ACP kan een server niet opnieuw worden verbonden.";
 "Eigener Agent" = "Ingebouwde agent";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "De agent reageert niet op het stoppen. Stop nog een keer om hem te beëindigen. Het volgende bericht zet het gesprek voort.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "De agent reageert niet op het stoppen. Stop nog een keer om hem te beëindigen. Deze agent kan het gesprek daarna niet voortzetten; het blijft zichtbaar.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "De agent is beëindigd. Het volgende bericht zet het gesprek voort.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "De agent is beëindigd. Hij kan dit gesprek niet voortzetten; het volgende bericht begint een nieuw gesprek.";
+"Der Agent hat die Nachricht nicht angenommen." = "De agent heeft het bericht niet aangenomen.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Het is niet duidelijk of de agent het bericht heeft aangenomen. Bekijk het gesprek voordat je het bericht opnieuw verstuurt.";

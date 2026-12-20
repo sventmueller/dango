@@ -16,6 +16,7 @@
 
 mod bounded;
 mod remembered;
+mod turns;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -26,6 +27,7 @@ use zeroize::Zeroizing;
 
 pub use bounded::{Bounded, Read, keychain_lane};
 pub use remembered::Remembered;
+pub use turns::{Turn, Turns};
 
 /// errSecItemNotFound.
 #[cfg(target_vendor = "apple")]
@@ -76,11 +78,14 @@ pub trait SecretStore: Send + Sync {
     fn has(&self, account: &str) -> Result<bool, SecretError> {
         Ok(self.get(account)?.map(Zeroizing::new).is_some())
     }
+    /// The turn to change `account` by what is kept there, which everyone who does so through this store takes.
+    fn turn(&self, account: &str) -> Turn<'_>;
 }
 
 /// The login keychain under one service name.
 pub struct Keychain {
     service: String,
+    turns: Turns,
 }
 
 impl Keychain {
@@ -88,6 +93,7 @@ impl Keychain {
     pub fn new(service: &str) -> Keychain {
         Keychain {
             service: service.to_string(),
+            turns: Turns::default(),
         }
     }
 
@@ -115,6 +121,10 @@ impl SecretStore for Keychain {
             account,
             secret.as_bytes(),
         )?)
+    }
+
+    fn turn(&self, account: &str) -> Turn<'_> {
+        self.turns.take(account)
     }
 
     fn delete(&self, account: &str) -> Result<(), SecretError> {
@@ -155,6 +165,10 @@ impl SecretStore for Keychain {
     fn delete(&self, _account: &str) -> Result<(), SecretError> {
         Err(self.missing())
     }
+
+    fn turn(&self, account: &str) -> Turn<'_> {
+        self.turns.take(account)
+    }
 }
 
 #[cfg(not(target_vendor = "apple"))]
@@ -192,12 +206,17 @@ impl SecretStore for NotReady {
     fn delete(&self, _account: &str) -> Result<(), SecretError> {
         Err(NotReady::refused())
     }
+
+    fn turn(&self, _account: &str) -> Turn<'_> {
+        Turn::of_nothing()
+    }
 }
 
 /// Secrets kept in memory, for tests and the self-test, which leave the keychain alone.
 #[derive(Default)]
 pub struct Memory {
     secrets: Mutex<HashMap<String, Zeroizing<String>>>,
+    turns: Turns,
 }
 
 impl SecretStore for Memory {
@@ -219,6 +238,10 @@ impl SecretStore for Memory {
     fn delete(&self, account: &str) -> Result<(), SecretError> {
         self.secrets.lock_ignoring_poison().remove(account);
         Ok(())
+    }
+
+    fn turn(&self, account: &str) -> Turn<'_> {
+        self.turns.take(account)
     }
 
     fn has(&self, account: &str) -> Result<bool, SecretError> {

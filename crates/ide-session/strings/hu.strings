@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP-n keresztül nem lehet bejelentkezni egy szerverre.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP-n keresztül nem lehet újracsatlakoztatni egy szervert.";
 "Eigener Agent" = "Beépített ügynök";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Az ügynök nem reagál a leállításra. Állítsa le még egyszer a befejezéséhez. A következő üzenet folytatja a beszélgetést.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Az ügynök nem reagál a leállításra. Állítsa le még egyszer a befejezéséhez. Ez az ügynök ezután nem tudja folytatni a beszélgetést; az látható marad.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Az ügynök befejeződött. A következő üzenet folytatja a beszélgetést.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Az ügynök befejeződött. Nem tudja folytatni ezt a beszélgetést; a következő üzenet újat kezd.";
+"Der Agent hat die Nachricht nicht angenommen." = "Az ügynök nem fogadta el az üzenetet.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nem egyértelmű, hogy az ügynök elfogadta-e az üzenetet. Nézze meg a beszélgetést, mielőtt újra elküldi.";

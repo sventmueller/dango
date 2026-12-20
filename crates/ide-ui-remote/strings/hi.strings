@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "अपडेट इंस्टॉल हो गया है, लेकिन सर्वर अभी भी पुराने संस्करण पर चल रहा है।";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "रीस्टार्ट करने से वह सब बंद हो जाएगा जो अभी उसमें चल रहा है: {}।";
 "Jetzt neu starten" = "अभी रीस्टार्ट करें";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "चल रहे टर्मिनल, एजेंट और वर्क ऑर्डर उसके साथ ख़त्म हो जाते हैं।";
-"Später" = "बाद में";
 "Wenn fertig" = "पूरा होने पर";
 "{} Server auf {} neu starten?" = "{} सर्वर को {} पर रीस्टार्ट करें?";
 "{} Server auf {} nicht neu gestartet" = "{} सर्वर {} पर रीस्टार्ट नहीं हुआ";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "वह अभी यह नहीं बता सकता कि उसमें क्या-क्या चल रहा है; रीस्टार्ट करने से वह बंद हो जाएगा।";

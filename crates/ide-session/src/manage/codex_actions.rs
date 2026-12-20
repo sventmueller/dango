@@ -139,6 +139,7 @@ fn switch_plan(tab: &dyn ActionTab, session: &Session, on: bool, text: String) -
             text,
             attachments: Vec::new(),
             message_id: None,
+            actor: None,
         });
     }
     Ok(())
@@ -191,6 +192,7 @@ impl Actions for CodexActions {
             text: INIT.to_string(),
             attachments: Vec::new(),
             message_id: None,
+            actor: None,
         });
         done(Ok(()));
     }

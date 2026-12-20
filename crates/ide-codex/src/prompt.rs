@@ -25,7 +25,7 @@ pub(crate) fn input(message: &UserMessage, images: bool, launch: &Launch) -> Vec
             Attachment::Image { media_type, data, .. } if images => {
                 out.push(json!({"type": "image", "url": data_uri(media_type, data)}));
             }
-            Attachment::Image { .. } => {}
+            Attachment::Image { .. } | Attachment::Unknown(_) => {}
             Attachment::File { path, lines } => {
                 let full = launch.cwd.join(path);
                 out.push(text(file(&named(path), &full, &named(&full), *lines)));
@@ -82,6 +82,7 @@ mod tests {
                 },
             ],
             message_id: None,
+            actor: None,
         };
         let launch = Launch::new("codex", Vec::new(), dir.to_path_buf());
         let items = input(&message, true, &launch);

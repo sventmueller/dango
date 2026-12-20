@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use ide_companion::{Action, Session, Want};
 use splat_i18n::t;
 
-use super::carry::{Handled, refused};
+use super::carry::{Handled, refused, unknown};
+use super::open::not_trusted;
 use super::snapshot::workspace_of;
 use super::state::Ids;
 use crate::factory::{OrderAnswer, OrderCall};
@@ -115,7 +116,7 @@ pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled
         Action::NewOrder { workspace, text } => {
             let workspace = workspace_of(hub, ids, workspace)?;
             if !workspace.trusted {
-                return Some(refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut.")));
+                return Some(refused(not_trusted()));
             }
             if workspace.remote.is_some() {
                 return None;
@@ -127,11 +128,15 @@ pub(crate) fn carry_out(hub: &Hub, ids: &Ids, action: &Action) -> Option<Handled
         }
         _ => return None,
     };
+    let changes = matches!(call, OrderCall::Act { .. } | OrderCall::New(_));
     Some(match hub.orders(&root, call) {
         Some(OrderAnswer::Detail(detail)) => Handled::Detail(*detail),
         Some(OrderAnswer::Done) => Handled::Done,
         Some(OrderAnswer::Refused(why)) => Handled::Refused(why),
-        Some(OrderAnswer::Sessions(_)) | None => refused(t("Die Software Factory läuft für diesen Ordner nicht.")),
+        Some(OrderAnswer::Late) if changes => unknown(),
+        Some(OrderAnswer::Sessions(_) | OrderAnswer::Late) | None => {
+            refused(t("Die Software Factory läuft für diesen Ordner nicht."))
+        }
     })
 }
 

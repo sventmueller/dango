@@ -116,6 +116,7 @@ mod tests {
             options: Vec::new(),
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         }
     }
 

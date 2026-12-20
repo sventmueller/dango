@@ -11,7 +11,7 @@ use ide_git::{Policy, Repository};
 use splat_i18n::t;
 
 use super::carry::{Handled, refused};
-use super::open::{Place, place};
+use super::open::{Place, not_trusted, place};
 use super::state::{Agent, shown};
 use crate::bridge::Identity;
 use crate::hub::Hub;
@@ -67,11 +67,6 @@ pub(crate) fn summary(hub: &Hub, folder: &Path, trusted: bool) -> Option<ide_com
         let policy = if trusted { Policy::Trusted } else { Policy::Untrusted };
         shared::summary(&git.discover(folder, policy).ok()?)
     })
-}
-
-/// Why something that changes a folder the user does not trust was refused.
-pub(crate) fn not_trusted() -> &'static str {
-    t("Dem Ordner ist auf dem Mac noch nicht vertraut.")
 }
 
 /// The repository of `place`, with git from the login shell's environment.

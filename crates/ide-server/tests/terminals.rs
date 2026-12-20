@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ide_server::{Client, Hub};
-use ide_wire::{Call, ClientKind, Endpoint, Event, Message, Reply, TerminalProgram, TerminalSpec};
+use ide_wire::{Call, ClientKind, Endpoint, Event, Incoming, Message, Reply, TerminalProgram, TerminalSpec};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -40,8 +40,9 @@ fn spec(dir: &std::path::Path, script: &str) -> TerminalSpec {
 }
 
 fn open(client: &Client, spec: TerminalSpec) -> u64 {
-    match client.call(Call::OpenTerminal(spec), WAIT).unwrap() {
-        Reply::Terminal { id, .. } => id,
+    let once = ide_thread::ThreadId::new().to_string();
+    match client.call(Call::OpenTerminal { spec, once }, WAIT).unwrap() {
+        Reply::Terminal(opened) => opened.id,
         other => panic!("no terminal: {other:?}"),
     }
 }
@@ -71,15 +72,8 @@ impl View {
             .unwrap();
         let mut reader = BufReader::new(stream.try_clone().unwrap());
         let body = ide_process::framing::read(&mut reader).unwrap().unwrap();
-        match Message::from_body(&body).unwrap() {
-            Message::Reply {
-                id: 7,
-                reply: Reply::Attached,
-            } => {}
-            Message::Reply {
-                reply: Reply::Refused { reason },
-                ..
-            } => return Err(reason),
+        match Incoming::read(&body) {
+            Incoming::Reply { id: 7, reply } => drop(reply.0.map_err(|why| why.reason)?),
             other => panic!("unexpected {other:?}"),
         }
         stream.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
@@ -160,7 +154,7 @@ fn closing_ends_the_terminal_for_its_views_and_tells_the_clients() {
     let Reply::Terminals(listed) = client.call(Call::Terminals, WAIT).unwrap() else {
         panic!("no list")
     };
-    assert_eq!(listed.iter().map(|t| t.id).collect::<Vec<_>>(), vec![id]);
+    assert_eq!(listed.terminals.iter().map(|t| t.id).collect::<Vec<_>>(), vec![id]);
     let mut view = View::attach(&endpoint, id).unwrap();
     assert_eq!(client.call(Call::CloseTerminal { id }, WAIT).unwrap(), Reply::Done);
     assert_eq!(rx.recv_timeout(WAIT).unwrap(), id);
@@ -168,7 +162,7 @@ fn closing_ends_the_terminal_for_its_views_and_tells_the_clients() {
     let Reply::Terminals(listed) = client.call(Call::Terminals, WAIT).unwrap() else {
         panic!("no list")
     };
-    assert!(listed.is_empty());
+    assert!(listed.terminals.is_empty());
     assert!(
         View::attach(&endpoint, id).is_err(),
         "an ended terminal cannot be joined"

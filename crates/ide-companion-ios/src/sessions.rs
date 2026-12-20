@@ -421,8 +421,9 @@ impl SessionsController {
                 .into_super()
                 .into_super(),
             Kind::Terminal => {
-                let remote = self.ivars().workspace.remote.as_deref();
-                crate::terminal::controller(mtm, &session.id, &session.title, remote, self.ivars().demo).into_super()
+                let server = crate::direct::server_of(&self.ivars().workspace);
+                crate::terminal::controller(mtm, &session.id, &session.title, server.as_deref(), self.ivars().demo)
+                    .into_super()
             }
         };
         navigation.pushViewController_animated(&next, animated);
@@ -452,7 +453,7 @@ impl SessionsController {
         let (title, message, button, action) = match session.kind {
             Kind::Terminal => (
                 tf("„{}“ schließen?", &[&session.title]),
-                match self.ivars().workspace.remote.as_deref() {
+                match crate::direct::server_of(&self.ivars().workspace).as_deref() {
                     Some(server) => tf(
                         "Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet.",
                         &[server],
@@ -464,7 +465,7 @@ impl SessionsController {
             ),
             Kind::Agent => (
                 tf("„{}“ schließen?", &[&session.title]),
-                match self.ivars().workspace.remote.as_deref() {
+                match crate::direct::server_of(&self.ivars().workspace).as_deref() {
                     Some(server) => tf(
                         "Der Agent schließt auf {}. Woran er gerade arbeitet, bricht ab.",
                         &[server],
@@ -539,8 +540,8 @@ impl SessionsController {
             } else {
                 opens_at(&session, standing)
             };
-            let server = self.ivars().workspace.remote.as_deref();
-            let line = match (placeholder, session.status, server) {
+            let server = crate::direct::server_of(&self.ivars().workspace);
+            let line = match (placeholder, session.status, server.as_deref()) {
                 (true, ide_companion::Status::Failed, Some(server)) => tf(
                     "Der Thread wurde auf {} nicht geöffnet. Tippen zum Entfernen.",
                     &[server],

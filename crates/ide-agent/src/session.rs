@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use base64::Engine;
+use ide_agent_core::{Acceptance, Prompts};
 use ide_thread::{Change, EntryKind, Lane, Status, Thread, ThreadId, Update, UserMessage};
 
 use crate::Provider;
@@ -18,7 +19,7 @@ use crate::conversation::{Block, Message, Role};
 use crate::notes::Wording;
 use crate::policy::{Approval, Policy, Profile, Rule};
 use crate::prices::{Price, PriceTable};
-use crate::store::{self, LoadError, Stored, Totals};
+use crate::store::{self, LoadError, Store, Stored, Totals};
 use crate::workspace::Workspace;
 
 /// The agent's id in the thread index.
@@ -119,12 +120,17 @@ pub(crate) struct State {
     pub(crate) by_model: BTreeMap<String, Totals>,
     pub(crate) running: bool,
     pub(crate) closed: bool,
+    /// Another session took the conversation over, so a turn that still hangs here keeps nothing any more.
+    pub(crate) handed_on: bool,
     pub(crate) cancel: Cancel,
     pub(crate) asks: HashMap<String, Sender<Choice>>,
     /// The model's message of the running tool step is in the conversation but not yet in the store.
     pub(crate) step_unsaved: bool,
     /// Numbers the entries of the timeline.
     pub(crate) counter: u64,
+    prompts: Prompts,
+    /// The prompts in the conversation that no save took to the disk yet.
+    unkept: Vec<String>,
 }
 
 /// A compaction's notice, until the next answer tells how full the context window is after it.
@@ -143,7 +149,7 @@ pub(crate) struct Shared {
     pub(crate) workspace: Workspace,
     pub(crate) prices: PriceTable,
     pub(crate) max_tokens: Option<u64>,
-    pub(crate) store: Option<PathBuf>,
+    store: Option<Arc<Store>>,
     pub(crate) rules: Vec<(String, String)>,
     pub(crate) wording: Arc<dyn Wording>,
     pub(crate) reads: crate::tools::Reads,
@@ -171,8 +177,8 @@ impl Shared {
     }
 
     /// Puts the user's `message` into the conversation as the model reads it, with what is attached to it, and keeps
-    /// the conversation.
-    pub(crate) fn take_message(&self, message: &UserMessage) {
+    /// the conversation; the prompt `key` counts as taken once a save took it to the disk.
+    pub(crate) fn take_message(&self, key: &str, message: &UserMessage) {
         let text = with_attachments(message, &self.workspace);
         let mut content = vec![Block::text(&text)];
         content.extend(message.attachments.iter().filter_map(|attachment| match attachment {
@@ -193,16 +199,21 @@ impl Shared {
                     content,
                 }),
             }
+            state.unkept.push(key.to_owned());
         }
         self.save();
     }
 
-    /// Keeps the conversation where resuming finds it.
+    /// Keeps the conversation where resuming finds it, if there is such a place.
     pub(crate) fn save(&self) {
-        let Some(path) = &self.store else { return };
-        let stored = {
+        let mut keys = Vec::new();
+        let mut take = || {
             let state = self.lock();
-            Stored {
+            if state.handed_on {
+                return None;
+            }
+            keys.clone_from(&state.unkept);
+            Some(Stored {
                 version: 0,
                 title: state.thread.title().to_string(),
                 endpoint: state.provider.endpoint().id.clone(),
@@ -210,10 +221,29 @@ impl Shared {
                 messages: state.conversation.clone(),
                 totals: state.totals,
                 by_model: state.by_model.clone(),
-            }
+            })
         };
-        if let Err(error) = store::save(path, stored) {
-            (self.sink)(Event::Failed(error.to_string()));
+        let kept = match &self.store {
+            Some(store) => store.keep(take),
+            None => Ok(take().is_some()),
+        };
+        match kept {
+            Ok(true) => self.kept(&keys),
+            Ok(false) => {}
+            Err(error) => (self.sink)(Event::Failed(error.to_string())),
+        }
+    }
+
+    /// The prompts `keys` are on the disk with their conversation.
+    fn kept(&self, keys: &[String]) {
+        let settled = {
+            let mut state = self.lock();
+            state.unkept.retain(|key| !keys.contains(key));
+            let settle = |key: &String| state.prompts.settle(key, Acceptance::Taken);
+            keys.iter().map(settle).fold(false, |any, one| any | one)
+        };
+        if settled {
+            (self.sink)(Event::Changed(Vec::new()));
         }
     }
 }
@@ -272,10 +302,13 @@ impl Session {
             by_model: stored.by_model.clone(),
             running: false,
             closed: false,
+            handed_on: false,
             cancel: Cancel::new(),
             asks: HashMap::new(),
             step_unsaved: false,
             counter: 0,
+            prompts: Prompts::default(),
+            unkept: Vec::new(),
         };
         let session = Session {
             shared: Arc::new(Shared {
@@ -284,7 +317,7 @@ impl Session {
                 workspace: config.workspace,
                 prices: config.prices,
                 max_tokens: config.max_tokens,
-                store: config.store,
+                store: config.store.map(|path| Arc::new(Store::new(path))),
                 rules,
                 wording: config.wording,
                 reads: crate::tools::Reads::default(),
@@ -327,6 +360,16 @@ impl Session {
         self.shared.lock().running
     }
 
+    /// The key of the message sent last, by which [`Session::acceptance`] tells of it.
+    pub fn handed(&self) -> Option<String> {
+        self.shared.lock().prompts.newest().map(str::to_owned)
+    }
+
+    /// Whether the message `key` is on the disk, where resuming finds it.
+    pub fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.lock().prompts.get(key)
+    }
+
     /// Sends the user's message and runs the turn it starts on a thread of its own; `/compact`, with what to keep
     /// in mind after it, compacts the conversation instead (E42).
     pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
@@ -335,9 +378,10 @@ impl Session {
         }
         let cancel = self.begin()?;
         let key = self.shared.key("u");
+        self.shared.lock().prompts.hand(&key);
         let mut updates = vec![Update::Put {
             lane: Lane::Main,
-            key: Some(key),
+            key: Some(key.clone()),
             at: SystemTime::now(),
             entry: EntryKind::UserMessage(message.clone()),
         }];
@@ -348,13 +392,13 @@ impl Session {
         // Reading the attached files and writing the whole conversation wait for the disk, which the caller, the
         // main thread, must not; the turn's thread does both before its first request.
         let message = Arc::new(message);
-        let taken = message.clone();
+        let taken = (key.clone(), message.clone());
         let work = move |shared: &Shared, cancel: &Cancel| {
-            shared.take_message(&taken);
+            shared.take_message(&taken.0, &taken.1);
             crate::turn::run(shared, cancel);
         };
         if !self.spawn("own-agent-turn", work, cancel) {
-            self.shared.take_message(&message);
+            self.shared.take_message(&key, &message);
         }
         Ok(())
     }
@@ -362,6 +406,13 @@ impl Session {
     /// Compacts the conversation now, keeping `focus` in mind (E42).
     pub fn compact(&self, focus: Option<String>) -> Result<(), SessionError> {
         let cancel = self.begin()?;
+        let key = self.shared.key("c");
+        {
+            // Compacting runs in this process and leaves nothing a later start could take up.
+            let mut state = self.shared.lock();
+            state.prompts.hand(&key);
+            state.prompts.settle(&key, Acceptance::Taken);
+        }
         self.spawn(
             "own-agent-compact",
             move |shared, cancel| crate::turn::compact(shared, cancel, focus.as_deref()),
@@ -456,11 +507,71 @@ impl Session {
 
     /// Ends the session; a running turn is cancelled.
     pub fn stop(&self) {
-        let mut state = self.shared.lock();
-        state.closed = true;
-        state.cancel.cancel();
-        state.provider.close();
-        state.asks.clear();
+        self.shared.lock().close();
+    }
+
+    /// Applies `updates` to the thread, as a notice the app adds.
+    pub fn apply(&self, updates: Vec<Update>) {
+        self.shared.apply(updates);
+    }
+
+    /// Ends this session, whose turn does not stop, and goes on with its conversation in a new one that rests: the
+    /// turn keeps its thread until it returns, but nothing it still does reaches the conversation or the store.
+    pub fn renew(&self, sink: impl Fn(Event) + Send + Sync + 'static) -> Session {
+        let old = &self.shared;
+        let state = {
+            let mut state = old.lock();
+            state.close();
+            state.handed_on = true;
+            let mut thread = state.thread.clone();
+            thread.apply_all(thread.unfinished(SystemTime::now()));
+            let mut conversation = state.conversation.clone();
+            conversation.extend(crate::conversation::unanswered(&conversation));
+            State {
+                thread,
+                conversation,
+                provider: state.provider.separate(),
+                model: state.model.clone(),
+                effort: state.effort.clone(),
+                policy: state.policy.clone(),
+                listed_price: state.listed_price,
+                context_size: state.context_size,
+                context_used: state.context_used,
+                compacted: None,
+                totals: state.totals,
+                by_model: state.by_model.clone(),
+                running: false,
+                closed: false,
+                handed_on: false,
+                cancel: Cancel::new(),
+                asks: HashMap::new(),
+                step_unsaved: false,
+                counter: state.counter,
+                prompts: Prompts::default(),
+                unkept: Vec::new(),
+            }
+        };
+        let shared = Arc::new(Shared {
+            state: Mutex::new(state),
+            sink: Box::new(sink),
+            workspace: old.workspace.clone(),
+            prices: old.prices.clone(),
+            max_tokens: old.max_tokens,
+            store: old.store.clone(),
+            rules: old.rules.clone(),
+            wording: old.wording.clone(),
+            reads: crate::tools::Reads::default(),
+        });
+        Session { shared }
+    }
+}
+
+impl State {
+    fn close(&mut self) {
+        self.closed = true;
+        self.cancel.cancel();
+        self.provider.close();
+        self.asks.clear();
     }
 }
 
@@ -522,7 +633,7 @@ fn with_attachments(message: &UserMessage, workspace: &Workspace) -> String {
                 text.push_str("\n\n");
                 text.push_str(&ide_thread::external_text(source, outside));
             }
-            ide_thread::Attachment::Image { .. } => {}
+            ide_thread::Attachment::Image { .. } | ide_thread::Attachment::Unknown(_) => {}
         }
     }
     text

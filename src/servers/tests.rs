@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ide_core::explain::Explained;
 use ide_server::Hub;
 use ide_wire::ClientKind;
 
@@ -24,7 +23,7 @@ fn entry(id: &str) -> WorkspaceEntry {
         name: id.to_owned(),
         shown: format!("~/{id}"),
         trusted: false,
-        trusted_on_phone: false,
+        trusted_by: None,
     }
 }
 
@@ -103,7 +102,7 @@ fn a_workspace_is_found_on_its_server_and_left_out_once_forgotten() {
 fn a_failed_server_is_tried_again_and_a_connected_one_is_not() {
     let servers = Servers::default();
     servers.attach(target("one"));
-    assert!(!servers.reached("dev@one", Err(Explained("refused".into()))));
+    assert!(!servers.reached("dev@one", Err(Explained("refused".into()).into())));
     assert_eq!(servers.sections()[0].1, Reach::Failed("refused".into()));
     assert_eq!(servers.again("dev@one"), Some(target("one")));
     assert_eq!(servers.sections()[0].1, Reach::Connecting);
@@ -117,8 +116,24 @@ fn a_failed_server_is_tried_again_and_a_connected_one_is_not() {
             .is_some_and(|known| Arc::ptr_eq(&known, &client))
     );
     assert!(servers.again("dev@one").is_none(), "connected");
-    assert!(!servers.reached("dev@one", Err(Explained("ended".into()))));
+    assert!(!servers.reached("dev@one", Err(Explained("ended".into()).into())));
     assert!(servers.client("dev@one").is_none(), "an ended connection is let go");
+}
+
+#[test]
+fn a_server_one_side_is_too_old_for_says_so_and_is_still_tried_again() {
+    let servers = Servers::default();
+    servers.attach(target("one"));
+    servers.reached("dev@one", Err(Explained("refused".into()).into()));
+    assert_eq!(servers.mismatch("dev@one"), None, "it may answer later");
+    let mismatch = Mismatch {
+        brief: "old",
+        why: "update it".into(),
+    };
+    servers.reached("dev@one", Err(Lost::Mismatch(mismatch.clone())));
+    assert_eq!(servers.sections()[0].1, Reach::Mismatch(mismatch));
+    assert_eq!(servers.mismatch("dev@one").as_deref(), Some("update it"));
+    assert_eq!(servers.again("dev@one"), Some(target("one")));
 }
 
 #[test]

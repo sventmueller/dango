@@ -1,10 +1,11 @@
 ## iPhone
-- Talesamtalen om alle projekter er lavet til bilen: En lyd afbryder den ikke længere og tæller ikke som et ord, og svarene er korte og begynder med, hvor tingene står.
-- Den fortæller også, hvad dine agenter arbejder på, og iPhone låser ikke sig selv, mens du taler.
+- Opdater iPhone-appen sammen med Mac-appen: Begge og serverne taler en ny protokol, og hvor to versioner ikke passer sammen, siger Dango, hvilken side der skal opdateres.
+- En ny iPhone når først dine servere direkte, når du har tilladt den på Mac og sammenlignet en kode; en enhed, der ikke har haft forbindelse i 180 dage, mister adgangen.
+- Når parring eller forbindelse til en server mislykkes, siger iPhone hvorfor, f.eks. en forkert kode, et andet certifikat eller intet svar.
 
 ## Agenter
-- En Claude-fane, der ikke er synlig, stopper ikke længere kommandoer og agenter, der stadig kører i baggrunden; hidtil kunne Dango afslutte dem efter tre minutter.
-- Det, du skriver, mens Codex arbejder, går direkte ind i den igangværende tur i stedet for at vente på, at den slutter, på Mac og iPhone, ligesom med Claude Code.
-- Før en session starter igen, som ved sandbox-kontakten eller en tilbagespoling, spørger Dango, hvis kommandoer eller agenter stadig kører i baggrunden, og en fejl i én session på serveren afslutter ikke længere de andre.
-- Send-knappen virker også under en diktering, på Mac og iPhone: Den afslutter dikteringen og sender teksten, så snart den er klar.
-- Afprøvet med Claude Code 2.1.352, Codex 0.179.0 og OpenCode 2.6.4.
+- En besked går ikke længere tabt, når agenten eller serveren slutter, før den er modtaget: Serveren undersøger, om den nåede frem, og sender den igen eller fortæller dig, at det er uklart.
+- Hvis en agent ikke reagerer på stop, afslutter endnu et stop den, og din næste besked fortsætter samtalen, hvis agenten kan det.
+- I en mappe, du ikke har tillid til, starter servere på Linux heller ikke længere terminaler eller agenter.
+- En fane, der åbnes fra iPhone, henter ikke længere et andet vindue frem på Mac.
+- Afprøvet med Claude Code 2.1.353, Codex 0.179.0 og OpenCode 2.6.5.

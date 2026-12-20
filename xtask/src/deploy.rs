@@ -107,19 +107,32 @@ fn assets(version: &str, deltas: &[String]) -> Vec<String> {
 
 /// `cargo xtask deploy`. Normal builds and a standalone notarization never change the version.
 pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
-    let [minor, major, background, worker] = flags(args, ["--minor", "--major", "--background", detached::WORKER])?;
+    let [minor, major, installed, background, worker] = flags(
+        args,
+        [
+            "--minor",
+            "--major",
+            phone_first::INSTALLED,
+            "--background",
+            detached::WORKER,
+        ],
+    )?;
     if minor && major {
         return Err("--minor and --major exclude each other".into());
     }
     if background || worker {
-        let raise: Vec<&str> = [(minor, "--minor"), (major, "--major")]
-            .into_iter()
-            .filter_map(|(given, flag)| given.then_some(flag))
-            .collect();
+        let given: Vec<&str> = [
+            (minor, "--minor"),
+            (major, "--major"),
+            (installed, phone_first::INSTALLED),
+        ]
+        .into_iter()
+        .filter_map(|(given, flag)| given.then_some(flag))
+        .collect();
         return if worker {
-            detached::work(&raise)
+            detached::work(&given)
         } else {
-            detached::start(&raise)
+            detached::start(&given)
         };
     }
     let mut notarize = || {
@@ -135,17 +148,19 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
         &Git::at(&root()),
         &root().join("dist"),
         (minor, major),
+        installed,
         &mut notarize,
     )
 }
 
 /// `deploy` of the checkout `git` into `dist`, a minor or major release as the flags say, with `notarize` building
-/// the notarized release of the version the working tree carries.
+/// the notarized release of the version the working tree carries and the iPhone's app `installed` where it goes first.
 fn deploy_in(
     sh: &mut dyn Shell,
     git: &Git,
     dist: &Path,
     (minor, major): (bool, bool),
+    installed: bool,
     notarize: &mut dyn FnMut() -> Result<(), String>,
 ) -> Result<(), String> {
     let members = versions::members(sh, git.dir())?;
@@ -158,6 +173,8 @@ fn deploy_in(
     let head = git.output(sh, &["rev-parse", "HEAD"])?;
     let current = versions::read(git.dir())?;
     let pending = pending(dist, &fp, head.trim(), &current)?;
+    let resumed = pending.as_ref().map(|pending| pending.version.as_str());
+    phone_first::check(sh, git, dist, resumed, installed)?;
     let deployment = if let Some(pending) = pending {
         println!("resuming deploy {}", pending.version);
         pending.verify(sh, dist)?;
@@ -176,9 +193,14 @@ fn deploy_in(
         if !tags.trim().is_empty() || !remote.trim().is_empty() {
             return Err(format!("{tag} already exists; refusing to replace a release"));
         }
+        let dropped = released::dropped(sh, git)?;
+        if !dropped.is_empty() {
+            return Err(dropped.join("\n"));
+        }
+        released::tested(sh, git.dir())?;
         // The build embeds the version it compiles with, so the bump comes first and goes again unless committed.
-        versions::bump(git.dir(), &members, &next)?;
-        let prepared = prepare(sh, git, dist, (&fp, &head), (next, siblings), notarize);
+        let prepared = versions::raise(sh, git.dir(), &members, &next)
+            .and_then(|()| prepare(sh, git, dist, (&fp, &head), (next, siblings), notarize));
         if prepared.is_err() {
             undo_bump(sh, git)?;
         }
@@ -359,7 +381,7 @@ fn commit_version(
 ) -> Result<(), String> {
     let head = git.output(sh, &["rev-parse", "HEAD"])?;
     if head.trim() == deployment.source_commit {
-        versions::bump(git.dir(), members, &deployment.version)?;
+        versions::raise(sh, git.dir(), members, &deployment.version)?;
         let bumped: Vec<&str> = versions::FILES
             .into_iter()
             .filter(|file| git.dir().join(file).exists())

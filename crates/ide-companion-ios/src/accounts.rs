@@ -68,7 +68,7 @@ fn show(list: &ListController, shared: &Rc<Shared>) {
             "person.crop.circle",
             t("Keine Konten"),
             Some(t(
-                "Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein.",
+                "Konten sind nur zu sehen, solange Dango auf dem Mac läuft. Schalte in Dango auf dem Mac unter Einstellungen > Agenten „Mehrere Konten verwenden“ ein.",
             )),
         );
     }

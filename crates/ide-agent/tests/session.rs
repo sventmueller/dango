@@ -4,6 +4,10 @@
 #![expect(clippy::unwrap_used, clippy::panic, reason = "test helpers")]
 
 mod common;
+#[path = "session/renew.rs"]
+mod renew;
+#[path = "session/stored.rs"]
+mod stored;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,7 +15,7 @@ use std::time::Duration;
 
 use common::{Project, Run, config, entries, event, idle, notices, says, send, sent_results, start, tool, wait_for};
 use ide_agent::stub::{Answer, Stub};
-use ide_agent::{Approval, Choice, Event, Profile, Rule, Session};
+use ide_agent::{Approval, Choice, Event, Profile, Rule, Session, SessionError};
 use ide_thread::{
     Decision, EntryKind, Lane, Notice, PermissionOption, RequestState, TodoStatus, ToolOutput, ToolStatus,
 };
@@ -67,6 +71,30 @@ impl ide_agent::Diagnostics for GatedDiagnostics {
         wait.recv_timeout(Duration::from_secs(10)).unwrap();
         Some(Vec::new())
     }
+}
+
+#[test]
+fn an_answer_to_an_earlier_request_finds_no_later_one_whose_call_has_the_same_id() {
+    let project = Project::new("call-id-again");
+    let write = || calls(&[("call_0", "write_file", json!({"path": "a.txt", "content": "a"}))]);
+    let stub = Stub::script(vec![write(), write(), says("Done.")]).unwrap();
+    let run = start(config(&stub, &project, Approval::Manual, false, None));
+    send(&run, "write twice");
+    let (first, ..) = pending_request(&run);
+    run.session.answer(&first, Choice::Dismiss).unwrap();
+    let later = |t: &ide_thread::Thread| {
+        (t.pending_requests().iter())
+            .any(|entry| matches!(&entry.kind, EntryKind::PermissionRequest(asked) if asked.request_id != first))
+    };
+    wait_for(&run, "the second request", later);
+    assert_eq!(
+        run.session.answer(&first, Choice::Option(0)),
+        Err(SessionError::NoRequest)
+    );
+    let (second, ..) = pending_request(&run);
+    run.session.answer(&second, Choice::Dismiss).unwrap();
+    idle(&run);
+    assert!(!project.root().join("a.txt").exists());
 }
 
 #[test]
@@ -313,7 +341,8 @@ fn the_sandbox_refuses_paths_outside_and_keeps_commands_from_writing_there() {
     let Some(ToolOutput::Terminal { stderr, .. }) = command.output else {
         panic!()
     };
-    assert!(stderr.contains("not permitted"), "{stderr}");
+    let refused = ["not permitted", "Read-only file system"];
+    assert!(refused.iter().any(|said| stderr.contains(said)), "{stderr}");
 }
 
 #[test]
@@ -759,39 +788,4 @@ fn a_tool_step_is_stored_with_its_results_or_before_it_waits_for_the_user() {
     run.session.answer(&request, Choice::Option(0)).unwrap();
     idle(&run);
     assert_eq!(stored_messages(&store), 6);
-}
-
-#[test]
-fn a_stored_thread_handed_over_is_replayed_behind_the_caller_and_then_goes_on() {
-    let project = Project::new("replay-behind");
-    let store = project.0.join("threads/behind.json");
-    let stub = Stub::script(vec![says("First answer."), says("Second answer.")]).unwrap();
-    let first = start(config(&stub, &project, Approval::Manual, false, Some(store.clone())));
-    send(&first, "Hello");
-    idle(&first);
-    let stored = ide_agent::store::load(&store).unwrap();
-    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let sink = events.clone();
-    let session = Session::resume_stored(
-        config(&stub, &project, Approval::Manual, false, Some(store)),
-        stored,
-        move |event| sink.lock().unwrap().push(event),
-    );
-    let run = common::Run { session, events };
-    let replayed = idle(&run);
-    assert!(
-        entries(&replayed)
-            .iter()
-            .any(|e| matches!(&e.kind, EntryKind::AgentMessage(m) if m.markdown == "First answer.")),
-        "{:?}",
-        entries(&replayed)
-    );
-    send(&run, "Again");
-    wait_for(&run, "the second answer", |t| says_text(t, "Second answer."));
-}
-
-fn says_text(thread: &ide_thread::Thread, text: &str) -> bool {
-    entries(thread)
-        .iter()
-        .any(|e| matches!(&e.kind, EntryKind::AgentMessage(m) if m.markdown == text))
 }

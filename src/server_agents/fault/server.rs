@@ -40,8 +40,16 @@ impl Server {
     }
 
     /// The server is killed: what it holds is on the disk as `into`, a copy of its folder now, and its agents end
-    /// into the folder it leaves.
+    /// into the folder it leaves. The stand-in says of each prompt that it began, which the server has heard by then.
     pub(super) fn kill(self, into: &Path) {
+        let until = std::time::Instant::now() + WAIT;
+        while handed_over(&self.state.join("server-prompts")) {
+            assert!(
+                std::time::Instant::now() < until,
+                "a prompt whose agent never said that it began"
+            );
+            let _ = self.direct.session_list(WAIT);
+        }
         self.hub.end(ide_server::Ending::Restart);
         copy(&self.state, into);
         self.stop();
@@ -49,7 +57,8 @@ impl Server {
 
     /// The server ends with its agents.
     pub(super) fn stop(self) {
-        for entry in self.direct.session_list(WAIT).unwrap_or_default() {
+        let list = self.direct.session_list(WAIT);
+        for entry in list.map_or_else(|_| Vec::new(), |list| list.sessions) {
             let _ = self.direct.ask(Call::EndSession { id: entry.id }, WAIT);
         }
         for list in self.direct.tabs(None, WAIT).unwrap_or_default() {
@@ -85,6 +94,15 @@ impl Server {
             other => panic!("the server lists the folder: {other:?}"),
         }
     }
+}
+
+/// Whether a prompt the server keeps in `prompts` went to its agent, which has not shown that it took it.
+fn handed_over(prompts: &Path) -> bool {
+    let files = ide_core::atomic_write::json_files(prompts).unwrap_or_default();
+    files.iter().any(|file| {
+        let head = ide_core::atomic_write::read_json::<serde_json::Value>(file);
+        head.is_ok_and(|head| head.is_some_and(|head| !head["handed"].is_null()))
+    })
 }
 
 /// Copies the folder `from` into `to`, as it is now.

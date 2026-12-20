@@ -569,7 +569,46 @@ fn with_siblings(name: &str) -> (std::path::PathBuf, Git) {
             .output(&mut System, &["push", "--quiet", "-u", "origin", "main"])
             .unwrap();
     }
+    speaking(&git, 6);
+    git.output(&mut System, &["tag", "v0.1.0"]).unwrap();
     (dir, git)
+}
+
+/// Commits to `git` an `ide-wire` that speaks `protocol` alone, with its recorded messages, not released yet.
+fn speaking(git: &Git, protocol: u32) {
+    let wire = git.dir().join("crates/ide-wire/src");
+    files::create_dir_all(&wire).unwrap();
+    let numbers = format!("pub const PROTOCOL: u32 = {protocol};\npub const OLDEST_PROTOCOL: u32 = {protocol};\n");
+    files::write(wire.join("handshake.rs"), numbers).unwrap();
+    let list = git.dir().join(released::FILE);
+    let messages = list.with_file_name(protocol.to_string());
+    files::create_dir_all(&messages).unwrap();
+    files::write(messages.join("calls.json"), "{}\n").unwrap();
+    files::write(&list, "").unwrap();
+    git.output(&mut System, &["add", "--all"]).unwrap();
+    git.output(&mut System, &["commit", "--quiet", "--no-gpg-sign", "-m", "protocol"])
+        .unwrap();
+}
+
+#[test]
+fn a_release_that_breaks_the_protocol_waits_for_the_iphone() {
+    let (dir, git) = with_siblings("deploy-phone-first");
+    speaking(&git, 7);
+    let dist = dir.join("dist");
+    let mut sh = Mixed {
+        commands: Vec::new(),
+        answer: github_of(dist.clone(), 0),
+    };
+    let mut nothing = || -> Result<(), String> { panic!("nothing is built") };
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), true, &mut nothing).unwrap_err();
+    assert!(error.contains("companion --testflight"), "{error}");
+    phone_first::uploaded(&mut System, git.dir(), &dist).unwrap();
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut nothing).unwrap_err();
+    assert!(error.contains(phone_first::INSTALLED), "{error}");
+    let mut notarize = || write_release(&dist);
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), true, &mut notarize).unwrap_err();
+    assert!(error.starts_with("v0.1.1 is published, but the tap"), "{error}");
+    files::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -585,7 +624,7 @@ fn a_deploy_bumps_the_build_notarizes_it_and_ships_the_release() {
         built.push(versions::read(git.dir())?);
         write_release(&dist)
     };
-    let error = deploy_in(&mut sh, &git, &dist, (false, false), &mut notarize).unwrap_err();
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut notarize).unwrap_err();
     assert!(
         error.starts_with("v0.1.1 is published, but the tap still serves"),
         "{error}"
@@ -617,13 +656,92 @@ fn a_failed_notarization_takes_the_bump_back_and_pushes_nothing() {
         built.push(versions::read(git.dir())?);
         Err("the notary refused".to_string())
     };
-    let error = deploy_in(&mut sh, &git, &dist, (true, false), &mut notarize).unwrap_err();
+    let error = deploy_in(&mut sh, &git, &dist, (true, false), false, &mut notarize).unwrap_err();
     assert_eq!(error, "the notary refused");
     assert_eq!(built, ["0.2.0"], "--minor starts the next minor version");
     assert_eq!(versions::read(git.dir()).unwrap(), "0.1.0");
     assert!(git.output(&mut System, &["status", "--porcelain"]).unwrap().is_empty());
     assert!(git.output(&mut System, &["ls-remote", "origin"]).unwrap().is_empty());
     assert!(!sh.commands.iter().any(|c| c.starts_with("gh release")));
+    files::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_first_release_of_a_protocol_folder_lists_it_in_the_version_commit() {
+    let (dir, git) = with_siblings("deploy-freeze");
+    let before = seal::fingerprint(&mut System, &git, seal::Content::Head).unwrap();
+    let dist = dir.join("dist");
+    let mut sh = Mixed {
+        commands: Vec::new(),
+        answer: github_of(dist.clone(), 0),
+    };
+    let list = || files::read_to_string(git.dir().join(released::FILE)).unwrap();
+    let mut refuse = || Err("the notary refused".to_string());
+    deploy_in(&mut sh, &git, &dist, (false, false), false, &mut refuse).unwrap_err();
+    assert!(
+        sh.commands.iter().any(|c| c == "cargo xtask compat"),
+        "{:?}",
+        sh.commands
+    );
+    assert_eq!(list(), "", "a deploy that failed released nothing");
+    assert!(git.output(&mut System, &["status", "--porcelain"]).unwrap().is_empty());
+
+    let mut notarize = || write_release(&dist);
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut notarize).unwrap_err();
+    assert!(error.starts_with("v0.1.1 is published, but the tap"), "{error}");
+    assert!(list().ends_with("  6/calls.json\n"), "{}", list());
+    assert_eq!(
+        git.output(&mut System, &["diff", "--name-only", "HEAD^", "HEAD"])
+            .unwrap(),
+        format!("Cargo.lock\nCargo.toml\n{}\n", released::FILE)
+    );
+    assert_eq!(
+        seal::fingerprint(&mut System, &git, seal::Content::Head).unwrap(),
+        before
+    );
+    files::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_deploy_builds_nothing_where_the_tests_of_the_protocol_fail() {
+    let (dir, git) = with_siblings("deploy-protocol-fails");
+    let dist = dir.join("dist");
+    let mut github = github_of(dist.clone(), 0);
+    let mut sh = Mixed {
+        commands: Vec::new(),
+        answer: move |line: &str| match line.starts_with("cargo test ") {
+            true => (1, String::new()),
+            false => github(line),
+        },
+    };
+    let mut notarize = || -> Result<(), String> { panic!("nothing is built") };
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut notarize).unwrap_err();
+    assert!(error.contains("\"protocol\""), "{error}");
+    assert_eq!(versions::read(git.dir()).unwrap(), "0.1.0");
+    files::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_deploy_refuses_while_a_released_folder_is_not_as_it_was() {
+    let (dir, git) = with_siblings("deploy-frozen");
+    released::freeze(&mut System, git.dir()).unwrap();
+    files::write(
+        git.dir().join(released::FILE).with_file_name("6").join("calls.json"),
+        "[]\n",
+    )
+    .unwrap();
+    git.output(&mut System, &["add", "--all"]).unwrap();
+    git.output(&mut System, &["commit", "--quiet", "--no-gpg-sign", "-m", "changed"])
+        .unwrap();
+    let dist = dir.join("dist");
+    let mut sh = Mixed {
+        commands: Vec::new(),
+        answer: github_of(dist.clone(), 0),
+    };
+    let mut notarize = || -> Result<(), String> { panic!("nothing is built") };
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut notarize).unwrap_err();
+    assert!(error.contains("6/calls.json is not as it was released"), "{error}");
+    assert_eq!(versions::read(git.dir()).unwrap(), "0.1.0");
     files::remove_dir_all(&dir).unwrap();
 }
 
@@ -637,7 +755,7 @@ fn a_deploy_never_replaces_a_release_whose_tag_exists() {
         answer: github_of(dist.clone(), 0),
     };
     let mut notarize = || -> Result<(), String> { panic!("nothing is built for an existing tag") };
-    let error = deploy_in(&mut sh, &git, &dist, (false, true), &mut notarize).unwrap_err();
+    let error = deploy_in(&mut sh, &git, &dist, (false, true), false, &mut notarize).unwrap_err();
     assert_eq!(error, "v1.0.0 already exists; refusing to replace a release");
     assert_eq!(versions::read(git.dir()).unwrap(), "0.1.0");
     files::remove_dir_all(&dir).unwrap();
@@ -652,10 +770,10 @@ fn a_deploy_without_its_siblings_or_from_a_changed_tree_stops_before_github() {
         answer: github_of(dist.clone(), 0),
     };
     let mut notarize = || -> Result<(), String> { panic!("nothing is built") };
-    let error = deploy_in(&mut sh, &git, &dist, (false, false), &mut notarize).unwrap_err();
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut notarize).unwrap_err();
     assert_eq!(error, "../splat is missing, which the release builds crates from");
     files::write(git.dir().join("a.txt"), "changed\n").unwrap();
-    let error = deploy_in(&mut sh, &git, &dist, (false, false), &mut notarize).unwrap_err();
+    let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut notarize).unwrap_err();
     assert!(
         error.starts_with("the working tree has changes that are not committed"),
         "{error}"

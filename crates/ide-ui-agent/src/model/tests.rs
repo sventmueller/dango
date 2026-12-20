@@ -174,8 +174,8 @@ fn the_outbox_keeps_queue_and_unclear_prompts_and_restores_before_what_came_sinc
     state.enqueue(message("queued"));
     state.outbox_sending(&message("flying"), Some("c1".into()), Vec::new());
     state.outbox_sending(&message("lost"), Some("c2".into()), Vec::new());
-    state.outbox_unclear(&message("flying"));
-    state.outbox_settled(&message("lost"));
+    state.outbox_unclear("c1");
+    state.outbox_settled("c2");
     let saved = state.outbox(outbox::Draft::default());
     let stages: Vec<_> = (saved.pending.iter())
         .map(|p| (p.message.text.as_str(), p.command.as_deref(), p.stage))
@@ -198,6 +198,19 @@ fn the_outbox_keeps_queue_and_unclear_prompts_and_restores_before_what_came_sinc
         .collect();
     assert_eq!(unclear, [(message("flying"), Some("c1".to_string()))]);
     assert!(after.has_room(&message("one more")));
+}
+
+#[test]
+fn an_answer_settles_the_prompt_it_is_for_and_not_another_that_says_the_same() {
+    let mut state = state();
+    state.outbox_sending(&message("continue"), Some("c1".into()), Vec::new());
+    state.outbox_unclear("c1");
+    state.outbox_sending(&message("continue"), Some("c2".into()), Vec::new());
+    state.outbox_settled("c2");
+    let left: Vec<_> = (state.outbox(outbox::Draft::default()).pending.into_iter())
+        .map(|pending| (pending.command, pending.stage))
+        .collect();
+    assert_eq!(left, [(Some("c1".to_owned()), outbox::Stage::Unclear)]);
 }
 
 #[test]
@@ -228,4 +241,22 @@ fn a_session_taken_off_the_tab_leaves_no_turn_running_even_without_its_end() {
         "no spinner stays once the server that ran the turn stopped (F1)"
     );
     assert_eq!(state.thread().status(), Status::Idle);
+}
+
+#[test]
+fn what_an_ended_session_ran_in_the_background_no_longer_counts_as_running() {
+    let mut state = state();
+    let mut working = (*state.thread).clone();
+    let now = std::time::SystemTime::now();
+    working.apply(ide_thread::Update::Subagent(ide_thread::SubagentPatch {
+        status: Some(ide_thread::TaskStatus::Running),
+        ..ide_thread::SubagentPatch::new("sub".to_string(), now)
+    }));
+    state.absorbed(Arc::new(working));
+    assert!(ide_agent_host::finish::delegates(state.thread()));
+    let _ = state.end();
+    assert!(
+        !ide_agent_host::finish::delegates(state.thread()),
+        "the next restart asks nothing"
+    );
 }

@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "De agent heeft de wijziging nog niet bevestigd";
 "Der Server führt diese Sitzung nicht mehr." = "De server voert deze sessie niet meer uit.";
 "Der Server ist nicht erreichbar." = "De server is niet bereikbaar.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "De server is ouder dan de app: een bericht waarvan de aflevering onduidelijk bleef, wordt niet opnieuw verstuurd.";
 "Der Server spricht eine andere Protokollversion als diese App." = "De server gebruikt een andere protocolversie dan deze app.";
 "Der Thread bietet diesen Modus nicht an." = "De thread biedt deze modus niet aan.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "De sessie heeft niet op tijd geantwoord.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Server past niet bij de app";
 "Sitzung fehlt auf dem Server" = "Sessie ontbreekt op de server";
 "{} …" = "{}…";
-"Älterer Server" = "Oudere server";
 "Neu starten" = "Herstart";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Sessie herstarten? Opdrachten en agents die nog op de achtergrond draaien, worden beëindigd.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Voor dit item is een nieuwere versie van de app nodig.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Het bericht kon niet op deze Mac worden bewaard, dus het is niet verstuurd. Controleer de vrije ruimte en verstuur het bericht opnieuw.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "De server kent deze opdracht niet. Werk de server bij.";

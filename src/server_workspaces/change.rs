@@ -6,7 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use ide_ui_common::alert::{Alert, Role, first};
-use ide_wire::{Call, Reply};
+use ide_wire::{Call, Reply, refusal};
 use splat_i18n::{t, tf};
 
 use super::{Failure, asks, failed_in, read, refresh_panels};
@@ -85,7 +85,14 @@ fn send_remove(cx: &AppContext, server: Option<String>, id: String, stop: bool) 
     let call = Call::RemoveWorkspace { id: id.clone(), stop };
     asks::ask_on(cx, server.clone(), call, move |cx, answer| match answer {
         Ok(Reply::Done) => reread(cx, server.as_deref()),
-        Ok(Reply::Busy(running)) => ask_to_stop(cx, server, id, &running),
+        Err(Failure::Refused(why)) if why.is(refusal::IN_USE) => {
+            ask_to_stop(
+                cx,
+                server,
+                id,
+                &why.detail::<Vec<String>>(refusal::WORK).unwrap_or_default(),
+            );
+        }
         Ok(other) => {
             reread(cx, server.as_deref());
             failed_in(
@@ -226,11 +233,14 @@ type Answered = Box<dyn FnOnce(&AppContext)>;
 /// revision; `done` runs once the server answered for good.
 fn at_revision(cx: &AppContext, revision: u64, call: AtRevision, again: bool, done: Answered) {
     asks::ask(cx, call(revision), move |cx, answer| match answer {
-        Ok(Reply::Stale(now)) if again => {
+        Err(Failure::Refused(why)) if why.is(refusal::OUTDATED) => {
             read(cx);
-            at_revision(cx, now, call, false, done);
+            match why.detail(refusal::REVISION).filter(|_| again) {
+                Some(now) => at_revision(cx, now, call, false, done),
+                None => done(cx),
+            }
         }
-        Ok(Reply::Done | Reply::Stale(_)) => {
+        Ok(Reply::Done) => {
             read(cx);
             done(cx);
         }

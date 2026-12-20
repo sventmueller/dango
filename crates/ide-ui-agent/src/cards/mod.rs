@@ -212,6 +212,7 @@ pub(crate) fn build(ctx: &Ctx<'_>, entry: &Entry) -> Retained<NSView> {
         EntryKind::Question(question) => request::question(ctx, entry.id, question),
         EntryKind::PlanApproval(plan) => request::plan(ctx, entry.id, plan),
         EntryKind::Notice(notice) => notice::card(ctx, entry.id, notice),
+        EntryKind::Unknown(unknown) => notice::card(ctx, entry.id, &Notice::Unknown(unknown.clone())),
     };
     ui::group(&view, &summary(ctx.thread, entry));
     view
@@ -288,7 +289,7 @@ fn dot(entry: &Entry) -> Option<Retained<NSColor>> {
             ToolStatus::Completed => NSColor::systemGreenColor(),
             ToolStatus::Failed => NSColor::systemRedColor(),
             ToolStatus::InProgress => NSColor::systemOrangeColor(),
-            ToolStatus::Pending => NSColor::tertiaryLabelColor(),
+            ToolStatus::Pending | ToolStatus::Unknown(_) => NSColor::tertiaryLabelColor(),
         },
         EntryKind::PermissionRequest(r) => match r.state {
             RequestState::Pending => NSColor::systemOrangeColor(),
@@ -300,7 +301,7 @@ fn dot(entry: &Entry) -> Option<Retained<NSColor>> {
         EntryKind::Question(_) | EntryKind::PlanApproval(_) => NSColor::tertiaryLabelColor(),
         EntryKind::Notice(Notice::Error { .. }) => NSColor::systemRedColor(),
         EntryKind::Notice(Notice::Retrying { .. } | Notice::RateLimit(_)) => NSColor::systemOrangeColor(),
-        EntryKind::Notice(_) => NSColor::tertiaryLabelColor(),
+        EntryKind::Notice(_) | EntryKind::Unknown(_) => NSColor::tertiaryLabelColor(),
     })
 }
 
@@ -369,6 +370,7 @@ pub(crate) fn summary(thread: &Thread, entry: &Entry) -> String {
                 ToolStatus::InProgress => t("läuft"),
                 ToolStatus::Completed => t("fertig"),
                 ToolStatus::Failed => t("fehlgeschlagen"),
+                ToolStatus::Unknown(_) => t("unbekannt"),
             };
             let detail = if let Some(sub) = thread.subagent(&call.call_id) {
                 sub.description.clone()
@@ -392,6 +394,7 @@ pub(crate) fn summary(thread: &Thread, entry: &Entry) -> String {
         EntryKind::PlanApproval(p) if p.state == RequestState::Pending => t("Plan zur Freigabe").to_string(),
         EntryKind::PlanApproval(p) => request::plan_outcome(p).2.to_string(),
         EntryKind::Notice(n) => notice::text(n),
+        EntryKind::Unknown(unknown) => notice::text(&Notice::Unknown(unknown.clone())),
     }
 }
 
@@ -443,6 +446,7 @@ pub(crate) fn output_str(output: &ToolOutput) -> std::borrow::Cow<'_, str> {
                 .collect::<Vec<_>>()
                 .join("\n"),
         ),
+        ToolOutput::Unknown(_) => Cow::Borrowed(t("Dieser Eintrag braucht eine neuere Version der App.")),
     }
 }
 

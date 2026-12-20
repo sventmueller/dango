@@ -104,6 +104,15 @@ pub(crate) fn trusted(tab: &AgentTab) -> bool {
     tab.controller.is_trusted() || crate::host::host().runs_there(&tab.cwd) == Some(true)
 }
 
+/// `problem` as `tab` shows it: where the server of a remote workspace refused for want of trust, the question whether
+/// programs may run there, whose answer trusts the folder on that server (E209).
+pub(crate) fn asked(tab: &AgentTab, problem: Problem) -> Problem {
+    match problem {
+        Problem::Untrusted(_) if crate::host::host().runs_there(&tab.cwd).is_some() => Problem::NotRunThere,
+        problem => problem,
+    }
+}
+
 /// What keeps the session of `tab` in `controller` from starting where the app starts no agent in a folder the user
 /// does not trust: the folder is not trusted, too broad to trust, or a remote workspace's not yet let run there.
 pub(super) fn refused(tab: &AgentTab, controller: &Workspace) -> Option<Problem> {

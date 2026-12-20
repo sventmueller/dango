@@ -185,6 +185,19 @@ impl Run<'_> {
 
     /// Writes `input` to `started` and serves its pipes on this thread until it ended and they closed.
     pub fn serve(&self, started: Started, input: Option<Vec<u8>>) -> Result<Finished, Failure> {
+        match self.serve_to_end(started, input)? {
+            (finished, None) => Ok(finished),
+            (_, Some(error)) => Err(Failure::Input(error)),
+        }
+    }
+
+    /// [`Run::serve`] for a caller to whom the end of a program that did not take all of `input` still says something,
+    /// such as a shell's exit code: that end, with why the input was cut short.
+    pub fn serve_to_end(
+        &self,
+        started: Started,
+        input: Option<Vec<u8>>,
+    ) -> Result<(Finished, Option<io::Error>), Failure> {
         let deadline = Instant::now() + self.limits.deadline;
         let group = started.group.and_then(|pid| libc::pid_t::try_from(pid).ok());
         let pipes = match Pipes::new(started.stdin, input, started.stdout, started.stderr) {
@@ -206,15 +219,17 @@ impl Run<'_> {
         };
         match serving.until_closed() {
             Ok(ending) => {
+                let cut_short = serving.input_cut_short();
                 let Serving { stdout, stderr, .. } = serving;
-                Ok(Finished {
+                let finished = Finished {
                     ending,
                     stdout,
                     stderr: Diagnostics {
                         text: stderr.text(),
                         truncated: stderr.dropped() > 0,
                     },
-                })
+                };
+                Ok((finished, cut_short))
             }
             Err(failure) => {
                 self.give_up(started.id, group);
@@ -276,7 +291,7 @@ impl Serving<'_, '_> {
             }
             if let Some((ending, leftovers)) = &mut ended {
                 if !open {
-                    return self.input_taken().map(|()| *ending);
+                    return Ok(*ending);
                 }
                 *leftovers = self.end_leftovers(*leftovers, now);
             }
@@ -324,15 +339,10 @@ impl Serving<'_, '_> {
             .map_err(Failure::Output)
     }
 
-    /// Whether the program that ended took all of its input.
-    fn input_taken(&mut self) -> Result<(), Failure> {
-        if let Some(error) = self.pipes.take_input_error() {
-            return Err(Failure::Input(error));
-        }
-        if !self.pipes.input_complete() {
-            return Err(Failure::Input(io::ErrorKind::UnexpectedEof.into()));
-        }
-        Ok(())
+    /// Why the program that ended did not take all of its input, `None` where it did.
+    fn input_cut_short(&mut self) -> Option<io::Error> {
+        (self.pipes.take_input_error())
+            .or_else(|| (!self.pipes.input_complete()).then(|| io::ErrorKind::UnexpectedEof.into()))
     }
 
     /// Ends what is left of the group of a program that ended once [`AFTERMATH`] passed: SIGTERM, then SIGKILL.

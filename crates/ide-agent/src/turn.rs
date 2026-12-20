@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ide_thread::{
     AgentMessage, Decision, EntryKind, ErrorKind as ThreadError, Lane, ModelCost, Notice, PermissionOption,
@@ -779,7 +779,9 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
     else {
         return Ok(());
     };
-    let request = format!("p:{}", call.id);
+    // Some providers number the calls of each answer anew, so a call's id may name an earlier request as well.
+    let asked = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let request = shared.key(&format!("p{:x}-", asked.as_nanos()));
     // A widening that asks for a reason of its own as well is allowed once at most.
     let grantable = reason.is_none();
     let options = offered(shared, rule.as_ref(), widen.as_ref().filter(|_| grantable));
@@ -815,6 +817,7 @@ fn ask(shared: &Shared, cancel: &Cancel, call: &Asked<'_>, verdict: Verdict) -> 
                 options: options.clone(),
                 default_to_no: risky,
                 state: RequestState::Pending,
+                answered_by: None,
             }),
         },
         Update::Status(Status::RequiresAction),

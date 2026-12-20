@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "L’actualització està instal·lada, però el servidor encara executa la versió antiga.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Un reinici acaba el que s’hi executa ara mateix: {}.";
 "Jetzt neu starten" = "Reinicia ara";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Els terminals, agents i ordres de treball en execució acaben amb ell.";
-"Später" = "Més tard";
 "Wenn fertig" = "Quan acabi";
 "{} Server auf {} neu starten?" = "Vols reiniciar el servidor del {} a {}?";
 "{} Server auf {} nicht neu gestartet" = "No s’ha reiniciat el servidor del {} a {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Ara mateix no pot dir tot el que s’hi executa; un reinici ho acaba.";

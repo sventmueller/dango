@@ -12,6 +12,7 @@ pub const STEPS: usize = 5;
 
 /// One step of the session that works, by what it does.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum NowStep {
     Reads(String),
     Edits(String),
@@ -58,6 +59,11 @@ impl Now {
     pub(super) fn with_steps(&mut self, steps: Vec<NowStep>, turn_limit: u32) {
         self.steps = steps;
         self.turn_limit = turn_limit;
+    }
+
+    /// Moves the head line's time on by `ms`.
+    pub(super) fn age(&mut self, ms: u64) {
+        self.at.age(ms);
     }
 
     pub(super) fn steps(&self) -> &[NowStep] {

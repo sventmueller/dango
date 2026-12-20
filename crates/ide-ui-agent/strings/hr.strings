@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agent još nije potvrdio promjenu";
 "Der Server führt diese Sitzung nicht mehr." = "Poslužitelj više ne pokreće ovu sesiju.";
 "Der Server ist nicht erreichbar." = "Poslužitelj nije dostupan.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Poslužitelj je stariji od aplikacije: poruka čija je isporuka ostala nejasna ne šalje se ponovno.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Poslužitelj koristi drugu verziju protokola od ove aplikacije.";
 "Der Thread bietet diesen Modus nicht an." = "Nit ne nudi ovaj način.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Sesija nije odgovorila na vrijeme.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Poslužitelj ne odgovara aplikaciji";
 "Sitzung fehlt auf dem Server" = "Sesija nedostaje na poslužitelju";
 "{} …" = "{}…";
-"Älterer Server" = "Stariji poslužitelj";
 "Neu starten" = "Ponovno pokreni";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Ponovno pokrenuti sesiju? Naredbe i agenti koji se još izvode u pozadini time završavaju.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Ovaj unos zahtijeva noviju verziju aplikacije.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Poruku nije bilo moguće spremiti na ovom Macu, pa nije poslana. Provjerite slobodan prostor i pošaljite je ponovno.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Poslužitelj ne poznaje ovu naredbu. Ažurirajte poslužitelj.";

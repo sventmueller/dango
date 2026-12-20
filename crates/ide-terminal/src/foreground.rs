@@ -165,22 +165,6 @@ fn contains_package(arg: &str, package: &str) -> bool {
     })
 }
 
-/// The arguments in a `KERN_PROCARGS2` buffer: the argument count, the executable path, padding, then the arguments.
-#[cfg(any(target_vendor = "apple", test, feature = "fuzzing"))]
-pub(crate) fn parse_procargs(buffer: &[u8]) -> Option<Vec<String>> {
-    let count_bytes: [u8; 4] = buffer.get(..4)?.try_into().ok()?;
-    let count = usize::try_from(i32::from_ne_bytes(count_bytes)).ok()?;
-    let rest = &buffer[4..];
-    let path_end = rest.iter().position(|&b| b == 0)?;
-    let args_start = path_end + rest[path_end..].iter().position(|&b| b != 0)?;
-    let args: Vec<String> = rest[args_start..]
-        .split(|&b| b == 0)
-        .take(count)
-        .map(|arg| String::from_utf8_lossy(arg).into_owned())
-        .collect();
-    (args.len() == count && count > 0).then_some(args)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,16 +267,5 @@ mod tests {
         let job = [argv(&["sh", "-c", "make"]), argv(&["make"])];
         assert_eq!(classify_group(&job), Foreground::Other("make".into()));
         assert_eq!(classify_group(&[]), Foreground::Unknown);
-    }
-
-    #[test]
-    fn procargs_are_read_past_the_executable_path_and_its_padding() {
-        let mut buffer = 2i32.to_ne_bytes().to_vec();
-        buffer.extend_from_slice(b"/usr/local/bin/node\0\0\0\0node\0/opt/claude\0PATH=/bin\0");
-        assert_eq!(parse_procargs(&buffer), Some(argv(&["node", "/opt/claude"])));
-        assert_eq!(parse_procargs(&[1, 0]), None);
-        let mut short = 3i32.to_ne_bytes().to_vec();
-        short.extend_from_slice(b"/bin/x\0x\0");
-        assert_eq!(parse_procargs(&short), None);
     }
 }

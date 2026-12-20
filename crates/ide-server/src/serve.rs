@@ -1,15 +1,15 @@
-use std::io::{self, BufReader, Cursor, Read};
+use std::io::{self, BufReader, Cursor, Read, Write};
 use std::os::unix::net::UnixStream;
+use std::sync::Arc;
 use std::time::Duration;
 
 use ide_process::framing;
-use ide_wire::{Call, Message};
-use std::sync::Arc;
-
 use ide_rpc::Transport;
+use ide_wire::{Call, Incoming, handover};
 
 use crate::connection::{Connection, NoCall};
 use crate::hub::Hub;
+use crate::origin::Origin;
 
 /// How long a client has for its first call before the server hangs up.
 const FIRST_CALL: Duration = Duration::from_secs(10);
@@ -27,7 +27,7 @@ pub fn serve(listening: ide_wire::Listening, hub: Arc<Hub>) -> io::Result<()> {
                 }
                 let hub = Arc::clone(&hub);
                 let greeting = std::thread::Builder::new().name("server-greet".into()).spawn(move || {
-                    if let Err(error) = accept(&hub, stream, false) {
+                    if let Err(error) = accept(&hub, stream, Origin::Local) {
                         ide_core::diag::report("server", format!("a client could not connect: {error}"));
                     }
                 });
@@ -40,9 +40,9 @@ pub fn serve(listening: ide_wire::Listening, hub: Arc<Hub>) -> io::Result<()> {
 }
 
 /// Reads the client's first call: an attach turns the connection into a terminal's byte stream, anything else starts
-/// the framed conversation with that call as its first. A conversation `from_network` may not manage the server's
-/// devices.
-pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, from_network: bool) -> io::Result<()> {
+/// the framed conversation with that call as its first, and a client of 1.0.48 is told that the versions differ. A
+/// conversation of a network device may not manage the server's devices.
+pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, origin: Origin) -> io::Result<()> {
     stream.set_read_timeout(Some(FIRST_CALL))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let Some(body) = framing::read(&mut reader)? else {
@@ -51,30 +51,28 @@ pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, from_network: bool) -> 
     let early = reader.buffer().to_vec();
     drop(reader);
     stream.set_read_timeout(None)?;
-    if let Ok(Message::Call {
+    if let Some(refusal) = handover::refusal_of(&body) {
+        return (&stream).write_all(&refusal);
+    }
+    if let Incoming::Call {
         id,
-        call: Call::Attach {
+        call: Ok(Call::Attach {
             id: terminal,
             columns,
             rows,
-        },
-    }) = Message::from_body(&body)
+        }),
+    } = Incoming::read(&body)
     {
         return hub.terminals().attach(id, terminal, (columns, rows), stream, early);
     }
     let input = Cursor::new(framing::frame(&body))
         .chain(Cursor::new(early))
         .chain(stream.try_clone()?);
-    let input: Box<dyn Read + Send> = if from_network {
-        Box::new(crate::net::Filter::new(input))
-    } else {
-        Box::new(input)
-    };
-    let connection = Connection::new(hub);
+    let connection = Connection::new(hub, origin);
     let id = hub.add(Arc::clone(&connection));
     connection.attach(id, stream.try_clone()?);
     let receiver: Arc<dyn ide_rpc::Receiver<NoCall>> = connection;
-    if let Err(error) = Transport::start(input, stream, receiver, "server", "client") {
+    if let Err(error) = Transport::start_joining(input, stream, receiver, "server", "client") {
         hub.remove(id);
         return Err(error);
     }

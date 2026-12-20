@@ -14,7 +14,8 @@ use ide_agent_host::notify::{Notice, Notifier};
 use ide_factory::OrderId;
 use ide_leitstand::wire::{Call, Event, Served};
 use ide_leitstand::{Leitstand, MainBound, MainThread, Services};
-use ide_session::SessionId;
+use ide_session::{HandleReply, Reply, SessionId};
+use ide_wire::{Content, FACTORY_SESSIONS};
 
 use crate::hub::Hub;
 
@@ -53,10 +54,10 @@ pub fn start(
         sleep,
     });
     let host: Weak<dyn ide_leitstand::Host> = Rc::downgrade(&factory) as Weak<ServerFactory>;
-    factory.leitstand.bind(host, services, mtm);
+    factory.leitstand.bind(host, services, FACTORY_SESSIONS, mtm);
     let events = Arc::clone(hub);
     factory.leitstand.listen(move |root| {
-        tell(&events, &Event::Changed(root.to_path_buf()));
+        events.factory_event(&Event::Changed(root.to_path_buf()));
         crate::bridge::wake(&events);
     });
     let port = Port(Arc::new(MainBound::new(Rc::downgrade(&factory), mtm)));
@@ -72,14 +73,8 @@ fn attach_kept(factory: &ServerFactory) {
     for root in factory.hub.order_folders() {
         if trust.is_trusted(&root) {
             factory.attached.borrow_mut().insert(root.clone());
-            factory.served.answer(factory, 0, Call::Attach(root));
+            factory.served.answer(factory, Call::Attach(root));
         }
-    }
-}
-
-fn tell(hub: &Hub, event: &Event) {
-    if let Ok(text) = serde_json::to_string(event) {
-        hub.factory_event(text);
     }
 }
 
@@ -87,10 +82,7 @@ fn tell(hub: &Hub, event: &Event) {
 struct Port(Arc<MainBound<Weak<ServerFactory>>>);
 
 impl super::Factory for Port {
-    fn call(&self, client: u64, call: String, answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        let Ok(call) = serde_json::from_str::<Call>(&call) else {
-            return answer(None);
-        };
+    fn call(&self, call: Call, answer: super::Answer) {
         let factory = Arc::clone(&self.0);
         ide_core::main_thread::main_soon(move || {
             let Some(mtm) = MainThread::new() else {
@@ -102,12 +94,19 @@ impl super::Factory for Port {
             if let Call::Attach(root) = &call {
                 factory.attached.borrow_mut().insert(root.clone());
             }
-            if let Call::Handle(id, call) = call {
-                let done = Box::new(move |value: serde_json::Value| answer(serde_json::to_string(&value).ok()));
-                return factory.served.handle(&factory.leitstand, id, call, done);
+            let value = factory.served.answer(&*factory, call);
+            answer(Content::of(&value).ok());
+        });
+    }
+
+    fn session(&self, client: u64, id: u64, call: super::OnSession, answer: super::Answer) {
+        let factory = Arc::clone(&self.0);
+        ide_core::main_thread::main_soon(move || {
+            let factory = MainThread::new().and_then(|mtm| factory.get(mtm).upgrade());
+            match factory {
+                Some(factory) => factory.on_session(client, id, call, answer),
+                None => answer(None),
             }
-            let value = factory.served.answer(&*factory, client, call);
-            answer(serde_json::to_string(&value).ok());
         });
     }
 
@@ -159,6 +158,30 @@ impl ServerFactory {
         self.leitstand.running()
     }
 
+    fn on_session(&self, client: u64, id: u64, call: super::OnSession, answer: super::Answer) {
+        let (served, leitstand) = (&self.served, &self.leitstand);
+        match call {
+            super::OnSession::Command(command, by) => {
+                let answered = |reply: Option<Reply>| answer(reply.and_then(|reply| Content::of(&reply).ok()));
+                match command.on_handle(served.kind(leitstand, id)) {
+                    Some(call) => {
+                        let done = move |reply: Option<HandleReply>| answered(reply.map(HandleReply::applied));
+                        served.handle(leitstand, id, call, Box::new(done));
+                    }
+                    None => answered(served.command(leitstand, (client, &by), id, *command)),
+                }
+            }
+            super::OnSession::Handle(call) => {
+                let done = move |reply: Option<HandleReply>| answer(reply.and_then(|reply| Content::of(&reply).ok()));
+                served.handle(leitstand, id, *call, Box::new(done));
+            }
+            super::OnSession::End => {
+                served.end(leitstand, id);
+                answer(Content::of(&()).ok());
+            }
+        }
+    }
+
     /// Stops the orders' work and writes their logs, as the server ends.
     pub fn quit(&self) {
         self.leitstand.quit(self).wait();
@@ -177,7 +200,7 @@ impl ide_leitstand::WindowsHost for ServerFactory {
     }
 
     fn refresh_activity(&self, root: &Path) {
-        tell(&self.hub, &Event::Activity(root.to_path_buf()));
+        self.hub.factory_event(&Event::Activity(root.to_path_buf()));
     }
 
     fn notify(&self, root: &Path, order: &OrderId, title: String, body: &str) {
@@ -188,7 +211,7 @@ impl ide_leitstand::WindowsHost for ServerFactory {
                 title,
                 body: body.to_string(),
             };
-            return tell(&self.hub, &event);
+            return self.hub.factory_event(&event);
         }
         self.notifier.post(&Notice {
             key: format!("order-{order}"),
@@ -200,7 +223,7 @@ impl ide_leitstand::WindowsHost for ServerFactory {
 
 impl ide_leitstand::ViewsHost for ServerFactory {
     fn session_fed(&self, id: SessionId) {
-        tell(&self.hub, &Event::SessionFed(id.get()));
+        self.hub.broadcast(&ide_wire::Event::SessionFed { id: id.get() });
     }
 
     fn draft_started(&self, root: &Path, draft: &str, outcome: Result<OrderId, Vec<String>>) {
@@ -209,7 +232,7 @@ impl ide_leitstand::ViewsHost for ServerFactory {
             draft: draft.to_string(),
             outcome,
         };
-        tell(&self.hub, &event);
+        self.hub.factory_event(&event);
     }
 }
 

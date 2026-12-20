@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Prek ACP vpis v strežnik ni mogoč.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Prek ACP strežnika ni mogoče znova povezati.";
 "Eigener Agent" = "Lastni agent";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Agent se ne odziva na ustavitev. Ustavite ga še enkrat, da ga končate. Naslednje sporočilo nadaljuje pogovor.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Agent se ne odziva na ustavitev. Ustavite ga še enkrat, da ga končate. Ta agent po tem ne more nadaljevati pogovora; ta ostane viden.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Agent je bil končan. Naslednje sporočilo nadaljuje pogovor.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Agent je bil končan. Tega pogovora ne more nadaljevati; naslednje sporočilo začne novega.";
+"Der Agent hat die Nachricht nicht angenommen." = "Agent sporočila ni sprejel.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Ni jasno, ali je agent sprejel sporočilo. Preglejte pogovor, preden ga znova pošljete.";

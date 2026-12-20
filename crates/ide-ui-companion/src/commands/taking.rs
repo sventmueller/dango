@@ -149,7 +149,7 @@ fn run_taken(cx: &State, prefix: &str, record: String, command: Command, now: f6
         return;
     }
     match &command.action {
-        Action::Prompt { images, .. } if !images.is_empty() => images::with_images(cx, record, command),
+        action if !action.images().is_empty() => images::with_images(cx, record, command),
         action => {
             execute(cx, prefix, action, Vec::new(), Answer::new(&command.id));
             delete(cx, &record);

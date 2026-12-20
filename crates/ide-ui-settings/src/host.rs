@@ -57,6 +57,8 @@ pub trait ServerHost {
     fn open_pairing(&self);
     /// Asks the server to forget the paired device `id`, which loses its connection.
     fn revoke_device(&self, id: &str);
+    /// Lets the iPhone `id` connect after all, which the user had refused.
+    fn allow_device(&self, id: &str);
     /// Allows the network listener, or turns it off for good.
     fn allow_network(&self, allowed: bool);
 }

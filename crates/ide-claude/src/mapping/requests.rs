@@ -204,6 +204,7 @@ pub(super) fn question(call: &str, input: &Value, request: Option<&str>) -> Entr
         tool_call: call.to_string(),
         items: questions(input),
         state: RequestState::Pending,
+        answered_by: None,
     })
 }
 
@@ -217,6 +218,7 @@ pub(super) fn plan(call: &str, input: &Value, request: Option<&str>) -> EntryKin
             .unwrap_or_default()
             .to_string(),
         state: RequestState::Pending,
+        answered_by: None,
     })
 }
 
@@ -246,6 +248,7 @@ fn permission_request(request_id: &str, ask: &PermissionAsk) -> EntryKind {
         options,
         default_to_no: ask.default_to_no || destructive,
         state: RequestState::Pending,
+        answered_by: None,
     })
 }
 

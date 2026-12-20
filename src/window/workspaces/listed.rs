@@ -23,15 +23,15 @@ pub(crate) fn entry_of(controller: &WindowController) -> Option<WorkspaceEntry> 
     controller.context().server_workspaces().entry_of(&folder)
 }
 
-/// Whether `controller`'s workspace is listed while the server does not answer, so the list shows as it was last and
-/// changes nothing (E384); the user is told so.
+/// Whether `controller`'s workspace is listed while the server does not answer, or keeps no list, so the list shows as it
+/// was last and changes nothing (E384); the user is told so.
 pub(super) fn read_only(controller: &WindowController) -> bool {
     if entry_of(controller).is_none() || controller.context().server_workspaces().is_live() {
         return false;
     }
     crate::server_workspaces::failed(
         splat_i18n::t("Die Liste der Arbeitsbereiche ließ sich nicht ändern"),
-        &crate::server_workspaces::Failure::Unreachable,
+        &crate::server_workspaces::why_not_live(controller.context()),
     );
     true
 }
@@ -53,7 +53,7 @@ pub(super) fn add_rows(controller: &WindowController, rows: &mut Vec<Row>) {
             remote: None,
             status: Status::Quiet,
             shown: false,
-            trusted_on_phone: entry.trusted_on_phone,
+            trusted_on_phone: entry.trusted_on_phone(),
         });
     }
 }
@@ -111,10 +111,16 @@ pub(super) fn sections(owner: &WindowController) -> Vec<Section> {
     (cx.servers().sections().into_iter())
         .map(|(key, reach, entries)| Section {
             title: key.clone(),
-            detail: match reach {
+            takes_new: !matches!(reach, Reach::Mismatch(_)),
+            detail: match &reach {
                 Reach::Connecting => Some(t("Verbindet …").to_owned()),
                 Reach::Connected => None,
                 Reach::Failed(_) => Some(t("Nicht erreichbar").to_owned()),
+                Reach::Mismatch(mismatch) => Some(mismatch.brief.to_owned()),
+            },
+            why: match reach {
+                Reach::Failed(why) | Reach::Mismatch(crate::servers::Mismatch { why, .. }) => Some(why),
+                Reach::Connecting | Reach::Connected => None,
             },
             rows: (entries.iter())
                 .map(|entry| {

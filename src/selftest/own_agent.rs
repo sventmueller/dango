@@ -381,7 +381,7 @@ fn approve(root: PathBuf, key: AgentKey) {
 
 fn card(thread: &ide_thread::Thread, id: &str) -> Option<(ToolStatus, Option<ToolOutput>)> {
     thread.entries(&Lane::Main).iter().find_map(|e| match &e.kind {
-        EntryKind::ToolCall(call) if call.call_id == id => Some((call.status, call.output.clone())),
+        EntryKind::ToolCall(call) if call.call_id == id => Some((call.status.clone(), call.output.clone())),
         _ => None,
     })
 }

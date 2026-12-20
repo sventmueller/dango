@@ -1,0 +1,5 @@
+Content-Length: 48
+
+{"opening": "pair", "name": "Ä", "message": ""}Content-Length: 42
+
+{"opening": "confirm", "confirmation": ""}

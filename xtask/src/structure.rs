@@ -20,7 +20,7 @@ const LONG_FILES: usize = 52;
 
 /// The public fields the models hold, a ratchet held exactly: a state whose fields anyone may set keeps its rules only
 /// as long as every caller follows them, so models hand out methods for their changes instead.
-const MODEL_PUB_FIELDS: usize = 388;
+const MODEL_PUB_FIELDS: usize = 392;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();

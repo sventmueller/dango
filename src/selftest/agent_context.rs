@@ -113,14 +113,14 @@ fn dark(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
 
 /// The plan's usage windows as Claude Code answers `get_usage` on a subscription.
 pub(super) fn usage_windows() -> Vec<ide_session::UsageWindow> {
-    let window = |name: &str, used: f64, resets: &str| ide_session::UsageWindow {
+    let window = |name: &str, used: f64, resets: u64| ide_session::UsageWindow {
         name: name.into(),
         utilization: Some(used),
-        resets_at: Some(resets.into()),
+        resets_at: Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(resets)),
     };
     vec![
-        window("five_hour", 42.0, "2026-11-09T22:00:00Z"),
-        window("seven_day", 79.0, "2026-11-12T03:00:00Z"),
+        window("five_hour", 42.0, 1_794_261_600),
+        window("seven_day", 79.0, 1_794_452_400),
     ]
 }
 

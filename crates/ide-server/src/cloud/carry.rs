@@ -6,11 +6,16 @@
 //! A workspace's Git (`git`), files (`files`) and CI (`ci`) the server reads and changes itself while no client has the workspace open; what only a
 //! Mac client can do goes to the client that has the workspace or tab open, without one it is refused with a reason.
 
+use std::time::SystemTime;
+
 use ide_companion::{Action, Detail, TAIL_BYTES, TERMINAL_LINES, TextTail, Want};
+use ide_core::actor::Actor;
 use ide_session::{Command, Prompt, Reply as SessionReply};
-use ide_thread::Attachment;
+use ide_thread::{Attachment, Thread};
+use ide_wire::refusal;
 use splat_i18n::t;
 
+use super::once::CLOCKS_MS;
 use super::snapshot::client_target;
 use super::state::{self, Agent, Ids};
 use super::view::{self, Given};
@@ -40,6 +45,15 @@ pub(crate) enum Handled {
     Forward { connection: u64, action: Action },
 }
 
+/// Whose action the server carries out, and under which id.
+pub(crate) struct By<'a> {
+    /// The id of the iPhone's command, under which a new thread or terminal opens once and a prompt is kept.
+    pub(crate) key: Option<&'a str>,
+    pub(crate) actor: Actor,
+    /// When the iPhone sent it, in milliseconds since 1970, where that is known.
+    pub(crate) sent: Option<f64>,
+}
+
 pub(crate) fn refused(why: &str) -> Handled {
     Handled::Refused(why.to_owned())
 }
@@ -63,10 +77,10 @@ pub(crate) fn took_by(asked: state::Asked, took: impl FnOnce(&SessionReply) -> b
             refused(t("Die Sitzung ist beendet."))
         }
         state::Asked::Reply(_) => refused(t("Der Agent hat den Befehl nicht angenommen.")),
-        state::Asked::NotRun(reason) if crate::agents::passing(&reason) => Handled::NotRun(reason),
-        state::Asked::NotRun(reason) if reason == crate::agents::NOT_WOKEN => {
+        state::Asked::NotRun(why) if why.is(refusal::NOT_WOKEN) => {
             refused(t("Der Agent ist auf dem Server nicht gestartet."))
         }
+        state::Asked::NotRun(why) if why.passing => Handled::NotRun(why.reason),
         state::Asked::NotRun(_) => refused(t("Der Agent hat den Befehl nicht angenommen.")),
         state::Asked::Gone => gone(),
         state::Asked::Unknown => unknown(),
@@ -83,10 +97,15 @@ pub(crate) fn carry_out(
     action: &Action,
     images: Vec<Attachment>,
 ) -> Handled {
-    carry_out_keyed(hub, identity, agents, action, images, None)
+    let by = By {
+        key: None,
+        actor: Actor::of(ide_core::actor::PHONE),
+        sent: None,
+    };
+    carry_out_keyed(hub, identity, agents, action, images, &by)
 }
 
-/// [`carry_out`] for the iPhone's command `command`, whose id a new thread or terminal is opened under, so a repeat
+/// [`carry_out`] for the iPhone's command `by` names, whose id a new thread or terminal is opened under, so a repeat
 /// of it opens no second tab (C8).
 pub(crate) fn carry_out_keyed(
     hub: &Hub,
@@ -94,7 +113,7 @@ pub(crate) fn carry_out_keyed(
     agents: &[Agent],
     action: &Action,
     images: Vec<Attachment>,
-    command: Option<&str>,
+    by: &By<'_>,
 ) -> Handled {
     if matches!(action, Action::UseAccount { .. } | Action::ReadUsage { .. }) {
         return accounts(hub, action);
@@ -102,10 +121,10 @@ pub(crate) fn carry_out_keyed(
     let ids = identity.ids();
     let resolved = resolved(hub, &ids, agents, action);
     let action = resolved.as_ref().unwrap_or(action);
-    if let Some(handled) = super::list::carry_out(hub, &ids, action) {
+    if let Some(handled) = super::list::carry_out(hub, &ids, agents, action, &by.actor) {
         return handled;
     }
-    if let Some(handled) = on_server(hub, identity, agents, action, (images, command)) {
+    if let Some(handled) = on_server(hub, identity, agents, action, (images, by)) {
         return handled;
     }
     match client_target(hub, agents, &ids, action.target()) {
@@ -156,16 +175,16 @@ fn on_server(
     identity: &Identity,
     agents: &[Agent],
     action: &Action,
-    (images, command): (Vec<Attachment>, Option<&str>),
+    (images, by): (Vec<Attachment>, &By<'_>),
 ) -> Option<Handled> {
     let ids = identity.ids();
     if ids.tab_of(action.target()).is_some() {
-        return on_kept_tab(hub, &ids, action, (images, command));
+        return on_kept_tab(hub, &ids, action, (images, by));
     }
     if let Some(handled) = super::orders::carry_out(hub, &ids, action) {
         return Some(handled);
     }
-    if let Some(handled) = alone(hub, &ids, agents, action) {
+    if let Some(handled) = alone(hub, &ids, agents, action, &by.actor) {
         return Some(handled);
     }
     let session = ids.terminal_of(action.target()).is_some() || ids.agent_of(action.target()).is_some();
@@ -173,15 +192,13 @@ fn on_server(
         && client_target(hub, agents, &ids, action.target()).is_none()
         && let Some(handled) = (super::git::carry_out(hub, identity, agents, action))
             .or_else(|| super::files::carry_out(hub, identity, agents, action))
-            .or_else(|| super::ci::carry_out(hub, identity, agents, action))
+            .or_else(|| super::ci::carry_out(hub, identity, agents, action, by))
     {
         return Some(handled);
     }
     let target = action.target();
     let terminal = ids.terminal_of(target).is_some();
     let agent = ids.agent_of(target).is_some();
-    // A client of protocol 4 or later follows the server's tabs, so the server opens and closes them (E437, E438).
-    let shown = || super::snapshot::reporting_target(hub, agents, &ids, target).is_some();
     Some(match action {
         Action::TypeLine { session, text, running } if terminal => {
             type_line(hub, &ids, session, text, running.as_deref())
@@ -194,21 +211,19 @@ fn on_server(
             Some(tail) => Handled::Detail(Detail::Text(tail)),
             None => gone(),
         },
-        Action::Close { session } if (terminal || agent) && !shown() => close(hub, &ids, agents, session),
+        Action::Close { session } if terminal || agent => close(hub, &ids, agents, (session, &by.actor)),
         Action::Prompt { session, text, .. } if agent => {
             let Some(id) = ids.agent_of(session) else {
                 return Some(gone());
             };
             let mut prompt = Prompt::new(text.clone());
             prompt.message.attachments = images;
-            took_by(state::ask_send(hub, id, prompt, command), |reply| {
+            took_by(state::ask_send(hub, id, prompt, by), |reply| {
                 matches!(reply, SessionReply::Sent(Ok(_)))
             })
         }
-        Action::Stop { session } if agent => on_agent(hub, &ids, session, &Command::StopTurn, |_| true),
-        Action::StopTask { session, task } if agent => {
-            on_agent(hub, &ids, session, &Command::StopTask(task.clone()), |_| true)
-        }
+        Action::Stop { session } if agent => stop(hub, &ids, session, (Command::StopTurn, by)),
+        Action::StopTask { session, task } if agent => stop(hub, &ids, session, (Command::StopTask(task.clone()), by)),
         Action::Answer {
             session,
             entry,
@@ -222,26 +237,27 @@ fn on_server(
                 text: text.as_deref(),
                 answers,
             };
-            answer(hub, &ids, session, *entry, token, &given)
+            answer(hub, &ids, session, (*entry, token), (&given, &by.actor))
         }
         Action::NewThread {
             workspace,
             agent,
             prompt,
-        } if !shown() => {
+            ..
+        } => {
             let new = super::open::NewThread {
                 workspace,
                 agent,
                 prompt: prompt.as_deref(),
-                attachments: Vec::new(),
-                key: command,
+                attachments: images,
+                by,
             };
             super::open::agent_with(hub, identity, agents, new)
         }
         Action::NewTerminal {
             workspace,
             command: typed,
-        } if !shown() => super::open::terminal(hub, identity, agents, workspace, (typed.as_deref(), command)),
+        } => super::open::terminal(hub, identity, agents, workspace, (typed.as_deref(), by)),
         Action::Watch { .. } => Handled::Silent,
         _ => return None,
     })
@@ -249,16 +265,16 @@ fn on_server(
 
 /// What the server does with one of its agent sessions only while no client shows it, as that client's tab holds the
 /// picker and the checkpoints with the editors' buffers.
-fn alone(hub: &Hub, ids: &Ids, agents: &[Agent], action: &Action) -> Option<Handled> {
+fn alone(hub: &Hub, ids: &Ids, agents: &[Agent], action: &Action, by: &Actor) -> Option<Handled> {
     let id = ids.agent_of(action.target())?;
     if client_target(hub, agents, ids, action.target()).is_some() {
         return None;
     }
     Some(match action {
         Action::Configure { model, effort, .. } => {
-            super::settings::configure(hub, id, model.as_deref(), effort.as_deref())
+            super::settings::configure(hub, id, (model.as_deref(), effort.as_deref()), by)
         }
-        Action::SetMode { mode, .. } => super::modes::set(hub, id, mode),
+        Action::SetMode { mode, .. } => super::modes::set(hub, id, mode, by),
         Action::Fetch(Want::Changes { .. }) => super::changes::changes(hub, id),
         Action::Fetch(Want::CheckpointDiff { checkpoint, file, .. }) => super::changes::diff(hub, id, checkpoint, file),
         Action::Restore { checkpoint, head, .. } => super::changes::restore(hub, id, checkpoint, head),
@@ -268,20 +284,15 @@ fn alone(hub: &Hub, ids: &Ids, agents: &[Agent], action: &Action) -> Option<Hand
 
 /// What the iPhone does with a tab of the server's own while nothing of it runs (E442): a prompt starts it again, as
 /// after a restart, and closing closes it everywhere.
-fn on_kept_tab(
-    hub: &Hub,
-    ids: &Ids,
-    action: &Action,
-    (images, command): (Vec<Attachment>, Option<&str>),
-) -> Option<Handled> {
+fn on_kept_tab(hub: &Hub, ids: &Ids, action: &Action, (images, by): (Vec<Attachment>, &By<'_>)) -> Option<Handled> {
     let tab = ids.tab_of(action.target())?;
     Some(match action {
-        Action::Close { .. } => {
-            crate::tabs::serve::close(hub, tab);
-            Handled::Done
-        }
+        Action::Close { .. } => match crate::tabs::serve::close(hub, tab, &by.actor) {
+            ide_wire::Reply::Refused(why) => Handled::Refused(why.reason),
+            _ => Handled::Done,
+        },
         Action::Prompt { text, .. } => {
-            let session = match crate::tabs::serve::start(hub, tab, None) {
+            let session = match crate::tabs::serve::start(hub, tab, None, &by.actor) {
                 Ok(opened) => opened.session,
                 Err(crate::tabs::serve::NotOpened::Unclear(_)) => return Some(unknown()),
                 Err(why) => return Some(Handled::Refused(why.reason().to_owned())),
@@ -291,7 +302,7 @@ fn on_kept_tab(
             };
             let mut prompt = Prompt::new(text.clone());
             prompt.message.attachments = images;
-            took_by(state::ask_send(hub, session, prompt, command), |reply| {
+            took_by(state::ask_send(hub, session, prompt, by), |reply| {
                 matches!(reply, SessionReply::Sent(Ok(_)))
             })
         }
@@ -332,44 +343,80 @@ pub(crate) fn tail(hub: &Hub, ids: &Ids, session: &str) -> Option<TextTail> {
     Some(tail)
 }
 
-fn close(hub: &Hub, ids: &Ids, agents: &[Agent], session: &str) -> Handled {
+fn close(hub: &Hub, ids: &Ids, agents: &[Agent], (session, by): (&str, &Actor)) -> Handled {
     if let Some(id) = ids.terminal_of(session) {
         hub.terminals().close(id);
         hub.tabs()
-            .close(|tab| tab.backing == ide_companion::Backing::Terminal(id));
+            .close(|tab| tab.backing == ide_companion::Backing::Terminal(id), by);
         return Handled::Done;
     }
     if let Some(id) = ids.agent_of(session) {
         let conversation =
             (agents.iter().find(|agent| agent.id == id)).and_then(|agent| agent.thread.session().map(str::to_owned));
         let (sender, receiver) = std::sync::mpsc::channel();
-        hub.agents().end(
+        hub.agents().end_by(
+            crate::agents::Caller::server(by),
             id,
             Box::new(move |reply| {
                 let _ = sender.send(reply);
             }),
         );
         let _ = receiver.recv_timeout(std::time::Duration::from_secs(5));
-        hub.tabs().close(|tab| {
-            tab.session == Some(id)
-                || conversation
-                    .as_ref()
-                    .is_some_and(|c| tab.backing == ide_companion::Backing::Agent(c.clone()))
-        });
+        hub.tabs().close(
+            |tab| {
+                tab.session == Some(id)
+                    || conversation
+                        .as_ref()
+                        .is_some_and(|c| tab.backing == ide_companion::Backing::Agent(c.clone()))
+            },
+            by,
+        );
     }
     // One already gone counts as closed.
     Handled::Done
 }
 
-fn on_agent(hub: &Hub, ids: &Ids, session: &str, command: &Command, took: fn(&SessionReply) -> bool) -> Handled {
+/// Has agent session `session` carry out the stop `command`, unless what it aims at is over.
+fn stop(hub: &Hub, ids: &Ids, session: &str, (command, by): (Command, &By<'_>)) -> Handled {
     let Some(id) = ids.agent_of(session) else {
         return gone();
     };
-    took_by(state::ask_command(hub, id, command), took)
+    // A session that does not tell its thread now is asked all the same, so a stop is never lost.
+    if state::agent(hub, id).is_some_and(|agent| is_over(&agent.thread, &command, by.sent)) {
+        return Handled::Done;
+    }
+    took_by(state::ask_command(hub, id, &command, &by.actor), |_| true)
 }
 
-/// Gives the answer to request `entry` of agent session `session`, only while it waits under `token` (E283).
-fn answer(hub: &Hub, ids: &Ids, session: &str, entry: u64, token: &str, given: &Given<'_>) -> Handled {
+/// Whether the turn or task that `command`, sent at `sent`, is to stop has ended by what `thread` says. What began
+/// after the command is not what the user saw; within the clocks' allowance it still stops.
+fn is_over(thread: &Thread, command: &Command, sent: Option<f64>) -> bool {
+    let began_later = |began: Option<SystemTime>| {
+        let began = began.and_then(|began| began.duration_since(SystemTime::UNIX_EPOCH).ok());
+        (began.zip(sent)).is_some_and(|(began, sent)| began.as_secs_f64() * 1000.0 > sent + CLOCKS_MS)
+    };
+    let Command::StopTask(task) = command else {
+        // A prompt that waits for its checkpoint shows in no thread, so an idle session is asked as well.
+        return began_later(thread.working_since());
+    };
+    let listed = (thread.background().iter())
+        .filter(|item| item.id == *task)
+        .map(|item| (item.status, item.started));
+    let subagents = (thread.subagents().iter())
+        .filter(|subagent| subagent.task_id.as_ref() == Some(task))
+        .map(|subagent| (subagent.status, Some(subagent.started)));
+    !(listed.chain(subagents)).any(|(status, started)| !status.is_final() && !began_later(started))
+}
+
+/// Gives the answer `given` of `actor` to request `entry` of agent session `session`, only while it waits under `token`
+/// (E283).
+fn answer(
+    hub: &Hub,
+    ids: &Ids,
+    session: &str,
+    (entry, token): (u64, &str),
+    (given, actor): (&Given<'_>, &Actor),
+) -> Handled {
     let Some(id) = ids.agent_of(session) else {
         return gone();
     };
@@ -386,7 +433,7 @@ fn answer(hub: &Hub, ids: &Ids, session: &str, entry: u64, token: &str, given: &
         return refused(t("Die Antwort passt nicht zur Anfrage."));
     };
     let not_taken = || refused(t("Der Agent hat die Antwort nicht angenommen."));
-    match state::ask_command(hub, id, &command) {
+    match state::ask_command(hub, id, &command, actor) {
         state::Asked::Reply(reply) => match *reply {
             SessionReply::Answered(Ok(())) => Handled::Done,
             SessionReply::Answered(Err(error)) => {

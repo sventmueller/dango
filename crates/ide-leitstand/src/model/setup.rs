@@ -65,6 +65,7 @@ impl CopyChoice {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Trial {
     /// None ran for these choices.
     #[default]

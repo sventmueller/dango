@@ -160,7 +160,7 @@ fn member_row(controller: &WindowController, member: &WindowController) -> ide_u
             .then(|| member.folder().project())
             .flatten()
             .and_then(|folder| controller.context().server_workspaces().entry_of(&folder))
-            .is_some_and(|entry| entry.trusted_on_phone),
+            .is_some_and(|entry| entry.trusted_on_phone()),
     }
 }
 

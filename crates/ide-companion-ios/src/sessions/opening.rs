@@ -7,13 +7,14 @@ use std::ptr::NonNull;
 
 use block2::RcBlock;
 use ide_companion::outbox::{Hold, Note, UNCLEAR_TRIES};
-use ide_companion::{Action, Session};
+use ide_companion::{Action, CAN_OPEN_WITH_IMAGES, Session};
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle};
 use splat_i18n::{t, tf};
 
 use super::SessionsController;
+use crate::compose::Draft;
 use crate::look::{agent_name, ns};
 use crate::outbox::Entry;
 use crate::outbox::deliver::{self, Outcome};
@@ -31,9 +32,12 @@ fn why_not(entry: &Entry, now: f64) -> Option<String> {
     }
 }
 
-/// The title of a row for a new thread whose first prompt is `text`.
-pub(crate) fn title(text: &str) -> String {
-    text.lines().next().unwrap_or(text).to_owned()
+/// The title of a row for a new thread of `agent` whose first prompt is `text`, which images alone leave empty.
+pub(crate) fn title(text: &str, agent: &str) -> String {
+    match text.lines().next().filter(|line| !line.is_empty()) {
+        Some(line) => line.to_owned(),
+        None => tf("Neuer Thread mit {}", &[&agent_name(agent)]),
+    }
 }
 
 /// Says on `from` that a new thread was not opened, as its prompt could not be kept for reason `why`, and offers to
@@ -107,7 +111,7 @@ impl SessionsController {
         if failure.is_some() {
             send::seen(self.mtm(), std::slice::from_ref(id));
         }
-        let title = title(entry.text());
+        let title = title(entry.text(), agent);
         let shown = (title.as_str(), agent);
         Some(self.ivars().pending.borrow_mut().restore(id, shown, failure, &listed))
     }
@@ -236,16 +240,21 @@ impl SessionsController {
             send::again(mtm, id);
             return deliver::again(mtm, id);
         }
+        if choice == Choice::Edit
+            && let Some((workspace, agent)) = place(entry)
+        {
+            let takes = self.server_can(workspace, CAN_OPEN_WITH_IMAGES);
+            let (images, replaces) = entry.for_new_thread(takes);
+            let draft = Draft {
+                text: entry.text().to_owned(),
+                images,
+                replaces: replaces.then(|| (id.clone(), row.to_owned())),
+            };
+            return crate::compose::ask_prompt(self, (workspace, agent, &agent_name(agent)), self.ivars().demo, draft);
+        }
         crate::diag::note(id, "new thread dropped by the user");
         send::settle(std::slice::from_ref(id));
         self.not_opened(row);
-        let Some((workspace, agent)) = place(entry) else {
-            return;
-        };
-        if choice == Choice::Edit {
-            let draft = entry.text().to_owned();
-            crate::compose::ask_prompt(self, (workspace, agent, &agent_name(agent)), self.ivars().demo, &draft);
-        }
     }
 }
 

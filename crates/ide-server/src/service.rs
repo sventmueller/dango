@@ -46,7 +46,7 @@ pub(crate) fn start() -> Result<(), CliError> {
 
 /// Whether systemd runs this process as a service, which then restarts it.
 pub(crate) fn managed() -> bool {
-    std::env::var_os("INVOCATION_ID").is_some()
+    ide_server::runs_under_systemd()
 }
 
 /// The host as `setup` sees it: the home and configuration folders and the programs it asks.

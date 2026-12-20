@@ -271,6 +271,7 @@ ide-workspace-hack.workspace = true
 ide-agent = { workspace = true, features = ["testing"] }
 ide-predict = { workspace = true, features = ["testing"] }
 ide-core = { workspace = true, features = ["testing"] }
+ide-wire = { workspace = true, features = ["testing"] }
 # A remote workspace's copy whose server is a shell of this Mac.
 ide-mirror.workspace = true
 # The scripted session (F61), which the Leitstand's tests drive instead of an agent's CLI.

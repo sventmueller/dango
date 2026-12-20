@@ -49,8 +49,7 @@ fn key(attachment: &Attachment) -> Option<String> {
         Attachment::File { path, .. } | Attachment::Selection { path, .. } => Some(path.to_string_lossy().into_owned()),
         Attachment::Image { data, .. } => Some(format!("image:{:x}", hashed(data))),
         Attachment::External { text, .. } => Some(format!("text:{:x}", hashed(text.as_bytes()))),
-        #[expect(unreachable_patterns, reason = "the enum may grow")]
-        _ => None,
+        Attachment::Unknown(_) => None,
     }
 }
 
@@ -243,13 +242,16 @@ fn placed(attachment: &Attachment, root: &Path) -> Result<DraftFile, Option<Kept
         }
         Attachment::Image { name, media_type, data } => {
             let name = name.clone().unwrap_or_else(|| picture_name(media_type));
-            Err(Some(KeptFile::Picture(name, data.to_vec())))
+            Err(Some(KeptFile::Picture {
+                name,
+                data: data.to_vec(),
+            }))
         }
-        Attachment::External { label, text, .. } => {
-            Err(Some(KeptFile::Picture(text_name(label), text.clone().into_bytes())))
-        }
-        #[expect(unreachable_patterns, reason = "the enum may grow")]
-        _ => Err(None),
+        Attachment::External { label, text, .. } => Err(Some(KeptFile::Picture {
+            name: text_name(label),
+            data: text.clone().into_bytes(),
+        })),
+        Attachment::Unknown(_) => Err(None),
     }
 }
 

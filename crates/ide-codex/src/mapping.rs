@@ -157,6 +157,12 @@ impl Mapper {
         }
     }
 
+    /// The id of the `n`th request this session puts to the user, which no later session of the same thread gives
+    /// another one: an answer to a request of a process that is gone finds nothing.
+    pub(crate) fn request_id(&self, n: u64) -> String {
+        format!("p{:x}-{n}", self.origin)
+    }
+
     pub(crate) fn key(&mut self, prefix: &str) -> String {
         self.next += 1;
         format!("{prefix}-{:x}-{}", self.origin, self.next)

@@ -31,7 +31,7 @@ impl<S: Store> Bridge<S> {
         let notices = &mut self.notices;
         let told = between(notices.before.as_ref(), shown, &mut notices.running, millis);
         notices.before = Some(shown.clone());
-        if told.is_empty() || !hub.mac_clients().is_empty() {
+        if told.is_empty() || !hub.window_clients().is_empty() {
             return Ok(());
         }
         let saves: Vec<Save> = (millis..)

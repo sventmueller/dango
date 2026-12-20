@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Агент ещё не подтвердил изменение";
 "Der Server führt diese Sitzung nicht mehr." = "Сервер больше не выполняет этот сеанс.";
 "Der Server ist nicht erreichbar." = "Сервер недоступен.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Сервер старше приложения: сообщение, доставка которого осталась неясной, повторно не отправляется.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Сервер использует другую версию протокола, чем это приложение.";
 "Der Thread bietet diesen Modus nicht an." = "Этот чат не предлагает такой режим.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Сеанс не ответил вовремя.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Сервер не подходит к приложению";
 "Sitzung fehlt auf dem Server" = "Сеанса нет на сервере";
 "{} …" = "{}…";
-"Älterer Server" = "Старый сервер";
 "Neu starten" = "Перезапустить";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Перезапустить сеанс? Команды и агенты, которые ещё работают в фоне, завершатся.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Для этой записи нужна более новая версия приложения.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Не удалось сохранить сообщение на этом Mac, поэтому оно не было отправлено. Проверьте свободное место и отправьте сообщение снова.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Сервер не знает эту команду. Обновите сервер.";

@@ -82,7 +82,7 @@ const STATE_LOOKUPS: usize = 228;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 55;
+const FS_CALLS: usize = 53;
 
 /// How many `.recv()` calls the app's production code may make, which wait for a channel without a limit, a ratchet
 /// like `APP_LOOKUPS` (E197).
@@ -94,10 +94,10 @@ const SELFTEST_PAUSES: usize = 32;
 
 /// How many calls of `lock_ignoring_poison` production code may make, each on data every step leaves whole; data kept
 /// consistent across several fields takes `lock_repairing` (E336), a ratchet like `APP_LOOKUPS`.
-const IGNORED_POISON: usize = 389;
+const IGNORED_POISON: usize = 387;
 /// How many `Result<_, String>` the production code of `crates/` and `src/` may name, whose error loses its cause on
 /// the way up; a ratchet like `APP_LOOKUPS` (E335).
-const STRING_ERRORS: usize = 48;
+const STRING_ERRORS: usize = 44;
 /// How many polls (`eventually`, `eventually_ok`) and `thread::sleep` calls test code may make, which wait for another
 /// thread some time instead of reaching the state in order with `ide_core::testing`'s clock and run queue; a ratchet
 /// like `APP_LOOKUPS` (E354).

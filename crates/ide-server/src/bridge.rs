@@ -8,21 +8,23 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ide_companion::{
-    Action, Answered, Command, Detail, Device, Forwarded, Outcome, Report, ThreadView, fit, from_json, to_json,
-};
+use ide_companion::wire::{PhoneCall, PhoneEvent, UNKNOWN_COMMAND, WindowCall};
+use ide_companion::{Action, Answered, Command, Detail, Device, Forwarded, Outcome, ThreadView, fit, from_json};
 use ide_core::LockIgnoringPoison;
+use ide_core::actor::{self, Actor};
 use ide_core::explain::Explained;
 use ide_session::{Command as SessionCommand, Reply as SessionReply};
-use ide_wire::{Call, ClientKind, Reply};
+use ide_wire::capability::{PHONE, WINDOW};
+use ide_wire::{Call, Content, Refusal, Reply, refusal};
 use splat_i18n::t;
 
-use crate::cloud::carry::{self, Handled};
+use crate::cloud::carry::{self, By, Handled};
 use crate::cloud::once::Begun;
 use crate::cloud::prompted::Again;
 use crate::cloud::state::{self, Agent, Ids};
 use crate::cloud::{images, settings, snapshot, view};
 use crate::hub::Hub;
+use crate::tabs::owned::Asker;
 
 /// How long a Mac client may take for a command handed to it, as long as a push may.
 const FORWARD_WAIT: Duration = Duration::from_secs(120);
@@ -210,73 +212,129 @@ impl Companion {
     }
 }
 
+/// The refusal of the method `name`, which the server does not know.
+pub(crate) fn unknown(name: &str) -> Refusal {
+    Refusal::coded(refusal::UNKNOWN, format!("the server does not know the call `{name}`"))
+}
+
+/// Reads `call` of the add-on `addon` as a `T`, or says why it is none.
+pub(crate) fn read_addon<T: serde::de::DeserializeOwned>(addon: &str, call: &Content) -> Result<T, Refusal> {
+    call.read_method().map_err(|why| match call.method() {
+        Some(name) if why.is(refusal::UNKNOWN) => unknown(&format!("{addon}/{name}")),
+        _ => why,
+    })
+}
+
 /// Answers a call about the iPhone or the workspaces from the client of hub connection `connection`.
-pub(crate) fn answer(hub: &Hub, connection: u64, kind: Option<ClientKind>, call: Call) -> Reply {
+pub(crate) fn answer(hub: &Hub, connection: u64, call: Call) -> Reply {
     match call {
-        Call::ReportWorkspaces(json) if kind == Some(ClientKind::Mac) => {
-            let Some(report) = from_json::<Report>(&json) else {
-                return refused("not a report");
+        Call::Addon { addon, call } => {
+            let answered = match addon.as_str() {
+                PHONE => read_addon(PHONE, &call)
+                    .map_err(|why| unknown_action(&call).unwrap_or(why))
+                    .and_then(|call| phone(hub, connection, call))
+                    .map(Some),
+                WINDOW => read_addon(WINDOW, &call).and_then(|call| window(hub, connection, call)),
+                _ => Err(Refusal::coded(refusal::UNKNOWN, format!("the server has no `{addon}`"))),
             };
-            let protocol = hub
-                .client(connection)
-                .map_or(ide_wire::OLDEST_PROTOCOL, |client| client.protocol());
-            let adopt = hub.tabs().report(connection, protocol, report);
-            hub.companion().changed();
-            Reply::Companion(to_json(&adopt))
+            match answered {
+                Ok(answer) => Reply::Answer(answer),
+                Err(why) => Reply::Refused(why),
+            }
         }
-        Call::ReportWorkspaces(_) => refused("only a Mac client reports its windows"),
         Call::Workspaces
         | Call::CreateWorkspace(_)
         | Call::RemoveWorkspace { .. }
         | Call::RenameWorkspace { .. }
         | Call::MoveWorkspace { .. }
         | Call::TrustWorkspace { .. }
-        | Call::BrowseFolders { .. } => crate::workspaces::answer(hub, call),
+        | Call::BrowseFolders { .. } => crate::workspaces::answer_from(hub, call, &asker(hub, connection)),
         Call::Tabs { .. }
         | Call::OpenTab(_)
         | Call::StartTab { .. }
         | Call::CloseTab { .. }
         | Call::RenameTab { .. }
         | Call::MoveTab { .. }
-        | Call::RegisterTab(_) => crate::tabs::serve::answer(hub, call),
-        Call::CompanionBridge => {
+        | Call::RegisterTab(_) => crate::tabs::serve::answer(hub, call, &asker(hub, connection).actor),
+        _ => Reply::refused("not a call about the iPhone"),
+    }
+}
+
+/// Who the client of `connection` is; one that is gone by now has no origin, so it counts as the one that may least.
+fn asker(hub: &Hub, connection: u64) -> Asker {
+    (hub.client(connection)).map_or_else(
+        || Asker::phone(Actor::of(actor::PHONE)),
+        |client| client.origin().asker(),
+    )
+}
+
+/// The refusal of a phone's command that `call` carries, where the server does not know its action.
+fn unknown_action(call: &Content) -> Option<Refusal> {
+    #[derive(serde::Deserialize)]
+    struct Sent {
+        params: Carried,
+    }
+    #[derive(serde::Deserialize)]
+    struct Carried {
+        action: Content,
+    }
+    let why = (call.read::<Sent>().ok()?.params.action).read_call::<Action>().err()?;
+    (why.is(refusal::UNKNOWN)).then(|| Refusal::coded(UNKNOWN_COMMAND, "the server does not know the command"))
+}
+
+/// What the server tells in JSON, or the refusal where it cannot be written.
+fn told(content: serde_json::Result<Content>) -> Result<Content, Refusal> {
+    content.map_err(|error| Refusal::from(error.to_string()))
+}
+
+/// Takes in what the windows of the client of `connection` show.
+fn window(hub: &Hub, connection: u64, call: WindowCall) -> Result<Option<Content>, Refusal> {
+    let WindowCall::Report(report) = call;
+    if !hub.client(connection).is_some_and(|client| client.has_windows()) {
+        return Err("only a client with windows of the user reports them".into());
+    }
+    hub.tabs().report(connection, report);
+    hub.companion().changed();
+    Ok(None)
+}
+
+/// Answers what the client of `connection` asks for the iPhone.
+fn phone(hub: &Hub, connection: u64, call: PhoneCall) -> Result<Content, Refusal> {
+    match call {
+        PhoneCall::Bridge => {
             let companion = hub.companion();
             let prefix = companion.bridging().then(|| companion.identity().prefix);
-            Reply::Companion(to_json(&prefix))
+            told(Content::of(&prefix))
         }
-        Call::CompanionSnapshot => {
+        PhoneCall::Snapshot => {
             // Without an answer from the agents' thread the snapshot would drop every session (E405).
-            let Some(agents) = state::running(hub) else {
-                return refused(t("Der Server antwortet nicht."));
-            };
-            snapshot::name_pending(hub, &agents);
+            let agents = state::running(hub).ok_or(t("Der Server antwortet nicht."))?;
+            snapshot::name_conversations(hub, &agents);
             let identity = hub.companion().identity();
-            Reply::Companion(snapshot::snapshot(hub, &agents, &identity).to_json())
+            told(Content::from_text(
+                snapshot::snapshot(hub, &agents, &identity).to_json(),
+            ))
         }
-        Call::CompanionThread { session } => match thread(hub, &session) {
-            Some(json) => Reply::Companion(json),
-            None => refused(t("Die Sitzung gibt es auf dem Server nicht mehr.")),
-        },
-        Call::CompanionCommand(json) => match from_json::<Command>(&json) {
-            Some(command) => Reply::Companion(to_json(&carry_out_now(hub, &command))),
-            None => refused("not a command"),
-        },
-        _ => refused("not a call about the iPhone"),
+        PhoneCall::Thread { session } => {
+            let json = thread(hub, &session).ok_or(t("Die Sitzung gibt es auf dem Server nicht mehr."))?;
+            told(Content::from_text(json))
+        }
+        PhoneCall::Command(command) => told(Content::of(&carry_out_now(hub, &command, asker(hub, connection).actor))),
     }
+}
+
+/// Whether `call` of the iPhone's add-on is a command, which may begin work.
+pub(crate) fn is_command(call: &Content) -> bool {
+    call.method().is_some_and(|name| name == "command")
 }
 
 /// Whether `call` is answered by [`answer`] and may take long, so it runs off the connection's reader.
 pub(crate) fn is_slow(call: &Call) -> bool {
-    crate::tabs::serve::is_slow(call)
-        || matches!(
-            call,
-            Call::CompanionSnapshot
-                | Call::CompanionThread { .. }
-                | Call::CompanionCommand(_)
-                | Call::CreateWorkspace(_)
-                | Call::RemoveWorkspace { .. }
-                | Call::TrustWorkspace { .. }
-        )
+    match call {
+        Call::Addon { addon, call } => addon == PHONE && call.method().is_none_or(|name| name != "bridge"),
+        Call::CreateWorkspace(_) | Call::RemoveWorkspace { .. } | Call::TrustWorkspace { .. } => true,
+        call => crate::tabs::serve::is_slow(call),
+    }
 }
 
 /// The thread record's JSON of agent session `session` with its revision, as the iCloud bridge writes it (E419); an
@@ -333,9 +391,9 @@ pub(crate) fn workspace_of_agent(hub: &Hub, ids: &Ids, agent: &Agent) -> String 
     ids.workspace(named.map_or(agent.thread.cwd(), |workspace| &workspace.folder))
 }
 
-/// Carries out `command` and waits for it, as the direct way answers at once; one that came before, either way, is
+/// Carries out `command` of `actor` and waits for it, as the direct way answers at once; one that came before, either way, is
 /// answered as it ended, not run again (E410).
-fn carry_out_now(hub: &Hub, command: &Command) -> Answered {
+pub(crate) fn carry_out_now(hub: &Hub, command: &Command, actor: Actor) -> Answered {
     let identity = hub.companion().identity();
     if !command.is_for(&identity.prefix) {
         return answered(carry::refused(t("Der Befehl ist für ein anderes Gerät.")));
@@ -345,8 +403,8 @@ fn carry_out_now(hub: &Hub, command: &Command) -> Answered {
         return answered(carry::refused(t("Der Befehl kam zu spät auf dem Server an.")));
     }
     let once = hub.companion().once();
-    let lasting = crate::cloud::once::lasting(&command.action);
-    match once.begin(&command.id, command.sent, now, lasting) {
+    let sort = crate::cloud::once::Sort::of(&command.action);
+    match once.begin(&command.id, (command.sent, now), sort) {
         Begun::New => {}
         Begun::Ended(handled, _) => match crate::cloud::prompted::again(hub, &identity.ids(), command, *handled) {
             Again::Answer(handled) => return answered(*handled),
@@ -367,10 +425,15 @@ fn carry_out_now(hub: &Hub, command: &Command) -> Answered {
     };
     let images = images::attachments(&command.action, files);
     let sent = images.clone();
+    let by = By {
+        key: Some(&command.id),
+        actor,
+        sent: Some(command.sent),
+    };
     let noted = (command.id.as_str(), &command.action, sent.as_slice());
     let carried = crate::cloud::prompted::noting(hub, &identity.ids(), &agents, noted, || {
         crate::cloud::born::noting(hub, &command.id, &command.action, || {
-            carry::carry_out_keyed(hub, &identity, &agents, &command.action, images, Some(&command.id))
+            carry::carry_out_keyed(hub, &identity, &agents, &command.action, images, &by)
         })
     });
     let handled = match carried {
@@ -422,21 +485,20 @@ pub(crate) fn forward(hub: &Hub, identity: &Identity, connection: u64, action: A
     let Some(client) = hub.client(connection) else {
         return carry::refused(t("Dafür muss Dango auf dem Mac geöffnet sein."));
     };
+    let asked = Content::of(&PhoneEvent::Carry {
+        action,
+        command: Some(command.to_owned()),
+    });
+    let Ok(asked) = asked else {
+        return carry::refused(t("Dafür muss Dango auf dem Mac geöffnet sein."));
+    };
     let (tell, heard) = mpsc::channel();
-    client.ask_companion(
-        to_json(&action),
-        Some(command.to_owned()),
-        FORWARD_WAIT,
-        Box::new(move |answer| {
-            let _ = tell.send(answer);
-        }),
-    );
-    let Some(forwarded) = heard
-        .recv()
-        .ok()
-        .flatten()
-        .and_then(|json| from_json::<Forwarded>(&json))
-    else {
+    let answered = Box::new(move |answer| {
+        let _ = tell.send(answer);
+    });
+    client.ask(PHONE, asked, FORWARD_WAIT, answered);
+    let answer: Option<Content> = heard.recv().ok().flatten();
+    let Some(forwarded) = answer.and_then(|answer| answer.read::<Forwarded>().ok()) else {
         // The Mac may have carried the command out before its answer was lost.
         return Handled::Unclear(t("Der Mac hat nicht rechtzeitig geantwortet.").to_owned());
     };
@@ -452,7 +514,8 @@ pub(crate) fn forward(hub: &Hub, identity: &Identity, connection: u64, action: A
             if let Detail::Text(tail) = &mut detail
                 && let Some(session) = &tail.session
             {
-                let agents = state::agents(hub);
+                // Without an answer the tab goes by its client's id, which resolves to its session once one comes.
+                let agents = state::running(hub).unwrap_or_default();
                 tail.session = snapshot::shown_id(hub, &agents, &identity.ids(), session);
             }
             match forwarded.asset {
@@ -463,14 +526,8 @@ pub(crate) fn forward(hub: &Hub, identity: &Identity, connection: u64, action: A
     }
 }
 
-fn refused(reason: &str) -> Reply {
-    Reply::Refused {
-        reason: reason.to_owned(),
-    }
-}
-
 /// Starts the iCloud bridge over `store` as `identity` on a thread of its own; it writes for the iPhone while the
-/// store is ready, which the app learns through [`Call::CompanionBridge`] and then stops writing itself.
+/// store is ready, which the app learns through [`PhoneCall::Bridge`] and then stops writing itself.
 pub fn start(hub: &Arc<Hub>, store: impl crate::cloud::Store, identity: Identity) {
     hub.companion().set_identity(identity.clone());
     let channel = hub.companion().channel();

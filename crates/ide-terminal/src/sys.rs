@@ -4,8 +4,6 @@
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
-#[cfg(target_vendor = "apple")]
-use std::sync::OnceLock;
 
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::termios::{LocalModes, Termios, Winsize};
@@ -23,66 +21,16 @@ thread_local! {
     static ARGUMENTS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The arguments `pid` was started with, `None` when the system does not tell (a kernel thread, a zombie).
+/// The arguments `pid` was started with, `None` when the system does not tell.
 #[cfg(target_os = "linux")]
 pub(crate) fn arguments(pid: i32) -> Option<Vec<String>> {
-    split_arguments(&std::fs::read(format!("/proc/{pid}/cmdline")).ok()?)
+    ide_core::system::arguments(pid, &mut Vec::new())
 }
 
-/// The arguments in a `/proc/<pid>/cmdline`, each ended by a zero byte.
-#[cfg(target_os = "linux")]
-fn split_arguments(bytes: &[u8]) -> Option<Vec<String>> {
-    let bytes = bytes.strip_suffix(&[0]).unwrap_or(bytes);
-    (!bytes.is_empty()).then(|| {
-        bytes
-            .split(|&byte| byte == 0)
-            .map(|argument| String::from_utf8_lossy(argument).into_owned())
-            .collect()
-    })
-}
-
-/// The arguments `pid` was started with, `None` when the system does not tell (another user's process, a zombie).
+/// The arguments `pid` was started with, `None` when the system does not tell.
 #[cfg(target_vendor = "apple")]
 pub(crate) fn arguments(pid: i32) -> Option<Vec<String>> {
-    let space = argument_space()?;
-    ARGUMENTS.with(|buffer| {
-        let mut buffer = buffer.try_borrow_mut().ok()?;
-        if buffer.len() < space {
-            buffer.resize(space, 0);
-        }
-        let size = sysctl(&mut [libc::CTL_KERN, libc::KERN_PROCARGS2, pid], &mut buffer[..space])?;
-        crate::foreground::parse_procargs(&buffer[..size.min(space)])
-    })
-}
-
-/// Reads the value `mib` names into `out`; how many bytes it took, `None` when the system refused.
-#[cfg(target_vendor = "apple")]
-fn sysctl(mib: &mut [libc::c_int], out: &mut [u8]) -> Option<usize> {
-    let names = libc::c_uint::try_from(mib.len()).ok()?;
-    let mut size = out.len();
-    // SAFETY: mib holds `names` integers, `out` holds `size` bytes and sysctl writes no more than that into it.
-    let status = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            names,
-            out.as_mut_ptr().cast(),
-            &raw mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    (status == 0).then_some(size)
-}
-
-#[cfg(target_vendor = "apple")]
-/// The most bytes a process's arguments and environment take, which is what `KERN_PROCARGS2` needs room for.
-fn argument_space() -> Option<usize> {
-    static SPACE: OnceLock<Option<usize>> = OnceLock::new();
-    *SPACE.get_or_init(|| {
-        let mut value = [0u8; size_of::<libc::c_int>()];
-        sysctl(&mut [libc::CTL_KERN, libc::KERN_ARGMAX], &mut value)?;
-        usize::try_from(libc::c_int::from_ne_bytes(value)).ok()
-    })
+    ARGUMENTS.with(|buffer| ide_core::system::arguments(pid, &mut *buffer.try_borrow_mut().ok()?))
 }
 
 /// Sends `signal` to every process in group `group`.
@@ -132,16 +80,6 @@ pub(crate) fn terminal_settings(fd: BorrowedFd<'_>) -> Option<Termios> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn the_arguments_split_at_zero_bytes() {
-        assert_eq!(
-            split_arguments(b"/bin/sh\0-c\0\0echo hi\0"),
-            Some(vec!["/bin/sh".into(), "-c".into(), String::new(), "echo hi".into()])
-        );
-        assert_eq!(split_arguments(b""), None);
-    }
 
     #[test]
     fn the_kept_room_holds_only_what_the_process_asked_about_started_with() {

@@ -187,7 +187,7 @@ impl Ci {
                 does: Does::Send(self.fix_action(&job.id)),
                 prominent: true,
                 when: When::Always,
-                done: Some(t("Auf dem Mac öffnet sich ein Agent-Thread mit dem Ende des Logs.").to_owned()),
+                done: Some(t("Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs.").to_owned()),
             }]
         } else {
             Vec::new()
@@ -208,7 +208,7 @@ impl Ci {
                 screen::alert(
                     list,
                     t("Erledigt"),
-                    t("Auf dem Mac öffnet sich ein Agent-Thread mit dem Ende des Logs."),
+                    t("Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs."),
                 );
             }
         });

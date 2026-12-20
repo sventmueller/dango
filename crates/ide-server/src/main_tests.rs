@@ -41,7 +41,7 @@ impl Server {
 pub(crate) fn serve_in(dir: &Path, endpoint: &Endpoint) -> Result<(), CliError> {
     let hub = Hub::new("9.9.9", |_| {});
     hub.network().place(dir.join("net"));
-    ide_server::serve(endpoint.listen()?, Arc::clone(&hub))?;
+    ide_server::serve(listen(endpoint)?, Arc::clone(&hub))?;
     hub.network().start(&hub);
     Ok(())
 }
@@ -157,11 +157,11 @@ fn the_identity_is_the_products() {
 }
 
 #[test]
-fn status_and_terminals_are_printed_as_json() {
+fn status_and_terminals_are_those_of_the_server() {
     let server = Server::start("cli-status");
-    let status: serde_json::Value = serde_json::from_str(&status_of(&server.client).unwrap()).unwrap();
-    assert_eq!(status["version"], "9.9.9");
-    assert!(status["clients"].as_array().is_some_and(|clients| !clients.is_empty()));
+    let status = status_of(&server.client).unwrap();
+    assert_eq!(status.version, "9.9.9");
+    assert!(!status.clients.is_empty());
     assert_eq!(terminals_of(&server.client).unwrap(), "[]");
 }
 
@@ -197,7 +197,10 @@ fn stop_ends_the_served_hub_for_good() {
 #[test]
 fn a_restart_ends_the_served_hub_to_start_again() {
     let ending = ending_after("cli-restart", |client| {
-        assert_eq!(client.call(Call::Restart, WAIT).unwrap(), Reply::Done);
+        assert_eq!(
+            client.call(Call::Restart { if_idle: false }, WAIT).unwrap(),
+            Reply::Done
+        );
     });
     assert_eq!(ending, Ok(Ending::Restart));
 }

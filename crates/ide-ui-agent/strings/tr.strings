@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Ajan değişikliği henüz onaylamadı";
 "Der Server führt diese Sitzung nicht mehr." = "Sunucu artık bu oturumu çalıştırmıyor.";
 "Der Server ist nicht erreichbar." = "Sunucuya ulaşılamıyor.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Sunucu uygulamadan eski: teslimi belirsiz kalan bir ileti yeniden gönderilmez.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Sunucu bu uygulamadan farklı bir protokol sürümü kullanıyor.";
 "Der Thread bietet diesen Modus nicht an." = "Sohbet bu modu sunmuyor.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Oturum zamanında yanıt vermedi.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Sunucu uygulamayla uyuşmuyor";
 "Sitzung fehlt auf dem Server" = "Oturum sunucuda yok";
 "{} …" = "{}…";
-"Älterer Server" = "Eski sunucu";
 "Neu starten" = "Yeniden Başlat";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Oturum yeniden başlatılsın mı? Arka planda hâlâ çalışan komutlar ve ajanlar sona erer.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Bu girdi için uygulamanın daha yeni bir sürümü gerekiyor.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Mesaj bu Mac’e kaydedilemedi, bu nedenle gönderilmedi. Boş alanı denetleyin ve mesajı yeniden gönderin.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Sunucu bu komutu tanımıyor. Sunucuyu güncelleyin.";

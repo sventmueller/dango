@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Cez ACP sa nedá prihlásiť na server.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Cez ACP sa server nedá znova pripojiť.";
 "Eigener Agent" = "Vlastný agent";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Agent na zastavenie nereaguje. Ďalším zastavením ho ukončíte. Ďalšia správa nadviaže na konverzáciu.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Agent na zastavenie nereaguje. Ďalším zastavením ho ukončíte. Tento agent potom nemôže v konverzácii pokračovať; zostane viditeľná.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Agent bol ukončený. Ďalšia správa nadviaže na konverzáciu.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Agent bol ukončený. V tejto konverzácii nemôže pokračovať; ďalšia správa začne novú.";
+"Der Agent hat die Nachricht nicht angenommen." = "Agent správu neprijal.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nie je jasné, či agent správu prijal. Skôr než ju odošlete znova, pozrite si konverzáciu.";

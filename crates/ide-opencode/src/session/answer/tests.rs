@@ -147,6 +147,7 @@ fn the_end_of_a_turn_withdraws_what_waits_but_keeps_an_answer_on_its_way() {
             multi_select: false,
         }],
         state: RequestState::Pending,
+        answered_by: None,
     });
     session.shared.core.apply(vec![crate::mapping::put(
         "preview".into(),

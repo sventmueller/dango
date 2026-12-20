@@ -5,10 +5,13 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use ide_core::actor::{self, Actor};
 use ide_session::{Command, HandleCall, HandleReply, Reply as SessionReply};
 use ide_thread::Thread;
-use ide_wire::Reply;
+use ide_wire::{Content, Refusal, Reply, refusal};
 
+use super::carry::By;
+use crate::agents::Caller;
 use crate::hub::Hub;
 
 /// How long a question to the agents' thread may take.
@@ -95,7 +98,7 @@ pub(crate) enum Asked {
     /// The server does not run the session.
     Gone,
     /// The command did not run, for the reason the agents' thread gave.
-    NotRun(String),
+    NotRun(Refusal),
     /// Whether the command took effect is unknown: its answer did not come in time, or the agents' thread stopped
     /// while it ran.
     Unknown,
@@ -112,38 +115,55 @@ impl Asked {
 
 /// Runs `command` on agent session `id`; `None` when the session is gone or did not answer in time.
 pub(crate) fn command(hub: &Hub, id: u64, command: &Command) -> Option<SessionReply> {
-    ask_command(hub, id, command).reply()
+    ask_command(hub, id, command, &Actor::of(actor::SERVER)).reply()
 }
 
-/// Runs `command` on agent session `id`, telling a session that is gone from an answer that did not come.
-pub(crate) fn ask_command(hub: &Hub, id: u64, command: &Command) -> Asked {
-    let Ok(json) = serde_json::to_string(command) else {
-        return Asked::NotRun(String::new());
+/// Runs `command` of `actor` on agent session `id`, telling a session that is gone from an answer that did not come.
+pub(crate) fn ask_command(hub: &Hub, id: u64, command: &Command, actor: &Actor) -> Asked {
+    let Ok(command) = Content::of(command) else {
+        return Asked::NotRun(Refusal::from(""));
     };
-    asked(ask(|answer| hub.agents().command(CLIENT, id, json, answer)))
+    asked(ask(|answer| {
+        hub.agents().command(Caller::server(actor), id, &command, answer);
+    }))
 }
 
 /// What the agents' thread's answer `reply` says of a command.
 fn asked(reply: Option<Reply>) -> Asked {
     match reply {
         None => Asked::Unknown,
-        Some(Reply::Answer(Some(json))) => {
-            serde_json::from_str(&json).map_or(Asked::Unknown, |reply| Asked::Reply(Box::new(reply)))
+        Some(Reply::Answer(Some(answer))) => {
+            (answer.read()).map_or(Asked::Unknown, |reply| Asked::Reply(Box::new(reply)))
         }
-        Some(Reply::Answer(None)) => Asked::Gone,
-        Some(Reply::Refused { reason }) if reason == crate::agents::UNKNOWN => Asked::Unknown,
-        Some(Reply::Refused { reason }) => Asked::NotRun(reason),
+        Some(Reply::Refused(why)) if why.is(refusal::GONE) => Asked::Gone,
+        Some(Reply::Refused(why)) if why.is(refusal::UNCLEAR) => Asked::Unknown,
+        Some(Reply::Refused(why)) => Asked::NotRun(why),
         Some(_) => Asked::Unknown,
     }
 }
 
 /// Sends `prompt` to agent session `id`, into the turn that runs where its agent takes it there, under the iPhone's
-/// command `key`, so the server keeps it until its agent takes it (C1); without a key as [`ask_command`] does.
-pub(crate) fn ask_send(hub: &Hub, id: u64, prompt: ide_session::Prompt, key: Option<&str>) -> Asked {
-    let Some(key) = key else {
-        return ask_command(hub, id, &Command::Join(prompt));
+/// command `by` names, so the server keeps it until its agent takes it (C1); without its id as [`ask_command`] does.
+pub(crate) fn ask_send(hub: &Hub, id: u64, prompt: ide_session::Prompt, by: &By<'_>) -> Asked {
+    let Some(key) = by.key else {
+        return ask_command(hub, id, &Command::Join(prompt), &by.actor);
     };
-    asked(ask(|answer| hub.agents().send_keyed(id, prompt, key, answer)))
+    asked(ask(|answer| {
+        hub.agents().send_keyed(id, prompt, (key, &by.actor), answer);
+    }))
+}
+
+/// Sends `prompt`, the first of agent session `id`, under the iPhone's command `key` after `note` noted it, waiting for
+/// its own turn; it outlives a restart from then on (E455).
+pub(crate) fn ask_first(
+    hub: &Hub,
+    id: u64,
+    prompt: ide_session::Prompt,
+    (key, note, actor): (&str, crate::agents::Note, &Actor),
+) -> Asked {
+    asked(ask(|answer| {
+        hub.agents().send_first(id, prompt, (key, note, actor), answer)
+    }))
 }
 
 /// How a call to the handle of an agent session ended.
@@ -158,13 +178,13 @@ pub(crate) enum HandleAsked {
 
 /// Runs `call` on the handle of agent session `id`, telling an answer that did not come from one that says no.
 pub(crate) fn ask_handle(hub: &Hub, id: u64, call: &HandleCall) -> HandleAsked {
-    let Ok(json) = serde_json::to_string(call) else {
+    let Ok(call) = Content::of(call) else {
         return HandleAsked::NotRun;
     };
-    match ask(|answer| hub.agents().handle(id, json, answer)) {
+    match ask(|answer| hub.agents().handle(id, &call, answer)) {
         None => HandleAsked::Unknown,
-        Some(Reply::Answer(Some(json))) => serde_json::from_str(&json).map_or(HandleAsked::Unknown, HandleAsked::Reply),
-        Some(Reply::Refused { reason }) if reason == crate::agents::UNKNOWN => HandleAsked::Unknown,
+        Some(Reply::Answer(Some(answer))) => answer.read().map_or(HandleAsked::Unknown, HandleAsked::Reply),
+        Some(Reply::Refused(why)) if why.is(refusal::UNCLEAR) => HandleAsked::Unknown,
         Some(_) => HandleAsked::NotRun,
     }
 }
@@ -186,7 +206,16 @@ pub(crate) fn agent(hub: &Hub, id: u64) -> Option<Agent> {
     threads(hub, Some(vec![id]))?.pop()
 }
 
-/// The agent sessions the server runs, with their threads; none when the agents' thread did not answer in time.
+/// The name of the session with `thread`: its title, else its agent's name.
+pub(crate) fn name_of(thread: &Thread) -> String {
+    match thread.title() {
+        "" => thread.agent().to_owned(),
+        title => title.to_owned(),
+    }
+}
+
+/// The agent sessions the server runs, with their threads, for tests whose agents' thread answers.
+#[cfg(test)]
 pub(crate) fn agents(hub: &Hub) -> Vec<Agent> {
     running(hub).unwrap_or_default()
 }

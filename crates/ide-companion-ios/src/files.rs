@@ -164,7 +164,7 @@ impl Folder {
         screen::ask_line(
             list.as_super().as_super(),
             t("Neue Datei"),
-            t("Legt die Datei auf dem Mac in diesem Ordner an."),
+            t("Legt die Datei in diesem Ordner an."),
             t("Dateiname"),
             t("Weiter"),
             move |name| {

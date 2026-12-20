@@ -19,7 +19,7 @@ pub(super) struct Source {
     pub(super) bin: Option<std::path::PathBuf>,
 }
 
-/// Makes the windows show `lists` of the app's server; a workspace an older client reports is left to it (E443).
+/// Makes the windows show `lists` of the app's server.
 pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]) {
     let source = Source {
         client: Arc::clone(client),
@@ -27,7 +27,7 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
     };
     let epoch = lists.first().map_or("", |list| list.epoch.as_str());
     took_in(cx, None, epoch, lists);
-    for list in lists.iter().filter(|list| !list.reported) {
+    for list in lists {
         let Some(entry) = cx.server_workspaces().entry(&list.workspace) else {
             continue;
         };
@@ -67,7 +67,7 @@ pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: 
 }
 
 /// Makes `controller`'s window show `list` of `source`; an agent tab that lost its session as the server started
-/// again joins it once the server runs its tab again (F1).
+/// again joins it once the server runs its tab again (F1), and one that waits rests on a session asleep there (E453).
 pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &TabList, source: &Source) {
     // Saved tabs open one per frame; planned before the last, the server's tabs would open beside them.
     if controller.restoring().later() || controller.restoring().restoring_editor_tabs() {
@@ -82,18 +82,26 @@ pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &
             &shown.iter().map(|(tab, _)| tab.clone()).collect::<Vec<_>>(),
             &mut kept,
         );
-        let running: Vec<Local> = (list.tabs.iter())
+        let running: Vec<(Local, bool)> = (list.tabs.iter())
             .filter(|entry| entry.kind == TabKind::Agent && entry.runs())
-            .filter_map(|entry| kept.bound.get(&entry.id).cloned())
+            .filter_map(|entry| Some((kept.bound.get(&entry.id).cloned()?, sleeps(cx, source, entry))))
             .collect();
         (steps, running)
     };
     carry(cx, controller, &shown, steps, source);
     for agent in ide_ui_agent::of_workspace(controller) {
-        if running.contains(&Local::Agent(agent.thread_id().to_string())) {
-            ide_ui_agent::server_tab_runs(&agent);
+        let local = Local::Agent(agent.thread_id().to_string());
+        match running.iter().find(|(running, _)| *running == local) {
+            Some((_, true)) => ide_ui_agent::server_tab_rests(&agent),
+            Some((_, false)) => ide_ui_agent::server_tab_runs(&agent),
+            None => {}
         }
     }
+}
+
+/// Whether the session of `source`'s tab `entry` sleeps there (E453).
+fn sleeps(cx: &AppContext, source: &Source, entry: &TabEntry) -> bool {
+    (entry.session).is_some_and(|there| crate::server_agents::sleeps(cx, source.bin.as_deref(), there))
 }
 
 /// The agent and terminal tabs of `controller`'s window in the order of its documents, with the document of each.
@@ -153,9 +161,9 @@ fn carry(
                 // A terminal there may start as it opens, which asks the server the tab is noted at.
                 cx.server_tabs().hosted(&entry.id, source.bin.as_deref());
                 if key {
-                    open(cx, controller, &entry);
+                    open(cx, controller, &entry, source);
                 } else {
-                    crate::window::open_in_place(controller, || open(cx, controller, &entry));
+                    crate::window::open_in_place(controller, || open(cx, controller, &entry, source));
                 }
                 opened = true;
             }
@@ -188,11 +196,11 @@ fn carry(
 }
 
 /// Opens the server's tab `entry` in `controller`'s window: an agent tab that joins its session, or continues its
-/// conversation once it comes to the front where nothing runs, and shows locked in a folder the user does not trust
-/// (E441); a terminal that joins the server's.
-fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry) {
+/// conversation once it comes to the front where nothing runs or the session sleeps (E453), and shows locked in a
+/// folder the user does not trust (E441); a terminal that joins the server's.
+fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry, source: &Source) {
     let tabs = cx.server_tabs();
-    match entry.kind {
+    match &entry.kind {
         TabKind::Agent => {
             let name = entry.agent.as_deref().unwrap_or(ide_session::agents::CLAUDE);
             let agent = ide_ui_agent::Agent::of_thread(name);
@@ -206,7 +214,9 @@ fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry) {
             });
             // A tab is bound before its session starts, which runs as the server's tab.
             let tab = match resume {
-                Some(resume) if !entry.runs() => ide_ui_agent::restore_agent(controller, agent, resume),
+                Some(resume) if !entry.runs() || sleeps(cx, source, entry) => {
+                    ide_ui_agent::restore_agent(controller, agent, resume)
+                }
                 resume => ide_ui_agent::open_agent(controller, agent, resume),
             };
             if let Some(tab) = tab {
@@ -225,6 +235,7 @@ fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry) {
                 controller.set_tab_title(tab, &entry.title);
             }
         }
+        TabKind::Unknown(_) => {}
     }
 }
 

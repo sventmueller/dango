@@ -474,6 +474,7 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
     let Some(link) = cx.link() else {
         return;
     };
+    read_again(cx);
     let now = millis_now();
     for (record, command) in commands {
         let Some(command) = command.filter(|c| c.is_for(&link.prefix)) else {
@@ -504,6 +505,22 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
     }
 }
 
+/// Reads the commands file again where it could not be read before; the lasting commands wait in iCloud until it can.
+fn read_again(cx: &State) {
+    let Some(file) = cx.commands.ran.borrow_mut().take_blind() else {
+        return;
+    };
+    let again = file.clone();
+    let queued = ide_core::lane::DISK.try_run(move || {
+        let kept = KeptCommands::read(file);
+        crate::on_main(move |cx| keep_ran_in(cx, kept));
+    });
+    if queued.is_err() {
+        let unread = KeptCommands(again, ran::Read::Unreadable);
+        keep_ran_in(cx, unread);
+    }
+}
+
 /// Writes the commands taken to their file on the disk lane, when `changed`; a later write holds all an earlier one
 /// would.
 fn keep_ran(cx: &State, changed: bool) {
@@ -527,7 +544,15 @@ pub(crate) fn ended(cx: &State, id: &str, result: &Result<(), Failed>) {
 }
 
 /// The file that keeps the commands an instance took, with what it held when the instance was reserved.
-pub(crate) struct KeptCommands(std::path::PathBuf, Vec<ran::KeptEntry>);
+pub(crate) struct KeptCommands(std::path::PathBuf, ran::Read);
+
+impl KeptCommands {
+    /// Those `file` keeps; blocks for the disk.
+    fn read(file: std::path::PathBuf) -> KeptCommands {
+        let read = ran::read(&file, millis_now());
+        KeptCommands(file, read)
+    }
+}
 
 /// Keeps the commands taken in the file of `kept` from now on, with those it held; one that ran when the app quit is
 /// answered unclear now (E412).
@@ -542,9 +567,7 @@ pub(crate) fn keep_ran_in(cx: &State, kept: KeptCommands) {
 
 /// The commands file of the instance numbered `slot` in `dir`, and what it holds; on the disk lane.
 pub(crate) fn read_ran(dir: &std::path::Path, slot: u32) -> KeptCommands {
-    let file = ran::file_in(dir, slot);
-    let read = ran::read(&file);
-    KeptCommands(file, read)
+    KeptCommands::read(ran::file_in(dir, slot))
 }
 
 /// How large the latency log grows before it starts anew, keeping one older log.
@@ -643,8 +666,10 @@ pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Ve
             workspace,
             agent,
             prompt,
+            ..
         } => {
-            let made = new_thread(cx, prefix, workspace, agent, prompt.as_deref(), answer.command());
+            let first = (prompt.as_deref().unwrap_or_default(), attachments);
+            let made = new_thread(cx, prefix, workspace, agent, first, answer.command());
             answer.done(made);
         }
         Action::Fetch(want) => super::fetch::fetch(cx, prefix, want, answer),
@@ -698,13 +723,13 @@ fn close(cx: &State, prefix: &str, session: &str) {
     }
 }
 
-/// Opens a thread of `agent` in workspace `workspace` and sends it `prompt`, only in a folder the user trusts (E22).
+/// Opens a thread of `agent` in `workspace` and sends it `prompt` with `images`, only in a trusted folder (E22).
 fn new_thread(
     cx: &State,
     prefix: &str,
     workspace: &str,
     agent: &str,
-    prompt: Option<&str>,
+    (prompt, images): (&str, Vec<Attachment>),
     command: Option<&str>,
 ) -> Result<(), Explained> {
     let workspace = find_workspace(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
@@ -717,8 +742,8 @@ fn new_thread(
         let thread = tab.view_snapshot().id().to_string();
         cx.commands.born.borrow_mut().note(&thread, command, millis_now());
     }
-    if let Some(prompt) = prompt.filter(|p| !p.trim().is_empty()) {
-        ide_ui_agent::send_remote_then(&tab, prompt, Vec::new(), command, |sent| {
+    if !prompt.trim().is_empty() || !images.is_empty() {
+        ide_ui_agent::send_remote_then(&tab, prompt, images, command, |sent| {
             if let Err(why) = sent {
                 ide_core::diag::report("sending the first prompt of a thread from the iPhone", why.why());
             }

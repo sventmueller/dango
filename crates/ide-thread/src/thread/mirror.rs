@@ -5,29 +5,50 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ide_core::json::{As, List, Readable, named_fields};
+use ide_core::unknown::readable_value;
 use serde::{Deserialize, Serialize};
 
 use super::Thread;
+use super::growth::{Growth, Tail};
 use crate::model::{
     Activity, BackgroundItem, Entry, EntryId, Lane, RateLimit, Status, Subagent, ThreadId, Todo, Usage,
 };
 use crate::update::Change;
 
+named_fields! {
+    /// What the thread used and the limits it runs under.
+    Consumption { usage: Arc<Usage>, rate_limits: Arc<Vec<RateLimit>> }
+}
+
+named_fields! {
+    /// A timeline with the entries in it.
+    Timeline { lane: Lane, entries: Vec<EntryId> }
+}
+
 /// What changes touched of a thread, as it is now.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreadPatch {
     head: Head,
-    usage: Option<(Usage, Vec<RateLimit>)>,
-    todos: Option<Vec<Todo>>,
-    subagents: Option<Vec<Subagent>>,
-    background: Option<(Vec<BackgroundItem>, usize)>,
+    /// A copy that cannot read one of these keeps what it has.
+    #[serde(default, with = "As::<Readable<Consumption>>")]
+    usage: Option<(Arc<Usage>, Arc<Vec<RateLimit>>)>,
+    #[serde(default, deserialize_with = "readable_value")]
+    todos: Option<Arc<Vec<Todo>>>,
+    subagents: Option<Arc<Vec<Subagent>>>,
+    pub(super) background: Option<Arc<Vec<BackgroundItem>>>,
     /// The timelines entries joined or left, with the ids of their entries in order.
+    #[serde(default, with = "As::<List<Timeline>>")]
     order: Vec<(Lane, Vec<EntryId>)>,
     /// The entries that joined or changed.
-    entries: Vec<Entry>,
-    /// The agent's keys of the entries that joined.
-    keys: Vec<(String, EntryId)>,
-    next: u64,
+    #[serde(default)]
+    pub(super) entries: Vec<Entry>,
+    /// What texts of other entries gained, for a copy that holds their start (E462).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) grown: Vec<Growth>,
+    /// What the outputs of background items gained, likewise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) tails: Vec<Tail>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,9 +56,13 @@ struct Head {
     id: ThreadId,
     title: String,
     agent: String,
+    #[serde(rename = "folder")]
     cwd: PathBuf,
+    #[serde(rename = "conversation")]
     session: Option<String>,
+    #[serde(deserialize_with = "super::busy_unless_known")]
     status: Status,
+    #[serde(default, deserialize_with = "readable_value")]
     activity: Option<Activity>,
     mode: Option<String>,
     model: Option<String>,
@@ -56,12 +81,11 @@ impl Thread {
             background: None,
             order: Vec::new(),
             entries: Vec::new(),
-            keys: Vec::new(),
-            next: self.next,
+            grown: Vec::new(),
+            tails: Vec::new(),
         };
         let mut reordered = HashSet::new();
         let mut touched = HashSet::new();
-        let mut joined = HashSet::new();
         for change in changes {
             match change {
                 Change::Cleared => return None,
@@ -70,12 +94,11 @@ impl Thread {
                 Change::Todos => patch.todos = Some(self.todos.clone()),
                 Change::Subagent(_) => patch.subagents = Some(self.subagents.clone()),
                 Change::Background | Change::BackgroundOutput => {
-                    patch.background = Some((self.background.clone(), self.running));
+                    patch.background = Some(self.background.clone());
                 }
                 Change::Inserted { lane, id, .. } => {
                     reordered.insert(lane.clone());
                     touched.insert(*id);
-                    joined.insert(*id);
                 }
                 Change::Removed { lane, .. } => {
                     reordered.insert(lane.clone());
@@ -92,15 +115,16 @@ impl Thread {
             })
             .collect();
         patch.entries = touched.iter().filter_map(|id| self.entry(*id).cloned()).collect();
-        patch.keys = (self.keys.iter())
-            .filter(|(_, id)| joined.contains(id))
-            .map(|(key, id)| (key.clone(), *id))
-            .collect();
         Some(patch)
     }
 
-    /// Lays `patch` onto this copy, which knew the thread as of the patch's subscriber's previous batch or later.
-    pub fn apply_patch(&mut self, patch: ThreadPatch) {
+    /// Lays `patch` onto this copy, which knew the thread as of the patch's subscriber's previous batch or later;
+    /// false, and nothing laid, where the copy does not hold the start of a text the patch adds to.
+    #[must_use]
+    pub fn apply_patch(&mut self, patch: ThreadPatch) -> bool {
+        if !self.goes_on_in(&patch) {
+            return false;
+        }
         self.set_head(patch.head);
         if let Some((usage, limits)) = patch.usage {
             self.usage = usage;
@@ -112,46 +136,89 @@ impl Thread {
         if let Some(subagents) = patch.subagents {
             self.subagents = subagents;
         }
-        if let Some((background, running)) = patch.background {
+        if let Some(background) = patch.background {
+            self.running = super::running(&background);
             self.background = background;
-            self.running = running;
         }
+        let keys: Vec<(String, EntryId)> = (patch.entries.iter())
+            .filter_map(|entry| Some((entry.key.clone()?, entry.id)))
+            .collect();
         let mut fresh: HashMap<EntryId, Arc<Entry>> = patch
             .entries
             .into_iter()
             .map(|entry| (entry.id, Arc::new(entry)))
             .collect();
+        let mut left = HashSet::new();
         for (lane, ids) in patch.order {
-            let known: HashMap<EntryId, Arc<Entry>> = self
-                .entries(&lane)
-                .iter()
-                .map(|entry| (entry.id, Arc::clone(entry)))
-                .collect();
-            let entries = (ids.into_iter())
-                .filter_map(|id| fresh.remove(&id).or_else(|| known.get(&id).cloned()))
-                .collect();
-            match lane {
-                Lane::Main => self.main = entries,
-                Lane::Subagent(owner) => {
-                    self.lanes.insert(owner, entries);
-                }
-            }
+            self.reorder(&lane, &ids, &mut fresh, &mut left);
         }
         for (id, entry) in fresh {
-            let Some((lane, index)) = self.places.get(&id).cloned() else {
-                continue;
-            };
-            let timeline = match &lane {
-                Lane::Main => Some(&mut self.main),
-                Lane::Subagent(owner) => self.lanes.get_mut(owner),
-            };
-            if let Some(slot) = timeline.and_then(|timeline| timeline.get_mut(index)) {
+            if let Some(slot) = self.slot_mut(id) {
                 *slot = entry;
             }
         }
-        Arc::make_mut(&mut self.keys).extend(patch.keys);
-        self.next = self.next.max(patch.next);
-        self.repair();
+        self.grow(patch.grown, patch.tails);
+        let places = &self.places;
+        left.retain(|id| !places.contains_key(id));
+        if !left.is_empty() {
+            Arc::make_mut(&mut self.keys).retain(|_, id| !left.contains(id));
+        }
+        let keys: Vec<_> = (keys.into_iter())
+            .filter(|(key, id)| places.contains_key(id) && self.keys.get(key) != Some(id))
+            .collect();
+        if !keys.is_empty() {
+            Arc::make_mut(&mut self.keys).extend(keys);
+        }
+        true
+    }
+
+    /// Where the entry with `id` lies.
+    pub(super) fn slot_mut(&mut self, id: EntryId) -> Option<&mut Arc<Entry>> {
+        let (lane, index) = self.places.get(&id)?;
+        let timeline = match lane {
+            Lane::Main => &mut self.main,
+            Lane::Subagent(owner) => self.lanes.get_mut(owner)?,
+        };
+        timeline.get_mut(*index)
+    }
+
+    /// Puts the entries `ids` of `lane` in that order, each from `fresh` or as the lane has it, and keeps `places` and
+    /// `next` right for it from the first entry that moved on; entries that went join `left`.
+    fn reorder(
+        &mut self,
+        lane: &Lane,
+        ids: &[EntryId],
+        fresh: &mut HashMap<EntryId, Arc<Entry>>,
+        left: &mut HashSet<EntryId>,
+    ) {
+        let timeline = match lane {
+            Lane::Main => &mut self.main,
+            Lane::Subagent(owner) => self.lanes.entry(owner.clone()).or_default(),
+        };
+        let kept = timeline
+            .iter()
+            .zip(ids)
+            .take_while(|(entry, id)| entry.id == **id)
+            .count();
+        if kept == timeline.len() && kept == ids.len() {
+            return;
+        }
+        let known: HashMap<EntryId, Arc<Entry>> = timeline.drain(kept..).map(|entry| (entry.id, entry)).collect();
+        let places = Arc::make_mut(&mut self.places);
+        for id in known.keys() {
+            if places.get(id).is_some_and(|(at, _)| at == lane) {
+                places.remove(id);
+                left.insert(*id);
+            }
+        }
+        for id in &ids[kept..] {
+            let Some(entry) = fresh.remove(id).or_else(|| known.get(id).cloned()) else {
+                continue;
+            };
+            places.insert(*id, (lane.clone(), timeline.len()));
+            self.next = self.next.max(id.0 + 1);
+            timeline.push(entry);
+        }
     }
 
     fn head(&self) -> Head {
@@ -182,3 +249,6 @@ impl Thread {
         self.effort = head.effort;
     }
 }
+
+#[cfg(test)]
+mod tests;

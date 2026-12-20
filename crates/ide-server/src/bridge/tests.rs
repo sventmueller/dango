@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use crate::cloud::{Error, Found, Save};
 use ide_cloud::{Priority, Value};
-use ide_companion::{Backing, FIELD, Kind, RECORD_TYPE, ReportedTab, ReportedWorkspace, Snapshot, Status};
-use ide_wire::{Endpoint, Event};
+use ide_companion::{Backing, FIELD, Kind, RECORD_TYPE, Report, ReportedTab, ReportedWorkspace, Snapshot, Status};
+use ide_wire::{ClientKind, Endpoint, Event};
 
 use super::*;
 use crate::Client;
@@ -72,18 +72,27 @@ fn report(tab: Backing) -> Report {
     }
 }
 
-fn snapshot_of(reply: Reply) -> Snapshot {
-    match reply {
-        Reply::Companion(json) => Snapshot::from_json(&json).unwrap(),
+/// The snapshot the direct way gives.
+fn direct_snapshot(hub: &Hub) -> Snapshot {
+    let call = Call::Addon {
+        addon: PHONE.into(),
+        call: Content::of(&PhoneCall::Snapshot).unwrap(),
+    };
+    match answer(hub, 9, call) {
+        Reply::Answer(Some(shown)) => Snapshot::from_json(shown.text()).unwrap(),
         other => panic!("no snapshot: {other:?}"),
     }
+}
+
+/// Says what the windows of `client` show.
+fn reported(client: &Client, report: Report) {
+    assert_eq!(client.addon(WINDOW, &WindowCall::Report(report), WAIT), Ok(None));
 }
 
 #[test]
 fn the_bridge_writes_one_device_record_whose_snapshot_the_direct_way_gives_too() {
     let hub = Hub::new("9.9.9", |_| {});
-    hub.tabs()
-        .report(1, ide_wire::SESSIONS_PROTOCOL, report(Backing::Client));
+    hub.tabs().report(1, report(Backing::Client));
     let store = Kept::default();
     start(&hub, store.clone(), identity());
     let deadline = Instant::now() + WAIT;
@@ -102,13 +111,13 @@ fn the_bridge_writes_one_device_record_whose_snapshot_the_direct_way_gives_too()
         panic!("no snapshot field: {fields:?}");
     };
     let icloud = Snapshot::from_json(json).unwrap();
-    let direct = snapshot_of(answer(&hub, 9, Some(ClientKind::Phone), Call::CompanionSnapshot));
+    let direct = direct_snapshot(&hub);
     assert_eq!(direct, icloud, "the direct way and iCloud show the same");
     assert_eq!(direct.workspaces[0].id, identity().ids().workspace(Path::new("/w/app")));
     assert_eq!(direct.sessions[0].id, identity().ids().client("local-7.1-2"));
     assert_eq!(
-        answer(&hub, 9, Some(ClientKind::Mac), Call::CompanionBridge),
-        Reply::Companion("\"abc.def.0\"".into()),
+        phone(&hub, 9, PhoneCall::Bridge).unwrap().text(),
+        "\"abc.def.0\"",
         "the app hears that the server writes, and stops writing itself"
     );
 }
@@ -123,17 +132,19 @@ fn an_app_that_connected_before_the_bridge_started_hears_that_it_writes_now() {
     let heard: Arc<Mutex<Vec<bool>>> = Arc::default();
     let kept = Arc::clone(&heard);
     client.on_event(move |event| {
-        if let Some(Event::CompanionBridge(bridged)) = event {
+        if let Some(Event::Addon { event, .. }) = event
+            && let Ok(PhoneEvent::Bridge { on: bridged }) = event.read()
+        {
             kept.lock_ignoring_poison().push(bridged);
         }
     });
+    let prefix = client.addon(PHONE, &PhoneCall::Bridge, WAIT).unwrap().unwrap();
     assert_eq!(
-        client.call(Call::CompanionBridge, WAIT).unwrap(),
-        Reply::Companion("null".into()),
+        prefix.read::<Option<String>>().unwrap(),
+        None,
         "the app connects first and keeps writing"
     );
-    let reported = client.call(Call::ReportWorkspaces(to_json(&report(Backing::Client))), WAIT);
-    assert_eq!(reported.unwrap(), Reply::Companion("[]".into()));
+    reported(&client, report(Backing::Client));
     start(&hub, Kept::default(), identity());
     let deadline = Instant::now() + WAIT;
     while heard.lock_ignoring_poison().is_empty() && Instant::now() < deadline {
@@ -149,28 +160,29 @@ fn an_app_that_connected_before_the_bridge_started_hears_that_it_writes_now() {
 #[test]
 fn without_a_bridge_the_app_keeps_writing() {
     let hub = Hub::new("9.9.9", |_| {});
-    assert_eq!(
-        answer(&hub, 1, Some(ClientKind::Mac), Call::CompanionBridge),
-        Reply::Companion("null".into())
-    );
+    assert_eq!(phone(&hub, 1, PhoneCall::Bridge).unwrap().text(), "null");
 }
 
 #[test]
-fn only_a_mac_client_reports_its_windows() {
-    let hub = Hub::new("9.9.9", |_| {});
-    let json = to_json(&report(Backing::Client));
-    assert!(matches!(
-        answer(&hub, 1, Some(ClientKind::Phone), Call::ReportWorkspaces(json.clone())),
-        Reply::Refused { .. }
-    ));
-    assert_eq!(
-        answer(&hub, 1, Some(ClientKind::Mac), Call::ReportWorkspaces(json)),
-        Reply::Companion("[]".into())
-    );
+fn only_a_client_that_names_windows_reports_them() {
+    let dir = ide_core::testing::Scratch::new("bridge-reports");
+    let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    crate::serve(endpoint.listen().unwrap(), Hub::new("9.9.9", |_| {})).unwrap();
+    let unknown = ClientKind::Unknown(ide_core::unknown::Unknown::named("watch"));
+    for kind in [ClientKind::Phone, ClientKind::Cli, unknown] {
+        let client = Client::connect(&endpoint, kind.clone(), "1").unwrap();
+        let refused = client.addon(WINDOW, &WindowCall::Report(report(Backing::Client)), WAIT);
+        assert!(
+            matches!(refused, Err(crate::AskError::Refused(_))),
+            "{kind:?}: {refused:?}"
+        );
+    }
+    let mac = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
+    reported(&mac, report(Backing::Client));
 }
 
 /// An action a client was asked to carry out, with the iPhone's command id.
-type Asked = (String, Option<String>);
+type Asked = (Action, Option<String>);
 
 #[test]
 fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
@@ -182,31 +194,22 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
     let client = Arc::new(Client::connect(&endpoint, ClientKind::Mac, "1").unwrap());
     let heard: Arc<Mutex<Vec<Asked>>> = Arc::default();
     let (replier, kept) = (Arc::downgrade(&client), Arc::clone(&heard));
-    client.on_event(move |event| {
-        if let Some(Event::CompanionAsk { id, action, command }) = event {
+    client.on_question(move |question| {
+        if let Ok(PhoneEvent::Carry { action, command }) = question.call.read() {
             kept.lock_ignoring_poison().push((action, command));
-            let replier = replier.clone();
-            std::thread::spawn(move || {
-                let answer = to_json(&Forwarded {
-                    outcome: Outcome::Done,
-                    detail: None,
-                    asset: None,
-                    unclear: false,
-                });
-                if let Some(client) = replier.upgrade() {
-                    let _ = client.call(
-                        Call::Answer {
-                            id,
-                            answer: Some(answer),
-                        },
-                        WAIT,
-                    );
-                }
-            });
+            let answer = Content::of(&Forwarded {
+                outcome: Outcome::Done,
+                detail: None,
+                asset: None,
+                unclear: false,
+            })
+            .ok();
+            if let Some(client) = replier.upgrade() {
+                client.answer(&question, answer);
+            }
         }
     });
-    let reported = client.call(Call::ReportWorkspaces(to_json(&report(Backing::Client))), WAIT);
-    assert_eq!(reported.unwrap(), Reply::Companion("[]".into()));
+    reported(&client, report(Backing::Client));
     let command = Command {
         id: "c1".into(),
         sent: crate::cloud::bridge::now_ms(),
@@ -215,17 +218,19 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
             head: "h".into(),
         },
     };
-    let answered = carry_out_now(&hub, &command);
+    let answered = carry_out_now(&hub, &command, Actor::of(actor::PHONE));
     assert_eq!(answered.outcome, Outcome::Done);
     let actions = heard.lock_ignoring_poison().clone();
-    let action: Action = from_json(&actions[0].0).unwrap();
-    assert_eq!(action.target(), "local-7.1", "the client's own id");
+    assert_eq!(actions[0].0.target(), "local-7.1", "the client's own id");
     assert_eq!(
         actions[0].1.as_deref(),
         Some("c1"),
         "the client ties its message to the iPhone's command"
     );
-    assert_eq!(carry_out_now(&hub, &command).outcome, Outcome::Done);
+    assert_eq!(
+        carry_out_now(&hub, &command, Actor::of(actor::PHONE)).outcome,
+        Outcome::Done
+    );
     assert_eq!(heard.lock_ignoring_poison().len(), 1, "the same command runs once");
     drop(client);
     let deadline = Instant::now() + WAIT;
@@ -236,7 +241,7 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
         id: "c2".into(),
         ..command
     };
-    let refused = carry_out_now(&hub, &again);
+    let refused = carry_out_now(&hub, &again, Actor::of(actor::PHONE));
     assert!(
         matches!(refused.outcome, Outcome::Refused(_)),
         "without the app nobody can push"
@@ -248,7 +253,7 @@ fn what_only_the_mac_can_do_goes_to_the_client_with_its_ids() {
 struct OneOrder(Mutex<Vec<(std::path::PathBuf, crate::factory::OrderCall)>>);
 
 impl crate::factory::Factory for OneOrder {
-    fn call(&self, _: u64, _: String, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+    fn call(&self, _: ide_leitstand::wire::Call, answer: crate::factory::Answer) {
         answer(None);
     }
 
@@ -288,10 +293,10 @@ fn the_server_shows_the_factorys_orders_and_hands_it_their_commands() {
     hub.set_companion_identity(identity());
     let mut reported = report(Backing::Client);
     reported.workspaces[0].tabs.clear();
-    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, reported);
+    hub.tabs().report(1, reported);
     let factory = Arc::new(OneOrder::default());
     hub.set_factory(factory.clone());
-    let snapshot = snapshot_of(answer(&hub, 9, Some(ClientKind::Phone), Call::CompanionSnapshot));
+    let snapshot = direct_snapshot(&hub);
     let workspace = identity().ids().workspace(Path::new("/w/app"));
     assert!(snapshot.workspaces[0].orders, "the workspace takes orders");
     let order = format!("{workspace}-order-o-1");
@@ -311,7 +316,10 @@ fn the_server_shows_the_factorys_orders_and_hands_it_their_commands() {
             act: ide_companion::OrderAct::Approve,
         },
     };
-    assert_eq!(carry_out_now(&hub, &command).outcome, Outcome::Done);
+    assert_eq!(
+        carry_out_now(&hub, &command, Actor::of(actor::PHONE)).outcome,
+        Outcome::Done
+    );
     let heard = factory.0.lock_ignoring_poison().clone();
     assert_eq!(
         heard.last(),
@@ -375,7 +383,7 @@ fn thread_report(thread: &str) -> Report {
 }
 
 fn shown_ids(hub: &Hub) -> Vec<String> {
-    let snapshot = snapshot_of(answer(hub, 9, Some(ClientKind::Phone), Call::CompanionSnapshot));
+    let snapshot = direct_snapshot(hub);
     snapshot.sessions.into_iter().map(|session| session.id).collect()
 }
 
@@ -398,8 +406,7 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
     let hub = Hub::new("9.9.9", |_| {});
     hub.keep_tabs(state.clone());
     hub.set_companion_identity(identity());
-    hub.tabs()
-        .report(1, ide_wire::SESSIONS_PROTOCOL, thread_report("t-sticky"));
+    hub.tabs().report(1, thread_report("t-sticky"));
     let first = identity().ids().client("local-7.1-2");
     assert_eq!(
         shown_ids(&hub),
@@ -427,7 +434,10 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
         sent: crate::cloud::bridge::now_ms(),
         action: close,
     };
-    assert_eq!(carry_out_now(&hub, &closing).outcome, Outcome::Done);
+    assert_eq!(
+        carry_out_now(&hub, &closing, Actor::of(actor::PHONE)).outcome,
+        Outcome::Done
+    );
     drop(hub);
 
     let again = Hub::new("9.9.9", |_| {});
@@ -439,15 +449,14 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
         "a new run numbers after the last ({next} after {number})"
     );
     assert_eq!(
-        answer(
+        phone(
             &again,
             9,
-            Some(ClientKind::Phone),
-            Call::CompanionThread {
+            PhoneCall::Thread {
                 session: identity().ids().agent(number)
             }
         ),
-        refused(t("Die Sitzung gibt es auf dem Server nicht mehr.")),
+        Err(t("Die Sitzung gibt es auf dem Server nicht mehr.").into()),
         "an id of the earlier run names no session"
     );
     let close = Command {
@@ -457,27 +466,32 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
             session: identity().ids().agent(next),
         },
     };
-    assert_eq!(carry_out_now(&again, &close).outcome, Outcome::Done);
+    assert_eq!(
+        carry_out_now(&again, &close, Actor::of(actor::PHONE)).outcome,
+        Outcome::Done
+    );
 }
 
 #[test]
-fn a_pending_tab_of_an_earlier_run_forgets_its_session() {
+fn a_tab_of_an_earlier_run_forgets_its_session() {
     let dir = ide_core::testing::Scratch::new("bridge-stale");
     let state = dir.path().join("server-state.json");
     let hub = Hub::new("9.9.9", |_| {});
     hub.keep_tabs(state.clone());
-    let pending = |backing: Backing, session| {
-        crate::tabs::Tab::pending(Kind::Agent, "Claude", backing, Some("claude".into()), Some(session))
-    };
-    hub.tabs()
-        .opened(Path::new("/w/app"), pending(Backing::Agent("conv-1".into()), 7));
-    hub.tabs()
-        .opened(Path::new("/w/app"), pending(Backing::Agent(String::new()), 8));
+    let conversation = Backing::Agent("conv-1".into());
+    let tab = crate::tabs::Tab::new(
+        Kind::Agent,
+        "Claude",
+        conversation.clone(),
+        Some("claude".into()),
+        Some(7),
+    );
+    hub.tabs().opened(Path::new("/w/app"), tab);
     drop(hub);
     let again = Hub::new("9.9.9", |_| {});
     again.keep_tabs(state);
     let tabs = again.tabs().kept().workspaces[0].tabs.clone();
-    assert_eq!(tabs.len(), 1, "one that never named its conversation cannot come back");
-    assert_eq!(tabs[0].backing, Backing::Agent("conv-1".into()));
+    assert_eq!(tabs.len(), 1);
+    assert_eq!(tabs[0].backing, conversation);
     assert_eq!(tabs[0].session, None);
 }

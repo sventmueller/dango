@@ -181,7 +181,7 @@ impl Launcher {
                     tab.show_link();
                     tab.send_queued();
                 }
-                Err(error) => tab.start_failed(launch_problem(error)),
+                Err(error) => tab.start_failed(super::tab_trust::asked(&tab, launch_problem(error))),
             }
         });
     }

@@ -13,11 +13,12 @@ use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSObjectPr
 use splat_i18n::{t, tf};
 
 use super::form::{self, Row};
-use crate::model::server::{DeviceView, NetworkView, spaced_code};
+use crate::model::server::{DeviceView, NetworkView, RefusedView, spaced_code};
 
 pub(crate) struct NetworkIvars {
     views: OnceCell<Views>,
     devices: RefCell<Vec<DeviceView>>,
+    refused: RefCell<Vec<RefusedView>>,
 }
 
 struct Views {
@@ -52,12 +53,19 @@ define_class!(
         #[unsafe(method(ideServerRevoke:))]
         fn revoke(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let index = sender
-                    .and_then(|sender| sender.downcast_ref::<NSButton>())
-                    .and_then(|button| usize::try_from(button.tag()).ok());
-                let device = index.and_then(|index| self.ivars().devices.borrow().get(index).cloned());
+                let device = row_of(sender).and_then(|index| self.ivars().devices.borrow().get(index).cloned());
                 if let Some(device) = device {
                     self.confirm_revoke(&device);
+                }
+            });
+        }
+
+        #[unsafe(method(ideServerAllowDevice:))]
+        fn allow(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let refused = row_of(sender).and_then(|index| self.ivars().refused.borrow().get(index).cloned());
+                if let Some(refused) = refused {
+                    crate::host::host().allow_device(refused.id());
                 }
             });
         }
@@ -69,6 +77,7 @@ impl NetworkSection {
         let this = Self::alloc(mtm).set_ivars(NetworkIvars {
             views: OnceCell::new(),
             devices: RefCell::new(Vec::new()),
+            refused: RefCell::new(Vec::new()),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
@@ -114,9 +123,13 @@ impl NetworkSection {
         let connected = network.is_some();
         let network = network.unwrap_or_default();
         form::set_on(&views.allowed, network.allowed());
-        views.allowed.setEnabled(connected);
-        views.pair.setEnabled(connected && network.allowed());
-        views.listening.setStringValue(&ns(&network.addresses()));
+        views.allowed.setEnabled(network.offered());
+        views.pair.setEnabled(network.can_pair());
+        let listening = match connected && !network.offered() {
+            true => t("Diese Version des Servers bietet das nicht an.").to_owned(),
+            false => network.addresses(),
+        };
+        views.listening.setStringValue(&ns(&listening));
         let code = match network.code() {
             Some((code, until)) => tf("{} · bis {}", &[&spaced_code(code), &time(*until)]),
             None => "—".to_string(),
@@ -130,22 +143,30 @@ impl NetworkSection {
         for view in group.arrangedSubviews().iter() {
             view.removeFromSuperview();
         }
-        let rows: Vec<Row> = if network.devices().is_empty() {
-            vec![Row::new(mtm, t("Keine"), &form::value(mtm, ""))]
-        } else {
-            network
-                .devices()
-                .iter()
-                .enumerate()
-                .map(|(index, device)| {
-                    let remove = button(mtm, t("Entfernen"), self, sel!(ideServerRevoke:));
-                    remove.setTag(isize::try_from(index).unwrap_or(-1));
-                    Row::new(mtm, device.name(), &remove)
-                })
-                .collect()
-        };
+        let devices = network.devices().iter().enumerate().map(|(index, device)| {
+            let remove = button(mtm, t("Entfernen"), self, sel!(ideServerRevoke:));
+            remove.setTag(isize::try_from(index).unwrap_or(-1));
+            let seen = match device.seen() {
+                _ if device.has_lapsed() => {
+                    t("Der Zugang ist abgelaufen, weil sich das Gerät lange nicht verbunden hat.").to_owned()
+                }
+                Some(seen) => tf("Zuletzt verbunden: {}", &[&day_and_time(seen)]),
+                None => t("Noch nie verbunden").to_owned(),
+            };
+            Row::new(mtm, device.name(), &remove).detail(mtm, &seen)
+        });
+        let refused = network.refused().iter().enumerate().map(|(index, refused)| {
+            let allow = button(mtm, t("Erlauben"), self, sel!(ideServerAllowDevice:));
+            allow.setTag(isize::try_from(index).unwrap_or(-1));
+            Row::new(mtm, refused.name(), &allow).detail(mtm, &tf("Nicht erlaubt · Code {}", &[refused.mark()]))
+        });
+        let mut rows: Vec<Row> = devices.chain(refused).collect();
+        if rows.is_empty() {
+            rows.push(Row::new(mtm, t("Keine"), &form::value(mtm, "")));
+        }
         form::fill(group, &rows);
         *self.ivars().devices.borrow_mut() = network.devices().to_vec();
+        *self.ivars().refused.borrow_mut() = network.refused().to_vec();
     }
 
     fn confirm_revoke(&self, device: &DeviceView) {
@@ -170,19 +191,30 @@ impl NetworkSection {
     }
 }
 
+/// Which row the button `sender` stands in, among those of its kind.
+fn row_of(sender: Option<&AnyObject>) -> Option<usize> {
+    let button = sender?.downcast_ref::<NSButton>()?;
+    usize::try_from(button.tag()).ok()
+}
+
 /// `seconds` since 1970 as the user's locale writes a time of day.
 fn time(seconds: u64) -> String {
+    written(seconds, NSDateFormatterStyle::NoStyle)
+}
+
+/// `seconds` since 1970 as the user's locale writes a day and the time of it.
+fn day_and_time(seconds: u64) -> String {
+    written(seconds, NSDateFormatterStyle::MediumStyle)
+}
+
+fn written(seconds: u64, day: NSDateFormatterStyle) -> String {
     #[expect(
         clippy::cast_precision_loss,
         reason = "seconds since 1970 stay far below f64's exact range"
     )]
     let date = NSDate::dateWithTimeIntervalSince1970(seconds as f64);
-    NSDateFormatter::localizedStringFromDate_dateStyle_timeStyle(
-        &date,
-        NSDateFormatterStyle::NoStyle,
-        NSDateFormatterStyle::ShortStyle,
-    )
-    .to_string()
+    NSDateFormatter::localizedStringFromDate_dateStyle_timeStyle(&date, day, NSDateFormatterStyle::ShortStyle)
+        .to_string()
 }
 
 fn button(

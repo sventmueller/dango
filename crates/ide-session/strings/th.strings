@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ผ่าน ACP ไม่มีการลงชื่อเข้าเซิร์ฟเวอร์";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ผ่าน ACP ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ใหม่ได้";
 "Eigener Agent" = "เอเจนต์ในตัว";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "เอเจนต์ไม่ตอบสนองต่อการหยุด หยุดอีกครั้งเพื่อจบการทำงานของเอเจนต์ ข้อความถัดไปจะดำเนินบทสนทนาต่อ";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "เอเจนต์ไม่ตอบสนองต่อการหยุด หยุดอีกครั้งเพื่อจบการทำงานของเอเจนต์ หลังจากนั้นเอเจนต์นี้จะดำเนินบทสนทนาต่อไม่ได้ แต่บทสนทนายังคงแสดงอยู่";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "จบการทำงานของเอเจนต์แล้ว ข้อความถัดไปจะดำเนินบทสนทนาต่อ";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "จบการทำงานของเอเจนต์แล้ว เอเจนต์ดำเนินบทสนทนานี้ต่อไม่ได้ ข้อความถัดไปจะเริ่มบทสนทนาใหม่";
+"Der Agent hat die Nachricht nicht angenommen." = "เอเจนต์ไม่ได้รับข้อความ";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "ไม่ชัดเจนว่าเอเจนต์รับข้อความแล้วหรือไม่ ตรวจสอบบทสนทนาก่อนที่จะส่งข้อความอีกครั้ง";

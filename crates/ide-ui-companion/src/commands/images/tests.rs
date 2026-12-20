@@ -67,6 +67,13 @@ fn a_prompt_the_server_handed_on_brings_every_image_along_or_is_refused() {
         media_type: "image/jpeg".into(),
         data: Arc::from(&b"jpeg"[..]),
     };
+    let opening = Action::NewThread {
+        workspace: "local".into(),
+        agent: "claude".into(),
+        prompt: None,
+        images: carrying(Some(encoded.clone())).images().to_vec(),
+    };
+    assert_eq!(carried(&opening), Ok(vec![named.clone()]), "a new thread's too");
     assert_eq!(carried(&carrying(Some(encoded))), Ok(vec![named]));
     assert_eq!(carried(&carrying(None)), Err(lost()));
     assert_eq!(carried(&carrying(Some("not base64!".into()))), Err(lost()));

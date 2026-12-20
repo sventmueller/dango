@@ -208,8 +208,8 @@ fn send(
     send_command(mtm, link::command(action), Vec::new(), (detail, alive), Box::new(done));
 }
 
-/// [`send`] of `command` with the files of `assets`; directly first where its server answers, and over iCloud under
-/// the same id where it does not.
+/// [`send`] of `command` with the files of `assets`; directly first where its server answers or no other way leads to
+/// it, and over iCloud under the same id where it does not.
 fn send_command(
     mtm: MainThreadMarker,
     command: Command,
@@ -217,13 +217,32 @@ fn send_command(
     (detail, alive): (bool, Alive),
     done: Reply<Option<Detail>>,
 ) {
-    if let Some(server) = crate::direct::route(mac_prefix(command.action.target())) {
+    if let Some(why) = crate::direct::only_listed(command.action.target()) {
+        return guarded((), || done(mtm, Err(Failure::Refused(why.to_owned()))));
+    }
+    let prefix = mac_prefix(command.action.target());
+    if let Some(server) = crate::direct::route(prefix).or_else(|| crate::direct::direct_only(prefix)) {
         return send_direct(mtm, server, (command, assets), (detail, alive), done);
     }
     send_icloud(mtm, (command, assets), (detail, alive), done);
 }
 
-/// Writes `command` with the files of `assets` to iCloud and waits for its receipt.
+/// Whether a prompt that waited may go to `target` now: directly, or over iCloud where a Mac reads it there and the
+/// account is the one the prompt was written for.
+pub(crate) fn has_way(mtm: MainThreadMarker, target: &str) -> bool {
+    let prefix = mac_prefix(target);
+    crate::direct::only_listed(target).is_some()
+        || crate::direct::route(prefix).is_some()
+        || crate::direct::direct_only(prefix).is_some()
+        || icloud_takes(mtm, prefix)
+}
+
+fn icloud_takes(mtm: MainThreadMarker, prefix: &str) -> bool {
+    crate::icloud_account::is_known(mtm) && crate::direct::icloud_leads_to(prefix)
+}
+
+/// Writes `command` with the files of `assets` to iCloud, where [`link::store`] lets it, and waits for its receipt; one
+/// from the outbox only under the account it was written for.
 fn send_icloud(
     mtm: MainThreadMarker,
     (command, assets): (Command, Vec<(String, PathBuf)>),
@@ -231,6 +250,10 @@ fn send_icloud(
     done: Reply<Option<Detail>>,
 ) {
     let prefix = mac_prefix(command.action.target()).to_owned();
+    if crate::outbox::send::get(mtm, &command.id).is_some() && !icloud_takes(mtm, &prefix) {
+        let words = crate::direct::why_silent(&prefix).to_owned();
+        return guarded((), || done(mtm, Err(Failure::Lost(words))));
+    }
     let here = crate::app::sender(mtm);
     let mut unsent = Some((done, alive));
     with_cloud(mtm, |cloud| {
@@ -259,7 +282,7 @@ fn send_icloud(
 }
 
 /// Sends `command` with the files of `assets` to `server` over the network and hands its answer to `done`; iCloud
-/// takes it under the same id when the server does not answer.
+/// takes it under the same id when the server does not answer, unless it is one iCloud does not lead to.
 fn send_direct(
     mtm: MainThreadMarker,
     server: crate::direct::Server,
@@ -282,11 +305,23 @@ fn send_direct(
                     return guarded((), || done(mtm, Err(Failure::Refused(why))));
                 }
                 Err(why) => {
+                    if let Some(words) = crate::direct::refused_for_good(&why) {
+                        return guarded((), || done(mtm, Err(Failure::Refused(words.to_owned()))));
+                    }
+                    let prefix = mac_prefix(command.action.target());
+                    if crate::direct::direct_only(prefix).is_some() {
+                        eprintln!("companion: the server did not answer, and only the direct way leads to it: {why}");
+                        let words = crate::direct::why_silent(prefix).to_owned();
+                        return guarded((), || done(mtm, Err(Failure::Lost(words))));
+                    }
                     eprintln!("companion: the server did not answer directly, iCloud takes over: {why}");
                     return send_icloud(mtm, (command, assets), (detail, alive), done);
                 }
             };
-            if lacks_file(&answered) {
+            if crate::direct::route(mac_prefix(command.action.target())).is_none() {
+                link::refresh_macs();
+            }
+            if lacks_file(&answered) && crate::direct::icloud_leads_to(mac_prefix(command.action.target())) {
                 return send_icloud(mtm, (command, assets), (detail, alive), done);
             }
             if !alive() {
@@ -325,7 +360,7 @@ fn with_file(mut answered: ide_companion::Answered, id: &str) -> ide_companion::
     answered
 }
 
-/// Whether `answered` is a preview that should carry its file but came without, as an older server answers directly.
+/// Whether `answered` is a preview that should carry its file but has none here, as where it could not be kept.
 fn lacks_file(answered: &ide_companion::Answered) -> bool {
     matches!(
         &answered.detail,

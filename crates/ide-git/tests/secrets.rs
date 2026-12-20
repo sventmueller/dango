@@ -154,3 +154,73 @@ fn the_diff_a_secrets_check_reads_shows_binary_files_and_those_marked_not_to_be_
         "the ordinary diff hides it: {hidden:?}"
     );
 }
+
+/// Every added line with its file and number, sorted.
+fn added(repository: &ide_git::Repository, since: &str) -> Vec<(PathBuf, Option<u32>, String)> {
+    let mut lines: Vec<_> = (repository.diff_since_as_text(since).unwrap().iter())
+        .flat_map(|file| {
+            let lines = file.hunks.iter().flat_map(|h| &h.lines);
+            lines
+                .filter(|line| line.kind == ide_git::LineKind::Added)
+                .map(|line| {
+                    let content = String::from_utf8_lossy(&line.content).into_owned();
+                    (file.path().to_path_buf(), line.new_number, content)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    lines.sort();
+    lines
+}
+
+#[test]
+fn a_git_that_cannot_leave_attributes_out_shows_a_secrets_check_the_same_lines() {
+    let scratch = Scratch::new("diff-as-text-older");
+    let long = common::numbered(40);
+    let files = [
+        ("a.txt", "a\n"),
+        ("gone.txt", "gone\n"),
+        ("moved.txt", &long),
+        ("id.txt", "x\n"),
+    ];
+    let repository = scratch.repository("r", &files);
+    let first = repository.head().unwrap().unwrap().to_string();
+    let root = repository.root();
+    write(root, ".gitattributes", "*.txt -diff\nid.txt ident\n");
+    write(root, "committed.txt", "token = x1\n");
+    scratch.raw(root, &["mv", "moved.txt", "there.txt"]);
+    scratch.raw(root, &["add", "--all"]);
+    scratch.raw(root, &["commit", "--quiet", "-m", "builder"]);
+    write(root, "there.txt", &format!("{long}token = x2\n"));
+    write(root, "a.txt", "a\ntoken = x3\n");
+    write(root, "id.txt", "x\n$Id: token = x4 $\n");
+    write_bytes(root, "new ü.bin", b"\x00\x01\ntoken = x5\n");
+    std::os::unix::fs::symlink("token = x6", root.join("link")).unwrap();
+    std::fs::remove_file(root.join("gone.txt")).unwrap();
+
+    let older = scratch.path("older");
+    write(
+        &older,
+        "git",
+        "#!/bin/sh\nfor arg; do case $arg in --attr-source=*) echo \"unknown option: $arg\" >&2; exit 129;; esac; done\n\
+         exec /usr/bin/git \"$@\"\n",
+    );
+    let program = older.join("git");
+    std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut environment = scratch.environment();
+    environment[0].1 = format!("{}:{}", older.display(), environment[0].1);
+    let git = Git::new(&Supervisor::new(), environment);
+    assert_eq!(git.program(), Some(program.as_path()));
+    let with_older = git.discover(root, ide_git::Policy::Trusted).unwrap();
+
+    let found = added(&with_older, &first);
+    let text: String = found.iter().map(|(_, _, line)| line.as_str()).collect();
+    for token in 1..=6 {
+        assert!(text.contains(&format!("token = x{token}")), "x{token} in {found:?}");
+    }
+    assert!(
+        found.contains(&(PathBuf::from("there.txt"), Some(41), "token = x2".into())),
+        "{found:?}"
+    );
+    assert_eq!(found, added(&repository, &first));
+}

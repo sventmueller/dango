@@ -71,6 +71,7 @@ fn kinds(thread: &Thread, lane: &Lane) -> Vec<&'static str> {
             EntryKind::Question(_) => "question",
             EntryKind::PlanApproval(_) => "plan",
             EntryKind::Notice(_) => "notice",
+            EntryKind::Unknown(_) => "unknown",
         })
         .collect()
 }
@@ -353,7 +354,7 @@ fn rate_limits_are_kept_per_window_and_shown_once_they_bite() {
     let shown: Vec<LimitStatus> = notices(&thread)
         .iter()
         .filter_map(|n| match n {
-            Notice::RateLimit(limit) => Some(limit.status),
+            Notice::RateLimit(limit) => Some(limit.status.clone()),
             _ => None,
         })
         .collect();
@@ -464,7 +465,7 @@ fn hooks_are_shown_with_their_outcome_until_the_conversation_is_reset() {
         .filter_map(|n| match n {
             Notice::Hook {
                 name, outcome, output, ..
-            } => Some((name.as_str(), *outcome, output.as_str())),
+            } => Some((name.as_str(), outcome.clone(), output.as_str())),
             _ => None,
         })
         .collect();
@@ -750,7 +751,7 @@ fn after_an_interrupted_turn_the_rewind_keeps_its_tool_results_and_marker() {
         .entries(&Lane::Main)
         .iter()
         .filter_map(|e| match &e.kind {
-            EntryKind::ToolCall(call) => Some(call.status),
+            EntryKind::ToolCall(call) => Some(call.status.clone()),
             _ => None,
         })
         .collect();

@@ -37,7 +37,8 @@
 //!
 //! [`Driver::send`] queues a [`Prompt`]; it goes out when no turn runs. [`Driver::stop_turn`],
 //! [`Driver::stop_background`], [`Driver::clear_queue`] and [`Driver::stop`] stop what they say;
-//! [`Driver::stop_task`] stops one subagent or background item and [`Driver::set_model`] switches the model where
+//! an agent that does not follow [`Driver::stop_turn`] is ended by a further stop once a notice in the thread told of it,
+//! and the next prompt starts it again. [`Driver::stop_task`] stops one subagent or background item and [`Driver::set_model`] switches the model where
 //! the path can while it runs. Requests go to the rule once: [`Verdict::Allow`], [`Verdict::Deny`] with a reason the
 //! agent reads where the path carries one, or [`Verdict::User`], after which the user answers through
 //! [`Driver::answer_permission`], [`Driver::answer_questions`] and [`Driver::answer_plan`]. [`Driver::steer`] hands
@@ -63,6 +64,8 @@
 //! the next flush stops it and the registry lets it go.
 //!
 //! [`Signal::Delivered`] says that a prompt went out, with the agent's id of the message, which rewinding names.
+//! Going out is no acceptance: [`Driver::acceptance`] tells once the agent itself showed that it took a prompt, and
+//! [`Driver::gate_prompts`] has a caller note each one durably right before it goes (E474).
 //! [`Signal::Failed`] carries a path's failure in its words and
 //! as a [`FailureKind`], such as a missing sign-in; [`Signal::RemoteControl`] tells that the agent's Remote Control
 //! status changed, and [`Signal::SignIn`] how a sign-in the app started ended, to the agent's account or to an MCP
@@ -97,6 +100,7 @@ pub mod history;
 mod id;
 mod inbox;
 pub mod install;
+mod iso;
 pub mod launch;
 pub mod manage;
 mod mirror;
@@ -106,6 +110,7 @@ pub mod order;
 #[cfg(feature = "own-agent")]
 mod own;
 pub mod prepare;
+mod reading;
 mod registry;
 pub mod rule;
 #[cfg(any(test, feature = "selftest"))]
@@ -116,21 +121,22 @@ mod start;
 pub mod turn;
 pub mod words;
 
-pub use command::{Command, Delta, Marked, Reply, SessionState};
-pub use driver::{AnswerError, Delivery, Driver, Prompt, SendError, StreamState};
+pub use command::{Command, Delta, Marked, PickedModel, Reply, SessionState};
+pub use driver::{AnswerError, Delivery, Driver, Gate, PermissionReply, Prompt, SendError, StreamState, TrustGate};
 pub use feed::{Batch, FeedMark, Signal};
 pub use handle::{
     Handle, HandleCall, HandleLink, HandleReply, ModelChoice, Offer, Pairing, RemoteControl, UsageWindow,
     no_session_to_sign_in,
 };
 pub use id::{SessionId, SubscriberId, TurnId};
-pub use ide_agent_core::{AgentSession, Choice, FailureKind, PermissionAnswer, PlanAnswer};
+pub use ide_agent_core::{Acceptance, AgentSession, Choice, FailureKind, PermissionAnswer, PlanAnswer};
 pub use launch::{AgentPath, Launch, LaunchError, PathKind, PortableLaunch, PortablePath, UserChoices};
 pub use mirror::{Gap, Mirror};
 #[cfg(feature = "orders")]
 pub use order::{Order, OrderRule, Role};
 #[cfg(feature = "own-agent")]
 pub use own::OwnCommand;
+pub use reading::{FeedAsk, FeedsRead, Offered, OpenedFeed};
 pub use registry::{Registry, Wake};
 pub use rule::{Request, RequestKind, RequestRule, UserRule, Verdict};
 #[cfg(any(test, feature = "selftest"))]

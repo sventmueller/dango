@@ -40,7 +40,7 @@ impl AgentTab {
         }
         if self.can_send(&self.composer.text()) {
             self.submit();
-        } else if self.status() != Status::Idle
+        } else if self.state.borrow().busy()
             && !super::stop::too_soon_after_send(self.state.borrow().sent_at(), std::time::Instant::now())
         {
             self.stop_turn(super::Stop::Button);
@@ -52,8 +52,9 @@ impl AgentTab {
         let Some(next) = self.state.borrow_mut().next_queued() else {
             return;
         };
-        self.refresh_queue();
+        // The prompt is on its way before the outbox is saved again, so one write takes it from waiting to sending (E475).
         self.send_message(next);
+        self.refresh_queue();
     }
 
     /// Sends `message`: to the tab's own session in the registry, else as the source takes it.
@@ -77,7 +78,6 @@ impl AgentTab {
             message.message_id = Some(format!("app-{}", ide_thread::ThreadId::new()));
         }
         self.state.borrow_mut().begin_send();
-        self.refresh_composer();
         let prompt = ide_session::Prompt {
             message,
             #[cfg(feature = "checkpoints")]
@@ -85,6 +85,7 @@ impl AgentTab {
             ..ide_session::Prompt::default()
         };
         crate::flow::hand_over(self, driven, prompt);
+        self.refresh_composer();
     }
 
     /// The pills, the send button, the queue and the warning, as the state is.

@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-use ide_agent_core::{AgentError, AgentSession, Core, END_GRACE, WriteError, Writer};
+use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, END_GRACE, Prompts, WriteError, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
 use ide_core::path_map::PathMap;
@@ -136,6 +136,7 @@ struct State {
     remote_url: Option<String>,
     /// Counts `remote_control` requests, so that only the latest answer counts.
     remote_asked: u64,
+    prompts: Prompts,
 }
 
 ide_agent_core::session_state!(State);
@@ -261,7 +262,7 @@ impl Session {
         if self.shared.core.is_ended() {
             return Err(SessionError::Closed);
         }
-        let uuid = input::uuid();
+        let uuid = message.goes_as().map_or_else(input::uuid, str::to_owned);
         let line = input::user_frame(&message, &uuid, self.shared.there.as_ref()).to_string();
         let changes = self
             .shared
@@ -489,6 +490,18 @@ impl AgentSession for Session {
 
     fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
         self.send(message).map(Some).map_err(|e| AgentError::explained(&e))
+    }
+
+    fn handed(&self) -> Option<String> {
+        self.shared.lock_state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.lock_state().prompts.get(key)
+    }
+
+    fn prompt_id(&self) -> Option<String> {
+        Some(input::uuid())
     }
 
     fn cancel(&self) {
@@ -810,8 +823,9 @@ impl Shared {
             }
             other => {
                 let now = SystemTime::now();
-                let changes = {
+                let (changes, taken) = {
                     let mut state = self.lock_state();
+                    let taken = state.shows(&other);
                     match &other {
                         Message::System(System::Init(init)) => {
                             state.capabilities.learn_init(init);
@@ -847,9 +861,13 @@ impl Shared {
                     let updates = state.mapper.map(&other, now);
                     let state = &mut *state;
                     state.asks.retain(|request, _| state.mapper.asking(request));
-                    Arc::make_mut(&mut state.thread).apply_all(updates)
+                    (Arc::make_mut(&mut state.thread).apply_all(updates), taken)
                 };
-                self.core.emit_changes(changes);
+                if taken && changes.is_empty() {
+                    self.core.emit(Event::Changed(changes));
+                } else {
+                    self.core.emit_changes(changes);
+                }
                 self.keep_turn_free(&other);
                 if matches!(other, Message::Result(_)) {
                     self.ask_context();

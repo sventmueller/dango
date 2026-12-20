@@ -512,8 +512,8 @@ impl Confined {
     }
 }
 
-/// The start of the name of the server's socket folder in the user's temporary folder, which it takes when the data
-/// folder's path is too long for a socket.
+/// The start of the name of the server's socket folder in the user's temporary or runtime folder, which it takes when
+/// the data folder's path is too long for a socket.
 pub const SERVER_FALLBACK_PREFIX: &str = "ide-server-";
 
 /// Keeps a sandboxed command away from the app's server (docs/phase-22.md, E293): its socket, which would run

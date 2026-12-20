@@ -10,6 +10,7 @@ use std::sync::Arc;
 use ide_thread::ThreadId;
 use ide_wire::{TabEntry, TabKind, TabList};
 
+use super::super::way::Way;
 use super::net::Net;
 use super::pump::Pump;
 use super::registry::Registry;
@@ -108,11 +109,15 @@ impl World {
         let Ok(lists) = client.tabs(None, WAIT) else {
             return;
         };
+        if let Some(sessions) = self.net.sessions(WAIT) {
+            self.mac.agents.asleep.listed(&None, &sessions);
+        }
         self.took_in(&client, &lists);
-        for list in lists.iter().filter(|list| !list.reported) {
+        for list in &lists {
             self.follow_list(&client, list);
         }
         self.pump.drain();
+        self.look();
     }
 
     /// Takes in the server's generation (C16) and sends again the closes it has not taken (C11).
@@ -140,18 +145,21 @@ impl World {
         let (steps, running) = {
             let mut kept = self.mac.tabs.kept();
             let steps = plan::plan(list, None, &shown, &mut kept);
-            let running: Vec<Local> = (list.tabs.iter())
+            let running: Vec<(Local, bool)> = (list.tabs.iter())
                 .filter(|entry| entry.kind == TabKind::Agent && entry.runs())
-                .filter_map(|entry| kept.bound.get(&entry.id).cloned())
+                .filter_map(|entry| Some((kept.bound.get(&entry.id).cloned()?, self.sleeps(entry))))
                 .collect();
             (steps, running)
         };
         for step in steps {
             self.carry(client, &list.workspace, step);
         }
-        for win in self.mac.windows.iter().filter(|win| running.contains(&win.local)) {
-            if let View::Agent { tab, .. } = &win.view {
-                tab.server_tab_runs();
+        for win in &self.mac.windows {
+            let runs = running.iter().find(|(local, _)| *local == win.local);
+            match (&win.view, runs) {
+                (View::Agent { tab, .. }, Some((_, true))) => tab.server_tab_rests(),
+                (View::Agent { tab, .. }, Some((_, false))) => tab.server_tab_runs(),
+                _ => {}
             }
         }
     }
@@ -225,9 +233,10 @@ impl World {
             .tabs
             .bind(&entry.id, Local::Agent(thread.to_string()), Some(&entry.title));
         self.push_agent(thread, &folder, workspace.to_owned(), entry.title.clone(), &tab);
-        match entry.conversation.is_some() && !entry.runs() {
-            true => tab.rest(),
-            false => tab.start(),
+        match &entry.conversation {
+            Some(_) if !entry.runs() => tab.rest(),
+            Some(conversation) if self.sleeps(entry) => tab.come_back(conversation),
+            _ => tab.start(),
         }
     }
 

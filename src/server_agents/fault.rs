@@ -9,14 +9,18 @@
 //! takes its context (`Served`, `Routed`, `server_agents::read`, `rejoin`, `server_tabs::apply`), the harness does the
 //! same few steps over the same parts (`registry`, `mac`).
 
+mod at_once;
 mod mac;
 mod net;
 mod pump;
 mod registry;
+mod rejoin;
 mod restart;
+mod resting;
 mod server;
 mod stand_in;
 mod tests;
+mod unread;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -26,11 +30,13 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use ide_core::testing::Scratch;
-use ide_session::{Command, HandleCall, HandleReply, Reply, SessionId, SubscriberId};
+use ide_session::{Command, HandleCall, HandleReply, Reply, SessionId};
 use ide_thread::{Attachment, Entry, Lane, Thread, ThreadId, UserMessage};
 use ide_ui_agent::headless::Headless;
 use ide_ui_agent::{Link, Unreached};
 
+use super::calls::Joined;
+use super::rejoins::{Follows, Went};
 use super::way::Way;
 use super::{Agents, calls, mirror};
 use crate::server_tabs::{Local, ServerTabs};
@@ -83,8 +89,12 @@ struct World {
     pump: Rc<Pump>,
     mac: Mac,
     agent: StandIn,
-    /// How many gaps a read found and filled with the whole thread (E427).
+    /// How many reads took the whole thread for a feed that had missed a batch (E427).
     gaps: usize,
+    /// The reads that failed and go again after their pause, with the round they follow (E471).
+    reads: Vec<(SessionId, Duration, u64)>,
+    /// The rejoins that failed and go again after their pause, with the round they follow (E456).
+    retries: Vec<(SessionId, Duration, u64)>,
     /// How many agent tabs the Mac opened, which names their outbox files.
     opened: usize,
 }
@@ -117,6 +127,8 @@ impl World {
             mac,
             agent,
             gaps: 0,
+            reads: Vec::new(),
+            retries: Vec::new(),
             opened: 0,
         }
     }
@@ -217,7 +229,11 @@ impl World {
             .registry
             .run(session, work, move |found| *into.borrow_mut() = Some(found));
         self.pump.drain();
-        slot.take().expect("the lane answered")
+        let found = slot.take().expect("the lane answered");
+        if matches!(found, Err(Unreached::Mismatch)) {
+            (self.mac.agents.mirrors).with(session, |mirror| mirror.link = Link::Mismatch(ide_ui_agent::mismatch()));
+        }
+        found
     }
 
     /// The agent tabs on `session`.
@@ -229,30 +245,25 @@ impl World {
     /// Reads what every session's feeds hold, as on the news of each (E430).
     fn read_all(&mut self) {
         for session in self.mac.agents.mirrors.sessions(|_| true) {
-            self.read(session, Vec::new());
+            self.read(session);
         }
     }
 
-    /// Reads what `session`'s feeds hold, the whole thread for those in `whole` (E427), and hands it to its tabs, as
-    /// `server_agents::read` does.
-    fn read(&mut self, session: SessionId, whole: Vec<SubscriberId>) {
+    /// Reads what `session`'s feeds hold, the whole thread for those that missed a batch (E427), and hands it to its
+    /// tabs, as `server_agents::read` does; one that failed is noted for another (E471).
+    fn read(&mut self, session: SessionId) {
         let agents = Rc::clone(&self.mac.agents);
-        if !agents
-            .mirrors
-            .with(session, mirror::Mirror::begin_read)
-            .unwrap_or(false)
-        {
+        let Some(feeds) = agents.mirrors.with(session, mirror::Mirror::begin_read).flatten() else {
             return;
+        };
+        let resynced = feeds.iter().any(|feed| feed.whole);
+        self.gaps += usize::from(resynced);
+        let found = self.on_lane(session, move |way, id| calls::read(way, id, &feeds));
+        let connected = self.net.is_up();
+        if matches!(found, Err(Unreached::Mismatch)) {
+            self.link_changed(session);
         }
-        let feeds = agents
-            .mirrors
-            .with(session, |mirror| mirror.feeds())
-            .unwrap_or_default();
-        let resynced = !whole.is_empty();
-        let found = self.on_lane(session, move |way, id| Ok(calls::read(way, id, &feeds, &whole)));
-        let next = agents
-            .mirrors
-            .with(session, |mirror| mirror.end_read(found.unwrap_or_default()));
+        let next = agents.mirrors.with(session, |mirror| mirror.end_read(found, connected));
         for tab in self.tabs_on(session) {
             tab.take_feed();
             if resynced || next.as_ref().is_some_and(|next| next.lost) {
@@ -262,50 +273,64 @@ impl World {
         self.pump.drain();
         match next {
             Some(next) if next.unknown => self.rejoin(session),
-            Some(next) if !next.gaps.is_empty() => {
-                self.gaps += 1;
-                self.read(session, next.gaps);
-            }
-            Some(next) if next.again => self.read(session, Vec::new()),
-            _ => {}
+            Some(next) => match next.follows {
+                Follows::Now => self.read(session),
+                Follows::Later(pause, round) => self.reads.push((session, pause, round)),
+                Follows::Nothing => {}
+            },
+            None => {}
         }
     }
 
-    /// Joins `session` again on the new connection with a whole snapshot, or shows it missing, as
-    /// `server_agents::rejoin` does (E425, E426).
+    /// Ends the pauses of the reads noted for another, as their timers do; how many of them went out.
+    fn read_pauses_over(&mut self) -> usize {
+        let mut went = 0;
+        for (session, _, round) in std::mem::take(&mut self.reads) {
+            let due = (self.mac.agents.mirrors).with(session, |mirror| mirror.read_due(round));
+            if due == Some(true) {
+                went += 1;
+                self.read(session);
+            }
+        }
+        went
+    }
+
+    /// Joins `session` again with a whole snapshot, shows it missing, or leaves it asleep, as `server_agents::rejoin`
+    /// does (E425, E426, E453); one that failed is noted for another (E456).
     fn rejoin(&mut self, session: SessionId) {
         let agents = Rc::clone(&self.mac.agents);
-        let Some((resume, keys, left)) = agents.mirrors.with(session, |mirror| {
-            mirror.link = Link::Reconnecting;
-            let left: Vec<_> = mirror.feeds().into_iter().map(|(_, there)| there).collect();
-            (mirror.resume(), mirror.keys(), left)
-        }) else {
+        let Some(before) = agents.mirrors.with(session, mirror::Mirror::begin_rejoin).flatten() else {
             return;
         };
         self.link_changed(session);
-        let work = move |way: &dyn Way, id| {
-            let older = !way.keeps_ids();
-            calls::rejoin(way, id, resume.as_deref(), &keys, &left).map(|(id, rejoined)| (id, rejoined, older))
-        };
-        match self.on_lane(session, work) {
-            Ok((there, rejoined, older)) => {
+        let rest = self.may_rest(session);
+        let work = move |way: &dyn Way, id| calls::join_again(way, id, &before, rest);
+        let found = self.on_lane(session, work);
+        let connected = self.net.is_up();
+        let after = match found {
+            Ok(Joined::Asleep(there, resume)) => return self.fell_asleep(session, there, resume),
+            Ok(Joined::Again(there, rejoined)) => {
                 agents.moved_to(session, there);
-                agents.mirrors.with(session, |mirror| mirror.rejoined(rejoined, older));
+                agents.mirrors.with(session, |mirror| {
+                    mirror.rejoined(*rejoined);
+                    mirror.rejoins.end(Went::Joined)
+                })
             }
-            Err(Unreached::Gone) => {
-                agents.mirrors.with(session, mirror::Mirror::missing);
-            }
-            Err(Unreached::Mismatch) => {}
-            Err(_) => {
-                agents.mirrors.with(session, |mirror| mirror.link = Link::Lost);
-            }
-        }
+            Err(why) => agents
+                .mirrors
+                .with(session, |mirror| mirror.not_rejoined(why, connected)),
+        };
         let tabs = self.tabs_on(session);
         self.link_changed(session);
         for tab in tabs {
             tab.take_feed();
         }
         self.pump.drain();
+        match after {
+            Some(Follows::Now) => self.rejoin(session),
+            Some(Follows::Later(pause, round)) => self.retries.push((session, pause, round)),
+            Some(Follows::Nothing) | None => {}
+        }
     }
 
     /// Shows the tabs on `session` how the app reaches it now.
@@ -319,6 +344,7 @@ impl World {
     /// The connection closes and the tabs show that the app connects again.
     fn cut(&mut self) {
         self.net.cut();
+        self.mac.agents.asleep.forget(&None);
         for session in self.mac.agents.mirrors.sessions(|_| true) {
             (self.mac.agents.mirrors).with(session, |mirror| mirror.link = Link::Reconnecting);
             self.link_changed(session);
@@ -337,6 +363,7 @@ impl World {
         for session in self.mac.agents.mirrors.sessions(|_| true) {
             self.rejoin(session);
         }
+        self.look();
         self.follow();
     }
 
@@ -371,6 +398,7 @@ impl World {
     fn settle(&mut self, what: &str, done: impl Fn(&World) -> bool) {
         loop {
             self.pump.drain();
+            self.read_pauses_over();
             self.read_all();
             if std::mem::take(&mut self.mac.tabs_due) {
                 self.follow();
@@ -378,9 +406,12 @@ impl World {
             if done(self) {
                 return;
             }
+            if !self.reads.is_empty() {
+                continue;
+            }
             match self.news.recv_timeout(WAIT) {
                 Ok(News::Tabs) => self.mac.tabs_due = true,
-                Ok(News::Fed(_)) => {}
+                Ok(News::Fed(there)) => self.fed(there),
                 Err(_) => panic!("no news while waiting for {what}"),
             }
         }
@@ -489,6 +520,7 @@ fn message(text: &str, attachments: Vec<Attachment>) -> UserMessage {
         text: text.to_owned(),
         attachments,
         message_id: None,
+        actor: None,
     }
 }
 

@@ -1,8 +1,8 @@
 //! `cargo xtask ci`, the run that seals (docs/development.md, "CI and deploy"): the formatter, the fingerprint of the
 //! working tree, then the advisories of the dependencies, `make check`, Tapa's `make check` against this content when
-//! `../tapa` is there (G11, A7 in docs/phase-15.md), the Linux servers, the iPhone app's start in the simulator, the
-//! size of the last release's bundle, coverage with every test and offline self-test, `make perf` and a
-//! short fuzzing of every target, stopping at the first failure. Only a complete run of unchanged content mints a seal;
+//! `../tapa` is there (G11, A7 in docs/phase-15.md), this build with the last release's server and client, the Linux
+//! servers, the iPhone app's start in the simulator, the size of the last release's bundle, coverage with every test and offline self-test and a short
+//! fuzzing of every target, stopping at the first failure, and last `make perf`, which only reports. Only a complete run of unchanged content mints a seal;
 //! Tapa's commit is no part of it.
 
 use std::path::{Path, PathBuf};
@@ -18,16 +18,20 @@ const STAGES: &[(&str, &[&str])] = &[
     ("advisories", &["cargo", "deny", "--locked", "check", "advisories"]),
     ("check", &["make", "check"]),
     (TAPA, &["make", "check"]),
+    ("compat", &["cargo", "xtask", "compat"]),
     ("linux", &["cargo", "xtask", "linux-server"]),
     ("iphone", &["cargo", "xtask", "companion", "--starts"]),
     ("size", &["cargo", "xtask", "size", "--if-built"]),
     ("coverage", &["cargo", "xtask", "coverage", "--check", "--strict"]),
-    ("perf", &["make", "perf"]),
     ("fuzz", &["env", "FUZZ_SECONDS=20", "cargo", "xtask", "fuzz"]),
+    (PERF, &["make", "perf"]),
 ];
 
 /// The stage that runs in the sibling checkout of Tapa, which builds the shared crates from here; skipped without one.
 const TAPA: &str = "tapa";
+
+/// The stage whose failure is told but stops nothing: single outliers of its timings held up releases without a fault.
+const PERF: &str = "perf";
 
 const LOCKED: &str = "the screen is locked: the window self-tests cannot capture their windows then, and the run would \
                       seal this content red for a reason outside the code; unlock the Mac and run again";
@@ -130,6 +134,10 @@ fn ci_in(sh: &mut dyn Shell, git: &Git, tapa: Option<&Path>) -> Result<(), Strin
         let took = minutes(step.elapsed());
         if let Err(e) = result {
             println!("ci: {stage} failed after {took}");
+            if *stage == PERF {
+                println!("ci: {stage} only reports, see the lines above: {e}");
+                continue;
+            }
             failure = Some(format!("{stage} failed: {e}"));
             break;
         }
@@ -213,7 +221,7 @@ mod tests {
             .iter()
             .map(String::as_str)
             .filter(|line| !line.starts_with("git -C /repo read-tree") && !line.contains("--cached"))
-            .filter(|line| !line.ends_with("add --all") && !line.contains("ls-files --stage"))
+            .filter(|line| !line.ends_with("add --all") && !line.contains("ls-files"))
             .collect()
     }
 
@@ -238,12 +246,13 @@ mod tests {
                 "git -C /repo write-tree",
                 "caffeinate -di cargo deny --locked check advisories",
                 "caffeinate -di make check",
+                "caffeinate -di cargo xtask compat",
                 "caffeinate -di cargo xtask linux-server",
                 "caffeinate -di cargo xtask companion --starts",
                 "caffeinate -di cargo xtask size --if-built",
                 "caffeinate -di cargo xtask coverage --check --strict",
-                "caffeinate -di make perf",
                 "caffeinate -di env FUZZ_SECONDS=20 cargo xtask fuzz",
+                "caffeinate -di make perf",
                 "git -C /repo write-tree",
                 &format!("git -C /repo commit-tree --no-gpg-sign -m CI seal refs/ci-seals/green/{FP} {FP}"),
                 &format!("git -C /repo update-ref refs/ci-seals/green/{FP} c0ffee"),
@@ -269,6 +278,13 @@ mod tests {
     }
 
     #[test]
+    fn failing_timings_are_told_and_seal_green() {
+        let mut sh = shell(&[false], "caffeinate -di make perf", "");
+        assert_eq!(run(&mut sh), Ok(()));
+        assert!(sh.commands.iter().any(|line| line.contains("refs/ci-seals/green")));
+    }
+
+    #[test]
     fn content_that_changed_during_the_run_seals_nothing() {
         for failing in ["", "caffeinate -di make perf"] {
             let mut sh = shell(&[false], failing, "caffeinate -di make check");
@@ -280,9 +296,13 @@ mod tests {
 
     #[test]
     fn a_stage_that_fails_once_the_screen_locked_seals_nothing() {
-        let mut sh = shell(&[false, true], "caffeinate -di make perf", "");
+        let mut sh = shell(
+            &[false, true],
+            "caffeinate -di cargo xtask coverage --check --strict",
+            "",
+        );
         let refused = run(&mut sh).unwrap_err();
-        assert!(refused.starts_with("perf failed: "), "{refused}");
+        assert!(refused.starts_with("coverage failed: "), "{refused}");
         assert!(
             refused.ends_with(&format!("nothing sealed, since {LOCKED}")),
             "{refused}"

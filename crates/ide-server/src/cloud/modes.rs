@@ -3,6 +3,7 @@
 //! catalogue, switches them itself and starts its next sessions of that agent in the last one switched.
 
 use ide_companion::ModeChoice;
+use ide_core::actor::Actor;
 use ide_session::modes::{self, Mode, PLAN_PLUS};
 use ide_session::{Command, HandleCall, HandleReply, Reply as SessionReply};
 use ide_thread::{Capabilities, Thread};
@@ -49,8 +50,8 @@ pub(crate) fn remembered(hub: &Hub, agent: &str) -> Option<String> {
     hub.tabs().kept().modes.get(&key(agent)).cloned()
 }
 
-/// Has session `id`, which no client shows, run in `mode`, one it offers.
-pub(crate) fn set(hub: &Hub, id: u64, mode: &str) -> Handled {
+/// Has session `id`, which no client shows, run in `mode` for `by`, one it offers.
+pub(crate) fn set(hub: &Hub, id: u64, mode: &str, by: &Actor) -> Handled {
     if mode == PLAN_PLUS {
         return refused(t("Dafür muss Dango auf dem Mac geöffnet sein."));
     }
@@ -68,7 +69,7 @@ pub(crate) fn set(hub: &Hub, id: u64, mode: &str) -> Handled {
     }
     let taken = if offered.acp {
         let command = Command::SetMode(mode.to_owned());
-        super::carry::took_by(state::ask_command(hub, id, &command), |reply| {
+        super::carry::took_by(state::ask_command(hub, id, &command, by), |reply| {
             matches!(reply, SessionReply::Applied(Ok(())))
         })
     } else {

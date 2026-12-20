@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "A atualização está instalada, mas o servidor ainda executa a versão antiga.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Reiniciar termina o que está a ser executado nele agora: {}.";
 "Jetzt neu starten" = "Reiniciar agora";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Os terminais, agentes e ordens de trabalho em execução terminam com ele.";
-"Später" = "Mais tarde";
 "Wenn fertig" = "Quando terminar";
 "{} Server auf {} neu starten?" = "Reiniciar o servidor do {} em {}?";
 "{} Server auf {} nicht neu gestartet" = "Servidor do {} não reiniciado em {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "De momento não consegue dizer tudo o que está em execução nele; reiniciar termina-o.";

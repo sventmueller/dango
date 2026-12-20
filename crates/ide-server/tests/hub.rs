@@ -40,7 +40,7 @@ fn others_hear_when_a_client_comes_and_goes() {
     let watcher = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
     let (tx, rx) = mpsc::channel();
     watcher.on_event(move |event| {
-        if let Some(Event::Clients(clients)) = event {
+        if let Some(Event::Clients { clients }) = event {
             let _ = tx.send(clients.len());
         }
     });
@@ -65,7 +65,10 @@ fn shutdown_and_restart_end_the_server_after_telling_the_clients() {
             let _ = tx.send(());
         }
     });
-    assert_eq!(client.call(Call::Restart, WAIT).unwrap(), Reply::Done);
+    assert_eq!(
+        client.call(Call::Restart { if_idle: false }, WAIT).unwrap(),
+        Reply::Done
+    );
     assert_eq!(ended.recv_timeout(WAIT).unwrap(), Ending::Restart);
     rx.recv_timeout(WAIT).unwrap();
     assert_eq!(client.call(Call::Shutdown, WAIT).unwrap(), Reply::Done);
@@ -84,14 +87,10 @@ fn nothing_is_answered_before_the_handshake() {
     stream.write_all(&call.to_frame()).unwrap();
     let mut reader = BufReader::new(stream);
     let body = ide_process::framing::read(&mut reader).unwrap().unwrap();
-    let reply = ide_wire::Message::from_body(&body).unwrap();
-    assert!(matches!(
-        reply,
-        ide_wire::Message::Reply {
-            id: 1,
-            reply: Reply::Refused { .. }
-        }
-    ));
+    let ide_wire::Incoming::Reply { id: 1, reply } = ide_wire::Incoming::read(&body) else {
+        panic!("the call is answered");
+    };
+    assert!(matches!(reply.0, Err(why) if why.is(ide_wire::refusal::OUT_OF_TURN)));
 }
 
 #[test]

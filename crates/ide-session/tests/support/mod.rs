@@ -42,6 +42,24 @@ impl Harness {
         }
     }
 
+    /// As [`Harness::new`], with the sessions reading the time from `clock`.
+    pub(crate) fn timed(clock: &ide_core::testing::ManualClock) -> Harness {
+        let harness = Harness::new();
+        Harness {
+            registry: harness.registry.timed_by(Arc::new(clock.clone())),
+            ..harness
+        }
+    }
+
+    /// Flushes `session` now, as a timer's hop does.
+    pub(crate) fn flush(&mut self, session: SessionId) {
+        for subscriber in self.registry.flush(session) {
+            if self.eager.contains(&subscriber) {
+                self.take(session, subscriber);
+            }
+        }
+    }
+
     /// Subscribes to `session` and takes from the subscriber whenever it is told.
     pub(crate) fn follow(&mut self, session: SessionId) -> SubscriberId {
         let driver = self.registry.get_mut(session).expect("the session");
@@ -98,12 +116,7 @@ impl Harness {
         let Ok(session) = self.woken.recv_timeout(most) else {
             return;
         };
-        let told = self.registry.flush(session);
-        for subscriber in told {
-            if self.eager.contains(&subscriber) {
-                self.take(session, subscriber);
-            }
-        }
+        self.flush(session);
     }
 
     /// Waits for the end of `turn` as `subscriber` hears it.

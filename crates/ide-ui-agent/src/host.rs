@@ -450,6 +450,14 @@ pub(crate) mod tests {
         app.show_changes(workspace);
         app.reread_file(folder);
         let _ = app.mcp_store();
+        app.ask_run_there(folder);
+        app.account_usage_changed();
+        app.tool_ended(workspace, folder);
+        assert!(app.agent_account(ide_session::accounts::Harness::Claude).is_none());
+        let ran = Rc::new(std::cell::Cell::new(false));
+        let job = Rc::clone(&ran);
+        app.defer(ide_core::defer::Key::Session(1), Box::new(move || job.set(true)));
+        assert!(ran.get(), "without a queue a job runs at once");
         assert!(
             app.told.lock().expect("what the app was told").is_empty(),
             "the defaults tell the app nothing"

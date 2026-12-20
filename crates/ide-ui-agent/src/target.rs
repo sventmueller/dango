@@ -371,6 +371,11 @@ define_class!(
             self.on_tab(AgentTab::retry);
         }
 
+        #[unsafe(method(ideAgentReadAgain:))]
+        fn read_again(&self, _sender: Option<&AnyObject>) {
+            self.on_tab(AgentTab::read_again);
+        }
+
         #[unsafe(method(ideAgentInstall:))]
         fn install(&self, _sender: Option<&AnyObject>) {
             self.on_tab(|tab| tab.launcher.install_agent(tab));

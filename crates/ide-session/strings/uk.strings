@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Через ACP не можна ввійти на сервер.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Через ACP не можна перепідключити сервер.";
 "Eigener Agent" = "Власний агент";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Агент не реагує на зупинку. Зупиніть ще раз, щоб завершити його. Наступне повідомлення продовжить діалог.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Агент не реагує на зупинку. Зупиніть ще раз, щоб завершити його. Після цього агент не зможе продовжити діалог; він залишиться видимим.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Агента завершено. Наступне повідомлення продовжить діалог.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Агента завершено. Він не може продовжити цей діалог; наступне повідомлення почне новий.";
+"Der Agent hat die Nachricht nicht angenommen." = "Агент не прийняв повідомлення.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Незрозуміло, чи прийняв агент повідомлення. Перегляньте діалог, перш ніж надсилати його ще раз.";

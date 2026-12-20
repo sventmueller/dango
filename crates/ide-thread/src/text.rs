@@ -111,6 +111,31 @@ impl Text {
         true
     }
 
+    /// What comes after `start`, where the text begins with it.
+    pub fn after(&self, start: &Text) -> Option<String> {
+        let added = self.len.checked_sub(start.len)?;
+        let mut pieces = self.pieces.iter().map(Piece::as_str);
+        let mut here = "";
+        for piece in &start.pieces {
+            let mut there = piece.as_str();
+            while !there.is_empty() {
+                if here.is_empty() {
+                    here = pieces.next()?;
+                }
+                let both = here.len().min(there.len());
+                let shared = std::ptr::eq(here.as_ptr(), there.as_ptr());
+                if !shared && here.as_bytes()[..both] != there.as_bytes()[..both] {
+                    return None;
+                }
+                (here, there) = (here.get(both..)?, there.get(both..)?);
+            }
+        }
+        let mut after = String::with_capacity(added);
+        after.push_str(here);
+        after.extend(pieces);
+        Some(after)
+    }
+
     /// The text as one `str`.
     pub fn as_str(&self) -> &str {
         self
@@ -280,6 +305,35 @@ mod tests {
         // Each added byte is copied once per joining, a dozen times at most here; copying what was there would be
         // half a megabyte at every push.
         assert!(copied < 16 * 1000 * 100, "{copied} bytes copied for 100 000 added");
+    }
+
+    #[test]
+    fn what_came_after_an_earlier_state_is_found_whatever_pieces_either_has() {
+        let (mut text, mut whole) = (Text::new(), String::new());
+        for n in 0..200 {
+            let before = text.clone();
+            let rebuilt = Text::from(whole.as_str());
+            for _ in 0..n % 4 {
+                let piece = format!("é{n}→");
+                text.push(&piece);
+                whole.push_str(&piece);
+            }
+            let added = &whole[before.len()..];
+            assert_eq!(text.after(&before).as_deref(), Some(added));
+            assert_eq!(
+                text.after(&rebuilt).as_deref(),
+                Some(added),
+                "also without shared pieces"
+            );
+            assert_eq!(rebuilt.after(&text).is_some(), added.is_empty());
+        }
+        assert_eq!(text.after(&Text::new()), Some(whole));
+        assert_eq!(Text::from("abx").after(&"aby".into()), None);
+        let mut cut = Text::from("0123456789");
+        let before = cut.clone();
+        cut.push("ab");
+        cut.keep_last(10);
+        assert_eq!(cut.after(&before), None, "its start went");
     }
 
     #[test]

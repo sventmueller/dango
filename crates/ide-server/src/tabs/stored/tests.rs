@@ -22,7 +22,7 @@ fn add_workspace(tabs: &Tabs, dir: &Path, name: &str) {
         make_folder: false,
         trust: false,
     };
-    tabs.create(new, dir, Asker::Client).expect("made");
+    tabs.create(new, dir, &Asker::client()).expect("made");
 }
 
 #[test]
@@ -116,4 +116,37 @@ fn session_numbers_never_repeat_even_when_the_state_is_lost() {
         Tabs::default().kept().sessions >= floor,
         "also before the state is read"
     );
+}
+
+#[test]
+fn what_a_newer_version_kept_survives_this_ones_saves() {
+    let dir = ide_core::testing::Scratch::new("stored-newer");
+    let file = dir.path().join("server-state.json");
+    let tabs = started(&file);
+    add_workspace(&tabs, dir.path(), "app");
+    drop(tabs);
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(&file).expect("a state")).expect("JSON");
+    let hologram = serde_json::json!({"kind": "Hologram", "depth": 3});
+    let dream = serde_json::json!({"id": "w9", "folder": {"dream": true}});
+    let mut newer = read();
+    newer["mood"] = "calm".into();
+    newer["workspaces"][0]["mood"] = "busy".into();
+    newer["workspaces"][0]["tabs"] = serde_json::json!([hologram]);
+    let workspaces = newer["workspaces"].as_array_mut().expect("the list");
+    workspaces.push(dream.clone());
+    std::fs::write(&file, newer.to_string()).expect("written");
+
+    for name in ["two", "three"] {
+        let tabs = started(&file);
+        assert_eq!(tabs.kept().epoch, newer["epoch"], "the file counts as whole");
+        add_workspace(&tabs, dir.path(), name);
+        let kept = read();
+        assert_eq!(
+            (&kept["mood"], &kept["workspaces"][0]["mood"]),
+            (&"calm".into(), &"busy".into())
+        );
+        assert_eq!(kept["workspaces"][0]["unread"], serde_json::json!([hologram]));
+        assert_eq!(kept["unread"], serde_json::json!([dream]));
+    }
+    assert_eq!(started(&file).list().workspaces.len(), 3, "those it can read are shown");
 }

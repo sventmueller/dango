@@ -104,7 +104,7 @@ impl Launcher {
                     }
                     tab.show_link();
                 }
-                Err(error) => tab.start_failed(launch_problem(error, kind)),
+                Err(error) => tab.start_failed(crate::tab_trust::asked(&tab, launch_problem(error, kind))),
             }
         });
     }

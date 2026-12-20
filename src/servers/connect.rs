@@ -9,11 +9,13 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use ide_core::explain::Explained;
+use ide_core::explain::{Explain, Explained};
 use ide_remote::{Connection, State};
-use ide_server::Client;
-use ide_wire::{ClientKind, Event};
+use ide_server::{Client, ConnectError};
+use ide_wire::{Behind, ClientKind, Event, capability};
+use splat_i18n::t;
 
+use super::{Lost, Mismatch};
 use crate::leitstand::Back;
 
 /// How long a call to an added server may take.
@@ -36,18 +38,57 @@ pub(super) fn start(back: Back, key: String, connection: Arc<Connection>) {
     }
 }
 
-/// The server through `connection`, opened, installed and bridged; what went wrong otherwise.
-fn reach(connection: &Arc<Connection>) -> Result<Client, Explained> {
+/// The server through `connection`, opened, installed and bridged; what went wrong otherwise. One the app installed
+/// before an update gives way to the app's own, where nothing runs in it.
+fn reach(connection: &Arc<Connection>) -> Result<Client, Lost> {
     opened(connection)?;
-    let probe = connection.probe(&[]);
-    if probe.server.server.is_none() {
-        let program = carried(probe.server.arch)?;
-        let identity = ide_core::identity();
-        ide_remote::server::install(connection, &program, &identity.bundle_id, &identity.version)
-            .map_err(not_installed)?;
+    let found = connection.probe(&[]).server;
+    let identity = ide_core::identity();
+    if found.server.is_none() || found.wants_update(&identity.version) {
+        let installed = carried(found.arch).and_then(|program| {
+            ide_remote::server::install(connection, &program, &identity.bundle_id, &identity.version)
+                .map_err(not_installed)
+        });
+        match installed {
+            Err(why) if found.server.is_some() => ide_core::diag::report("updating an added server", why.0),
+            installed => drop(installed?),
+        }
     }
-    let stream = bridge(connection).map_err(|error| Explained::of(&error))?;
-    Client::over(stream, ClientKind::Bridge, ide_product::VERSION).map_err(|error| Explained::of(&error))
+    let connect = || Client::reach(|| bridge(connection), ClientKind::Bridge, ide_product::VERSION);
+    let mut reached = connect();
+    if reached.as_ref().is_err_and(ConnectError::is_of_another_version)
+        && matches!(
+            ide_remote::server::restart_if_idle(connection),
+            Ok(ide_remote::server::IdleRestart::Restarted)
+        )
+    {
+        reached = connect();
+    }
+    usable(reached)
+}
+
+/// The server `reached` gave, when both sides are of versions that can list its workspaces together.
+fn usable(reached: Result<Client, ConnectError>) -> Result<Client, Lost> {
+    let behind = match &reached {
+        Ok(client) if client.can(capability::WORKSPACES) => None,
+        Ok(_) => Some((
+            t("Server veraltet"),
+            t("Der Server bietet keine Arbeitsbereiche an. Aktualisiere den Server.").to_owned(),
+        )),
+        Err(error) if error.is_of_another_version() => {
+            let brief = match error.behind() {
+                Some(Behind::Client) => t("App veraltet"),
+                Some(Behind::Server) => t("Server veraltet"),
+                None => t("Andere Version"),
+            };
+            Some((brief, error.explain()))
+        }
+        Err(_) => None,
+    };
+    match behind {
+        Some((brief, why)) => Err(Lost::Mismatch(Mismatch { brief, why })),
+        None => reached.map_err(|error| Explained::of(&error).into()),
+    }
 }
 
 fn said(text: &str) -> Explained {
@@ -56,14 +97,13 @@ fn said(text: &str) -> Explained {
 
 /// The server this app carries for a machine with processor `arch`.
 fn carried(arch: Option<&str>) -> Result<std::path::PathBuf, Explained> {
-    let arch = arch.ok_or_else(|| said(splat_i18n::t("Für diesen Rechner gibt es keinen Server.")))?;
-    ide_ui_remote::carried_server(arch)
-        .ok_or_else(|| said(splat_i18n::t("Diese App bringt keinen Server für den Rechner mit.")))
+    let arch = arch.ok_or_else(|| said(t("Für diesen Rechner gibt es keinen Server.")))?;
+    ide_ui_remote::carried_server(arch).ok_or_else(|| said(t("Diese App bringt keinen Server für den Rechner mit.")))
 }
 
 fn not_installed(failed: ide_remote::server::Failed) -> Explained {
     match failed {
-        ide_remote::server::Failed::CannotRun => said(splat_i18n::t(
+        ide_remote::server::Failed::CannotRun => said(t(
             "Der Rechner führt keine Programme aus ~/.local/state aus; der Ordner ist wohl mit „noexec“ eingebunden.",
         )),
         ide_remote::server::Failed::Other(why) => Explained(why),
@@ -85,7 +125,7 @@ fn opened(connection: &Arc<Connection>) -> Result<(), Explained> {
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return Err(said(splat_i18n::t("Der Rechner antwortet nicht.")));
+            return Err(said(t("Der Rechner antwortet nicht.")));
         }
         let _ = states.recv_timeout(left.min(Duration::from_millis(500)));
     }
@@ -128,7 +168,7 @@ fn hear(client: Client, back: &Back, key: &str) -> Client {
         ide_core::main_thread::main_soon(move || {
             back.with(|cx| match heard {
                 Heard::ListChanged => super::read(cx, &key),
-                Heard::Ended => super::reached(cx, &key, Err(said(splat_i18n::t("Die Verbindung wurde getrennt.")))),
+                Heard::Ended => super::reached(cx, &key, Err(said(t("Die Verbindung wurde getrennt.")).into())),
             });
         });
     });

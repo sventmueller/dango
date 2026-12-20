@@ -7,10 +7,10 @@ use ide_companion::{
     ANSWERS_CHOICE, Asked, CANCEL_CHOICE, Choice, Line, Offered, Request, RequestKind, Role, Status, Step, TEXT_CHOICE,
     Task, TaskKind, TaskState, ThreadView, request_token,
 };
-use ide_session::{Command, PlanAnswer};
+use ide_session::{Command, PermissionReply, PlanAnswer};
 use ide_thread::{
-    Activity, Answer, Attachment, BackgroundItem, BackgroundKind, DECLINED_ANSWER, Entry, EntryKind, Lane,
-    PermissionOption, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
+    Activity, Answer, Attachment, BackgroundItem, BackgroundKind, DECLINED_ANSWER, Entry, EntryKind, InfoLevel, Lane,
+    Notice, PermissionOption, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
 };
 use splat_i18n::{t, tf};
 
@@ -88,12 +88,24 @@ fn task(item: &BackgroundItem) -> Task {
     }
 }
 
-/// What the user wrote, with a last line that counts the images, so a message of images alone shows too.
+/// What the user wrote, with a last line that counts the images, so a message of images alone shows too, and one for
+/// what this version cannot read.
 fn user_text(message: &UserMessage) -> String {
     let images = (message.attachments.iter())
         .filter(|attachment| matches!(attachment, Attachment::Image { .. }))
         .count();
-    shown_user_text(&message.text, images)
+    let text = shown_user_text(&message.text, images);
+    if (message.attachments.iter()).any(|attachment| matches!(attachment, Attachment::Unknown(_))) {
+        let note = t("Dieser Eintrag braucht eine neuere Version der App.");
+        [text.as_str(), note]
+            .iter()
+            .filter(|part| !part.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    } else {
+        text
+    }
 }
 
 /// How a user line with `text` and that many `images` shows, which a prompt's line is found by (C20).
@@ -142,12 +154,20 @@ fn line(id: u64, kind: &EntryKind) -> Option<Line> {
         EntryKind::AgentMessage(message) => (Role::Agent, message.markdown.to_string(), None, message.streaming),
         EntryKind::Thought(thought) if thought.text.trim().is_empty() => return None,
         EntryKind::Thought(thought) => (Role::Thought, thought.text.to_string(), None, thought.streaming),
-        EntryKind::ToolCall(call) => (Role::Tool, call.title.clone(), Some(step(call.status)), false),
+        EntryKind::ToolCall(call) => (Role::Tool, call.title.clone(), Some(step(&call.status)), false),
         kind if kind.is_preview() => return None,
         EntryKind::PermissionRequest(_) | EntryKind::Question(_) | EntryKind::PlanApproval(_) => {
             (Role::Request, title(kind), None, false)
         }
         EntryKind::Todos(list) => (Role::Todos, todos(list), None, false),
+        EntryKind::Notice(Notice::Info {
+            level: InfoLevel::Warning,
+            text,
+        }) => (Role::Notice, text.clone(), None, false),
+        EntryKind::Unknown(_) | EntryKind::Notice(Notice::Unknown(_)) => {
+            let text = t("Dieser Eintrag braucht eine neuere Version der App.");
+            (Role::Notice, text.to_owned(), None, false)
+        }
         EntryKind::Notice(_) => return None,
     };
     Some(Line {
@@ -160,10 +180,10 @@ fn line(id: u64, kind: &EntryKind) -> Option<Line> {
     })
 }
 
-fn step(status: ToolStatus) -> Step {
+fn step(status: &ToolStatus) -> Step {
     match status {
         ToolStatus::Pending => Step::Pending,
-        ToolStatus::InProgress => Step::Running,
+        ToolStatus::InProgress | ToolStatus::Unknown(_) => Step::Running,
         ToolStatus::Completed => Step::Done,
         ToolStatus::Failed => Step::Failed,
     }
@@ -196,7 +216,7 @@ fn request(entry: &Entry) -> Option<Request> {
                 .options
                 .iter()
                 .enumerate()
-                .map(|(n, option)| permission(n, option));
+                .filter_map(|(n, option)| permission(n, option));
             (RequestKind::Permission, detail, choices.collect(), Vec::new())
         }
         EntryKind::Question(asked) => {
@@ -239,19 +259,21 @@ fn request(entry: &Entry) -> Option<Request> {
     })
 }
 
-fn permission(n: usize, option: &PermissionOption) -> Choice {
+/// Option `n` of a permission request, `None` for one this version cannot read, which nobody can give here.
+fn permission(n: usize, option: &PermissionOption) -> Option<Choice> {
     let (label, allows, always) = match option {
         PermissionOption::AllowOnce => (splat_i18n::t("Einmal erlauben").to_owned(), true, false),
         PermissionOption::AllowAlways { rule, .. } => (splat_i18n::tf("Immer erlauben: {}", &[rule]), true, true),
         PermissionOption::Deny => (splat_i18n::t("Ablehnen").to_owned(), false, false),
         PermissionOption::DenyAlways => (splat_i18n::t("Immer ablehnen").to_owned(), false, true),
+        PermissionOption::Unknown(_) => return None,
     };
-    Choice {
+    Some(Choice {
         id: format!("p{n}"),
         label,
         allows,
         always,
-    }
+    })
 }
 
 fn choice(id: &str, label: &str, allows: bool) -> Choice {
@@ -289,17 +311,20 @@ pub(crate) fn answer(entry: &Entry, agent: &str, given: &Given<'_>) -> Option<Co
         return Some(decline(&entry.kind, request));
     }
     match (&entry.kind, given.choice) {
-        (EntryKind::PermissionRequest(_), CANCEL_CHOICE) => Some(Command::AnswerOption { request, option: None }),
+        (EntryKind::PermissionRequest(_), CANCEL_CHOICE) => Some(Command::AnswerPermission {
+            request,
+            answer: PermissionReply::Dismiss,
+        }),
         (EntryKind::PermissionRequest(_), TEXT_CHOICE) => Some(Command::AnswerPermission {
             request,
-            allow: false,
-            reason: given.text.map(str::to_owned),
+            answer: PermissionReply::deny(given.text.map(str::to_owned)),
         }),
         (EntryKind::PermissionRequest(asked), choice) => {
             let option: usize = choice.strip_prefix('p')?.parse().ok()?;
-            (option < asked.options.len()).then_some(Command::AnswerOption {
+            permission(option, asked.options.get(option)?)?;
+            Some(Command::AnswerPermission {
                 request,
-                option: Some(option),
+                answer: PermissionReply::Option(option),
             })
         }
         (EntryKind::Question(asked), ANSWERS_CHOICE) => {
@@ -323,15 +348,15 @@ pub(crate) fn answer(entry: &Entry, agent: &str, given: &Given<'_>) -> Option<Co
         }
         (EntryKind::PlanApproval(_), "approve") => Some(Command::AnswerPlan {
             request,
-            reply: PlanAnswer::Approve,
+            answer: PlanAnswer::Approve,
         }),
         (EntryKind::PlanApproval(_), "reject" | CANCEL_CHOICE) => Some(Command::AnswerPlan {
             request,
-            reply: PlanAnswer::Reject,
+            answer: PlanAnswer::Reject,
         }),
         (EntryKind::PlanApproval(_), TEXT_CHOICE) => Some(Command::AnswerPlan {
             request,
-            reply: PlanAnswer::Revise(given.text.map(str::to_owned)),
+            answer: PlanAnswer::Revise(given.text.map(str::to_owned)),
         }),
         _ => None,
     }
@@ -351,12 +376,11 @@ fn decline(kind: &EntryKind, request: String) -> Command {
         },
         EntryKind::PlanApproval(_) => Command::AnswerPlan {
             request,
-            reply: PlanAnswer::Revise(None),
+            answer: PlanAnswer::Revise(None),
         },
         _ => Command::AnswerPermission {
             request,
-            allow: false,
-            reason: None,
+            answer: PermissionReply::deny(None),
         },
     }
 }

@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "id": 7, "method": "connection/hello", "params": {"kind": "mac", "version": "1.0.0", "protocols": {"oldest": 6, "newest": 6}}}

@@ -5,6 +5,12 @@ use ide_companion::Report;
 use super::*;
 use crate::testing::stage;
 
+/// The server connected with `reporter` and said at once whether it is `bridged`.
+fn serve(cx: &State, reporter: Reporter, bridged: bool) {
+    serve_through(cx, reporter);
+    bridge_answered(cx, bridged);
+}
+
 #[test]
 fn only_one_side_writes_to_icloud() {
     assert!(writes(true, false));
@@ -82,7 +88,7 @@ fn a_bridging_server_writes_in_this_apps_place_until_it_goes() {
     let stage = stage(Vec::new());
     let (cx, fake) = stage.linked("mac");
     let (told, reports) = reporter();
-    serve_through(&cx, Some(told), true);
+    serve(&cx, told, true);
     assert!(cx.bridged.get());
     assert_eq!(fake.names("delete"), ["mac-mac"], "this app's own record goes");
     assert!(cx.link().is_none());
@@ -90,7 +96,8 @@ fn a_bridging_server_writes_in_this_apps_place_until_it_goes() {
     let heard = reports.borrow().len();
     report_now(&cx);
     assert_eq!(reports.borrow().len(), heard + 1);
-    serve_through(&cx, None, true);
+    cx.reporter.replace(None);
+    bridge(&cx, true);
     assert!(!cx.bridged.get(), "without a reporter there is no bridge");
     assert!(cx.link().is_some() && cx.due.get().is_none());
     report_now(&cx);
@@ -102,7 +109,7 @@ fn a_bridge_that_starts_or_stops_after_the_server_connected_takes_over_or_hands_
     let stage = stage(Vec::new());
     let (cx, fake) = stage.linked("mac");
     let (told, _reports) = reporter();
-    serve_through(&cx, Some(told), false);
+    serve(&cx, told, false);
     assert!(cx.link().is_some(), "the bridge does not run yet, so the app writes");
     bridge(&cx, true);
     assert!(cx.bridged.get() && cx.link().is_none());
@@ -135,7 +142,7 @@ fn an_app_whose_server_writes_in_its_place_reserves_no_further_instance() {
     let stage = stage(Vec::new());
     let (cx, _) = stage.linked("mac");
     let (told, _reports) = reporter();
-    serve_through(&cx, Some(told), true);
+    serve(&cx, told, true);
     assert!(cx.link().is_none(), "the server writes");
     assert!(!needs_instance(&cx), "the instance it has stays its own");
 }
@@ -194,7 +201,7 @@ fn a_server_that_went_away_is_taken_over_only_when_it_stayed_away() {
     let cx = State::default();
     let (told, _) = reporter();
     cx.bridged.set(true);
-    serve_through(&cx, Some(Rc::clone(&told)), true);
+    serve(&cx, Rc::clone(&told), true);
     server_gone(&cx);
     assert!(
         cx.bridged.get(),
@@ -202,6 +209,42 @@ fn a_server_that_went_away_is_taken_over_only_when_it_stayed_away() {
     );
     let gone = cx.gone.get();
     assert!(takes_over(&cx, gone), "still away once the grace is over");
-    serve_through(&cx, Some(told), true);
+    serve(&cx, told, true);
     assert!(!takes_over(&cx, gone), "back in time: nothing to take over");
+}
+
+#[test]
+fn an_entry_or_notice_of_a_newer_version_is_a_neutral_line_for_the_iphone() {
+    for newer in [r#"{"hologram":{"depth":3}}"#, r#"{"notice":{"foreseen":7}}"#] {
+        let newer: ide_thread::EntryKind = serde_json::from_str(newer).unwrap();
+        let line = view::line(3, &newer).unwrap();
+        assert_eq!(line.role, ide_companion::Role::Notice);
+        assert_eq!(line.text, "Dieser Eintrag braucht eine neuere Version der App.");
+        assert!(line.tool.is_none() && !line.streaming);
+    }
+}
+
+#[test]
+fn the_app_writes_nothing_while_its_server_did_not_say_whether_it_does() {
+    let stage = stage(Vec::new());
+    let (cx, fake) = stage.linked("mac");
+    let (told, reports) = reporter();
+    serve_through(&cx, Rc::clone(&told));
+    assert!(cx.link().is_none() && !reports.borrow().is_empty());
+    assert!(fake.calls().is_empty(), "its record stays until the answer");
+    bridge_answered(&cx, false);
+    assert!(cx.link().is_some(), "the server does not write");
+
+    serve_through(&cx, Rc::clone(&told));
+    bridge(&cx, true);
+    bridge_answered(&cx, false);
+    assert!(
+        cx.bridged.get(),
+        "an answer from before its bridge started changes nothing"
+    );
+
+    cx.bridged.set(false);
+    serve_through(&cx, told);
+    server_gone(&cx);
+    assert!(cx.link().is_none(), "it may have written, so the grace holds (F13)");
 }

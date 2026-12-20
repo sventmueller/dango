@@ -1,5 +1,7 @@
 use std::sync::mpsc;
 
+use ide_wire::refusal::{BUSY, NOT_RUN, UNCLEAR};
+
 use super::*;
 
 fn answer() -> (Pending, mpsc::Receiver<Reply>) {
@@ -10,9 +12,10 @@ fn answer() -> (Pending, mpsc::Receiver<Reply>) {
     (pending, heard)
 }
 
-fn reason(reply: Reply) -> String {
+/// The code of the refusal `reply`.
+fn code(reply: Reply) -> String {
     match reply {
-        Reply::Refused { reason } => reason,
+        Reply::Refused(why) => why.code,
         other => panic!("not refused: {other:?}"),
     }
 }
@@ -30,11 +33,11 @@ fn internal() -> Queued {
 fn a_pending_answer_says_whether_its_request_ran() {
     let (pending, heard) = answer();
     drop(pending);
-    assert_eq!(reason(heard.recv().unwrap()), NOT_RUN);
+    assert_eq!(code(heard.recv().unwrap()), NOT_RUN);
 
     let (pending, heard) = answer();
     drop(pending.begin());
-    assert_eq!(reason(heard.recv().unwrap()), UNKNOWN);
+    assert_eq!(code(heard.recv().unwrap()), UNCLEAR);
 
     let (pending, heard) = answer();
     pending.begin().send(Reply::Done);
@@ -121,12 +124,12 @@ fn a_closed_queue_hands_back_what_waits_and_takes_nothing() {
     for job in left {
         job.refuse(NOT_RUN);
     }
-    assert_eq!(reason(heard.recv().unwrap()), NOT_RUN);
+    assert_eq!(code(heard.recv().unwrap()), NOT_RUN);
 
     let (job, heard) = request(Kind::Control);
     let (job, why) = queue.push(job).err().unwrap();
     job.refuse(why);
-    assert_eq!(reason(heard.recv().unwrap()), NOT_RUN);
+    assert_eq!(code(heard.recv().unwrap()), NOT_RUN);
 }
 
 #[test]

@@ -4,29 +4,39 @@
 
 use std::path::PathBuf;
 
+use ide_core::json::{As, List, Maybe, NameValue, named_fields};
 use ide_thread::Thread;
 use serde::{Deserialize, Serialize};
 
 use super::{AgentPath, Launch, LaunchError, UserChoices};
+
+named_fields! {
+    /// A folder of the client and the one it stands for on the server.
+    Mapped { client: PathBuf, server: PathBuf }
+}
 
 /// A launch as data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortableLaunch {
     pub path: PortablePath,
     pub folder: PathBuf,
+    #[serde(default, with = "As::<List<NameValue>>")]
     pub env: Vec<(String, String)>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub resume: Option<String>,
     pub session_id: Option<String>,
     pub thread: Option<Thread>,
+    #[serde(default)]
     pub trusted: bool,
+    #[serde(default)]
     pub choices: UserChoices,
     /// Whether the session takes its checkpoints, with a git the server finds itself.
+    #[serde(default)]
     pub checkpoints: bool,
     /// For a remote workspace's session in the server on that machine: the client's folder and the one it stands for
     /// there; the environment then holds only what travels (R24), laid over the server's own login shell's.
-    #[serde(default)]
+    #[serde(default, with = "As::<Maybe<Mapped>>")]
     pub there: Option<(PathBuf, PathBuf)>,
     /// Whether the session's traffic with the agent is recorded (E300).
     #[serde(default)]
@@ -44,6 +54,7 @@ pub enum PortablePath {
     },
     Codex {
         program: PathBuf,
+        #[serde(default)]
         shared: bool,
     },
     OpenCode {
@@ -195,6 +206,26 @@ fn travelling(env: &[(String, String)]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The model, effort and mode the agent of `thread` confirmed, for an ACP agent (`acp`) in its reported `settings`.
+pub(crate) fn confirmed(
+    acp: bool,
+    thread: &Thread,
+    settings: Option<&ide_thread::Capabilities>,
+) -> (Option<String>, Option<String>, Option<String>) {
+    if !acp {
+        let owned = |name: Option<&str>| name.map(str::to_string);
+        return (owned(thread.model()), owned(thread.effort()), owned(thread.mode()));
+    }
+    let Some(caps) = settings else {
+        return (None, None, None);
+    };
+    let current = |option: Option<&ide_thread::ConfigOption>| match option.map(|option| &option.value) {
+        Some(ide_thread::OptionValue::Select { current, .. }) => Some(current.clone()),
+        _ => None,
+    };
+    (current(caps.model()), current(caps.thought_level()), caps.mode.clone())
+}
+
 impl PortableLaunch {
     /// Lays the travelling variables of a remote workspace's launch over `login`, the environment of this machine's
     /// login shell, and finds its programs on that `PATH`; a launch of the client's own machine stays as it is.
@@ -231,21 +262,8 @@ impl PortableLaunch {
     /// for an ACP agent, in its reported `settings`, so a session that starts again runs with them (E433); what the
     /// agent does not say stays as it was.
     pub fn confirm(&mut self, thread: &Thread, settings: Option<&ide_thread::Capabilities>) {
-        let (model, effort, mode) = match (&self.path, settings) {
-            (PortablePath::Acp(_), Some(caps)) => {
-                let current = |option: Option<&ide_thread::ConfigOption>| match option.map(|option| &option.value) {
-                    Some(ide_thread::OptionValue::Select { current, .. }) => Some(current.clone()),
-                    _ => None,
-                };
-                (current(caps.model()), current(caps.thought_level()), caps.mode.clone())
-            }
-            (PortablePath::Acp(_), None) => (None, None, None),
-            _ => (
-                thread.model().map(str::to_string),
-                thread.effort().map(str::to_string),
-                thread.mode().map(str::to_string),
-            ),
-        };
+        let acp = matches!(self.path, PortablePath::Acp(_));
+        let (model, effort, mode) = confirmed(acp, thread, settings);
         if model.is_some() {
             self.model = model;
         }
@@ -351,6 +369,15 @@ mod tests {
         launch.model = Some("opus".into());
         launch.trusted = true;
         let text = serde_json::to_string(&launch.portable().expect("Claude crosses")).expect("serializes");
+        let mut kept: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(kept["env"], serde_json::json!([{"name": "A", "value": "1"}]));
+        kept["env"] = serde_json::json!([["A", "1"]]);
+        kept["there"] = serde_json::json!(["/mac", "/server"]);
+        let older: PortableLaunch = serde_json::from_value(kept).expect("a launch kept by an older version");
+        assert_eq!(
+            (older.env, older.there),
+            (vec![("A".into(), "1".into())], Some(("/mac".into(), "/server".into())))
+        );
         let back: PortableLaunch = serde_json::from_str(&text).expect("reads back");
         let again = back.into_launch(&ide_process::Supervisor::new()).expect("rebuilds");
         assert!(

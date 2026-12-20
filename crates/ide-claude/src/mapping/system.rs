@@ -189,7 +189,7 @@ pub(super) fn rate_limit(info: &RateLimitInfo, now: SystemTime) -> Vec<Update> {
         resets_at: info.resets_at.and_then(epoch_seconds),
     };
     let mut out = vec![Update::RateLimit(limit.clone())];
-    if status != LimitStatus::Allowed {
+    if limit.status != LimitStatus::Allowed {
         out.push(put(
             &Lane::Main,
             Some(format!("limit:{}:{}", limit.window, info.status)),

@@ -116,6 +116,7 @@ mod tests {
         "editPredictionOllama",
         "editPredictionUnchecked",
         "factoryDefaults",
+        "iphoneAccess",
         "iphoneCompanion",
         "languageServers",
         "settingsSync",

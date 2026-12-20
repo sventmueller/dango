@@ -10,9 +10,12 @@ use serde::{Deserialize, Serialize};
 pub(crate) const MAX_PROMPTS: usize = 32;
 /// The most bytes of text and attachments a tab holds back at once (E435).
 pub(crate) const MAX_BYTES: usize = 64 << 20;
-/// How long a prompt's id is asked after: well inside the six hours a server remembers ids, after which it would take
-/// the id as new (F12).
-pub(crate) const ASK_WITHIN: std::time::Duration = std::time::Duration::from_secs(5 * 60 * 60);
+/// How long the id of a call is asked after where the server does not say how long it remembers ids; it would take an id
+/// it forgot as new (F12).
+pub const ASK_WITHIN: std::time::Duration = std::time::Duration::from_secs(5 * 60 * 60);
+
+/// What a failed read is reported as.
+pub(crate) const READING: &str = "reading the prompts that had not gone out";
 
 /// How far a prompt of the outbox got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +37,10 @@ pub(crate) struct Pending {
     #[serde(default)]
     pub(crate) command: Option<String>,
     pub(crate) stage: Stage,
+    /// Whether it was sent into the turn that ran, so asking again sends it there again (E457); an outbox that did not
+    /// say counts as a prompt of its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) steered: bool,
     /// The editors' unsaved contents the checkpoint before the prompt keeps, so that sending it again after a restart
     /// keeps them too (E424).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -51,14 +58,14 @@ fn now() -> u64 {
 }
 
 impl Pending {
-    /// Whether it was handed out longer ago than its id is asked after (F12).
-    pub(crate) fn is_stale(&self) -> bool {
-        self.stale_at(now())
+    /// Whether it was handed out longer ago than its id is asked after, which is `within` (F12).
+    pub(crate) fn is_stale(&self, within: std::time::Duration) -> bool {
+        self.stale_at(now(), within)
     }
 
-    fn stale_at(&self, now: u64) -> bool {
+    fn stale_at(&self, now: u64, within: std::time::Duration) -> bool {
         self.since
-            .is_some_and(|since| now.saturating_sub(since) >= ASK_WITHIN.as_secs())
+            .is_some_and(|since| now.saturating_sub(since) >= within.as_secs())
     }
 }
 
@@ -129,9 +136,36 @@ pub(crate) struct Saved {
     pub(crate) cwd: Option<PathBuf>,
     #[serde(default)]
     pub(crate) agent: Option<String>,
+    /// The tab's folder on this Mac, which tells the copies of two machines' folders apart where `cwd` is the folder
+    /// there; an older outbox names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) folder: Option<PathBuf>,
 }
 
 impl Saved {
+    /// Whether it is of the folder and the agent of `wanted`.
+    fn is_of(&self, wanted: &Wanted) -> bool {
+        self.folder.as_ref().or(self.cwd.as_ref()) == Some(&wanted.cwd) && self.agent.as_ref() == Some(&wanted.agent)
+    }
+
+    /// This one's prompts and draft before those of `since`, which says whose they are.
+    fn and(mut self, since: Saved) -> Saved {
+        self.pending.extend(since.pending);
+        self.draft.text = match (self.draft.text.trim().is_empty(), since.draft.text.trim().is_empty()) {
+            (true, _) => since.draft.text,
+            (false, true) => self.draft.text,
+            (false, false) => format!("{}\n\n{}", self.draft.text, since.draft.text),
+        };
+        self.draft.attachments.extend(since.draft.attachments);
+        Saved {
+            pending: self.pending,
+            draft: self.draft,
+            session: since.session.or(self.session),
+            cwd: since.cwd.or(self.cwd),
+            agent: since.agent.or(self.agent),
+            folder: since.folder.or(self.folder),
+        }
+    }
     /// Whether there is nothing to keep, so the file can go.
     pub(crate) fn is_empty(&self) -> bool {
         self.pending.is_empty() && self.draft.is_empty()
@@ -188,6 +222,7 @@ pub(crate) fn size(message: &UserMessage) -> usize {
                 Attachment::File { path, .. } => path.as_os_str().len(),
                 Attachment::Selection { text, .. } => text.len(),
                 Attachment::External { text, label, source } => text.len() + label.len() + source.len(),
+                Attachment::Unknown(came) => came.value().to_string().len(),
             })
             .sum::<usize>()
 }
@@ -198,11 +233,6 @@ pub(crate) fn has_room<'a>(held: impl IntoIterator<Item = &'a UserMessage>, mess
         .into_iter()
         .fold((0, 0), |(count, bytes), held| (count + 1, bytes + size(held)));
     count < MAX_PROMPTS && bytes + size(message) <= MAX_BYTES
-}
-
-/// Whether `a` and `b` say the same, whatever id each carries.
-pub(crate) fn same(a: &UserMessage, b: &UserMessage) -> bool {
-    a.text == b.text && a.attachments == b.attachments
 }
 
 /// The file of the outbox of the thread `thread` in `dir`; none for an id that is no plain file name.
@@ -233,6 +263,8 @@ pub(crate) struct Wanted {
     pub(crate) agent: String,
     /// The threads of the tabs open now, whose outboxes are theirs.
     pub(crate) open: Vec<String>,
+    /// Nobody looks again, so a file of its own that cannot be read is put aside for a later start.
+    pub(crate) last: bool,
 }
 
 /// What a tab opening found among the outboxes.
@@ -245,16 +277,29 @@ pub(crate) enum Found {
     Moved(Saved, PathBuf),
     /// Outboxes of tabs of its folder and agent that never had a session, whose prompts go back to the composer.
     Orphans(Vec<(Saved, PathBuf)>),
+    /// The file of its own thread is there and cannot be read, so nothing may take its place.
+    Unreadable,
 }
 
-/// Looks in `dir` for what `wanted` takes in: its own file first, else what its session or, for a new conversation,
-/// its folder left elsewhere. Reads the disk.
+/// Looks in `dir` for what `wanted` takes in: its own file first, with what was put aside before, else what its session
+/// or, for a new conversation, its folder left elsewhere. Reads the disk.
 pub(crate) fn find(dir: &Path, wanted: &Wanted) -> Found {
     let Some(own) = file_in(dir, &wanted.thread) else {
         return Found::Nothing;
     };
-    if let Some(saved) = read(&own) {
-        return Found::Own(saved);
+    let aside = aside(&own);
+    let before = read(&aside).unwrap_or_else(|error| {
+        ide_core::diag::report(READING, error);
+        None
+    });
+    match (read_own(&own, &aside, wanted.last), before) {
+        (Ok(saved), Some(before)) => return Found::Moved(before.and(saved.unwrap_or_default()), aside),
+        (Ok(Some(saved)), None) => return Found::Own(saved),
+        (Ok(None), None) => {}
+        (Err(error), _) => {
+            ide_core::diag::report(READING, error);
+            return Found::Unreadable;
+        }
     }
     if wanted.session.is_none() && !wanted.fresh {
         return Found::Nothing;
@@ -270,12 +315,22 @@ pub(crate) fn find(dir: &Path, wanted: &Wanted) -> Found {
         if wanted.open.iter().any(|open| stem == open.as_str()) {
             continue;
         }
-        let Some(saved) = read(&path) else { continue };
+        let saved = match read(&path) {
+            Ok(Some(saved)) => saved,
+            Ok(None) => continue,
+            Err(error) => {
+                ide_core::diag::report(READING, error);
+                continue;
+            }
+        };
+        // A copied history has the same session in another folder or on another machine, whose prompts stay there.
+        if !saved.is_of(wanted) {
+            continue;
+        }
         if wanted.session.is_some() && saved.session == wanted.session {
             return Found::Moved(saved, path);
         }
-        let here = saved.cwd.as_deref() == Some(wanted.cwd.as_path()) && saved.agent.as_deref() == Some(&wanted.agent);
-        if wanted.fresh && saved.session.is_none() && here {
+        if wanted.fresh && saved.session.is_none() {
             orphans.push((saved, path));
         }
     }
@@ -286,12 +341,47 @@ pub(crate) fn find(dir: &Path, wanted: &Wanted) -> Found {
     }
 }
 
-/// Reads the outbox in `file`; none when there is none or it cannot be read, which is reported.
-pub(crate) fn read(file: &Path) -> Option<Saved> {
-    ide_core::atomic_write::read_json(file).unwrap_or_else(|error| {
-        ide_core::diag::report("reading the prompts that had not gone out", error);
-        None
-    })
+/// Reads the outbox in `file`, `None` when there is none.
+pub(crate) fn read(file: &Path) -> std::io::Result<Option<Saved>> {
+    ide_core::atomic_write::read_json(file)
+}
+
+/// Reads the tab's own outbox `own`. A damaged one, or with `last` one that cannot be read, goes out of the way of the
+/// next write: the damaged one to the copy `read_json` keeps, the other to `aside`.
+fn read_own(own: &Path, aside: &Path, last: bool) -> std::io::Result<Option<Saved>> {
+    let error = match read(own) {
+        Ok(saved) => return Ok(saved),
+        Err(error) => error,
+    };
+    let to = match error.kind() {
+        std::io::ErrorKind::InvalidData => own.with_extension("json.bad"),
+        _ if last && !aside.exists() => aside.to_path_buf(),
+        _ => return Err(error),
+    };
+    ide_core::atomic_write::set_aside(own, &to)?;
+    ide_core::diag::report(READING, format!("{error}; it is in {} now", to.display()));
+    Ok(None)
+}
+
+/// Where an outbox that could not be read waits for a later start.
+fn aside(own: &Path) -> PathBuf {
+    own.with_extension("json.unread")
+}
+
+/// Adds `saved` to what the outbox of `wanted` holds, for a tab that ends before it read that back.
+pub(crate) fn add(dir: &Path, wanted: &Wanted, saved: Saved) -> std::io::Result<()> {
+    let Some(own) = file_in(dir, &wanted.thread) else {
+        return Ok(());
+    };
+    match find(dir, wanted) {
+        Found::Own(before) => write(&own, &before.and(saved)),
+        Found::Moved(before, from) => {
+            write(&own, &before.and(saved))?;
+            ide_core::atomic_write::remove(&from)
+        }
+        Found::Nothing | Found::Orphans(_) => write(&own, &saved),
+        Found::Unreadable => Err(std::io::Error::other("the outbox from before cannot be read")),
+    }
 }
 
 /// Writes `saved` as the outbox in `file`, whole or not at all; an empty one takes the file away.
@@ -299,13 +389,14 @@ pub(crate) fn write(file: &Path, saved: &Saved) -> std::io::Result<()> {
     if saved.is_empty() {
         return ide_core::atomic_write::remove(file);
     }
-    ide_core::atomic_write::write(file, &serde_json::to_vec(saved).map_err(std::io::Error::other)?)
+    let bytes = serde_json::to_vec(saved).map_err(std::io::Error::other)?;
+    ide_core::atomic_write::write(file, &bytes)
 }
 
 impl super::State {
     /// Whether `message` fits into the tab's outbox beside what it holds (E435).
     pub(crate) fn has_room(&self, message: &UserMessage) -> bool {
-        let handed = self.turn.handed.iter().map(|(_, message)| message);
+        let handed = self.turn.handed.iter().map(|(_, message, _)| message);
         let flying = self.in_flight.iter().map(|pending| &pending.message);
         has_room(self.queue.iter().chain(handed).chain(flying), message)
     }
@@ -313,27 +404,71 @@ impl super::State {
     /// Notes that `message` is handed to the session now under `command` with the editors' unsaved `buffers`, until
     /// it is settled.
     pub(crate) fn outbox_sending(&mut self, message: &UserMessage, command: Option<String>, buffers: Vec<Buffer>) {
-        self.commands.going(message);
+        if let Some(command) = &command {
+            self.commands.going(command);
+        }
         self.in_flight.push(Pending {
             message: message.clone(),
             command,
             stage: Stage::Sending,
+            steered: false,
             buffers,
             since: Some(now()),
         });
     }
 
-    /// The prompt handed out as `message` went out or was refused; either way it leaves the outbox.
-    pub(crate) fn outbox_settled(&mut self, message: &UserMessage) {
-        if let Some(at) = self.in_flight_of(message) {
+    /// Notes that `message` is handed into the turn that runs now under `command`, until it is settled.
+    pub(crate) fn outbox_steering(&mut self, message: &UserMessage, command: String) {
+        self.outbox_sending(message, Some(command), Vec::new());
+        if let Some(pending) = self.in_flight.last_mut() {
+            pending.steered = true;
+        }
+    }
+
+    /// Notes that the prompt under `command` goes out only once the outbox on the disk holds it (E475).
+    pub(crate) fn outbox_holding(&mut self, command: &str) {
+        self.held.push(command.to_owned());
+    }
+
+    /// The outbox with the prompt under `command` was written: whether the prompt is still to go out, which it is not
+    /// where the session it was meant for was taken off the tab meanwhile.
+    pub(crate) fn outbox_released(&mut self, command: &str) -> bool {
+        let held = self.held.len();
+        self.held.retain(|held| held != command);
+        self.held.len() < held
+    }
+
+    /// Puts the prompts that did not go out yet back at the head of the queue, in their order.
+    pub(super) fn requeue_held(&mut self) {
+        if self.held.is_empty() {
+            return;
+        }
+        let held = std::mem::take(&mut self.held);
+        let (back, gone) = (std::mem::take(&mut self.in_flight).into_iter())
+            .partition(|pending| pending.command.as_ref().is_some_and(|command| held.contains(command)));
+        self.in_flight = gone;
+        let back: Vec<Pending> = back;
+        self.commands.put_before(back.len());
+        for (place, pending) in back.iter().enumerate() {
+            if let Some(command) = &pending.command {
+                self.commands.back(command, place);
+            }
+        }
+        self.queue.splice(0..0, back.into_iter().map(|pending| pending.message));
+        self.turn.sending = false;
+    }
+
+    /// The prompt handed out under `command` went out or was refused; either way it leaves the outbox.
+    pub(crate) fn outbox_settled(&mut self, command: &str) {
+        if let Some(at) = self.in_flight_of(command) {
             self.in_flight.remove(at);
         }
     }
 
-    /// Whether the prompt handed out as `message` went out is unclear (E424): it stays, for its command to be asked
+    /// Whether the prompt handed out under `command` went out is unclear (E424): it stays, for its command to be asked
     /// after.
-    pub(crate) fn outbox_unclear(&mut self, message: &UserMessage) {
-        if let Some(at) = self.in_flight_of(message) {
+    pub(crate) fn outbox_unclear(&mut self, command: &str) {
+        if let Some(at) = self.in_flight_of(command) {
             self.in_flight[at].stage = Stage::Unclear;
         }
     }
@@ -346,10 +481,14 @@ impl super::State {
             .collect()
     }
 
-    fn in_flight_of(&self, message: &UserMessage) -> Option<usize> {
-        self.in_flight
-            .iter()
-            .position(|pending| same(&pending.message, message))
+    /// Whether prompts wait, are on their way or have an outcome that is unclear.
+    pub(crate) fn holds_prompts(&self) -> bool {
+        !self.queue.is_empty() || self.turn.handed.is_some() || !self.in_flight.is_empty()
+    }
+
+    /// The prompt under `command`: two prompts may say the same, but each has an id of its own.
+    fn in_flight_of(&self, command: &str) -> Option<usize> {
+        (self.in_flight.iter()).position(|pending| pending.command.as_deref() == Some(command))
     }
 
     /// The outbox as its file keeps it, with `draft` beside it.
@@ -358,6 +497,7 @@ impl super::State {
             message: message.clone(),
             command: None,
             stage: Stage::Queued,
+            steered: false,
             buffers: Vec::new(),
             since: None,
         });
@@ -369,11 +509,11 @@ impl super::State {
             .is_some_and(crate::driven::Driven::outlives_app);
         let handed = (self.turn.handed.iter())
             .filter(|_| !kept_elsewhere)
-            .filter(|(_, message)| self.in_flight_of(message).is_none())
-            .map(|(_, message)| Pending {
+            .map(|(_, message, _)| Pending {
                 message: message.clone(),
                 command: None,
                 stage: Stage::Sending,
+                steered: false,
                 buffers: Vec::new(),
                 since: None,
             });
@@ -383,6 +523,7 @@ impl super::State {
             session: self.thread.session().map(str::to_string),
             cwd: Some(self.thread.cwd().to_path_buf()),
             agent: Some(self.thread.agent().to_string()),
+            folder: None,
         }
     }
 
@@ -390,6 +531,7 @@ impl super::State {
     /// prompts for their command to be asked after; the prompts to give back to the user, and the draft.
     pub(crate) fn restore_outbox(&mut self, saved: Saved) -> (Vec<UserMessage>, Draft) {
         let restored = Restored::of(saved);
+        self.commands.put_before(restored.queue.len());
         let since = std::mem::replace(&mut self.queue, restored.queue);
         self.queue.extend(since);
         self.in_flight.extend(restored.unclear);
@@ -398,179 +540,4 @@ impl super::State {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn message(text: &str) -> UserMessage {
-        UserMessage {
-            text: text.into(),
-            ..UserMessage::default()
-        }
-    }
-
-    fn pending(text: &str, command: Option<&str>, stage: Stage) -> Pending {
-        Pending {
-            message: message(text),
-            command: command.map(str::to_string),
-            stage,
-            buffers: Vec::new(),
-            since: None,
-        }
-    }
-
-    #[test]
-    fn a_prompt_is_asked_after_only_while_the_server_remembers_its_id() {
-        let mut handed = pending("a", Some("c1"), Stage::Unclear);
-        assert!(
-            !handed.stale_at(1_000_000),
-            "an outbox that did not say when is asked after"
-        );
-        handed.since = Some(1_000_000);
-        assert!(!handed.stale_at(1_000_000 + ASK_WITHIN.as_secs() - 1));
-        assert!(
-            handed.stale_at(1_000_000 + ASK_WITHIN.as_secs()),
-            "then it goes back to the user (F12)"
-        );
-        let restored = Restored::of(Saved {
-            pending: vec![pending("b", Some("c2"), Stage::Sending)],
-            ..Saved::default()
-        });
-        assert!(
-            restored.unclear[0].since.is_some(),
-            "a restart starts the time of an older outbox's prompt"
-        );
-    }
-
-    #[test]
-    fn an_outbox_survives_its_file_with_draft_and_attachments() {
-        let dir = ide_core::testing::scratch("outbox");
-        let file = file_in(dir.path(), "thread-1").unwrap();
-        let saved = Saved {
-            pending: vec![Pending {
-                message: UserMessage {
-                    attachments: vec![Attachment::Image {
-                        name: None,
-                        media_type: "image/png".into(),
-                        data: std::sync::Arc::from(&b"png"[..]),
-                    }],
-                    ..message("look")
-                },
-                command: Some("c1".into()),
-                stage: Stage::Sending,
-                buffers: Buffer::of(&[
-                    (PathBuf::from("/work/a.rs"), b"fn main() {}".to_vec()),
-                    (PathBuf::from("/work/b.bin"), vec![0xff, 0x00]),
-                ]),
-                since: Some(7),
-            }],
-            draft: Draft {
-                text: "half typed".into(),
-                attachments: Vec::new(),
-            },
-            ..Saved::default()
-        };
-        write(&file, &saved).unwrap();
-        assert_eq!(read(&file), Some(saved));
-        write(&file, &Saved::default()).unwrap();
-        assert!(!file.exists(), "an empty outbox leaves no file");
-        assert_eq!(read(&file), None);
-    }
-
-    #[test]
-    fn a_restart_queues_what_waited_asks_after_what_has_a_command_and_gives_back_the_rest() {
-        let mut waited = pending("queued", None, Stage::Queued);
-        waited.message.message_id = Some("waiting-x".into());
-        let restored = Restored::of(Saved {
-            pending: vec![
-                waited,
-                pending("with command", Some("c1"), Stage::Sending),
-                pending("unclear", Some("c2"), Stage::Unclear),
-                pending("without command", None, Stage::Sending),
-            ],
-            ..Saved::default()
-        });
-        assert_eq!(restored.queue, vec![message("queued")]);
-        let unclear: Vec<Pending> = (restored.unclear.into_iter())
-            .map(|pending| Pending { since: None, ..pending })
-            .collect();
-        assert_eq!(
-            unclear,
-            vec![
-                pending("with command", Some("c1"), Stage::Unclear),
-                pending("unclear", Some("c2"), Stage::Unclear)
-            ]
-        );
-        assert_eq!(restored.give_back, vec![message("without command")]);
-    }
-
-    #[test]
-    fn the_outbox_is_bounded_by_count_and_bytes() {
-        let held: Vec<UserMessage> = (0..MAX_PROMPTS - 1).map(|n| message(&n.to_string())).collect();
-        assert!(has_room(&held, &message("one more")));
-        let full: Vec<UserMessage> = (0..MAX_PROMPTS).map(|n| message(&n.to_string())).collect();
-        assert!(!has_room(&full, &message("too many")));
-        let big = message(&"x".repeat(MAX_BYTES));
-        assert!(has_room(&[], &big));
-        assert!(!has_room(&[message("a")], &big));
-    }
-
-    fn wanted(thread: &str, session: Option<&str>, fresh: bool) -> Wanted {
-        Wanted {
-            thread: thread.into(),
-            session: session.map(str::to_string),
-            fresh,
-            cwd: "/p".into(),
-            agent: "claude".into(),
-            open: vec!["open".into()],
-        }
-    }
-
-    fn kept(text: &str, session: Option<&str>, cwd: &str) -> Saved {
-        Saved {
-            pending: vec![pending(text, None, Stage::Queued)],
-            session: session.map(str::to_string),
-            cwd: Some(cwd.into()),
-            agent: Some("claude".into()),
-            ..Saved::default()
-        }
-    }
-
-    #[test]
-    fn a_tab_finds_its_outbox_by_thread_else_by_session_else_its_folders_orphans() {
-        let dir = ide_core::testing::scratch("outbox-find");
-        let dir = dir.path();
-        assert_eq!(find(dir, &wanted("t1", Some("s1"), false)), Found::Nothing);
-        let own = kept("own", Some("s1"), "/p");
-        write(&file_in(dir, "t1").unwrap(), &own).unwrap();
-        assert_eq!(find(dir, &wanted("t1", Some("s1"), false)), Found::Own(own.clone()));
-        let other = file_in(dir, "t1").unwrap();
-        assert_eq!(
-            find(dir, &wanted("t2", Some("s1"), false)),
-            Found::Moved(own, other.clone()),
-            "the session came back under a new thread id"
-        );
-        assert_eq!(find(dir, &wanted("t2", Some("s9"), false)), Found::Nothing);
-        write(&other, &Saved::default()).unwrap();
-        let orphan = kept("never started", None, "/p");
-        write(&file_in(dir, "t3").unwrap(), &orphan).unwrap();
-        write(&file_in(dir, "elsewhere").unwrap(), &kept("other folder", None, "/q")).unwrap();
-        write(&file_in(dir, "open").unwrap(), &kept("an open tab's", None, "/p")).unwrap();
-        assert_eq!(
-            find(dir, &wanted("t4", None, true)),
-            Found::Orphans(vec![(orphan, file_in(dir, "t3").unwrap())])
-        );
-        assert_eq!(
-            find(dir, &wanted("t4", None, false)),
-            Found::Nothing,
-            "only a new conversation takes them"
-        );
-    }
-
-    #[test]
-    fn only_a_plain_thread_id_names_a_file() {
-        let dir = Path::new("/data");
-        assert_eq!(file_in(dir, "ab-1_c"), Some(dir.join("ab-1_c.json")));
-        assert_eq!(file_in(dir, "../x"), None);
-        assert_eq!(file_in(dir, ""), None);
-    }
-}
+mod tests;

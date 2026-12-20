@@ -142,8 +142,11 @@ impl Profile {
             for folder in [data.join("server"), data.join("server-network")] {
                 args.cover(&folder);
             }
-            for fallback in server_fallbacks(&super::resolved(&user_temp_dir())) {
-                args.cover(&fallback);
+            let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+            for parent in std::iter::once(user_temp_dir()).chain(runtime) {
+                for fallback in server_fallbacks(&super::resolved(&parent)) {
+                    args.cover(&fallback);
+                }
             }
         }
         args.0
@@ -171,9 +174,9 @@ impl Profile {
     }
 }
 
-/// The server's socket folders that took the fallback name in `temp`.
-fn server_fallbacks(temp: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(temp) else {
+/// The server's socket folders that took the fallback name in `parent`.
+fn server_fallbacks(parent: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(parent) else {
         return Vec::new();
     };
     entries

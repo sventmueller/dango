@@ -97,7 +97,7 @@ pub(crate) fn fingerprint(sh: &mut dyn Shell, git: &Git, content: Content) -> Re
     tree
 }
 
-/// Puts each file of `versions::FILES` in `index` with its version neutral, written to the repository's objects.
+/// Puts each file of `versions::FILES` in `index` without what a release changes, written to the repository's objects.
 fn neutral_versions(sh: &mut dyn Shell, git: &Git, index: &Path) -> Result<(), String> {
     let members = versions::members(sh, git.dir())?;
     for path in versions::FILES {
@@ -107,7 +107,12 @@ fn neutral_versions(sh: &mut dyn Shell, git: &Git, index: &Path) -> Result<(), S
             continue;
         };
         let text = git.output(sh, &["cat-file", "blob", object])?;
-        let neutral = versions::neutral(path, &text, &members);
+        let tracked = if path == released::FILE {
+            indexed(sh, git, index, &["ls-files"])?
+        } else {
+            String::new()
+        };
+        let neutral = versions::neutral(path, &text, &members, &tracked);
         if neutral == text {
             continue;
         }

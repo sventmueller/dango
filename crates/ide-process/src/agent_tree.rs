@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use ide_core::system;
 use rustix::process::{Pid, Signal};
 
+use crate::file_watch::{self, Member};
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Birth(u64);
 
@@ -58,18 +60,24 @@ impl AgentTree {
         self.descendants.is_empty() && !process(self.root).is_some_and(|(birth, _)| birth == self.root_birth)
     }
 
-    /// A command or a separately grouped worker may still be active while the agent reports Idle.
+    /// A command or a separately grouped worker may still be active while the agent reports Idle; the file watcher
+    /// its git keeps is none of them (E452).
     pub(super) fn has_work(&mut self) -> bool {
         self.refresh();
-        self.descendants.iter().any(|(&pid, &birth)| {
-            process(pid).is_some_and(|(seen, info)| {
-                seen == birth
-                    && (info.group != self.root
-                        || i32::try_from(pid)
-                            .ok()
-                            .and_then(system::name)
-                            .is_some_and(|name| crate::priority::runs_commands(&name)))
+        let members: Vec<Member> = (self.descendants.iter())
+            .filter_map(|(&pid, &birth)| {
+                let (_, info) = process(pid).filter(|(seen, _)| *seen == birth)?;
+                Some(Member {
+                    pid,
+                    parent: info.parent,
+                    group: info.group,
+                    name: i32::try_from(pid).ok().and_then(system::name).unwrap_or_default(),
+                })
             })
+            .collect();
+        let mut buffer = Vec::new();
+        file_watch::works(self.root, &members, |pid| {
+            system::arguments(i32::try_from(pid).ok()?, &mut buffer)
         })
     }
 
@@ -87,5 +95,56 @@ impl AgentTree {
                 let _ = rustix::process::kill_process(target, signal);
             }
         }
+    }
+}
+
+#[cfg(all(test, target_vendor = "apple"))]
+mod tests {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+
+    use super::*;
+    use crate::{Kind, Supervisor};
+
+    /// The shells Claude Code starts its git's file watcher behind.
+    const WATCHED: &str =
+        r#"exec 3<&0; "$@" & watcher=$!; (read -r _ <&3; kill 0) & stopper=$!; wait $watcher; kill $stopper"#;
+
+    #[test]
+    fn an_agent_with_only_its_gits_file_watcher_rests_and_takes_the_watcher_with_it() {
+        let dir = ide_core::testing::Scratch::new("agent-file-watch");
+        let made = Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir.path())
+            .status();
+        assert!(made.is_ok_and(|status| status.success()), "git makes a repository");
+        let mut agent = Command::new("/bin/sh");
+        agent
+            .args(["-c", r#"set -m; /bin/sh -c "$0" sh "$@" 2>&1 & wait"#, WATCHED, "git"])
+            .args(["-c", "fsmonitor.announceStartup=true", "--literal-pathspecs"])
+            .args(["fsmonitor--daemon", "run"])
+            .current_dir(dir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let supervisor = Supervisor::new();
+        let mut spawned = supervisor.spawn(agent, Kind::Agent, "agent").unwrap();
+        let mut said = String::new();
+        BufReader::new(spawned.stdout.take().unwrap())
+            .read_line(&mut said)
+            .unwrap();
+        assert!(said.contains("fsmonitor-daemon"), "the watcher runs: {said}");
+        let mut tree = AgentTree::new(spawned.pid).unwrap();
+        tree.refresh();
+        let watchers: Vec<u32> = tree.descendants.keys().copied().collect();
+        let named = |pid: &u32| i32::try_from(*pid).ok().and_then(system::name);
+        assert!(watchers.iter().any(|pid| named(pid).as_deref() == Some("git")));
+        let work = supervisor.agent_has_work(spawned.id);
+        supervisor.shutdown(Duration::from_secs(5));
+        assert!(!work, "the file watcher and its shells are no work (E452)");
+        assert!(
+            watchers.iter().all(|&pid| process(pid).is_none()),
+            "they end with the agent"
+        );
     }
 }

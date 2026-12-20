@@ -1,10 +1,11 @@
 ## iPhone
-- Kaikki projektit kattava puhekeskustelu on tehty autoon: ääni taustalla ei enää keskeytä sitä eikä käy sanasta, ja vastaukset ovat lyhyitä ja kertovat ensin tilanteen.
-- Se kertoo myös, mitä agenttisi ovat tekemässä, eikä iPhone lukitu itsestään puhuessasi.
+- Päivitä iPhone-appi yhdessä Mac-apin kanssa: molemmat ja palvelimet käyttävät uutta protokollaa, ja jos kaksi versiota ei sovi yhteen, Dango kertoo, kumpi puoli pitää päivittää.
+- Uusi iPhone pääsee palvelimillesi suoraan vasta, kun olet sallinut sen Macissa ja verrannut koodia; laite, joka ei ole ollut yhteydessä 180 päivään, menettää pääsynsä.
+- Kun pariliitos tai yhteys palvelimeen epäonnistuu, iPhone kertoo syyn, kuten väärän koodin, eri varmenteen tai puuttuvan vastauksen.
 
 ## Agentit
-- Claude-välilehti, joka ei ole näkyvissä, ei enää pysäytä taustalla yhä käynnissä olevia komentoja ja agentteja; tähän asti Dango saattoi lopettaa ne kolmen minuutin kuluttua.
-- Se, mitä kirjoitat Codexin työskennellessä, menee suoraan käynnissä olevaan vuoroon eikä odota sen päättymistä, Macissa ja iPhonessa, kuten Claude Codessa.
-- Ennen kuin istunto käynnistyy uudelleen, kuten sandbox-kytkimestä tai takaisinkelauksesta, Dango kysyy, jos taustalla on vielä komentoja tai agentteja käynnissä, eikä yhden istunnon virhe palvelimella enää päätä muita.
-- Lähetyspainike toimii myös sanelun aikana Macissa ja iPhonessa: se lopettaa sanelun ja lähettää tekstin heti, kun se on valmis.
-- Tarkistettu versioilla Claude Code 2.1.352, Codex 0.179.0 ja OpenCode 2.6.4.
+- Viesti ei enää katoa, jos agentti tai palvelin päättyy ennen sen vastaanottamista: palvelin tarkistaa, menikö se perille, ja lähettää sen uudelleen tai kertoo, että asia on epäselvä.
+- Jos agentti ei reagoi pysäytykseen, toinen pysäytys lopettaa sen, ja seuraava viestisi jatkaa keskustelua, jos agentti pystyy siihen.
+- Kansiossa, johon et luota, myöskään Linux-palvelimet eivät enää käynnistä päätteitä tai agentteja.
+- iPhonesta avattu välilehti ei enää tuo toista ikkunaa eteen Macissa.
+- Tarkistettu versioilla Claude Code 2.1.353, Codex 0.179.0 ja OpenCode 2.6.5.

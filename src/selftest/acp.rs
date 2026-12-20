@@ -175,7 +175,7 @@ fn permission(root: PathBuf, key: AgentKey) {
 
 fn tool_status(tab: &ide_ui_agent::AgentTab, id: &str) -> Option<(ToolStatus, Option<ToolOutput>)> {
     tab.snapshot().entries(&Lane::Main).iter().find_map(|e| match &e.kind {
-        EntryKind::ToolCall(call) if call.call_id == id => Some((call.status, call.output.clone())),
+        EntryKind::ToolCall(call) if call.call_id == id => Some((call.status.clone(), call.output.clone())),
         _ => None,
     })
 }

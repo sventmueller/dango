@@ -1,21 +1,20 @@
 //! New agent threads and terminals the iPhone opens: the server opens them as its own tabs, which every client shows
-//! (docs/phase-30.md, E437); a client older than protocol 4 opens them as pending tabs in the workspace's window
-//! (stage 5). Nothing starts in a folder the user does not trust (E22), and a remote workspace's work runs on its
-//! machine.
+//! (docs/phase-30.md, E437). Nothing starts in a folder the user does not trust (E22), and a remote workspace's work
+//! runs on its machine.
 
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ide_companion::{Detail, Device};
+use ide_companion::Detail;
 use ide_core::settings::{AgentChoice, State, remembered};
-use ide_session::{Command, LaunchError, PortableLaunch, PortablePath, Prompt, UserChoices};
-use ide_wire::{Opening, Reply};
+use ide_session::{Command, PortableLaunch, PortablePath, Prompt, UserChoices};
+use ide_wire::{Content, Opening, Reply, refusal};
 use splat_i18n::t;
 
-use super::carry::{Handled, refused, tail};
+use super::carry::{By, Handled, refused, tail};
 use super::snapshot::workspace_of;
-use super::state::{self, Agent};
+use super::state::{self, Agent, Ids};
 use crate::bridge::Identity;
 use crate::hub::Hub;
 use crate::tabs::serve::NotOpened;
@@ -49,15 +48,14 @@ impl Place {
     }
 }
 
-/// The place of `workspace`, a kept one: new work starts in a trusted folder, in an untrusted one where the client lets
-/// it, and on Linux; a remote workspace's runs on its own machine.
-pub(crate) fn place_of(hub: &Hub, workspace: &crate::tabs::Workspace) -> Result<Place, &'static str> {
+/// The place of `workspace`, a kept one, where new work starts as [`crate::tabs::Workspace::runs`] says; a remote
+/// workspace's runs on its own machine.
+pub(crate) fn place_of(workspace: &crate::tabs::Workspace) -> Result<Place, &'static str> {
     if workspace.remote.is_some() {
         return Err(remote_alone());
     }
-    let linux = hub.companion().identity().device == Device::Linux;
     Ok(Place {
-        runs: workspace.trusted || workspace.runs_untrusted || linux,
+        runs: workspace.runs(),
         trusted: workspace.trusted,
         folder: workspace.folder.clone(),
     })
@@ -69,30 +67,31 @@ pub(crate) fn remote_alone() -> &'static str {
     t("Ein entfernter Arbeitsbereich startet das nur, wenn Dango auf dem Mac geöffnet ist.")
 }
 
+/// Why nothing new starts in a folder, and nothing changes it, before the user trusts it (E22, E478).
+pub(crate) fn not_trusted() -> &'static str {
+    t("Dem Ordner ist noch nicht vertraut.")
+}
+
 pub(crate) fn place(hub: &Hub, identity: &Identity, agents: &[Agent], workspace: &str) -> Result<Place, &'static str> {
     let ids = identity.ids();
     if let Some(kept) = workspace_of(hub, &ids, workspace) {
-        if kept.remote.is_some() {
-            return Err(remote_alone());
-        }
-        return Ok(Place {
-            runs: kept.trusted || kept.runs_untrusted || identity.device == Device::Linux,
-            trusted: kept.trusted,
-            folder: kept.folder,
-        });
+        return place_of(&kept);
     }
-    let folders = (hub.terminals().list().into_iter().map(|terminal| terminal.cwd))
-        .chain(agents.iter().map(|agent| agent.thread.cwd().to_path_buf()));
-    for folder in folders {
-        if ids.workspace(&folder) == workspace {
-            return Ok(Place {
-                folder,
-                trusted: false,
-                runs: identity.device == Device::Linux,
-            });
-        }
-    }
-    Err(t("Der Arbeitsbereich ist auf dem Server nicht mehr offen."))
+    let folder = folder_of_work(hub, &ids, agents, workspace)
+        .ok_or_else(|| t("Der Arbeitsbereich ist auf dem Server nicht mehr offen."))?;
+    let trusted = hub.tabs().trusts(&folder);
+    Ok(Place {
+        folder,
+        trusted,
+        runs: trusted,
+    })
+}
+
+/// The folder the iPhone shows as `workspace` only because a terminal or an agent runs in it.
+pub(super) fn folder_of_work(hub: &Hub, ids: &Ids, agents: &[Agent], workspace: &str) -> Option<PathBuf> {
+    (hub.terminals().list().into_iter().map(|terminal| terminal.cwd))
+        .chain(agents.iter().map(|agent| agent.thread.cwd().to_path_buf()))
+        .find(|folder| ids.workspace(folder) == workspace)
 }
 
 /// A new agent thread the iPhone or the server asks for.
@@ -102,8 +101,8 @@ pub(crate) struct NewThread<'a> {
     pub(crate) agent: &'a str,
     pub(crate) prompt: Option<&'a str>,
     pub(crate) attachments: Vec<ide_thread::Attachment>,
-    /// The id of the iPhone's command that asks for it, which its tab keeps.
-    pub(crate) key: Option<&'a str>,
+    /// Who asks for it, and the id of the iPhone's command that does, which its tab keeps.
+    pub(crate) by: &'a By<'a>,
 }
 
 /// The server's tab the iPhone's command `command` opened, while it is there.
@@ -120,14 +119,16 @@ pub(crate) fn agent_with(hub: &Hub, identity: &Identity, agents: &[Agent], new: 
         Err(why) => return refused(why),
     };
     if !place.runs {
-        return refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut."));
+        return refused(not_trusted());
     }
     let opening = Opening::Agent {
         agent: new.agent.to_owned(),
         launch: None,
     };
-    let key = new.key.map(str::to_owned);
-    let opened = match crate::tabs::serve::open_in(hub, &place, opening, (None, None), key) {
+    let key = new.by.key.map(str::to_owned);
+    // Named as its thread will be, so a list tells it from others while nothing runs behind it, as after a restart.
+    let title = (new.prompt.map(ide_thread::title_from)).filter(|title| !title.is_empty());
+    let opened = match crate::tabs::serve::open_in(hub, &place, opening, (title, None), (key, &new.by.actor)) {
         Ok(opened) => opened,
         Err(NotOpened::Unclear(_)) => return super::carry::unknown(),
         Err(why) => return Handled::Refused(why.reason().to_owned()),
@@ -135,26 +136,36 @@ pub(crate) fn agent_with(hub: &Hub, identity: &Identity, agents: &[Agent], new: 
     let Some(session) = opened.session else {
         return refused(t("Der Agent ist auf dem Server nicht gestartet."));
     };
-    let Some(prompt) = new.prompt.filter(|prompt| !prompt.trim().is_empty()) else {
+    let text = new.prompt.unwrap_or_default().to_owned();
+    if text.trim().is_empty() && new.attachments.is_empty() {
         return Handled::Done;
-    };
-    if let Some(command) = new.key {
-        let thread = match state::command(hub, session, &Command::Thread) {
-            Some(ide_session::Reply::Thread(thread)) => Some(thread),
-            _ => None,
-        };
-        if super::prompted::note_first(hub, command, thread.as_deref(), (prompt, &new.attachments)).is_none() {
-            return Handled::NotRun(super::once::unkept());
-        }
     }
-    let mut prompt = Prompt::new(prompt.to_owned());
+    let mut prompt = Prompt::new(text.clone());
     prompt.message.attachments = new.attachments;
     // The receipt goes only once the session holds the message (E408).
-    match state::ask_command(hub, session, &Command::Send(prompt)) {
+    let asked = match new.by.key {
+        Some(command) => {
+            let (weak, key, images) = (
+                hub.agents().hub(),
+                command.to_owned(),
+                prompt.message.attachments.clone(),
+            );
+            let note = Box::new(move |thread: &ide_thread::Thread| {
+                weak.upgrade().is_some_and(|hub| {
+                    super::prompted::note_first(&hub, &key, Some(thread), (&text, &images)).is_some()
+                })
+            });
+            state::ask_first(hub, session, prompt, (command, note, &new.by.actor))
+        }
+        None => state::ask_command(hub, session, &Command::Send(prompt), &new.by.actor),
+    };
+    match asked {
         state::Asked::Reply(reply) if matches!(*reply, ide_session::Reply::Sent(Ok(_))) => Handled::Done,
         state::Asked::Unknown => super::carry::unknown(),
+        // The tab stays: the command finds it by its id when it comes again.
+        state::Asked::NotRun(why) if why.passing => Handled::NotRun(why.reason),
         _ => {
-            crate::tabs::serve::close(hub, &opened.entry.id);
+            crate::tabs::serve::close(hub, &opened.entry.id, &new.by.actor);
             refused(t("Der Agent ist gestartet, hat die Nachricht aber nicht angenommen."))
         }
     }
@@ -278,12 +289,12 @@ fn start_within(
     launch: &PortableLaunch,
     patience: Duration,
 ) -> (Launched, Option<std::thread::JoinHandle<()>>) {
-    let Ok(json) = serde_json::to_string(launch) else {
+    let Ok(launch) = Content::of(launch) else {
         return (Launched::NotStarted(None), None);
     };
     let (sender, receiver) = mpsc::channel();
     hub.agents().start(
-        json,
+        &launch,
         Box::new(move |reply| {
             let _ = sender.send(reply);
         }),
@@ -296,16 +307,13 @@ fn start_within(
 }
 
 fn launched(reply: &Reply) -> Launched {
-    let Reply::Answer(Some(text)) = reply else {
-        return Launched::NotStarted(None);
-    };
-    match serde_json::from_str::<Result<u64, LaunchError>>(text) {
-        Ok(Ok(session)) => Launched::Started(session),
-        Ok(Err(error)) => {
-            eprintln!("ide-server: a session did not start: {error:?}");
-            Launched::NotStarted(Some(error.to_string()))
+    match reply {
+        Reply::Started { session } => Launched::Started(*session),
+        Reply::Refused(why) if why.is(refusal::NOT_STARTED) => {
+            eprintln!("ide-server: a session did not start: {why}");
+            Launched::NotStarted(Some(why.reason.clone()))
         }
-        Err(_) => Launched::NotStarted(None),
+        _ => Launched::NotStarted(None),
     }
 }
 
@@ -319,7 +327,8 @@ fn end_late(hub: std::sync::Weak<Hub>, receiver: mpsc::Receiver<Reply>) -> Optio
                 return;
             };
             let (ended, heard) = mpsc::channel();
-            hub.agents().end(
+            // What the session took over from the disk is the next start's.
+            hub.agents().abandon(
                 session,
                 Box::new(move |reply| {
                     let _ = ended.send(reply);
@@ -365,24 +374,25 @@ fn new_uuid() -> String {
     )
 }
 
-/// Opens a terminal in `workspace` that runs `command` if there is one, under the id `key` of the iPhone's command
-/// that asks for it, and answers with its lines.
+/// Opens a terminal in `workspace` that runs `command` if there is one, for the iPhone's command `by` names, and
+/// answers with its lines.
 pub(crate) fn terminal(
     hub: &Hub,
     identity: &Identity,
     agents: &[Agent],
     workspace: &str,
-    (command, key): (Option<&str>, Option<&str>),
+    (command, by): (Option<&str>, &By<'_>),
 ) -> Handled {
     let place = match place(hub, identity, agents, workspace) {
         Ok(place) => place,
         Err(why) => return refused(why),
     };
     if !place.runs {
-        return refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut."));
+        return refused(not_trusted());
     }
     let opening = Opening::Terminal { spec: None };
-    let opened = match crate::tabs::serve::open_in(hub, &place, opening, (None, None), key.map(str::to_owned)) {
+    let key = by.key.map(str::to_owned);
+    let opened = match crate::tabs::serve::open_in(hub, &place, opening, (None, None), (key, &by.actor)) {
         Ok(opened) => opened,
         Err(NotOpened::Unclear(_)) => return super::carry::unknown(),
         Err(why) => return Handled::Refused(why.reason().to_owned()),

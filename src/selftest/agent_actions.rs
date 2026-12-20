@@ -20,7 +20,7 @@ use super::helpers::{answer_when_shown, answered};
 use super::{check, give_up, give_up_saying, helpers};
 use ide_ui_agent::{AgentKey, AgentTab, TabMenu};
 
-const NAME: &str = "agent-actions";
+pub(super) const NAME: &str = "agent-actions";
 /// The tools of the stand-in's turn, each with a card of its own.
 const TOOLS: [&str; 5] = ["Grep", "WebSearch", "Frobnicate", "Read", "WebFetch"];
 
@@ -912,6 +912,8 @@ fn rewind(root: PathBuf, key: AgentKey) {
                 return give_up(NAME, "the AI tab is open");
             };
             let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
+            // The background command and the test moved there still run, which the new start ends.
+            answer_when_shown(NSAlertFirstButtonReturn, None);
             if let Some(menu) = tab.probe().rewind_menu_of(second) {
                 menu.performActionForItemAtIndex(0);
             }
@@ -925,9 +927,11 @@ fn rewind(root: PathBuf, key: AgentKey) {
                     let args = stand_in().args();
                     let composer = tab_of(key).map(|t| t.probe().composer_text()).unwrap_or_default();
                     check(
-                        "rewinding the conversation resumes the session up to before the prompt, whose text returns",
-                        args.iter().any(|a| a == "--fork-session") && composer == "Danach die Tests",
-                        format!("{composer:?}: {}", args.join(" ")),
+                        "rewinding the conversation asks before it ends background work and resumes the session up to before the prompt, whose text returns",
+                        args.iter().any(|a| a == "--fork-session")
+                            && composer == "Danach die Tests"
+                            && answered().iter().any(|asked| asked.starts_with("Sitzung neu starten?")),
+                        format!("{composer:?}, {:?}: {}", answered(), args.join(" ")),
                     );
                     refused(root, key);
                 },
@@ -972,29 +976,7 @@ fn refused(root: PathBuf, key: AgentKey) {
                 args.iter().any(again) && !args.iter().any(|a| a.starts_with("--resume-session-at")),
                 args.join(" "),
             );
-            super::agent_links::link(root, key, sandbox);
-        },
-    );
-}
-
-/// The sandbox switch starts a resting session again with the sandbox on.
-fn sandbox(root: PathBuf, key: AgentKey) {
-    let Some(tab) = tab_of(key) else {
-        return give_up(NAME, "the AI tab is open");
-    };
-    let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
-    tab.toggle_sandbox();
-    soon(
-        "the session starts again with the sandbox",
-        move || !stand_in().args().is_empty() && tab_of(key).is_some_and(|t| t.probe().is_live()),
-        move || {
-            let args = stand_in().args().join(" ");
-            check(
-                "switching the sandbox on restarts the resting session with it",
-                args.contains("sandbox"),
-                args,
-            );
-            super::agent_sessions::panel(root, key);
+            super::agent_links::link(root, key);
         },
     );
 }

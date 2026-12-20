@@ -67,6 +67,23 @@ impl SessionsController {
         self.ivars().listed.borrow().iter().find(|s| s.id == id).cloned()
     }
 
+    /// Whether the server of `workspace` trusts its folder when the iPhone asks.
+    pub(crate) fn can_trust(&self, workspace: &str) -> bool {
+        self.asks_list(|list| list.can_trust(workspace))
+    }
+
+    /// Whether the server of `workspace` says it can `what`, one of [`ide_companion::SERVER_CAN`].
+    pub(super) fn server_can(&self, workspace: &str, what: &str) -> bool {
+        self.asks_list(|list| list.server_can(workspace, what))
+    }
+
+    /// What the list of workspaces this screen was opened from says to `asked`; `false` without one.
+    fn asks_list(&self, asked: impl Fn(&WorkspacesController) -> bool) -> bool {
+        (self.navigationController())
+            .and_then(|navigation| navigation.viewControllers().firstObject())
+            .is_some_and(|root| root.downcast_ref::<WorkspacesController>().is_some_and(asked))
+    }
+
     /// Says that nothing starts in `session` while its folder is not trusted, offering to trust it where its server
     /// can.
     fn explain_locked(&self, session: &Session) {
@@ -75,14 +92,10 @@ impl SessionsController {
                 "{} startet nur in einem vertrauten Arbeitsbereich.",
                 &[&agent_name(agent)],
             ),
-            _ => t("Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust.").to_owned(),
+            _ => t("Aufträge und Terminals gibt es nur in Ordnern, denen du vertraust.").to_owned(),
         };
         let workspace = self.ivars().workspace.clone();
-        let trusts = (self.navigationController())
-            .and_then(|navigation| navigation.viewControllers().firstObject())
-            .is_some_and(|root| {
-                (root.downcast_ref::<WorkspacesController>()).is_some_and(|root| root.can_trust(&workspace.id))
-            });
+        let trusts = self.can_trust(&workspace.id);
         let from = self.as_super().as_super();
         if !trusts {
             return screen::alert(from, t("Ordner nicht vertraut"), &message);

@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use ide_core::json::{As, List, NameValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -18,7 +19,9 @@ pub struct PortableLaunch {
     pub name: String,
     pub program: PathBuf,
     pub args: Vec<String>,
+    #[serde(with = "As::<List<NameValue>>")]
     pub env: Vec<(String, String)>,
+    #[serde(rename = "folder", alias = "cwd")]
     pub cwd: PathBuf,
     pub session_meta: Option<Value>,
     pub resume: Option<String>,

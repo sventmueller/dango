@@ -22,7 +22,8 @@ const ISSUER_ID: &str = "APP_STORE_CONNECT_ISSUER_ID";
 
 /// Builds, signs and uploads the app; App Store Connect hands it to TestFlight once it processed it.
 pub(super) fn upload(sh: &mut dyn Shell, target: &Path) -> Result<(), String> {
-    upload_with(sh, target, api_key(), &build_number())
+    upload_with(sh, target, api_key(), &build_number())?;
+    crate::phone_first::uploaded(sh, &root(), &root().join("dist"))
 }
 
 /// The id of this Mac's App Store Connect API key and its issuer.

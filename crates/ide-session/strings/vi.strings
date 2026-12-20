@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Qua ACP không thể đăng nhập vào máy chủ.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Qua ACP không thể kết nối lại máy chủ.";
 "Eigener Agent" = "Tác nhân tích hợp";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Tác nhân không phản hồi khi dừng. Hãy dừng thêm một lần nữa để kết thúc tác nhân. Tin nhắn tiếp theo sẽ tiếp tục cuộc hội thoại.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Tác nhân không phản hồi khi dừng. Hãy dừng thêm một lần nữa để kết thúc tác nhân. Sau đó tác nhân này không thể tiếp tục cuộc hội thoại; cuộc hội thoại vẫn hiển thị.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Tác nhân đã được kết thúc. Tin nhắn tiếp theo sẽ tiếp tục cuộc hội thoại.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Tác nhân đã được kết thúc. Tác nhân không thể tiếp tục cuộc hội thoại này; tin nhắn tiếp theo sẽ bắt đầu một cuộc hội thoại mới.";
+"Der Agent hat die Nachricht nicht angenommen." = "Tác nhân không nhận tin nhắn.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Không rõ tác nhân đã nhận tin nhắn hay chưa. Hãy xem cuộc hội thoại trước khi gửi lại tin nhắn.";

@@ -1,10 +1,11 @@
 ## iPhone
-- Az összes projektről szóló hangos beszélgetés autóba készült: a zaj már nem szakítja félbe, és nem számít szónak, a válaszok pedig rövidek, és az állással kezdődnek.
-- Azt is elmondja, min dolgoznak az ágenseid, és az iPhone nem zárolja magát, amíg beszélsz.
+- Frissítsd az iPhone-appot a Mac-appal együtt: mindkettő és a szerverek is új protokollt használnak, és ahol két verzió nem illik össze, a Dango megmondja, melyik oldalt kell frissíteni.
+- Egy új iPhone csak akkor éri el közvetlenül a szervereidet, ha a Macen egy kód összehasonlításával engedélyezted; a 180 napja nem csatlakozott eszköz elveszíti a hozzáférését.
+- Ha nem sikerül a párosítás vagy a csatlakozás egy szerverhez, az iPhone megmondja az okát, például hibás kód, eltérő tanúsítvány vagy nincs válasz.
 
 ## Ügynökök
-- A nem látható Claude-lap már nem állítja le a háttérben még futó parancsokat és ágenseket; eddig a Dango három perc után leállíthatta őket.
-- Amit a Codex munkája közben írsz, a Macen és az iPhone-on is azonnal a futó körbe kerül, és nem várja meg a végét, ahogy a Claude Code-nál.
-- Mielőtt egy munkamenet újraindul, például a sandbox kapcsolójánál vagy visszatekeréskor, a Dango rákérdez, ha a háttérben még futnak parancsok vagy ágensek, és egy munkamenet hibája a szerveren már nem állítja le a többit.
-- A küldés gomb diktálás közben is működik a Macen és az iPhone-on: befejezi a diktálást, és elküldi a szöveget, amint elkészült.
-- Ellenőrizve a Claude Code 2.1.352-es, a Codex 0.179.0-s és az OpenCode 2.6.4-as verziójával.
+- Egy üzenet már nem vész el, ha az ügynök vagy a szerver az elfogadása előtt leáll: a szerver ellenőrzi, megérkezett-e, és újra elküldi, vagy jelzi, hogy ez nem egyértelmű.
+- Ha egy ügynök nem reagál a leállításra, az ismételt leállítás befejezi, és a következő üzeneted folytatja a beszélgetést, ha az ügynök képes rá.
+- Olyan mappában, amelyben nem bízol meg, már a linuxos szerverek sem indítanak terminált vagy ügynököt.
+- Az iPhone-ról megnyitott lap a Macen már nem hoz előtérbe másik ablakot.
+- Ellenőrizve a Claude Code 2.1.353-es, a Codex 0.179.0-s és az OpenCode 2.6.5-as verziójával.

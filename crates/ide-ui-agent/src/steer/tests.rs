@@ -16,6 +16,7 @@ fn permission(options: Vec<PermissionOption>) -> EntryKind {
         options,
         default_to_no: false,
         state: RequestState::Pending,
+        answered_by: None,
     })
 }
 
@@ -26,6 +27,7 @@ fn only_what_the_agent_declines_with_the_turn_going_on_is_declinable() {
         tool_call: "t".into(),
         items: Vec::new(),
         state: RequestState::Pending,
+        answered_by: None,
     });
     assert!(declines(&question, false));
     assert!(declines(
@@ -48,6 +50,7 @@ fn only_what_the_agent_declines_with_the_turn_going_on_is_declinable() {
         tool_call: "t".into(),
         plan: "1. a".into(),
         state: RequestState::Pending,
+        answered_by: None,
     });
     assert!(declines(&plan, true), "Claude goes on planning");
     assert!(!declines(&plan, false));
@@ -60,10 +63,12 @@ fn every_permission_option_stands_for_its_own_button() {
         rule: "Read".into(),
         scope: RuleScope::Session,
     };
-    assert_eq!(tag_of(&PermissionOption::AllowOnce), ALLOW_ONCE);
-    assert_eq!(tag_of(&always), ALLOW_ALWAYS);
-    assert_eq!(tag_of(&PermissionOption::Deny), DENY);
-    assert_eq!(tag_of(&PermissionOption::DenyAlways), DENY_ALWAYS);
+    assert_eq!(tag_of(&PermissionOption::AllowOnce), Some(ALLOW_ONCE));
+    assert_eq!(tag_of(&always), Some(ALLOW_ALWAYS));
+    assert_eq!(tag_of(&PermissionOption::Deny), Some(DENY));
+    assert_eq!(tag_of(&PermissionOption::DenyAlways), Some(DENY_ALWAYS));
+    let newer = PermissionOption::Unknown(ide_core::unknown::Unknown::named("allow_for_an_hour"));
+    assert_eq!(tag_of(&newer), None, "nobody can give it here");
 }
 
 fn offer(id: &str, label: &str, effort: bool, checked: bool, tag: usize) -> Offer {

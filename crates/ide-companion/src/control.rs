@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{OrderAct, Status, Want};
+use crate::{OrderAct, Status, Want, lenient};
 
 /// The record type of an agent thread; one record per agent tab, named [`thread_record`].
 pub const THREAD_TYPE: &str = "Thread";
@@ -43,25 +43,6 @@ pub const MAX_IMAGES: usize = 4;
 /// The asset field of a command's record that holds its image `index`.
 pub fn image_field(index: usize) -> String {
     format!("image{index}")
-}
-
-/// What starts the last line of a user's message that names its images, such as `📷 2 images`.
-pub const IMAGES_MARK: &str = "📷 ";
-
-/// `text` with `note`, which names its images, as the last line of the user's message.
-pub fn with_images(text: &str, note: &str) -> String {
-    let text = text.trim_end();
-    let sep = if text.is_empty() { "" } else { "\n" };
-    format!("{text}{sep}{IMAGES_MARK}{note}")
-}
-
-/// The text of a user's message without the line [`with_images`] added.
-pub fn without_images(text: &str) -> &str {
-    match text.rsplit_once('\n') {
-        Some((before, last)) if last.starts_with(IMAGES_MARK) => before,
-        None if text.starts_with(IMAGES_MARK) => "",
-        _ => text,
-    }
 }
 
 /// How much of a thread's history a record carries, newest entries first kept.
@@ -162,10 +143,13 @@ pub struct ThreadView {
     pub title: String,
     /// The agent's id, such as `claude` or `codex`.
     pub agent: String,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub status: Status,
     /// The newest entries in order, as many as fit [`THREAD_BYTES`].
+    #[serde(deserialize_with = "lenient::entries")]
     pub lines: Vec<Line>,
     /// What waits for the user's answer.
+    #[serde(deserialize_with = "lenient::entries")]
     pub requests: Vec<Request>,
     #[serde(default)]
     pub model: Option<Setting>,
@@ -182,7 +166,7 @@ pub struct ThreadView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modes: Vec<ModeChoice>,
     /// The work the agent keeps running beside its turn, then the latest that ended.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::entries")]
     pub tasks: Vec<Task>,
     /// Older lines were left out to keep the record within [`THREAD_BYTES`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -209,23 +193,36 @@ pub struct Task {
 
 /// What sort of work a [`Task`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TaskKind {
+    #[serde(alias = "Shell")]
     Shell,
     /// A command watched for output.
+    #[serde(alias = "Monitor")]
     Monitor,
+    #[serde(alias = "Subagent")]
     Subagent,
+    #[serde(alias = "Workflow")]
     Workflow,
+    #[serde(alias = "Other")]
     Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TaskState {
+    #[serde(alias = "Pending")]
     Pending,
+    #[serde(alias = "Running")]
     Running,
+    #[serde(alias = "Paused")]
     Paused,
+    #[serde(alias = "Completed")]
     Completed,
+    #[serde(alias = "Failed")]
     Failed,
     /// Stopped before it finished.
+    #[serde(alias = "Stopped")]
     Stopped,
 }
 
@@ -282,6 +279,7 @@ pub struct Line {
     /// The message, the thought, a tool's title, a to-do list or a notice as plain text or markdown.
     pub text: String,
     /// Where a tool call stands; `None` for other entries.
+    #[serde(default, deserialize_with = "lenient::or_default")]
     pub tool: Option<Step>,
     /// The agent still writes it.
     pub streaming: bool,
@@ -292,25 +290,38 @@ pub struct Line {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Role {
+    #[serde(alias = "User")]
     User,
+    #[serde(alias = "Agent")]
     Agent,
     /// The agent's reasoning.
+    #[serde(alias = "Thought")]
     Thought,
+    #[serde(alias = "Tool")]
     Tool,
     /// The agent's to-do list.
+    #[serde(alias = "Todos")]
     Todos,
     /// A status line: an error, a retry, a limit.
+    #[serde(alias = "Notice")]
     Notice,
     /// A request, answered or open; open ones are also in [`ThreadView::requests`].
+    #[serde(alias = "Request")]
     Request,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Step {
+    #[serde(alias = "Pending")]
     Pending,
+    #[serde(alias = "Running")]
     Running,
+    #[serde(alias = "Done")]
     Done,
+    #[serde(alias = "Failed")]
     Failed,
 }
 
@@ -406,12 +417,16 @@ pub const CANCEL_CHOICE: &str = "cancel";
 pub const DECLINED_ANSWER: &str = "The user declined to answer this question.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RequestKind {
     /// The agent asks to use a tool.
+    #[serde(alias = "Permission")]
     Permission,
     /// The agent asks questions with options.
+    #[serde(alias = "Question")]
     Question,
     /// The agent asks to carry out its plan.
+    #[serde(alias = "Plan")]
     Plan,
 }
 
@@ -454,8 +469,10 @@ pub struct Image {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Action {
     /// Sends `text` with `images` to thread `session` as the user's message, queued while a turn runs.
+    #[serde(alias = "Prompt")]
     Prompt {
         session: String,
         text: String,
@@ -464,6 +481,7 @@ pub enum Action {
         images: Vec<Image>,
     },
     /// Answers request `entry` of thread `session` with choice `choice`.
+    #[serde(alias = "Answer")]
     Answer {
         session: String,
         /// The request's entry id.
@@ -481,8 +499,10 @@ pub enum Action {
         token: String,
     },
     /// Stops the turn that runs in thread `session`.
+    #[serde(alias = "Stop")]
     Stop { session: String },
     /// Stops background task `task` of thread `session`.
+    #[serde(alias = "StopTask")]
     StopTask {
         session: String,
         /// The [`Task::id`].
@@ -490,25 +510,33 @@ pub enum Action {
     },
     /// Has thread `session` run with `model` and `effort`, ids of its [`ThreadView::models`] and
     /// [`ThreadView::efforts`]; `None` keeps what it runs with.
+    #[serde(alias = "Configure")]
     Configure {
         session: String,
         model: Option<String>,
         effort: Option<String>,
     },
     /// Has thread `session` run in permission mode `mode`, an id of its [`ThreadView::modes`].
+    #[serde(alias = "SetMode")]
     SetMode { session: String, mode: String },
     /// Opens a thread of agent `agent` in workspace `workspace`, sending `prompt` if there is one.
+    #[serde(alias = "NewThread")]
     NewThread {
         workspace: String,
         /// The agent's id, such as `claude` or `codex`.
         agent: String,
         /// The first message.
         prompt: Option<String>,
+        /// Its images, as a prompt's; only where the server names [`crate::CAN_OPEN_WITH_IMAGES`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<Image>,
     },
     /// Has the Mac write what `want` names as the command's `Detail` record (E248).
+    #[serde(alias = "Fetch")]
     Fetch(Want),
     /// Restores the project of agent thread `session` to checkpoint `checkpoint`, refused when HEAD is no longer
     /// `head` (E249, E250).
+    #[serde(alias = "Restore")]
     Restore {
         session: String,
         /// The [`crate::Checkpoint::id`].
@@ -517,6 +545,7 @@ pub enum Action {
         head: String,
     },
     /// Commits every change of workspace `workspace` with `message`, refused when HEAD is no longer `head` (E252).
+    #[serde(alias = "Commit")]
     Commit {
         workspace: String,
         message: String,
@@ -524,39 +553,47 @@ pub enum Action {
         head: String,
     },
     /// Pushes workspace `workspace`'s branch, refused when HEAD is no longer `head` (E252).
+    #[serde(alias = "Push")]
     Push {
         workspace: String,
         /// The HEAD commit the iPhone saw.
         head: String,
     },
     /// Runs the failed jobs of CI run `run` of workspace `workspace` again.
+    #[serde(alias = "RerunCi")]
     RerunCi {
         workspace: String,
         /// The [`crate::CiRun::id`].
         run: String,
     },
     /// Opens an agent thread in workspace `workspace` with the end of CI job `job`'s log, as the Mac's CI panel does.
+    #[serde(alias = "FixCi")]
     FixCi {
         workspace: String,
         /// The [`crate::CiJob::id`].
         job: String,
     },
     /// Stops what terminal `session` runs, as Ctrl-C does (E253).
+    #[serde(alias = "Interrupt")]
     Interrupt { session: String },
     /// Closes terminal or agent thread `session` on the Mac, as its tab's close button does (E270).
+    #[serde(alias = "Close")]
     Close {
         /// The terminal's or thread's session id.
         session: String,
     },
     /// Does `act` with order `session` of the Software Factory (E254).
+    #[serde(alias = "Order")]
     Order { session: String, act: OrderAct },
     /// Starts an order in workspace `workspace` from `text`, its first line the title.
+    #[serde(alias = "NewOrder")]
     NewOrder {
         workspace: String,
         /// What the order asks for.
         text: String,
     },
     /// Creates file `path` of workspace `workspace` with `text`, refused when it exists (E258).
+    #[serde(alias = "CreateFile")]
     CreateFile {
         workspace: String,
         /// The file's path in the project.
@@ -565,6 +602,7 @@ pub enum Action {
     },
     /// Replaces the text of file `path` of workspace `workspace` with `text`, refused when the file no longer has the
     /// content `revision` names or an editor on the Mac holds unsaved changes of it (E263).
+    #[serde(alias = "SaveFile")]
     SaveFile {
         workspace: String,
         /// The file's path in the project.
@@ -577,15 +615,18 @@ pub enum Action {
     /// The sessions an iPhone shows now, at most [`WATCH_MOST`], whose threads the Macs keep writing (E277). It travels
     /// only in the iPhone's presence record, every [`WATCH_EVERY_MS`] while the app is in front, and is never stored as a
     /// command of its own nor answered.
+    #[serde(alias = "Watch")]
     Watch {
         /// The session ids, of any Mac.
         sessions: Vec<String>,
     },
     /// Opens a terminal in workspace `workspace` that runs `command` if there is one; the Mac answers with the
     /// terminal's lines as a detail, whose [`crate::TextTail::session`] names it (E259).
+    #[serde(alias = "NewTerminal")]
     NewTerminal { workspace: String, command: Option<String> },
     /// Types `text` and Enter into terminal `session` (E259): a command when `running` is `None` and the shell
     /// waits, else an answer to the program `running` names, refused when another one runs by then.
+    #[serde(alias = "TypeLine")]
     TypeLine {
         session: String,
         /// The line.
@@ -595,6 +636,7 @@ pub enum Action {
     },
     /// Makes account `account` of agent `agent` the one the agent's new sessions run with on the Mac that
     /// [`crate::Accounts::target`] `target` names (E238).
+    #[serde(alias = "UseAccount")]
     UseAccount {
         /// The Mac's [`crate::Accounts::target`].
         target: String,
@@ -605,12 +647,14 @@ pub enum Action {
     },
     /// Has the Mac that `target` names read the usage of its logins whose report is old, which its next snapshot
     /// carries; answered at once.
+    #[serde(alias = "ReadUsage")]
     ReadUsage {
         /// The Mac's [`crate::Accounts::target`].
         target: String,
     },
     /// Puts folder `folder` on the list of the server that `server` names, [`crate::server_target`], made first with
     /// `make_folder` and trusted with `trust` (E388).
+    #[serde(alias = "CreateWorkspace")]
     CreateWorkspace {
         server: String,
         /// The folder's path on the server, absolute or under its home folder.
@@ -625,12 +669,14 @@ pub enum Action {
     },
     /// Takes workspace `workspace` off its server's list, leaving its files; the server answers with a
     /// [`crate::Detail::Busy`] naming what still runs there unless `stop` ends it.
+    #[serde(alias = "RemoveWorkspace")]
     RemoveWorkspace {
         workspace: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         stop: bool,
     },
     /// Trusts the folder of workspace `workspace`, or takes the trust back (E22).
+    #[serde(alias = "TrustWorkspace")]
     TrustWorkspace { workspace: String, trusted: bool },
 }
 
@@ -722,39 +768,6 @@ impl Command {
     }
 }
 
-/// How long an iPhone keeps a command in its presence record, in milliseconds, so that the Macs see each of several
-/// commands sent at once within their next read of it instead of waiting for a query to find them.
-pub const HINT_KEEP_MS: f64 = 15_000.0;
-/// The most commands a presence record carries.
-pub const HINT_KEEP: usize = 8;
-/// The most bytes of JSON the commands in a presence record take; the oldest go first.
-pub const HINT_BYTES: usize = 64 * 1024;
-
-/// The presence record's command field for `recent`, oldest first: those sent within [`HINT_KEEP_MS`] of the last,
-/// at most [`HINT_KEEP`] and [`HINT_BYTES`].
-pub fn hint_json(recent: &[Command]) -> String {
-    let last = recent.last().map_or(0.0, |command| command.sent);
-    let mut kept: Vec<&Command> = recent
-        .iter()
-        .filter(|command| last - command.sent <= HINT_KEEP_MS)
-        .collect();
-    let excess = kept.len().saturating_sub(HINT_KEEP);
-    kept.drain(..excess);
-    let mut json = to_json(&kept);
-    while json.len() > HINT_BYTES && kept.len() > 1 {
-        kept.remove(0);
-        json = to_json(&kept);
-    }
-    json
-}
-
-/// The commands a presence record's command field carries: a list, or the one command an older app wrote there.
-pub fn hinted(text: &str) -> Vec<Command> {
-    from_json::<Vec<Command>>(text)
-        .or_else(|| from_json::<Command>(text).map(|command| vec![command]))
-        .unwrap_or_default()
-}
-
 /// Serialises `value` as a record's field holds it.
 pub fn to_json<T: Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_default()
@@ -766,7 +779,11 @@ pub fn from_json<T: for<'de> Deserialize<'de>>(text: &str) -> Option<T> {
 }
 
 mod fit;
+mod hint;
+mod images;
 pub use fit::fit;
+pub use hint::{HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, hint_json, hinted};
+pub use images::{IMAGES_MARK, jpegs, with_images, without_images};
 
 #[cfg(test)]
 mod tests;

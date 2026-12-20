@@ -75,6 +75,13 @@ fn a_prompt_shows_as_sending_until_the_mac_has_it() {
     );
     assert!(sending(&feed, COMMAND_LIFETIME_MS + 1.0)[0].recalls());
     let lines = vec![line(1, Role::User, "go"), line(2, Role::User, "go ")];
+    let arrived = feed.show(Some(view(lines.clone(), vec![], Status::Running)), 1.0);
+    assert!(
+        arrived.commands.is_empty(),
+        "someone else may have written the same, and the Mac does not have it yet"
+    );
+    assert_eq!(sending(&feed, 1.0), [Sending::Pending]);
+    feed.hear("c1", &ide_companion::deliver::Delivery::Delivered);
     let arrived = feed.show(Some(view(lines, vec![], Status::Running)), 1.0);
     assert_eq!(arrived.commands, ["c1"]);
     assert!(sending(&feed, 1.0).is_empty());
@@ -145,6 +152,7 @@ fn a_prompt_finds_its_line_by_the_command_even_when_the_mac_masked_its_text() {
         "a line of another command is no text match"
     );
     assert!(matches!(&feed.rows(1.0)[..], [.., Row::Prompt { id, .. }] if id == "c2"));
+    feed.hear("c2", &ide_companion::deliver::Delivery::Delivered);
     let lines = vec![sent_by(1, "same", "c3"), line(4, Role::User, "same")];
     assert_eq!(
         feed.show(Some(view(lines, vec![], Status::Running)), 1.0).commands,
@@ -174,11 +182,13 @@ fn a_prompt_of_images_alone_hands_its_files_back_once_the_mac_has_it() {
     feed.prompt("c1", "", images.clone(), 0.0);
     assert!(matches!(&feed.rows(1.0)[..], [Row::Prompt { images: shown, .. }] if *shown == images));
     assert_eq!(feed.show(None, 1.0), Arrived::default());
+    feed.hear("c1", &ide_companion::deliver::Delivery::Delivered);
     let lines = vec![line(1, Role::User, &ide_companion::with_images("", "2 images"))];
     let arrived = feed.show(Some(view(lines, vec![], Status::Running)), 1.0);
     assert_eq!(arrived.images, [("c1".to_owned(), images)]);
     assert!(matches!(&feed.rows(1.0)[..], [Row::Line(l)] if l.id == 1));
     feed.prompt("c2", "look", vec![PathBuf::from("/tmp/c.jpg")], 0.0);
+    feed.hear("c2", &ide_companion::deliver::Delivery::Delivered);
     let lines = vec![
         line(1, Role::User, "📷 2 images"),
         line(2, Role::User, &ide_companion::with_images("look", "1 image")),
@@ -509,6 +519,7 @@ fn a_prompt_from_the_outbox_matches_by_text_only_against_the_lines_it_knew() {
     );
     let mut lines = lines;
     lines.push(line(6, Role::User, "go"));
+    again.hear("c1", &ide_companion::deliver::Delivery::Delivered);
     assert_eq!(
         again.show(Some(view(lines, vec![], Status::Running)), 2.0).commands,
         ["c1"]

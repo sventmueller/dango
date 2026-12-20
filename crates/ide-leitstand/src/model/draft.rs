@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use ide_core::json::{As, Bytes, named_field};
 use ide_factory::budget::Budget;
 use ide_factory::intake::{IssueOrigin, task_list};
 use ide_factory::options::{Attachment, Flow, NewOrder, OptionProblem, RiskChoice, SheetCheck, check_new_order};
@@ -18,17 +19,24 @@ use splat_i18n::{t, tf};
 use super::settings::agent_name;
 use super::words;
 
+named_field!(of_path, path);
+
 /// A file a draft keeps a copy of (E219).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum KeptFile {
     /// A file from outside the project.
-    File(PathBuf),
+    File(#[serde(with = "of_path")] PathBuf),
     /// A pasted picture's PNG bytes, under a name.
-    Picture(String, Vec<u8>),
+    Picture {
+        name: String,
+        #[serde(with = "As::<Bytes>")]
+        data: Vec<u8>,
+    },
 }
 
 /// What a draft checks against, as the app knows it for the folder.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DraftContext {
     stage: Stage,
     rules: Rules,

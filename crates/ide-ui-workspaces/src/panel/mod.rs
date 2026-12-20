@@ -122,7 +122,13 @@ define_class!(
                 let items = self.ivars().items.borrow();
                 match items.get(usize::try_from(row).ok()?)? {
                     rows::Item::Row(row) => Some(rows::cell(self.mtm(), row)),
-                    rows::Item::Heading { title, detail, server } => {
+                    rows::Item::Heading {
+                        title,
+                        detail,
+                        server,
+                        why,
+                        takes_new,
+                    } => {
                         let me: &AnyObject = self.as_ref();
                         let plus = server.as_ref().map(|_| {
                             let plus = ide_ui_common::panel::header_button(
@@ -133,9 +139,12 @@ define_class!(
                                 sel!(ideWorkspaceCreateOn:),
                             );
                             plus.setTag(row);
+                            plus.setEnabled(*takes_new);
                             plus
                         });
-                        Some(rows::heading_cell(self.mtm(), title, detail.as_deref(), plus))
+                        let cell = rows::heading_cell(self.mtm(), title, detail.as_deref(), plus);
+                        cell.setToolTip(why.as_deref().map(ns).as_deref());
+                        Some(cell)
                     }
                 }
             })
@@ -400,6 +409,13 @@ impl WorkspacesPanel {
             rows::Item::Heading { server, .. } => Some(server.clone()),
             rows::Item::Row(_) => None,
         }
+    }
+
+    /// Whether the server of the heading at line `row` takes a new workspace.
+    fn takes_new(&self, row: isize) -> bool {
+        let items = self.ivars().items.borrow();
+        let item = usize::try_from(row).ok().and_then(|row| items.get(row));
+        matches!(item, Some(rows::Item::Heading { takes_new: true, .. }))
     }
 
     /// The place of the workspace at line `row` among the workspaces before it of its own server.

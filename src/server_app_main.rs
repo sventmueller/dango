@@ -65,6 +65,9 @@ fn main() {
             return;
         }
     };
+    // Only the server that holds the socket's lock gets here, so the folder is its own; the app keeps another.
+    ide_server::keep_data_private();
+    ide_server::end_what_a_crash_left();
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let hub = Hub::new(ide_product::VERSION, |ending| {
@@ -237,14 +240,13 @@ impl Host for Server {
         );
     }
 
-    fn running(&self) -> Vec<String> {
+    fn running(&self) -> ide_ui_server::Running {
         let mut running = self.hub.running_work();
-        for order in self.factory.running() {
-            if !running.contains(&order) {
-                running.push(order);
-            }
+        running.add(Some(self.factory.running()));
+        ide_ui_server::Running {
+            names: running.names,
+            unknown: running.unknown,
         }
-        running
     }
 
     fn restart(&self) {

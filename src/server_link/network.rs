@@ -13,6 +13,11 @@ pub(crate) struct Network {
     pub(crate) devices: Vec<DeviceInfo>,
 }
 
+/// Has the settings show the devices anew, as which iPhones may connect changed.
+pub(crate) fn show(_cx: &AppContext) {
+    super::changed();
+}
+
 /// Reads the listener and the devices anew, off the main thread.
 pub(super) fn refresh(cx: &AppContext) {
     let Some(client) = cx.server().client() else { return };
@@ -35,7 +40,7 @@ fn read(client: &Client) -> Option<Network> {
         _ => None,
     };
     let devices = match client.call(Call::Devices, super::ASK) {
-        Ok(Reply::Devices(devices)) => devices,
+        Ok(Reply::Devices(list)) => list.devices,
         _ => Vec::new(),
     };
     state.map(|state| Network { state, devices })
@@ -46,15 +51,16 @@ pub(crate) fn open_pairing(cx: &AppContext) {
     ask(cx, Call::PairingCode);
 }
 
-/// Asks the server to forget the device `id`.
+/// Asks the server to forget the device `id`, and lets the iPhone it belongs to in nowhere new.
 pub(crate) fn revoke(cx: &AppContext, id: &str) {
+    crate::companion::grant::revoked(cx, id);
     ask(cx, Call::RevokeDevice { id: id.to_string() });
 }
 
 /// Allows the listener, or turns it off for good.
 pub(crate) fn allow(cx: &AppContext, allowed: bool) {
     let Some(network) = cx.server().network() else { return };
-    ask(cx, Call::SetNetwork(listening(network.state.settings, allowed)));
+    ask(cx, Call::SetNetwork(listening(network.state.settings.clone(), allowed)));
 }
 
 /// `settings` with the listener allowed or turned off for good.

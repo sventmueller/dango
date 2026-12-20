@@ -208,6 +208,7 @@ pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome)
                         workspace,
                         agent,
                         prompt,
+                        images: Vec::new(),
                     });
                     crate::diag::note(&built.id, "new-thread");
                     dispatch(cloud, built, finish);

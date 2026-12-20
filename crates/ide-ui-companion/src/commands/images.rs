@@ -7,7 +7,7 @@ use std::io;
 use std::sync::Arc;
 
 use ide_cloud::Value;
-use ide_companion::{Action, COMMAND_LIFETIME_MS, Command, Image, MAX_IMAGES};
+use ide_companion::{Action, COMMAND_LIFETIME_MS, Command, Image};
 use ide_core::explain::Explained;
 use ide_core::main_thread::main_soon;
 use ide_thread::Attachment;
@@ -77,21 +77,13 @@ pub(super) fn lost() -> Explained {
     Explained(t("Ein Bild des Prompts kam nicht an.").to_owned())
 }
 
-/// The images `action` attaches, at most [`MAX_IMAGES`]; none for another action.
-fn images_of(action: &Action) -> &[Image] {
-    match action {
-        Action::Prompt { images, .. } => images.get(..MAX_IMAGES.min(images.len())).unwrap_or_default(),
-        _ => &[],
-    }
-}
-
 /// Reads the images of prompt `command` from its record, then carries it out and deletes the record; a failed read
 /// leaves the command for the next look, one with an image missing for good is refused.
 pub(super) fn with_images(cx: &State, record: String, command: Command) {
     let Some(link) = cx.link() else {
         return;
     };
-    let images = images_of(&command.action).to_vec();
+    let images = command.action.images().to_vec();
     let fields: Vec<String> = images.iter().map(|image| image.field.clone()).collect();
     let keys: Vec<&str> = fields.iter().map(String::as_str).collect();
     let back = crate::Back;
@@ -168,7 +160,7 @@ fn attach(images: &[Image], mut files: Vec<(String, io::Result<Vec<u8>>)>) -> Re
 /// The images a prompt the server handed on carries itself, as attachments; refused when one is missing.
 pub(crate) fn carried(action: &Action) -> Result<Vec<Attachment>, Explained> {
     use base64::Engine;
-    let images = images_of(action);
+    let images = action.images();
     let files = (images.iter())
         .filter_map(|image| {
             let data = base64::engine::general_purpose::STANDARD

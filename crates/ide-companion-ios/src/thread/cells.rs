@@ -387,13 +387,7 @@ fn todos(mtm: MainThreadMarker, text: &str) -> Retained<UIView> {
 /// The quiet line above a thread whose older entries were left out (E406).
 fn trimmed(mtm: MainThreadMarker) -> Retained<UIView> {
     let dim = UIColor::secondaryLabelColor();
-    let words = label(
-        mtm,
-        t("Ältere Einträge sind auf dem Mac"),
-        &Text::Footnote.font(),
-        &dim,
-        0,
-    );
+    let words = label(mtm, t("Ältere Einträge fehlen hier"), &Text::Footnote.font(), &dim, 0);
     stack(
         mtm,
         &[&symbol(mtm, "clock.arrow.circlepath", &dim, Text::Footnote), &words],

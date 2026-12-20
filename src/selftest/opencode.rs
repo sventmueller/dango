@@ -247,7 +247,7 @@ fn rewind(key: AgentKey) {
     }
     soon(
         "OpenCode reverts and the session resumes",
-        || {
+        move || {
             let sent = std::fs::read_to_string(log()).unwrap_or_default();
             let lines: Vec<&str> = sent.lines().collect();
             let commit = lines.iter().position(|l| l.contains("/revert/commit"));
@@ -255,7 +255,7 @@ fn rewind(key: AgentKey) {
                 lines[at..]
                     .iter()
                     .any(|l| l.contains(r#""path":"/api/session/ses_test""#))
-            })
+            }) && tab_of(key).is_some_and(|tab| tab.probe().is_live())
         },
         move || {
             let sent = std::fs::read_to_string(log()).unwrap_or_default();

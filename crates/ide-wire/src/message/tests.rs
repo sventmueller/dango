@@ -1,553 +1,359 @@
+use serde_json::{Value, json};
+
 use super::*;
+use crate::capability::{ORDERS, WINDOW};
+use crate::{
+    Capabilities, ClientInfo, ClientKind, Earlier, Hello, OLDEST_PROTOCOL, PROTOCOL, Protocols, Reach, SessionEntry,
+    Status, TerminalFront, TerminalProgram, TerminalSpec, Welcome, negotiate,
+};
 
-#[test]
-fn every_message_survives_the_round_trip() {
-    let messages = [
-        Message::Call {
-            id: 7,
-            call: Call::Hello(Hello::new(ClientKind::Mac, "1.2.3")),
-        },
-        Message::Call {
-            id: 8,
-            call: Call::Status,
-        },
-        Message::Reply {
-            id: 8,
-            reply: Reply::Status(Status {
-                instance: "a".into(),
-                version: "1".into(),
-                pid: 4,
-                started: 5,
-                clients: vec![ClientInfo {
-                    kind: ClientKind::Bridge,
-                    version: "1".into(),
-                }],
-                build: "7-8".into(),
-                icloud: None,
-                factory_off: None,
-                running: Some(vec!["claude".into()]),
-                now_ms: Some(1_766_000_000_000),
-            }),
-        },
-        Message::Reply {
-            id: 9,
-            reply: Reply::Refused { reason: "no".into() },
-        },
-        Message::Event {
-            seq: 1,
-            event: Event::Ending,
-        },
-        Message::Event {
-            seq: 2,
-            event: Event::Ask {
-                id: 3,
-                ask: Ask::Diagnostics {
-                    root: "/w".into(),
-                    path: Some("/w/src/main.rs".into()),
-                },
-            },
-        },
-        Message::Call {
-            id: 10,
-            call: Call::Answer {
-                id: 3,
-                answer: Some("[]".into()),
-            },
-        },
-    ];
-    for message in messages {
-        assert_eq!(Message::from_body(&message.to_body()).unwrap(), message);
+fn content(json: &Value) -> Content {
+    Content::of(json).unwrap()
+}
+
+/// The message as JSON.
+fn sent(message: &Message) -> Value {
+    serde_json::from_slice(&message.to_body()).unwrap()
+}
+
+fn came(json: &Value) -> Incoming {
+    Incoming::read(json.to_string().as_bytes())
+}
+
+fn earlier(method: &str) -> Earlier {
+    Earlier {
+        method: method.into(),
+        once: "o".into(),
     }
 }
 
-#[test]
-fn a_status_from_an_older_server_does_not_say_what_runs() {
-    let old = r#"{"instance":"i","version":"1.0.34","pid":1,"started":0,"clients":[]}"#;
-    let status: Status = serde_json::from_str(old).unwrap();
-    assert_eq!(status.running, None);
-}
-
-#[test]
-fn the_handshake_takes_the_newest_protocol_both_speak() {
-    assert_eq!(negotiate(&Hello::new(ClientKind::Cli, "x")), Ok(PROTOCOL));
-    let newer = Hello {
-        protocols: (OLDEST_PROTOCOL, PROTOCOL + 5),
-        ..Hello::new(ClientKind::Mac, "x")
-    };
-    assert_eq!(negotiate(&newer), Ok(PROTOCOL));
-}
-
-#[test]
-fn the_handshake_refuses_a_client_too_new_or_too_old() {
-    let too_new = Hello {
-        protocols: (PROTOCOL + 1, PROTOCOL + 2),
-        ..Hello::new(ClientKind::Mac, "x")
-    };
-    assert_eq!(
-        negotiate(&too_new).map_err(|error| error.to_string()),
-        Err(format!(
-            "client speaks protocols {}–{}, server {OLDEST_PROTOCOL}–{PROTOCOL}",
-            PROTOCOL + 1,
-            PROTOCOL + 2
-        ))
-    );
-    let backwards = Hello {
-        protocols: (2, 1),
-        ..Hello::new(ClientKind::Mac, "x")
-    };
-    assert!(negotiate(&backwards).is_err());
-}
-
-/// The variants of [`Call`], which [`variant`] numbers.
-const VARIANTS: usize = 48;
-
-/// The variant's place in [`network_rights`]; without a wildcard, a new variant fails to compile here too.
-fn variant(call: &Call) -> usize {
-    match call {
-        Call::Hello(_) => 0,
-        Call::Status => 1,
-        Call::Shutdown => 2,
-        Call::Restart => 3,
-        Call::OpenTerminal(_) => 4,
-        Call::Attach { .. } => 5,
-        Call::Resize { .. } => 6,
-        Call::Terminals => 7,
-        Call::CloseTerminal { .. } => 8,
-        Call::StartSession(_) => 9,
-        Call::Session { .. } => 10,
-        Call::SessionHandle { .. } => 11,
-        Call::EndSession { .. } => 12,
-        Call::Sessions => 13,
-        Call::Answer { .. } => 14,
-        Call::PairingCode => 15,
-        Call::Devices => 16,
-        Call::RevokeDevice { .. } => 17,
-        Call::Network => 18,
-        Call::SetNetwork(_) => 19,
-        Call::PairDevice { .. } => 20,
-        Call::NotOverNetwork { .. } => 21,
-        Call::ReportWorkspaces(_) => 22,
-        Call::Workspaces => 23,
-        Call::CreateWorkspace(_) => 24,
-        Call::RemoveWorkspace { .. } => 25,
-        Call::RenameWorkspace { .. } => 26,
-        Call::MoveWorkspace { .. } => 27,
-        Call::TrustWorkspace { .. } => 28,
-        Call::BrowseFolders { .. } => 29,
-        Call::CompanionSnapshot => 30,
-        Call::CompanionThread { .. } => 31,
-        Call::CompanionCommand(_) => 32,
-        Call::CompanionBridge => 33,
-        Call::Factory(_) => 34,
-        Call::StartSessionOnce { .. } => 35,
-        Call::SessionOnce { .. } => 36,
-        Call::SessionHandleOnce { .. } => 37,
-        Call::SessionList => 38,
-        Call::Ping => 39,
-        Call::Tabs { .. } => 40,
-        Call::OpenTab(_) => 41,
-        Call::StartTab { .. } => 42,
-        Call::CloseTab { .. } => 43,
-        Call::RenameTab { .. } => 44,
-        Call::MoveTab { .. } => 45,
-        Call::RegisterTab(_) => 46,
-        Call::RestartIfIdle => 47,
+fn open() -> Call {
+    Call::OpenTerminal {
+        spec: spec(),
+        once: "o".into(),
     }
 }
 
-/// Every variant once, with the rights it had when the mapping was made explicit (E321).
-fn network_rights() -> Vec<(Call, Reach)> {
-    let spec = TerminalSpec {
+fn spec() -> TerminalSpec {
+    TerminalSpec {
         program: TerminalProgram::LoginShell("/bin/zsh".into()),
         cwd: "/".into(),
         columns: 80,
         rows: 24,
-        env: Vec::new(),
+        env: vec![("PATH".into(), "/bin".into())],
         shell_integration: false,
         ssh_integration: false,
         scrollback: 0,
         name: None,
-    };
-    let settings = crate::NetworkSettings {
-        listen: crate::Listen::Automatic,
-        port: 7341,
-    };
-    let any = Reach::Anywhere;
+    }
+}
+
+const ANY: Reach = Reach::Anywhere;
+
+/// The variants of [`Call`] that belong to the connection, the server and its terminals.
+fn first_calls() -> Vec<(&'static str, Call, Reach)> {
     vec![
-        (Call::Hello(Hello::new(ClientKind::Phone, "1")), any),
-        (Call::Status, any),
-        (Call::Shutdown, any),
-        (Call::Restart, any),
-        (Call::OpenTerminal(spec), any),
+        ("connection/hello", Call::Hello(Hello::new(ClientKind::Phone, "1")), ANY),
+        ("connection/ping", Call::Ping, ANY),
+        ("connection/after", Call::After(earlier("session/start")), ANY),
+        ("server/status", Call::Status, ANY),
+        ("server/shutdown", Call::Shutdown, ANY),
+        ("server/restart", Call::Restart { if_idle: true }, ANY),
+        ("terminal/list", Call::Terminals, ANY),
+        ("terminal/open", open(), ANY),
         (
+            "terminal/attach",
             Call::Attach {
                 id: 1,
                 columns: 80,
                 rows: 24,
             },
-            any,
+            ANY,
         ),
         (
+            "terminal/resize",
             Call::Resize {
                 id: 1,
                 columns: 80,
                 rows: 24,
             },
-            any,
+            ANY,
         ),
-        (Call::Terminals, any),
-        (Call::CloseTerminal { id: 1 }, any),
-        (Call::StartSession("{}".into()), any),
+        ("terminal/close", Call::CloseTerminal { id: 1 }, ANY),
+    ]
+}
+
+fn session_calls() -> Vec<(&'static str, Call, Reach)> {
+    vec![
+        ("session/list", Call::SessionList, ANY),
         (
+            "session/start",
+            Call::StartSession {
+                launch: content(&json!({})),
+                once: "o".into(),
+            },
+            ANY,
+        ),
+        (
+            "session/state",
             Call::Session {
                 id: 1,
-                command: "{}".into(),
+                command: content(&json!("state")),
+                once: None,
             },
-            any,
+            ANY,
         ),
         (
+            "session/conversation",
             Call::SessionHandle {
                 id: 1,
-                call: "{}".into(),
+                call: content(&json!("session_id")),
+                once: Some("o".into()),
             },
-            any,
+            ANY,
         ),
-        (Call::EndSession { id: 1 }, any),
-        (Call::Sessions, any),
-        (Call::Answer { id: 1, answer: None }, any),
-        (Call::PairingCode, Reach::Local("pairing")),
-        (Call::Devices, Reach::Local("the list of devices")),
-        (Call::RevokeDevice { id: "d".into() }, Reach::Local("revoking a device")),
-        (Call::Network, Reach::Local("the network settings")),
-        (Call::SetNetwork(settings), Reach::Local("the network settings")),
-        (Call::PairDevice { name: "x".into() }, Reach::Local("pairing")),
-        (Call::NotOverNetwork { call: "pairing".into() }, any),
-        (Call::ReportWorkspaces("{}".into()), any),
-        (Call::Workspaces, any),
-    ]
-    .into_iter()
-    .chain(workspace_rights())
-    .chain([
-        (Call::CompanionSnapshot, any),
-        (Call::CompanionThread { session: "1".into() }, any),
-        (Call::CompanionCommand("{}".into()), any),
-        (Call::CompanionBridge, any),
-        (Call::Factory("{}".into()), any),
-    ])
-    .chain(session_rights())
-    .collect()
-}
-
-/// The calls about sessions under a client's id, which go anywhere.
-fn session_rights() -> Vec<(Call, Reach)> {
-    let any = Reach::Anywhere;
-    vec![
+        ("session/end", Call::EndSession { id: 1 }, ANY),
         (
-            Call::StartSessionOnce {
-                key: "k".into(),
-                launch: "{}".into(),
-            },
-            any,
+            "orders/running",
+            Call::addon(ORDERS, &json!({"method": "running"})).unwrap(),
+            ANY,
         ),
-        (
-            Call::SessionOnce {
-                id: 1,
-                command: "{}".into(),
-                once: "c".into(),
-            },
-            any,
-        ),
-        (
-            Call::SessionHandleOnce {
-                id: 1,
-                call: "{}".into(),
-                once: "c".into(),
-            },
-            any,
-        ),
-        (Call::SessionList, any),
-        (Call::Ping, any),
-    ]
-    .into_iter()
-    .chain(tab_rights())
-    .collect()
-}
-
-fn tab_rights() -> Vec<(Call, Reach)> {
-    let any = Reach::Anywhere;
-    vec![
-        (Call::Tabs { workspace: None }, any),
-        (
-            Call::OpenTab(crate::NewTab {
-                key: "k".into(),
-                workspace: "w".into(),
-                opening: crate::Opening::Terminal { spec: None },
-                title: None,
-                at: None,
-            }),
-            any,
-        ),
-        (
-            Call::StartTab {
-                key: "k".into(),
-                tab: "t".into(),
-                launch: None,
-            },
-            any,
-        ),
-        (Call::CloseTab { tab: "t".into() }, any),
-        (
-            Call::RenameTab {
-                tab: "t".into(),
-                title: "x".into(),
-                revision: 1,
-            },
-            any,
-        ),
-        (
-            Call::MoveTab {
-                tab: "t".into(),
-                to: 0,
-                revision: 1,
-            },
-            any,
-        ),
-        (
-            Call::RegisterTab(crate::KnownTab {
-                workspace: "w".into(),
-                kind: crate::TabKind::Terminal,
-                title: "t".into(),
-                agent: None,
-                conversation: None,
-                session: None,
-                terminal: None,
-                launch: None,
-                key: None,
-            }),
-            any,
-        ),
-        (Call::RestartIfIdle, any),
     ]
 }
 
-/// The calls about the list of workspaces, which go anywhere.
-fn workspace_rights() -> Vec<(Call, Reach)> {
-    let any = Reach::Anywhere;
-    vec![
-        (
-            Call::CreateWorkspace(crate::NewWorkspace {
-                folder: "app".into(),
-                name: None,
-                make_folder: false,
-                trust: false,
-            }),
-            any,
-        ),
-        (
-            Call::RemoveWorkspace {
-                id: "w".into(),
-                stop: false,
-            },
-            any,
-        ),
-        (
-            Call::RenameWorkspace {
-                id: "w".into(),
-                name: "n".into(),
-                revision: 1,
-            },
-            any,
-        ),
-        (
-            Call::MoveWorkspace {
-                id: "w".into(),
-                to: 0,
-                revision: 1,
-            },
-            any,
-        ),
-        (
-            Call::TrustWorkspace {
-                id: "w".into(),
-                trusted: true,
-            },
-            any,
-        ),
-        (Call::BrowseFolders { folder: None }, any),
-    ]
-}
-
-#[test]
-fn every_call_keeps_the_network_rights_it_had() {
-    let rights = network_rights();
-    let places: Vec<usize> = rights.iter().map(|(call, _)| variant(call)).collect();
-    assert_eq!(places, (0..VARIANTS).collect::<Vec<_>>(), "each variant once, in order");
-    for (call, reach) in rights {
-        assert_eq!(call.reach(), reach, "{call:?}");
-    }
-}
-
-#[test]
-fn the_workspace_calls_and_answers_survive_the_round_trip() {
-    let entry = crate::WorkspaceEntry {
-        id: "0123".into(),
-        folder: "/home/dev/app".into(),
-        name: "app".into(),
-        shown: "~/app".into(),
-        trusted: true,
-        trusted_on_phone: true,
+fn tab_calls() -> Vec<(&'static str, Call, Reach)> {
+    let opened = crate::NewTab {
+        once: "o".into(),
+        workspace: "w".into(),
+        opening: crate::Opening::Terminal { spec: None },
+        title: None,
+        at: Some(0),
     };
-    let messages = [
-        Message::Call {
-            id: 1,
-            call: Call::CreateWorkspace(crate::NewWorkspace {
-                folder: "code/app".into(),
-                name: Some("App".into()),
-                make_folder: true,
-                trust: true,
-            }),
-        },
-        Message::Reply {
-            id: 1,
-            reply: Reply::Workspace(entry.clone()),
-        },
-        Message::Reply {
-            id: 2,
-            reply: Reply::Workspaces(crate::WorkspaceList {
-                revision: 3,
-                workspaces: vec![entry],
-            }),
-        },
-        Message::Reply {
-            id: 3,
-            reply: Reply::Busy(vec!["claude".into()]),
-        },
-        Message::Reply {
-            id: 4,
-            reply: Reply::Stale(9),
-        },
-        Message::Event {
-            seq: 1,
-            event: Event::WorkspacesChanged { revision: 4 },
-        },
-    ];
-    for message in messages {
-        assert_eq!(Message::from_body(&message.to_body()).unwrap(), message);
+    let known = crate::KnownTab {
+        workspace: "w".into(),
+        kind: crate::TabKind::Terminal,
+        title: "t".into(),
+        agent: None,
+        conversation: None,
+        session: None,
+        terminal: Some(3),
+        launch: None,
+        opened_once: None,
+    };
+    let started = Call::StartTab {
+        once: "o".into(),
+        tab: "t".into(),
+        launch: None,
+    };
+    let renamed = Call::RenameTab {
+        tab: "t".into(),
+        title: "x".into(),
+        revision: 1,
+    };
+    let moved = Call::MoveTab {
+        tab: "t".into(),
+        to: 0,
+        revision: 1,
+    };
+    vec![
+        ("tab/list", Call::Tabs { workspace: None }, ANY),
+        ("tab/open", Call::OpenTab(opened), ANY),
+        ("tab/start", started, ANY),
+        ("tab/close", Call::CloseTab { tab: "t".into() }, ANY),
+        ("tab/rename", renamed, ANY),
+        ("tab/move", moved, ANY),
+        ("tab/register", Call::RegisterTab(known), ANY),
+    ]
+}
+
+fn tab_call(method: &str) -> Call {
+    let mut calls = tab_calls().into_iter();
+    calls
+        .find(|(name, ..)| *name == method)
+        .map(|(_, call, _)| call)
+        .unwrap()
+}
+
+fn workspace_calls() -> Vec<(&'static str, Call, Reach)> {
+    let id = || "w".to_owned();
+    let new = crate::NewWorkspace {
+        folder: "app".into(),
+        name: None,
+        make_folder: false,
+        trust: false,
+    };
+    let renamed = Call::RenameWorkspace {
+        id: id(),
+        name: "n".into(),
+        revision: 1,
+    };
+    let moved = Call::MoveWorkspace {
+        id: id(),
+        to: 0,
+        revision: 1,
+    };
+    let trusted = Call::TrustWorkspace {
+        id: id(),
+        trusted: true,
+    };
+    vec![
+        ("workspace/list", Call::Workspaces, ANY),
+        ("workspace/create", Call::CreateWorkspace(new), ANY),
+        ("workspace/remove", Call::RemoveWorkspace { id: id(), stop: true }, ANY),
+        ("workspace/rename", renamed, ANY),
+        ("workspace/move", moved, ANY),
+        ("workspace/trust", trusted, ANY),
+        ("workspace/folders", Call::BrowseFolders { folder: None }, ANY),
+    ]
+}
+
+fn local_calls() -> Vec<(&'static str, Call, Reach)> {
+    let enrolled = Call::EnrollDevice {
+        name: "x".into(),
+        public: "k".into(),
+        kind: crate::DeviceKind::Phone,
+        replaces: Vec::new(),
+        allowed: None,
+    };
+    let settings = crate::NetworkSettings {
+        listen: crate::Listen::Automatic,
+        port: 7341,
+    };
+    let network = Reach::Local("the network settings");
+    vec![
+        ("device/list", Call::Devices, Reach::Local("the list of devices")),
+        ("device/code", Call::PairingCode, Reach::Local("pairing")),
+        ("device/enroll", enrolled, Reach::Local("pairing")),
+        (
+            "device/revoke",
+            Call::RevokeDevice { id: "d".into() },
+            Reach::Local("revoking a device"),
+        ),
+        ("network/status", Call::Network, network),
+        ("network/set", Call::SetNetwork(settings), network),
+    ]
+}
+
+/// Every variant once but [`Call::Unknown`], with its method and the rights it had when the mapping was made explicit
+/// (E321).
+fn calls() -> Vec<(&'static str, Call, Reach)> {
+    [
+        first_calls(),
+        session_calls(),
+        tab_calls(),
+        workspace_calls(),
+        local_calls(),
+    ]
+    .concat()
+}
+
+#[test]
+fn every_call_is_a_request_of_its_method_and_reads_as_it_was_sent() {
+    for (method, call, reach) in calls() {
+        let message = Message::Call { id: 7, call };
+        let json = sent(&message);
+        assert_eq!(json["jsonrpc"], "2.0");
+        assert_eq!(json["method"], method);
+        assert!(json.get("params").is_none_or(Value::is_object), "{json}");
+        let Message::Call { call, .. } = message else { return };
+        assert_eq!(call.reach(), reach, "{method}");
+        let subject = method.split_once('/').map(|(subject, _)| subject);
+        let needed = subject.filter(|subject| !matches!(*subject, "connection" | "server"));
+        assert_eq!(call.needs(), needed, "a capability is named as its subject");
+        assert_eq!(came(&json), Incoming::Call { id: 7, call: Ok(call) });
     }
-    let older: Call = serde_json::from_str(r#"{"call":"remove_workspace","with":{"id":"w"}}"#).unwrap();
+}
+
+#[test]
+fn params_that_are_not_needed_may_be_missing_and_new_ones_are_skipped() {
+    let read = |json: Value| match came(&json) {
+        Incoming::Call { call: Ok(call), .. } => call,
+        other => panic!("{other:?}"),
+    };
+    let request =
+        |method: &str, params: Value| read(json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}));
+    assert_eq!(request("server/status", json!({"deeply": true})), Call::Status);
+    assert_eq!(request("server/restart", json!({})), Call::Restart { if_idle: false });
+    let listed = read(json!({"jsonrpc": "2.0", "id": 1, "method": "tab/list"}));
+    assert_eq!(listed, Call::Tabs { workspace: None });
     assert_eq!(
-        older,
-        Call::RemoveWorkspace {
-            id: "w".into(),
-            stop: false
-        }
+        request("terminal/close", json!({"terminal": 3, "gently": true})),
+        Call::CloseTerminal { id: 3 }
     );
 }
 
 #[test]
-fn only_newer_clients_hear_that_the_workspaces_changed() {
-    assert_eq!(
-        Event::WorkspacesChanged { revision: 1 }.protocol(),
-        crate::WORKSPACES_PROTOCOL
-    );
-    assert_eq!(Event::Ending.protocol(), OLDEST_PROTOCOL);
-    const { assert!(crate::WORKSPACES_PROTOCOL <= PROTOCOL) };
-}
-
-#[test]
-fn a_broken_body_is_an_error_not_a_panic() {
-    assert!(Message::from_body(b"{\"type\":\"call\"").is_err());
-    assert!(Message::from_body(b"{\"type\":\"nonsense\"}").is_err());
-}
-
-#[test]
-fn the_calls_with_a_clients_id_and_their_replies_survive_the_round_trip() {
-    let messages = [
-        Message::Call {
-            id: 1,
-            call: Call::StartSessionOnce {
-                key: "k".into(),
-                launch: "{}".into(),
-            },
-        },
-        Message::Call {
-            id: 2,
-            call: Call::SessionOnce {
-                id: 5,
-                command: "\"state\"".into(),
-                once: "c-1".into(),
-            },
-        },
-        Message::Call {
-            id: 3,
-            call: Call::SessionHandleOnce {
-                id: 5,
-                call: "\"is_ready\"".into(),
-                once: "c-2".into(),
-            },
-        },
-        Message::Call {
-            id: 4,
-            call: Call::SessionList,
-        },
-        Message::Call {
-            id: 5,
-            call: Call::Ping,
-        },
-        Message::Reply {
-            id: 5,
-            reply: Reply::Pong { instance: "i".into() },
-        },
-        Message::Reply {
-            id: 4,
-            reply: Reply::SessionList(vec![SessionEntry {
-                id: 5,
-                resume: Some("r".into()),
-                parked: true,
-            }]),
-        },
-        Message::Reply {
-            id: 2,
-            reply: Reply::Running,
-        },
-        Message::Reply {
-            id: 2,
-            reply: Reply::Unclear { reason: "x".into() },
-        },
-        Message::Reply {
-            id: 6,
-            reply: Reply::Malformed { reason: "y".into() },
-        },
-    ];
-    for message in messages {
-        assert_eq!(Message::from_body(&message.to_body()).unwrap(), message);
+fn an_unknown_method_is_named_and_one_whose_params_do_not_fit_is_refused_by_its_id() {
+    for unknown in ["tab/paint", "dance", "session/"] {
+        let read = came(&json!({"jsonrpc": "2.0", "id": 9, "method": unknown, "params": {"x": 1}}));
+        let call = Ok(Call::Unknown(unknown.into()));
+        assert_eq!(read, Incoming::Call { id: 9, call });
     }
-    const { assert!(SESSIONS_PROTOCOL <= PROTOCOL) };
+    let broken = came(&json!({"jsonrpc": "2.0", "id": 9, "method": "session/end", "params": {"session": "one"}}));
+    let Incoming::Call { id: 9, call: Err(why) } = broken else {
+        panic!("{broken:?}");
+    };
+    assert!(why.is(refusal::MALFORMED) && why.reason.contains("one"), "{why}");
 }
 
 #[test]
-fn a_call_or_reply_that_does_not_fit_is_told_by_its_id() {
-    let call = br#"{"type":"call","id":9,"call":{"call":"from_the_future"}}"#;
-    let (id, reason) = unreadable_call(call).expect("a call with an id");
-    assert_eq!(id, 9);
-    assert!(reason.contains("from_the_future"), "{reason}");
-    assert_eq!(unreadable_reply(call), None, "it is no reply");
-    let reply = br#"{"type":"reply","id":4,"reply":{"reply":"from_the_future"}}"#;
-    assert_eq!(unreadable_reply(reply).map(|(id, _)| id), Some(4));
-    let fine = Message::Call {
-        id: 1,
-        call: Call::Ping,
-    }
-    .to_body();
-    assert_eq!(unreadable_call(&fine), None, "a call that fits is no case");
-    assert_eq!(
-        unreadable_call(b"not json"),
-        None,
-        "without an id there is no one to answer"
-    );
+fn a_subject_of_nobody_known_belongs_to_an_add_on() {
+    let request = json!({"jsonrpc": "2.0", "id": 1, "method": "org.example.holograms/show", "params": {"at": [1.50]}});
+    let Incoming::Call { call: Ok(call), .. } = came(&request) else {
+        panic!("a call");
+    };
+    assert_eq!(call.needs(), Some("org.example.holograms"));
+    let Call::Addon { call: shown, .. } = &call else {
+        panic!("{call:?}");
+    };
+    assert_eq!(shown.text(), r#"{"method":"show","params":{"at":[1.5]}}"#);
+    assert_eq!(sent(&Message::Call { id: 1, call }), request);
+    let event = json!({"jsonrpc": "2.0", "method": "window/report_again"});
+    let expected = Event::Addon {
+        addon: WINDOW.into(),
+        event: content(&json!({"method": "report_again"})),
+    };
+    assert_eq!(came(&event), Incoming::Event(expected.clone()));
+    assert_eq!(sent(&Message::Event(expected)), event);
 }
 
-fn tab_entry() -> crate::TabEntry {
+#[test]
+fn a_frame_without_a_message_is_refused_for_what_it_is() {
+    for (body, code) in [
+        ("{\"jsonrpc\":\"2.0\"", refusal::NO_JSON),
+        ("no json", refusal::NO_JSON),
+        ("[]", refusal::INVALID),
+        (
+            r#" [{"jsonrpc":"2.0","id":1,"method":"connection/ping"}]"#,
+            refusal::INVALID,
+        ),
+        (r#"{"jsonrpc":"2.0","id":1}"#, refusal::INVALID),
+        (
+            r#"{"jsonrpc":"1.0","id":1,"method":"connection/ping"}"#,
+            refusal::INVALID,
+        ),
+        (r#"{"id":1,"method":"connection/ping"}"#, refusal::INVALID),
+        (
+            r#"{"jsonrpc":"2.0","id":"a","method":"connection/ping"}"#,
+            refusal::INVALID,
+        ),
+        (r#"{"jsonrpc":"2.0","result":{}}"#, refusal::INVALID),
+    ] {
+        let read = Incoming::read(body.as_bytes());
+        assert!(
+            matches!(&read, Incoming::Invalid(why) if why.is(code)),
+            "{body}: {read:?}"
+        );
+    }
+    let refused = Message::Refused(Refusal::coded(refusal::INVALID, "x"));
+    assert_eq!(
+        sent(&refused),
+        json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32600, "message": "x", "data": {"code": "invalid"}}})
+    );
+    assert!(matches!(came(&sent(&refused)), Incoming::Refused(_)));
+}
+
+fn tab() -> crate::TabEntry {
     crate::TabEntry {
         id: "t1".into(),
         kind: crate::TabKind::Agent,
@@ -557,103 +363,296 @@ fn tab_entry() -> crate::TabEntry {
         session: Some(SERVER_SESSIONS + 1),
         terminal: None,
         trusted: false,
-        key: Some("k".into()),
+        once: Some("k".into()),
+    }
+}
+
+/// A call with an answer and the fields of its result.
+fn answers() -> Vec<(Call, Reply, &'static [&'static str])> {
+    let terminal = crate::TerminalInfo {
+        id: 3,
+        cwd: "/".into(),
+        title: "zsh".into(),
+        front: TerminalFront::Agent("claude".into()),
+        password: false,
+        running: true,
+        name: None,
+        pid: 4,
+    };
+    let terminals = crate::TerminalList {
+        revision: 2,
+        terminals: vec![terminal],
+    };
+    let opened = crate::OpenedTerminal { id: 3, pid: 4 };
+    let session = SessionEntry {
+        id: 5,
+        resume: Some("r".into()),
+        title: Some("Fix".into()),
+        parked: true,
+    };
+    let sessions = crate::SessionList {
+        revision: 7,
+        sessions: vec![session],
+    };
+    let list = crate::TabList {
+        workspace: "w".into(),
+        revision: 2,
+        tabs: vec![tab()],
+        epoch: "e1".into(),
+    };
+    let welcome = Welcome::new("i", "1", PROTOCOL, Capabilities::core());
+    let workspaces = crate::WorkspaceList {
+        revision: 3,
+        workspaces: Vec::new(),
+    };
+    let orders = Call::addon(ORDERS, &json!({"method": "running"})).unwrap();
+    vec![
+        (Call::Ping, Reply::Pong { instance: "i".into() }, &["instance"]),
+        (
+            Call::After(earlier("session/start")),
+            Reply::Started { session: 4 },
+            &["session"],
+        ),
+        (
+            Call::After(earlier("terminal/open")),
+            Reply::Terminal(opened),
+            &["pid", "terminal"],
+        ),
+        (Call::After(earlier("orders/new")), Reply::Answer(None), &[]),
+        (Call::Shutdown, Reply::Done, &[]),
+        (Call::Terminals, Reply::Terminals(terminals), &["revision", "terminals"]),
+        (
+            Call::Attach {
+                id: 3,
+                columns: 80,
+                rows: 24,
+            },
+            Reply::Attached { protocol: PROTOCOL },
+            &["protocol"],
+        ),
+        (open(), Reply::Terminal(opened), &["pid", "terminal"]),
+        (
+            Call::SessionList,
+            Reply::SessionList(sessions),
+            &["revision", "sessions"],
+        ),
+        (Call::Tabs { workspace: None }, Reply::Tabs(vec![list]), &["workspaces"]),
+        (
+            Call::Workspaces,
+            Reply::Workspaces(workspaces),
+            &["revision", "workspaces"],
+        ),
+        (
+            Call::Devices,
+            Reply::Devices(crate::DeviceList::default()),
+            &["devices", "revision"],
+        ),
+        (orders, Reply::Answer(None), &[]),
+        (
+            Call::Hello(Hello::new(ClientKind::Mac, "1")),
+            Reply::Welcome(welcome),
+            &["instance", "protocol", "version"],
+        ),
+    ]
+}
+
+#[test]
+fn a_call_under_a_clients_id_is_asked_after_by_its_method_and_one_without_is_not() {
+    let payload = || content(&json!({}));
+    let once = || "o".to_owned();
+    let new = json!({"method": "new", "params": {"folder": "/w", "once": "o"}});
+    for (call, asked) in [
+        (open(), earlier("terminal/open")),
+        (
+            Call::StartSession {
+                launch: payload(),
+                once: once(),
+            },
+            earlier("session/start"),
+        ),
+        (
+            Call::Session {
+                id: 5,
+                command: content(&json!({"send": {}})),
+                once: Some(once()),
+            },
+            earlier("session/send"),
+        ),
+        (
+            Call::SessionHandle {
+                id: 5,
+                call: content(&json!({"act": "compact"})),
+                once: Some(once()),
+            },
+            earlier("session/compact"),
+        ),
+        (Call::addon(ORDERS, &new).unwrap(), earlier("orders/new")),
+        (tab_call("tab/open"), earlier("tab/open")),
+        (tab_call("tab/start"), earlier("tab/start")),
+    ] {
+        assert_eq!(call.earlier(), Some(asked), "{call:?}");
+    }
+    for call in [
+        Call::Session {
+            id: 5,
+            command: payload(),
+            once: None,
+        },
+        Call::addon(ORDERS, &json!({"method": "running"})).unwrap(),
+        tab_call("tab/register"),
+        Call::Terminals,
+    ] {
+        assert_eq!(call.earlier(), None, "{call:?}");
     }
 }
 
 #[test]
-fn the_tab_calls_their_replies_and_event_survive_the_round_trip() {
-    let entry = tab_entry();
-    assert!(entry.runs());
-    let messages = [
-        Message::Call {
-            id: 1,
-            call: Call::Tabs { workspace: None },
-        },
-        Message::Call {
+fn every_result_is_an_object_and_reads_as_what_its_call_expects() {
+    for (call, reply, fields) in answers() {
+        let json = sent(&Message::Reply {
             id: 2,
-            call: Call::OpenTab(crate::NewTab {
-                key: "k".into(),
-                workspace: "w".into(),
-                opening: crate::Opening::Terminal { spec: None },
-                title: None,
-                at: Some(0),
-            }),
-        },
-        Message::Call {
-            id: 3,
-            call: Call::StartTab {
-                key: "k2".into(),
-                tab: "t1".into(),
-                launch: None,
-            },
-        },
-        Message::Call {
-            id: 4,
-            call: Call::MoveTab {
-                tab: "t1".into(),
-                to: 2,
-                revision: 5,
-            },
-        },
-        Message::Call {
-            id: 5,
-            call: Call::RegisterTab(crate::KnownTab {
-                workspace: "w".into(),
-                kind: crate::TabKind::Terminal,
-                title: "zsh".into(),
-                agent: None,
-                conversation: None,
-                session: None,
-                terminal: Some(3),
-                launch: None,
-                key: Some("k".into()),
-            }),
-        },
-        Message::Reply {
-            id: 1,
-            reply: Reply::Tabs(vec![crate::TabList {
-                workspace: "w".into(),
-                revision: 2,
-                tabs: vec![entry.clone()],
-                reported: true,
-                epoch: "e1".into(),
-            }]),
-        },
-        Message::Reply {
-            id: 2,
-            reply: Reply::Tab(entry),
-        },
-        Message::Event {
-            seq: 1,
-            event: Event::TabsChanged {
+            reply: reply.clone(),
+        });
+        let result = json["result"].as_object().unwrap_or_else(|| panic!("{json}"));
+        for field in fields {
+            assert!(result.contains_key(*field), "{json}");
+        }
+        let Incoming::Reply { id: 2, reply: answered } = came(&json) else {
+            panic!("{json}");
+        };
+        assert_eq!(answered.read(call.expects()).unwrap(), reply);
+    }
+    let other = json!({"jsonrpc": "2.0", "id": 4, "result": null});
+    let Incoming::Reply { id: 4, reply } = came(&other) else {
+        panic!("a result that is null is still one");
+    };
+    assert!(reply.clone().read(Call::Status.expects()).is_err());
+    assert_eq!(reply.read(Call::Shutdown.expects()).unwrap(), Reply::Done);
+}
+
+#[test]
+fn a_refusal_answers_any_call_as_an_error() {
+    let reply = Reply::Refused(Refusal::outdated(9));
+    let json = sent(&Message::Reply {
+        id: 3,
+        reply: reply.clone(),
+    });
+    assert_eq!(json["error"]["data"], json!({"code": "outdated", "revision": 9}));
+    assert!(json.get("result").is_none());
+    let Incoming::Reply { reply: answered, .. } = came(&json) else {
+        panic!("{json}");
+    };
+    assert_eq!(answered.read(Call::Status.expects()).unwrap(), reply);
+}
+
+#[test]
+fn every_event_is_a_notification_of_its_method() {
+    let clients = vec![ClientInfo {
+        kind: ClientKind::Bridge,
+        version: "1".into(),
+    }];
+    let front = Event::TerminalFront {
+        id: 7,
+        front: TerminalFront::Agent("claude".into()),
+        password: false,
+        pid: 42,
+    };
+    for (method, event) in [
+        ("server/clients", Event::Clients { clients }),
+        ("server/ending", Event::Ending),
+        ("terminal/changed", Event::TerminalsChanged { revision: 2 }),
+        ("session/changed", Event::SessionsChanged { revision: 3 }),
+        ("device/changed", Event::DevicesChanged { revision: 4 }),
+        ("terminal/ended", Event::TerminalEnded { id: 7, code: None }),
+        ("terminal/front", front),
+        ("feed/fed", Event::SessionFed { id: 7 }),
+        (
+            "tab/changed",
+            Event::TabsChanged {
                 workspace: "w".into(),
                 revision: 3,
             },
-        },
-    ];
-    for message in messages {
-        assert_eq!(Message::from_body(&message.to_body()).unwrap(), message);
+        ),
+        ("workspace/changed", Event::WorkspacesChanged { revision: 4 }),
+    ] {
+        let json = sent(&Message::Event(event.clone()));
+        assert_eq!((&json["method"], json.get("id")), (&json!(method), None));
+        let subject = method.split_once('/').map(|(subject, _)| subject);
+        assert_eq!(
+            event.needs(),
+            subject.filter(|subject| *subject != "server"),
+            "{method}"
+        );
+        assert_eq!(came(&json), Incoming::Event(event));
     }
-    let older: Call = serde_json::from_str(
-        r#"{"call":"open_tab","with":{"key":"k","workspace":"w","opening":{"agent":{"agent":"codex"}}}}"#,
-    )
-    .unwrap();
+    let newer = json!({"jsonrpc": "2.0", "method": "terminal/front", "params": {
+        "terminal": 7, "front": {"hologram": "x"}, "password": false, "pid": 1}});
     assert!(matches!(
-        older,
-        Call::OpenTab(crate::NewTab {
-            opening: crate::Opening::Agent { launch: None, .. },
-            at: None,
+        came(&newer),
+        Incoming::Event(Event::TerminalFront {
+            front: TerminalFront::Unknown,
             ..
         })
     ));
+    let unknown = json!({"jsonrpc": "2.0", "method": "tab/painted", "params": {}});
+    assert_eq!(came(&unknown), Incoming::Event(Event::Unknown("tab/painted".into())));
+}
+
+#[test]
+fn the_handshake_takes_the_newest_protocol_both_speak() {
+    let speaks = |oldest, newest| Hello {
+        protocols: Protocols { oldest, newest },
+        ..Hello::new(ClientKind::Mac, "x")
+    };
+    assert_eq!(negotiate(&Hello::new(ClientKind::Cli, "x")), Ok(PROTOCOL));
+    assert_eq!(negotiate(&speaks(OLDEST_PROTOCOL, PROTOCOL + 5)), Ok(PROTOCOL));
+    for (oldest, newest) in [(PROTOCOL + 1, PROTOCOL + 2), (1, OLDEST_PROTOCOL - 1), (PROTOCOL, 1)] {
+        let why = negotiate(&speaks(oldest, newest)).unwrap_err();
+        assert!(why.is(refusal::NO_COMMON_PROTOCOL));
+        let words = format!("client speaks protocols {oldest}–{newest}, server {OLDEST_PROTOCOL}–{PROTOCOL}");
+        assert_eq!(why.reason, words);
+    }
+}
+
+#[test]
+fn a_handshake_keeps_what_it_does_not_know_and_a_debug_build_says_such_itself() {
+    let hello: Hello = serde_json::from_value(json!({
+        "kind": "toaster", "version": "1", "protocols": {"oldest": 6, "newest": 9}, "mood": "good",
+        "limits": {"message_bytes": 1000, "warmth": 3},
+    }))
+    .unwrap();
+    assert!(matches!(hello.kind, ClientKind::Unknown(_)));
+    assert_eq!(hello.capabilities, Capabilities::default());
+    assert_eq!(hello.more["mood"], "good");
     assert_eq!(
-        Event::TabsChanged {
-            workspace: "w".into(),
-            revision: 1
-        }
-        .protocol(),
-        crate::TABS_PROTOCOL
+        (hello.limits.message_bytes, hello.limits.silence_ms),
+        (Some(1000), None)
     );
-    const { assert!(crate::TABS_PROTOCOL == PROTOCOL) };
+    assert_eq!(hello.limits.more["warmth"], 3);
+
+    let hello = Hello::new(ClientKind::Mac, "x");
+    let welcome = Welcome::new("i", "1", PROTOCOL, Capabilities::core());
+    for (capabilities, more) in [
+        (&hello.capabilities, &hello.more),
+        (&welcome.capabilities, &welcome.more),
+    ] {
+        let greased = capabilities.names().filter(|name| name.starts_with("grease."));
+        assert_eq!(greased.count(), 1);
+        assert_eq!(more.len(), 1);
+        let is_exact = |value: &serde_json::Value| value.as_u64().is_some_and(|number| number < 1 << 53);
+        assert!(more.values().all(is_exact));
+    }
+    assert!(hello.now_ms.is_some_and(|now| now > 1_700_000_000_000));
+}
+
+#[test]
+fn a_server_that_cannot_tell_what_runs_is_idle_to_no_client() {
+    let status = |running: &[&str], unknown| Status {
+        running: running.iter().map(|name| (*name).to_owned()).collect(),
+        unknown,
+        ..Status::default()
+    };
+    assert!(status(&[], false).is_idle());
+    assert!(!status(&[], true).is_idle());
+    assert!(!status(&["claude"], false).is_idle());
 }

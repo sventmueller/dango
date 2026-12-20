@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Prin ACP nu există autentificare la un server.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Prin ACP un server nu poate fi reconectat.";
 "Eigener Agent" = "Agent propriu";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Agentul nu reacționează la oprire. Opriți-l încă o dată pentru a-l încheia. Următorul mesaj continuă discuția.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Agentul nu reacționează la oprire. Opriți-l încă o dată pentru a-l încheia. Acest agent nu poate continua discuția după aceea; ea rămâne vizibilă.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Agentul a fost încheiat. Următorul mesaj continuă discuția.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Agentul a fost încheiat. Nu poate continua această discuție; următorul mesaj începe una nouă.";
+"Der Agent hat die Nachricht nicht angenommen." = "Agentul nu a acceptat mesajul.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Nu este clar dacă agentul a acceptat mesajul. Verificați discuția înainte de a-l trimite din nou.";

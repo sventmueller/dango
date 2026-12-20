@@ -532,8 +532,8 @@ pub struct State {
 }
 
 impl State {
-    #[cfg(test)]
-    pub(crate) fn load(path: PathBuf) -> State {
+    /// The state kept in the file `path`.
+    pub fn load(path: PathBuf) -> State {
         State {
             store: Store::load(path, STATE_MIGRATIONS),
         }

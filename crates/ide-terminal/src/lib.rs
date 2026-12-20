@@ -34,7 +34,6 @@ pub mod problems;
 mod pty;
 pub mod session;
 pub mod snapshot;
-#[cfg_attr(target_vendor = "apple", expect(unsafe_code, reason = "the sysctl calls of macOS"))]
 mod sys;
 mod tap;
 

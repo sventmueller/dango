@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 
 use ide_agent_core::Joined;
 use ide_core::explain::Explained;
+use ide_core::unknown::reads_unknown_as;
 use serde::{Deserialize, Serialize};
 
 use super::{Driver, Prompt};
@@ -13,9 +14,9 @@ use crate::feed::Signal;
 use crate::id::{SubscriberId, TurnId};
 use crate::turn::Outcome;
 
-/// Where the prompt of a turn stands.
+/// Where the prompt of a turn stands; what a newer version added reads as waiting, so the prompt does not go out again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum Delivery {
     /// It waits for the turn before it, for the session to take prompts or for its checkpoint.
     Waiting,
@@ -28,6 +29,8 @@ pub enum Delivery {
     /// The session knows no such turn, or no longer remembers it.
     Unknown,
 }
+
+reads_unknown_as!(Delivery, |_| Delivery::Waiting);
 
 /// How many turns the driver remembers the delivery of.
 const REMEMBERED: usize = 256;
@@ -81,7 +84,7 @@ impl Deliveries {
         }
     }
 
-    fn set(&mut self, turn: TurnId, delivery: Delivery) {
+    pub(super) fn set(&mut self, turn: TurnId, delivery: Delivery) {
         if let Some((_, slot)) = self.recent.iter_mut().find(|(known, _)| *known == turn) {
             *slot = delivery;
         }
@@ -114,40 +117,23 @@ impl Driver {
     pub(super) fn joined(&mut self, joined: Joined) -> TurnId {
         self.next_turn += 1;
         let turn = TurnId(self.next_turn);
-        match joined {
-            Joined::Taken(id) => self.deliveries.settled(turn, Delivery::Sent(id)),
-            Joined::Held(key) => {
-                self.deliveries.waiting(turn);
-                self.held.push((turn, key));
+        let waits = match joined {
+            Joined::Taken(id) => {
+                self.deliveries.settled(turn, Delivery::Sent(id));
+                false
             }
-        }
+            Joined::Held(_) => {
+                self.deliveries.waiting(turn);
+                true
+            }
+        };
+        self.handing.hand(turn, &self.backend, (false, waits));
         turn
     }
 
-    /// Counts the prompts the agent took since as sent.
-    pub(super) fn settle_held(&mut self) {
-        let (backend, deliveries) = (&self.backend, &mut self.deliveries);
-        self.held.retain(|(turn, key)| {
-            let held = backend.holds(key);
-            if !held {
-                deliveries.set(*turn, Delivery::Sent(None));
-            }
-            held
-        });
-    }
-
-    /// The turn of the message the last [`Driver::steer`] sent, where it still waited for the agent then.
+    /// The turn the message the last [`Driver::steer`] sent is known by.
     pub fn steered(&self) -> Option<TurnId> {
         self.steered
-    }
-
-    /// Takes the prompt of `turn` back while it still waits, as one whose caller could not keep it; its delivery
-    /// then reads cancelled, and no signal tells of it, since the caller hears of it through its own answer.
-    pub fn withdraw(&mut self, turn: TurnId) -> Option<Prompt> {
-        let at = self.queue.iter().position(|(waiting, _)| *waiting == turn)?;
-        let (_, prompt) = self.queue.remove(at)?;
-        self.deliveries.set(turn, Delivery::Cancelled);
-        Some(prompt)
     }
 
     /// Changes with every start of the driver, also of a released session that starts again.
@@ -157,56 +143,52 @@ impl Driver {
 
     /// The subscriber taken under `key`, made now unless it is there; a repeated key starts its feed again from the
     /// snapshot instead of adding a second subscriber (E428).
-    pub fn subscribe_as(&mut self, key: &str) -> SubscriberId {
+    pub(crate) fn subscribe_as(&mut self, key: &str) -> SubscriberId {
         self.feeds.subscribe_as(key)
     }
 
-    /// What waits for `subscriber`, emptied, as a delta for a copy in another process with where it stands; `None`
-    /// for one that unsubscribed.
-    pub fn take_marked(&mut self, subscriber: SubscriberId) -> Option<Marked> {
+    /// What waits for `subscriber`, emptied, for a copy in another process, with only the additions to the texts that
+    /// copy holds (E462); the `whole` thread for a copy that missed a batch. `None` for one that unsubscribed.
+    pub(crate) fn take_grown(&mut self, subscriber: SubscriberId, whole: bool) -> Option<Marked> {
         let thread = self.shared_thread();
-        let (batch, mark) = self.feeds.take_marked(subscriber, &thread)?;
-        Some(Marked::of(batch, mark))
-    }
-
-    /// The whole thread for `subscriber` with the control events that wait, for a copy that missed a batch.
-    pub fn take_whole(&mut self, subscriber: SubscriberId) -> Option<Marked> {
-        let thread = self.shared_thread();
-        let (batch, mark) = self.feeds.take_whole(subscriber, &thread)?;
-        Some(Marked {
-            delta: crate::Delta::Whole(batch),
-            mark,
-        })
+        self.feeds.take_grown(subscriber, whole, &thread)
     }
 
     /// Hands `changes` and `signals` to the subscribers, noting what they say about the prompts first.
-    pub(super) fn publish(&mut self, changes: &[ide_thread::Change], signals: &[Signal]) -> Vec<SubscriberId> {
+    pub(crate) fn publish(&mut self, changes: &[ide_thread::Change], signals: &[Signal]) -> Vec<SubscriberId> {
         self.deliveries.hear(signals);
         self.feeds.publish(changes, signals)
     }
-
-    /// Whether `prompt` finds room behind the prompts that wait.
-    pub(super) fn has_room(&self, prompt: &Prompt) -> bool {
-        if self.queue.is_empty() {
-            return true;
-        }
-        let waiting: usize = self.queue.iter().map(|(_, waiting)| weight(waiting)).sum();
-        self.queue.len() < MAX_QUEUED && waiting + weight(prompt) <= MAX_QUEUED_BYTES
-    }
 }
 
-/// A number that differs for every driver started, also across restarts of the process.
+/// Whether `prompt` finds room behind those that wait in `queue`.
+pub(super) fn has_room(queue: &VecDeque<(TurnId, Prompt)>, prompt: &Prompt) -> bool {
+    if queue.is_empty() {
+        return true;
+    }
+    let waiting: usize = queue.iter().map(|(_, waiting)| weight(waiting)).sum();
+    queue.len() < MAX_QUEUED && waiting + weight(prompt) <= MAX_QUEUED_BYTES
+}
+
+/// A number that differs for every driver started, also across restarts of the process; in microseconds, as nanoseconds
+/// do not fit the whole numbers a JavaScript client reads.
 pub(super) fn new_generation() -> u64 {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
-    u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)
+    u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::turn::TurnEnd;
+
+    #[test]
+    fn a_generation_is_a_number_every_client_reads_exactly() {
+        let generation = new_generation();
+        assert!(generation > 1_700_000_000_000_000 && generation < ide_core::json::LARGEST_NUMBER);
+    }
 
     fn ended(turn: u64, outcome: Outcome) -> Signal {
         Signal::TurnEnded(TurnEnd {

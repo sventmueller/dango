@@ -22,7 +22,10 @@ fn every_user_command_of_the_views_becomes_the_runtimes() {
         (InputKind::Approve(id()), Command::Approve(id())),
         (
             InputKind::CommentSpec(id(), "shorter".into()),
-            Command::CommentSpec(id(), "shorter".into()),
+            Command::CommentSpec {
+                order: id(),
+                text: "shorter".into(),
+            },
         ),
         (InputKind::DiffOpened(id()), Command::DiffOpened(id())),
         (
@@ -65,15 +68,24 @@ fn every_user_command_of_the_views_becomes_the_runtimes() {
         ),
         (
             InputKind::BackToBuilder(id(), "again".into()),
-            Command::BackToBuilder(id(), "again".into()),
+            Command::BackToBuilder {
+                order: id(),
+                text: "again".into(),
+            },
         ),
         (
             InputKind::ChangeCriteria(id(), "- one\n".into()),
-            Command::ChangeCriteria(id(), "- one\n".into()),
+            Command::ChangeCriteria {
+                order: id(),
+                text: "- one\n".into(),
+            },
         ),
         (
             InputKind::ChangeOption(id(), OptionChange::Scope(vec!["src".into()])),
-            Command::ChangeOption(id(), OptionChange::Scope(vec!["src".into()])),
+            Command::ChangeOption {
+                order: id(),
+                change: OptionChange::Scope(vec!["src".into()]),
+            },
         ),
         (InputKind::ByHand(id()), Command::ByHand(id())),
         (InputKind::BackToLeitstand(id()), Command::BackToLeitstand(id())),

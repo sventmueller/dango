@@ -6,7 +6,6 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use ide_core::explain::Explained;
 use ide_server::{Client, SessionOutcome, TabOpening};
 use ide_session::{LaunchError, PortableLaunch};
 use ide_ui_agent::Unreached;
@@ -37,7 +36,13 @@ pub(super) fn start(
         TabStart::Open { workspace, agent } => match launch.resume.clone() {
             None => Ask::Open(workspace, agent),
             Some(resume) => {
-                let there = Way::running(&*client, &resume, READ).filter(|there| !known.contains(there));
+                let there = match Way::running(&*client, &resume, READ) {
+                    Ok(there) => there.filter(|there| !known.contains(there)),
+                    Err(why) => {
+                        done(((Start::from(why), None), None));
+                        return Step::Done;
+                    }
+                };
                 let resumed = KnownTab {
                     workspace,
                     kind: TabKind::Agent,
@@ -46,8 +51,8 @@ pub(super) fn start(
                     conversation: Some(resume),
                     session: there,
                     terminal: None,
-                    launch: serde_json::to_string(&launch).ok(),
-                    key: Some(key.clone()),
+                    launch: ide_wire::Content::of(&launch).ok(),
+                    opened_once: Some(key.clone()),
                 };
                 match client.register_tab(&resumed, COMMAND) {
                     Ok(entry) => Ask::Start(entry.id),
@@ -60,7 +65,7 @@ pub(super) fn start(
         },
     };
     let asked = Arc::clone(&client);
-    calls::asking(
+    calls::asking_then(
         move || {
             let outcome = match &ask {
                 Ask::Start(id) => asked.start_tab(&key, id, Some(&launch), COMMAND),
@@ -74,16 +79,21 @@ pub(super) fn start(
             };
             settled(outcome)
         },
-        move |outcome| match outcome {
-            Ok(Ok(entry)) => match entry.session {
-                Some(there) => done((super::routed::opened_there(&client, there, &feed), Some(entry))),
-                None => done((
-                    (Start::Refused(LaunchError::Untrusted(String::new())), None),
-                    Some(entry),
-                )),
-            },
-            Ok(Err(reason)) => done(((Start::Refused(LaunchError::Start(reason.0)), None), None)),
-            Err(why) => done(((Start::from(why), None), None)),
+        move |outcome| {
+            let (start, entry) = match outcome {
+                Ok(Ok(entry)) => match entry.session {
+                    Some(there) => {
+                        return super::routed::opened_there(client, there, feed, move |started| {
+                            done((started, Some(entry)));
+                        });
+                    }
+                    None => (Start::Refused(LaunchError::Untrusted(String::new())), Some(entry)),
+                },
+                Ok(Err(reason)) => (Start::Refused(reason), None),
+                Err(why) => (Start::from(why), None),
+            };
+            done(((start, None), entry));
+            Step::Done
         },
         calls::ASKS,
     )
@@ -98,7 +108,7 @@ pub(crate) enum TerminalAsk {
 }
 
 /// What became of a terminal tab's open or start: the server's tab, its refusal, or why it did not answer.
-pub(crate) type Answered = Result<Result<TabEntry, Explained>, Unreached>;
+pub(crate) type Answered = Result<Result<TabEntry, LaunchError>, Unreached>;
 
 /// Asks `ask` of `client`'s server under `key` on a lane of its own, again under the key while the server still makes
 /// the tab; `done` hears it. Whether a lane took it.
@@ -142,15 +152,17 @@ enum Ask {
 
 /// What an open's or start's outcome means; `None` while asking again under the same key may tell more. A refusal
 /// keeps the server's reason.
-fn settled(outcome: SessionOutcome<TabEntry>) -> Option<Result<Result<TabEntry, Explained>, Unreached>> {
+fn settled(outcome: SessionOutcome<TabEntry>) -> Option<Answered> {
     match outcome {
         SessionOutcome::Answered(entry) => Some(Ok(Ok(entry))),
-        SessionOutcome::Refused(reason) => Some(Ok(Err(Explained(reason)))),
+        SessionOutcome::Refused(reason) => Some(Ok(Err(LaunchError::Start(reason)))),
+        SessionOutcome::Untrusted(reason) => Some(Ok(Err(LaunchError::Untrusted(reason)))),
         SessionOutcome::Absent => Some(Err(Unreached::Gone)),
-        SessionOutcome::Running | SessionOutcome::Unanswered => None,
+        SessionOutcome::Running | SessionOutcome::Unanswered | SessionOutcome::Busy(_) => None,
         SessionOutcome::Unclear(_) => Some(Err(Unreached::Unknowable)),
         SessionOutcome::NotSent => Some(Err(Unreached::Unreachable)),
-        SessionOutcome::Unsupported(_) | SessionOutcome::Unreadable(_) => Some(Err(Unreached::Mismatch)),
+        SessionOutcome::Unsupported(why) => Some(Err(calls::not_taken(&why))),
+        SessionOutcome::Unreadable(_) => Some(Err(Unreached::Mismatch)),
     }
 }
 
@@ -281,7 +293,7 @@ mod tests {
         assert_eq!(again.id, entry.id, "asking again under the key opens no second tab");
         let started = asked(&client, TerminalAsk::Start(entry.id.clone()), "k2");
         assert!(
-            matches!(started, Ok(Err(_))),
+            matches!(started, Ok(Err(LaunchError::Untrusted(_)))),
             "a tab in an untrusted folder does not start"
         );
     }
@@ -290,10 +302,14 @@ mod tests {
     fn a_refused_open_keeps_the_servers_reason_and_one_still_made_is_asked_again() {
         assert_eq!(
             settled(SessionOutcome::Refused("no".into())),
-            Some(Ok(Err(Explained("no".into()))))
+            Some(Ok(Err(LaunchError::Start("no".into()))))
         );
         assert!(settled(SessionOutcome::Running).is_none());
         assert!(settled(SessionOutcome::Unanswered).is_none());
+        assert!(
+            settled(SessionOutcome::Busy("full".into())).is_none(),
+            "it did not run now (E473)"
+        );
         assert_eq!(settled(SessionOutcome::NotSent), Some(Err(Unreached::Unreachable)));
         assert!(matches!(Start::from(Unreached::Unanswered), Start::Unclear));
         assert!(matches!(Start::from(Unreached::Gone), Start::NotTaken));

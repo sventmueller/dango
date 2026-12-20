@@ -44,7 +44,7 @@ pub fn probe(bytes: &[u8]) {
 pub fn status(bytes: &[u8]) {
     let printed = String::from_utf8_lossy(bytes);
     if let Some(running) = running_of(&printed) {
-        let idle = running.running.as_ref().is_some_and(Vec::is_empty);
+        let idle = !running.unknown && running.running.is_empty();
         assert_eq!(running.idle(), idle, "{running:?}");
     }
     if let Ok(setup) = serde_json::from_str::<Setup>(printed.trim()) {

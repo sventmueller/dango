@@ -149,7 +149,7 @@ impl Launch {
 /// Writes the words of an order's launch error.
 pub(crate) fn describe(error: &LaunchError, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match error {
-        LaunchError::NoRole(path) => write!(f, "{path:?} takes no role in work orders: it has no sandbox"),
+        LaunchError::NoRole { path } => write!(f, "{path:?} takes no role in work orders: it has no sandbox"),
         LaunchError::Unsupported { path, missing } => write!(f, "{path:?} offers no {missing}"),
         LaunchError::Folder { folder, worktree } => write!(
             f,
@@ -229,6 +229,7 @@ mod tests {
             options: Vec::new(),
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         }
     }
 
@@ -240,12 +241,14 @@ mod tests {
             tool_call: "c1".into(),
             items: Vec::new(),
             state: RequestState::Pending,
+            answered_by: None,
         };
         let plan = PlanApproval {
             request_id: Some("p1".into()),
             tool_call: "c2".into(),
             plan: "Do it".into(),
             state: RequestState::Pending,
+            answered_by: None,
         };
         let with_o1 = OrderRule { refuse_outside: true };
         assert_eq!(

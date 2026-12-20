@@ -68,36 +68,9 @@ pub(super) fn run(controller: &WindowController) {
             text: "Title".into(),
         },
     );
-    adopt_shown(controller);
     check(
         "the iPhone's CI and order commands reach the window, and one for a workspace this Mac lacks is refused",
         unknown.iter().any(|line| line.starts_with("refused")),
         format!("{heard:?} {unknown:?}"),
-    );
-}
-
-/// A session the server opened for the iPhone that a tab of the window already shows is not opened again.
-fn adopt_shown(controller: &WindowController) {
-    let tabs = ide_ui_agent::of_workspace(controller);
-    let (Some(folder), Some(session)) = (
-        controller.folder().project_root(),
-        tabs.first().and_then(|tab| tab.session_id()),
-    ) else {
-        return super::give_up(NAME, "the window shows an AI tab with its session");
-    };
-    crate::companion::server::adopt(
-        controller.context(),
-        &ide_companion::Adopt::Agent {
-            folder,
-            agent: "claude".into(),
-            session,
-            title: String::new(),
-        },
-    );
-    let after = ide_ui_agent::of_workspace(controller).len();
-    check(
-        "a session the server opened that a tab already shows is not opened again",
-        after == tabs.len(),
-        format!("{} → {after}", tabs.len()),
     );
 }

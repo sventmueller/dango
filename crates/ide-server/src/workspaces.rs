@@ -3,19 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
-use ide_wire::{Call, FolderList, Reply};
+use ide_core::actor::Actor;
+use ide_wire::{Call, FolderList, Reply, refusal};
 use splat_i18n::{t, tf};
 
+use crate::agents::Caller;
 use crate::hub::Hub;
 use crate::tabs::owned::{Asker, Refusal};
 
-/// Answers `call`, one of the calls about the list, from a client.
-pub(crate) fn answer(hub: &Hub, call: Call) -> Reply {
-    answer_from(hub, call, Asker::Client)
-}
-
-/// Answers `call` from `from`.
-pub(crate) fn answer_from(hub: &Hub, call: Call, from: Asker) -> Reply {
+/// Answers `call`, one of the calls about the list, from `from`.
+pub(crate) fn answer_from(hub: &Hub, call: Call, from: &Asker) -> Reply {
     match call {
         Call::Workspaces => Reply::Workspaces(hub.tabs().list()),
         Call::CreateWorkspace(new) => match hub.tabs().create(new, &ide_core::paths::home(), from) {
@@ -30,12 +27,12 @@ pub(crate) fn answer_from(hub: &Hub, call: Call, from: Asker) -> Reply {
             }
             Err(refusal) => refused(refusal),
         },
-        Call::RemoveWorkspace { id, stop } => remove(hub, &id, stop),
+        Call::RemoveWorkspace { id, stop } => remove(hub, &id, stop, &from.actor),
         Call::RenameWorkspace { id, name, revision } => done(hub.tabs().rename(&id, &name, revision)),
         Call::MoveWorkspace { id, to, revision } => done(hub.tabs().move_to(&id, to, revision)),
         Call::TrustWorkspace { id, trusted } => match hub.tabs().set_trusted(&id, trusted, from) {
             Ok(folder) => {
-                if trusted {
+                if trusted && hub.tabs().trusts(&folder) {
                     run_orders(hub, &folder);
                 }
                 Reply::Done
@@ -43,9 +40,7 @@ pub(crate) fn answer_from(hub: &Hub, call: Call, from: Asker) -> Reply {
             Err(refusal) => refused(refusal),
         },
         Call::BrowseFolders { folder } => browse(&ide_core::paths::home(), folder.as_deref()),
-        _ => Reply::Refused {
-            reason: "not a call about the workspaces".into(),
-        },
+        _ => Reply::refused("not a call about the workspaces"),
     }
 }
 
@@ -58,11 +53,12 @@ fn done(result: Result<(), Refusal>) -> Reply {
 
 fn refused(refusal: Refusal) -> Reply {
     match refusal {
-        Refusal::Stale(revision) => Reply::Stale(revision),
-        Refusal::Unknown => Reply::Refused {
-            reason: t("Den Arbeitsbereich gibt es auf dem Server nicht mehr.").to_owned(),
-        },
-        Refusal::Refused(reason) => Reply::Refused { reason },
+        Refusal::Stale(revision) => Reply::Refused(ide_wire::Refusal::outdated(revision)),
+        Refusal::Unknown => Reply::refused_as(
+            refusal::GONE,
+            t("Den Arbeitsbereich gibt es auf dem Server nicht mehr."),
+        ),
+        Refusal::Refused(reason) => Reply::refused(reason),
     }
 }
 
@@ -72,38 +68,71 @@ fn run_orders(hub: &Hub, folder: &Path) {
         ide_leitstand::wire::Call::Attach(folder.to_path_buf()),
         ide_leitstand::wire::Call::TrustChanged(folder.to_path_buf()),
     ] {
-        if let Ok(call) = serde_json::to_string(&call) {
-            hub.factory_call(0, call, Box::new(|_| {}));
-        }
+        hub.factory_call(call, Box::new(|_| {}));
     }
 }
 
 /// Takes the workspace `id` off the list. Its terminals and agent sessions end first, which only `stop` allows; its
 /// running orders are never ended here, since they hold worktrees the user decides about in the factory.
-fn remove(hub: &Hub, id: &str, stop: bool) -> Reply {
+fn remove(hub: &Hub, id: &str, stop: bool, by: &Actor) -> Reply {
     let Some(workspace) = hub.tabs().find(id) else {
         return refused(Refusal::Unknown);
     };
-    let orders = hub.orders_running_in(&workspace.folder);
+    let Some(orders) = hub.orders_running_in(&workspace.folder) else {
+        return unknown_work();
+    };
     if !orders.is_empty() {
-        return Reply::Refused {
-            reason: tf(
-                "Es laufen noch Aufträge: {}. Halte sie zuerst in der Software Factory an.",
-                &[&orders.join(", ")],
-            ),
-        };
+        return Reply::refused(tf(
+            "Es laufen noch Aufträge: {}. Halte sie zuerst in der Software Factory an.",
+            &[&orders.join(", ")],
+        ));
     }
-    let work = Work::of(hub, &workspace);
+    let Some(work) = Work::of(hub, &workspace) else {
+        return unknown_work();
+    };
     if !work.is_empty() && !stop {
-        return Reply::Busy(work.names());
+        return Reply::Refused(ide_wire::Refusal::in_use(work.names()));
+    }
+    // The sessions go first: where they cannot end, nothing else of the workspace has ended either.
+    if !end_sessions(hub, &work.agents, by) {
+        return Reply::refused_as(
+            refusal::BUSY,
+            t(
+                "Die Agenten des Arbeitsbereichs ließen sich nicht beenden. Er bleibt deshalb auf dem Server; versuche es gleich noch einmal.",
+            ),
+        );
     }
     for terminal in &work.terminals {
         hub.terminals().close(terminal.0);
     }
-    for agent in &work.agents {
-        hub.agents().end(agent.0, Box::new(|_| {}));
-    }
     done(hub.tabs().remove(id).map(|_| ()))
+}
+
+/// The answer while nobody can tell what runs in a workspace, which then stays with everything in it.
+fn unknown_work() -> Reply {
+    Reply::refused_as(
+        refusal::BUSY,
+        t(
+            "Der Server konnte nicht feststellen, was im Arbeitsbereich noch läuft. Es wurde nichts beendet; versuche es gleich noch einmal.",
+        ),
+    )
+}
+
+/// Ends the sessions `agents` names for `by`; whether the agents' thread confirmed each.
+fn end_sessions(hub: &Hub, agents: &[(u64, String)], by: &Actor) -> bool {
+    let (tell, heard) = std::sync::mpsc::channel();
+    for (id, _) in agents {
+        let tell = tell.clone();
+        let answer = move |reply| {
+            let _ = tell.send(reply);
+        };
+        hub.agents().end_by(Caller::server(by), *id, Box::new(answer));
+    }
+    let until = std::time::Instant::now() + hub.agents().patience();
+    agents.iter().all(|_| {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        matches!(heard.recv_timeout(left), Ok(Reply::Done))
+    })
 }
 
 /// What runs in a workspace: terminals and agent sessions by their number and name.
@@ -113,8 +142,9 @@ struct Work {
 }
 
 impl Work {
-    /// The terminals and sessions a tab of `workspace` shows or that started in its folder.
-    fn of(hub: &Hub, workspace: &crate::tabs::Workspace) -> Work {
+    /// The terminals and sessions a tab of `workspace` shows or that started in its folder; `None` when the agents'
+    /// thread did not say which sessions run.
+    fn of(hub: &Hub, workspace: &crate::tabs::Workspace) -> Option<Work> {
         let folder = &workspace.folder;
         let tabbed_terminal =
             |id: u64| (workspace.tabs.iter()).any(|tab| tab.backing == ide_companion::Backing::Terminal(id));
@@ -129,17 +159,11 @@ impl Work {
             })
             .collect();
         let tabbed_agent = |id: u64| workspace.tabs.iter().any(|tab| tab.session == Some(id));
-        let agents = (crate::cloud::state::agents(hub).into_iter())
+        let agents = (crate::cloud::state::running(hub)?.into_iter())
             .filter(|agent| agent.thread.cwd().starts_with(folder) || tabbed_agent(agent.id))
-            .map(|agent| {
-                let name = match agent.thread.title() {
-                    "" => agent.thread.agent().to_owned(),
-                    title => title.to_owned(),
-                };
-                (agent.id, name)
-            })
+            .map(|agent| (agent.id, crate::cloud::state::name_of(&agent.thread)))
             .collect();
-        Work { terminals, agents }
+        Some(Work { terminals, agents })
     }
 
     fn is_empty(&self) -> bool {
@@ -168,22 +192,14 @@ pub(crate) fn browse(home: &Path, folder: Option<&Path>) -> Reply {
         },
     );
     let Ok(folder) = std::fs::canonicalize(&asked) else {
-        return Reply::Refused {
-            reason: t("Den Ordner gibt es nicht.").to_owned(),
-        };
+        return Reply::refused_as(refusal::NO_FOLDER, t("Den Ordner gibt es nicht."));
     };
     if !folder.starts_with(&home) {
-        return Reply::Refused {
-            reason: t("Wählbar sind nur Ordner im Home-Ordner.").to_owned(),
-        };
+        return Reply::refused_as(refusal::NO_FOLDER, t("Wählbar sind nur Ordner im Home-Ordner."));
     }
     let folders = match inside(&folder) {
         Ok(folders) => folders,
-        Err(error) => {
-            return Reply::Refused {
-                reason: error.to_string(),
-            };
-        }
+        Err(error) => return Reply::refused(error.to_string()),
     };
     let parent = (folder != home)
         .then(|| folder.parent().map(Path::to_path_buf))

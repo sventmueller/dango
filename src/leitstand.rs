@@ -72,6 +72,26 @@ impl Back {
     }
 }
 
+#[cfg(test)]
+impl Runtime {
+    /// Gives a test's context [`Back::unbound`], so work that carries the way back starts and its answers go nowhere.
+    pub(crate) fn unbind(&self) {
+        let _ = self.back.set(Back::unbound());
+    }
+}
+
+#[cfg(test)]
+impl Back {
+    /// A way back that leads nowhere, for a test of what needs no context.
+    pub(crate) fn unbound() -> Back {
+        // SAFETY: off the main thread `with` never gets at the value, and the clone below keeps it from being dropped.
+        let mtm = unsafe { MainThreadMarker::new_unchecked() };
+        let back = Back(Arc::new(MainThreadBound::new(Weak::new(), mtm)));
+        let _: &Back = Box::leak(Box::new(back.clone()));
+        back
+    }
+}
+
 /// Binds the runtime and the way back to `cx`, which holds them, once, as the app starts.
 pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     let runtime = cx.leitstand_runtime();
@@ -84,6 +104,7 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
         Arc::new(crate::host::LeitstandServices {
             secrets: cx.secrets().store(),
         }),
+        0,
         mtm,
     );
     if runtime.remote.served() {
@@ -228,7 +249,10 @@ fn opened_or(missed: impl FnOnce() + 'static) -> impl FnOnce(Option<std::rc::Rc<
 
 /// Opens the AI tab on the session of `order` in the server's factory, once the factory named it (E430).
 fn attach_server_tab(cx: &AppContext, window: WindowId, root: &Path, order: &OrderId, missed: impl FnOnce() + 'static) {
-    let call = ide_leitstand::wire::Call::OrderSession(root.to_path_buf(), order.clone());
+    let call = ide_leitstand::wire::Call::OrderSession {
+        root: root.to_path_buf(),
+        order: order.clone(),
+    };
     let root = root.to_path_buf();
     remote::call_then(cx, call, move |cx, answer| {
         let found = answer
@@ -261,10 +285,7 @@ fn attach_found(
                 remote::host_factory_sessions(cx.back(), slot),
             )
         }
-        false => (
-            SessionId::new(found.id + remote::FACTORY_SESSIONS),
-            remote::factory_sessions(cx.back()),
-        ),
+        false => (SessionId::new(found.id), remote::factory_sessions(cx.back())),
     };
     let attach = ide_ui_agent::Attach {
         session,
@@ -310,14 +331,17 @@ pub(crate) fn activity(cx: &AppContext, root: &Path) -> Vec<(String, ide_factory
     if remote::served_at(cx, root) {
         return remote::read(cx, &ide_leitstand::wire::Call::Activity(root.to_path_buf()))
             .answer()
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |ide_leitstand::wire::Working(sessions)| sessions);
     }
     ide_leitstand::SessionAccess(cx.leitstand()).activity(root)
 }
 
 /// Stops the turn of the session `key` of an order of `root`, from the activity view.
 pub(crate) fn stop_turn(cx: &AppContext, root: &Path, key: &ide_factory::SessionKey) {
-    let call = ide_leitstand::wire::Call::StopTurn(key.clone());
+    let call = ide_leitstand::wire::Call::StopTurn {
+        key: key.clone(),
+        once: remote::new_id(),
+    };
     if remote::is_remote(root) {
         if let Some(there) = remote::there(cx, root) {
             remote::tell_there(cx, there, call);

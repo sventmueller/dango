@@ -25,6 +25,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ide_core::json::{As, Time};
 use serde::{Deserialize, Serialize};
 
 use crate::diff::FileDiff;
@@ -102,6 +103,7 @@ pub struct Checkpoint {
     pub commit: CommitId,
     /// The caller's label, on one line.
     pub label: String,
+    #[serde(with = "As::<Time>")]
     pub(crate) created: SystemTime,
     pub kind: CheckpointKind,
     /// Whether the turn it started has ended.

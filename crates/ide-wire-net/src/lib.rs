@@ -2,32 +2,43 @@
 //! tailnet or an ssh tunnel speaks TLS 1.3 with a certificate of its own, which the device pins at pairing; the
 //! device's first frame proves its key, bound to this very TLS session, before a single `ide-wire` message passes.
 //!
-//! Pairing needs a short code the server shows. The code never crosses the wire: both sides run SPAKE2 with it, bound
+//! Pairing needs a short code the server shows. The code never crosses the wire: both sides run CPace with it, bound
 //! to the TLS session as well, so a machine in the middle neither learns it nor gets a key, and every wrong guess
 //! costs one of a few attempts.
 //!
 //! After [`dial::open`] or [`admit::admit`] the conversation goes on unencrypted over one end of a Unix socket pair,
 //! which [`pump`] joins to the TLS connection, so the code above the socket stays the same for every transport.
 //!
+//! A device proves an Ed25519 key pair whose private half never leaves it by what TLS 1.3 has for that, a client
+//! certificate (docs/phase-32.md, E466): the server asks for one, takes any self-signed one whose holder signs the
+//! handshake, and looks the SHA-256 of its SubjectPublicKeyInfo up in its list of devices. A device from before that
+//! shows none and proves the key it shares with the server as before, and a server from before that never asks. A
+//! machine in the middle can hide neither, since the pinned certificate signs the handshake the request is part of; a
+//! pairing, which pins nothing yet, fails there, as its code is bound to the session.
+//!
 //! The crate knows nothing of `ide-core`, so the iPhone app builds it as well.
 
 #![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 
-#[cfg(feature = "server")]
+#[cfg(any(feature = "server", test))]
 pub mod admit;
+#[cfg(any(feature = "server", test))]
+mod deadline;
 pub mod dial;
 mod frame;
+pub mod keys;
 pub mod opening;
 mod pump;
 mod tls;
 
 pub use frame::{read_frame, read_frame_up_to, write_frame};
-pub use opening::{Credentials, Key, Paired};
+pub use keys::{DeviceKey, DeviceKeys, KeyPair, PublicKey, Secret};
+pub use opening::{Credentials, Key};
 pub use pump::pump;
 pub use rustls;
-pub use tls::{Fingerprint, Pin, PinVerifier, client_config, exporter};
-#[cfg(feature = "server")]
+pub use tls::{Fingerprint, Pin, PinVerifier, exporter};
+#[cfg(any(feature = "server", test))]
 pub use tls::{ServerIdentity, server_config, write_private};
 
 /// The port a server listens at unless its settings name another.

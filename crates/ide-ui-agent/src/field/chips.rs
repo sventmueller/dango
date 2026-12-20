@@ -125,6 +125,10 @@ pub(crate) fn chip_name(cwd: &Path, attachment: &Attachment) -> (String, &'stati
             "text.cursor",
         ),
         Attachment::External { label, .. } => (label.clone(), "globe"),
+        Attachment::Unknown(_) => (
+            t("Dieser Eintrag braucht eine neuere Version der App.").to_string(),
+            "questionmark.square.dashed",
+        ),
     }
 }
 

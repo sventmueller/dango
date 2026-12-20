@@ -1,6 +1,6 @@
 //! Releases an idle Claude CLI while retaining its conversation and composer in the tab.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
@@ -33,6 +33,8 @@ pub(super) struct Parking {
     /// Whether the tab's session was lost as its server no longer runs it, as after the server started again, so the
     /// tab starts it again as the server's tab and joins it once the server runs that tab (F1).
     lost: Cell<bool>,
+    /// The session the tab rests on while it sleeps in its server (E453).
+    asleep: RefCell<Option<crate::Sleeper>>,
 }
 
 impl Parking {
@@ -54,6 +56,7 @@ impl Parking {
     /// The tab's session is to start: a restored tab no longer waits for it.
     pub(super) fn undefer(&self) {
         self.deferred.set(false);
+        self.asleep.take();
     }
 
     /// The tab's session starts: its released CLI is forgotten.
@@ -193,7 +196,7 @@ impl Parking {
     /// Opens a restored Claude session as a parked one: its conversation read from the transcript, in a remote
     /// workspace from the machine there once its connection is open, its CLI started only once the tab comes to the
     /// front or gets a prompt. Other agents start at once, as does one whose session the registry still runs, such as
-    /// the server across the app's quit (E291).
+    /// the server across the app's quit (E291), unless it sleeps there, when the tab rests on it (E453).
     pub(crate) fn start_parked(&self, tab: &AgentTab) {
         let Some(sessions) = tab.launcher.sessions().cloned() else {
             return self.open_parked(tab);
@@ -202,11 +205,11 @@ impl Parking {
         let asked = sessions.clone();
         sessions.when_ready(Box::new(move || {
             let Some(tab) = me.upgrade() else { return };
-            let kept = (tab.state.borrow().resume()).is_some_and(|resume| asked.keeps(&resume.session));
-            if kept {
-                tab.launcher.start(&tab);
-            } else {
-                tab.parking.open_parked(&tab);
+            let resume = tab.state.borrow().resume().map(|resume| resume.session.clone());
+            match resume {
+                Some(resume) if tab.parking.rest(&tab, &*asked, &resume) => {}
+                Some(resume) if asked.keeps(&resume) => tab.launcher.start(&tab),
+                _ => tab.parking.open_parked(&tab),
             }
         }));
     }
@@ -327,5 +330,8 @@ pub fn server_tab_runs(tab: &AgentTab) {
     }
 }
 
+mod resting;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+pub use resting::{server_tab_rests, session_needed, session_rested, session_rests, session_shown};

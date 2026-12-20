@@ -16,6 +16,8 @@ use ide_session::{
     AgentPath, End, Launch, LaunchError, Order, Outcome, PathKind, Prompt, Registry, RequestKind, Role, Script,
     ScriptTurn, SendError, SessionId, Signal, Step, UserChoices, UserRule, Verdict,
 };
+#[cfg(feature = "own-agent")]
+use ide_session::{Command, Reply};
 use ide_thread::{Answer, Decision, EntryKind, Lane, Notice, RequestState, Status, UserMessage};
 use serde_json::{Value, json};
 use support::{Harness, claude, claude_read, folder, git_env, logged, recorded, stand_in, stand_in_env, waiting};
@@ -354,12 +356,14 @@ fn opencode_acp_and_paths_without_an_allow_list_take_no_order_and_start_nothing(
     };
     assert_eq!(
         refused(&mut registry, opencode, order(&scratch, None)),
-        Some(LaunchError::NoRole(PathKind::OpenCode))
+        Some(LaunchError::NoRole {
+            path: PathKind::OpenCode
+        })
     );
     let acp = ide_acp::Launch::new("gemini", "Gemini CLI", &missing, Vec::new(), Vec::new(), &*scratch);
     assert_eq!(
         refused(&mut registry, AgentPath::Acp(Box::new(acp)), order(&scratch, None)),
-        Some(LaunchError::NoRole(PathKind::Acp))
+        Some(LaunchError::NoRole { path: PathKind::Acp })
     );
     let mut online = order(&scratch, None);
     online.allowed_domains = vec!["crates.io".into()];
@@ -448,6 +452,14 @@ fn the_own_agent_works_on_an_order_under_the_orders_policy_and_ends_its_turns_ty
     );
     let second = send(&mut harness, session, Prompt::new("Again"));
     assert!(matches!(harness.end_of(watcher, second).outcome, Outcome::Failed(_)));
+    let driver = harness.registry.get_mut(session).unwrap();
+    for set in [
+        Command::SetModel("another".to_owned().into()),
+        Command::SetEffort(Some("high".into())),
+        Command::SetEffort(None),
+    ] {
+        assert!(matches!(driver.apply(set), Reply::Applied(Ok(()))));
+    }
     let _ = UserRule;
 }
 

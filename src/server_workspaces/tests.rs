@@ -13,7 +13,7 @@ fn entry(id: &str, folder: &str) -> WorkspaceEntry {
         name: id.to_owned(),
         shown: folder.to_owned(),
         trusted: false,
-        trusted_on_phone: false,
+        trusted_by: None,
     }
 }
 
@@ -125,13 +125,11 @@ fn a_row_keeps_its_id_and_leads_back_to_its_workspace() {
 
 #[test]
 fn a_refusal_carries_the_servers_reason_and_a_lost_server_is_unreachable() {
-    let refused = asks::answer(Ok(Reply::Refused {
-        reason: "no".to_owned(),
-    }));
-    assert_eq!(refused, Err(Failure::Refused("no".to_owned())));
+    let refused = asks::answer(Ok(Reply::refused("no")));
+    assert_eq!(refused, Err(Failure::Refused("no".into())));
     assert_eq!(
-        asks::answer(Err(CallError::Refused("busy".to_owned()))),
-        Err(Failure::Refused("busy".to_owned()))
+        asks::answer(Err(CallError::Refused("busy".into()))),
+        Err(Failure::Refused("busy".into()))
     );
     assert_eq!(asks::answer(Err(CallError::Expired)), Err(Failure::Unreachable));
     assert_eq!(asks::answer(Err(CallError::Closed)), Err(Failure::Unreachable));

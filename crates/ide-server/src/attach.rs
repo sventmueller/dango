@@ -6,7 +6,7 @@ use std::io::{self, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
-use ide_wire::{Call, Endpoint, Message, Reply};
+use ide_wire::{Call, Endpoint, Incoming, Message};
 use rustix::termios::{self, OptionalActions, Termios};
 
 /// How often the size of this program's terminal is compared with what the server knows.
@@ -36,14 +36,10 @@ fn attach(endpoint: &Endpoint, id: u64) -> io::Result<()> {
     )?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let body = ide_process::framing::read(&mut reader)?.ok_or_else(|| io::Error::other("the server hung up"))?;
-    match Message::from_body(&body).map_err(io::Error::other)? {
-        Message::Reply {
-            reply: Reply::Attached, ..
-        } => {}
-        Message::Reply {
-            reply: Reply::Refused { reason },
-            ..
-        } => return Err(io::Error::other(reason)),
+    match Incoming::read(&body) {
+        Incoming::Reply { reply, .. } => {
+            (reply.0).map_err(|why| io::Error::other(why.reason))?;
+        }
         _ => return Err(io::Error::other("unexpected answer")),
     }
     let _raw = Raw::enter();

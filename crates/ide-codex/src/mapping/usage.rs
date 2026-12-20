@@ -144,8 +144,8 @@ pub(crate) fn rate_limits(snapshot: &Value, at: SystemTime) -> Vec<Update> {
             resets_at: number(window, "resetsAt").and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))),
         };
         out.push(Update::RateLimit(limit.clone()));
-        if status != LimitStatus::Allowed {
-            let key = format!("limit:{}:{status:?}", limit.window);
+        if limit.status != LimitStatus::Allowed {
+            let key = format!("limit:{}:{:?}", limit.window, limit.status);
             out.push(put(key, at, EntryKind::Notice(Notice::RateLimit(limit))));
         }
     }
@@ -195,7 +195,10 @@ mod tests {
         let Update::RateLimit(five) = &updates[0] else {
             panic!("{updates:?}")
         };
-        assert_eq!((five.window.as_str(), five.status), ("five_hour", LimitStatus::Warning));
+        assert_eq!(
+            (five.window.as_str(), &five.status),
+            ("five_hour", &LimitStatus::Warning)
+        );
         assert_eq!(five.resets_at, Some(UNIX_EPOCH + Duration::from_secs(100)));
         assert!(matches!(
             &updates[1],

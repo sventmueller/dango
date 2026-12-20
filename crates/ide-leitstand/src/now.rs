@@ -26,7 +26,7 @@ fn by_kind(call: &ToolCall) -> NowStep {
         .iter()
         .find_map(|key| call.input.get(*key).and_then(|v| v.as_str()))
         .map(str::to_string);
-    match (call.kind, path) {
+    match (&call.kind, path) {
         (ToolKind::Edit, Some(path)) => NowStep::Edits(path),
         (ToolKind::Read, Some(path)) => NowStep::Reads(path),
         _ => NowStep::Other(call.title.clone()),

@@ -28,16 +28,27 @@ fn line(id: u64, text: &str) -> Line {
 }
 
 #[test]
-fn a_typed_answer_reads_on_an_older_mac_and_an_older_answer_reads_here() {
-    /// The answer as a Mac before the typed one knew it.
-    #[derive(Deserialize)]
-    enum Older {
-        Answer {
-            session: String,
-            entry: u64,
-            choice: String,
-        },
-    }
+fn a_new_thread_names_its_images_and_reads_and_writes_as_before_without_any() {
+    let new = |images: Vec<Image>| Action::NewThread {
+        workspace: "m-w".into(),
+        agent: "claude".into(),
+        prompt: Some("look".into()),
+        images,
+    };
+    let older = r#"{"new_thread":{"workspace":"m-w","agent":"claude","prompt":"look"}}"#;
+    assert_eq!(from_json::<Action>(older), Some(new(Vec::new())));
+    assert_eq!(to_json(&new(Vec::new())), older);
+    let mut with = new(jpegs([Some("plan".to_owned()), None]));
+    assert_eq!(from_json::<Action>(&to_json(&with)), Some(with.clone()));
+    let fields: Vec<&str> = with.images().iter().map(|image| image.field.as_str()).collect();
+    assert_eq!(fields, ["image0", "image1"]);
+    assert_eq!(with.images_mut().len(), 2);
+    assert_eq!(new(jpegs(vec![None; MAX_IMAGES + 1])).images().len(), MAX_IMAGES);
+    assert!(Action::Stop { session: "s".into() }.images().is_empty());
+}
+
+#[test]
+fn a_typed_answer_survives_its_record_and_an_older_answer_reads() {
     let typed = Action::Answer {
         session: "a-1".into(),
         entry: 4,
@@ -46,10 +57,7 @@ fn a_typed_answer_reads_on_an_older_mac_and_an_older_answer_reads_here() {
         answers: Vec::new(),
         token: "17".into(),
     };
-    let Some(Older::Answer { session, entry, choice }) = from_json(&to_json(&typed)) else {
-        panic!("an older Mac reads it");
-    };
-    assert_eq!((session.as_str(), entry, choice.as_str()), ("a-1", 4, TEXT_CHOICE));
+    assert_eq!(from_json::<Action>(&to_json(&typed)), Some(typed));
     let older = r#"{"Answer":{"session":"a-1","entry":4,"choice":"q0.1"}}"#;
     assert_eq!(
         from_json::<Action>(older),
@@ -62,7 +70,10 @@ fn a_typed_answer_reads_on_an_older_mac_and_an_older_answer_reads_here() {
             token: String::new(),
         })
     );
-    assert_eq!(to_json(&from_json::<Action>(older).expect("reads")), older);
+    assert_eq!(
+        to_json(&from_json::<Action>(older).expect("reads")),
+        r#"{"answer":{"session":"a-1","entry":4,"choice":"q0.1"}}"#
+    );
     let request = r#"{"entry":1,"kind":"Question","title":"t","detail":"","choices":[]}"#;
     let older = from_json::<Request>(request).expect("an older Mac's request");
     assert!(!older.takes_text && older.questions.is_empty());
@@ -264,4 +275,21 @@ fn an_answer_of_an_older_iphone_carries_no_token() {
         panic!("an answer")
     };
     assert!(token.is_empty());
+}
+
+#[test]
+fn records_name_their_kinds_in_one_style_and_those_of_older_versions_read() {
+    fn both<T: serde::de::DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(older: &str, today: &str) {
+        let read: T = from_json(older).expect("the older form reads");
+        assert_eq!(to_json(&read), today);
+        assert_eq!(from_json::<T>(today), Some(read));
+    }
+    both::<crate::Status>(r#""Running""#, r#""running""#);
+    both::<crate::Kind>(r#""Terminal""#, r#""terminal""#);
+    both::<crate::Outcome>(r#"{"Refused":"why"}"#, r#"{"refused":"why"}"#);
+    both::<Action>(r#"{"Stop":{"session":"s"}}"#, r#"{"stop":{"session":"s"}}"#);
+    both::<crate::GitSummary>(
+        r#"{"branch":"main","changes":1,"ahead":0,"behind":0,"lines":[3,4]}"#,
+        r#"{"branch":"main","changes":1,"ahead":0,"behind":0,"lines":{"added":3,"removed":4}}"#,
+    );
 }

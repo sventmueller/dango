@@ -8,8 +8,8 @@ use ide_core::explain::Explained;
 use splat_i18n::t;
 
 use super::carry::{Handled, refused};
-use super::git::{in_git, not_trusted};
-use super::open::place;
+use super::git::in_git;
+use super::open::{not_trusted, place};
 use super::state::Agent;
 use crate::bridge::Identity;
 use crate::hub::Hub;

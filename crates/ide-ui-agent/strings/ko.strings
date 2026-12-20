@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "에이전트가 아직 변경을 확인하지 않았습니다";
 "Der Server führt diese Sitzung nicht mehr." = "서버가 더 이상 이 세션을 실행하지 않습니다.";
 "Der Server ist nicht erreichbar." = "서버에 연결할 수 없습니다.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "서버가 앱보다 오래되었습니다. 전달 여부가 불분명한 메시지는 다시 보내지 않습니다.";
 "Der Server spricht eine andere Protokollversion als diese App." = "서버가 이 앱과 다른 프로토콜 버전을 사용합니다.";
 "Der Thread bietet diesen Modus nicht an." = "스레드에서 이 모드를 제공하지 않습니다.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "세션이 제시간에 응답하지 않았습니다.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "서버가 앱과 맞지 않음";
 "Sitzung fehlt auf dem Server" = "서버에 세션이 없음";
 "{} …" = "{}…";
-"Älterer Server" = "이전 서버";
 "Neu starten" = "재시작";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "세션을 재시작할까요? 백그라운드에서 아직 실행 중인 명령과 에이전트가 종료됩니다.";
+"Dieser Eintrag braucht eine neuere Version der App." = "이 항목에는 더 최신 버전의 앱이 필요합니다.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "메시지를 이 Mac에 저장할 수 없어 보내지 않았습니다. 여유 공간을 확인하고 다시 보내십시오.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "서버가 이 명령을 알지 못합니다. 서버를 업데이트하십시오.";

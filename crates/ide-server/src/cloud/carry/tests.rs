@@ -1,11 +1,13 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use ide_companion::{Backing, Device, Kind};
+use ide_companion::{Backing, Device, Kind, Outcome};
 
 use super::*;
-use crate::cloud::snapshot::tests::{agent, identity, open_terminal, report, start_claude, tab};
+use crate::cloud::snapshot::tests::{
+    agent, claude_stand_in, identity, open_terminal, report, start_claude, start_launch, tab, wait_until,
+};
 
 fn gone_text() -> Handled {
     gone()
@@ -20,7 +22,6 @@ fn shown_hub() -> Arc<Hub> {
     let hub = Hub::new("9.9.9", |_| {});
     hub.tabs().report(
         1,
-        ide_wire::SESSIONS_PROTOCOL,
         report(vec![
             tab("t-1", Kind::Terminal, Backing::Terminal(999)),
             tab("a-1", Kind::Agent, Backing::Agent("conv-1".into())),
@@ -52,17 +53,6 @@ fn what_a_client_has_open_goes_to_that_client_under_its_own_ids() {
             }
         }
     );
-    let close = Action::Close {
-        session: ids.terminal(999),
-    };
-    assert_eq!(
-        carry(&hub, &mac(), &agents, &close),
-        Handled::Forward {
-            connection: 1,
-            action: Action::Close { session: "t-1".into() }
-        },
-        "a shown terminal is closed by its client"
-    );
     let configure = Action::Configure {
         session: ids.agent(5),
         model: Some("opus".into()),
@@ -72,15 +62,20 @@ fn what_a_client_has_open_goes_to_that_client_under_its_own_ids() {
         panic!("a shown session's picker is its client's");
     };
     assert_eq!(action.target(), "a-1");
-    let new_thread = Action::NewThread {
-        workspace: ids.workspace(Path::new("/w/app")),
-        agent: "claude".into(),
-        prompt: None,
+}
+
+#[test]
+fn the_server_closes_a_terminal_a_client_shows() {
+    let hub = shown_hub();
+    let close = Action::Close {
+        session: mac().ids().terminal(999),
     };
-    assert!(matches!(
-        carry(&hub, &mac(), &agents, &new_thread),
-        Handled::Forward { connection: 1, .. }
-    ));
+    assert_eq!(carry(&hub, &mac(), &[], &close), Handled::Done);
+    let tabs = hub.tabs().kept().workspaces[0].tabs.clone();
+    assert!(
+        tabs.iter().all(|tab| tab.backing != Backing::Terminal(999)),
+        "and its tab goes (E438)"
+    );
 }
 
 #[test]
@@ -198,15 +193,11 @@ fn the_servers_own_terminal_takes_lines_and_ctrl_c_and_shows_its_tail() {
     let ids = mac().ids();
     let session = ids.terminal(id);
     assert_eq!(type_line_in(&hub, &session, "hello"), Handled::Done);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let lines = loop {
-        let lines = tail(&hub, &ids, &session).map(|tail| tail.lines).unwrap_or_default();
-        if lines.iter().any(|line| line.contains("hello")) || Instant::now() > deadline {
-            break lines;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    assert!(lines.iter().any(|line| line.contains("hello")), "{lines:?}");
+    let mut lines = Vec::new();
+    wait_until("the typed line shows", || {
+        lines = tail(&hub, &ids, &session).map(|tail| tail.lines).unwrap_or_default();
+        lines.iter().any(|line| line.contains("hello"))
+    });
     assert!(
         !lines.last().is_some_and(|line| line.trim().is_empty()),
         "no blank lines at the end"
@@ -235,7 +226,7 @@ fn the_servers_own_terminal_takes_lines_and_ctrl_c_and_shows_its_tail() {
     assert_eq!(carry(&hub, &mac(), &[], &interrupt), Handled::Done);
     hub.tabs().opened(
         dir.path(),
-        crate::tabs::Tab::pending(Kind::Terminal, "sh", Backing::Terminal(id), None, None),
+        crate::tabs::Tab::new(Kind::Terminal, "sh", Backing::Terminal(id), None, None),
     );
     let close = Action::Close {
         session: session.clone(),
@@ -281,7 +272,7 @@ fn the_servers_own_session_takes_stops_and_refuses_answers_nothing_waits_for() {
     );
     hub.tabs().opened(
         dir.path(),
-        crate::tabs::Tab::pending(Kind::Agent, "Claude", Backing::Agent(String::new()), None, Some(id)),
+        crate::tabs::Tab::new(Kind::Agent, "Claude", Backing::Agent(String::new()), None, Some(id)),
     );
     let close = Action::Close { session };
     assert_eq!(carry(&hub, &mac(), &agents, &close), Handled::Done);
@@ -307,7 +298,7 @@ fn a_switch_of_accounts_goes_to_the_client_that_offers_them_and_leaves_with_it()
         target: "local-accounts".into(),
         agents: Vec::new(),
     });
-    hub.tabs().report(2, ide_wire::SESSIONS_PROTOCOL, offered);
+    hub.tabs().report(2, offered);
     let snapshot = crate::cloud::snapshot::snapshot(&hub, &[], &mac());
     assert_eq!(snapshot.accounts.map(|accounts| accounts.target), Some(target.clone()));
     assert_eq!(
@@ -321,7 +312,7 @@ fn a_switch_of_accounts_goes_to_the_client_that_offers_them_and_leaves_with_it()
             }
         }
     );
-    hub.tabs().report(3, ide_wire::SESSIONS_PROTOCOL, report(Vec::new()));
+    hub.tabs().report(3, report(Vec::new()));
     assert!(
         hub.tabs().kept().accounts.is_some(),
         "another client without accounts leaves them"
@@ -342,7 +333,13 @@ fn listing_hub() -> Arc<Hub> {
 }
 
 fn on_list(hub: &Hub, home: &Path, action: &Action) -> Option<Handled> {
-    crate::cloud::list::carry_out_below(hub, &mac().ids(), action, home)
+    crate::cloud::list::carry_out_below(
+        hub,
+        &mac().ids(),
+        &[],
+        (action, &ide_core::actor::Actor::of(ide_core::actor::PHONE)),
+        home,
+    )
 }
 
 #[test]
@@ -465,6 +462,46 @@ fn the_iphone_trusts_and_removes_a_workspace_by_the_id_it_shows() {
 }
 
 #[test]
+fn the_iphone_trusts_a_folder_that_is_on_no_list_and_only_has_work_running() {
+    let scratch = ide_core::testing::Scratch::new("carry-trust-running");
+    let folder = std::fs::canonicalize(scratch.path()).unwrap();
+    let hub = listing_hub();
+    let agents = [crate::cloud::snapshot::tests::agent(
+        7,
+        "claude",
+        &folder.display().to_string(),
+        None,
+        "",
+    )];
+    let trust = |trusted| Action::TrustWorkspace {
+        workspace: mac().ids().workspace(&folder),
+        trusted,
+    };
+    let carried = |action| {
+        let ids = mac().ids();
+        crate::cloud::list::carry_out_below(
+            &hub,
+            &ids,
+            &agents,
+            (&action, &ide_core::actor::Actor::of(ide_core::actor::PHONE)),
+            &folder,
+        )
+    };
+    assert!(
+        matches!(carried(trust(false)), Some(Handled::Refused(_))),
+        "nothing to take back, so nothing joins the list"
+    );
+    assert!(hub.tabs().list().workspaces.is_empty());
+    assert_eq!(carried(trust(true)), Some(Handled::Done));
+    let listed = hub.tabs().list().workspaces;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].folder, folder);
+    assert!(listed[0].trusted && listed[0].trusted_on_phone());
+    let place = crate::cloud::open::place(&hub, &identity(Device::Linux), &agents, &mac().ids().workspace(&folder));
+    assert!(place.is_ok_and(|place| place.runs()), "new work starts there now");
+}
+
+#[test]
 fn a_server_without_workspaces_names_itself_and_what_it_can() {
     let hub = listing_hub();
     for device in [Device::Mac, Device::Linux] {
@@ -553,7 +590,7 @@ fn a_shown_session_lists_its_clients_modes_and_hands_the_switch_to_it() {
     let mut shown = tab("a-9", Kind::Agent, Backing::Client);
     shown.thread = Some(agents[0].thread.id().to_string());
     shown.modes = modes.clone();
-    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report(vec![shown]));
+    hub.tabs().report(1, report(vec![shown]));
     let view = crate::bridge::thread_view(&hub, &ids, &agents[0]);
     assert_eq!(view.modes, modes, "the tab's list, with Plan+");
     let switch = set_mode(&ids.agent(id), ide_session::modes::PLAN_PLUS);
@@ -568,4 +605,137 @@ fn a_shown_session_lists_its_clients_modes_and_hands_the_switch_to_it() {
     hub.tabs().client_gone(1);
     let close = Action::Close { session: ids.agent(id) };
     assert_eq!(carry(&hub, &mac(), &agents, &close), Handled::Done);
+}
+
+/// The stops a [`stopping_stand_in`] in `dir` heard, by what they are to stop, once as many as `count` came.
+fn stops_heard(dir: &Path, count: usize) -> Vec<String> {
+    let mut heard: Vec<String> = Vec::new();
+    wait_until("the agent hears the stops", || {
+        let stops = std::fs::read_to_string(dir.join("stops")).unwrap_or_default();
+        heard = stops.lines().map(str::to_owned).collect();
+        heard.len() >= count
+    });
+    heard
+}
+
+/// A `claude` in `dir` that runs the background task `b1`, begins a turn with each prompt and notes the stops it hears.
+fn stopping_stand_in(dir: &Path) -> ide_session::PortableLaunch {
+    let launch = claude_stand_in(dir);
+    let body = r#"#!/bin/sh
+here=$(dirname "$0")
+read -r init
+cat "$here/init.json"
+printf '%s\n' '{"type":"system","subtype":"task_started","task_id":"b1","task_type":"local_bash","description":"build","session_id":"s-1"}'
+printf '%s\n' '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","task_type":"local_bash","description":"build"}],"session_id":"s-1"}'
+while IFS= read -r line; do
+  case "$line" in
+  *'"subtype":"interrupt"'*) echo turn >> "$here/stops" ;;
+  *'"subtype":"stop_task"'*) echo task >> "$here/stops" ;;
+  *'"type":"user"'*)
+    id=${line##*'"uuid":"'}
+    printf '{"type":"command_lifecycle","command_uuid":"%s","state":"started"}\n' "${id%%'"'*}" ;;
+  esac
+done
+"#;
+    std::fs::write(dir.join("claude"), body).expect("writes");
+    launch
+}
+
+/// A hub that runs a [`stopping_stand_in`] in `dir`, its turn and its task running, with its id and since when both do.
+fn stoppable(dir: &Path) -> (Arc<Hub>, u64, f64) {
+    let hub = Hub::new("9.9.9", |_| {});
+    let id = start_launch(&hub, &stopping_stand_in(dir));
+    let sent = state::command(&hub, id, &Command::Send(Prompt::new("go")));
+    assert!(matches!(sent, Some(SessionReply::Sent(Ok(_)))), "{sent:?}");
+    wait_until("a turn and a task run", || {
+        let thread = state::agent(&hub, id).expect("runs").thread;
+        thread.working_since().is_some() && !thread.background().is_empty()
+    });
+    (hub, id, crate::cloud::bridge::now_ms())
+}
+
+/// How the hub ended `action`, which the iPhone sent at `sent` under `id`.
+fn sent_at(hub: &Hub, (id, sent): (&str, f64), action: Action) -> Outcome {
+    let command = ide_companion::Command {
+        id: id.into(),
+        sent,
+        action,
+    };
+    crate::bridge::carry_out_now(hub, &command, Actor::of(ide_core::actor::PHONE)).outcome
+}
+
+/// Stops to session `id` go by what runs, though `hub` cannot tell which commands it took before.
+fn stops_go_by_what_runs(hub: &Hub, dir: &Path, (id, now): (u64, f64)) {
+    let session = hub.companion().identity().ids().agent(id);
+    let stop = || Action::Stop {
+        session: session.clone(),
+    };
+    let task = |task: &str| Action::StopTask {
+        session: session.clone(),
+        task: task.into(),
+    };
+    let before = now - CLOCKS_MS - 60_000.0;
+    assert_eq!(sent_at(hub, ("old-turn", before), stop()), Outcome::Done);
+    assert_eq!(sent_at(hub, ("old-task", before), task("b1")), Outcome::Done);
+    assert_eq!(sent_at(hub, ("ended-task", now), task("b0")), Outcome::Done);
+    // Sent by a clock behind the server's, but after the user saw both run.
+    let behind = now - CLOCKS_MS + 60_000.0;
+    assert_eq!(sent_at(hub, ("task", behind), task("b1")), Outcome::Done);
+    assert_eq!(sent_at(hub, ("turn", behind), stop()), Outcome::Done);
+    assert_eq!(
+        sent_at(hub, ("turn", behind), stop()),
+        Outcome::Done,
+        "answered as it ended"
+    );
+    assert_eq!(sent_at(hub, ("task-2", now), task("b1")), Outcome::Done);
+    assert_eq!(
+        stops_heard(dir, 3),
+        ["task", "turn", "task"],
+        "neither the older ones nor a repeat"
+    );
+    let answer = Action::Answer {
+        session: session.clone(),
+        entry: 1,
+        choice: "p0".into(),
+        text: None,
+        answers: Vec::new(),
+        token: "x".into(),
+    };
+    assert_eq!(
+        sent_at(hub, ("answer", before), answer),
+        Outcome::Refused(t("Die Anfrage wartet nicht mehr.").into())
+    );
+}
+
+#[test]
+fn after_a_damaged_or_unreadable_journal_stops_go_by_what_runs() {
+    let damaged = ide_core::testing::Scratch::new("carry-stop-damaged");
+    let (hub, id, now) = stoppable(damaged.path());
+    let file = damaged.path().join("commands.json");
+    std::fs::write(&file, b"{not json").unwrap();
+    hub.companion().once().keep_in(file, now);
+    stops_go_by_what_runs(&hub, damaged.path(), (id, now));
+
+    let unreadable = ide_core::testing::Scratch::new("carry-stop-unreadable");
+    let (hub, id, now) = stoppable(unreadable.path());
+    let file = unreadable.path().join("commands.json");
+    std::fs::create_dir(&file).unwrap();
+    hub.companion().once().keep_in(file, now);
+    stops_go_by_what_runs(&hub, unreadable.path(), (id, now));
+}
+
+#[test]
+fn after_a_restart_with_a_disk_that_takes_nothing_stops_go_by_what_runs() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scratch = ide_core::testing::Scratch::new("carry-stop-locked");
+    let locked = scratch.path().join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    let file = locked.join("commands.json");
+    std::fs::write(&file, b"[]").unwrap();
+    std::fs::set_permissions(&locked, PermissionsExt::from_mode(0o500)).unwrap();
+    let (hub, id, now) = stoppable(scratch.path());
+    hub.companion().once().keep_in(file, now);
+    stops_go_by_what_runs(&hub, scratch.path(), (id, now));
+    std::fs::set_permissions(&locked, PermissionsExt::from_mode(0o700)).unwrap();
 }

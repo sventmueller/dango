@@ -9,7 +9,7 @@
 "Antwort nicht angekommen" = "Antwort nicht angekommen";
 "Auf dem Mac ist dabei ein Fehler aufgetreten." = "Auf dem Mac ist dabei ein Fehler aufgetreten.";
 "Auf dem Mac sind schon Änderungen vorgemerkt. Bitte dort committen." = "Auf dem Mac sind schon Änderungen vorgemerkt. Bitte dort committen.";
-"Auf dem Mac öffnet sich ein Agent-Thread mit dem Ende des Logs." = "Auf dem Mac öffnet sich ein Agent-Thread mit dem Ende des Logs.";
+"Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs." = "Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs.";
 "Auf dem Stand" = "Auf dem Stand";
 "Auf diesen Stand zurücksetzen" = "Auf diesen Stand zurücksetzen";
 "Auf diesen Stand zurücksetzen?" = "Auf diesen Stand zurücksetzen?";
@@ -18,7 +18,7 @@
 "Auftrag nicht gestartet" = "Auftrag nicht gestartet";
 "Beheben" = "Beheben";
 "Braucht dich" = "Braucht dich";
-"Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust." = "Commit und Push gehen nur in einem Ordner, dem du auf dem Mac vertraust.";
+"Commit und Push gehen nur in einem Ordner, dem du vertraust." = "Commit und Push gehen nur in einem Ordner, dem du vertraust.";
 "Commits" = "Commits";
 "Committet alle Änderungen des Arbeitsbereichs." = "Committet alle Änderungen des Arbeitsbereichs.";
 "Das Ergebnis hat noch keinen Fingerabdruck; lade neu." = "Das Ergebnis hat noch keinen Fingerabdruck; lade neu.";
@@ -111,7 +111,7 @@
 "Mit der iPhone-App verbinden" = "Mit der iPhone-App verbinden";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud.";
 "iPhone" = "iPhone";
-"Sichern ersetzt die Datei auf dem Mac." = "Sichern ersetzt die Datei auf dem Mac.";
+"Sichern ersetzt die Datei im Projekt." = "Sichern ersetzt die Datei im Projekt.";
 "Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet.";
 "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann.";
 "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien.";

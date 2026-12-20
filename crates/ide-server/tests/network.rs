@@ -12,13 +12,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ide_server::{Client, Hub};
-use ide_wire::{Call, ClientKind, Endpoint, Listen, NetworkSettings, NetworkState, Reply};
-use ide_wire_net::{Credentials, Fingerprint, Key};
+use ide_wire::{Call, ClientKind, DeviceKind, DeviceList, Endpoint, Listen, NetworkSettings, NetworkState, Reply};
+use ide_wire_net::{Credentials, Fingerprint, Key, KeyPair, Secret};
 
 const WAIT: Duration = Duration::from_secs(5);
 
 struct Server {
-    _dir: ide_core::testing::Scratch,
+    dir: ide_core::testing::Scratch,
+    endpoint: Endpoint,
     _hub: Arc<Hub>,
     local: Client,
 }
@@ -39,7 +40,8 @@ impl Server {
         };
         local.call(Call::SetNetwork(free), WAIT).unwrap();
         Server {
-            _dir: dir,
+            dir,
+            endpoint,
             _hub: hub,
             local,
         }
@@ -97,17 +99,25 @@ fn a_device_pairs_with_the_code_and_then_connects_with_its_key() {
     let address = server.address();
     let credentials = ide_server::net::pair(&address, &code, "Test iPhone").unwrap();
     assert_eq!(credentials.fingerprint.to_hex(), server.state().fingerprint);
+    let Secret::Pair(pair) = &credentials.key else {
+        panic!("the device makes its own key");
+    };
+    let book = std::fs::read_to_string(server.dir.path().join("net/devices.json")).unwrap();
+    assert!(
+        book.contains(&pair.public().to_text()),
+        "the server keeps the public key only: {book}"
+    );
     let device = Client::remote(&address, &credentials, ClientKind::Phone, "1").unwrap();
     let Reply::Status(status) = device.call(Call::Status, WAIT).unwrap() else {
         panic!("no status");
     };
     assert!(status.clients.iter().any(|client| client.kind == ClientKind::Phone));
-    let Reply::Devices(devices) = server.local.call(Call::Devices, WAIT).unwrap() else {
+    let Reply::Devices(DeviceList { devices, .. }) = server.local.call(Call::Devices, WAIT).unwrap() else {
         panic!("no devices");
     };
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].name, "Test iPhone");
-    assert!(devices[0].seen.is_some());
+    assert!(devices[0].seen_ms.is_some());
 }
 
 #[test]
@@ -118,6 +128,10 @@ fn a_wrong_code_pairs_nothing_and_the_code_is_spent_after_a_few_tries() {
     let wrong = if code == "000000" { "111111" } else { "000000" };
     let error = ide_server::net::pair(&address, wrong, "Thief").unwrap_err();
     assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    assert_eq!(
+        ide_wire_net::dial::refusal(&error),
+        Some(ide_wire_net::dial::Refusal::WrongCode)
+    );
     for _ in 0..5 {
         let _ = ide_server::net::pair(&address, wrong, "Thief");
     }
@@ -125,7 +139,7 @@ fn a_wrong_code_pairs_nothing_and_the_code_is_spent_after_a_few_tries() {
         ide_server::net::pair(&address, &code, "Late").is_err(),
         "the right code no longer works once its attempts are spent"
     );
-    let Reply::Devices(devices) = server.local.call(Call::Devices, WAIT).unwrap() else {
+    let Reply::Devices(DeviceList { devices, .. }) = server.local.call(Call::Devices, WAIT).unwrap() else {
         panic!("no devices");
     };
     assert!(devices.is_empty());
@@ -136,17 +150,13 @@ fn an_unpaired_device_is_refused() {
     let server = Server::start();
     let paired = server.device("Mac");
     let address = server.address();
-    let stranger = Credentials {
-        device: "0123456789abcdef".into(),
-        key: Key::new().unwrap(),
-        fingerprint: paired.fingerprint,
-    };
+    let stranger = Credentials::shared("0123456789abcdef".into(), Key::new().unwrap(), paired.fingerprint);
     let error = Client::remote(&address, &stranger, ClientKind::Phone, "1")
         .err()
         .unwrap();
     assert_eq!(unreachable(error), ErrorKind::PermissionDenied);
     let forged = Credentials {
-        key: Key::new().unwrap(),
+        key: Secret::Pair(KeyPair::new().unwrap()),
         ..paired
     };
     let error = Client::remote(&address, &forged, ClientKind::Phone, "1").err().unwrap();
@@ -218,7 +228,13 @@ fn a_device_over_the_network_may_not_pair_others_or_change_the_listener() {
     let credentials = server.device("Mac");
     let device = Client::remote(&server.address(), &credentials, ClientKind::Mac, "1").unwrap();
     for call in [
-        Call::PairDevice { name: "Another".into() },
+        Call::EnrollDevice {
+            name: "Another".into(),
+            public: KeyPair::new().unwrap().public().to_text(),
+            kind: DeviceKind::Mac,
+            replaces: Vec::new(),
+            allowed: None,
+        },
         Call::PairingCode,
         Call::Network,
     ] {
@@ -234,23 +250,105 @@ fn reach_goes_direct_first_and_reports_unreachable_without_a_way() {
     let server = Server::start();
     let credentials = server.device("Mac");
     let address = server.address();
-    match ide_server::net::reach(
-        std::slice::from_ref(&address),
-        Some(&credentials),
-        None,
-        ClientKind::Mac,
-        "1",
-    ) {
+    let store = ide_secrets::Memory::default();
+    ide_server::net::keep(&store, "kiri", &credentials).unwrap();
+    let kept = ide_server::net::Kept::new(&store, "kiri");
+    match ide_server::net::reach(std::slice::from_ref(&address), Some(&kept), None, ClientKind::Mac, "1") {
         ide_server::net::Reached::Connected { route, .. } => {
             assert_eq!(route, ide_server::net::Route::Direct(address));
         }
+        ide_server::net::Reached::OtherVersion(why) => panic!("another version: {why}"),
         ide_server::net::Reached::Unreachable(why) => panic!("not reached: {why}"),
     }
     let nowhere = ["127.0.0.1:1".to_string()];
     assert!(matches!(
-        ide_server::net::reach(&nowhere, Some(&credentials), None, ClientKind::Mac, "1"),
+        ide_server::net::reach(&nowhere, Some(&kept), None, ClientKind::Mac, "1"),
         ide_server::net::Reached::Unreachable(_)
     ));
+}
+
+#[test]
+fn reach_says_that_the_server_forgot_the_device_once_the_bridge_answers() {
+    let server = Server::start();
+    let credentials = server.device("Mac");
+    server.device("Another");
+    let address = server.address();
+    let store = ide_secrets::Memory::default();
+    ide_server::net::keep(&store, "kiri", &credentials).unwrap();
+    let revoke = Call::RevokeDevice { id: credentials.device };
+    server.local.call(revoke, WAIT).unwrap();
+    let kept = ide_server::net::Kept::new(&store, "kiri");
+    let reached = ide_server::net::reach(
+        &[address],
+        Some(&kept),
+        Some(&|| server.endpoint.connect()),
+        ClientKind::Bridge,
+        "1",
+    );
+    let ide_server::net::Reached::Connected { route, unpaired, .. } = reached else {
+        panic!("the bridge reaches it");
+    };
+    assert!(route == ide_server::net::Route::Bridge && unpaired);
+    let paired_anew = server.device("Mac");
+    ide_server::net::keep(&store, "kiri", &paired_anew).unwrap();
+    kept.forget_refused().unwrap();
+    assert_eq!(
+        ide_server::net::kept(&store, "kiri"),
+        Some(paired_anew),
+        "what was paired meanwhile is not what the server refused"
+    );
+}
+
+/// A store whose reads take long, so others come between one and what the reader does with it.
+#[derive(Default)]
+struct Slow(ide_secrets::Memory);
+
+impl ide_secrets::SecretStore for Slow {
+    fn get(&self, account: &str) -> Result<Option<String>, ide_secrets::SecretError> {
+        let read = self.0.get(account);
+        for _ in 0..200 {
+            let _ = self.0.has(account);
+        }
+        read
+    }
+
+    fn set(&self, account: &str, secret: &str) -> Result<(), ide_secrets::SecretError> {
+        self.0.set(account, secret)
+    }
+
+    fn delete(&self, account: &str) -> Result<(), ide_secrets::SecretError> {
+        self.0.delete(account)
+    }
+
+    fn turn(&self, account: &str) -> ide_secrets::Turn<'_> {
+        self.0.turn(account)
+    }
+}
+
+#[test]
+fn of_two_connections_that_move_a_macs_key_at_once_one_gets_its_way() {
+    use ide_wire_net::dial::Keyring as _;
+    let pin = ide_wire_net::Fingerprint::from_hex(&"00".repeat(32)).unwrap();
+    let made = || ide_wire_net::Credentials::of_pair(KeyPair::new().unwrap(), 1, pin);
+    for _ in 0..50 {
+        let store = Slow::default();
+        let before = made();
+        ide_server::net::keep(&store, "kiri", &before).unwrap();
+        let start = std::sync::Barrier::new(2);
+        let kept: Vec<_> = std::thread::scope(|scope| {
+            let moves = [made(), made()].map(|after| {
+                let (store, before, start) = (&store, &before, &start);
+                scope.spawn(move || {
+                    let keyring = ide_server::net::Kept::new(store, "kiri");
+                    start.wait();
+                    keyring.replace(before, &after).unwrap().then_some(after)
+                })
+            });
+            (moves.into_iter()).filter_map(|moved| moved.join().unwrap()).collect()
+        });
+        assert_eq!(kept.len(), 1, "both were told their key is kept");
+        assert_eq!(ide_server::net::kept(&store, "kiri").as_ref(), kept.first());
+    }
 }
 
 /// The kind of the error that kept a client from reaching the server.

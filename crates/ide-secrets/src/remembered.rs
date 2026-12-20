@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use ide_core::{LockIgnoringPoison, LockRepairing};
 
-use crate::{SecretError, SecretStore};
+use crate::{SecretError, SecretStore, Turn};
 
 /// Another store with whether it keeps a secret for each account remembered, so a menu that asks for the keys of every
 /// endpoint as it opens asks the keychain, which answers through another process, once per account. The secrets
@@ -70,6 +70,10 @@ impl<S: SecretStore> Remembered<S> {
 }
 
 impl<S: SecretStore> SecretStore for Remembered<S> {
+    fn turn(&self, account: &str) -> Turn<'_> {
+        self.store.turn(account)
+    }
+
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
         let began = self.changes();
         let read = self.store.get(account)?;
@@ -190,6 +194,10 @@ mod tests {
 
         fn delete(&self, account: &str) -> Result<(), SecretError> {
             self.memory.delete(account)
+        }
+
+        fn turn(&self, account: &str) -> Turn<'_> {
+            self.memory.turn(account)
         }
     }
 

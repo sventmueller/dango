@@ -27,6 +27,13 @@ fn first_line(text: &str, most: usize) -> String {
     line.chars().take(most).collect()
 }
 
+/// Records the end of `open`'s turn of `driver` in the checkpoint taken before it.
+pub(super) fn finish(driver: &Driver, open: &Open) {
+    if let (Some(checkpoint), Some(checkpointer)) = (&open.checkpoint, &driver.checkpointer) {
+        checkpointer.finish(open.turn, checkpoint.clone(), driver.inbox.clone());
+    }
+}
+
 impl Driver {
     /// Takes the checkpoint before `prompt` of `turn`, which goes out once it is there; the prompt back where no
     /// checkpoints are taken.
@@ -43,13 +50,6 @@ impl Driver {
         checkpointer.create(turn, label, buffers, self.inbox.clone());
         self.open = Some(Open::new(turn, Phase::Checkpointing(prompt)));
         None
-    }
-
-    /// Records the end of `open`'s turn in the checkpoint taken before it.
-    pub(super) fn finish_checkpoint(&self, open: &Open) {
-        if let (Some(checkpoint), Some(checkpointer)) = (&open.checkpoint, &self.checkpointer) {
-            checkpointer.finish(open.turn, checkpoint.clone(), self.inbox.clone());
-        }
     }
 
     pub(super) fn checkpoint_report(&mut self, report: Report, signals: &mut Vec<Signal>) {

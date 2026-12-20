@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Оновлення встановлено, але сервер досі працює на старій версії.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Перезапуск завершить те, що зараз у ньому виконується: {}.";
 "Jetzt neu starten" = "Перезапустити зараз";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Запущені термінали, агенти й замовлення завершаться разом із ним.";
-"Später" = "Пізніше";
 "Wenn fertig" = "Коли завершиться";
 "{} Server auf {} neu starten?" = "Перезапустити сервер {} на {}?";
 "{} Server auf {} nicht neu gestartet" = "Сервер {} не перезапущено на {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Зараз він не може сказати, що в ньому виконується; перезапуск усе це завершить.";

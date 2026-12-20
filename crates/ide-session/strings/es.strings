@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Con ACP no se puede iniciar sesión en un servidor.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Con ACP no se puede volver a conectar un servidor.";
 "Eigener Agent" = "Agente propio";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "El agente no reacciona a la detención. Detenlo otra vez para finalizarlo. El siguiente mensaje continúa la conversación.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "El agente no reacciona a la detención. Detenlo otra vez para finalizarlo. Este agente no puede continuar la conversación después; seguirá visible.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "El agente se ha finalizado. El siguiente mensaje continúa la conversación.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "El agente se ha finalizado. No puede continuar esta conversación; el siguiente mensaje empieza una nueva.";
+"Der Agent hat die Nachricht nicht angenommen." = "El agente no ha aceptado el mensaje.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "No está claro si el agente ha aceptado el mensaje. Consulta la conversación antes de volver a enviarlo.";

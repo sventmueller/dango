@@ -398,31 +398,6 @@ fn the_app_and_the_server_starting_again_together_lose_nothing_and_read_a_gap_wh
     assert!(world.converged(&world.tab()));
 }
 
-#[test]
-fn against_a_protocol_3_server_a_restart_still_loses_and_doubles_nothing() {
-    let mut world = World::speaking("r-protocol-3", 3);
-    assert!(
-        !world.net.client().expect("a connection").keeps_tabs(),
-        "the server keeps no tabs for it (E443)"
-    );
-    world.open_tab(None);
-    world.net.lose(super::super::calls::ASKS + 1);
-    world.send("unheard on protocol 3");
-    world.settle("the prompt to reach the agent", |world| {
-        world.agent.prompted("unheard on protocol 3") == 1
-    });
-    world.restart_server(|_| {});
-    world.send("after the restart on protocol 3");
-    settled(
-        &mut world,
-        &["unheard on protocol 3", "after the restart on protocol 3"],
-    );
-    assert!(
-        world.mac.windows.len() == 1,
-        "no tab came from a list the server does not keep (F16)"
-    );
-}
-
 impl World {
     /// A Mac tab of `workspace` whose open reached the server under its key while its answer did not come back, as
     /// when the server stopped right after it (F4).
@@ -460,14 +435,5 @@ impl World {
             .open_tab(&key, workspace, opening, None, None, WAIT);
         assert!(matches!(opened, ide_server::SessionOutcome::Answered(_)), "{opened:?}");
         self.follow();
-    }
-
-    /// A server and a Mac that offers protocols only up to `newest`, without tabs.
-    fn speaking(name: &str, newest: u32) -> World {
-        let world = World::bare(name);
-        world.net.speak_up_to(newest);
-        world.net.cut();
-        world.net.connect(&world.server().endpoint.clone());
-        world
     }
 }

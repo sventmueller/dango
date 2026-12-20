@@ -6,6 +6,8 @@ use std::time::SystemTime;
 
 use ide_agent_core::{AgentError, AgentSession, ErrorKind};
 use ide_core::explain::{Explain, Explained};
+use ide_core::json::{As, List, Readable, Time, named_fields};
+use ide_core::unknown::reads_unknown_as;
 use ide_process::ProcessId;
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
@@ -110,6 +112,23 @@ impl Handle {
         }
     }
 
+    /// Switches the Remote Control that reaches the session on or off, in the process that runs it; `done` hears how it
+    /// went, on another thread where the agent answers later.
+    fn switch_remote(&self, on: bool, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
+        match &self.0 {
+            Inner::Claude(session) => {
+                session.set_remote_control(on);
+                done(Ok(()));
+            }
+            Inner::Codex(_) if on => done(self.start_remote()),
+            Inner::Codex(session) => match session.disable_remote_control() {
+                Ok(reply) => reply.then(move |result| done(result.map(drop).map_err(|error| Explained::of(&error)))),
+                Err(error) => done(Err(Explained::of(&error))),
+            },
+            _ => done(Err(crate::manage::unavailable())),
+        }
+    }
+
     /// Asks for the plan's usage windows and hands them to `done` on another thread; none where the path cannot tell
     /// them or the answer failed.
     pub fn usage(&self, done: impl FnOnce(Option<Vec<UsageWindow>>) + Send + 'static) {
@@ -131,7 +150,7 @@ impl Handle {
                     .map(|window| UsageWindow {
                         name: window.name,
                         utilization: window.utilization,
-                        resets_at: window.resets_at,
+                        resets_at: window.resets_at.as_deref().and_then(crate::iso::read),
                     })
                     .collect()
             }));
@@ -309,13 +328,9 @@ impl Handle {
             if remote.kind != PathKind::Codex {
                 return false;
             }
-            let read = |reply| match reply {
-                Some(HandleReply::Refused(why)) => Some(why),
-                _ => None,
-            };
-            remote.then(HandleCall::DisableRemote, read, |why: Option<String>| {
-                if let Some(why) = why {
-                    failed(why);
+            remote.then(HandleCall::SetRemoteControl(false), remote::outcome, |switched| {
+                if let Err(why) = switched {
+                    failed(why.0);
                 }
             });
             return true;
@@ -467,7 +482,7 @@ pub fn no_session_to_sign_in() -> AgentError {
 
 /// How a session's Remote Control stands, which reaches the session from a phone.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum RemoteControl {
     /// The agent does not offer it, or has not said yet.
     #[default]
@@ -482,6 +497,8 @@ pub enum RemoteControl {
     /// words.
     Taken(String),
 }
+
+reads_unknown_as!(RemoteControl, |_| RemoteControl::Unavailable);
 
 impl RemoteControl {
     fn of_claude(remote: ide_claude::RemoteControl) -> RemoteControl {
@@ -524,6 +541,7 @@ pub struct Pairing {
     /// What the user types into the agent's app on the phone.
     pub code: String,
     /// When the code stops working.
+    #[serde(with = "As::<Time>")]
     pub expires: SystemTime,
 }
 
@@ -531,11 +549,13 @@ pub struct Pairing {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct UsageWindow {
     /// The agent's name for it, such as `five_hour`.
+    #[serde(rename = "window", alias = "name")]
     pub name: String,
     /// The share used, in percent.
+    #[serde(rename = "percent", alias = "utilization")]
     pub utilization: Option<f64>,
-    /// When it resets, as ISO 8601.
-    pub resets_at: Option<String>,
+    #[serde(default, with = "As::<Readable<Time>>")]
+    pub resets_at: Option<SystemTime>,
 }
 
 /// A model the agent's own CLI offers.
@@ -551,12 +571,18 @@ pub struct ModelChoice {
     pub efforts: Vec<String>,
 }
 
+named_fields! {
+    /// A slash command with what it does, empty where the CLI does not say.
+    pub(crate) OfferedCommand { name: String, description: String }
+}
+
 /// What the agent's own CLI offers beside the settings an ACP agent's session lists: its models, its slash commands
 /// and its output styles.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Offer {
     pub models: Vec<ModelChoice>,
     /// The slash commands, by name, with what each does where the CLI says it.
+    #[serde(with = "As::<List<OfferedCommand>>")]
     pub commands: Vec<(String, String)>,
     /// The output style in effect.
     pub output_style: Option<String>,

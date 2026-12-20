@@ -116,6 +116,7 @@ pub fn scope_name(scope: &RuleScope) -> String {
         RuleScope::Project => t("dieses Projekt").to_string(),
         RuleScope::User => t("alle Projekte").to_string(),
         RuleScope::Other(other) => other.clone(),
+        RuleScope::Unknown(scope) => scope.kind().to_owned(),
     }
 }
 
@@ -151,6 +152,7 @@ pub(crate) fn permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest
             &NSColor::tertiaryLabelColor(),
             &tf("Anfrage für {} zurückgezogen", &[&request.tool_name]),
         ),
+        RequestState::Unknown(_) => status_line(ctx, "shield", &NSColor::secondaryLabelColor(), t("Entschieden")),
     }
 }
 
@@ -453,6 +455,14 @@ pub(crate) fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retai
                 "questionmark.bubble",
                 &NSColor::tertiaryLabelColor(),
                 t("Rückfrage ohne Antwort"),
+            );
+        }
+        RequestState::Unknown(_) => {
+            return status_line(
+                ctx,
+                "questionmark.bubble",
+                &NSColor::tertiaryLabelColor(),
+                t("Entschieden"),
             );
         }
         RequestState::Pending => {}
@@ -827,6 +837,7 @@ mod tests {
             options: Vec::new(),
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         };
         let bash = |c: &str| request("Bash", None, json!({ "command": c }));
         assert!(destructive(&bash("git push --force origin main")).is_some());

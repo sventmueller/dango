@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "更新已安裝，但伺服器仍在執行舊版本。";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "重新啟動會結束其中正在執行的內容：{}。";
 "Jetzt neu starten" = "立即重新啟動";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "正在執行的終端機、代理程式和工單會隨之結束。";
-"Später" = "稍後";
 "Wenn fertig" = "完成後";
 "{} Server auf {} neu starten?" = "要重新啟動 {} 伺服器（位於 {}）嗎？";
 "{} Server auf {} nicht neu gestartet" = "{} 伺服器未能在 {} 上重新啟動";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "它目前無法說明其中正在執行的全部內容；重新啟動會結束這些內容。";

@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
+use ide_core::actor::Actor;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -60,6 +61,11 @@ pub enum Update {
     Resolve {
         key: String,
         state: RequestState,
+    },
+    /// Names who answered the request the agent calls `request` (E485).
+    AnsweredBy {
+        request: String,
+        actor: Actor,
     },
     /// Attaches the agent's request id to the question or plan approval with `key`, which then waits for the user.
     Ask {
@@ -231,6 +237,7 @@ pub enum Change {
     /// An entry was added at `index` of `lane`.
     Inserted {
         lane: Lane,
+        #[serde(rename = "entry")]
         id: EntryId,
         /// Its position in the timeline.
         index: usize,
@@ -238,10 +245,12 @@ pub enum Change {
     /// An entry changed in place.
     Updated {
         lane: Lane,
+        #[serde(rename = "entry")]
         id: EntryId,
     },
     Removed {
         lane: Lane,
+        #[serde(rename = "entry")]
         id: EntryId,
     },
     /// The subagent with this key was added or changed.
@@ -253,11 +262,20 @@ pub enum Change {
     Cleared,
 }
 
+/// Reads changes another process sent; one this version cannot read stands for everything, so what it touched is read
+/// anew with the whole thread.
+pub fn known_changes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Change>, D::Error> {
+    let changes = Vec::<Value>::deserialize(deserializer)?;
+    let known: Result<Vec<Change>, _> = changes.into_iter().map(serde_json::from_value).collect();
+    Ok(known.unwrap_or_else(|_| vec![Change::Cleared]))
+}
+
 /// A field of the thread's head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
-    /// The agent's session id.
+    /// The agent's own id for the conversation.
+    #[serde(rename = "conversation")]
     Session,
     Title,
     Status,

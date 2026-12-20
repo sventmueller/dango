@@ -1,0 +1,5 @@
+[
+{"method":"report_again"},
+{"method":"diagnostics","params":{"folder":"text","path":"text"}},
+{"method":"diagnostics","params":{"folder":"text","path":null}}
+]

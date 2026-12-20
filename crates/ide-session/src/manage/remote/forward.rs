@@ -13,6 +13,7 @@ use super::super::model::{
 use super::super::{Done, Manage, Unavailable};
 use super::{Carried, Facts, ManageCall, PlaceSpec};
 use crate::handle::{HandleCall, HandleReply, Remote};
+use crate::launch::PathKind;
 
 pub(super) struct Forward {
     remote: Remote,
@@ -56,7 +57,7 @@ impl Forward {
         if let Some(facts) = self.facts.get() {
             return facts;
         }
-        match self.wait::<Box<Facts>>(ManageCall::Facts) {
+        match self.wait::<Box<Facts>>(ManageCall::Abilities) {
             Some(facts) => self.facts.get_or_init(|| *facts),
             None => self.unknown.get_or_init(|| Facts::of(&Unavailable)),
         }
@@ -73,7 +74,10 @@ fn read<T: Carried>(reply: Option<HandleReply>) -> Option<Result<T, Explained>> 
 
 impl Manage for Forward {
     fn live(&self) -> bool {
-        self.wait(ManageCall::Live).unwrap_or(false)
+        let ended = self.remote.call(HandleCall::IsEnded);
+        // Claude's management works from the start, the others' once their agent opened the conversation.
+        ended == Some(HandleReply::Flag(false))
+            && (self.remote.kind == PathKind::Claude || self.remote.flag(HandleCall::IsReady))
     }
 
     fn status(&self, done: Done<Vec<StatusSection>>) {
@@ -103,12 +107,22 @@ impl Manage for Forward {
 
     fn plugin_change(&self, id: &str, scope: Scope, change: PluginChange, done: Done<()>) {
         let id = id.to_string();
-        self.ask(ManageCall::PluginChange { id, scope, change }, done);
+        let call = match change {
+            PluginChange::Enable => ManageCall::SetPlugin { id, scope, on: true },
+            PluginChange::Disable => ManageCall::SetPlugin { id, scope, on: false },
+            PluginChange::Uninstall => ManageCall::PluginRemove { id, scope },
+        };
+        self.ask(call, done);
     }
 
     fn market_change(&self, name: &str, change: MarketChange, done: Done<()>) {
         let name = name.to_string();
-        self.ask(ManageCall::MarketChange { name, change }, done);
+        let call = match change {
+            MarketChange::Add => ManageCall::MarketAdd(name),
+            MarketChange::Update => ManageCall::MarketUpdate(name),
+            MarketChange::Remove => ManageCall::MarketRemove(name),
+        };
+        self.ask(call, done);
     }
 
     fn account(&self, done: Done<Account>) {
@@ -153,9 +167,9 @@ impl Manage for Forward {
         self.ask(ManageCall::McpServers, done);
     }
 
-    fn mcp_toggle(&self, name: &str, enabled: bool, done: Done<()>) {
+    fn mcp_toggle(&self, name: &str, on: bool, done: Done<()>) {
         let name = name.to_string();
-        self.ask(ManageCall::McpToggle { name, enabled }, done);
+        self.ask(ManageCall::SetMcp { name, on }, done);
     }
 
     fn mcp_reconnect(&self, name: &str, done: Done<()>) {

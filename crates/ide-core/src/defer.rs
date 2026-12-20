@@ -29,6 +29,8 @@ pub enum Key {
         slot: u64,
         uri: String,
     },
+    /// Whether a document has unsaved changes, by its workspace's and its tab's id.
+    Unsaved { workspace: u64, tab: u64 },
 }
 
 /// What a turn does.

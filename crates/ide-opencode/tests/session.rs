@@ -144,7 +144,7 @@ fn a_whole_turn_fills_the_thread_and_the_permission_goes_out_as_always() {
         if p.state == RequestState::Decided(Decision::Allowed { always: true, edited: false }))));
     assert!(matches!(entries.last(), Some(EntryKind::AgentMessage(m)) if m.markdown == "Done."));
     run.session.with_thread(|t| {
-        let states: Vec<TodoStatus> = t.todos().iter().map(|todo| todo.status).collect();
+        let states: Vec<TodoStatus> = t.todos().iter().map(|todo| todo.status.clone()).collect();
         assert_eq!(states, [TodoStatus::InProgress, TodoStatus::Pending]);
         let usage = t.usage();
         assert_eq!(

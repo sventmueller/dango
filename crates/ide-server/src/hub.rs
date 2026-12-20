@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ide_core::LockIgnoringPoison;
-use ide_wire::{ClientInfo, Event, Status};
+use ide_wire::{Capabilities, ClientInfo, Content, Event, OrdersInfo, Status, capability};
 
 use crate::agents::Agents;
 use crate::connection::Connection;
@@ -23,7 +23,7 @@ pub enum Ending {
 pub struct Hub {
     instance: String,
     version: String,
-    started: u64,
+    started_ms: u64,
     build: String,
     clients: Mutex<HashMap<u64, Arc<Connection>>>,
     next_client: AtomicU64,
@@ -36,6 +36,7 @@ pub struct Hub {
     factory: crate::factory::Slot,
     tabs: crate::tabs::Tabs,
     companion: crate::bridge::Companion,
+    gate: crate::running::Gate,
 }
 
 type CloudReport = Box<dyn Fn() -> ide_wire::CloudInfo + Send + Sync>;
@@ -43,13 +44,11 @@ type CloudReport = Box<dyn Fn() -> ide_wire::CloudInfo + Send + Sync>;
 impl Hub {
     /// A hub of a server at `version`; `end` ends the process, after the hub told its clients.
     pub fn new(version: &str, end: impl Fn(Ending) + Send + Sync + 'static) -> Arc<Hub> {
-        let started = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs());
+        let started_ms = now_ms();
         let hub = Arc::new_cyclic(|me| Hub {
-            instance: format!("{}-{started}", std::process::id()),
+            instance: format!("{}-{started_ms}", std::process::id()),
             version: version.to_string(),
-            started,
+            started_ms,
             build: std::env::current_exe()
                 .map(|exe| crate::build_stamp(&exe))
                 .unwrap_or_default(),
@@ -64,6 +63,7 @@ impl Hub {
             factory: crate::factory::Slot::default(),
             tabs: crate::tabs::Tabs::default(),
             companion: crate::bridge::Companion::default(),
+            gate: crate::running::Gate::default(),
         });
         let listening = Arc::downgrade(&hub);
         hub.tabs.on_list_changed(move |revision| {
@@ -99,17 +99,25 @@ impl Hub {
             instance: self.instance.clone(),
             version: self.version.clone(),
             pid: std::process::id(),
-            started: self.started,
+            started_ms: self.started_ms,
+            now_ms: now_ms(),
             clients: self.clients(),
             build: self.build.clone(),
-            icloud: self.cloud.lock_ignoring_poison().as_ref().map(|report| report()),
-            factory_off: self.factory_off_why().map(str::to_owned),
-            running: None,
-            now_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()
-                .and_then(|since| u64::try_from(since.as_millis()).ok()),
+            running: Vec::new(),
+            unknown: false,
+            addons: self.addons(),
         }
+    }
+
+    /// What the add-ons say of themselves in the status.
+    fn addons(&self) -> BTreeMap<String, Content> {
+        let cloud = self.cloud().as_ref().map(|report| Content::of(&report()));
+        let off = self.factory_off_why().map(str::to_owned);
+        let orders = (off.is_some() || self.has_factory()).then(|| Content::of(&OrdersInfo { off }));
+        [(capability::CLOUD, cloud), (capability::ORDERS, orders)]
+            .into_iter()
+            .filter_map(|(addon, said)| Some((addon.to_owned(), said?.ok()?)))
+            .collect()
     }
 
     /// The clients that finished their handshake.
@@ -151,6 +159,7 @@ impl Hub {
 
     /// Tells every client, then ends the server.
     pub fn end(&self, ending: Ending) {
+        self.gate.close();
         self.agents.flush_once();
         self.companion.once().flush();
         self.broadcast(&Event::Ending);
@@ -166,6 +175,22 @@ impl Hub {
     /// Lets the status report iCloud and push as `report` finds them; a server without a profile never sets it.
     pub fn report_cloud(&self, report: impl Fn() -> ide_wire::CloudInfo + Send + Sync + 'static) {
         *self.cloud.lock_ignoring_poison() = Some(Box::new(report));
+    }
+
+    fn cloud(&self) -> std::sync::MutexGuard<'_, Option<CloudReport>> {
+        self.cloud.lock_ignoring_poison()
+    }
+
+    /// What the server offers its clients now (E481).
+    pub(crate) fn offers(&self) -> Capabilities {
+        let mut offers = Capabilities::core().with(&[capability::PHONE, capability::WINDOW]);
+        if self.may_have_factory() {
+            offers = offers.with(&[capability::ORDERS]);
+        }
+        if self.cloud().is_some() {
+            offers = offers.with(&[capability::CLOUD]);
+        }
+        offers
     }
 
     pub(crate) fn terminals(&self) -> &Terminals {
@@ -190,7 +215,7 @@ impl Hub {
         self.agents.keep_once_in(calls, crate::cloud::bridge::now_ms());
         let prompts = file.with_file_name("server-prompts");
         self.tabs.keep_in(file);
-        self.agents.keep_prompts_in(prompts);
+        self.agents.keep_prompts_in(prompts, &self.gate);
     }
 
     /// Gives the iPhone's bridge who the server is, as the server app finds it on a Mac.
@@ -222,6 +247,10 @@ impl Hub {
         self.clients.lock_ignoring_poison().get(&id).cloned()
     }
 
+    pub(crate) fn gate(&self) -> &crate::running::Gate {
+        &self.gate
+    }
+
     pub(crate) fn agents(&self) -> &Agents {
         &self.agents
     }
@@ -237,12 +266,12 @@ impl Hub {
         self.tabs.client_gone(id);
         self.companion.changed();
         self.factory_client_left(id);
-        let was_known = self
-            .clients
-            .lock_ignoring_poison()
-            .remove(&id)
-            .is_some_and(|connection| connection.info().is_some());
-        if was_known {
+        let gone = self.clients.lock_ignoring_poison().remove(&id);
+        // The last report of a client with windows replaces another's, so those that stay say again what they show.
+        if gone.as_ref().is_some_and(|connection| connection.has_windows()) {
+            self.tell_windows(capability::WINDOW, &ide_companion::wire::WindowEvent::ReportAgain);
+        }
+        if gone.is_some_and(|connection| connection.info().is_some()) {
             self.clients_changed();
         }
     }
@@ -255,34 +284,54 @@ impl Hub {
     }
 
     fn clients_changed(&self) {
-        self.broadcast(&Event::Clients(self.clients()));
+        self.broadcast(&Event::Clients {
+            clients: self.clients(),
+        });
         for watcher in self.watchers.lock_ignoring_poison().iter() {
             watcher();
         }
     }
 
-    /// The Mac clients that finished their handshake, the newest first.
-    pub(crate) fn mac_clients(&self) -> Vec<Arc<Connection>> {
+    /// The clients that show the user's windows, the newest first.
+    pub(crate) fn window_clients(&self) -> Vec<Arc<Connection>> {
         let clients = self.clients.lock_ignoring_poison();
         let mut macs: Vec<(u64, Arc<Connection>)> = clients
             .iter()
-            .filter(|(_, connection)| {
-                connection
-                    .info()
-                    .is_some_and(|info| info.kind == ide_wire::ClientKind::Mac)
-            })
+            .filter(|(_, connection)| connection.has_windows())
             .map(|(id, connection)| (*id, Arc::clone(connection)))
             .collect();
         macs.sort_by_key(|(id, _)| std::cmp::Reverse(*id));
         macs.into_iter().map(|(_, connection)| connection).collect()
     }
 
-    /// Sends `event` to the Mac clients only; a client closes its connection on an event its build does not know, and
-    /// iPhone builds lag behind the server's.
-    pub(crate) fn tell_macs(&self, event: &Event) {
-        for connection in self.mac_clients() {
+    /// Tells every client that can `addon` its `event`.
+    pub(crate) fn tell(&self, addon: &str, event: &impl serde::Serialize) {
+        if let Some(event) = addon_event(addon, event) {
+            self.broadcast(&event);
+        }
+    }
+
+    /// [`Hub::tell`] for the clients that show the user's windows only.
+    pub(crate) fn tell_windows(&self, addon: &str, event: &impl serde::Serialize) {
+        let Some(event) = addon_event(addon, event) else {
+            return;
+        };
+        for connection in self.window_clients() {
             connection.send_event(event.clone());
         }
+    }
+
+    /// Asks the clients that show the user's windows the question `call` of `addon`, the newest first, until one
+    /// answers within `wait`; `None` when none did. Blocks, so never on a thread a client's answer needs.
+    pub(crate) fn ask_windows(&self, addon: &str, call: &Content, wait: std::time::Duration) -> Option<Content> {
+        (self.window_clients().iter()).find_map(|connection| {
+            let (tell, heard) = std::sync::mpsc::channel();
+            let answered = Box::new(move |answer| {
+                let _ = tell.send(answer);
+            });
+            connection.ask(addon, call.clone(), wait, answered);
+            heard.recv().ok().flatten()
+        })
     }
 
     pub(crate) fn broadcast(&self, event: &Event) {
@@ -293,22 +342,22 @@ impl Hub {
     }
 }
 
-impl Hub {
-    /// What ending the server would stop, by name, each once: agent sessions whose turn or delegated work runs and
-    /// coding agents in front of its terminals. Asks the agents' thread, so never on a thread it waits for.
-    pub fn running_work(&self) -> Vec<String> {
-        let mut running: Vec<String> = (crate::cloud::state::agents(self).into_iter())
-            .filter(|agent| agent.thread.busy() || ide_agent_host::finish::delegates(&agent.thread))
-            .map(|agent| match agent.thread.title() {
-                "" => agent.thread.agent().to_owned(),
-                title => title.to_owned(),
-            })
-            .collect();
-        for name in self.terminals().agents_in_front() {
-            if !running.contains(&name) {
-                running.push(name);
-            }
+/// The time in milliseconds since 1970.
+fn now_ms() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The `event` of `addon` as it travels.
+fn addon_event(addon: &str, event: &impl serde::Serialize) -> Option<Event> {
+    match Content::of(event) {
+        Ok(event) => Some(Event::Addon {
+            addon: addon.to_owned(),
+            event,
+        }),
+        Err(error) => {
+            ide_core::diag::report("server", format!("an event of `{addon}` was not told: {error}"));
+            None
         }
-        running
     }
 }

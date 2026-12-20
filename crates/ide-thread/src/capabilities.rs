@@ -3,6 +3,8 @@
 //! is assumed, and extension fields the app does not read are kept as text to be shown. Each connection fills it from
 //! its own protocol.
 
+use ide_core::json::{As, List, Maybe, NameValue, named_fields};
+use ide_core::unknown::{Unknown, keeps_unknown, readable};
 use serde::{Deserialize, Serialize};
 
 /// How the agent signs in in a terminal: its arguments and variables for its environment.
@@ -10,6 +12,7 @@ use serde::{Deserialize, Serialize};
 pub struct TerminalSignIn {
     /// The arguments the agent runs with.
     pub args: Vec<String>,
+    #[serde(with = "As::<List<NameValue>>")]
     pub env: Vec<(String, String)>,
 }
 
@@ -38,7 +41,7 @@ pub struct Mode {
 
 /// What a configuration option is about, as the agent classes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum Category {
     Mode,
     Model,
@@ -50,7 +53,12 @@ pub enum Category {
     Other(String),
     /// No class given.
     None,
+    /// A class a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(Category);
 
 /// One value a select option can take.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,7 +73,7 @@ pub struct OptionChoice {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum OptionValue {
     /// One of a list.
     Select {
@@ -73,7 +81,12 @@ pub enum OptionValue {
         choices: Vec<OptionChoice>,
     },
     Bool(bool),
+    /// A kind of setting a newer version added, which cannot be changed here.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(OptionValue);
 
 /// A setting of the session the agent lets the user change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,11 +101,12 @@ pub struct ConfigOption {
 }
 
 impl ConfigOption {
-    /// The agent's id of the value in use.
+    /// The agent's id of the value in use, empty where this version cannot read it.
     pub fn current_value(&self) -> String {
         match &self.value {
             OptionValue::Select { current, .. } => current.clone(),
             OptionValue::Bool(on) => on.to_string(),
+            OptionValue::Unknown(_) => String::new(),
         }
     }
 
@@ -104,6 +118,7 @@ impl ConfigOption {
                 .find(|c| c.value == *current)
                 .map_or_else(|| current.clone(), |c| c.name.clone()),
             OptionValue::Bool(on) => on.to_string(),
+            OptionValue::Unknown(_) => String::new(),
         }
     }
 }
@@ -118,12 +133,18 @@ pub struct SlashCommand {
     pub hint: Option<String>,
 }
 
+named_fields! {
+    /// An agent's name, the one it shows and its version.
+    Program { name: String, title: Option<String>, version: String }
+}
+
 /// What the agent and its session offer.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Capabilities {
     /// The protocol version agreed on.
     pub protocol_version: Option<u16>,
     /// The agent's name, title and version, as it reports them.
+    #[serde(default, with = "As::<Maybe<Program>>")]
     pub agent: Option<(String, Option<String>, String)>,
     pub load_session: bool,
     pub list_sessions: bool,
@@ -146,9 +167,11 @@ pub struct Capabilities {
     pub auth_methods: Vec<AuthMethod>,
     pub modes: Vec<Mode>,
     pub mode: Option<String>,
+    #[serde(deserialize_with = "readable")]
     pub options: Vec<ConfigOption>,
     pub commands: Vec<SlashCommand>,
     /// Extension fields the app does not read, as name and JSON text.
+    #[serde(with = "As::<List<NameValue>>")]
     pub unknown: Vec<(String, String)>,
 }
 

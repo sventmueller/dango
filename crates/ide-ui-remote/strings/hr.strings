@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Ažuriranje je instalirano, ali poslužitelj i dalje radi sa starom verzijom.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Ponovno pokretanje prekida ono što se u njemu trenutačno izvodi: {}.";
 "Jetzt neu starten" = "Ponovno pokreni sada";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Pokrenuti terminali, agenti i radni nalozi završavaju s njim.";
-"Später" = "Kasnije";
 "Wenn fertig" = "Kad završi";
 "{} Server auf {} neu starten?" = "Ponovno pokrenuti poslužitelj {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Poslužitelj {} nije ponovno pokrenut na {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Trenutačno ne može reći što se sve u njemu izvodi; ponovno pokretanje to prekida.";

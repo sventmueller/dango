@@ -22,8 +22,9 @@ const INIT: &str = r#"{"type":"control_response","response":{"subtype":"success"
 /// A `claude` stand-in in `dir`: it takes every prompt and never ends a turn, so the first prompt of a session goes
 /// out and the iPhone's after it join its turn; it confirms every control request unless a file `mute` lies beside it, and adds the
 /// arguments of each start as a line to `args.log`. Each prompt it takes goes to `received.log` and, as the CLI keeps
-/// it, to the transcript of its conversation in `transcripts`; while a file `replay` lies beside it, it sends each
-/// prompt back as the CLI's `--replay-user-messages` does, and a resume first sends the transcript's prompts back.
+/// it, to the transcript of its conversation in `transcripts`, and it says that the prompt began; while a file
+/// `replay` lies beside it, it sends each prompt back as the CLI's `--replay-user-messages` does, and a resume first
+/// sends the transcript's prompts back.
 pub(super) fn stand_in(dir: &Path) -> ide_session::PortableLaunch {
     std::fs::create_dir_all(dir).expect("a folder for the stand-in");
     let at = dir.display();
@@ -44,8 +45,10 @@ while IFS= read -r line; do
   case "$line" in
     *'"type":"user"'*)
       printf '%s\n' "$line" >> "{at}/received.log"
-      printf 'r' > "{at}/read.fifo"
       [ -n "$conv" ] && printf '%s\n' "$line" >> "{at}/transcripts/$conv.jsonl"
+      id=${{line##*'"uuid":"'}}
+      printf '{{"type":"command_lifecycle","command_uuid":"%s","state":"started"}}\n' "${{id%%'"'*}}"
+      printf 'r' > "{at}/read.fifo"
       [ -e "{at}/replay" ] && printf '%s\n' "$line" | /usr/bin/sed 's/^{{/{{"isReplay":true,/' ;;
     *'"control_request"'*)
       id=$(printf '%s' "$line" | /usr/bin/sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
@@ -188,16 +191,16 @@ impl World {
         launch.folder = folder;
         launch.session_id = Some(format!("conversation-{key}"));
         let new = NewTab {
-            key: key.into(),
+            once: key.into(),
             workspace: workspace.into(),
             opening: Opening::Agent {
                 agent: "claude".into(),
-                launch: Some(serde_json::to_string(&launch).expect("serializes")),
+                launch: Some(ide_wire::Content::of(&launch).expect("serializes")),
             },
             title: None,
             at: None,
         };
-        match crate::tabs::serve::answer(&self.server().hub, Call::OpenTab(new)) {
+        match crate::tabs::serve::answer(&self.server().hub, Call::OpenTab(new), &crate::origin::local()) {
             Reply::Tab(tab) => tab,
             other => panic!("no tab: {other:?}"),
         }
@@ -239,7 +242,18 @@ impl World {
         self.run += 1;
         copy_dir(&from, &self.server_dir());
         damage(&self.server_dir());
+        let killed = std::sync::Arc::clone(&self.server().hub);
         self.stop_server();
+        // The agents' thread outlives its hub within one process, so its sessions would still send what waits.
+        for agent in crate::cloud::state::agents(&killed) {
+            let (tell, ended) = std::sync::mpsc::channel();
+            let answer = move |reply| {
+                let _ = tell.send(reply);
+            };
+            killed.agents().end(agent.id, Box::new(answer));
+            assert_eq!(ended.recv(), Ok(Reply::Done), "the agent goes with its server");
+        }
+        drop(killed);
         self.start_server();
     }
 

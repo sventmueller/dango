@@ -169,7 +169,7 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
             ..
         }) => return None,
         EntryKind::Thought(thought) => (Role::Thought, plain(&thought.text), None, thought.streaming),
-        EntryKind::ToolCall(call) => (Role::Tool, call.title.clone(), Some(step(call.status)), false),
+        EntryKind::ToolCall(call) => (Role::Tool, call.title.clone(), Some(step(&call.status)), false),
         EntryKind::Todos(todos) => {
             // The iPhone draws these lines as a checklist.
             let text = todos
@@ -194,6 +194,10 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
             false,
         ),
         EntryKind::Notice(notice) => (Role::Notice, ide_ui_agent::notice_text(notice), None, false),
+        EntryKind::Unknown(unknown) => {
+            let text = ide_ui_agent::notice_text(&Notice::Unknown(unknown.clone()));
+            (Role::Notice, text, None, false)
+        }
     };
     Some(Line {
         id,
@@ -205,25 +209,32 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
     })
 }
 
-/// What the user wrote, with a last line that counts the images, so a message of images alone shows too.
+/// What the user wrote, with a last line that counts the images, so a message of images alone shows too, and one for
+/// what this version cannot read.
 fn user_text(message: &UserMessage) -> String {
     let images = message
         .attachments
         .iter()
         .filter(|a| matches!(a, Attachment::Image { .. }))
         .count();
-    let note = match images {
-        0 => return message.text.clone(),
-        1 => t("1 Bild").to_string(),
-        n => tf("{} Bilder", &[&n.to_string()]),
+    let mut text = match images {
+        0 => message.text.clone(),
+        1 => ide_companion::with_images(&message.text, t("1 Bild")),
+        n => ide_companion::with_images(&message.text, &tf("{} Bilder", &[&n.to_string()])),
     };
-    ide_companion::with_images(&message.text, &note)
+    if (message.attachments.iter()).any(|a| matches!(a, Attachment::Unknown(_))) {
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(t("Dieser Eintrag braucht eine neuere Version der App."));
+    }
+    text
 }
 
-fn step(status: ToolStatus) -> Step {
+fn step(status: &ToolStatus) -> Step {
     match status {
         ToolStatus::Pending => Step::Pending,
-        ToolStatus::InProgress => Step::Running,
+        ToolStatus::InProgress | ToolStatus::Unknown(_) => Step::Running,
         ToolStatus::Completed => Step::Done,
         ToolStatus::Failed => Step::Failed,
     }
@@ -383,19 +394,20 @@ fn permission_choices(asked: &PermissionRequest) -> Vec<Choice> {
         .options
         .iter()
         .enumerate()
-        .map(|(n, option)| {
+        .filter_map(|(n, option)| {
             let (label, allows, always) = match option {
                 PermissionOption::AllowOnce => (t("Einmal erlauben").to_string(), true, false),
                 PermissionOption::AllowAlways { rule, .. } => (tf("Immer erlauben: {}", &[rule]), true, true),
                 PermissionOption::Deny => (t("Ablehnen").to_string(), false, false),
                 PermissionOption::DenyAlways => (t("Immer ablehnen").to_string(), false, true),
+                PermissionOption::Unknown(_) => return None,
             };
-            Choice {
+            Some(Choice {
                 id: format!("p{n}"),
                 label,
                 allows,
                 always,
-            }
+            })
         })
         .collect()
 }
@@ -473,6 +485,7 @@ mod tests {
             options,
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         })
     }
 
@@ -482,6 +495,7 @@ mod tests {
             text: "fix it".into(),
             attachments: Vec::new(),
             message_id: None,
+            actor: None,
         });
         assert_eq!(
             line(1, &user).map(|l| (l.role, l.text)),
@@ -528,7 +542,7 @@ mod tests {
         let asked = line(5, &permission(vec![PermissionOption::AllowOnce])).expect("a line");
         assert_eq!((asked.role, asked.id), (Role::Request, 5));
         assert_eq!(
-            [step(ToolStatus::InProgress), step(ToolStatus::Completed)],
+            [step(&ToolStatus::InProgress), step(&ToolStatus::Completed)],
             [Step::Running, Step::Done]
         );
     }
@@ -545,6 +559,7 @@ mod tests {
                 text: text.into(),
                 attachments: (0..images).map(|_| image()).collect(),
                 message_id: None,
+                actor: None,
             })
         };
         let text = |kind| line(1, &kind).map(|l| l.text).unwrap_or_default();
@@ -597,6 +612,7 @@ mod tests {
             tool_call: "t".into(),
             items: vec![item("Tabs?"), item("Tests?")],
             state: RequestState::Pending,
+            answered_by: None,
         });
         let asked = request(4, &kind).expect("a request");
         assert_eq!(asked.choices.len(), 4);
@@ -618,6 +634,7 @@ mod tests {
             tool_call: "t".into(),
             plan: "1. do it".into(),
             state: RequestState::Pending,
+            answered_by: None,
         });
         let asked = request(5, &plan).expect("a request");
         assert!(asked.questions.is_empty());
@@ -643,6 +660,7 @@ mod tests {
                 tool_call: "call".into(),
                 items: Vec::new(),
                 state: RequestState::Pending,
+                answered_by: None,
             })
         };
         let plan = EntryKind::PlanApproval(PlanApproval {
@@ -650,6 +668,7 @@ mod tests {
             tool_call: "plan".into(),
             plan: "1. do it".into(),
             state: RequestState::Pending,
+            answered_by: None,
         });
         for preview in [question(None), question(Some("")), plan] {
             assert!(request(1, &preview).is_none(), "{preview:?} is no card");
@@ -704,6 +723,7 @@ mod tests {
                     text: "same".into(),
                     attachments: Vec::new(),
                     message_id: Some(id.into()),
+                    actor: None,
                 }),
             });
         }
@@ -757,6 +777,7 @@ mod tests {
                 tool_call: "t".into(),
                 items: vec![item.clone()],
                 state,
+                answered_by: None,
             })
         };
         let pending = request(1, &asked(RequestState::Pending)).expect("a request");

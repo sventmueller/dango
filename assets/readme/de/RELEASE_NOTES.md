@@ -1,10 +1,11 @@
 ## iPhone
-- Das Sprachgespräch über alle Projekte ist fürs Auto gemacht: Ein Geräusch unterbricht es nicht mehr und zählt nicht als Wort, und die Antworten sind kurz und nennen zuerst den Stand.
-- Es sagt dir auch, woran deine Agenten gerade arbeiten, und das iPhone sperrt sich während des Gesprächs nicht von selbst.
+- Aktualisiere die iPhone-App zusammen mit der Mac-App: Beide und die Server sprechen ein neues Protokoll, und wo zwei Versionen nicht zusammenpassen, sagt Dango, welche Seite zu aktualisieren ist.
+- Ein neues iPhone erreicht deine Server erst direkt, wenn du es auf dem Mac erlaubt und dabei einen Code verglichen hast; ein Gerät, das 180 Tage nicht verbunden war, verliert den Zugang.
+- Scheitert das Koppeln oder Verbinden mit einem Server, nennt das iPhone den Grund, etwa einen falschen Code, ein anderes Zertifikat oder keine Antwort.
 
 ## Agenten
-- Ein Claude-Tab, der nicht zu sehen ist, bricht Befehle und Agenten nicht mehr ab, die im Hintergrund noch laufen; bisher konnte Dango sie nach drei Minuten beenden.
-- Was du schreibst, während Codex arbeitet, geht auf dem Mac und dem iPhone sofort in den laufenden Zug, statt auf dessen Ende zu warten, wie bei Claude Code.
-- Bevor eine Sitzung neu startet, etwa beim Sandbox-Schalter oder beim Zurückspulen, fragt Dango nach, wenn im Hintergrund noch Befehle oder Agenten laufen, und ein Fehler in einer Sitzung auf dem Server beendet die anderen nicht mehr.
-- Der Sendeknopf funktioniert auf dem Mac und dem iPhone auch während eines Diktats: Er beendet das Diktat und sendet den Text, sobald er da ist.
-- Geprüft mit Claude Code 2.1.352, Codex 0.179.0 und OpenCode 2.6.4.
+- Eine Nachricht geht nicht mehr verloren, wenn der Agent oder der Server endet, bevor er sie annimmt: Der Server prüft, ob sie ankam, und sendet sie erneut oder sagt dir, dass es unklar ist.
+- Reagiert ein Agent nicht auf das Stoppen, beendet ihn ein zweites Stoppen, und deine nächste Nachricht setzt die Unterhaltung fort, wenn der Agent das kann.
+- In einem Ordner, dem du nicht vertraust, starten auch Server auf Linux keine Terminals und Agenten mehr.
+- Ein vom iPhone geöffneter Tab holt auf dem Mac kein anderes Fenster mehr nach vorn.
+- Geprüft mit Claude Code 2.1.353, Codex 0.179.0 und OpenCode 2.6.5.

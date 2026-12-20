@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use ide_core::json::{As, Maybe, named_fields};
 use ide_factory::intake::{DiffLine, line_diff};
 use ide_factory::order::Order;
 use ide_factory::station::{Asked, Condition, RiskClass, Role, Station, WaitReason};
@@ -15,6 +16,14 @@ use super::words::{self, Tone};
 pub use now::{NowStep, STEPS};
 pub use report::{Criterion, Mark, Report};
 pub use split::{Child, PartChoice, PartView};
+
+named_fields! {
+    Question { request: RequestId, asked: Asked }
+}
+
+named_fields! {
+    IssueChange { lines: Vec<String>, can_take: bool }
+}
 
 /// A section of the order's diff, which G2 can reject (C55).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -46,6 +55,7 @@ impl Section {
 
 /// Where a station stands on the order's timeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Passage {
     /// The order went through it.
     Passed,
@@ -69,6 +79,12 @@ impl PartialEq for ReadAt {
 }
 
 impl Eq for ReadAt {}
+
+impl ReadAt {
+    fn age(&mut self, ms: u64) {
+        self.0 = self.0.saturating_add(ms);
+    }
+}
 
 /// A station on the timeline.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -125,7 +141,8 @@ impl Stage {
 }
 
 /// A command of an order, from its tab, the panel's and the table's menus and "Ablage ▸ Auftrag".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Command {
     /// G1.
     Approve,
@@ -232,6 +249,7 @@ impl Command {
 
 /// What G2 waits for at class high before it can be given (R70).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AcceptBlock {
     /// The evidence is missing or no longer valid.
     NoValidEvidence,
@@ -241,6 +259,7 @@ pub enum AcceptBlock {
 
 /// Whether the folder can publish to GitHub or GitLab, as the app last found it (E177).
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ForgeAccess {
     /// Not looked at yet.
     #[default]
@@ -284,11 +303,12 @@ pub struct Detail {
     risk: String,
     timeline: Vec<Stage>,
     /// The request that waits for the user and what it asks (E221).
+    #[serde(default, with = "As::<Maybe<Question>>")]
     question: Option<(RequestId, Asked)>,
     report: Report,
     fingerprint: Option<String>,
     sections: Vec<Section>,
-    enabled: BTreeSet<CommandKey>,
+    enabled: BTreeSet<Command>,
     accept_block: Option<AcceptBlock>,
     /// The specification while it waits for G1.
     spec: Option<String>,
@@ -298,6 +318,7 @@ pub struct Detail {
     objection: Option<String>,
     /// The lines of the difference between the issue as the order froze it and as it reads now (E176).
     /// With whether the issue's change can be taken over now.
+    #[serde(default, with = "As::<Maybe<IssueChange>>")]
     issue_change: Option<(Vec<String>, bool)>,
     /// What goes to GitHub or GitLab when the user publishes (E177).
     outgoing: ide_factory::publish::Outgoing,
@@ -315,10 +336,15 @@ pub struct Detail {
     reacceptance: Option<String>,
 }
 
-/// [`Command`] as a set's key.
-type CommandKey = isize;
-
 impl Detail {
+    /// Moves every age on by `ms`, the time since the model was read.
+    pub fn age(&mut self, ms: u64) {
+        for stage in &mut self.timeline {
+            stage.read_at.age(ms);
+        }
+        self.now.age(ms);
+    }
+
     /// The tab's model of `order` at `now` (wall clock) with the sections of its diff.
     pub fn new(order: &Order, now: u64, sections: Vec<Section>) -> Detail {
         let evidence = order.review().evidence();
@@ -393,13 +419,13 @@ impl Detail {
     pub fn with_forge(mut self, forge: ForgeAccess, default_branch: Option<&str>) -> Detail {
         for command in &self.publish_fits {
             if forge == ForgeAccess::Ready {
-                self.enabled.insert(command.tag());
+                self.enabled.insert(*command);
             } else {
-                self.enabled.remove(&command.tag());
+                self.enabled.remove(command);
             }
         }
         if !merge_request_leads_somewhere(self.merge_branch.as_deref(), default_branch, &forge) {
-            self.enabled.remove(&Command::MergeRequest.tag());
+            self.enabled.remove(&Command::MergeRequest);
         }
         self.forge = forge;
         self
@@ -542,7 +568,7 @@ impl Detail {
 
     /// Whether `command` fits where the order stands; the others show greyed out (E101).
     pub fn can(&self, command: Command) -> bool {
-        self.enabled.contains(&command.tag())
+        self.enabled.contains(&command)
     }
 
     /// The model with the condition saying why the order, which runs, is held back for now (E174, R68).
@@ -694,7 +720,7 @@ fn risk_words(expected: RiskClass, measured: RiskClass) -> String {
 }
 
 /// Which commands fit `order` now, as `ide_factory`'s factory takes them, and what keeps G2 back.
-fn commands(order: &Order) -> (BTreeSet<CommandKey>, Option<AcceptBlock>) {
+fn commands(order: &Order) -> (BTreeSet<Command>, Option<AcceptBlock>) {
     let condition = order.condition();
     let open = !order.finished();
     let waiting = |reason: &dyn Fn(&WaitReason) -> bool| matches!(condition, Condition::Waiting(r) if reason(r));
@@ -764,7 +790,7 @@ fn commands(order: &Order) -> (BTreeSet<CommandKey>, Option<AcceptBlock>) {
     let enabled = fits
         .into_iter()
         .filter(|(_, fits)| *fits)
-        .map(|(command, _)| command.tag())
+        .map(|(command, _)| command)
         .collect();
     (enabled, accept_block)
 }

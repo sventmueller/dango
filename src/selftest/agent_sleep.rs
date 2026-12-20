@@ -224,13 +224,43 @@ fn agreed(root: PathBuf, key: AgentKey, started: usize) {
     };
     let asked = helpers::answer_alert_saying(question(), objc2_app_kit::NSAlertFirstButtonReturn);
     tab.toggle_sandbox();
+    let probe = root.clone();
     helpers::wait_until(
-        move || starts(&root) > started && tab_of(key).is_some_and(|tab| tab.probe().is_live()),
+        move || starts(&probe) > started && tab_of(key).is_some_and(|tab| tab.probe().is_live()),
         move |again| {
             check(
                 "agreed, the session starts again with the sandbox",
                 again && asked.get(),
                 "",
+            );
+            rest(root, key);
+        },
+    );
+}
+
+/// A tab out of view whose session its server keeps asleep rests on it, and joins it again once something else woke it
+/// (E453).
+fn rest(root: PathBuf, key: AgentKey) {
+    let (Some(controller), Some(tab)) = (helpers::window_of(&root), tab_of(key)) else {
+        return give_up(NAME, "the window and Claude tab are still open");
+    };
+    let started = starts(&root);
+    let shown = tab.view_snapshot().entries(&ide_thread::Lane::Main).len();
+    controller.open_file(&root.join("editor.txt"));
+    let rests = crate::server_agents::rest_on_the_only_session(controller.context(), tab.view_snapshot());
+    let kept = tab.view_snapshot().entries(&ide_thread::Lane::Main).len();
+    check(
+        "a tab out of view rests on its sleeping session and keeps showing the conversation",
+        rests == Ok(true) && !tab.probe().is_live() && shown > 0 && kept == shown,
+        format!("{rests:?}, {shown} entries, now {kept}"),
+    );
+    helpers::wait_until(
+        move || tab_of(key).is_some_and(|tab| tab.probe().is_live()),
+        move |joined| {
+            check(
+                "it joins the session again once something else woke it, without a second agent",
+                joined && starts(&root) == started,
+                format!("live {joined}, {started} starts, now {}", starts(&root)),
             );
             finish(NAME);
         },

@@ -5,8 +5,8 @@
 
 use std::io::{self, BufRead, Read};
 
-/// The largest message accepted; a header claiming more means the stream is broken.
-const MAX_MESSAGE: usize = 256 * 1024 * 1024;
+/// The largest frame accepted; a header claiming more means the stream is broken.
+pub const MAX_MESSAGE: usize = 256 * 1024 * 1024;
 
 /// The space set aside for a message body before its bytes arrive.
 const FIRST_SPACE: usize = 1024 * 1024;
@@ -61,14 +61,36 @@ pub fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>, limit: usize) ->
     }
 }
 
+/// The header of a frame that holds one part of a message.
+const PART: &str = "Message-Part";
+
+/// What a frame's header says of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    /// The bytes of the body behind it.
+    pub length: usize,
+    /// What [`part`] wrote of the message the body is a part of, for a frame that holds no whole one.
+    pub part: Option<String>,
+}
+
 /// The next message body, or `None` when the stream ends between messages.
+pub fn read(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
+    let Some(head) = read_head(reader)? else {
+        return Ok(None);
+    };
+    let mut body = Vec::new();
+    read_body(reader, head.length, &mut body)?;
+    Ok(Some(body))
+}
+
+/// The header of the next frame, whose body follows in `reader`, or `None` when the stream ends between frames.
 ///
 /// Output before a header that is not one is skipped, as some servers print stray lines to standard output: lines
 /// without a colon, overlong lines, and a block of lines with colons that ends without `Content-Length`.
-pub fn read(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
-    let mut length = None;
+pub fn read_head(reader: &mut impl BufRead) -> io::Result<Option<Head>> {
+    let (mut length, mut part) = (None, None);
     let mut line = Vec::new();
-    let length = loop {
+    loop {
         let text = match read_line(reader, &mut line, MAX_HEADER_LINE)? {
             Line::End if length.is_some() => {
                 return Err(io::Error::new(
@@ -84,8 +106,11 @@ pub fn read(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
         let text = text.trim_end_matches(['\r', '\n']);
         if text.is_empty() {
             match length {
-                Some(length) => break length,
-                None => continue,
+                Some(length) => return Ok(Some(Head { length, part })),
+                None => {
+                    part = None;
+                    continue;
+                }
             }
         }
         let Some((name, value)) = text.split_once(':') else {
@@ -103,23 +128,49 @@ pub fn read(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
                 return Err(invalid("the message is too large"));
             }
             length = Some(n);
+        } else if name.trim().eq_ignore_ascii_case(PART) {
+            part = Some(value.trim().to_owned());
         }
-    };
+    }
+}
+
+/// Reads a body of `length` bytes onto the end of `body`.
+pub fn read_body(reader: &mut impl BufRead, length: usize, body: &mut Vec<u8>) -> io::Result<()> {
     // The header alone is no reason to set aside up to MAX_MESSAGE; the body grows with what really arrives.
-    let mut body = Vec::with_capacity(length.min(FIRST_SPACE));
-    Read::take(&mut *reader, u64::try_from(length).unwrap_or(u64::MAX)).read_to_end(&mut body)?;
-    if body.len() < length {
+    body.reserve(length.min(FIRST_SPACE));
+    let read = Read::take(&mut *reader, u64::try_from(length).unwrap_or(u64::MAX)).read_to_end(body)?;
+    if read < length {
         return Err(io::Error::new(
             io::ErrorKind::UnexpectedEof,
             "the stream ended inside a message",
         ));
     }
-    Ok(Some(body))
+    Ok(())
 }
 
 /// `body` with its header, ready to write in one piece.
 pub fn frame(body: &[u8]) -> Vec<u8> {
-    let header = format!("Content-Length: {}\r\n\r\n", body.len());
+    headed(&format!("Content-Length: {}\r\n\r\n", body.len()), body)
+}
+
+/// A frame whose `body` is the part of a message that `part` says.
+pub fn part(part: &str, body: &[u8]) -> Vec<u8> {
+    headed(
+        &format!("Content-Length: {}\r\n{PART}: {part}\r\n\r\n", body.len()),
+        body,
+    )
+}
+
+/// Where the body of `frame`, which [`frame`] made, begins.
+pub fn body_start(frame: &[u8]) -> Option<usize> {
+    let end = frame
+        .windows(4)
+        .take(MAX_HEADER_LINE)
+        .position(|four| four == b"\r\n\r\n")?;
+    Some(end + 4)
+}
+
+fn headed(header: &str, body: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(header.len() + body.len());
     bytes.extend_from_slice(header.as_bytes());
     bytes.extend_from_slice(body);
@@ -182,6 +233,23 @@ mod tests {
     fn other_headers_and_their_case_do_not_matter() {
         let bytes = b"content-length: 2\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n{}".to_vec();
         assert_eq!(read(&mut trickle(bytes, 5)).unwrap().unwrap(), b"{}");
+    }
+
+    #[test]
+    fn a_part_says_of_which_message_it_is_and_reads_as_any_body() {
+        let mut bytes = part("7 12", b"half");
+        bytes.extend(frame(b"{}"));
+        let mut reader = trickle(bytes.clone(), 3);
+        let head = read_head(&mut reader).unwrap().unwrap();
+        assert_eq!((head.length, head.part.as_deref()), (4, Some("7 12")));
+        let mut body = b"first ".to_vec();
+        read_body(&mut reader, head.length, &mut body).unwrap();
+        assert_eq!(body, b"first half", "onto what came before");
+        let whole = read_head(&mut reader).unwrap().unwrap();
+        assert_eq!(whole, Head { length: 2, part: None });
+        assert_eq!(read(&mut trickle(bytes, 3)).unwrap().unwrap(), b"half");
+        let framed = frame(b"a\r\n\r\nb");
+        assert_eq!(&framed[body_start(&framed).unwrap()..], b"a\r\n\r\nb");
     }
 
     #[test]

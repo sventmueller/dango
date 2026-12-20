@@ -1,10 +1,11 @@
 //! The Leitstand over the server's socket (docs/phase-22.md, stage 4, E289): what a client asks of the factory that
 //! runs in the server, what the server tells its clients after a change, and what it asks a Mac client back for what
-//! only the client may read (R126). Each crosses as JSON text inside `ide_wire`'s factory call, event and question,
-//! so `ide-server` carries them without knowing the Leitstand; [`Served`] answers the calls next to the runtime.
+//! only the client may read (R126). Each is an enum tagged by `method` with its `params`, as `ide_wire` takes the calls,
+//! events and questions of an add-on, so `ide-server` carries them without knowing the Leitstand; [`Served`] answers the calls next to the runtime.
 
 use std::path::PathBuf;
 
+use ide_core::json::{As, Keep, Outcome, named_field};
 use ide_factory::options::NewOrder;
 use ide_factory::workflow::{GateSandbox, UserDefaults};
 use ide_factory::{OrderId, Refusal, SessionKey};
@@ -13,19 +14,30 @@ use serde::{Deserialize, Serialize};
 use crate::api::Command;
 use crate::model::draft::{Draft, KeptFile};
 
+mod answers;
+mod kept;
 mod served;
 
+pub use answers::{Ordered, ReviewFiles, StartedSession, Working};
+pub use kept::Kept;
 pub use served::Served;
 
-/// What a client asks of the factory in the server; [`Served::answer`] gives the JSON value each call names.
+named_field!(of_folder, folder);
+named_field!(of_model, model);
+named_field!(of_request, request);
+named_field!(of_agent, agent);
+
+/// What a client asks of the factory in the server; [`Served::answer`] gives the JSON value each call names. A call that
+/// would do something more when it comes twice carries `once`, the client's id of it made before the first try, under
+/// which the server runs it at most once.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "call", content = "with", rename_all = "snake_case")]
+#[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Call {
     /// A window of the client shows the folder; its factory starts once the user trusts it, and keeps running when
     /// the window closes. Answers nothing.
-    Attach(PathBuf),
+    Attach(#[serde(with = "of_folder")] PathBuf),
     /// The user trusts the folder now (E22). Answers nothing.
-    TrustChanged(PathBuf),
+    TrustChanged(#[serde(with = "of_folder")] PathBuf),
     /// The user's defaults of orders at the client's revision; an older revision than the last is ignored (E294).
     /// Answers the revision the server holds.
     Settings {
@@ -34,52 +46,105 @@ pub enum Call {
         defaults: UserDefaults,
     },
     /// Answers `Option<Panel>`.
-    Panel(PathBuf),
+    Panel(#[serde(with = "of_folder")] PathBuf),
     /// Answers `Option<Board>`.
-    Board(PathBuf),
+    Board(#[serde(with = "of_folder")] PathBuf),
     /// Answers `Option<Fleet>`.
-    Fleet(PathBuf),
+    Fleet(#[serde(with = "of_folder")] PathBuf),
     /// Answers `Option<Metrics>`.
-    Metrics(PathBuf),
+    Metrics(#[serde(with = "of_folder")] PathBuf),
     /// Answers `Option<Detail>`.
-    Detail(PathBuf, OrderId),
-    /// Answers `Vec<ReviewFile>`.
-    ReviewFiles(PathBuf, OrderId),
+    Detail {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: OrderId,
+    },
+    /// Answers [`ReviewFiles`].
+    ReviewFiles {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: OrderId,
+    },
     /// Answers whether the folder's factory read its logs.
-    Has(PathBuf),
+    Has(#[serde(with = "of_folder")] PathBuf),
     /// Answers [`Notices`].
-    Notices(PathBuf),
-    /// A new order from the sheet; answers `Result<OrderId, Vec<Refusal>>`.
-    New(PathBuf, Box<NewOrder>),
+    Notices(#[serde(with = "of_folder")] PathBuf),
+    /// A new order from the sheet; answers [`Ordered`].
+    New {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: Box<NewOrder>,
+        once: String,
+    },
     /// A user command; "Weiter" on an order that waits for changed gate commands confirms them. Answers the
     /// refusals of the step.
-    Command(PathBuf, Command),
+    Command {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        command: Command,
+        once: String,
+    },
     /// Answers nothing.
-    CheckIssue(PathBuf, OrderId),
+    CheckIssue {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: OrderId,
+    },
     /// Answers the specification while the order has one, `Option<String>`.
-    Spec(PathBuf, OrderId),
+    Spec {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: OrderId,
+    },
     /// Answers `Option<PathBuf>`.
-    Worktree(PathBuf, OrderId),
+    Worktree {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: OrderId,
+    },
     /// Answers `Option<FoundSession>`.
-    OrderSession(PathBuf, OrderId),
+    OrderSession {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        order: OrderId,
+    },
     /// Answers `DraftContext`.
-    DraftContext(PathBuf),
+    DraftContext(#[serde(with = "of_folder")] PathBuf),
     /// Answers `Vec<Draft>`.
-    Drafts(PathBuf),
+    Drafts(#[serde(with = "of_folder")] PathBuf),
     /// Answers a new draft id.
-    DraftId(PathBuf),
+    DraftId(#[serde(with = "of_folder")] PathBuf),
     /// Answers nothing.
-    SaveDraft(PathBuf, Draft),
+    SaveDraft {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        draft: Draft,
+    },
     /// Answers the copy's path, `Option<PathBuf>`.
-    KeepFile(PathBuf, String, KeptFile),
+    KeepFile {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        draft: String,
+        file: KeptFile,
+    },
     /// Answers nothing.
-    DiscardDraft(PathBuf, String),
+    DiscardDraft {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        draft: String,
+    },
     /// Answers nothing; the outcome comes as [`Event::DraftStarted`].
-    StartDraft(PathBuf, Draft),
+    StartDraft {
+        #[serde(rename = "folder")]
+        root: PathBuf,
+        draft: Draft,
+        once: String,
+    },
     /// Answers `Option<Setup>`.
-    Setup(PathBuf),
+    Setup(#[serde(with = "of_folder")] PathBuf),
     /// Answers nothing.
     ChooseSetup {
+        #[serde(rename = "folder")]
         root: PathBuf,
         runs: Vec<String>,
         /// Which offered paths are copied.
@@ -87,32 +152,47 @@ pub enum Call {
         sandbox: GateSandbox,
     },
     /// Answers nothing.
-    TrySetup(PathBuf),
+    TrySetup(#[serde(with = "of_folder")] PathBuf),
     /// Answers nothing.
-    ConfirmSetup(PathBuf),
+    ConfirmSetup(#[serde(with = "of_folder")] PathBuf),
     /// Answers nothing.
-    ReloadRules(PathBuf),
-    /// Answers `Vec<(String, Role, SessionKey)>`, the sessions of the folder's orders that work now.
-    Activity(PathBuf),
+    ReloadRules(#[serde(with = "of_folder")] PathBuf),
+    /// Answers [`Working`], the sessions of the folder's orders that work now.
+    Activity(#[serde(with = "of_folder")] PathBuf),
     /// Answers nothing.
-    StopTurn(SessionKey),
+    StopTurn { key: SessionKey, once: String },
     /// Answers whether a session of an order works in the folder or below it.
-    WorkingIn(PathBuf),
+    WorkingIn(#[serde(with = "of_folder")] PathBuf),
     /// Answers the names of every running order.
     Running,
-    /// An `ide_session::Command` on a session of the factory's registry; answers `Option<ide_session::Reply>`.
-    Session(u64, ide_session::Command),
     /// What the user did in an AI tab on an order's session. Answers nothing.
-    Tab(u64, TabEvent),
+    #[serde(rename = "session_tab")]
+    Tab {
+        #[serde(rename = "session")]
+        id: u64,
+        event: TabEvent,
+    },
     /// Starts the user's session in the factory's registry from an `ide_session::PortableLaunch`; answers
-    /// `Result<u64, LaunchError>`.
-    StartUserSession(Box<ide_session::PortableLaunch>),
-    /// Answers nothing.
-    EndUserSession(u64),
-    /// An `ide_session::HandleCall` on a session of the factory's registry, such as stopping its turn; answers
-    /// `Option<ide_session::HandleReply>` once the agent replied, through [`Served::handle`], as the agent may answer
-    /// later on a thread of its own.
-    Handle(u64, ide_session::HandleCall),
+    /// [`StartedSession`]. From then on it is a session as any other, whose calls go past this enum.
+    #[serde(rename = "start_session")]
+    StartUserSession {
+        launch: Box<ide_session::PortableLaunch>,
+        once: String,
+    },
+}
+
+impl Call {
+    /// The client's id of the call, under which the server runs it at most once; `None` for one that may come twice.
+    pub fn once(&self) -> Option<&str> {
+        match self {
+            Call::New { once, .. }
+            | Call::Command { once, .. }
+            | Call::StartDraft { once, .. }
+            | Call::StopTurn { once, .. }
+            | Call::StartUserSession { once, .. } => Some(once),
+            _ => None,
+        }
+    }
 }
 
 /// What the user did in an AI tab on an order's session, which the order's factory hears of.
@@ -120,29 +200,30 @@ pub enum Call {
 #[serde(rename_all = "snake_case")]
 pub enum TabEvent {
     Intervened,
-    ModelSwitched(String),
-    Answered(String),
+    ModelSwitched(#[serde(with = "of_model")] String),
+    Answered(#[serde(with = "of_request")] String),
 }
 
 /// What the server tells its clients of the factory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "event", content = "with", rename_all = "snake_case")]
+#[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Event {
     /// The folder's orders changed; the views read them anew.
-    Changed(PathBuf),
+    Changed(#[serde(with = "of_folder")] PathBuf),
     /// The sessions of the folder's orders changed, for the activity view.
-    Activity(PathBuf),
-    /// A session of the factory's registry has something for the AI tabs on it.
-    SessionFed(u64),
+    Activity(#[serde(with = "of_folder")] PathBuf),
     /// A draft started as an order, or the words of what kept it back.
     DraftStarted {
+        #[serde(rename = "folder")]
         root: PathBuf,
         draft: String,
         /// The order, or why not.
+        #[serde(with = "As::<Outcome<Keep<OrderId>, Keep<Vec<String>>>>")]
         outcome: Result<OrderId, Vec<String>>,
     },
     /// A notification about an order (E175), which a Mac client posts unless the user looks at the order's tab.
     Notify {
+        #[serde(rename = "folder")]
         root: PathBuf,
         order: OrderId,
         title: String,
@@ -152,30 +233,32 @@ pub enum Event {
 
 /// What the server asks a Mac client back: secrets it never reads itself (R126) and what needs them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "ask", content = "with", rename_all = "snake_case")]
+#[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Ask {
     /// The account an order's session of the harness (`ide_session::accounts::Harness::id`) runs with; answers
     /// `Option<Account>`.
-    Account(String),
+    Account(#[serde(with = "of_agent")] String),
     /// The own agent's model for a new thread and its endpoint; answers `Option<(ModelChoice, Endpoint)>`.
     OwnChoice,
     /// The own agent's sandboxed configuration; answers `Option<ide_agent::portable::PortableConfig>`.
     OwnConfig {
         thread: ide_thread::ThreadId,
         /// The folder the session works in.
+        #[serde(rename = "folder")]
         root: PathBuf,
         choice: ide_agent::ModelChoice,
     },
     /// The folder's remote with its service and the token of its host; answers `Option<Forge>`.
-    Forge(PathBuf),
+    Forge(#[serde(with = "of_folder")] PathBuf),
     /// Whether the folder can publish to its service; answers `ForgeAccess`.
-    Access(PathBuf),
+    Access(#[serde(with = "of_folder")] PathBuf),
 }
 
 /// An order's session as its AI tab shows it, across the socket.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoundSession {
     /// The session in the factory's registry.
+    #[serde(rename = "session")]
     pub id: u64,
     /// What the tab's badge says.
     pub badge: String,

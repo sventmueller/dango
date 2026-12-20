@@ -297,6 +297,7 @@ fn asked(
         tool_call: item.clone().unwrap_or_default(),
         items,
         state: RequestState::Pending,
+        answered_by: None,
     };
     let out = vec![
         put(key.clone(), at, EntryKind::Question(entry)),
@@ -337,6 +338,7 @@ fn permission(
         options: picks.iter().enumerate().map(|(n, p)| p.option(n, rule)).collect(),
         default_to_no: destructive,
         state: RequestState::Pending,
+        answered_by: None,
     }
 }
 

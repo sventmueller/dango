@@ -1,35 +1,58 @@
-//! What Dango's client and server say to each other (docs/phase-22.md, E292): calls with an id the other side answers
-//! once, numbered events the server sends on its own, a handshake that agrees on one protocol version, and the
-//! socket the server listens at, which only its user can reach (E293).
-//!
-//! Each message is JSON in the `Content-Length` frames of `ide_process::framing`, so `ide-rpc`'s transport carries it.
+//! What Dango's client and server say to each other (docs/phase-22.md, E292): JSON-RPC 2.0 in the `Content-Length`
+//! frames of `ide_process::framing`, which `ide-rpc`'s transport carries, with a handshake that agrees on one protocol
+//! and names what each side can do ([`capability`]), and the socket the server listens at, which only its user can reach
+//! (E293). `README.md` tells on one page how to speak it.
 //!
 //! ```
-//! use ide_wire::{Call, ClientKind, Hello, Message};
+//! use ide_wire::{Call, Incoming, Message};
 //!
-//! let hello = Message::Call { id: 1, call: Call::Hello(Hello::new(ClientKind::Cli, "1.0.0")) };
-//! let body = hello.to_body();
-//! assert_eq!(Message::from_body(&body).unwrap(), hello);
+//! let close = Call::CloseTerminal { id: 7 };
+//! let body = Message::Call { id: 1, call: close.clone() }.to_body();
+//! assert_eq!(body, br#"{"jsonrpc":"2.0","id":1,"method":"terminal/close","params":{"terminal":7}}"#);
+//! assert_eq!(Incoming::read(&body), Incoming::Call { id: 1, call: Ok(close) });
 //! ```
 
 #![deny(clippy::indexing_slicing)]
 
+mod call;
+pub mod capability;
+mod content;
 mod endpoint;
+mod event;
+pub mod handover;
+mod handshake;
+pub mod kept;
 mod message;
+mod method;
 mod network;
 mod peer;
+pub mod refusal;
+mod reply;
+pub mod session;
 mod tabs;
+mod terminal;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+mod variant;
 mod workspaces;
 
+pub use call::{Call, Earlier, Expected, Reach};
+pub use capability::Capabilities;
+pub use content::Content;
 pub use endpoint::{Endpoint, Listening, MAX_SOCKET_PATH};
-pub use message::{
-    Ask, Call, ClientInfo, ClientKind, CloudInfo, Event, Hello, Message, NoCommonProtocol, OLDEST_PROTOCOL, PROTOCOL,
-    Reach, Reply, SERVER_SESSIONS, SESSIONS_PROTOCOL, SessionEntry, Status, TerminalFront, TerminalInfo,
-    TerminalProgram, TerminalSpec, Welcome, negotiate, unreadable_call, unreadable_reply,
+pub use event::Event;
+pub use handshake::{
+    Behind, ClientInfo, ClientKind, CloudInfo, Hello, Limits, OLDEST_PROTOCOL, OrdersInfo, PROTOCOL, Protocols, Status,
+    Welcome, behind, negotiate,
 };
+pub use message::{Answered, FACTORY_SESSIONS, Incoming, Message, SERVER_SESSIONS};
 pub use network::{
-    DeviceCredentials, DeviceInfo, Listen, NetworkSettings, NetworkState, PairingCode, is_tailnet, listen_addresses,
+    Allowance, DeviceInfo, DeviceKind, DeviceList, EnrolledDevice, Listen, NetworkSettings, NetworkState, PairingCode,
+    RevokedDevice, is_tailnet, listen_addresses,
 };
 pub use peer::same_user;
-pub use tabs::{KnownTab, NewTab, Opening, TABS_PROTOCOL, TabEntry, TabKind, TabList};
-pub use workspaces::{FolderList, NewWorkspace, WORKSPACES_PROTOCOL, WorkspaceEntry, WorkspaceList};
+pub use refusal::Refusal;
+pub use reply::{Reply, SessionEntry, SessionList};
+pub use tabs::{KnownTab, NewTab, Opening, TabEntry, TabKind, TabList};
+pub use terminal::{OpenedTerminal, TerminalFront, TerminalInfo, TerminalList, TerminalProgram, TerminalSpec};
+pub use workspaces::{FolderList, NewWorkspace, WorkspaceEntry, WorkspaceList};

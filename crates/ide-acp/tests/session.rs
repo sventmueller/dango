@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use ide_acp::test_agent::{COMMAND_OUTPUT, CRASH, SESSION};
 use ide_acp::{AgentSession, Choice, Event, Launch, Session, SessionError};
+use ide_agent_core::Acceptance;
 use ide_agent_core::testing::{self, message, wait};
 use ide_process::Supervisor;
 use ide_thread::{
@@ -456,7 +457,8 @@ fn an_agent_that_dies_at_start_is_reported_and_its_last_words_come_with_the_end(
     let dir = scratch("acp-session");
     let mut launch = launch("basic", &dir);
     launch.program = "/bin/sh".into();
-    launch.args = vec!["-c".into(), "echo 'no API key set' >&2; exit 3".into()];
+    // It reads the first request, as a write to a program that is gone already ends the session without a failure.
+    launch.args = vec!["-c".into(), "read -r first; echo 'no API key set' >&2; exit 3".into()];
     let (session, events, _) = start(launch);
     wait("the failure", || {
         events.has(|e| matches!(e, Event::Failed(SessionError::Agent(_))))
@@ -542,6 +544,23 @@ fn an_agent_that_exits_mid_turn_ends_the_session_with_its_reason() {
         matches!(errors[0], Notice::Error { message, .. } if message == CRASH),
         "{errors:?}"
     );
+}
+
+#[test]
+fn a_prompt_is_taken_once_its_turn_shows_and_open_where_the_agent_died_before() {
+    let dir = scratch("acp-session");
+    for (words, found) in [("vanish now", Acceptance::Open), ("crash now", Acceptance::Taken)] {
+        let (session, _, _) = ready("basic", &dir);
+        session.send(message(words)).unwrap();
+        let key = session.handed().expect("its key");
+        wait("the end", || session.is_ended());
+        assert_eq!(session.acceptance(&key), found, "{words}");
+    }
+    let (session, _, _) = ready("basic", &dir);
+    session.send(message("slow please")).unwrap();
+    let key = session.handed().expect("its key");
+    wait("the first update", || session.acceptance(&key) == Acceptance::Taken);
+    session.stop(Duration::from_millis(500));
 }
 
 #[test]

@@ -9,15 +9,15 @@ use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
 use ide_terminal::{Agent, Foreground, Options, Program, Relayed};
-use ide_wire::{Call, Reply, TerminalFront, TerminalProgram, TerminalSpec};
+use ide_wire::{Call, TerminalFront, TerminalProgram, TerminalSpec};
 
 use crate::context::AppContext;
 
 /// The argument that makes this program join a server's terminal: its id and the folder of the server's socket follow.
 pub(crate) const ATTACH_MODE: &str = "--server-attach";
 
-/// How long starting a terminal in the server may take; it holds up the view, so it is short.
-const OPEN: Duration = Duration::from_secs(3);
+/// How long the server may take to close a terminal.
+const CLOSE: Duration = Duration::from_secs(3);
 
 /// What runs in front of each of the server's terminals, as the server last said.
 #[derive(Default)]
@@ -95,51 +95,18 @@ impl ide_terminal::Front for Front {
     }
 }
 
-/// [`relay`] for the program of view `view`: one whose server tab answered runs as its terminal (docs/phase-30.md,
-/// E437).
-pub(crate) fn relay_view(
-    cx: &AppContext,
-    view: u64,
-    options: &Options,
-    env: &[(String, String)],
-    known: Option<u64>,
-) -> Option<ide_ui_terminal::Relay> {
-    match crate::server_tabs::prepared(cx, view) {
-        Some(terminal) => joined(cx, options, terminal, 0),
-        None => relay(cx, options, env, known),
-    }
+/// The way of view `view` into the server's terminal that was asked for off the main thread before its shell starts
+/// (docs/phase-30.md, E437); `None` where its shell runs in the app.
+pub(crate) fn relay_view(cx: &AppContext, view: u64, options: &Options) -> Option<ide_ui_terminal::Relay> {
+    let terminal = crate::server_tabs::prepared(cx, view)?;
+    joined(cx, options, terminal)
 }
 
-/// Starts `options` in the server, or joins its terminal `known` while that still runs; `None` without a server.
-pub(crate) fn relay(
-    cx: &AppContext,
-    options: &Options,
-    env: &[(String, String)],
-    known: Option<u64>,
-) -> Option<ide_ui_terminal::Relay> {
+/// The view's way into the server's terminal `terminal`.
+fn joined(cx: &AppContext, options: &Options, terminal: u64) -> Option<ide_ui_terminal::Relay> {
     let client = cx.server().client()?;
-    let running = known.and_then(|id| match client.call(Call::Terminals, OPEN) {
-        Ok(Reply::Terminals(list)) => list
-            .into_iter()
-            .find(|terminal| terminal.id == id && terminal.running)
-            .map(|terminal| (id, terminal.pid)),
-        _ => None,
-    });
-    let (terminal, pid) = match running {
-        Some(running) => running,
-        None => match client.call(Call::OpenTerminal(spec(options, env)), OPEN) {
-            Ok(Reply::Terminal { id, pid }) => (id, pid),
-            Ok(_) | Err(_) => return None,
-        },
-    };
-    joined(cx, options, terminal, pid)
-}
-
-/// The view's way into the server's terminal `terminal`, whose shell is `pid` where known.
-fn joined(cx: &AppContext, options: &Options, terminal: u64, pid: u32) -> Option<ide_ui_terminal::Relay> {
-    let client = cx.server().client()?;
-    cx.server().fronts().started(terminal, pid);
-    let program = attach_program(terminal, ide_server::endpoint().dir())?;
+    cx.server().fronts().started(terminal, 0);
+    let program = attach_program(terminal, &ide_server::endpoint().dir())?;
     Some(ide_ui_terminal::Relay {
         terminal,
         program,
@@ -150,7 +117,7 @@ fn joined(cx: &AppContext, options: &Options, terminal: u64, pid: u32) -> Option
             close: Some(Box::new(move || {
                 let client = Arc::clone(&client);
                 crate::server_link::off_main(move || {
-                    let _ = client.call(Call::CloseTerminal { id: terminal }, OPEN);
+                    let _ = client.call(Call::CloseTerminal { id: terminal }, CLOSE);
                 });
             })),
         })),
@@ -161,7 +128,7 @@ fn joined(cx: &AppContext, options: &Options, terminal: u64, pid: u32) -> Option
 pub(crate) fn close(cx: &AppContext, id: u64) {
     if let Some(client) = cx.server().client() {
         crate::server_link::off_main(move || {
-            let _ = client.call(Call::CloseTerminal { id }, OPEN);
+            let _ = client.call(Call::CloseTerminal { id }, CLOSE);
         });
     }
 }
@@ -307,7 +274,7 @@ mod tests {
         let seven = front(&fronts, 7);
         assert_eq!(seven.pid(), None);
         fronts.heard(7, TerminalFront::Shell("zsh".into()), false, 0);
-        assert_eq!(seven.pid(), None, "an older server says no process number");
+        assert_eq!(seven.pid(), None, "no process number yet");
         fronts.heard(7, TerminalFront::Shell("zsh".into()), false, 4242);
         assert_eq!(seven.pid(), Some(4242));
         fronts.ended(7);

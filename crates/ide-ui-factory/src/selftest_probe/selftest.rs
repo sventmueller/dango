@@ -146,6 +146,7 @@ fn order_tab(
         .live()
         .into_iter()
         .find(|order_tab| order_tab.tab() == Some(tab))
+        .inspect(|order_tab| order_tab.read_if_stale())
 }
 
 /// The files of the review in the tab of the order `order` in `window` (E224), once the review shows.

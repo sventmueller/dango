@@ -15,9 +15,13 @@ use super::World;
 /// the images of each prompt by its text.
 pub(super) type Received = (HashMap<String, usize>, HashMap<String, Vec<Vec<u8>>>);
 
-/// The login environment of a server whose Claude keeps its transcripts below `config`.
+/// The login environment of a server whose Claude keeps its transcripts below `config`, the programs in `bin` beside
+/// it before all others.
 pub(super) fn login(config: &Path) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = std::env::vars().filter(|(key, _)| key != "CLAUDE_CONFIG_DIR").collect();
+    if let Some((_, path)) = env.iter_mut().find(|(key, _)| key == "PATH") {
+        *path = format!("{}:{path}", config.with_file_name("bin").display());
+    }
     env.push(("CLAUDE_CONFIG_DIR".into(), config.display().to_string()));
     env
 }
@@ -78,20 +82,18 @@ pub(super) struct Reads {
     count: std::cell::Cell<usize>,
 }
 
+/// A new named pipe at `path`, held open for reading and writing, so a script that opens it never waits for that.
+pub(super) fn fifo(path: &Path) -> std::fs::File {
+    let made = std::process::Command::new("/usr/bin/mkfifo").arg(path).status();
+    assert!(made.is_ok_and(|status| status.success()), "the pipe was made");
+    let pipe = std::fs::OpenOptions::new().read(true).write(true).open(path);
+    pipe.expect("the pipe")
+}
+
 impl Reads {
     /// Hears the reads of the stand-in in `agent`, making its pipe before it first starts.
     pub(super) fn of(agent: &Path) -> Reads {
-        let fifo = agent.join("read.fifo");
-        let made = std::process::Command::new("/usr/bin/mkfifo").arg(&fifo).status();
-        assert!(
-            made.is_ok_and(|status| status.success()),
-            "the stand-in's pipe was made"
-        );
-        let pipe = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&fifo)
-            .expect("the stand-in's pipe");
+        let pipe = fifo(&agent.join("read.fifo"));
         let (tell, heard) = std::sync::mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("stand-in-reads".into())
@@ -115,6 +117,13 @@ impl World {
     /// The folder the stand-in lives in.
     pub(super) fn agent_dir(&self) -> std::path::PathBuf {
         self.dir.path().join("agent")
+    }
+
+    /// Waits until the stand-in read one more prompt, which it then kept in its transcript.
+    pub(super) fn stand_in_reads_next(&self) {
+        let reads = self.reads.as_ref().expect("the world has tabs of the stand-in");
+        (reads.heard.recv_timeout(READING)).expect("the stand-in read the prompt");
+        reads.count.set(reads.count.get() + 1);
     }
 
     /// Waits until the stand-in read every prompt its sessions sent it, as a prompt counts as sent once it is in the
@@ -156,6 +165,7 @@ fn a_resumed_tab_shows_its_earlier_lines_once_and_the_new_ones_after_them() {
             world.phone.outbox.get(&after).is_none(),
             "the tab started again and took it"
         );
+        world.line_names(&after);
         world.read_direct();
         let lines = world.user_lines();
         let shown_after = super::super::view::shown_user_text("after the restart", 1);
@@ -163,6 +173,15 @@ fn a_resumed_tab_shows_its_earlier_lines_once_and_the_new_ones_after_them() {
             lines,
             ["first before the restart", shown_after.as_str()],
             "replay {replay}: the earlier line once, then the new one"
+        );
+        assert_eq!(
+            world.phone.shown.as_ref().map(|view| view.title.as_str()),
+            Some("first before the restart"),
+            "replay {replay}: the thread keeps its name"
+        );
+        assert!(
+            world.phone.rows(world.now()).is_empty(),
+            "replay {replay}: the arrived prompt's row went"
         );
         let started = world.starts().last().cloned().unwrap_or_default();
         assert!(started.contains("--resume="), "it resumed the conversation: {started}");

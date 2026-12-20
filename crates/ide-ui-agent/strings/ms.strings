@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Ejen belum mengesahkan perubahan";
 "Der Server führt diese Sitzung nicht mehr." = "Pelayan tidak lagi menjalankan sesi ini.";
 "Der Server ist nicht erreichbar." = "Pelayan tidak dapat dicapai.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "Pelayan lebih lama daripada apl: mesej yang penghantarannya kekal tidak jelas tidak dihantar semula.";
 "Der Server spricht eine andere Protokollversion als diese App." = "Pelayan menggunakan versi protokol yang berbeza daripada app ini.";
 "Der Thread bietet diesen Modus nicht an." = "Thread itu tidak menawarkan mod ini.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "Sesi tidak menjawab tepat pada masanya.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "Pelayan tidak sepadan dengan apl";
 "Sitzung fehlt auf dem Server" = "Sesi tiada pada pelayan";
 "{} …" = "{}…";
-"Älterer Server" = "Pelayan Lebih Lama";
 "Neu starten" = "Mula Semula";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "Mulakan semula sesi? Perintah dan ejen yang masih berjalan di latar belakang akan tamat.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Entri ini memerlukan versi app yang lebih baharu.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "Mesej tidak dapat disimpan pada Mac ini, jadi mesej itu tidak dihantar. Semak ruang kosong dan hantar mesej itu semula.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "Pelayan tidak mengenali perintah ini. Kemas kini pelayan.";

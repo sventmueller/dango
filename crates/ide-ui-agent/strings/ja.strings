@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "エージェントはまだ変更を確認していません";
 "Der Server führt diese Sitzung nicht mehr." = "サーバはこのセッションを実行していません。";
 "Der Server ist nicht erreichbar." = "サーバに接続できません。";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "サーバがアプリより古いため、配信が不明なままのメッセージは再送されません。";
 "Der Server spricht eine andere Protokollversion als diese App." = "サーバはこのアプリと異なるプロトコルバージョンを使用しています。";
 "Der Thread bietet diesen Modus nicht an." = "このスレッドではこのモードを選べません。";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "セッションが時間内に応答しませんでした。";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "サーバがアプリと合いません";
 "Sitzung fehlt auf dem Server" = "サーバにセッションがありません";
 "{} …" = "{}…";
-"Älterer Server" = "古いサーバ";
 "Neu starten" = "再起動";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "セッションを再起動しますか？バックグラウンドで実行中のコマンドとエージェントは終了します。";
+"Dieser Eintrag braucht eine neuere Version der App." = "この項目には、より新しいバージョンのアプリが必要です。";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "メッセージをこのMacに保存できなかったため、送信されませんでした。空き容量を確認して、もう一度送信してください。";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "サーバはこのコマンドを認識できません。サーバをアップデートしてください。";

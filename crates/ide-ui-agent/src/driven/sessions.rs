@@ -14,6 +14,8 @@ pub enum Unreached {
     Unreachable,
     /// The server and the app did not understand each other's message, so the command did not take effect (E434).
     Mismatch,
+    /// The server does not know this one command, as one older than the app; the session goes on without it (E486).
+    Unsupported,
     /// The server says whether the command took effect stays unclear for good, as it ran when the server stopped, so
     /// asking again tells nothing more (F12).
     Unknowable,
@@ -66,16 +68,34 @@ pub enum Link {
     Mismatch(Explained),
     /// The session runs in the app or through the stand-ins because no server took it, so it ends with the app.
     Fallback,
-    /// The server is older than the app: its prompts carry no id, so one whose outcome stayed unclear is not sent
-    /// again (R158).
-    Older,
 }
 
 impl Link {
     /// Whether the registry takes the session's commands now.
     pub fn reaches(&self) -> bool {
-        matches!(self, Link::Here | Link::Fallback | Link::Older)
+        matches!(self, Link::Here | Link::Fallback)
     }
+}
+
+/// A session asleep in its server as a tab rests on it (E453). Two servers may know a session under the same id, as
+/// after a history was copied, so the id alone names none.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Sleeper {
+    /// The stand-ins folder of the remote machine whose server it is; `None` for the app's own.
+    pub server: Option<std::path::PathBuf>,
+    /// The agent's id of the session.
+    pub resume: String,
+}
+
+/// What became of a session a tab rests on while it sleeps in its server (E453).
+#[derive(Debug, Clone)]
+pub enum Rested {
+    /// It sleeps on, with this conversation.
+    Sleeps(std::sync::Arc<ide_thread::Thread>),
+    /// Something else woke it, such as the iPhone that goes on with it (R165).
+    Woke,
+    /// The server has it no more.
+    Gone,
 }
 
 /// What hands a reply back to the tab, on the main thread.
@@ -138,6 +158,17 @@ pub trait Sessions {
         let _ = resume;
         false
     }
+    /// The session the agent knows as `resume` where the server for `folder` keeps it asleep, so a tab out of view
+    /// rests on it; the registry then tells it through [`crate::session_rested`] what becomes of it, without waking it
+    /// (E453).
+    fn rest(&self, folder: &std::path::Path, resume: &str) -> Option<Sleeper> {
+        let _ = (folder, resume);
+        None
+    }
+    /// Ends the sleeping session `sleeper` as the tab resting on it closes.
+    fn end_resting(&self, sleeper: &Sleeper) {
+        let _ = sleeper;
+    }
     /// Whether `session` runs on when the app quits, as the server's sessions do (E287), so quitting need not ask.
     fn outlives_app(&self, session: SessionId) -> bool {
         let _ = session;
@@ -148,11 +179,20 @@ pub trait Sessions {
         let _ = session;
         Link::Here
     }
+    /// Reads `session` again at the user's wish, after its server and the app did not understand each other (E471).
+    fn read_again(&self, session: SessionId) {
+        let _ = session;
+    }
     /// Whether the registry runs a command sent again under the same `once` at most once (E424), so a prompt whose
     /// outcome was unclear can go out again.
     fn runs_once(&self, session: SessionId) -> bool {
         let _ = session;
         false
+    }
+    /// How long the registry of `session` is asked after an id, well inside the time it remembers one (F12).
+    fn asks_within(&self, session: SessionId) -> std::time::Duration {
+        let _ = session;
+        crate::ASK_WITHIN
     }
     /// Starts the session `launch` describes in this process, whose requests all go to the user.
     fn start(&self, launch: Launch) -> Result<SessionId, LaunchError>;

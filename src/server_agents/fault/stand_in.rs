@@ -1,8 +1,11 @@
 //! A `claude` stand-in that records every frame it reads, answers each control request and ends each turn at once,
-//! or, while held, leaves its turn running; what it recorded is how often a prompt or a setting reached the agent.
-//! Each conversation has an id of its own, which a resumed one keeps, and the model and mode it was started with.
+//! or, while held, leaves its turn running, or streams an answer in the pieces it is given; what it recorded is how
+//! often a prompt or a setting reached the agent. Each conversation has an id of its own, which a resumed one keeps,
+//! and the model and mode it was started with.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
 
 use ide_session::{AgentPath, Launch, PortableLaunch, UserChoices};
 
@@ -21,6 +24,10 @@ done
 [ -z "$sid" ] && sid=$(uuidgen | tr 'A-Z' 'a-z')
 told=
 while IFS= read -r frame; do
+    case "$frame" in *'"type":"user"'*)
+        uuid=${frame##*'"uuid":"'}
+        printf '{"type":"command_lifecycle","command_uuid":"%s","state":"started"}\n' "${uuid%%'"'*}"
+    esac
     printf '%s\n' "$frame" >> "$here/heard"
     case "$frame" in
         *'"type":"control_request"'*)
@@ -33,6 +40,19 @@ while IFS= read -r frame; do
             ;;
         *'"type":"user"'*)
             [ -e "$here/hold" ] && continue
+            if [ -p "$here/pieces" ]; then
+                said=
+                printf '%s\n' '{"type":"stream_event","event":{"type":"message_start","message":{"id":"streamed","type":"message","role":"assistant","content":[]}},"parent_tool_use_id":null,"session_id":"s","uuid":"u1"}'
+                printf '%s\n' '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}},"parent_tool_use_id":null,"session_id":"s","uuid":"u2"}'
+                while IFS= read -r piece; do
+                    said=$said$piece
+                    printf '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"%s"}},"parent_tool_use_id":null,"session_id":"s","uuid":"u3"}\n' "$piece"
+                done < "$here/pieces"
+                rm "$here/pieces"
+                printf '{"type":"assistant","message":{"id":"streamed","content":[{"type":"text","text":"%s"}]},"parent_tool_use_id":null}\n' "$said"
+                printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","session_id":"%s"}\n' "$said" "$sid"
+                continue
+            fi
             printf '%s\n' '{"type":"assistant","message":{"id":"reply","content":[{"type":"text","text":"done"}]},"parent_tool_use_id":null}'
             printf '{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"%s"}\n' "$sid"
             ;;
@@ -85,6 +105,19 @@ impl StandIn {
         let mut launch = Launch::new(program, folder, env, UserChoices::default());
         launch.trusted = true;
         launch.portable().expect("the launch crosses")
+    }
+
+    /// Has the agent answer its next prompt with the pieces written to what this gives once it answers, a line each,
+    /// until that closes.
+    pub(super) fn streams(&self) -> Receiver<File> {
+        let pieces = self.dir.join("pieces");
+        ide_core::testing::named_pipe(&pieces);
+        let (tell, opened) = mpsc::channel();
+        std::thread::spawn(move || {
+            let writer = File::options().write(true).open(pieces).expect("the agent reads");
+            let _ = tell.send(writer);
+        });
+        opened
     }
 
     fn frames(&self) -> Vec<String> {

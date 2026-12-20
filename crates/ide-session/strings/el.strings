@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Μέσω ACP δεν υπάρχει σύνδεση σε διακομιστή.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Μέσω ACP δεν είναι δυνατή η επανασύνδεση διακομιστή.";
 "Eigener Agent" = "Ενσωματωμένος πράκτορας";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Ο πράκτορας δεν αντιδρά στη διακοπή. Διακόψτε ξανά για να τον τερματίσετε. Το επόμενο μήνυμα συνεχίζει τη συνομιλία.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Ο πράκτορας δεν αντιδρά στη διακοπή. Διακόψτε ξανά για να τον τερματίσετε. Αυτός ο πράκτορας δεν μπορεί να συνεχίσει τη συνομιλία μετά· παραμένει ορατή.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Ο πράκτορας τερματίστηκε. Το επόμενο μήνυμα συνεχίζει τη συνομιλία.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Ο πράκτορας τερματίστηκε. Δεν μπορεί να συνεχίσει αυτή τη συνομιλία· το επόμενο μήνυμα ξεκινά μια νέα.";
+"Der Agent hat die Nachricht nicht angenommen." = "Ο πράκτορας δεν δέχτηκε το μήνυμα.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Δεν είναι σαφές αν ο πράκτορας δέχτηκε το μήνυμα. Ελέγξτε τη συνομιλία προτού το στείλετε ξανά.";

@@ -95,6 +95,8 @@ pub enum End {
     Fail(String),
     /// The turn runs until it is stopped.
     Hang,
+    /// The turn runs until the session ends, whoever asks it to stop.
+    Deaf,
     /// The process goes away with these last words.
     Crash(String),
 }
@@ -222,10 +224,10 @@ impl Shared {
         Ok(())
     }
 
-    /// Blocks until the turn is stopped.
-    fn hang(&self) {
+    /// Blocks until the turn is stopped, or for a `deaf` one until the session ends.
+    fn hang(&self, deaf: bool) {
         let mut state = self.state();
-        while !(state.cancelled || state.ended) {
+        while !(state.cancelled && !deaf || state.ended) {
             state = self.changed.wait(state).ignoring_poison();
         }
     }
@@ -235,7 +237,7 @@ impl Shared {
         let interrupted = self.interrupted();
         match end {
             _ if interrupted => updates.push(put(&self.key("notice"), EntryKind::Notice(Notice::Interrupted))),
-            End::Succeed | End::Hang => {}
+            End::Succeed | End::Hang | End::Deaf => {}
             End::Fail(message) => updates.push(put(
                 &self.key("notice"),
                 EntryKind::Notice(Notice::Error {
@@ -277,8 +279,11 @@ fn play(shared: &Shared, turn: ScriptTurn) {
             break;
         }
     }
-    if matches!(turn.end, End::Hang) && !shared.interrupted() {
-        shared.hang();
+    match turn.end {
+        End::Hang if !shared.interrupted() => shared.hang(false),
+        // An ended process tells nothing of its turn any more.
+        End::Deaf => return shared.hang(true),
+        _ => {}
     }
     shared.finish(&turn.end);
 }
@@ -378,6 +383,7 @@ fn ask(shared: &Shared, tool: &str, input: Value) -> bool {
         options: vec![PermissionOption::AllowOnce, PermissionOption::Deny],
         default_to_no: false,
         state: RequestState::Pending,
+        answered_by: None,
     };
     let shown = vec![
         put(
@@ -438,6 +444,7 @@ fn question(shared: &Shared, text: &str) -> bool {
             multi_select: false,
         }],
         state: RequestState::Pending,
+        answered_by: None,
     };
     let shown = vec![
         put(&request, EntryKind::Question(entry)),
@@ -461,6 +468,7 @@ fn plan_step(shared: &Shared, plan: &str) -> bool {
         tool_call: shared.key("tool"),
         plan: plan.into(),
         state: RequestState::Pending,
+        answered_by: None,
     };
     let shown = vec![
         put(&request, EntryKind::PlanApproval(entry)),
@@ -518,6 +526,8 @@ impl Session {
         thread: Thread,
         sink: impl Fn(Event) + Send + Sync + 'static,
     ) -> Session {
+        // The keys a session before this one gave its entries must not come again: an entry takes a few of them.
+        let next = crate::turn::last_entry(&thread).map_or(0, |last| last.get() * 100);
         let state = State {
             thread: Arc::new(thread),
             played: 0,
@@ -526,7 +536,7 @@ impl Session {
             ended: false,
             waiting: None,
             background: Vec::new(),
-            next: 0,
+            next,
         };
         Session {
             shared: Arc::new(Shared {
@@ -571,6 +581,15 @@ impl Session {
             self.shared.apply(vec![Update::Status(Status::Idle)]);
             e.to_string()
         })
+    }
+
+    /// The script from the turn after the last one played, as an agent that starts again goes on with it.
+    pub(crate) fn rest(&self) -> Script {
+        let played = self.shared.state().played;
+        Script {
+            turns: self.shared.script.turns.iter().skip(played).cloned().collect(),
+            pace: self.shared.script.pace,
+        }
     }
 
     /// Stops the running turn at its next step.
@@ -666,6 +685,10 @@ impl AgentSession for Session {
 
     fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError> {
         self.shared.reply(request, Reply::Plan(answer)).map_err(failed)
+    }
+
+    fn tell(&self, updates: Vec<Update>) {
+        self.shared.apply(updates);
     }
 
     fn stop_task(&self, task: &str) -> bool {

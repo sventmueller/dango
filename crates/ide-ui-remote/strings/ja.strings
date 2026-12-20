@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "アップデートはインストールされましたが、サーバはまだ古いバージョンで動作しています。";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "再起動すると、現在サーバで実行中のものが終了します: {}。";
 "Jetzt neu starten" = "今すぐ再起動";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "実行中のターミナル、エージェント、作業指示もサーバと一緒に終了します。";
-"Später" = "あとで";
 "Wenn fertig" = "完了したら";
 "{} Server auf {} neu starten?" = "{}サーバを{}で再起動しますか?";
 "{} Server auf {} nicht neu gestartet" = "{}サーバを{}で再起動できませんでした";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "現在、サーバは実行中のものをすべて確認できません。再起動するとそれらは終了します。";

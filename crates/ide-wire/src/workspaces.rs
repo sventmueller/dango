@@ -2,16 +2,15 @@
 
 use std::path::PathBuf;
 
+use ide_core::actor::Actor;
 use serde::{Deserialize, Serialize};
 
-/// The first protocol that knows the calls of this module and [`crate::Event::WorkspacesChanged`].
-pub const WORKSPACES_PROTOCOL: u32 = 2;
-
 /// One workspace as its server keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceEntry {
     /// Given by the server when the workspace was made, never reused; the key across machines is the server's
     /// instance with this id, never the folder.
+    #[serde(rename = "workspace")]
     pub id: String,
     /// The folder on the server's machine, resolved on disk when the workspace was made.
     pub folder: PathBuf,
@@ -19,13 +18,20 @@ pub struct WorkspaceEntry {
     /// The folder as the user reads it, with `~` for the home folder.
     pub shown: String,
     pub trusted: bool,
-    /// The trust was given on the iPhone, which the Mac shows (docs/phase-25.md, R141).
-    #[serde(default)]
-    pub trusted_on_phone: bool,
+    /// Who gave the trust (E485), as the server tells from the connection; `None` where it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trusted_by: Option<Actor>,
+}
+
+impl WorkspaceEntry {
+    /// Whether the trust was given on a phone, which the Mac shows (docs/phase-25.md, R141).
+    pub fn trusted_on_phone(&self) -> bool {
+        self.trusted && (self.trusted_by.as_ref()).is_some_and(|actor| actor.kind == ide_core::actor::PHONE)
+    }
 }
 
 /// The workspaces of a server in the user's order, at the revision that rises with every change of the list.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceList {
     pub revision: u64,
     pub workspaces: Vec<WorkspaceEntry>,

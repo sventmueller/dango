@@ -5,24 +5,21 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ide_server::Client;
 use ide_session::{
     Command, Driver, Handle, Launch, LaunchError, PathKind, PortableLaunch, Reply, SessionId, SubscriberId,
 };
 use ide_thread::ThreadId;
-use ide_ui_agent::{Link, Then, Unreached};
+use ide_ui_agent::{Link, Sleeper, Then, Unreached};
 
 use super::lane::{self, Step};
 use super::served::Served;
-use super::{ASK, Learned, calls, mirror, on_main, on_server, remote};
+use super::{ASK, Opening, calls, on_main, on_server, remote};
 
 /// The start of a session in a server as a worker found it.
-pub(super) type Started = (calls::Start, Option<Result<Opened, Unreached>>);
-
-/// A feed opened with the start, the path the session takes, the agent's offer and settings with the session's flags,
-/// and whether the server is older than the app.
-pub(super) type Opened = (mirror::Opened, PathKind, Learned, bool);
+pub(super) type Started = (calls::Start, Option<Result<Opening, Unreached>>);
 
 /// The words for a start whose outcome stayed unclear: it is not made again, so no second agent runs (E428).
 pub(super) fn unclear_start() -> LaunchError {
@@ -40,35 +37,50 @@ pub(super) fn start_there(
     done: impl FnOnce(Started) + Send + 'static,
 ) -> Step {
     let (key, feed) = keys;
-    let join = (launch.resume.as_deref())
-        .and_then(|resume| super::way::Way::running(&*client, resume, calls::READ))
-        .filter(|there| !known.contains(there));
-    if let Some(there) = join {
-        done(opened_there(&client, there, &feed));
-        return Step::Done;
+    let running = match launch.resume.as_deref() {
+        Some(resume) => super::way::Way::running(&*client, resume, calls::READ),
+        None => Ok(None),
+    };
+    match running {
+        Ok(Some(there)) if !known.contains(&there) => return opened_there(client, there, feed, done),
+        Ok(_) => {}
+        Err(why) => {
+            done((calls::Start::from(why), None));
+            return Step::Done;
+        }
     }
     let asked = Arc::clone(&client);
-    calls::asking(
+    calls::asking_then(
         move || calls::start(&asked, &key, &launch),
         move |outcome| {
             let start = calls::started(outcome);
             match start {
-                calls::Start::There(there) => done(opened_there(&client, there, &feed)),
-                start => done((start, None)),
+                calls::Start::There(there) => opened_there(client, there, feed, done),
+                start => {
+                    done((start, None));
+                    Step::Done
+                }
             }
         },
         calls::ASKS,
     )
 }
 
-/// The session `there` in `client`'s server with a feed opened under `feed`.
-pub(super) fn opened_there(client: &Client, there: u64, feed: &str) -> Started {
-    let opened = calls::open(client, there, feed).map(|(opened, kind)| {
-        let learned = calls::learn(client, there);
-        let state = calls::state(client, there).ok();
-        (opened, kind, (learned, state), !client.keeps_ids())
-    });
-    (calls::Start::There(there), Some(opened))
+/// Opens a feed under `feed` on the session `there` in `client`'s server; `done` hears it.
+pub(super) fn opened_there(
+    client: Arc<Client>,
+    there: u64,
+    feed: String,
+    done: impl FnOnce(Started) + Send + 'static,
+) -> Step {
+    calls::opening(
+        client,
+        move |way| calls::open(way, there, &feed),
+        move |opened| {
+            done((calls::Start::There(there), Some(opened)));
+            Step::Done
+        },
+    )
 }
 
 /// The registry of the AI tabs.
@@ -90,13 +102,10 @@ impl Routed {
     /// Takes in what a start in the app's server found.
     fn started(&self, launch: Launch, started: Started, done: Then<Result<SessionId, LaunchError>>) {
         match started {
-            (calls::Start::There(there), Some(Ok((opened, kind, learned, older)))) => {
+            (calls::Start::There(there), Some(Ok((opened, kind, learned)))) => {
                 let session = SessionId::new(there);
                 self.served.agents.known.borrow_mut().insert(session);
                 self.served.prepare(session, opened, kind, learned);
-                if older {
-                    (self.served.agents.mirrors).with(session, |mirror| mirror.link = Link::Older);
-                }
                 done(Ok(session));
             }
             (calls::Start::There(_), _) | (calls::Start::Unclear, _) => done(Err(unclear_start())),
@@ -179,7 +188,28 @@ impl ide_ui_agent::Sessions for Routed {
     }
 
     fn keeps(&self, resume: &str) -> bool {
-        self.served.agents.index.find(resume).is_some()
+        let known = self.served.agents.known.borrow();
+        (self.served.agents.index.find(resume)).is_some_and(|there| !known.contains(&SessionId::new(there)))
+    }
+
+    fn rest(&self, folder: &std::path::Path, resume: &str) -> Option<Sleeper> {
+        (self.served.back)
+            .with(|cx| super::asleep::rest(cx, folder, resume))
+            .flatten()
+    }
+
+    fn end_resting(&self, sleeper: &Sleeper) {
+        let Some(there) = self.served.agents.asleep.end(sleeper) else {
+            return;
+        };
+        let client = (self.served.back).with(|cx| {
+            (!crate::session::is_quitting(cx))
+                .then(|| super::asleep::client(cx, &sleeper.server))
+                .flatten()
+        });
+        if let Some(client) = client.flatten() {
+            crate::server_link::off_main(move || super::way::Way::end(&*client, there, ASK));
+        }
     }
 
     fn outlives_app(&self, session: SessionId) -> bool {
@@ -190,8 +220,18 @@ impl ide_ui_agent::Sessions for Routed {
         self.served.link(session)
     }
 
+    fn read_again(&self, session: SessionId) {
+        if on_server(session) {
+            self.served.read_again(session);
+        }
+    }
+
     fn runs_once(&self, session: SessionId) -> bool {
         on_server(session) && self.served.runs_once(session)
+    }
+
+    fn asks_within(&self, session: SessionId) -> Duration {
+        self.served.asks_within(session)
     }
 
     fn start(&self, launch: Launch) -> Result<SessionId, LaunchError> {
@@ -205,7 +245,13 @@ impl ide_ui_agent::Sessions for Routed {
         let Some(portable) = launch.portable() else {
             return done(self.local.start(launch));
         };
-        let Some(client) = self.served.back.with(|cx| cx.server().client()).flatten() else {
+        // The outdated server may still run the session, which must not start a second time.
+        if let Some(why) = self.served.back.with(|cx| cx.server().outdated()).flatten() {
+            return done(Err(LaunchError::Start(why.0)));
+        }
+        let client = (self.served.back.with(|cx| cx.server().client()).flatten())
+            .filter(|client| client.can(ide_wire::capability::SESSIONS));
+        let Some(client) = client else {
             return self.start_here(launch, done);
         };
         let known: HashSet<u64> = (self.served.agents.known.borrow().iter())
@@ -315,8 +361,11 @@ pub(crate) fn kept(cx: &crate::context::AppContext) -> Vec<(u64, Option<String>)
     let Some(client) = cx.server().client() else {
         return Vec::new();
     };
-    let sessions = client.session_list(ASK).unwrap_or_default();
-    sessions.into_iter().map(|entry| (entry.id, entry.resume)).collect()
+    let list = client.session_list(ASK);
+    list.map_or_else(|_| Vec::new(), |list| list.sessions)
+        .into_iter()
+        .map(|entry| (entry.id, entry.resume))
+        .collect()
 }
 
 #[cfg(test)]

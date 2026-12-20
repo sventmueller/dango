@@ -11,22 +11,22 @@ use std::time::Duration;
 
 use ide_leitstand::wire::{Account, Ask, Call, Event, Forge};
 use ide_leitstand::{OwnAgentHost, WindowsHost};
-use ide_session::SessionId;
 use ide_ui_agent::Unreached;
-use ide_wire::{Call as WireCall, Reply as WireReply};
+use ide_wire::{Content, capability};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::context::AppContext;
 
 mod calls;
 mod hosts;
+mod kept;
 mod sessions;
 
-pub(crate) use calls::{Read, call_then, read};
+pub(crate) use calls::{call_then, read};
 pub(crate) use hosts::{There, is_remote, runs_orders, session_of as host_session};
-pub(crate) use sessions::{
-    FACTORY_SESSIONS, factory_sessions, factory_way, host_factory_sessions, is_factory, is_host_factory,
-};
+pub(crate) use kept::Read;
+pub(crate) use sessions::{factory_sessions, factory_way, host_factory_sessions, is_factory, is_host_factory};
 
 /// How long a call the main thread waits for may take.
 const ASK: Duration = Duration::from_secs(2);
@@ -107,18 +107,64 @@ pub(crate) fn why_not(root: &Path) -> Option<String> {
     })
 }
 
+/// Why the server that would run the orders of `root` does not take them although it answers: one of the two sides has to
+/// be updated.
+pub(crate) fn not_taken(cx: &AppContext, root: &Path) -> Option<String> {
+    let client = if is_remote(root) {
+        match cx.leitstand_runtime().remote().hosts().found(root)? {
+            Ok(client) => client,
+            Err(why) => return Some(why.0),
+        }
+    } else if served(cx) {
+        match cx.server().outdated() {
+            Some(why) => return Some(why.0),
+            None => cx.server().client()?,
+        }
+    } else {
+        return None;
+    };
+    (!client.can(capability::ORDERS))
+        .then(|| splat_i18n::t("Der Server bietet die Software Factory nicht an. Aktualisiere den Server.").to_owned())
+}
+
 /// The factory of the remote workspace whose copy is `root`, while its machine's server answers.
 pub(crate) fn there(cx: &AppContext, root: &Path) -> Option<There> {
     cx.leitstand_runtime().remote().hosts().there(root, &cx.back())
 }
 
-/// Why `reply`, which brought no answer, did not: a call the server did not answer leaves open whether it took
-/// effect.
-pub(crate) fn unreached(reply: Result<WireReply, ide_server::CallError>) -> Unreached {
-    match reply {
-        Err(ide_server::CallError::Expired | ide_server::CallError::Closed) => Unreached::Unanswered,
-        _ => Unreached::Gone,
+/// The answer of the factory that `client` reaches to `call`; a call the server did not answer leaves open whether it
+/// took effect. One under an id of its own ([`Call::once`]) runs at most once, so it may come again.
+fn asked_factory(client: &ide_server::Client, call: &impl Serialize, wait: Duration) -> Result<Content, Unreached> {
+    use ide_server::{AskError, SessionOutcome};
+    let call = &Content::of(call).map_err(|_| Unreached::Gone)?;
+    if call.once().is_some() {
+        return match client.addon_once(capability::ORDERS, call, wait) {
+            SessionOutcome::Answered(answer) => Ok(answer),
+            SessionOutcome::Running | SessionOutcome::Unanswered | SessionOutcome::NotSent => {
+                Err(Unreached::Unanswered)
+            }
+            SessionOutcome::Busy(_) => Err(Unreached::Unreachable),
+            SessionOutcome::Unclear(_) => Err(Unreached::Unknowable),
+            SessionOutcome::Absent
+            | SessionOutcome::Refused(_)
+            | SessionOutcome::Untrusted(_)
+            | SessionOutcome::Unsupported(_)
+            | SessionOutcome::Unreadable(_) => Err(Unreached::Gone),
+        };
     }
+    match client.addon(capability::ORDERS, call, wait) {
+        Ok(Some(answer)) => Ok(answer),
+        Err(AskError::Expired | AskError::Closed | AskError::NotSent) => Err(Unreached::Unanswered),
+        // It did not run now, which says nothing of what it was about (E473).
+        Err(AskError::Refused(why)) if why.passing => Err(Unreached::Unreachable),
+        Err(AskError::Unsupported(why)) if why.is(ide_wire::refusal::UNKNOWN) => Err(Unreached::Unsupported),
+        Ok(None) | Err(_) => Err(Unreached::Gone),
+    }
+}
+
+/// A new id for a call that changes an order.
+pub(crate) fn new_id() -> String {
+    ide_thread::ThreadId::new().to_string()
 }
 
 /// Sends `call`, whose answer is nothing, to the factory `there` after the calls before it.
@@ -128,11 +174,7 @@ pub(crate) fn tell_there(cx: &AppContext, there: There, call: Call) {
 
 /// The answer of the own server, which `client` reaches, to `call`.
 fn reply_with<T: DeserializeOwned>(client: &ide_server::Client, call: &Call) -> Result<T, Unreached> {
-    let text = serde_json::to_string(call).map_err(|_| Unreached::Gone)?;
-    match client.call(WireCall::Factory(text), ASK) {
-        Ok(WireReply::Answer(Some(answer))) => serde_json::from_str(&answer).map_err(|_| Unreached::Gone),
-        reply => Err(unreached(reply)),
-    }
+    asked_factory(client, call, ASK)?.read().map_err(|_| Unreached::Gone)
 }
 
 /// The folder `call` is about, which decides the server it goes to.
@@ -144,23 +186,23 @@ fn root_of(call: &Call) -> Option<&Path> {
         | Call::Board(root)
         | Call::Fleet(root)
         | Call::Metrics(root)
-        | Call::Detail(root, _)
-        | Call::ReviewFiles(root, _)
+        | Call::Detail { root, .. }
+        | Call::ReviewFiles { root, .. }
         | Call::Has(root)
         | Call::Notices(root)
-        | Call::New(root, _)
-        | Call::Command(root, _)
-        | Call::CheckIssue(root, _)
-        | Call::Spec(root, _)
-        | Call::Worktree(root, _)
-        | Call::OrderSession(root, _)
+        | Call::New { root, .. }
+        | Call::Command { root, .. }
+        | Call::CheckIssue { root, .. }
+        | Call::Spec { root, .. }
+        | Call::Worktree { root, .. }
+        | Call::OrderSession { root, .. }
         | Call::DraftContext(root)
         | Call::Drafts(root)
         | Call::DraftId(root)
-        | Call::SaveDraft(root, _)
-        | Call::KeepFile(root, _, _)
-        | Call::DiscardDraft(root, _)
-        | Call::StartDraft(root, _)
+        | Call::SaveDraft { root, .. }
+        | Call::KeepFile { root, .. }
+        | Call::DiscardDraft { root, .. }
+        | Call::StartDraft { root, .. }
         | Call::Setup(root)
         | Call::ChooseSetup { root, .. }
         | Call::TrySetup(root)
@@ -169,13 +211,10 @@ fn root_of(call: &Call) -> Option<&Path> {
         | Call::Activity(root)
         | Call::WorkingIn(root) => root,
         Call::Settings { .. }
-        | Call::StopTurn(_)
+        | Call::StopTurn { .. }
         | Call::Running
-        | Call::Session(..)
-        | Call::Tab(..)
-        | Call::StartUserSession(_)
-        | Call::EndUserSession(_)
-        | Call::Handle(..) => return None,
+        | Call::Tab { .. }
+        | Call::StartUserSession { .. } => return None,
     })
 }
 
@@ -242,40 +281,35 @@ fn settings_call() -> Call {
     Call::Settings { revision, defaults }
 }
 
-/// Takes the factory's events and questions off the connection's thread to the main thread; false for every other
-/// event.
+/// Takes the factory's events off the connection's thread to the main thread; false for every other event.
 pub(crate) fn on_event(back: &crate::leitstand::Back, event: Option<&ide_wire::Event>) -> bool {
-    match event {
-        Some(ide_wire::Event::Factory(text)) => {
-            let (back, text) = (back.clone(), text.clone());
-            crate::util::main_soon(move || {
-                back.with(|cx| heard(cx, &text));
-            });
-            true
-        }
-        Some(ide_wire::Event::FactoryAsk { id, ask }) => {
-            let (back, id, ask) = (back.clone(), *id, ask.clone());
-            crate::util::main_soon(move || {
-                back.with(|cx| asked(cx, id, ask));
-            });
-            true
-        }
-        _ => false,
+    let Some(ide_wire::Event::Addon { addon, event }) = event else {
+        return false;
+    };
+    if addon != capability::ORDERS {
+        return false;
     }
+    let (back, event) = (back.clone(), event.clone());
+    crate::util::main_soon(move || {
+        back.with(|cx| heard(cx, &event));
+    });
+    true
 }
 
-pub(crate) fn heard(cx: &AppContext, text: &str) {
-    if let Ok(event) = serde_json::from_str::<Event>(text) {
+fn heard(cx: &AppContext, event: &Content) {
+    if let Ok(event) = event.read::<Event>() {
         took(cx, event);
     }
 }
 
 /// Takes in a factory's `event`, its paths as on this Mac.
 fn took(cx: &AppContext, event: Event) {
+    if matches!(event, Event::Changed(_) | Event::Activity(_)) {
+        cx.leitstand_runtime().remote().calls().outdate();
+    }
     match event {
         Event::Changed(root) => cx.leitstand().changed_elsewhere(&root),
         Event::Activity(root) => cx.refresh_activity(&root),
-        Event::SessionFed(id) => crate::server_agents::factory_fed(cx, SessionId::new(id + FACTORY_SESSIONS)),
         Event::DraftStarted { root, draft, outcome } => {
             ide_ui_factory::draft_started(cx.factory_ui(), &root, &draft, outcome);
         }
@@ -288,8 +322,8 @@ fn took(cx: &AppContext, event: Event) {
     }
 }
 
-/// Answers the factory's question `id` off the main thread, since keys, tokens and the forge take their time.
-pub(crate) fn asked(cx: &AppContext, id: i64, text: String) {
+/// Answers the factory's `question` off the main thread, since keys, tokens and the forge take their time.
+pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
     let Some(client) = cx.server().client() else {
         return;
     };
@@ -297,33 +331,31 @@ pub(crate) fn asked(cx: &AppContext, id: i64, text: String) {
         secrets: cx.secrets().store(),
     };
     crate::server_link::off_main(move || {
-        let answer = serde_json::from_str::<Ask>(&text)
-            .ok()
-            .and_then(|ask| answer(&services, ask));
-        let _ = client.call(WireCall::Answer { id, answer }, ASK);
+        let answer = (question.call.read::<Ask>().ok()).and_then(|ask| answer(&services, ask));
+        client.answer(&question, answer);
     });
 }
 
-fn answer(services: &crate::host::LeitstandServices, ask: Ask) -> Option<String> {
-    let value = match ask {
+fn answer(services: &crate::host::LeitstandServices, ask: Ask) -> Option<Content> {
+    let answer = match ask {
         Ask::Account(harness) => {
             let harness = ide_session::accounts::Harness::ALL
                 .into_iter()
                 .find(|h| h.id() == harness)?;
             let chosen = crate::agent_accounts::chosen(&*services.secrets, harness);
-            serde_json::to_value(chosen.as_ref().map(Account::of))
+            Content::of(&chosen.as_ref().map(Account::of))
         }
-        Ask::OwnChoice => serde_json::to_value(services.own_choice()),
+        Ask::OwnChoice => Content::of(&services.own_choice()),
         Ask::OwnConfig { thread, root, choice } => {
             let config = services
                 .own_config(thread, &root, &choice, Arc::new(NoDiagnostics))
                 .ok();
-            serde_json::to_value(config.map(|config| config.portable()))
+            Content::of(&config.map(|config| config.portable()))
         }
-        Ask::Forge(root) => serde_json::to_value(forge(&root)),
-        Ask::Access(root) => serde_json::to_value(crate::ci_panel::access(&root)),
+        Ask::Forge(root) => Content::of(&forge(&root)),
+        Ask::Access(root) => Content::of(&crate::ci_panel::access(&root)),
     };
-    value.ok().and_then(|value| serde_json::to_string(&value).ok())
+    answer.ok()
 }
 
 fn forge(root: &Path) -> Option<Forge> {

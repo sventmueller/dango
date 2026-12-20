@@ -128,12 +128,6 @@ fn link_look(link: &crate::Link) -> Option<(&'static str, String, bool)> {
             false,
         ),
         Link::Mismatch(why) => (t("Server passt nicht zur App"), why.0.clone(), true),
-        Link::Older => (
-            t("Älterer Server"),
-            t("Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet.")
-                .to_owned(),
-            false,
-        ),
         Link::Fallback => (
             t("Ohne Server"),
             t("Kein Server hat die Sitzung übernommen: sie läuft in der App und endet mit ihr.").to_owned(),
@@ -159,6 +153,8 @@ pub(crate) struct Header {
     badge: Retained<NSTextField>,
     /// How the session is reached where a server runs it, while that is not as it should be (E425, E434).
     link: Retained<NSTextField>,
+    /// Reads the session again after its server and the app did not understand each other (E471).
+    again: Retained<NSButton>,
     bookmark: Retained<NSButton>,
     focus: Retained<NSButton>,
     /// Opens the list of the session's subagents.
@@ -177,6 +173,8 @@ impl Header {
         badge.setHidden(true);
         let link = ui::label(mtm, "", &style::small(), &NSColor::secondaryLabelColor());
         link.setHidden(true);
+        let again = ui::button(mtm, t("Erneut versuchen"), target, sel!(ideAgentReadAgain:), 0);
+        again.setHidden(true);
         let bookmark = ui::symbol_button(
             mtm,
             "bookmark",
@@ -233,6 +231,7 @@ impl Header {
                 &title,
                 &badge,
                 &link,
+                &again,
                 &spacer,
                 &remote,
                 &subagents,
@@ -258,6 +257,7 @@ impl Header {
             title,
             badge,
             link,
+            again,
             bookmark,
             focus,
             subagents,
@@ -370,6 +370,7 @@ impl Header {
     /// Shows how the session is reached, hidden while it is as it should be; red only where the app and the server do
     /// not understand each other.
     pub(crate) fn set_link(&self, link: &crate::Link) {
+        self.again.setHidden(!matches!(link, crate::Link::Mismatch(_)));
         let Some((words, tip, error)) = link_look(link) else {
             self.link.setHidden(true);
             return;
@@ -420,13 +421,7 @@ mod tests {
     #[test]
     fn the_head_shows_a_link_only_while_it_is_not_as_it_should_be_and_red_only_for_a_mismatch() {
         assert!(link_look(&Link::Here).is_none());
-        for link in [
-            Link::Reconnecting,
-            Link::Lost,
-            Link::Missing,
-            Link::Fallback,
-            Link::Older,
-        ] {
+        for link in [Link::Reconnecting, Link::Lost, Link::Missing, Link::Fallback] {
             let (words, tip, error) = link_look(&link).unwrap_or_else(|| panic!("{link:?} shows"));
             assert!(!words.is_empty() && !tip.is_empty() && !error, "{link:?}");
         }

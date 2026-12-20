@@ -1,8 +1,8 @@
 //! `ide-server workspace`: the server's list of workspaces from the command line (docs/phase-25.md, E390), through
 //! the same calls the apps use, so a Linux server gets its first workspace without any app.
 
-use ide_server::Client;
-use ide_wire::{Call, Endpoint, NewWorkspace, Reply, WorkspaceEntry, WorkspaceList};
+use ide_server::{CallError, Client};
+use ide_wire::{Call, Endpoint, NewWorkspace, Refusal, Reply, WorkspaceEntry, WorkspaceList, refusal};
 
 use crate::cli_error::CliError;
 
@@ -66,13 +66,7 @@ fn new_workspace(folder: &str, options: &[&str]) -> Result<NewWorkspace, CliErro
 }
 
 fn started(endpoint: &Endpoint) -> Result<Client, CliError> {
-    match crate::connect(endpoint) {
-        Ok(client) => Ok(client),
-        Err(_) => {
-            crate::service::start()?;
-            crate::net_cli::wait_for_server(|| crate::connect(endpoint))
-        }
-    }
+    crate::connect_or_start(endpoint, crate::service::start)
 }
 
 fn list(client: &Client) -> Result<WorkspaceList, CliError> {
@@ -84,7 +78,11 @@ fn list(client: &Client) -> Result<WorkspaceList, CliError> {
 
 /// Makes `call` and prints what came of it.
 fn done(client: &Client, call: Call) -> Result<(), CliError> {
-    match client.call(call, crate::ASK)? {
+    let reply = client.call(call, crate::ASK).map_err(|error| match error {
+        CallError::Refused(why) => CliError::Refused(refused(&why)),
+        error => CliError::Call(error),
+    })?;
+    match reply {
         Reply::Workspaces(list) => {
             for workspace in &list.workspaces {
                 println!("{}", line(workspace));
@@ -96,14 +94,18 @@ fn done(client: &Client, call: Call) -> Result<(), CliError> {
             Ok(())
         }
         Reply::Done => Ok(()),
-        Reply::Busy(running) => Err(CliError::Refused(format!(
-            "still running: {}; add --stop to end it",
-            running.join(", ")
-        ))),
-        Reply::Stale(_) => Err(CliError::Refused("the list changed meanwhile; try again".into())),
-        Reply::Refused { reason } => Err(CliError::Refused(reason)),
         _ => Err(CliError::Unexpected),
     }
+}
+
+/// Why the server did not change its list, with what to do about it.
+fn refused(why: &Refusal) -> String {
+    let advice = match why.code.as_str() {
+        refusal::IN_USE => "; add --stop to end it",
+        refusal::OUTDATED => "; try again",
+        _ => "",
+    };
+    format!("{why}{advice}")
 }
 
 /// One workspace as `list` prints it: id, name, trust and folder, separated by tabs.
@@ -155,7 +157,7 @@ mod tests {
             name: "app".into(),
             shown: "~/app".into(),
             trusted: true,
-            trusted_on_phone: false,
+            trusted_by: None,
         };
         assert_eq!(line(&entry), "ab12\tapp\ttrusted\t/home/dev/app");
     }

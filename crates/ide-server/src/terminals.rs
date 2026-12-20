@@ -5,15 +5,19 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use ide_core::{Ending, LockIgnoringPoison, Spawner};
 use ide_terminal::{Event as TerminalEvent, Foreground, Options, Program, Session, Size, Tap};
-use ide_wire::{Event, Message, Reply, TerminalFront, TerminalInfo, TerminalProgram, TerminalSpec};
+use ide_wire::{
+    Event, Message, OpenedTerminal, PROTOCOL, Reply, TerminalFront, TerminalInfo, TerminalList, TerminalProgram,
+    TerminalSpec, refusal,
+};
 
 use crate::hub::Hub;
+use crate::roster::Roster;
 
 mod views;
 
@@ -34,6 +38,10 @@ pub(crate) struct Terminals {
     environment: OnceLock<Vec<(String, String)>>,
     watching: OnceLock<()>,
     account: Arc<Account>,
+    /// The list as the clients know it.
+    listed: Roster<TerminalInfo>,
+    /// Whether a title changed since the last look at the list.
+    retitled: AtomicBool,
 }
 
 struct Held {
@@ -110,11 +118,18 @@ impl Terminals {
             environment: OnceLock::new(),
             watching: OnceLock::new(),
             account: Arc::new(Account::default()),
+            listed: Roster::default(),
+            retitled: AtomicBool::new(false),
         }
     }
 
-    /// Starts the terminal `spec` describes; its id.
-    pub(crate) fn open(&self, spec: TerminalSpec) -> io::Result<u64> {
+    /// The running terminals by id.
+    fn registry(&self) -> MutexGuard<'_, HashMap<u64, Arc<Held>>> {
+        self.held.lock_ignoring_poison()
+    }
+
+    /// Starts the terminal `spec` describes.
+    pub(crate) fn open(&self, spec: TerminalSpec) -> io::Result<OpenedTerminal> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let held = Arc::new(Held {
             session: OnceLock::new(),
@@ -132,11 +147,34 @@ impl Terminals {
         let options = options(spec, Arc::downgrade(&held));
         let spawner: Arc<dyn Spawner> = Arc::new(ide_process::Supervisor::global().clone());
         let listener = self.listener(id, Arc::downgrade(&held));
-        let session = Session::spawn(&spawner, &environment, options, listener)?;
+        // A program may end before its start returns, and its end is told once.
+        self.registry().insert(id, Arc::clone(&held));
+        let session = Session::spawn(&spawner, &environment, options, listener).inspect_err(|_| {
+            self.registry().remove(&id);
+        })?;
+        let pid = session.pid();
         let _ = held.session.set(session);
-        self.held.lock_ignoring_poison().insert(id, held);
         self.watch_fronts();
-        Ok(id)
+        if let Some(hub) = self.hub.upgrade() {
+            self.tell_changes(&hub);
+        }
+        Ok(OpenedTerminal { id, pid })
+    }
+
+    /// Tells the clients where the list shows something else than they know.
+    fn tell_changes(&self, hub: &Hub) {
+        if let Some(revision) = self.listed.look(|| self.list()) {
+            hub.broadcast(&Event::TerminalsChanged { revision });
+        }
+    }
+
+    /// The list for a client that asks for it.
+    pub(crate) fn asked(&self, hub: &Hub) -> TerminalList {
+        let (revision, terminals, news) = self.listed.ask(|| self.list());
+        if let Some(revision) = news {
+            hub.broadcast(&Event::TerminalsChanged { revision });
+        }
+        TerminalList { revision, terminals }
     }
 
     /// Starts, once, the thread that tells the clients when what runs in front of a terminal changes.
@@ -151,7 +189,12 @@ impl Terminals {
                 loop {
                     std::thread::sleep(FRONT_CHECK);
                     let Some(hub) = hub.upgrade() else { return };
-                    for event in hub.terminals().front_changes() {
+                    let terminals = hub.terminals();
+                    let changes = terminals.front_changes();
+                    if terminals.retitled.swap(false, Ordering::Relaxed) || !changes.is_empty() {
+                        terminals.tell_changes(&hub);
+                    }
+                    for event in changes {
                         hub.broadcast(&event);
                     }
                 }
@@ -188,7 +231,7 @@ impl Terminals {
 
     /// What runs in front of every terminal, as last seen, for a client that just finished its handshake.
     pub(crate) fn fronts(&self) -> Vec<Event> {
-        let held = self.held.lock_ignoring_poison();
+        let held = self.registry();
         held.iter()
             .filter_map(|(id, held)| {
                 let (front, password) = held.front.lock_ignoring_poison().clone()?;
@@ -209,6 +252,9 @@ impl Terminals {
                 if let Some(held) = held.upgrade() {
                     *held.title.lock_ignoring_poison() = title.unwrap_or_default();
                 }
+                if let Some(hub) = hub.upgrade() {
+                    hub.terminals().retitled.store(true, Ordering::Relaxed);
+                }
             }
             TerminalEvent::Exited(ending) => {
                 if let Some(hub) = hub.upgrade() {
@@ -220,7 +266,7 @@ impl Terminals {
     }
 
     fn ended(&self, hub: &Hub, id: u64, ending: Ending) {
-        let Some(held) = self.held.lock_ignoring_poison().remove(&id) else {
+        let Some(held) = self.registry().remove(&id) else {
             return;
         };
         held.relay.lock_ignoring_poison().end();
@@ -230,6 +276,7 @@ impl Terminals {
         };
         hub.tabs().terminal_ended(id);
         hub.broadcast(&Event::TerminalEnded { id, code });
+        self.tell_changes(hub);
     }
 
     /// The login shell's environment, captured once; the server's own where that fails.
@@ -243,7 +290,7 @@ impl Terminals {
     }
 
     pub(crate) fn list(&self) -> Vec<TerminalInfo> {
-        let held = self.held.lock_ignoring_poison();
+        let held = self.registry();
         let mut infos: Vec<TerminalInfo> = held
             .iter()
             .filter_map(|(id, held)| {
@@ -252,7 +299,8 @@ impl Terminals {
                     id: *id,
                     cwd: held.cwd.clone(),
                     title: held.title.lock_ignoring_poison().clone(),
-                    foreground: foreground_name(session.foreground()),
+                    front: front(session.foreground()),
+                    password: session.reads_password(),
                     running: session.is_running(),
                     name: held.name.clone(),
                     pid: session.pid(),
@@ -265,7 +313,7 @@ impl Terminals {
 
     /// The coding agents that run in front of the terminals, by name.
     pub(crate) fn agents_in_front(&self) -> Vec<String> {
-        let held = self.held.lock_ignoring_poison();
+        let held = self.registry();
         (held.values())
             .filter_map(|held| match held.session.get()?.foreground() {
                 Foreground::Agent(agent) => Some(format!("{agent:?}")),
@@ -297,8 +345,13 @@ impl Terminals {
         true
     }
 
+    /// Whether terminal `id` still runs.
+    pub(crate) fn holds(&self, id: u64) -> bool {
+        self.registry().contains_key(&id)
+    }
+
     fn session(&self, id: u64) -> Option<Arc<Held>> {
-        self.held.lock_ignoring_poison().get(&id).cloned()
+        self.registry().get(&id).cloned()
     }
 
     /// Changes the size of terminal `id`; whether it exists.
@@ -338,7 +391,7 @@ impl Terminals {
             out.write_all(
                 &Message::Reply {
                     id: call,
-                    reply: Reply::Refused { reason },
+                    reply: Reply::refused_as(refusal::GONE, reason),
                 }
                 .to_frame(),
             )?;
@@ -347,7 +400,7 @@ impl Terminals {
         out.write_all(
             &Message::Reply {
                 id: call,
-                reply: Reply::Attached,
+                reply: Reply::Attached { protocol: PROTOCOL },
             }
             .to_frame(),
         )?;
@@ -484,6 +537,11 @@ fn foreground_name(foreground: Foreground) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_gets_a_number_every_client_reads_exactly() {
+        assert!(first_id() < ide_core::json::LARGEST_NUMBER - (1 << 32));
+    }
 
     #[test]
     fn a_view_joining_an_ended_terminal_is_let_go() {

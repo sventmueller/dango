@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use ide_core::timer::{Clock, SystemClock};
 use ide_process::Supervisor;
 
 use crate::driver::Driver;
@@ -28,6 +29,7 @@ impl<F: Fn(SessionId) + Send + Sync> Wake for F {
 pub struct Registry {
     supervisor: Supervisor,
     wake: Arc<dyn Wake>,
+    clock: Arc<dyn Clock>,
     next: u64,
     drivers: BTreeMap<SessionId, Driver>,
 }
@@ -39,6 +41,7 @@ impl Registry {
         Registry {
             supervisor,
             wake,
+            clock: Arc::new(SystemClock),
             next: 0,
             drivers: BTreeMap::new(),
         }
@@ -50,12 +53,18 @@ impl Registry {
         self
     }
 
+    /// The registry reading the time its sessions wait for an agent to stop from `clock`, which a test moves by hand.
+    pub fn timed_by(mut self, clock: Arc<dyn Clock>) -> Registry {
+        self.clock = clock;
+        self
+    }
+
     /// Starts the session `launch` describes, answering its requests by `rule`. Its owners, such as the agent tab,
     /// subscribe to it before the main thread turns; it lives while one of them follows it.
     pub fn start(&mut self, launch: Launch, rule: Box<dyn RequestRule>) -> Result<SessionId, LaunchError> {
         self.next += 1;
         let id = SessionId(self.next);
-        let driver = Driver::start(id, launch, rule, &self.supervisor, self.wake.clone())?;
+        let driver = self.driver(id, launch, rule)?;
         self.drivers.insert(id, driver);
         Ok(id)
     }
@@ -71,9 +80,20 @@ impl Registry {
         if session.0 > self.next || self.drivers.contains_key(&session) {
             return Err(LaunchError::Start(format!("session {} is not free", session.0)));
         }
-        let driver = Driver::start(session, launch, rule, &self.supervisor, self.wake.clone())?;
+        let driver = self.driver(session, launch, rule)?;
         self.drivers.insert(session, driver);
         Ok(())
+    }
+
+    fn driver(&self, id: SessionId, launch: Launch, rule: Box<dyn RequestRule>) -> Result<Driver, LaunchError> {
+        Driver::start(
+            id,
+            launch,
+            rule,
+            &self.supervisor,
+            self.wake.clone(),
+            self.clock.clone(),
+        )
     }
 
     /// Takes in what `session` reported, on the main thread; the subscribers to tell that a batch waits. A session

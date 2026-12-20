@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Aktualizacja jest zainstalowana, ale serwer nadal działa w starej wersji.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Ponowne uruchomienie zakończy to, co teraz w nim działa: {}.";
 "Jetzt neu starten" = "Uruchom ponownie teraz";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Działające terminale, agenty i zlecenia zakończą się razem z nim.";
-"Später" = "Później";
 "Wenn fertig" = "Po zakończeniu";
 "{} Server auf {} neu starten?" = "Uruchomić ponownie serwer {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Serwer {} nie został ponownie uruchomiony na {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Nie może teraz powiedzieć, co wszystko w nim działa; ponowne uruchomienie to zakończy.";

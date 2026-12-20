@@ -106,19 +106,15 @@ mod tests {
     #[test]
     fn folders_are_named_after_the_bundle_id() {
         let id = Identity::fallback();
-        let home = Path::new("/Users/someone");
-        assert_eq!(
-            id.data_dir(home),
-            Path::new("/Users/someone/Library/Application Support/local.ide-crates")
-        );
-        assert_eq!(
-            id.cache_dir(home),
-            Path::new("/Users/someone/Library/Caches/local.ide-crates")
-        );
-        assert_eq!(
-            id.logs_dir(home),
-            Path::new("/Users/someone/Library/Logs/local.ide-crates")
-        );
+        let home = Path::new("/home/someone");
+        let [data, caches, logs] = if cfg!(target_vendor = "apple") {
+            ["Library/Application Support", "Library/Caches", "Library/Logs"]
+        } else {
+            [".local/share", ".cache", ".local/state"]
+        };
+        assert_eq!(id.data_dir(home), home.join(data).join("local.ide-crates"));
+        assert_eq!(id.cache_dir(home), home.join(caches).join("local.ide-crates"));
+        assert_eq!(id.logs_dir(home), home.join(logs).join("local.ide-crates"));
         assert_eq!(id.keychain_service(), "local.ide-crates");
     }
 

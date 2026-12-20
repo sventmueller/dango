@@ -1,5 +1,5 @@
 //! What the system says about processes the app did not necessarily start: whether one or a group is still there,
-//! the members of a group, the children of a process, its short name and when it started.
+//! the members of a group, the children of a process, its short name, its arguments and when it started.
 
 use rustix::io::Errno;
 use rustix::process::Signal;
@@ -78,9 +78,26 @@ mod apple;
 mod linux;
 
 #[cfg(target_vendor = "apple")]
-pub use apple::{children, group_members, name, physical_footprint, start_time, status, working_directory};
+pub use apple::{arguments, children, group_members, name, physical_footprint, start_time, status, working_directory};
 #[cfg(target_os = "linux")]
-pub use linux::{children, group_members, name, physical_footprint, pidfd, start_time, status, working_directory};
+pub use linux::{
+    arguments, children, group_members, name, physical_footprint, pidfd, start_time, status, working_directory,
+};
+
+/// The arguments in a `KERN_PROCARGS2` buffer: the argument count, the executable path, padding, then the arguments.
+pub fn parse_procargs(buffer: &[u8]) -> Option<Vec<String>> {
+    let count_bytes: [u8; 4] = buffer.get(..4)?.try_into().ok()?;
+    let count = usize::try_from(i32::from_ne_bytes(count_bytes)).ok()?;
+    let rest = &buffer[4..];
+    let path_end = rest.iter().position(|&b| b == 0)?;
+    let args_start = path_end + rest[path_end..].iter().position(|&b| b != 0)?;
+    let args: Vec<String> = rest[args_start..]
+        .split(|&b| b == 0)
+        .take(count)
+        .map(|arg| String::from_utf8_lossy(arg).into_owned())
+        .collect();
+    (args.len() == count && count > 0).then_some(args)
+}
 
 /// What the system keeps about a live or ended but unreaped process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +156,20 @@ mod tests {
         assert!(answered(&Ok(())));
         assert!(send_signal(-1, 0).is_err(), "every process is never a target");
         assert!(exists(1), "launchd belongs to root, so asking it gives EPERM");
+    }
+
+    #[test]
+    fn procargs_are_read_past_the_executable_path_and_its_padding() {
+        let mut buffer = 2i32.to_ne_bytes().to_vec();
+        buffer.extend_from_slice(b"/usr/local/bin/node\0\0\0\0node\0/opt/claude\0PATH=/bin\0");
+        assert_eq!(
+            parse_procargs(&buffer),
+            Some(vec!["node".to_string(), "/opt/claude".to_string()])
+        );
+        assert_eq!(parse_procargs(&[1, 0]), None);
+        let mut short = 3i32.to_ne_bytes().to_vec();
+        short.extend_from_slice(b"/bin/x\0x\0");
+        assert_eq!(parse_procargs(&short), None);
     }
 
     #[test]

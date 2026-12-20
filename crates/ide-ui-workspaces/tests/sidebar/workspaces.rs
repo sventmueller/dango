@@ -207,6 +207,8 @@ fn servers(mtm: MainThreadMarker) {
             server: "me@box".into(),
             title: "box".into(),
             detail: None,
+            why: None,
+            takes_new: true,
             rows: vec![remote],
         }],
         asked: RefCell::default(),

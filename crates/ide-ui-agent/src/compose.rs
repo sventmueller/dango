@@ -15,6 +15,7 @@ use ide_ui_common::util::main_soon;
 
 mod outbox;
 pub(crate) use outbox::OutboxFile;
+pub use outbox::{LastWrites, keep_for_next_start};
 
 /// The message `typed` with `attached`: the line ranges of its file mentions as attachments, and what lies outside
 /// the project at `cwd` as outside text.
@@ -135,6 +136,7 @@ impl AgentTab {
             text,
             attachments,
             message_id: None,
+            actor: None,
         };
         let browser = controller.filter(|_| mention::mentions(&message.text, &Mention::Browser));
         match browser.zip(self.agents()) {

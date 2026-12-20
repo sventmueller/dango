@@ -72,9 +72,25 @@ fn typed(root: PathBuf, key: AgentKey) {
                 format!("{output:?}"),
             );
             let child = output.as_ref().and_then(|(_, text)| child_of(text));
-            let leads = helpers::window_of(&root)
-                .zip(child)
-                .and_then(|(c, child)| crate::terminal::tab_of_process(&c, child));
+            led(root, key, tab, child);
+        },
+    );
+}
+
+/// The server names the shell of a terminal a moment after it started, so the way from a process to the tab may come
+/// after the output.
+fn led(root: PathBuf, key: AgentKey, tab: Option<TabId>, child: Option<u32>) {
+    let probe = root.clone();
+    let leads = move || {
+        helpers::window_of(&probe)
+            .zip(child)
+            .and_then(|(c, child)| crate::terminal::tab_of_process(&c, child))
+    };
+    let found = leads.clone();
+    helpers::wait_until(
+        move || leads().is_some(),
+        move |_| {
+            let leads = found();
             check(
                 "a process the shell started leads to the terminal's tab, through its parent",
                 tab.is_some() && leads == tab,

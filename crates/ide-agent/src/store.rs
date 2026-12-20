@@ -3,6 +3,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use ide_core::LockIgnoringPoison;
 
 use serde::{Deserialize, Serialize};
 
@@ -87,8 +90,33 @@ impl std::error::Error for SaveError {
     }
 }
 
+/// The file a conversation is kept in, shared with the session that takes the conversation over: one write at a time,
+/// each of what the conversation is as its write begins, so no write that hung puts an older one back.
+pub(crate) struct Store {
+    path: PathBuf,
+    writing: Mutex<()>,
+}
+
+impl Store {
+    pub(crate) fn new(path: PathBuf) -> Store {
+        Store {
+            path,
+            writing: Mutex::new(()),
+        }
+    }
+
+    /// Writes what `take` gives once the write before is done; whether it gave anything.
+    pub(crate) fn keep(&self, take: impl FnOnce() -> Option<Stored>) -> Result<bool, SaveError> {
+        let _one_at_a_time = self.writing.lock_ignoring_poison();
+        match take() {
+            Some(stored) => save(&self.path, stored).map(|()| true),
+            None => Ok(false),
+        }
+    }
+}
+
 /// Writes `stored` to `path` whole, with `ide_core::atomic_write`.
-pub(crate) fn save(path: &Path, mut stored: Stored) -> Result<(), SaveError> {
+fn save(path: &Path, mut stored: Stored) -> Result<(), SaveError> {
     stored.version = VERSION;
     let text = serde_json::to_vec(&stored).map_err(SaveError::Encode)?;
     ide_core::atomic_write::write(path, &text).map_err(|error| SaveError::Io {
@@ -99,7 +127,43 @@ pub(crate) fn save(path: &Path, mut stored: Stored) -> Result<(), SaveError> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
     use super::*;
+
+    #[test]
+    fn a_write_that_hangs_holds_up_the_next_one_instead_of_replacing_it() {
+        let dir = ide_core::testing::scratch("agent-store-order");
+        let path = dir.join("t.json");
+        let store = Store::new(path.clone());
+        let titled = |title: &str| Stored {
+            title: title.into(),
+            ..Stored::default()
+        };
+        let (entered, enters) = channel();
+        let (release, released) = channel::<()>();
+        let (done, ends) = channel();
+        std::thread::scope(|scope| {
+            let store = &store;
+            scope.spawn(move || {
+                store.keep(|| {
+                    entered.send(()).unwrap();
+                    released.recv().unwrap();
+                    Some(titled("old"))
+                })
+            });
+            enters.recv().unwrap();
+            scope.spawn(move || {
+                store.keep(|| Some(titled("new"))).unwrap();
+                done.send(()).unwrap();
+            });
+            assert!(ends.recv_timeout(Duration::from_millis(50)).is_err(), "it waits");
+            release.send(()).unwrap();
+        });
+        assert_eq!(load(&path).unwrap().title, "new");
+        assert!(!store.keep(|| None).unwrap());
+    }
 
     #[test]
     fn a_thread_is_read_back_as_it_was_written_and_a_foreign_version_is_refused() {

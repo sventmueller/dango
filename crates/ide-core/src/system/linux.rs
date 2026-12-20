@@ -85,6 +85,23 @@ pub fn name(pid: i32) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// The arguments `pid` was started with, `None` when the system does not tell (a kernel thread, a zombie); `buffer`
+/// is the room macOS needs for them.
+pub fn arguments(pid: i32, _buffer: &mut Vec<u8>) -> Option<Vec<String>> {
+    split_arguments(&std::fs::read(format!("/proc/{pid}/cmdline")).ok()?)
+}
+
+/// The arguments in a `/proc/<pid>/cmdline`, each ended by a zero byte.
+fn split_arguments(bytes: &[u8]) -> Option<Vec<String>> {
+    let bytes = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+    (!bytes.is_empty()).then(|| {
+        bytes
+            .split(|&byte| byte == 0)
+            .map(|argument| String::from_utf8_lossy(argument).into_owned())
+            .collect()
+    })
+}
+
 /// The working directory of `pid`, where the system tells (not for another user's process).
 pub fn working_directory(pid: i32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
@@ -155,6 +172,15 @@ mod tests {
             })
         );
         assert_eq!(parse_stat("4242 (cut"), None);
+    }
+
+    #[test]
+    fn the_arguments_split_at_zero_bytes() {
+        assert_eq!(
+            split_arguments(b"/bin/sh\0-c\0\0echo hi\0"),
+            Some(vec!["/bin/sh".into(), "-c".into(), String::new(), "echo hi".into()])
+        );
+        assert_eq!(split_arguments(b""), None);
     }
 
     #[test]

@@ -21,7 +21,8 @@ pub(crate) const REACH: &str = "IDECompanionReach";
 const FIRST: Duration = Duration::from_secs(4);
 /// How often the app reads while it is in front.
 const EVERY: Duration = Duration::from_secs(10);
-/// Every how many reads the shown list of workspaces is read again in full, about every 30 s.
+/// Every how many reads the shown list of workspaces is read again in full, about every 30 s; at every read while a
+/// server only the direct way leads to does not answer, as nothing else tells that it is back.
 const LIST_EVERY: u32 = 3;
 
 /// When Dango last answered on each Mac, by the Mac's prefix.
@@ -51,7 +52,7 @@ fn later(delay: Duration, round: u64, tick: u32, current: fn(MainThreadMarker, u
     let _ = DispatchQueue::main().after(when, move || {
         let Some(mtm) = MainThreadMarker::new() else { return };
         if current(mtm, round) {
-            if tick.is_multiple_of(LIST_EVERY) {
+            if tick.is_multiple_of(LIST_EVERY) || crate::direct::lost_one() {
                 link::refresh_macs();
             }
             if with_reach(mtm, |reach| !reach.reading.replace(true)) == Some(true) {

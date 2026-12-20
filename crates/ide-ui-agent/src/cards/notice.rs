@@ -73,6 +73,7 @@ pub fn text(notice: &Notice) -> String {
                 HookOutcome::Success => t("fertig"),
                 HookOutcome::Error => t("fehlgeschlagen"),
                 HookOutcome::Cancelled => t("abgebrochen"),
+                HookOutcome::Unknown(_) => t("unbekannt"),
             };
             let mut text = tf("Hook {} ({}) · {}", &[name, event, state]);
             if let Some(code) = exit_code.filter(|c| *c != 0) {
@@ -87,6 +88,7 @@ pub fn text(notice: &Notice) -> String {
         }
         Notice::Info { text, .. } => text.clone(),
         Notice::Stopped { reason } => format!("interrupted: {reason}"),
+        Notice::Unknown(_) => t("Dieser Eintrag braucht eine neuere Version der App.").to_string(),
     }
 }
 
@@ -116,7 +118,7 @@ fn symbol(notice: &Notice) -> &'static str {
         Notice::RateLimit(_) => "gauge.with.dots.needle.67percent",
         Notice::Interrupted => "stop.circle",
         Notice::RewindRejected { .. } => "arrow.uturn.backward.circle",
-        Notice::Info { .. } | Notice::Stopped { .. } => "info.circle",
+        Notice::Info { .. } | Notice::Stopped { .. } | Notice::Unknown(_) => "info.circle",
     }
 }
 
@@ -246,6 +248,9 @@ mod tests {
         };
         assert_eq!(text(&stopped), "interrupted: shutdown", "as OpenCode's server says it");
         assert_eq!(symbol(&stopped), symbol(&info));
+        let newer: Notice = serde_json::from_str(r#"{"foreseen":{"by":"a newer version"}}"#).expect("a notice");
+        assert_eq!(text(&newer), "Dieser Eintrag braucht eine neuere Version der App.");
+        assert_eq!(symbol(&newer), symbol(&info), "neutral, as it is no fault");
         let compacted = Notice::Compaction {
             manual: true,
             tokens_before: 90_000,

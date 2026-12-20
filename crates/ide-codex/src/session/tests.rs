@@ -34,6 +34,11 @@ struct Harness {
 
 impl Harness {
     fn new(name: &str, shared_server: bool) -> Harness {
+        Harness::started(name, shared_server, 1, |_| {})
+    }
+
+    /// A session that started at `origin` and tells `sink`.
+    fn started(name: &str, shared_server: bool, origin: u64, sink: impl Fn(Event) + Send + Sync + 'static) -> Harness {
         let dir = ide_core::testing::scratch(name);
         let script = testing::sleeper(&dir, "codex");
         let mut launch = Launch::new(script.clone(), testing::env(&[]), dir.to_path_buf());
@@ -42,11 +47,11 @@ impl Harness {
         launch.shared = shared_server;
         let (writer, queue) = Writer::new(WRITE_QUEUE);
         let thread = Thread::new(ThreadId::from("t"), crate::AGENT, dir.to_path_buf());
-        let mut state = State::new(thread, 1);
+        let mut state = State::new(thread, origin);
         state.thread_id = Some("main".into());
         state.mapper.set_thread("main");
         let shared = Arc::new(Shared {
-            core: Core::new("codex", &supervisor, started.id, started.stderr, state, |_| {}),
+            core: Core::new("codex", &supervisor, started.id, started.stderr, state, sink),
             launch,
             writer,
             pending: Mutex::new(HashMap::new()),
@@ -108,23 +113,35 @@ fn an_answer_that_cannot_be_sent_leaves_the_request_waiting() {
     let h = Harness::new("codex-answer-unsent", false);
     h.ask(7, "main");
     h.shared.writer.close();
-    assert!(h.session().answer("p1", Choice::Option(0)).is_err());
-    assert_eq!(h.state_of("permission-p1"), Some(RequestState::Pending));
-    assert!(h.shared.core.state().asks.contains_key("p1"));
+    assert!(h.session().answer("p1-1", Choice::Option(0)).is_err());
+    assert_eq!(h.state_of("permission-p1-1"), Some(RequestState::Pending));
+    assert!(h.shared.core.state().asks.contains_key("p1-1"));
 }
 
 #[test]
 fn an_answer_is_recorded_once_it_went_out() {
     let h = Harness::new("codex-answer-sent", false);
     h.ask(7, "main");
-    h.session().answer("p1", Choice::Option(0)).unwrap();
+    h.session().answer("p1-1", Choice::Option(0)).unwrap();
     assert!(
         h.written()
             .iter()
             .any(|m| m["id"] == 7 && m["result"]["decision"] == "accept")
     );
-    assert!(matches!(h.state_of("permission-p1"), Some(RequestState::Decided(_))));
+    assert!(matches!(h.state_of("permission-p1-1"), Some(RequestState::Decided(_))));
     assert!(h.shared.core.state().asks.is_empty());
+}
+
+#[test]
+fn an_answer_meant_for_the_process_before_finds_no_request_of_the_next_one() {
+    let before = Harness::new("codex-ask-before", false);
+    before.ask(7, "main");
+    let after = Harness::started("codex-ask-after", false, 2, |_| {});
+    after.ask(7, "main");
+    assert!(after.session().answer("p1-1", Choice::Option(0)).is_err());
+    assert_eq!(after.state_of("permission-p2-1"), Some(RequestState::Pending));
+    assert!(after.written().is_empty());
+    after.session().answer("p2-1", Choice::Option(0)).unwrap();
 }
 
 #[test]
@@ -132,9 +149,9 @@ fn a_request_the_server_resolved_elsewhere_stops_waiting() {
     let h = Harness::new("codex-resolved", false);
     h.ask(7, "main");
     h.note("serverRequest/resolved", json!({"threadId": "main", "requestId": 7}));
-    assert_eq!(h.state_of("permission-p1"), Some(RequestState::Withdrawn));
+    assert_eq!(h.state_of("permission-p1-1"), Some(RequestState::Withdrawn));
     assert!(h.shared.core.state().asks.is_empty());
-    assert!(h.session().answer("p1", Choice::Option(0)).is_err());
+    assert!(h.session().answer("p1-1", Choice::Option(0)).is_err());
 }
 
 fn child_started(h: &Harness) {
@@ -156,7 +173,7 @@ fn the_main_turn_end_withdraws_its_requests_and_keeps_a_childs() {
         "turn/completed",
         json!({"threadId": "main", "turn": {"id": "u", "status": "completed"}}),
     );
-    assert_eq!(h.state_of("permission-p1"), Some(RequestState::Withdrawn));
+    assert_eq!(h.state_of("permission-p1-1"), Some(RequestState::Withdrawn));
     let state = h.shared.core.state();
     assert_eq!(state.asks.len(), 1);
     assert_eq!(state.thread.pending_requests().len(), 1);
@@ -245,6 +262,7 @@ fn the_end_of_the_server_withdraws_everything_and_ends_compaction_even_when_idle
         tool_call: String::new(),
         items: Vec::new(),
         state: RequestState::Pending,
+        answered_by: None,
     };
     h.shared.core.apply(vec![
         crate::mapping::put(
@@ -257,10 +275,123 @@ fn the_end_of_the_server_withdraws_everything_and_ends_compaction_even_when_idle
     ]);
     h.shared.core.set_stopping();
     h.shared.finish();
-    assert_eq!(h.state_of("permission-p1"), Some(RequestState::Withdrawn));
+    assert_eq!(h.state_of("permission-p1-1"), Some(RequestState::Withdrawn));
     assert_eq!(h.state_of("shown"), Some(RequestState::Withdrawn));
     let state = h.shared.core.state();
     assert!(state.asks.is_empty());
     assert_eq!(state.thread.activity(), None);
     assert!(!state.thread.busy());
+}
+
+/// Sends `words` and gives the id of its request and the key it is known by.
+fn sent(h: &Harness, words: &str) -> (i64, String) {
+    let message = UserMessage {
+        text: words.into(),
+        ..UserMessage::default()
+    };
+    h.session().join(message).unwrap();
+    let request = h.written().pop().expect("a request");
+    (
+        request["id"].as_i64().expect("an id"),
+        h.session().handed().expect("its key"),
+    )
+}
+
+#[test]
+fn a_turn_is_taken_once_codex_answers_or_begins_it_and_unclear_where_neither_comes() {
+    let h = Harness::new("codex-turn-signs", false);
+    let (id, key) = sent(&h, "answered");
+    assert_eq!(h.session().acceptance(&key), Acceptance::Open, "writing it is no sign");
+    h.shared.answered(id, Ok(json!({"turn": {"id": "u1"}})));
+    assert_eq!(h.session().acceptance(&key), Acceptance::Taken);
+
+    let h = Harness::new("codex-turn-begun", false);
+    let (id, key) = sent(&h, "begun");
+    h.note("turn/started", json!({"threadId": "main", "turn": {"id": "u1"}}));
+    assert_eq!(h.session().acceptance(&key), Acceptance::Taken);
+    h.shared.answered(id, Err(SessionError::Timeout));
+    assert_eq!(
+        h.session().acceptance(&key),
+        Acceptance::Taken,
+        "a late answer takes nothing back"
+    );
+
+    let h = Harness::new("codex-turn-timeout", false);
+    let (id, key) = sent(&h, "lost");
+    h.shared.answered(id, Err(SessionError::Timeout));
+    assert_eq!(h.session().acceptance(&key), Acceptance::Unclear);
+
+    let h = Harness::new("codex-turn-ended", false);
+    let (_, key) = sent(&h, "open");
+    h.shared.finish();
+    assert_eq!(
+        h.session().acceptance(&key),
+        Acceptance::Open,
+        "the end is no sign either way"
+    );
+}
+
+#[test]
+fn a_turn_that_did_not_start_is_settled_before_the_thread_rests() {
+    let shared = Arc::new(std::sync::OnceLock::<std::sync::Weak<Shared>>::new());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (of, at_rest) = (Arc::clone(&shared), Arc::clone(&seen));
+    let h = Harness::started("codex-turn-order", false, 1, move |_| {
+        let Some(shared) = of.get().and_then(std::sync::Weak::upgrade) else {
+            return;
+        };
+        let state = shared.core.state();
+        if state.thread.status() == Status::Idle
+            && let Some(key) = state.prompts.newest()
+        {
+            at_rest.lock().unwrap().push(state.prompts.get(key));
+        }
+    });
+    let (id, _) = sent(&h, "lost");
+    seen.lock().unwrap().clear();
+    shared.set(Arc::downgrade(&h.shared)).unwrap();
+    h.shared.answered(id, Err(SessionError::Timeout));
+    let seen = seen.lock().unwrap();
+    assert!(!seen.is_empty(), "the thread rests again");
+    assert!(seen.iter().all(|stands| *stands == Acceptance::Unclear), "{seen:?}");
+}
+
+#[test]
+fn a_message_into_a_turn_is_unclear_after_a_timeout_and_absent_where_codex_refused_it_before_the_end() {
+    let h = Harness::new("codex-steer-timeout", false);
+    h.note("turn/started", json!({"threadId": "main", "turn": {"id": "u1"}}));
+    let (id, key) = sent(&h, "lost");
+    assert!(h.session().holds(&key));
+    h.shared.answered(id, Err(SessionError::Timeout));
+    assert!(!h.session().holds(&key));
+    assert_eq!(
+        h.session().acceptance(&key),
+        Acceptance::Unclear,
+        "never counted as delivered (E477)"
+    );
+    let told = format!("{:?}", h.shared.core.state().thread.entries(&ide_thread::Lane::Main));
+    assert!(told.contains("ist unklar"), "{told}");
+
+    let (id, taken) = sent(&h, "taken");
+    h.shared.answered(id, Ok(json!({"turnId": "u1"})));
+    assert_eq!(h.session().acceptance(&taken), Acceptance::Taken);
+
+    let (id, refused) = sent(&h, "refused");
+    let refusal = RpcError {
+        code: RpcError::INVALID_REQUEST,
+        message: "no active turn to steer".into(),
+        data: None,
+    };
+    h.shared.answered(id, Err(SessionError::Server(refusal)));
+    assert_eq!(
+        h.session().acceptance(&refused),
+        Acceptance::Open,
+        "the session sends it again"
+    );
+    h.shared.finish();
+    assert_eq!(
+        h.session().acceptance(&refused),
+        Acceptance::Absent,
+        "Codex provably has not taken it"
+    );
 }

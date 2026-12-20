@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use ide_server::grant::Enroll;
 use ide_wire::{Call, Endpoint, Listen, NetworkSettings, NetworkState, Reply};
 
 use crate::CliError;
@@ -15,13 +16,7 @@ const NETWORK_USAGE: &str = "usage: ide-server network [on|off] [--port <port>]"
 /// Opens a pairing code and prints it with the addresses the device can reach the server at, starting the server
 /// first where none runs.
 pub(crate) fn pair(endpoint: &Endpoint) -> Result<(), CliError> {
-    let client = match crate::connect(endpoint) {
-        Ok(client) => client,
-        Err(_) => {
-            crate::service::start()?;
-            wait_for_server(|| crate::connect(endpoint))?
-        }
-    };
+    let client = crate::connect_or_start(endpoint, crate::service::start)?;
     print!("{}", pairing(&client)?);
     Ok(())
 }
@@ -31,7 +26,7 @@ fn pairing(client: &ide_server::Client) -> Result<String, CliError> {
     let Reply::PairingCode(code) = ask(client, Call::PairingCode)? else {
         return Err(CliError::Unexpected);
     };
-    let minutes = code.until.saturating_sub(now()) / 60;
+    let minutes = code.until_ms.saturating_sub(now_ms()) / 60_000;
     let (first, second) = code.code.split_at(code.code.len() / 2);
     let mut text = format!("Pairing code: {first} {second} (valid for {minutes} minutes)\n");
     if let Reply::Network(state) = ask(client, Call::Network)? {
@@ -40,28 +35,21 @@ fn pairing(client: &ide_server::Client) -> Result<String, CliError> {
     Ok(text)
 }
 
-/// Makes a device for the iPhone and prints it as JSON for the Mac to hand on (E304), starting the server first where
-/// none runs; prints nothing when the iPhone holds one already or could not reach the server. Standard input lists, as
-/// JSON, the fingerprints of the servers the iPhone holds devices for.
+/// Registers the iPhones a Mac lets in, which standard input names as the JSON of an [`Enroll`], and prints what came
+/// of it as JSON (E304), starting the server first where none runs; prints nothing when they could not reach the
+/// server.
 pub(crate) fn grant(endpoint: &Endpoint) -> Result<(), CliError> {
     let mut input = String::new();
     std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
-    let granted: Vec<String> = serde_json::from_str(&input)?;
-    let client = match crate::connect(endpoint) {
-        Ok(client) => client,
-        Err(_) => {
-            crate::service::start()?;
-            wait_for_server(|| crate::connect(endpoint))?
-        }
-    };
-    let name = ide_server::bridge::Identity::here().name;
-    if let Some(grant) = ide_server::grant::grant(&client, &name, &granted)? {
-        println!("{}", ide_companion::to_json(&grant));
+    let wanted: Enroll = serde_json::from_str(&input)?;
+    let client = crate::connect_or_start(endpoint, crate::service::start)?;
+    if let Some(made) = ide_server::grant::enroll(&client, &wanted)? {
+        println!("{}", ide_companion::to_json(&made));
     }
     Ok(())
 }
 
-/// The server `connect` reaches within [`STARTUP`].
+/// The server `connect` reaches within [`STARTUP`]; one of another version stays that, so it is not waited for.
 pub(crate) fn wait_for_server(
     connect: impl Fn() -> Result<ide_server::Client, CliError>,
 ) -> Result<ide_server::Client, CliError> {
@@ -70,7 +58,7 @@ pub(crate) fn wait_for_server(
         std::thread::sleep(Duration::from_millis(200));
         match connect() {
             Ok(client) => return Ok(client),
-            Err(error) if std::time::Instant::now() >= deadline => return Err(error),
+            Err(error) if error.is_of_another_version() || std::time::Instant::now() >= deadline => return Err(error),
             Err(_) => {}
         }
     }
@@ -83,19 +71,21 @@ pub(crate) fn devices(endpoint: &Endpoint) -> Result<(), CliError> {
 
 /// What `devices` prints of the server at `client`.
 fn devices_text(client: &ide_server::Client) -> Result<String, CliError> {
-    let Reply::Devices(devices) = ask(client, Call::Devices)? else {
+    let Reply::Devices(list) = ask(client, Call::Devices)? else {
         return Err(CliError::Unexpected);
     };
+    let devices = list.devices;
     if devices.is_empty() {
         return Ok("No device is paired.\n".to_string());
     }
     Ok(devices
         .into_iter()
         .map(|device| {
-            let seen = device.seen.map_or("never".to_string(), |seen| {
-                format!("{}s ago", now().saturating_sub(seen))
+            let seen = device.seen_ms.map_or("never".to_string(), |seen| {
+                format!("{}s ago", now_ms().saturating_sub(seen) / 1000)
             });
-            format!("{}  {}  last connected {seen}\n", device.id, device.name)
+            let lapsed = if device.lapsed { ", access lapsed" } else { "" };
+            format!("{}  {}  last connected {seen}{lapsed}\n", device.id, device.name)
         })
         .collect())
 }
@@ -119,7 +109,7 @@ fn network_at(client: &ide_server::Client, args: &[String]) -> Result<String, Cl
     let Reply::Network(mut state) = ask(client, Call::Network)? else {
         return Err(CliError::Unexpected);
     };
-    let mut settings: NetworkSettings = state.settings;
+    let mut settings: NetworkSettings = state.settings.clone();
     let mut changed = false;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -144,6 +134,7 @@ fn state_text(state: &NetworkState) -> String {
     let listen = match state.settings.listen {
         Listen::Automatic => "on while a device is paired or a code is open",
         Listen::Off => "off",
+        Listen::Unknown(_) => "as a newer version set it",
     };
     let listening = if state.listening.is_empty() {
         "nothing now".to_string()
@@ -160,10 +151,9 @@ fn ask(client: &ide_server::Client, call: Call) -> Result<Reply, CliError> {
     Ok(client.call(call, ASK)?)
 }
 
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+fn now_ms() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    u64::try_from(since.unwrap_or_default().as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

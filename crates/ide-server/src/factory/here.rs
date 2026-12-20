@@ -32,6 +32,7 @@ pub struct Kept(Arc<Mutex<Option<Running>>>);
 /// Starts the factory of `hub` once the login shell's environment is known and the sandbox ran a trial command.
 pub fn start(hub: &Arc<Hub>) -> Kept {
     let kept = Kept::default();
+    hub.factory_starts();
     let (slot, hub) = (Arc::clone(&kept.0), Arc::clone(hub));
     let started = std::thread::Builder::new().name("factory-start".into()).spawn(move || {
         let env = hub.agents().login_environment();

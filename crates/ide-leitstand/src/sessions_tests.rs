@@ -5,8 +5,11 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_factory::quota::{QuotaKey, QuotaStatus};
 use ide_session::{End, Script, ScriptTurn, Step};
+use ide_thread::LimitStatus;
 
+use super::usage::window_seconds;
 use super::*;
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -215,7 +218,9 @@ fn a_launch_error_is_a_readiness_routing_records() {
         Readiness::NotInstalled
     );
     assert!(matches!(
-        readiness_of(&LaunchError::NoRole(ide_session::PathKind::OpenCode)),
+        readiness_of(&LaunchError::NoRole {
+            path: ide_session::PathKind::OpenCode
+        }),
         Readiness::StartFailed(_)
     ));
     assert_eq!(window_seconds("five_hour"), 5 * 60 * 60);
@@ -257,6 +262,7 @@ fn a_waiting_permission_names_its_tool_and_command_and_a_question_its_text() {
         options: vec![PermissionOption::AllowOnce, PermissionOption::Deny],
         default_to_no: false,
         state: RequestState::Pending,
+        answered_by: None,
     };
     thread.apply(Update::Put {
         lane: Lane::Main,
@@ -334,6 +340,7 @@ fn put_question(thread: &mut Thread, request: &str, question: &str) {
                 multi_select: false,
             }],
             state: RequestState::Pending,
+            answered_by: None,
         }),
     });
 }
@@ -646,6 +653,7 @@ fn a_permission_with_a_title_names_it_instead_of_the_tool() {
             options: vec![PermissionOption::AllowOnce],
             default_to_no: false,
             state: RequestState::Pending,
+            answered_by: None,
         }),
     });
     assert_eq!(

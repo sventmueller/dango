@@ -94,10 +94,18 @@ fn drawn_by(deadline: Instant, window: MainThreadBound<Retained<NSWindow>>, then
         match pending_drawing(window.get(mtm)) {
             Some(_) if Instant::now() < deadline => drawn_by(deadline, window, then),
             pending => {
-                if let Some(view) = pending {
+                if let Some(view) = &pending {
                     eprintln!("selftest: {view} still asks to be drawn after {DRAW_LIMIT:?}; going on");
                 }
-                in_any_mode_after(Duration::ZERO, then);
+                let late = pending.is_some();
+                in_any_mode_after(Duration::ZERO, move || {
+                    let Some(mtm) = MainThreadMarker::new() else { return };
+                    // Something that came in between, such as a server's answer, has the window wait again.
+                    if !late && pending_drawing(window.get(mtm)).is_some() {
+                        return drawn_by(deadline, window, then);
+                    }
+                    then();
+                });
             }
         }
     });

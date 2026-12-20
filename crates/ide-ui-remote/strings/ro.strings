@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Actualizarea este instalată, dar serverul rulează încă versiunea veche.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "O repornire oprește ce rulează acum în el: {}.";
 "Jetzt neu starten" = "Reporniți acum";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Terminalele, agenții și ordinele de lucru care rulează se încheie odată cu el.";
-"Später" = "Mai târziu";
 "Wenn fertig" = "Când se termină";
 "{} Server auf {} neu starten?" = "Reporniți serverul {} pe {}?";
 "{} Server auf {} nicht neu gestartet" = "Serverul {} nu a fost repornit pe {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Momentan nu poate spune tot ce rulează în el; o repornire oprește tot.";

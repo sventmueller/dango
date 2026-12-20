@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "智能体尚未确认此更改";
 "Der Server führt diese Sitzung nicht mehr." = "服务器已不再运行此会话。";
 "Der Server ist nicht erreichbar." = "无法访问服务器。";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "服务器比 App 旧：送达情况不明的消息不会重新发送。";
 "Der Server spricht eine andere Protokollversion als diese App." = "服务器使用的协议版本与此 App 不同。";
 "Der Thread bietet diesen Modus nicht an." = "该对话不提供此模式。";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "会话未及时响应。";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "服务器与 App 不匹配";
 "Sitzung fehlt auf dem Server" = "服务器上缺少会话";
 "{} …" = "{}…";
-"Älterer Server" = "较旧的服务器";
 "Neu starten" = "重新启动";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "要重新启动会话吗？仍在后台运行的命令和智能体将随之结束。";
+"Dieser Eintrag braucht eine neuere Version der App." = "此条目需要更新版本的 App。";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "无法在此 Mac 上保存消息，因此消息未发送。请检查可用空间，然后重新发送。";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "服务器无法识别此命令。请更新服务器。";

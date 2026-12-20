@@ -11,7 +11,7 @@ use objc2::MainThreadMarker;
 use splat_i18n::t;
 
 use super::deliver::Deliveries;
-use super::{Entry, Full, Note, Outbox, path};
+use super::{Entry, Full, Landing, Note, Outbox, Writes, path};
 use crate::app::with_outbox;
 
 /// How old an image no prompt needs must be before the launch removes it, so one just attached stays.
@@ -19,8 +19,15 @@ const ORPHAN_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Work that waits on the main thread for the outbox's file: `true` once it was read, `false` where it could not be.
 type Ready = Box<dyn FnOnce(MainThreadMarker, bool)>;
-/// Hears on the main thread whether a write landed.
-type Written = Box<dyn FnOnce(MainThreadMarker, bool)>;
+/// Hears on the main thread whether a prompt was kept.
+type Kept = Box<dyn FnOnce(MainThreadMarker, Result<(), Unkept>)>;
+
+/// Prompt `id`, whose write has not landed yet, in place of `replaced`, and who hears of it.
+struct Added {
+    id: String,
+    replaced: Option<Entry>,
+    done: Kept,
+}
 
 /// The outbox of this run, which [`crate::app`] keeps.
 #[derive(Default)]
@@ -32,12 +39,12 @@ pub(crate) struct Store {
     waiting: RefCell<Vec<Ready>>,
     /// The prompts added whose write has not landed yet, which do not go before it has.
     unconfirmed: RefCell<HashSet<String>>,
-    /// Counts the writes, so each landing reaches those that wait for it.
-    writes: Cell<u64>,
-    confirms: RefCell<Vec<(u64, Written)>>,
+    writes: RefCell<Writes<Added>>,
     /// Reads and writes the file one after another, off the main thread.
     queue: OnceCell<DispatchRetained<DispatchQueue>>,
     pub(crate) deliveries: Deliveries,
+    /// Whether the iCloud account is the one these prompts were written for.
+    pub(crate) account: crate::icloud_account::Watch,
 }
 
 /// Why a prompt did not go into the outbox, so it is not on its way (E413).
@@ -74,16 +81,12 @@ impl Store {
         self.queue.get_or_init(|| DispatchQueue::new("companion-outbox", None))
     }
 
-    /// Hands the outbox's content to the queue; `confirm` hears whether it landed.
-    fn persist(&self, confirm: Option<Written>) {
+    /// Hands the outbox's content to the queue, the first time with the prompt `added`.
+    fn persist(&self, added: Option<Added>) {
         let Some(bytes) = self.outbox.borrow().as_ref().map(Outbox::encode) else {
             return;
         };
-        let write = self.writes.get() + 1;
-        self.writes.set(write);
-        if let Some(confirm) = confirm {
-            self.confirms.borrow_mut().push((write, confirm));
-        }
+        let write = self.writes.borrow_mut().begin(added);
         self.queue().exec_async(move || {
             let landed = store(&bytes);
             DispatchQueue::main().exec_async(move || {
@@ -112,17 +115,36 @@ fn store(bytes: &[u8]) -> bool {
     }
 }
 
+/// Write `write` ended: tells the prompts that wait for it, after taking back all that did not land at once, so no
+/// write brings one of them after its sender heard it was not kept.
 fn written(mtm: MainThreadMarker, write: u64, landed: bool) {
-    let Some(confirms) = with_outbox(mtm, |store| {
-        let mut confirms = store.confirms.borrow_mut();
-        let (done, left): (Vec<_>, Vec<_>) = confirms.drain(..).partition(|(at, _)| *at == write);
-        *confirms = left;
-        done
-    }) else {
-        return;
+    let (added, kept) = match with_outbox(mtm, |store| store.writes.borrow_mut().ended(write, landed)) {
+        Some(Landing::Kept(added)) => (added, Ok(())),
+        Some(Landing::Lost(added)) => (added, Err(Unkept::Unwritten)),
+        Some(Landing::Open) | None => return,
     };
-    for (_, confirm) in confirms {
-        confirm(mtm, landed);
+    if added.is_empty() {
+        return;
+    }
+    with_outbox(mtm, |store| {
+        let mut unconfirmed = store.unconfirmed.borrow_mut();
+        for added in &added {
+            unconfirmed.remove(&added.id);
+        }
+    });
+    let mut told = Vec::new();
+    change(mtm, |outbox| {
+        for Added { id, replaced, done } in added {
+            crate::diag::note(&id, if kept.is_ok() { "kept" } else { "not kept" });
+            if kept.is_err() {
+                outbox.unswap(&id, replaced);
+            }
+            told.push(done);
+        }
+        kept.is_err()
+    });
+    for done in told {
+        done(mtm, kept);
     }
 }
 
@@ -190,20 +212,9 @@ fn read<T>(mtm: MainThreadMarker, f: impl FnOnce(&Outbox) -> T) -> Option<T> {
     with_outbox(mtm, |store| store.outbox.borrow().as_ref().map(f)).flatten()
 }
 
-/// Hears on the main thread whether a prompt was kept.
-type Kept = Box<dyn FnOnce(MainThreadMarker, Result<(), Unkept>)>;
-
-/// Keeps `entry` until its receipt; `done` hears once its write landed, from when the prompt is on its way (E413).
-pub(crate) fn keep(
-    mtm: MainThreadMarker,
-    entry: Entry,
-    done: impl FnOnce(MainThreadMarker, Result<(), Unkept>) + 'static,
-) {
-    keep_instead(mtm, None, entry, done);
-}
-
-/// [`keep`] of `entry` in place of the prompt of command `old`, in one write, so a crash leaves one of them (C19);
-/// where the write does not land, `old` waits again as before.
+/// Keeps `entry` until its receipt, in place of the prompt of command `old`, if any, in one write, so a crash leaves one
+/// of them (C19); `done` hears once the write landed, from when the prompt is on its way (E413). Where it does not land,
+/// `old` waits again as before.
 pub(crate) fn keep_instead(
     mtm: MainThreadMarker,
     old: Option<String>,
@@ -223,28 +234,16 @@ pub(crate) fn keep_instead(
                 return done(mtm, Err(failed.and_then(Result::err).unwrap_or(Unkept::Unreadable)));
             }
         };
-        let done: Kept = Box::new(done);
+        let added = Added {
+            id: id.clone(),
+            replaced,
+            done: Box::new(done),
+        };
         with_outbox(mtm, |store| {
-            store.unconfirmed.borrow_mut().insert(id.clone());
-            let confirm: Written = Box::new(move |mtm, landed| landed_as(mtm, (&id, replaced), landed, done));
-            store.persist(Some(confirm));
+            store.unconfirmed.borrow_mut().insert(id);
+            store.persist(Some(added));
         });
     });
-}
-
-/// Ends the keeping of prompt `id` in place of `replaced`, whose write `landed` or not, and tells `done`.
-fn landed_as(mtm: MainThreadMarker, (id, replaced): (&str, Option<Entry>), landed: bool, done: Kept) {
-    with_outbox(mtm, |store| store.unconfirmed.borrow_mut().remove(id));
-    if landed {
-        crate::diag::note(id, "kept");
-        return done(mtm, Ok(()));
-    }
-    crate::diag::note(id, "not kept");
-    change(mtm, |outbox| {
-        outbox.unswap(id, replaced);
-        true
-    });
-    done(mtm, Err(Unkept::Unwritten));
 }
 
 /// Sends the prompts to the sessions their server tabs have in `sessions` now (C10), and refuses those whose tab a

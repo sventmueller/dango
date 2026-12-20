@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP offers no sign-in to a server.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP cannot reconnect a server.";
 "Eigener Agent" = "Own Agent";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "The agent does not react to being stopped. Stop once more to end it. Your next message continues the conversation.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "The agent does not react to being stopped. Stop once more to end it. This agent cannot continue the conversation afterwards; it stays visible.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "The agent was ended. Your next message continues the conversation.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "The agent was ended. It cannot continue this conversation; your next message starts a new one.";
+"Der Agent hat die Nachricht nicht angenommen." = "The agent did not take the message.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "It is unclear whether the agent took the message. Check the conversation before you send it again.";

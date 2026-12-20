@@ -2,14 +2,15 @@
 //! which loses the replies of calls the server carried out, holds calls back to deliver them late, and closes the
 //! connection right after a call went out.
 
+use std::collections::HashSet;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ide_server::{Client, SessionOutcome};
+use ide_server::{Client, Expected, Front, SessionOutcome, Turn};
 use ide_session::{Command, HandleCall, HandleReply, Reply};
 use ide_ui_agent::Unreached;
-use ide_wire::{ClientKind, Endpoint, Event};
+use ide_wire::{ClientKind, Endpoint, Event, SessionEntry};
 
 use super::super::way::Way;
 
@@ -34,12 +35,30 @@ struct Held {
 #[derive(Default)]
 struct Wire {
     client: Option<Arc<Client>>,
-    keeps: bool,
     lose: usize,
     lose_reads: usize,
+    /// How many reads the server refuses for now, without running them (E473).
+    refuse_reads: usize,
+    /// How many calls under an id it refuses so.
+    refuse: usize,
+    /// Whether the answers to reads of feeds cannot be read here.
+    garbled: bool,
     delay: usize,
     cut: bool,
     held: Vec<Held>,
+    /// How many replies to a rejoin's commands get lost.
+    lose_joins: usize,
+    /// The sessions the server counts as released while idle, until a call wakes them.
+    asleep: HashSet<u64>,
+    /// How often a call of the Mac's woke one.
+    woken: usize,
+    /// The commands that went out without an id, in their order.
+    heard: Vec<Command>,
+    /// Whether a batch came with additions to texts the Mac held (E462).
+    added: bool,
+    /// The sessions whose whole thread was asked for, in their order, with how many were under way with each.
+    wholes: Vec<(u64, usize)>,
+    under_way: usize,
 }
 
 /// What the connection heard that the Mac acts on.
@@ -55,8 +74,6 @@ pub(super) enum News {
 pub(super) struct Net {
     wire: Mutex<Wire>,
     news: Sender<News>,
-    /// The newest protocol the Mac offers, as an older Mac would.
-    speaks: Mutex<Option<u32>>,
 }
 
 impl Net {
@@ -65,18 +82,12 @@ impl Net {
         let net = Net {
             wire: Mutex::default(),
             news,
-            speaks: Mutex::default(),
         };
         (Arc::new(net), heard)
     }
 
     fn wire(&self) -> MutexGuard<'_, Wire> {
         self.wire.lock().expect("the network's state")
-    }
-
-    /// Has the Mac offer protocols only up to `newest` from the next connection on.
-    pub(super) fn speak_up_to(&self, newest: u32) {
-        *self.speaks.lock().expect("the protocol") = Some(newest);
     }
 
     /// The connection there is.
@@ -86,12 +97,7 @@ impl Net {
 
     /// Connects anew to the server at `endpoint`, as the app does once it finds it again.
     pub(super) fn connect(&self, endpoint: &Endpoint) {
-        let newest = *self.speaks.lock().expect("the protocol");
-        let client = match newest {
-            Some(newest) => Client::connect_speaking(endpoint, ClientKind::Mac, "1", newest),
-            None => Client::connect(endpoint, ClientKind::Mac, "1"),
-        };
-        let client = client.expect("the Mac connects");
+        let client = Client::connect(endpoint, ClientKind::Mac, "1").expect("the Mac connects");
         let news = self.news.clone();
         client.on_event(move |event| {
             let heard = match event {
@@ -102,7 +108,6 @@ impl Net {
             let _ = news.send(heard);
         });
         let mut wire = self.wire();
-        wire.keeps = client.keeps_ids();
         wire.client = Some(Arc::new(client));
     }
 
@@ -123,6 +128,63 @@ impl Net {
     /// The replies of the next `reads` of a feed get lost after the server handed out their batch.
     pub(super) fn lose_reads(&self, reads: usize) {
         self.wire().lose_reads = reads;
+    }
+
+    /// The server refuses the next `reads` of a feed, as its queue is full.
+    pub(super) fn refuse_reads(&self, reads: usize) {
+        self.wire().refuse_reads = reads;
+    }
+
+    /// The server refuses the next `calls` under an id, as its queue is full.
+    pub(super) fn refuse(&self, calls: usize) {
+        self.wire().refuse = calls;
+    }
+
+    /// The answers to reads of feeds cannot be read here from now on, or can again.
+    pub(super) fn garble(&self, garbled: bool) {
+        self.wire().garbled = garbled;
+    }
+
+    /// The replies of the next `calls` without an id that are no read of a feed, as a rejoin makes, get lost.
+    pub(super) fn lose_joins(&self, calls: usize) {
+        self.wire().lose_joins = calls;
+    }
+
+    /// The server released session `id` while it was idle, which takes it longer than a test may wait.
+    pub(super) fn sleep(&self, id: u64) {
+        self.wire().asleep.insert(id);
+    }
+
+    /// Something turns to session `id`, which wakes it; whether it slept.
+    pub(super) fn wake(&self, id: u64) -> bool {
+        self.wire().asleep.remove(&id)
+    }
+
+    /// How often a call of the Mac's woke a session.
+    pub(super) fn woken(&self) -> usize {
+        self.wire().woken
+    }
+
+    /// The commands that went out without an id since this was asked last.
+    pub(super) fn heard(&self) -> Vec<Command> {
+        std::mem::take(&mut self.wire().heard)
+    }
+
+    /// Whether a batch came with additions to texts the Mac held.
+    pub(super) fn added(&self) -> bool {
+        self.wire().added
+    }
+
+    /// The sessions whose whole thread was asked for since this was asked last, with how many were under way with each.
+    pub(super) fn wholes(&self) -> Vec<(u64, usize)> {
+        std::mem::take(&mut self.wire().wholes)
+    }
+
+    /// The Mac called session `id`, which wakes it.
+    fn called(&self, id: u64) {
+        if self.wake(id) {
+            self.wire().woken += 1;
+        }
     }
 
     /// The next `calls` under an id are held back on their way.
@@ -175,21 +237,44 @@ fn take(left: &mut usize) -> Option<()> {
     some
 }
 
-fn is_read(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::TakeMarked(_) | Command::TakeDelta(_) | Command::TakeWhole(_)
-    )
+pub(super) fn is_read(command: &Command) -> bool {
+    matches!(command, Command::Read(_) | Command::Open(_))
 }
 
 impl Way for Net {
     fn plain(&self, id: u64, command: &Command, wait: Duration) -> Result<Reply, Unreached> {
+        if !matches!(command, Command::Thread | Command::Offer | Command::Settings) {
+            self.called(id);
+        }
+        self.wire().heard.push(command.clone());
         if !is_read(command) {
-            let client = self.wire().client.clone().ok_or(Unreached::Unreachable)?;
-            return client.plain(id, command, wait);
+            let (client, lost) = {
+                let mut wire = self.wire();
+                (wire.client.clone(), take(&mut wire.lose_joins).is_some())
+            };
+            let reply = client.ok_or(Unreached::Unreachable)?.plain(id, command, wait);
+            return if lost { Err(Unreached::Unanswered) } else { reply };
+        }
+        if take(&mut self.wire().refuse_reads).is_some() {
+            return Err(Unreached::Unreachable);
         }
         let (client, fault) = self.fault(true);
-        let reply = client.ok_or(Unreached::Unreachable)?.plain(id, command, wait);
+        let whole = matches!(command, Command::Open(_));
+        if whole {
+            let mut wire = self.wire();
+            wire.under_way += 1;
+            let under_way = wire.under_way;
+            wire.wholes.push((id, under_way));
+        }
+        let reply = client.map(|client| client.plain(id, command, wait));
+        self.wire().under_way -= usize::from(whole);
+        let reply = reply.ok_or(Unreached::Unreachable)?;
+        if serde_json::to_string(&reply.as_ref().ok()).is_ok_and(|reply| reply.contains("\"grown\":[")) {
+            self.wire().added = true;
+        }
+        if self.wire().garbled {
+            return Err(Unreached::Mismatch);
+        }
         match fault {
             Fault::None => reply,
             _ => Err(Unreached::Unanswered),
@@ -197,6 +282,10 @@ impl Way for Net {
     }
 
     fn once(&self, id: u64, once: &str, command: &Command, wait: Duration) -> Option<SessionOutcome<Reply>> {
+        self.called(id);
+        if take(&mut self.wire().refuse).is_some() {
+            return Some(SessionOutcome::Busy("the queue is full".into()));
+        }
         let (client, fault) = self.fault(false);
         let Some(client) = client else {
             return Some(SessionOutcome::NotSent);
@@ -223,11 +312,14 @@ impl Way for Net {
         }
     }
 
-    fn keeps_ids(&self) -> bool {
-        self.wire().keeps
+    fn runs_once(&self) -> bool {
+        true
     }
 
     fn handle(&self, id: u64, call: &HandleCall, wait: Duration) -> Option<HandleReply> {
+        if !matches!(call, HandleCall::SessionId) {
+            self.called(id);
+        }
         self.wire().client.clone()?.handle(id, call, wait)
     }
 
@@ -252,13 +344,31 @@ impl Way for Net {
         }
     }
 
-    fn running(&self, resume: &str, wait: Duration) -> Option<u64> {
-        self.wire().client.clone()?.running(resume, wait)
+    fn sessions(&self, wait: Duration) -> Option<Vec<SessionEntry>> {
+        let client = self.wire().client.clone()?;
+        let mut entries = client.sessions(wait)?;
+        let wire = self.wire();
+        for entry in &mut entries {
+            entry.parked |= wire.asleep.contains(&entry.id);
+        }
+        Some(entries)
     }
 
     fn end(&self, id: u64, wait: Duration) {
         if let Some(client) = self.wire().client.clone() {
             client.end(id, wait);
         }
+    }
+
+    fn turn(&self, front: &Front) -> Option<Turn> {
+        self.client()?.turn(front)
+    }
+
+    fn expect_turn(&self, front: &Front) -> Option<Expected> {
+        self.client()?.expect_turn(front)
+    }
+
+    fn is_open(&self) -> bool {
+        self.is_up()
     }
 }

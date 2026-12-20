@@ -38,7 +38,7 @@ impl Scripted {
 }
 
 impl Factory for Scripted {
-    fn call(&self, _: u64, _: String, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+    fn call(&self, _: ide_leitstand::wire::Call, answer: crate::factory::Answer) {
         answer(None);
     }
 
@@ -92,7 +92,7 @@ fn hub() -> Arc<Hub> {
         companion: true,
         accounts: None,
     };
-    hub.tabs().report(1, ide_wire::SESSIONS_PROTOCOL, report);
+    hub.tabs().report(1, report);
     hub
 }
 
@@ -271,6 +271,20 @@ fn the_factorys_answer_becomes_the_commands_outcome() {
 }
 
 #[test]
+fn a_factory_that_answers_late_leaves_open_whether_a_change_happened() {
+    let hub = hub();
+    hub.set_factory(Scripted::answering(Some(OrderAnswer::Late)));
+    let [change, read, _] = order_actions(&order_session(LOCAL));
+    assert_eq!(carry_out(&hub, &ids(), &change), Some(unknown()));
+    assert_eq!(carry_out(&hub, &ids(), &new_order(LOCAL)), Some(unknown()));
+    assert_ne!(
+        carry_out(&hub, &ids(), &read),
+        Some(unknown()),
+        "a read changed nothing"
+    );
+}
+
+#[test]
 fn a_command_for_an_order_of_no_trusted_local_folder_finds_it_gone() {
     let hub = hub();
     let factory = Scripted::answering(Some(OrderAnswer::Done));
@@ -289,10 +303,7 @@ fn a_new_order_starts_only_in_a_trusted_project_folder_of_this_machine() {
     let factory = Scripted::answering(Some(OrderAnswer::Done));
     hub.set_factory(factory.clone());
     assert_eq!(carry_out(&hub, &ids(), &new_order(LOCAL)), Some(Handled::Done));
-    assert_eq!(
-        carry_out(&hub, &ids(), &new_order(LOOSE)),
-        Some(refused(t("Dem Ordner ist auf dem Mac noch nicht vertraut.")))
-    );
+    assert_eq!(carry_out(&hub, &ids(), &new_order(LOOSE)), Some(refused(not_trusted())));
     assert_eq!(
         carry_out(&hub, &ids(), &new_order(COPY)),
         None,

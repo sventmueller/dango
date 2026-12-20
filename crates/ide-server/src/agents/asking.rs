@@ -3,36 +3,19 @@
 //! (attachments, `Prompt::buffers`), so nothing else is asked.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Weak, mpsc};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use ide_agent_core::diagnostics::{Diagnostic, Diagnostics};
+use ide_companion::wire::WindowEvent;
 use ide_process::Supervisor;
 use ide_session::{Launch, LaunchError, PortableLaunch};
-use ide_wire::Ask;
+use ide_wire::{Content, capability};
 
 use crate::hub::Hub;
 
 /// How long one client may take to answer.
 const WAIT: Duration = Duration::from_secs(2);
-
-/// Asks the Mac clients `ask`, the newest first, until one answers; `None` when none did in time.
-pub(super) fn ask(hub: &Hub, ask: &Ask) -> Option<String> {
-    for connection in hub.mac_clients() {
-        let (tell, heard) = mpsc::channel();
-        connection.ask(
-            ask.clone(),
-            WAIT,
-            Box::new(move |answer| {
-                let _ = tell.send(answer);
-            }),
-        );
-        if let Ok(Some(answer)) = heard.recv() {
-            return Some(answer);
-        }
-    }
-    None
-}
 
 /// The language servers' diagnostics of a project as the editor of a Mac client knows them.
 struct ClientDiagnostics {
@@ -43,13 +26,12 @@ struct ClientDiagnostics {
 impl Diagnostics for ClientDiagnostics {
     fn diagnostics(&self, path: Option<&Path>) -> Option<Vec<Diagnostic>> {
         let hub = self.hub.upgrade()?;
-        let asked = Ask::Diagnostics {
+        let asked = Content::of(&WindowEvent::Diagnostics {
             root: self.root.clone(),
             path: path.map(Path::to_path_buf),
-        };
-        serde_json::from_str::<Option<Vec<Diagnostic>>>(&ask(&hub, &asked)?)
-            .ok()
-            .flatten()
+        });
+        let answer = hub.ask_windows(capability::WINDOW, &asked.ok()?, WAIT)?;
+        answer.read::<Option<Vec<Diagnostic>>>().ok().flatten()
     }
 }
 
@@ -88,7 +70,7 @@ mod tests {
     use std::sync::Arc;
 
     use ide_agent_core::diagnostics::Severity;
-    use ide_wire::{Call, ClientKind, Endpoint, Event};
+    use ide_wire::{ClientKind, Endpoint};
 
     use super::*;
     use crate::{Client, Hub};
@@ -102,25 +84,20 @@ mod tests {
     }
 
     /// A Mac client that answers every question with `answer`, from a thread of its own as the app does.
-    fn answering(endpoint: &Endpoint, answer: Option<String>) -> Arc<Client> {
+    fn answering(endpoint: &Endpoint, answer: Option<Content>) -> Arc<Client> {
         let client = Arc::new(Client::connect(endpoint, ClientKind::Mac, "1").unwrap());
         let replier = Arc::downgrade(&client);
-        client.on_event(move |event| {
-            if let Some(Event::Ask { id, .. }) = event {
-                let (replier, answer) = (replier.clone(), answer.clone());
-                std::thread::spawn(move || {
-                    if let Some(client) = replier.upgrade() {
-                        let _ = client.call(Call::Answer { id, answer }, WAIT);
-                    }
-                });
+        client.on_question(move |question| {
+            if let Some(client) = replier.upgrade() {
+                client.answer(&question, answer.clone());
             }
         });
         client
     }
 
-    fn until_greeted(hub: &Hub) {
+    fn until_greeted(hub: &Hub, macs: usize) {
         let deadline = std::time::Instant::now() + WAIT;
-        while hub.mac_clients().is_empty() && std::time::Instant::now() < deadline {
+        while hub.window_clients().len() < macs && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -132,14 +109,18 @@ mod tests {
         }
     }
 
-    #[test]
-    fn without_a_client_the_own_agent_reads_no_diagnostics() {
-        let (_dir, _endpoint, hub) = server("ask-alone");
-        let asked = Ask::Diagnostics {
+    fn asked() -> Content {
+        let asked = WindowEvent::Diagnostics {
             root: "/w".into(),
             path: None,
         };
-        assert_eq!(ask(&hub, &asked), None);
+        Content::of(&asked).unwrap()
+    }
+
+    #[test]
+    fn without_a_client_the_own_agent_reads_no_diagnostics() {
+        let (_dir, _endpoint, hub) = server("ask-alone");
+        assert_eq!(hub.ask_windows(capability::WINDOW, &asked(), WAIT), None);
         assert_eq!(diagnostics(&hub).diagnostics(None), None);
     }
 
@@ -154,9 +135,9 @@ mod tests {
             message: "mismatched types".into(),
             source: Some("rustc".into()),
         };
-        let text = serde_json::to_string(&Some(vec![problem.clone()])).unwrap();
-        let _client = answering(&endpoint, Some(text));
-        until_greeted(&hub);
+        let known = Content::of(&[&problem]).unwrap();
+        let _client = answering(&endpoint, Some(known));
+        until_greeted(&hub, 1);
         assert_eq!(
             diagnostics(&hub).diagnostics(Some(Path::new("/w/src/main.rs"))),
             Some(vec![problem])
@@ -167,7 +148,7 @@ mod tests {
     fn a_client_that_does_not_answer_in_time_leaves_the_fallback() {
         let (_dir, endpoint, hub) = server("ask-silent");
         let _client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
-        until_greeted(&hub);
+        until_greeted(&hub, 1);
         let started = std::time::Instant::now();
         assert_eq!(diagnostics(&hub).diagnostics(None), None);
         assert!(started.elapsed() >= WAIT, "it waited for the client");
@@ -176,17 +157,11 @@ mod tests {
     #[test]
     fn a_client_without_an_answer_passes_the_question_to_the_next() {
         let (_dir, endpoint, hub) = server("ask-next");
-        let _first = answering(&endpoint, Some("\"older\"".into()));
-        until_greeted(&hub);
+        let _first = answering(&endpoint, Some(Content::of("older").unwrap()));
+        until_greeted(&hub, 1);
         let _second = answering(&endpoint, None);
-        let deadline = std::time::Instant::now() + WAIT;
-        while hub.mac_clients().len() < 2 && std::time::Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let asked = Ask::Diagnostics {
-            root: "/w".into(),
-            path: None,
-        };
-        assert_eq!(ask(&hub, &asked).as_deref(), Some("\"older\""));
+        until_greeted(&hub, 2);
+        let answer = hub.ask_windows(capability::WINDOW, &asked(), WAIT);
+        assert_eq!(answer, Some(Content::of("older").unwrap()));
     }
 }

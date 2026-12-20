@@ -52,7 +52,7 @@ pub fn account_usage(cx: &crate::State, account: &str) -> Option<(SystemTime, Ve
         .map(|w| Window {
             name: w.name.clone(),
             used: w.utilization.unwrap_or(0.0) / 100.0,
-            resets: w.resets_at.as_deref().map(super::iso_time),
+            resets: w.resets_at.map(super::time_of_day),
         })
         .collect();
     windows.sort_by_key(|w| w.name != "five_hour");
@@ -100,7 +100,7 @@ fn windows_of(thread: &Thread, report: Option<Vec<UsageWindow>>) -> Vec<Window> 
             .map(|w| Window {
                 name: w.name.clone(),
                 used: w.utilization.unwrap_or(0.0) / 100.0,
-                resets: w.resets_at.as_deref().map(super::iso_time),
+                resets: w.resets_at.map(super::time_of_day),
             })
             .collect(),
         None => thread

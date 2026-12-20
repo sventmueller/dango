@@ -5,8 +5,11 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use super::Kept;
+use serde::Deserialize;
+use serde_json::Value;
+
 use super::owned::{VERSION, migrate, new_id};
+use super::{Kept, Tab, Workspace};
 
 /// What a start read of the state.
 pub(super) struct Loaded {
@@ -35,7 +38,7 @@ pub(super) fn session_floor() -> u64 {
 pub(super) fn read(file: &Path) -> Loaded {
     let (mut kept, renewed, writable) = match std::fs::read(file) {
         Ok(bytes) if ide_core::atomic_write::is_torn(&bytes) => (from_backup(file), true, true),
-        Ok(bytes) => match serde_json::from_slice::<Kept>(&bytes) {
+        Ok(bytes) => match parse(&bytes) {
             Ok(kept) => {
                 keep_older(file, &kept, &bytes);
                 (kept, false, true)
@@ -72,11 +75,51 @@ pub(super) fn read(file: &Path) -> Loaded {
     Loaded { kept, writable }
 }
 
+/// The state in `bytes`; a workspace or tab this version cannot read is set aside alone and tried again at every start,
+/// so the rest stays usable and a version that knows it finds it (E482).
+fn parse(bytes: &[u8]) -> serde_json::Result<Kept> {
+    let mut state: Value = serde_json::from_slice(bytes)?;
+    set_aside(&mut state, "workspaces", |workspace| {
+        set_aside(workspace, "tabs", |tab| Tab::deserialize(&*tab).is_ok());
+        Workspace::deserialize(&*workspace).is_ok()
+    });
+    serde_json::from_value(state)
+}
+
+/// Moves the entries of `owner`'s list `list` that `reads` refuses to its `unread`, after trying those there again.
+fn set_aside(owner: &mut Value, list: &str, mut reads: impl FnMut(&mut Value) -> bool) {
+    let Some(owner) = owner.as_object_mut() else { return };
+    let earlier = match owner.remove("unread") {
+        Some(Value::Array(earlier)) => earlier,
+        _ => Vec::new(),
+    };
+    let Some(Value::Array(entries)) = owner.get_mut(list) else {
+        return;
+    };
+    entries.extend(earlier);
+    let (mut read, mut unread) = (Vec::new(), Vec::new());
+    for mut entry in std::mem::take(entries) {
+        if reads(&mut entry) {
+            read.push(entry);
+        } else {
+            unread.push(entry);
+        }
+    }
+    *entries = read;
+    if !unread.is_empty() {
+        owner.insert("unread".to_owned(), Value::Array(unread));
+    }
+}
+
 /// The state of the backup, an empty one where there is none that reads.
 fn from_backup(file: &Path) -> Kept {
-    match ide_core::atomic_write::read_json::<Kept>(&backup_of(file)) {
-        Ok(Some(kept)) => kept,
-        Ok(None) => Kept::default(),
+    let read = match std::fs::read(backup_of(file)) {
+        Ok(bytes) => parse(&bytes).map_err(std::io::Error::from),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Kept::default(),
+        Err(error) => Err(error),
+    };
+    match read {
+        Ok(kept) => kept,
         Err(error) => {
             ide_core::diag::report(
                 "server",

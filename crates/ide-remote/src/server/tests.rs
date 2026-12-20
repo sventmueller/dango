@@ -1,5 +1,7 @@
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
+use std::process::Stdio;
 use std::sync::Arc;
 
 use super::*;
@@ -190,13 +192,28 @@ fn the_running_server_tells_its_version_and_its_work() {
     let running = running_of(status).expect("a status");
     assert_eq!(running.version, "1.0.35");
     assert!(!running.idle());
-    let older = running_of(r#"{"version": "1.0.33"}"#).expect("a status");
-    assert!(
-        older.running.is_none() && !older.idle(),
-        "a server too old to say may hold work"
+    let silent = running_of(r#"{"version": "1.0.49"}"#);
+    assert_eq!(
+        silent, None,
+        "one that does not say what runs in it is not taken for idle"
     );
     assert!(running_of(r#"{"version": "1.0.35", "running": []}"#).is_some_and(|running| running.idle()));
+    let unsure = running_of(r#"{"version": "1.0.49", "running": [], "unknown": true}"#).expect("a status");
+    assert!(!unsure.idle(), "a server that cannot tell is not idle (E454)");
+    let now = running_of(r#"{"version": "1.0.50", "work": ["claude"], "unsure": true}"#).expect("a status");
+    assert!(now.unknown && now.running == ["claude"]);
     assert_eq!(running_of(""), None, "no server answers");
+}
+
+#[test]
+fn a_restart_in_one_step_says_what_keeps_the_server() {
+    assert_eq!(idle_restart_of("\"restarted\"\n"), Ok(IdleRestart::Restarted));
+    let busy = idle_restart_of(r#"{"busy":{"instance":"1-2","version":"1.0.49","running":[],"unknown":true}}"#);
+    let Ok(IdleRestart::Busy(running)) = busy else {
+        panic!("not busy: {busy:?}");
+    };
+    assert!(running.unknown && !running.idle());
+    assert!(matches!(idle_restart_of("not json"), Err(Failed::Other(_))));
 }
 
 #[test]
@@ -235,4 +252,24 @@ fn a_host_ssh_cannot_reach_takes_nothing() {
         Err(Failed::Other(_))
     ));
     assert!(uninstall(&connection, "local.test").is_err());
+}
+
+#[test]
+fn an_upload_the_host_broke_off_says_why_the_script_ended() {
+    let finished = |code, said: &str| Finished {
+        ending: Ending::Code(code),
+        stdout: b"out".to_vec(),
+        stderr: ide_process::complete::Diagnostics {
+            text: said.to_owned(),
+            truncated: false,
+        },
+    };
+    let cut = || Some(io::ErrorKind::BrokenPipe.into());
+    assert_eq!(printed(finished(0, ""), None), Ok("out".to_owned()));
+    assert!(matches!(printed(finished(0, ""), cut()), Err(Failed::Other(_))));
+    assert_eq!(printed(finished(CANNOT_RUN, ""), cut()), Err(Failed::CannotRun));
+    assert_eq!(
+        printed(finished(1, "No space left\n"), cut()),
+        Err(Failed::Other("No space left".to_owned()))
+    );
 }

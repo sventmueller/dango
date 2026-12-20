@@ -127,6 +127,6 @@ mod tests {
             Some(project.join("./scripts/mcp"))
         );
         assert_eq!(program("./scripts/missing", &env, &project), None);
-        assert_eq!(program("sh", &env, &project), Some(PathBuf::from("/bin/sh")));
+        assert!(program("sh", &env, &project).is_some_and(|found| found.ends_with("bin/sh")));
     }
 }

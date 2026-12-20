@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "لا يتيح ACP تسجيل الدخول إلى خادم.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "لا يستطيع ACP إعادة الاتصال بخادم.";
 "Eigener Agent" = "الوكيل المدمج";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "لا يستجيب الوكيل للإيقاف. أوقفه مرة أخرى لإنهائه. تتابع الرسالة التالية المحادثة.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "لا يستجيب الوكيل للإيقاف. أوقفه مرة أخرى لإنهائه. لا يمكن لهذا الوكيل متابعة المحادثة بعد ذلك؛ وتبقى ظاهرة.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "تم إنهاء الوكيل. تتابع الرسالة التالية المحادثة.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "تم إنهاء الوكيل. لا يمكنه متابعة هذه المحادثة؛ وتبدأ الرسالة التالية محادثة جديدة.";
+"Der Agent hat die Nachricht nicht angenommen." = "لم يقبل الوكيل الرسالة.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "ليس واضحًا ما إذا كان الوكيل قد قبل الرسالة. راجع المحادثة قبل أن ترسلها مرة أخرى.";

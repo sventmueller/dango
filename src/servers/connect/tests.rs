@@ -34,11 +34,11 @@ fn refused(dir: &std::path::Path) -> Arc<Connection> {
 fn a_machine_without_a_server_for_it_is_told_apart_from_one_the_app_carries_none_for() {
     assert_eq!(
         carried(None).unwrap_err().0,
-        splat_i18n::t("Für diesen Rechner gibt es keinen Server.")
+        t("Für diesen Rechner gibt es keinen Server.")
     );
     assert_eq!(
         carried(Some("x86_64")).unwrap_err().0,
-        splat_i18n::t("Diese App bringt keinen Server für den Rechner mit."),
+        t("Diese App bringt keinen Server für den Rechner mit."),
         "a test build carries no servers"
     );
 }
@@ -63,6 +63,28 @@ fn a_machine_that_refuses_ssh_is_not_reached() {
     let connection = refused(dir.path());
     assert!(opened(&connection).is_err());
     assert!(reach(&connection).is_err(), "it gives up before it probes");
+}
+
+#[test]
+fn a_server_that_lists_no_workspaces_counts_as_too_old_and_one_that_is_away_does_not() {
+    let (_dir, client) = served("srv-usable");
+    assert!(usable(Ok(client)).is_ok());
+    let dir = ide_core::testing::Scratch::new("srv-without");
+    let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    let listener = endpoint.listen().unwrap();
+    let serving = std::thread::spawn(move || {
+        let (mut stream, _) = listener.listener.accept().unwrap();
+        let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+        let _ = ide_process::framing::read(&mut reader);
+        let welcome = ide_wire::Welcome::new("1", "9.9.9", ide_wire::PROTOCOL, ide_wire::Capabilities::default());
+        let reply = Reply::Welcome(welcome);
+        std::io::Write::write_all(&mut stream, &ide_wire::Message::Reply { id: 1, reply }.to_frame()).unwrap();
+    });
+    let client = Client::connect(&endpoint, ClientKind::Bridge, "1").unwrap();
+    assert!(matches!(usable(Ok(client)), Err(Lost::Mismatch(_))));
+    serving.join().unwrap();
+    let away = ConnectError::Unreachable(std::io::ErrorKind::NotFound.into());
+    assert!(matches!(usable(Err(away)), Err(Lost::Away(_))));
 }
 
 #[test]

@@ -8,8 +8,8 @@ use std::time::Duration;
 use ide_companion::{Answered, command_record};
 
 use super::super::carry::Handled;
+use super::World;
 use super::tabbed::photo;
-use super::{PHONE, World};
 use crate::hub::Hub;
 
 /// Where the crash cuts the prompt.
@@ -47,7 +47,11 @@ impl World {
     pub(super) fn begin(&self, id: &str) {
         let sent = self.phone.outbox.get(id).expect("the prompt waits").command.sent;
         let once = self.server().hub.companion().once();
-        let begun = once.begin(id, sent, super::super::bridge::now_ms(), true);
+        let begun = once.begin(
+            id,
+            (sent, super::super::bridge::now_ms()),
+            crate::cloud::once::Sort::Lasting,
+        );
         assert_eq!(begun, super::super::once::Begun::New);
     }
 
@@ -63,8 +67,13 @@ impl World {
         let images = super::super::images::attachments(&command.action, files);
         let sent = images.clone();
         let noted = (id, &command.action, sent.as_slice());
+        let by = super::super::carry::By {
+            key: None,
+            actor: ide_core::actor::Actor::of(ide_core::actor::PHONE),
+            sent: None,
+        };
         super::super::prompted::noting(hub, &identity.ids(), &agents, noted, || {
-            super::super::carry::carry_out_keyed(hub, &identity, &agents, &command.action, images, Some(id))
+            super::super::carry::carry_out_keyed(hub, &identity, &agents, &command.action, images, &by)
         })
     }
 
@@ -153,6 +162,8 @@ fn holds(cut: Cut, way: Way) {
         photos,
         "{cut:?} {way:?}: it reached the agent once with both photos"
     );
+    // The iPhone takes its row away by the line that names its command, also from a session the prompt woke (E490).
+    world.line_names(&id);
     let verdict = world.verdict();
     let (_, ran, _) = (verdict.iter()).find(|(s, _, _)| s.text == line).expect("submitted");
     assert_eq!(*ran, 1, "{cut:?} {way:?}");
@@ -197,7 +208,8 @@ fn a_prompt_its_idle_agent_took_before_the_crash_does_not_run_again_once_its_tab
     assert_eq!(world.hand_over(&id), Handled::Done, "the idle agent took it");
     world.server().hub.companion().once().flush();
     world.crash();
-    crate::tabs::serve::start(&world.server().hub, &tab.id, None).expect("a client starts the tab again");
+    crate::tabs::serve::start(&world.server().hub, &tab.id, None, &crate::origin::local())
+        .expect("a client starts the tab again");
     world.settle(Way::Direct);
     assert_eq!(
         world.images_with("took it at once"),
@@ -215,13 +227,11 @@ fn a_prompt_that_joined_the_running_turn_before_the_crash_does_not_run_again() {
     world.sky().set_offline(true);
     let id = world.send_with("joined the turn", 1);
     assert_eq!(world.hand_over(&id), Handled::Done, "the busy agent took it");
-    assert!(
-        !world.server().hub.agents().holds_prompt(&id),
-        "it went to the agent, the server keeps no copy to send later"
-    );
+    world.agent_takes(&id, tab.session.expect("runs"));
     world.server().hub.companion().once().flush();
     world.crash();
-    crate::tabs::serve::start(&world.server().hub, &tab.id, None).expect("a client starts the tab again");
+    crate::tabs::serve::start(&world.server().hub, &tab.id, None, &crate::origin::local())
+        .expect("a client starts the tab again");
     world.settle(Way::Direct);
     assert_eq!(
         world.images_with("joined the turn"),
@@ -233,11 +243,7 @@ fn a_prompt_that_joined_the_running_turn_before_the_crash_does_not_run_again() {
 
 /// Command `command` the direct way on `hub`, from another thread than the bridge's.
 fn direct_on(hub: &Hub, command: &ide_companion::Command) -> Answered {
-    let call = ide_wire::Call::CompanionCommand(ide_companion::to_json(command));
-    match crate::bridge::answer(hub, PHONE, Some(ide_wire::ClientKind::Phone), call) {
-        ide_wire::Reply::Companion(json) => ide_companion::from_json(&json).expect("an answer"),
-        other => panic!("no answer: {other:?}"),
-    }
+    crate::bridge::carry_out_now(hub, command, ide_core::actor::Actor::of(ide_core::actor::PHONE))
 }
 
 #[test]
@@ -248,7 +254,8 @@ fn both_ways_asking_again_for_an_unclear_prompt_at_once_run_it_once() {
     assert!(world.sky().has(&command_record(&id)), "in iCloud for the bridge");
     world.begin(&id);
     world.crash();
-    let started = crate::tabs::serve::start(&world.server().hub, &tab.id, None).expect("the tab starts idle");
+    let started = crate::tabs::serve::start(&world.server().hub, &tab.id, None, &crate::origin::local())
+        .expect("the tab starts idle");
     assert!(started.session.is_some());
     let entry = world.phone.outbox.get(&id).expect("waits").clone();
     let command = super::tabbed::carried(&entry.command, &entry.assets());

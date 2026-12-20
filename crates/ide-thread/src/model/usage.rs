@@ -2,6 +2,8 @@
 
 use std::time::{Duration, SystemTime};
 
+use ide_core::json::{As, Maybe, Millis, Time};
+use ide_core::unknown::{Unknown, keeps_unknown, readable_value};
 use serde::{Deserialize, Serialize};
 
 use super::EntryId;
@@ -34,6 +36,7 @@ pub struct Usage {
     pub models: Vec<ModelCost>,
     /// What fills the context window, as the agent last broke it down; experimental with Claude (E21), so the UI
     /// hides what is `None`.
+    #[serde(default, deserialize_with = "readable_value")]
     pub breakdown: Option<ContextBreakdown>,
     /// Whether the agent runs on a subscription rather than an API key: its use counts against the plan's limits,
     /// and the cost it reports is what the tokens would cost through the API, not what the user pays (E57).
@@ -80,12 +83,14 @@ pub struct TokenReport {
 /// What one finished turn took.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TurnUsage {
-    /// The user message that started it.
+    /// The entry of the user's message that started it.
+    #[serde(rename = "entry", alias = "message")]
     pub message: Option<EntryId>,
     /// What it cost, in US dollars; `None` when the session's cost before it is not known.
     pub cost_usd: Option<f64>,
     /// The tokens it used, its subagents' included; `None` when the session's tokens before it are not known.
     pub tokens: Option<Tokens>,
+    #[serde(rename = "duration_ms", alias = "duration", default, with = "As::<Maybe<Millis>>")]
     pub duration: Option<Duration>,
 }
 
@@ -130,6 +135,7 @@ pub struct ContextBreakdown {
     /// Whether every row was counted rather than estimated from the last response.
     pub exact: bool,
     /// When the agent answered.
+    #[serde(rename = "at_ms", alias = "at", with = "As::<Time>")]
     pub at: SystemTime,
     /// What some rows consist of: memory files, MCP tools, agents, skills, built-in tools and kinds of messages.
     pub parts: Vec<ContextPart>,
@@ -182,15 +188,20 @@ pub enum ContextGroup {
 }
 
 /// Whether a plan limit still lets requests through.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum LimitStatus {
     Allowed,
     /// Requests go through, but the limit is close.
     Warning,
     /// Requests are refused until the window resets.
     Rejected,
+    /// A status a newer version added.
+    #[serde(skip)]
+    Unknown(Unknown),
 }
+
+keeps_unknown!(LimitStatus);
 
 /// One usage window of the user's plan, such as five hours or seven days.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -202,5 +213,6 @@ pub struct RateLimit {
     /// The share used, from 0 to 1.
     pub utilization: Option<f64>,
     /// When the window starts over.
+    #[serde(rename = "resets_at_ms", alias = "resets_at", default, with = "As::<Maybe<Time>>")]
     pub resets_at: Option<SystemTime>,
 }

@@ -6,8 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use objc2::rc::Retained;
 use objc2_foundation::{
     NSCalendarUnit, NSDate, NSDateComponentsFormatter, NSDateComponentsFormatterUnitsStyle, NSDateFormatter,
-    NSDateFormatterStyle, NSISO8601DateFormatter, NSNumber, NSNumberFormatter, NSNumberFormatterStyle,
-    NSRelativeDateTimeFormatter, NSRelativeDateTimeFormatterStyle, NSRelativeDateTimeFormatterUnitsStyle,
+    NSDateFormatterStyle, NSNumber, NSNumberFormatter, NSNumberFormatterStyle, NSRelativeDateTimeFormatter,
+    NSRelativeDateTimeFormatterStyle, NSRelativeDateTimeFormatterUnitsStyle,
 };
 use splat_i18n::{t, tf};
 
@@ -95,18 +95,6 @@ pub(crate) fn time_of_day(at: SystemTime) -> String {
         NSDateFormatterStyle::ShortStyle
     });
     formatter.stringFromDate(&date(at)).to_string()
-}
-
-/// An ISO 8601 time, such as `2026-11-09T22:00:00Z`, as `time_of_day` writes it; the text as it is when it is none.
-pub(crate) fn iso_time(text: &str) -> String {
-    let parsed = NSISO8601DateFormatter::new().dateFromString(&ns(text));
-    match parsed {
-        Some(date) => {
-            let seconds = date.timeIntervalSince1970().max(0.0);
-            time_of_day(UNIX_EPOCH + Duration::from_secs_f64(seconds))
-        }
-        None => text.to_string(),
-    }
 }
 
 /// How long ago `at` was, like `5 min ago`, in the user's language.

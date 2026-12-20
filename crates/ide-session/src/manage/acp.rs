@@ -297,7 +297,7 @@ pub(super) fn settings(caps: &Capabilities) -> Vec<Setting> {
         Category::Model => 1,
         Category::ThoughtLevel => 2,
         Category::ModelConfig => 3,
-        Category::Other(_) | Category::None => 4,
+        Category::Other(_) | Category::None | Category::Unknown(_) => 4,
     });
     for option in options {
         let (choices, current) = match &option.value {
@@ -312,6 +312,7 @@ pub(super) fn settings(caps: &Capabilities) -> Vec<Setting> {
                 ],
                 on.to_string(),
             ),
+            OptionValue::Unknown(_) => continue,
         };
         settings.push(Setting {
             key: option.id.clone(),

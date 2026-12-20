@@ -1,12 +1,30 @@
 //! What the overlays show, the same for every agent: each path's management turns its protocol's answers into these,
 //! and the overlays build their rows from nothing else.
 
-use serde::{Deserialize, Serialize};
+use ide_core::json::{As, List, Maybe, NameValue, NamedChoice, NamedPath, named_fields};
+use ide_core::unknown::{readable, readable_or_default, readable_value, reads_unknown_as};
+use serde::{Deserialize, Deserializer, Serialize};
+
+named_fields! {
+    /// A row of a status section; one without a label is a sentence.
+    StatusRow { label: Option<String>, value: String }
+}
+
+named_fields! {
+    /// A setting that is on or off and whether the user may switch it.
+    Switch { on: bool, switchable: bool }
+}
+
+named_fields! {
+    /// The output style in effect and those to choose from.
+    pub(crate) Styles { current: String, styles: Vec<String> }
+}
 
 /// A section of `/status`: its title and rows, each a name and a value; a row without a name is a sentence.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSection {
     pub title: String,
+    #[serde(with = "As::<List<StatusRow>>")]
     pub rows: Vec<(Option<String>, String)>,
 }
 
@@ -28,7 +46,7 @@ pub struct Exported {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum McpState {
     /// Connected; its tools are offered.
     Connected,
@@ -42,6 +60,8 @@ pub enum McpState {
     /// The agent does not report it.
     Unknown,
 }
+
+reads_unknown_as!(McpState, |_| McpState::Unknown);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -105,6 +125,7 @@ pub struct McpServer {
     /// How it is reached, as the agent names it.
     pub transport: Option<String>,
     /// Where its definition lives.
+    #[serde(default, deserialize_with = "readable_or_default")]
     pub scope: Option<Scope>,
     /// How many tools it offers, while connected.
     pub tools: Option<usize>,
@@ -122,8 +143,10 @@ pub struct McpDraft {
     /// The address, for `Http` and `Sse`.
     pub url: String,
     /// Variables for the program, `NAME=value`.
+    #[serde(with = "As::<List<NameValue>>")]
     pub env: Vec<(String, String)>,
     /// Headers for the server, `Name: value`.
+    #[serde(with = "As::<List<NameValue>>")]
     pub headers: Vec<(String, String)>,
     pub scope: Scope,
 }
@@ -151,8 +174,10 @@ pub struct McpCaps {
     #[serde(with = "super::remote::blocked")]
     pub restart: Blocked,
     /// The transports a new server may use.
+    #[serde(deserialize_with = "readable")]
     pub transports: Vec<Transport>,
     /// The places a new server may go.
+    #[serde(deserialize_with = "readable")]
     pub scopes: Vec<Scope>,
 }
 
@@ -199,6 +224,7 @@ pub struct PermissionRule {
 /// The permission rules and the folders the agent may work in besides its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Permissions {
+    #[serde(deserialize_with = "readable")]
     pub rules: Vec<PermissionRule>,
     pub folders: Vec<String>,
 }
@@ -210,6 +236,7 @@ pub struct PermissionCaps {
     #[serde(with = "super::remote::blocked")]
     pub remove: Blocked,
     /// The places a new rule may go.
+    #[serde(deserialize_with = "readable")]
     pub scopes: Vec<Scope>,
 }
 
@@ -271,8 +298,10 @@ pub struct InstructionFile {
 pub struct Memory {
     pub files: Vec<InstructionFile>,
     /// The folders it keeps memory in, by their label.
+    #[serde(with = "As::<List<NamedPath>>")]
     pub folders: Vec<(String, std::path::PathBuf)>,
     /// Automatic memory: whether it is on and whether the user may switch it; none when the agent has none.
+    #[serde(default, with = "As::<Maybe<Switch>>")]
     pub automatic: Option<(bool, bool)>,
 }
 
@@ -301,6 +330,7 @@ pub struct Setting {
     /// Where its value comes from, for people.
     pub source: String,
     /// The values to choose from, by the agent's id and the name shown; none where it cannot be changed here.
+    #[serde(with = "As::<List<NamedChoice>>")]
     pub choices: Vec<(String, String)>,
     /// The id of the value in use, among `choices`.
     pub current: String,
@@ -311,11 +341,13 @@ pub struct Setting {
 pub struct Settings {
     pub settings: Vec<Setting>,
     /// The output style in effect and the ones to choose from; none when the agent has none.
+    #[serde(default, with = "As::<Maybe<Styles>>")]
     pub styles: Option<(String, Vec<String>)>,
     /// Why the output style cannot be chosen here; with it the section shows greyed instead of missing.
     #[serde(with = "super::remote::blocked")]
     pub styles_blocked: Blocked,
     /// The settings files, by their label, to open in an editor.
+    #[serde(with = "As::<List<NamedPath>>")]
     pub files: Vec<(String, std::path::PathBuf)>,
 }
 
@@ -393,8 +425,10 @@ pub struct Marketplace {
 /// What `/plugins` shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plugins {
+    #[serde(deserialize_with = "readable")]
     pub installed: Vec<Plugin>,
     /// The plugins the marketplaces offer.
+    #[serde(deserialize_with = "readable")]
     pub available: Vec<Plugin>,
     pub marketplaces: Vec<Marketplace>,
 }
@@ -438,7 +472,7 @@ impl PluginCaps {
 
 /// How an install or update ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", remote = "Self")]
 pub enum PluginStep {
     Done,
     /// It is done, and the overlay tells the user this.
@@ -450,6 +484,9 @@ pub enum PluginStep {
         sha256: String,
     },
 }
+
+// The list read anew after `Done` shows whether it is there.
+reads_unknown_as!(PluginStep, |_| PluginStep::Done);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -520,11 +557,18 @@ pub enum GoalStatus {
     Complete,
 }
 
+/// Reads a status; a goal in one this version does not know is not reached. The enum itself stays closed, as a client
+/// also sets one.
+fn active_unless_known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<GoalStatus, D::Error> {
+    readable_value(deserializer).map(|status| status.unwrap_or(GoalStatus::Active))
+}
+
 /// A goal the agent works towards over several turns (`/goal`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     /// What the agent works towards.
     pub objective: String,
+    #[serde(deserialize_with = "active_unless_known")]
     pub status: GoalStatus,
     /// How many tokens it may use; none without a limit.
     pub token_budget: Option<u64>,

@@ -9,7 +9,7 @@ use crate::window::WindowController;
 /// nothing.
 pub(super) fn run(controller: &WindowController) {
     let sessions = crate::leitstand::remote::factory_sessions(controller.context().back());
-    let unknown = SessionId::new(crate::leitstand::remote::FACTORY_SESSIONS + u64::from(u32::MAX));
+    let unknown = SessionId::new(ide_wire::FACTORY_SESSIONS + u64::from(u32::MAX));
     let state = sessions.command(unknown, Command::State);
     let handle = sessions.handle(unknown);
     sessions.intervened(unknown);

@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "דרך ACP אין התחברות לשרת.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "דרך ACP לא ניתן לחבר מחדש שרת.";
 "Eigener Agent" = "סוכן מובנה";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "הסוכן לא מגיב לעצירה. יש לעצור פעם נוספת כדי לסיים אותו. ההודעה הבאה תמשיך את השיחה.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "הסוכן לא מגיב לעצירה. יש לעצור פעם נוספת כדי לסיים אותו. סוכן זה לא יוכל להמשיך את השיחה לאחר מכן; היא תישאר גלויה.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "הסוכן הסתיים. ההודעה הבאה תמשיך את השיחה.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "הסוכן הסתיים. הוא לא יכול להמשיך את השיחה הזו; ההודעה הבאה תתחיל שיחה חדשה.";
+"Der Agent hat die Nachricht nicht angenommen." = "הסוכן לא קיבל את ההודעה.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "לא ברור אם הסוכן קיבל את ההודעה. יש לעיין בשיחה לפני ששולחים אותה שוב.";

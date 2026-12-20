@@ -52,9 +52,33 @@ pub struct NetworkView {
     listening: Vec<String>,
     code: Option<(String, u64)>,
     devices: Vec<DeviceView>,
+    refused: Vec<RefusedView>,
+    offered: bool,
+    pairs: bool,
 }
 
 impl NetworkView {
+    /// The listener of a server that offers none.
+    pub fn not_offered() -> Self {
+        NetworkView::default()
+    }
+
+    /// This where the server `pairs` devices, or keeps none.
+    #[must_use]
+    pub fn pairing(self, pairs: bool) -> Self {
+        NetworkView { pairs, ..self }
+    }
+
+    /// Whether the server has a listener to allow.
+    pub fn offered(&self) -> bool {
+        self.offered
+    }
+
+    /// Whether a device can be paired now.
+    pub fn can_pair(&self) -> bool {
+        self.offered && self.allowed && self.pairs
+    }
+
     /// A listener the user `allowed`, which runs while a device is paired or a code is open, at the addresses in
     /// `listening`, each with its port, with the open pairing `code` and when it stops working, in seconds since 1970.
     pub fn new(allowed: bool, listening: Vec<String>, code: Option<(String, u64)>, devices: Vec<DeviceView>) -> Self {
@@ -63,7 +87,20 @@ impl NetworkView {
             listening,
             code,
             devices,
+            refused: Vec::new(),
+            offered: true,
+            pairs: true,
         }
+    }
+
+    /// This with the iPhones the user `refused`, which are listed behind the devices.
+    #[must_use]
+    pub fn with_refused(self, refused: Vec<RefusedView>) -> Self {
+        NetworkView { refused, ..self }
+    }
+
+    pub fn refused(&self) -> &[RefusedView] {
+        &self.refused
     }
 
     pub fn allowed(&self) -> bool {
@@ -89,11 +126,62 @@ impl NetworkView {
 pub struct DeviceView {
     id: String,
     name: String,
+    seen: Option<u64>,
+    lapsed: bool,
+}
+
+/// An iPhone the user refused, which no server lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedView {
+    id: String,
+    name: String,
+    mark: String,
+}
+
+impl RefusedView {
+    /// The iPhone `id` called `name`, whose key starts with `mark`, which the iPhone shows as well.
+    pub fn new(id: String, name: String, mark: String) -> RefusedView {
+        RefusedView { id, name, mark }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// What tells it from another one of the same name.
+    pub fn mark(&self) -> &str {
+        &self.mark
+    }
 }
 
 impl DeviceView {
-    pub fn new(id: String, name: String) -> DeviceView {
-        DeviceView { id, name }
+    /// The device `id` called `name`, which last connected at `seen`, in seconds since 1970.
+    pub fn new(id: String, name: String, seen: Option<u64>) -> DeviceView {
+        DeviceView {
+            id,
+            name,
+            seen,
+            lapsed: false,
+        }
+    }
+
+    /// This as one whose access `lapsed`, since it stayed away too long.
+    #[must_use]
+    pub fn lapsed(self, lapsed: bool) -> DeviceView {
+        DeviceView { lapsed, ..self }
+    }
+
+    pub fn has_lapsed(&self) -> bool {
+        self.lapsed
+    }
+
+    /// When it last connected, in seconds since 1970; it tells devices of the same name apart.
+    pub fn seen(&self) -> Option<u64> {
+        self.seen
     }
 
     pub fn id(&self) -> &str {
@@ -125,7 +213,23 @@ fn addresses(listening: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{addresses, connections, spaced_code};
+    use super::{DeviceView, NetworkView, RefusedView, addresses, connections, spaced_code};
+
+    #[test]
+    fn the_devices_tell_the_lapsed_and_stand_beside_the_refused() {
+        let device = DeviceView::new("d".into(), "iPhone".into(), Some(1));
+        let network =
+            NetworkView::new(true, Vec::new(), None, vec![device.clone(), device.lapsed(true)]).with_refused(vec![
+                RefusedView::new("p".into(), "Neues iPhone".into(), "3F2A 91C0 FFEE 1234".into()),
+            ]);
+        let lapsed: Vec<bool> = network.devices().iter().map(DeviceView::has_lapsed).collect();
+        assert_eq!(lapsed, [false, true]);
+        let refused = &network.refused()[0];
+        assert_eq!(
+            (refused.id(), refused.name(), refused.mark()),
+            ("p", "Neues iPhone", "3F2A 91C0 FFEE 1234")
+        );
+    }
 
     #[test]
     fn a_code_reads_in_two_halves() {

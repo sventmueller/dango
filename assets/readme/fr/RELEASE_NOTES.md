@@ -1,10 +1,11 @@
 ## iPhone
-- La conversation vocale sur tous les projets est pensée pour la voiture : un bruit ne l’interrompt plus et ne compte plus comme un mot, et ses réponses sont courtes et commencent par l’état des choses.
-- Elle vous dit aussi sur quoi travaillent vos agents, et l’iPhone ne se verrouille pas tout seul pendant que vous parlez.
+- Mettez à jour l’app iPhone en même temps que l’app Mac : toutes deux et les serveurs parlent un nouveau protocole et, si deux versions ne vont pas ensemble, Dango indique quel côté mettre à jour.
+- Un nouvel iPhone n’accède directement à vos serveurs qu’après votre autorisation sur le Mac, où vous comparez un code ; un appareil qui ne s’est pas connecté depuis 180 jours perd son accès.
+- Quand le jumelage ou la connexion à un serveur échoue, l’iPhone dit pourquoi, par exemple un code erroné, un certificat différent ou aucune réponse.
 
 ## Agents
-- Un onglet Claude hors de vue n’arrête plus les commandes et les agents encore actifs en arrière-plan ; jusqu’ici, Dango pouvait y mettre fin au bout de trois minutes.
-- Ce que vous écrivez pendant que Codex travaille entre directement dans son tour en cours au lieu d’en attendre la fin, sur le Mac et l’iPhone, comme avec Claude Code.
-- Avant de redémarrer une session, par exemple pour le sandbox ou un retour en arrière, Dango demande confirmation si des commandes ou agents tournent encore en arrière-plan, et une erreur dans une session sur le serveur ne met plus fin aux autres.
-- Le bouton d’envoi fonctionne aussi pendant une dictée, sur le Mac et l’iPhone : il termine la dictée et envoie le texte dès qu’il est prêt.
-- Vérifié avec Claude Code 2.1.352, Codex 0.179.0 et OpenCode 2.6.4.
+- Un message n’est plus perdu quand l’agent ou le serveur se termine avant de l’avoir accepté : le serveur vérifie s’il est arrivé et le renvoie, ou vous dit que ce n’est pas clair.
+- Si un agent ne réagit pas à l’arrêt, un second arrêt y met fin, et votre message suivant poursuit la conversation si l’agent le permet.
+- Dans un dossier auquel vous ne faites pas confiance, les serveurs sous Linux ne lancent plus non plus de terminaux ni d’agents.
+- Un onglet ouvert depuis l’iPhone n’amène plus une autre fenêtre au premier plan sur le Mac.
+- Vérifié avec Claude Code 2.1.353, Codex 0.179.0 et OpenCode 2.6.5.

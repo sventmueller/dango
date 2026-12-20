@@ -329,6 +329,10 @@ mod tests {
             }
             self.kept.delete(account)
         }
+
+        fn turn(&self, account: &str) -> crate::Turn<'_> {
+            self.kept.turn(account)
+        }
     }
 
     #[test]

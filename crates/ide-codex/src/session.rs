@@ -24,7 +24,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{AgentError, AgentSession, Core, Joined, Writer};
+use ide_agent_core::{Acceptance, AgentError, AgentSession, Core, Joined, Prompts, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, RequestState, Status, Thread, Update, UserMessage};
@@ -85,6 +85,9 @@ struct State {
     refused: VecDeque<turns::Outgoing>,
     /// The keys of the messages sent into a turn that Codex has not taken yet, the refused ones among them.
     untaken: HashSet<String>,
+    prompts: Prompts,
+    /// The key of the prompt whose turn was asked for and has not begun.
+    opening: Option<String>,
 }
 
 ide_agent_core::session_state!(State);
@@ -108,6 +111,8 @@ impl State {
             goal: None,
             refused: VecDeque::new(),
             untaken: HashSet::new(),
+            prompts: Prompts::default(),
+            opening: None,
         }
     }
 }
@@ -200,7 +205,14 @@ impl Shared {
             }
             "thread/goal/updated" | "thread/goal/cleared" => return self.goal_changed(params),
             "turn/started" if text(params, "threadId") == self.core.state().thread_id.as_deref() => {
-                self.core.state().starting = false;
+                let opened = {
+                    let mut state = self.core.state();
+                    state.starting = false;
+                    state.opening.take()
+                };
+                if let Some(key) = opened {
+                    self.settled(&key, Acceptance::Taken);
+                }
             }
             "turn/completed" if text(params, "threadId") == self.core.state().thread_id.as_deref() => {
                 self.main_turn_ended();
@@ -243,7 +255,8 @@ impl Shared {
         if self.launch.shared && !text(params, "threadId").is_some_and(|thread| self.owns_thread(thread)) {
             return;
         }
-        let ask = format!("p{}", self.next_ask.fetch_add(1, Ordering::SeqCst) + 1);
+        let n = self.next_ask.fetch_add(1, Ordering::SeqCst) + 1;
+        let ask = self.core.state().mapper.request_id(n);
         let taken = self
             .core
             .state()
@@ -353,7 +366,10 @@ impl Shared {
             state.starting = false;
             state.interrupt = false;
             state.early_requests.clear();
-            state.refused.clear();
+            let State { refused, prompts, .. } = &mut *state;
+            for key in refused.drain(..).filter_map(|outgoing| outgoing.shown) {
+                prompts.settle(&key, Acceptance::Absent);
+            }
             state.asks.drain().map(|(_, ask)| withdrawn(ask)).collect()
         };
         self.core.apply(dropped);
@@ -517,6 +533,14 @@ impl AgentSession for Session {
 
     fn holds(&self, key: &str) -> bool {
         self.shared.core.state().untaken.contains(key)
+    }
+
+    fn handed(&self) -> Option<String> {
+        self.shared.core.state().prompts.newest().map(str::to_owned)
+    }
+
+    fn acceptance(&self, key: &str) -> Acceptance {
+        self.shared.core.state().prompts.get(key)
     }
 
     fn takes_schema(&self) -> bool {

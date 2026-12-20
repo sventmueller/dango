@@ -93,7 +93,7 @@ fn a_terminal_is_joined_by_its_id_only_while_it_runs_and_none_is_opened_for_it()
     let ended = said(running(&server.endpoint, not_started, id).map(|_| ()));
     assert!(ended.is_err(), "an ended terminal is not joined");
     let count = match server.client.call(Call::Terminals, WAIT).unwrap() {
-        Reply::Terminals(list) => list.iter().filter(|terminal| terminal.running).count(),
+        Reply::Terminals(list) => list.terminals.iter().filter(|terminal| terminal.running).count(),
         _ => usize::MAX,
     };
     assert_eq!(count, 0, "joining by id opens no terminal");

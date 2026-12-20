@@ -4,41 +4,42 @@
 
 mod devices;
 pub mod dial;
-mod filter;
 mod listen;
+mod slots;
 
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ide_core::LockIgnoringPoison;
-use ide_wire::{Call, DeviceCredentials, NetworkState, Reply};
-use ide_wire_net::admit::{Admission, Doorman};
-use ide_wire_net::{Fingerprint, Key, ServerIdentity};
+use ide_wire::{
+    Allowance, Call, DeviceInfo, DeviceKind, DeviceList, EnrolledDevice, Event, Listen, NetworkState, Reply, refusal,
+};
+use ide_wire_net::admit::{Admission, Doorman, Limits};
+use ide_wire_net::{DeviceKey, DeviceKeys, Fingerprint, ServerIdentity};
 
 use crate::hub::Hub;
+use crate::origin::Origin;
+use crate::roster::Roster;
 use devices::Book;
-pub use dial::{Follow, Reached, Route, follow, keep, kept, pair, paired_over, reach};
-pub(crate) use filter::Filter;
-pub use ide_wire_net::Credentials;
+pub use dial::{Follow, Kept, Reached, Route, change, confirmed_over, follow, keep, kept, pair, paired_over, reach};
+pub use ide_wire_net::{Credentials, KeyPair, PublicKey};
 
-/// How long a device has for the TLS handshake and its first frame.
+/// How long a device has until it is admitted or paired, the TLS handshake included.
 const OPENING: Duration = Duration::from_secs(10);
-/// How many openings run at once; more connections wait for none of them and are dropped.
-const OPENINGS: usize = 16;
 /// How often the listener looks for tailnet addresses that came or went, and codes that expired.
 const LOOK: Duration = Duration::from_secs(5);
 
 type Tls = (Arc<ide_wire_net::rustls::ServerConfig>, Fingerprint);
 
-/// Why the listener has no TLS configuration, kept for every later use.
-#[derive(Debug, Clone)]
+/// Why the listener has no TLS configuration.
+#[derive(Debug)]
 enum TlsError {
     /// The server's certificate and key could be neither read nor made.
-    Identity(Arc<io::Error>),
+    Identity(io::Error),
     /// rustls took no configuration with them.
     Config(ide_wire_net::rustls::Error),
 }
@@ -55,7 +56,7 @@ impl std::fmt::Display for TlsError {
 impl std::error::Error for TlsError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            TlsError::Identity(error) => Some(&**error),
+            TlsError::Identity(error) => Some(error),
             TlsError::Config(error) => Some(error),
         }
     }
@@ -65,12 +66,14 @@ impl std::error::Error for TlsError {
 pub struct Network {
     dir: OnceLock<PathBuf>,
     book: OnceLock<Mutex<Book>>,
-    tls: OnceLock<Result<Tls, TlsError>>,
+    tls: Mutex<Option<Tls>>,
     listeners: Mutex<listen::Listeners>,
     hub: OnceLock<Weak<Hub>>,
     live: Mutex<Vec<(String, UnixStream)>>,
-    openings: AtomicUsize,
+    slots: slots::Slots,
     loopback_only: AtomicBool,
+    /// The list of devices as the clients know it.
+    listed: Roster<DeviceInfo>,
 }
 
 impl Network {
@@ -78,12 +81,13 @@ impl Network {
         Network {
             dir: OnceLock::new(),
             book: OnceLock::new(),
-            tls: OnceLock::new(),
+            tls: Mutex::new(None),
             listeners: Mutex::new(listen::Listeners::default()),
             hub: OnceLock::new(),
             live: Mutex::new(Vec::new()),
-            openings: AtomicUsize::new(0),
+            slots: slots::Slots::default(),
             loopback_only: AtomicBool::new(false),
+            listed: Roster::default(),
         }
     }
 
@@ -106,16 +110,21 @@ impl Network {
             .lock_ignoring_poison()
     }
 
-    /// The TLS configuration and the certificate's fingerprint, made on first use.
+    /// The conversations of the devices, each under the id of its device.
+    fn live(&self) -> MutexGuard<'_, Vec<(String, UnixStream)>> {
+        self.live.lock_ignoring_poison()
+    }
+
+    /// The TLS configuration and the certificate's fingerprint, made on first use; what failed is tried again at the
+    /// next one.
     fn tls(&self) -> Result<Tls, TlsError> {
-        self.tls
-            .get_or_init(|| {
-                let identity =
-                    ServerIdentity::load_or_create(self.dir()).map_err(|error| TlsError::Identity(Arc::new(error)))?;
-                let config = ide_wire_net::server_config(&identity).map_err(TlsError::Config)?;
-                Ok((config, identity.fingerprint()))
-            })
-            .clone()
+        let mut kept = self.tls.lock_ignoring_poison();
+        if let Some(tls) = &*kept {
+            return Ok(tls.clone());
+        }
+        let identity = ServerIdentity::load_or_create(self.dir()).map_err(TlsError::Identity)?;
+        let config = ide_wire_net::server_config(&identity).map_err(TlsError::Config)?;
+        Ok(kept.insert((config, identity.fingerprint())).clone())
     }
 
     /// Starts listening as the settings and the paired devices want, and keeps that up while `hub` lives; the process
@@ -146,9 +155,31 @@ impl Network {
         addresses
     }
 
+    /// Tells the clients where the list of devices shows something else than they know.
+    fn tell_changes(&self) {
+        self.tell(self.listed.look(|| self.book().devices()));
+    }
+
+    fn tell(&self, news: Option<u64>) {
+        if let (Some(revision), Some(hub)) = (news, self.hub.get().and_then(Weak::upgrade)) {
+            hub.broadcast(&Event::DevicesChanged { revision });
+        }
+    }
+
+    fn asked(&self) -> DeviceList {
+        let (revision, devices, news) = self.listed.ask(|| self.book().devices());
+        self.tell(news);
+        DeviceList { revision, devices }
+    }
+
     /// Binds and unbinds until the listener matches what is wanted now.
     fn reconcile(&self) {
         let Some(hub) = self.hub.get().cloned() else { return };
+        let live = self.connected();
+        if let Err(error) = self.book().lapse(&live) {
+            ide_core::diag::report("server", format!("cannot keep the devices: {error}"));
+        }
+        self.tell_changes();
         let want = {
             let mut book = self.book();
             book.wants_listener().then(|| book.settings().port)
@@ -166,9 +197,9 @@ impl Network {
     }
 
     pub fn state(&self) -> NetworkState {
-        let (settings, pairing) = {
+        let (settings, pairing, revoked) = {
             let mut book = self.book();
-            (book.settings(), book.pairing())
+            (book.settings(), book.pairing(), book.revoked())
         };
         NetworkState {
             settings,
@@ -178,6 +209,7 @@ impl Network {
                 .map(|(_, fingerprint)| fingerprint.to_hex())
                 .unwrap_or_default(),
             pairing,
+            revoked,
         }
     }
 
@@ -185,60 +217,105 @@ impl Network {
     pub(crate) fn answer(&self, call: Call) -> Reply {
         let reply = match call {
             Call::PairingCode => self.book().open_pairing().map(Reply::PairingCode),
-            Call::Devices => Ok(Reply::Devices(self.book().devices())),
+            Call::Devices => Ok(Reply::Devices(self.asked())),
             Call::RevokeDevice { id } => self.revoke(&id),
             Call::Network => Ok(Reply::Network(self.state())),
-            Call::SetNetwork(settings) => self.book().set_settings(settings).map(|()| Reply::Done),
-            Call::PairDevice { name } => self.pair_caller(&name),
-            Call::NotOverNetwork { call } => Ok(refused(&format!("{call} is not offered over the network"))),
-            _ => Ok(refused("not a network call")),
+            Call::SetNetwork(settings) if matches!(settings.listen, Listen::Unknown(_)) => {
+                let why = "the server knows no such way to listen";
+                Ok(Reply::refused_as(refusal::MALFORMED, why))
+            }
+            Call::SetNetwork(settings) => {
+                let kept = self.book().set_settings(settings);
+                self.reconcile();
+                kept.map(|()| Reply::Network(self.state()))
+            }
+            Call::EnrollDevice {
+                name,
+                public,
+                kind,
+                replaces,
+                allowed,
+            } => self.enroll_device(&name, (&public, kind), &replaces, allowed.as_ref()),
+            _ => Ok(Reply::refused("not a network call")),
         };
         self.reconcile();
-        match reply {
-            Ok(Reply::Done) => Reply::Network(self.state()),
-            Ok(reply) => reply,
-            Err(error) => refused(&error.to_string()),
-        }
+        reply.unwrap_or_else(|error| Reply::refused(error.to_string()))
     }
 
+    /// Takes the access of device `id` and ends its connections, those of one that is already gone from the book as
+    /// well.
     fn revoke(&self, id: &str) -> io::Result<Reply> {
-        if !self.book().revoke(id)? {
-            return Ok(refused(&format!("there is no device {id}")));
+        let known = self.book().revoke(id);
+        let mut ended = false;
+        self.live().retain(|(device, stream)| {
+            let its = device == id;
+            if its {
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+                ended = true;
+            }
+            !its
+        });
+        if !known? && !ended {
+            return Ok(Reply::refused_as(refusal::GONE, format!("there is no device {id}")));
         }
-        let mut live = self.live.lock_ignoring_poison();
-        for (_, stream) in live.iter().filter(|(device, _)| device == id) {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-        }
-        live.retain(|(device, _)| device != id);
-        Ok(Reply::Devices(self.book().devices()))
+        Ok(Reply::Done)
     }
 
-    fn pair_caller(&self, name: &str) -> io::Result<Reply> {
+    /// Registers the device `name` of that key and kind. A Mac asks for itself over a connection that is trusted anyway;
+    /// for any other a revocation counts, looked up under the lock that registers it.
+    fn enroll_device(
+        &self,
+        name: &str,
+        (public, kind): (&str, DeviceKind),
+        replaces: &[String],
+        allowed: Option<&Allowance>,
+    ) -> io::Result<Reply> {
+        let Some(public) = PublicKey::from_text(public) else {
+            return Ok(Reply::refused_as(refusal::MALFORMED, "not a public key"));
+        };
         let (_, fingerprint) = self.tls().map_err(io::Error::other)?;
-        let (device, key) = self.book().kept(name)?;
-        Ok(Reply::Paired(DeviceCredentials {
+        let (device, port) = {
+            let mut book = self.book();
+            book.read_again()?;
+            if kind != DeviceKind::Mac && book.is_barred(public, allowed) {
+                let why = "the user took this device's access";
+                return Ok(Reply::refused_as(refusal::REVOKED, why));
+            }
+            let device = book.register(name, public, kind, replaces)?;
+            (device, book.settings().port)
+        };
+        Ok(Reply::Enrolled(EnrolledDevice {
             device,
-            key: key.to_hex(),
             fingerprint: fingerprint.to_hex(),
-            port: self.book().settings().port,
+            port,
         }))
     }
 
     /// Runs the opening of a connection the listener took, then hands a paired device's conversation to the hub.
     fn open(&self, hub: &Arc<Hub>, stream: std::net::TcpStream) {
-        if self.openings.fetch_add(1, Ordering::AcqRel) >= OPENINGS {
-            self.openings.fetch_sub(1, Ordering::AcqRel);
+        self.open_by(hub, stream, self);
+    }
+
+    /// [`Network::open`] with `doorman` at the door.
+    fn open_by(&self, hub: &Arc<Hub>, stream: std::net::TcpStream, doorman: &dyn Doorman) {
+        let until = Instant::now() + OPENING;
+        let Ok(peer) = stream.peer_addr() else { return };
+        let pairing = self.book().pairing().is_some();
+        let Some(slot) = self.slots.take(peer.ip(), pairing) else {
             return;
-        }
+        };
+        let limits = Limits {
+            until,
+            only_pairing: slot.only_pairing(),
+        };
         let admission = self
             .tls()
             .map_err(io::Error::other)
-            .and_then(|(config, fingerprint)| ide_wire_net::admit::admit(stream, config, fingerprint, self, OPENING));
-        self.openings.fetch_sub(1, Ordering::AcqRel);
+            .and_then(|(config, fingerprint)| ide_wire_net::admit::admit(stream, config, fingerprint, doorman, limits));
+        drop(slot);
         match admission {
             Ok(Admission::Device { id, plain }) => {
-                self.track(&id, &plain);
-                if let Err(error) = crate::serve::accept(hub, plain, true) {
+                if let Err(error) = self.let_in(hub, &id, plain) {
                     ide_core::diag::report("server", format!("a device could not connect: {error}"));
                 }
             }
@@ -250,36 +327,66 @@ impl Network {
         }
     }
 
+    /// Hands the conversation of `device` to the hub unless it was revoked since it proved its key: the connection is
+    /// listed first and the book asked after that, so a revocation finds either the one or the other (E464).
+    fn let_in(&self, hub: &Arc<Hub>, device: &str, plain: UnixStream) -> io::Result<()> {
+        self.track(device, &plain)?;
+        let Some(peer) = self.book().peer(device) else {
+            let _ = plain.shutdown(std::net::Shutdown::Both);
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "it was revoked meanwhile",
+            ));
+        };
+        crate::serve::accept(hub, plain, Origin::Device(peer))
+    }
+
     /// Remembers the conversation of `device`, so revoking it ends the connection too, and forgets ended ones.
-    fn track(&self, device: &str, plain: &UnixStream) {
-        let mut live = self.live.lock_ignoring_poison();
+    fn track(&self, device: &str, plain: &UnixStream) -> io::Result<()> {
+        let stream = plain.try_clone()?;
+        let mut live = self.live();
         live.retain(|(_, stream)| !listen::has_ended(stream));
-        if let Ok(clone) = plain.try_clone() {
-            live.push((device.to_string(), clone));
-        }
+        live.push((device.to_string(), stream));
+        Ok(())
+    }
+
+    /// The devices connected now.
+    fn connected(&self) -> Vec<String> {
+        let mut live = self.live();
+        live.retain(|(_, stream)| !listen::has_ended(stream));
+        live.iter().map(|(device, _)| device.clone()).collect()
     }
 }
 
 impl Doorman for Network {
-    fn key(&self, device: &str) -> Option<Key> {
-        self.book().key(device)
+    fn holder(&self, public: PublicKey) -> Option<String> {
+        self.book().holder(public)
+    }
+
+    fn keys(&self, device: &str) -> Option<DeviceKeys> {
+        self.book().keys(device)
     }
 
     fn attempt(&self) -> Option<String> {
         self.book().attempt()
     }
 
-    fn paired(&self, name: &str) -> io::Result<(String, Key)> {
-        self.book().add(name)
+    fn registered(&self, name: &str, public: PublicKey) -> io::Result<String> {
+        let mut book = self.book();
+        let id = book.register(name, public, DeviceKind::Phone, &[])?;
+        book.spend_code();
+        Ok(id)
     }
 
-    fn admitted(&self, device: &str) {
-        self.book().seen(device);
+    fn enrolled(&self, device: &str, current: DeviceKey, next: PublicKey) -> io::Result<()> {
+        self.book().enroll(device, current, next)
+    }
+
+    fn admitted(&self, device: &str, key: DeviceKey) {
+        self.book().admitted(device, key);
+        self.tell_changes();
     }
 }
 
-fn refused(reason: &str) -> Reply {
-    Reply::Refused {
-        reason: reason.to_string(),
-    }
-}
+#[cfg(test)]
+mod tests;

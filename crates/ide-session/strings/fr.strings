@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Avec ACP, il n’est pas possible de se connecter à un serveur.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Avec ACP, il n’est pas possible de reconnecter un serveur.";
 "Eigener Agent" = "Agent intégré";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "L’agent ne réagit pas à l’arrêt. Arrêtez-le encore une fois pour y mettre fin. Le prochain message poursuit la conversation.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "L’agent ne réagit pas à l’arrêt. Arrêtez-le encore une fois pour y mettre fin. Cet agent ne peut pas poursuivre la conversation ensuite ; elle reste visible.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Il a été mis fin à l’agent. Le prochain message poursuit la conversation.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Il a été mis fin à l’agent. Il ne peut pas poursuivre cette conversation ; le prochain message en commence une nouvelle.";
+"Der Agent hat die Nachricht nicht angenommen." = "L’agent n’a pas accepté le message.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "On ne sait pas si l’agent a accepté le message. Consultez la conversation avant de le renvoyer.";

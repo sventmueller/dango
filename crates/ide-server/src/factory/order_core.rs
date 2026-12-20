@@ -321,8 +321,14 @@ fn command_of(o: &Order, act: &OrderAct, gates: Option<(String, bool)>) -> Resul
     let id = o.id().clone();
     Ok(match act {
         OrderAct::Approve => Command::Approve(id),
-        OrderAct::Comment(text) => Command::CommentSpec(id, text.clone()),
-        OrderAct::Back(text) => Command::BackToBuilder(id, text.clone()),
+        OrderAct::Comment(text) => Command::CommentSpec {
+            order: id,
+            text: text.clone(),
+        },
+        OrderAct::Back(text) => Command::BackToBuilder {
+            order: id,
+            text: text.clone(),
+        },
         OrderAct::DiffOpened => Command::DiffOpened(id),
         OrderAct::Accept { fingerprint } => Command::Accept {
             order: id,
@@ -579,11 +585,17 @@ mod tests {
             (OrderAct::Approve, Command::Approve(id())),
             (
                 OrderAct::Comment("more".into()),
-                Command::CommentSpec(id(), "more".into()),
+                Command::CommentSpec {
+                    order: id(),
+                    text: "more".into(),
+                },
             ),
             (
                 OrderAct::Back("again".into()),
-                Command::BackToBuilder(id(), "again".into()),
+                Command::BackToBuilder {
+                    order: id(),
+                    text: "again".into(),
+                },
             ),
             (OrderAct::DiffOpened, Command::DiffOpened(id())),
             (

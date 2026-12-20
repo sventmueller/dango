@@ -672,7 +672,6 @@
 "Der Agent hat den Wechsel noch nicht bestätigt" = "El agente aún no ha confirmado el cambio";
 "Der Server führt diese Sitzung nicht mehr." = "El servidor ya no ejecuta esta sesión.";
 "Der Server ist nicht erreichbar." = "No se puede acceder al servidor.";
-"Der Server ist älter als die App: eine Nachricht, deren Zustellung unklar blieb, wird nicht erneut gesendet." = "El servidor es más antiguo que la app: un mensaje cuya entrega quedó sin aclarar no se vuelve a enviar.";
 "Der Server spricht eine andere Protokollversion als diese App." = "El servidor usa una versión del protocolo distinta de la de esta app.";
 "Der Thread bietet diesen Modus nicht an." = "El hilo no ofrece este modo.";
 "Die Sitzung hat nicht rechtzeitig geantwortet." = "La sesión no ha respondido a tiempo.";
@@ -685,6 +684,8 @@
 "Server passt nicht zur App" = "El servidor no es compatible con la app";
 "Sitzung fehlt auf dem Server" = "La sesión no está en el servidor";
 "{} …" = "{}…";
-"Älterer Server" = "Servidor más antiguo";
 "Neu starten" = "Reiniciar";
 "Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei." = "¿Reiniciar la sesión? Los comandos y agentes que aún se ejecutan en segundo plano terminarán.";
+"Dieser Eintrag braucht eine neuere Version der App." = "Esta entrada necesita una versión más reciente de la app.";
+"Die Nachricht ließ sich auf diesem Mac nicht sichern, deshalb ging sie nicht hinaus. Prüfe den freien Speicherplatz und sende sie noch einmal." = "No se ha podido guardar el mensaje en este Mac, por lo que no se ha enviado. Comprueba el espacio libre y vuelve a enviar el mensaje.";
+"Der Server kennt diesen Befehl nicht. Aktualisiere den Server." = "El servidor no conoce este comando. Actualiza el servidor.";

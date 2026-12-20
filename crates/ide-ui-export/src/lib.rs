@@ -156,12 +156,7 @@ pub fn start(
 
 /// Stops the export `number`: what it built so far is dropped and no file is written.
 pub fn cancel(number: u64) {
-    let Some(run) = take(&state(), number) else { return };
-    run.cancelled.store(true, Ordering::SeqCst);
-    if let Some(sheet) = run.sheet.borrow_mut().take() {
-        sheet.close();
-    }
-    run.end(Outcome::Cancelled);
+    finish(number, Outcome::Cancelled);
 }
 
 /// The button of the sheet of the export `number`: it cancels a running export and closes a failed one's sheet.
@@ -262,6 +257,9 @@ fn take(state: &State, number: u64) -> Option<Rc<Run>> {
 fn finish(number: u64, outcome: Outcome) {
     let state = state();
     let Some(run) = take(&state, number) else { return };
+    if matches!(outcome, Outcome::Cancelled) {
+        run.cancelled.store(true, Ordering::SeqCst);
+    }
     let sheet = run.sheet.borrow_mut().take();
     if let Some(sheet) = sheet {
         match &outcome {

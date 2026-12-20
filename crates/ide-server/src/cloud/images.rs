@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use ide_cloud::{Fields, Value};
-use ide_companion::{Action, Image, MAX_IMAGES};
+use ide_companion::{Action, Image};
 use ide_thread::Attachment;
 use splat_i18n::t;
 
@@ -14,17 +14,9 @@ use super::carry::Handled;
 /// Files by the field of the image they belong to.
 pub(crate) type Files = Vec<(String, Vec<u8>)>;
 
-/// The images `action` attaches, at most [`MAX_IMAGES`]; none for another action.
-fn images_of(action: &Action) -> &[Image] {
-    match action {
-        Action::Prompt { images, .. } => images.get(..MAX_IMAGES.min(images.len())).unwrap_or_default(),
-        _ => &[],
-    }
-}
-
 /// The asset fields of the command record that hold the images of `action`.
 pub(crate) fn fields(action: &Action) -> Vec<String> {
-    images_of(action).iter().map(|image| image.field.clone()).collect()
+    action.images().iter().map(|image| image.field.clone()).collect()
 }
 
 /// The files of the record's `found` fields by field, whose asset copies it deletes; `None` when one of them could not
@@ -48,7 +40,7 @@ pub(crate) fn from_record(found: Fields) -> Option<Files> {
 
 /// Whether `files` holds a file for every image `action` announces (E418).
 pub(crate) fn complete(action: &Action, files: &Files) -> bool {
-    (images_of(action).iter()).all(|image| files.iter().any(|(field, _)| *field == image.field))
+    (action.images().iter()).all(|image| files.iter().any(|(field, _)| *field == image.field))
 }
 
 /// The refusal of a prompt one of whose images did not come, which the iPhone keeps as a draft (E418).
@@ -58,7 +50,7 @@ pub(crate) fn lost() -> Handled {
 
 /// The files of the images `action` carries itself, by field.
 pub(crate) fn inline(action: &Action) -> Files {
-    (images_of(action).iter())
+    (action.images().iter())
         .filter_map(|image| {
             let data = base64::engine::general_purpose::STANDARD
                 .decode(image.data.as_deref()?)
@@ -70,10 +62,7 @@ pub(crate) fn inline(action: &Action) -> Files {
 
 /// `action` with the bytes of its images from `files` carried in the command, as a Mac client takes them.
 pub(crate) fn carry(action: &mut Action, files: &Files) {
-    let Action::Prompt { images, .. } = action else {
-        return;
-    };
-    for image in images.iter_mut() {
+    for image in action.images_mut() {
         if let Some((_, data)) = files.iter().find(|(field, _)| *field == image.field) {
             image.data = Some(base64::engine::general_purpose::STANDARD.encode(data));
         }
@@ -82,7 +71,7 @@ pub(crate) fn carry(action: &mut Action, files: &Files) {
 
 /// The images of `action` as attachments, their bytes taken from `files` by field.
 pub(crate) fn attachments(action: &Action, files: Files) -> Vec<Attachment> {
-    of_files(images_of(action), files)
+    of_files(action.images(), files)
 }
 
 /// `images` as attachments, their bytes taken from `files` by field; one of another media type or without bytes is
@@ -169,6 +158,18 @@ mod tests {
         assert_eq!(read.len(), 1);
         assert_eq!(bytes(&read[0]), b"inline");
         assert!(inline(&Action::Stop { session: "p-a1".into() }).is_empty());
+        let opened = Action::NewThread {
+            workspace: "p-w1".into(),
+            agent: "claude".into(),
+            prompt: Some(String::new()),
+            images: vec![image("image0", "image/jpeg", Some(b"first"))],
+        };
+        let read = attachments(&opened, inline(&opened));
+        assert_eq!(
+            read.iter().map(bytes).collect::<Vec<_>>(),
+            [b"first"],
+            "a new thread's too"
+        );
     }
 
     #[test]

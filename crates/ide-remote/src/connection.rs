@@ -620,8 +620,9 @@ mod tests {
         );
         assert_eq!(args[14], "sven@box");
         let encoded = args[15].split("printf %s ").nth(1).unwrap().split('|').next().unwrap();
+        let decode = if cfg!(target_vendor = "apple") { "-D" } else { "-d" };
         let output = Command::new("/bin/sh")
-            .args(["-c", &format!("printf %s {encoded}|base64 -D")])
+            .args(["-c", &format!("printf %s {encoded}|base64 {decode}")])
             .output()
             .unwrap();
         let script = String::from_utf8_lossy(&output.stdout);

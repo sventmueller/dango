@@ -6,6 +6,10 @@ use ide_factory::{HunkId, Refused};
 use super::*;
 use crate::Leitstand;
 
+fn once() -> String {
+    "c".into()
+}
+
 fn across<T: Serialize + serde::de::DeserializeOwned>(value: &T) -> T {
     serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
 }
@@ -13,15 +17,22 @@ fn across<T: Serialize + serde::de::DeserializeOwned>(value: &T) -> T {
 #[test]
 fn the_calls_cross_as_json_with_what_they_carry() {
     let order = OrderId("o-7".into());
-    let accept = Call::Command(
-        "/w".into(),
-        Command::Accept {
+    let accept = Call::Command {
+        root: "/w".into(),
+        command: Command::Accept {
             order: order.clone(),
             fingerprint: "f".into(),
             rejected: vec![HunkId("h".into())],
         },
-    );
-    let Call::Command(root, Command::Accept { rejected, .. }) = across(&accept) else {
+        once: once(),
+    };
+    assert_eq!(accept.once(), Some("c"));
+    let Call::Command {
+        root,
+        command: Command::Accept { rejected, .. },
+        ..
+    } = across(&accept)
+    else {
         panic!("the command crosses as itself");
     };
     assert_eq!((root, rejected), (PathBuf::from("/w"), vec![HunkId("h".into())]));
@@ -30,8 +41,15 @@ fn the_calls_cross_as_json_with_what_they_carry() {
         defaults: UserDefaults::default(),
     };
     assert!(matches!(across(&settings), Call::Settings { revision: 3, .. }));
-    let picture = Call::KeepFile("/w".into(), "d-1".into(), KeptFile::Picture("a.png".into(), vec![1, 2]));
-    assert!(matches!(across(&picture), Call::KeepFile(_, _, KeptFile::Picture(_, bytes)) if bytes == [1, 2]));
+    let picture = Call::KeepFile {
+        root: "/w".into(),
+        draft: "d-1".into(),
+        file: KeptFile::Picture {
+            name: "a.png".into(),
+            data: vec![1, 2],
+        },
+    };
+    assert!(matches!(across(&picture), Call::KeepFile { file: KeptFile::Picture { data, .. }, .. } if data == [1, 2]));
 }
 
 #[test]
@@ -111,7 +129,7 @@ impl crate::SleepHost for Unbound {
 fn the_server_takes_the_newest_defaults_and_answers_for_folders_it_does_not_run() {
     let host = Rc::new(Unbound(Leitstand::default()));
     let served = Served::default();
-    let answer = |call| served.answer(&*host, 1, call);
+    let answer = |call| served.answer(&*host, call);
     let newer = UserDefaults::default();
     assert_eq!(
         answer(Call::Settings {
@@ -136,10 +154,11 @@ fn the_server_takes_the_newest_defaults_and_answers_for_folders_it_does_not_run(
     let root = PathBuf::from("/no/such/folder");
     assert_eq!(answer(Call::Has(root.clone())), false);
     assert_eq!(answer(Call::Panel(root.clone())), serde_json::Value::Null);
-    let refused: Vec<Refusal> = serde_json::from_value(answer(Call::Command(
-        root.clone(),
-        Command::Abort(OrderId("o-1".into())),
-    )))
+    let refused: Vec<Refusal> = serde_json::from_value(answer(Call::Command {
+        root: root.clone(),
+        command: Command::Abort(OrderId("o-1".into())),
+        once: once(),
+    }))
     .unwrap();
     assert!(
         refused.is_empty(),
@@ -151,8 +170,6 @@ fn the_server_takes_the_newest_defaults_and_answers_for_folders_it_does_not_run(
 
 #[test]
 fn a_handle_call_on_a_session_the_registry_lacks_answers_none() {
-    let call = across(&Call::Handle(3, ide_session::HandleCall::IsReady));
-    assert!(matches!(call, Call::Handle(3, ide_session::HandleCall::IsReady)));
     let heard = std::sync::Arc::new(std::sync::Mutex::new(None));
     let kept = std::sync::Arc::clone(&heard);
     Served::default().handle(
@@ -161,7 +178,7 @@ fn a_handle_call_on_a_session_the_registry_lacks_answers_none() {
         ide_session::HandleCall::IsReady,
         Box::new(move |value| *kept.lock().unwrap() = Some(value)),
     );
-    assert_eq!(*heard.lock().unwrap(), Some(serde_json::Value::Null));
+    assert_eq!(*heard.lock().unwrap(), Some(None));
 }
 
 #[test]
@@ -169,24 +186,59 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
     use serde_json::{Value, json};
     let host = Unbound(Leitstand::default());
     let served = Served::default();
-    let answer = |call| served.answer(&host, 2, call);
+    let answer = |call| served.answer(&host, call);
     let root = PathBuf::from("/no/such/folder");
     let order = OrderId("o-1".into());
     for call in [
         Call::Board(root.clone()),
         Call::Fleet(root.clone()),
         Call::Metrics(root.clone()),
-        Call::Detail(root.clone(), order.clone()),
-        Call::Spec(root.clone(), order.clone()),
-        Call::Worktree(root.clone(), order.clone()),
-        Call::OrderSession(root.clone(), order.clone()),
-        Call::CheckIssue(root.clone(), order.clone()),
-        Call::StopTurn(ide_factory::SessionKey("k-1".into())),
+        Call::Detail {
+            root: root.clone(),
+            order: order.clone(),
+        },
+        Call::Spec {
+            root: root.clone(),
+            order: order.clone(),
+        },
+        Call::Worktree {
+            root: root.clone(),
+            order: order.clone(),
+        },
+        Call::OrderSession {
+            root: root.clone(),
+            order: order.clone(),
+        },
+        Call::CheckIssue {
+            root: root.clone(),
+            order: order.clone(),
+        },
+        Call::StopTurn {
+            key: ide_factory::SessionKey("k-1".into()),
+            once: once(),
+        },
         Call::Setup(root.clone()),
-        Call::KeepFile(root.clone(), "d-1".into(), KeptFile::Picture("a.png".into(), vec![1])),
-        Call::SaveDraft(root.clone(), Draft::new("d-1", 1)),
-        Call::DiscardDraft(root.clone(), "d-1".into()),
-        Call::StartDraft(root.clone(), Draft::new("d-1", 1)),
+        Call::KeepFile {
+            root: root.clone(),
+            draft: "d-1".into(),
+            file: KeptFile::Picture {
+                name: "a.png".into(),
+                data: vec![1],
+            },
+        },
+        Call::SaveDraft {
+            root: root.clone(),
+            draft: Draft::new("d-1", 1),
+        },
+        Call::DiscardDraft {
+            root: root.clone(),
+            draft: "d-1".into(),
+        },
+        Call::StartDraft {
+            root: root.clone(),
+            draft: Draft::new("d-1", 1),
+            once: once(),
+        },
         Call::ChooseSetup {
             root: root.clone(),
             runs: vec!["make".into()],
@@ -195,13 +247,15 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
         },
         Call::ConfirmSetup(root.clone()),
         Call::ReloadRules(root.clone()),
-        Call::EndUserSession(7),
     ] {
         let name = format!("{call:?}");
         assert_eq!(answer(call), Value::Null, "{name}");
     }
     for call in [
-        Call::ReviewFiles(root.clone(), order.clone()),
+        Call::ReviewFiles {
+            root: root.clone(),
+            order: order.clone(),
+        },
         Call::Activity(root.clone()),
         Call::Drafts(root.clone()),
     ] {
@@ -211,11 +265,19 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
     assert_eq!(answer(Call::WorkingIn(root.clone())), json!(false));
     let notices: Notices = serde_json::from_value(answer(Call::Notices(root.clone()))).unwrap();
     assert_eq!(notices, Notices::default());
-    let refused: Result<serde_json::Value, Vec<Refusal>> =
-        serde_json::from_value(answer(Call::New(root.clone(), Box::default()))).unwrap();
+    let Ordered(refused) = serde_json::from_value(answer(Call::New {
+        root: root.clone(),
+        order: Box::default(),
+        once: once(),
+    }))
+    .unwrap();
     assert_eq!(refused, Err(not_now()), "a new order needs a runtime for its folder");
-    let continued: Vec<Refusal> =
-        serde_json::from_value(answer(Call::Command(root.clone(), Command::Continue(order)))).unwrap();
+    let continued: Vec<Refusal> = serde_json::from_value(answer(Call::Command {
+        root: root.clone(),
+        command: Command::Continue(order),
+        once: once(),
+    }))
+    .unwrap();
     assert!(continued.is_empty());
     let draft = answer(Call::DraftId(root.clone()));
     assert!(draft.as_str().is_some_and(|id| id.starts_with("d-")), "{draft}");
@@ -227,11 +289,13 @@ fn a_session_the_registry_lacks_answers_none_and_its_client_leaves_without_follo
     let host = Unbound(Leitstand::default());
     let served = Served::default();
     let subscriber: ide_session::SubscriberId = serde_json::from_value(serde_json::json!(4)).unwrap();
-    let unsubscribe = ide_session::Command::Unsubscribe(subscriber);
-    assert_eq!(
-        served.answer(&host, 3, Call::Session(9, unsubscribe)),
-        serde_json::Value::Null
-    );
+    let close = ide_session::Command::Close {
+        subscriber,
+        generation: 1,
+    };
+    let by = ide_core::actor::Actor::of(ide_core::actor::SERVER);
+    assert!(served.command(&host.0, (3, &by), 9, close).is_none());
+    served.end(&host.0, 9);
     served.client_left(&host.0, 3);
-    assert_eq!(served.answer(&host, 3, Call::Running), serde_json::json!([]));
+    assert_eq!(served.answer(&host, Call::Running), serde_json::json!([]));
 }

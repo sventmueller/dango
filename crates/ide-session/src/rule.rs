@@ -73,6 +73,7 @@ mod tests {
             tool_call: "c2".into(),
             plan: "Do it".into(),
             state: RequestState::Pending,
+            answered_by: None,
         };
         assert_eq!(UserRule.decide(&Request::Plan(&plan)), Verdict::User);
         assert_eq!(Request::Plan(&plan).kind(), RequestKind::Plan);

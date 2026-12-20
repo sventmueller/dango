@@ -64,7 +64,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
             let name = tf("{} · {}", &[server, tool]);
             io_card(ctx, id, call, &name, "", &compact_json(&call.input))
         }
-        ToolView::Other => {
+        ToolView::Other | ToolView::Unknown(_) => {
             let detail = if call.title == call.name {
                 String::new()
             } else {
@@ -90,7 +90,7 @@ fn status(ctx: &Ctx<'_>, call: &ToolCall) -> Vec<Retained<NSView>> {
             vec![ui::view(&spinner), ui::view(&ctx.running_label(since))]
         }
         ToolStatus::Pending => vec![small(t("wartet"), &NSColor::tertiaryLabelColor())],
-        ToolStatus::Completed => call
+        ToolStatus::Completed | ToolStatus::Unknown(_) => call
             .elapsed
             .map(|e| vec![small(&format::elapsed(e), &NSColor::tertiaryLabelColor())])
             .unwrap_or_default(),

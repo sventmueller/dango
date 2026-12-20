@@ -309,7 +309,7 @@ mod tests {
         let list = todos(&json!({"todos": [{"content": "a", "status": "in_progress"},
             {"content": "b", "status": "cancelled"}, {"content": "c", "status": "pending"}, {"status": "x"}]}))
         .unwrap();
-        let states: Vec<TodoStatus> = list.iter().map(|t| t.status).collect();
+        let states: Vec<TodoStatus> = list.iter().map(|t| t.status.clone()).collect();
         assert_eq!(
             states,
             [TodoStatus::InProgress, TodoStatus::Completed, TodoStatus::Pending]

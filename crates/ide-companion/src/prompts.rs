@@ -1,6 +1,6 @@
 //! The prompts a thread screen sent that the Mac has not shown in the thread yet: how far each got, and which thread
-//! line is each once it arrives, matched by its command's id and by its text only against the lines it knew (E409,
-//! E415).
+//! line is each once it arrives, matched by its command's id, and by its text only once the Mac said it has the prompt and
+//! only against the lines it knew (E409, E415).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -78,13 +78,14 @@ struct Prompt {
 
 impl Prompt {
     /// Whether thread line `line`, which no other prompt took, is this prompt's: by the command's id, and by the text
-    /// only where the line carries no id, as from a Mac that predates them.
+    /// only where the line carries no id and the Mac has the prompt, as someone else may have written the same.
     fn arrived_as(&self, line: &Line) -> bool {
         line.role == Role::User
             && match &line.command {
                 Some(command) => *command == self.id,
                 None => {
-                    self.known.as_ref().is_some_and(|known| !known.contains(&line.id))
+                    self.delivered
+                        && self.known.as_ref().is_some_and(|known| !known.contains(&line.id))
                         && without_images(&line.text).trim() == self.text.trim()
                 }
             }

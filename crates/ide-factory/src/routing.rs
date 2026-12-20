@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use ide_core::json::{As, List, named_fields};
 use serde::{Deserialize, Serialize};
 
 use crate::metrics::Rate;
@@ -385,11 +386,16 @@ pub struct TieBreak {
     pub over_rate: f64,
 }
 
+named_fields! {
+    Passed { entry: usize, why: Skip }
+}
+
 /// What routing decided for a role.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Route {
     pub choice: Option<Choice>,
     /// Each entry passed over, by its place, with why.
+    #[serde(with = "As::<List<Passed>>")]
     pub skipped: Vec<(usize, Skip)>,
     /// The reviewer is of a builder's vendor, allowed by the rule "preferred" (E162).
     pub same_vendor: bool,

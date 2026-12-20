@@ -1,10 +1,11 @@
 ## iPhone
-- A conversa por voz sobre todos os projetos foi feita para o carro: um ruído já não a interrompe nem conta como palavra, e as respostas são curtas e dizem primeiro em que ponto estão as coisas.
-- Também lhe diz em que estão a trabalhar os seus agentes, e o iPhone não se bloqueia sozinho enquanto fala.
+- Atualize a app do iPhone juntamente com a app do Mac: ambas e os servidores falam um novo protocolo e, quando duas versões não são compatíveis, o Dango diz que lado atualizar.
+- Um novo iPhone só acede diretamente aos seus servidores depois de o permitir no Mac, comparando um código; um dispositivo que não se liga há 180 dias perde o acesso.
+- Quando o emparelhamento ou a ligação a um servidor falha, o iPhone diz porquê, como um código errado, um certificado diferente ou nenhuma resposta.
 
 ## Agentes
-- Um separador do Claude que não está à vista já não interrompe comandos e agentes ainda em execução em segundo plano; até agora, o Dango podia terminá-los ao fim de três minutos.
-- O que escreve enquanto o Codex trabalha entra diretamente no turno em curso em vez de esperar pelo fim, no Mac e no iPhone, tal como no Claude Code.
-- Antes de reiniciar uma sessão, como ao mudar o sandbox ou ao retroceder, o Dango pergunta se ainda há comandos ou agentes em execução em segundo plano, e uma falha numa sessão no servidor já não termina as outras.
-- O botão de envio também funciona durante um ditado, no Mac e no iPhone: termina o ditado e envia o texto assim que está pronto.
-- Verificado com o Claude Code 2.1.352, o Codex 0.179.0 e o OpenCode 2.6.4.
+- Uma mensagem já não se perde quando o agente ou o servidor termina antes de a aceitar: o servidor verifica se chegou e envia-a de novo, ou diz que isso não é claro.
+- Se um agente não reagir à paragem, parar mais uma vez termina-o, e a sua mensagem seguinte continua a conversa se o agente o conseguir fazer.
+- Numa pasta em que não confia, os servidores em Linux também já não iniciam terminais nem agentes.
+- Um separador aberto a partir do iPhone já não traz outra janela para a frente no Mac.
+- Verificado com o Claude Code 2.1.353, o Codex 0.179.0 e o OpenCode 2.6.5.

@@ -5,3 +5,4 @@
 "OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "У OpenCode еще нет модели. Подключите провайдера командой «opencode auth login» в Терминале.";
 "OpenCode: {}" = "OpenCode: {}";
 "Standard" = "По умолчанию";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Неясно, принял ли агент сообщение. Проверьте диалог, прежде чем отправлять его снова.";

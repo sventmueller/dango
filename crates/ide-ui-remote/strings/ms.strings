@@ -54,8 +54,7 @@
 "Das Update ist installiert, der Server läuft aber noch mit der alten Version." = "Kemas kini telah dipasang, tetapi pelayan masih menjalankan versi lama.";
 "Ein Neustart beendet, was gerade in ihm läuft: {}." = "Mula semula menamatkan apa yang sedang berjalan di dalamnya sekarang: {}.";
 "Jetzt neu starten" = "Mula Semula Sekarang";
-"Laufende Terminals, Agenten und Aufträge enden mit ihm." = "Terminal, ejen dan pesanan kerja yang berjalan berakhir bersamanya.";
-"Später" = "Kemudian";
 "Wenn fertig" = "Apabila Selesai";
 "{} Server auf {} neu starten?" = "Mula Semula Pelayan {} pada {}?";
 "{} Server auf {} nicht neu gestartet" = "Pelayan {} Tidak Dimulakan Semula pada {}";
+"Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Buat masa ini pelayan tidak dapat menyatakan semua yang berjalan di dalamnya; mula semula menamatkannya.";

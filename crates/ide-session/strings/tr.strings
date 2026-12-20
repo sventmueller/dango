@@ -147,3 +147,9 @@
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP üzerinden bir sunucuya giriş yapılamaz.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP üzerinden bir sunucu yeniden bağlanamaz.";
 "Eigener Agent" = "Yerleşik Ajan";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Die nächste Nachricht setzt die Unterhaltung fort." = "Ajan durdurmaya tepki vermiyor. Sonlandırmak için bir kez daha durdurun. Sonraki mesaj konuşmayı sürdürür.";
+"Der Agent reagiert nicht auf das Stoppen. Stoppe noch einmal, um ihn zu beenden. Dieser Agent kann die Unterhaltung danach nicht fortsetzen; sie bleibt sichtbar." = "Ajan durdurmaya tepki vermiyor. Sonlandırmak için bir kez daha durdurun. Bu ajan daha sonra konuşmayı sürdüremez; konuşma görünür kalır.";
+"Der Agent wurde beendet. Die nächste Nachricht setzt die Unterhaltung fort." = "Ajan sonlandırıldı. Sonraki mesaj konuşmayı sürdürür.";
+"Der Agent wurde beendet. Er kann diese Unterhaltung nicht fortsetzen; die nächste Nachricht beginnt eine neue." = "Ajan sonlandırıldı. Bu konuşmayı sürdüremez; sonraki mesaj yeni bir konuşma başlatır.";
+"Der Agent hat die Nachricht nicht angenommen." = "Ajan mesajı kabul etmedi.";
+"Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest." = "Ajanın mesajı kabul edip etmediği belli değil. Mesajı yeniden göndermeden önce konuşmaya bakın.";

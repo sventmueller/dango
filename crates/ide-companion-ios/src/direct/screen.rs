@@ -10,39 +10,48 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIViewController};
 use splat_i18n::{t, tf};
 
+use super::fit::words;
+use super::known::{title, with_server};
 use super::{Connection, Server, keychain, pair};
 use crate::look::{guarded, ns};
 
 /// The name the server lists the iPhone under.
 const DEVICE: &str = "iPhone";
 
-/// The sheet of paired servers and what can be done with them.
+/// The sheet of paired servers and what can be done with them, once the keychain told them.
 pub(crate) fn open(from: &UIViewController) {
+    in_background(
+        from,
+        || super::saved().unwrap_or_default(),
+        |from, servers| show(from, &servers),
+    );
+}
+
+fn show(from: &UIViewController, servers: &[Server]) {
     let mtm = from.mtm();
     let sheet = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Server direkt"))),
-        Some(&ns(t(
-            "Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud.",
-        ))),
+        Some(&ns(&explanation())),
         UIAlertControllerStyle::ActionSheet,
         mtm,
     );
-    for server in keychain::load() {
-        if !super::connected(&server) {
-            let shown = server.clone();
+    for server in servers {
+        let name = title(server, servers);
+        if !super::connected(server) {
+            let (shown, name) = (server.clone(), name.clone());
             sheet.addAction(&button(
                 from,
-                &tf("„{}“ verbinden", &[&server.name]),
+                &tf("„{}“ verbinden", &[&name]),
                 UIAlertActionStyle::Default,
-                move |from| check(from, shown.clone()),
+                move |from| check(from, shown.clone(), name.clone()),
             ));
         }
-        let name = server.name.clone();
+        let fingerprint = server.credentials.fingerprint;
         sheet.addAction(&button(
             from,
-            &tf("„{}“ vergessen", &[&server.name]),
+            &tf("„{}“ vergessen", &[&name]),
             UIAlertActionStyle::Destructive,
-            move |_| forget(&name),
+            move |_| forget(fingerprint),
         ));
     }
     sheet.addAction(&button(
@@ -58,6 +67,23 @@ pub(crate) fn open(from: &UIViewController) {
         mtm,
     ));
     from.presentViewController_animated_completion(&sheet, true, None);
+}
+
+/// What the sheet says: what it is for, whether a Mac still has to let this iPhone in, and the code that Mac shows.
+fn explanation() -> String {
+    let mut text =
+        t("Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud.").to_owned();
+    if let Some(own) = super::standing() {
+        if own.waits {
+            text.push_str("\n\n");
+            text.push_str(t(
+                "Dein Mac muss diesem iPhone den direkten Zugang noch erlauben. Bis dahin läuft alles über iCloud.",
+            ));
+        }
+        text.push_str("\n\n");
+        text.push_str(&tf("Code dieses iPhones: {}", &[&own.mark]));
+    }
+    text
 }
 
 pub(crate) fn ask_address(from: &UIViewController) {
@@ -93,29 +119,30 @@ fn ask_code(from: &UIViewController, address: String) {
             let address = address.clone();
             in_background(
                 &from,
-                move || pair(&address, &code, DEVICE),
+                move || {
+                    let server = pair(&address, &code, DEVICE)?;
+                    // Connections take their credentials from the keychain, so the server is kept before it is asked.
+                    keychain::change(|servers| Some(with_server(servers, &server)))
+                        .map_err(|why| std::io::Error::new(std::io::ErrorKind::InvalidData, why))?;
+                    let unfit = super::unfit(&server, ide_product::VERSION);
+                    Ok::<_, std::io::Error>((server.name, unfit))
+                },
                 |from, paired| match paired {
-                    Ok(server) => {
-                        let name = server.name.clone();
-                        match remember(server) {
-                            Ok(()) => crate::screen::alert(
-                                from,
-                                t("Gekoppelt"),
-                                &tf("„{}“ ist jetzt direkt erreichbar.", &[&name]),
-                            ),
-                            Err(why) => crate::screen::alert(from, t("Nicht gekoppelt"), &why),
-                        }
+                    Ok((name, unfit)) => {
+                        crate::link::refresh_macs();
+                        let told = unfit.unwrap_or_else(|| tf("„{}“ ist jetzt direkt erreichbar.", &[&name]));
+                        crate::screen::alert(from, t("Gekoppelt"), &told);
                     }
-                    Err(why) => crate::screen::alert(from, t("Nicht gekoppelt"), &why.to_string()),
+                    Err(why) => crate::screen::alert(from, t("Nicht gekoppelt"), &words(&why)),
                 },
             );
         },
     );
 }
 
-/// Connects to `server` and tells what it holds, or why it does not answer.
-fn check(from: &UIViewController, server: Server) {
-    let name = server.name.clone();
+/// Connects to `server`, shown as `name`, and tells what it holds, or why it does not answer.
+fn check(from: &UIViewController, server: Server, name: String) {
+    let in_icloud = (server.prefix.as_deref()).is_some_and(|prefix| super::direct_only(prefix).is_none());
     in_background(
         from,
         move || {
@@ -123,9 +150,12 @@ fn check(from: &UIViewController, server: Server) {
             let status = connection.status()?;
             let snapshot = match connection.companion_snapshot() {
                 Ok(snapshot) => snapshot,
-                Err(_) => super::snapshot(&server.name, &status, &connection.terminals()?),
+                Err(_) if !connection.can.can(super::PHONE) => {
+                    super::snapshot(&server.name, &status, &connection.terminals()?)
+                }
+                Err(why) => return Err(why),
             };
-            super::answered(&server, &snapshot);
+            super::answered(&super::saved()?, &server, &connection.address, &snapshot)?;
             Ok::<_, std::io::Error>((connection.address, status, snapshot))
         },
         move |from, found| match found {
@@ -142,28 +172,26 @@ fn check(from: &UIViewController, server: Server) {
                     ],
                 ),
             ),
+            Err(why) if !in_icloud => crate::screen::alert(from, &name, &words(&why)),
             Err(why) => crate::screen::alert(
                 from,
                 &name,
-                &tf("Nicht direkt erreichbar, es bleibt iCloud: {}", &[&why.to_string()]),
+                &tf("Nicht direkt erreichbar, es bleibt iCloud: {}", &[&words(&why)]),
             ),
         },
     );
 }
 
-fn remember(server: Server) -> Result<(), String> {
-    let mut servers = keychain::load();
-    servers.retain(|known| known.name != server.name);
-    servers.push(server);
-    keychain::save(&servers)
-}
-
-fn forget(name: &str) {
-    let mut servers = keychain::load();
-    servers.retain(|known| known.name != name);
-    if let Err(why) = keychain::save(&servers) {
-        eprintln!("companion: cannot forget the server: {why}");
-    }
+fn forget(fingerprint: ide_wire_net::Fingerprint) {
+    crate::worker::run("companion-forget", move || {
+        let without = |servers: &[Server]| {
+            let others = (servers.iter()).filter(|known| known.credentials.fingerprint != fingerprint);
+            Some(others.cloned().collect())
+        };
+        if let Err(why) = keychain::change(without) {
+            eprintln!("companion: cannot forget the server: {why}");
+        }
+    });
 }
 
 /// Runs `work` off the main thread, which waits for the network, then `done` with its result over `from`, if it is
