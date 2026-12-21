@@ -81,7 +81,8 @@ pub(crate) const GROUPS: &[Group] = &[
         title: "real orders with claude and codex under their bounds",
         paid: true,
         uses: "the Claude and OpenAI accounts: three short turns each, with haiku and gpt-6-luna unless \
-               IDE_LIVE_ORDERS_CLAUDE_MODEL or IDE_LIVE_ORDERS_CODEX_MODEL names another model",
+               IDE_LIVE_ORDERS_CLAUDE_MODEL or IDE_LIVE_ORDERS_CODEX_MODEL names another model, then two whole orders \
+               with haiku and gpt-6-luna and a Postgres container for their check",
         steps: factory,
     },
 ];
@@ -503,6 +504,16 @@ fn factory(_: &Context) -> Vec<Step> {
             ("IDE_LIVE_ORDERS_EVIDENCE".into(), evidence.display().to_string()),
         ],
     };
+    let whole = || {
+        vec![
+            Need::Program("claude"),
+            Need::Program("codex"),
+            Need::Program("docker"),
+            Need::Program("psql"),
+            CLAUDE,
+            OPENAI,
+        ]
+    };
     vec![
         step(
             "claude as builder and reviewer of an order",
@@ -513,6 +524,16 @@ fn factory(_: &Context) -> Vec<Step> {
             "codex as builder and reviewer of an order",
             vec![Need::Program("codex"), OPENAI],
             live("codex_keeps_to_an_orders_bounds"),
+        ),
+        step(
+            "selftest leitstand-live-claude",
+            whole(),
+            selftest("leitstand-live-claude", Vec::new()),
+        ),
+        step(
+            "selftest leitstand-live-codex",
+            whole(),
+            selftest("leitstand-live-codex", Vec::new()),
         ),
     ]
 }

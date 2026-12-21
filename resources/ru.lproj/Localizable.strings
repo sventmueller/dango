@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Чтение запусков…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token с доступом на чтение к Actions, а для перезапуска и отмены — с доступом на запись. Приложение отправляет его только на {} и хранит в связке ключей.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token с областью read_api, а для перезапуска и отмены — api. Приложение отправляет его только на {} и хранит в связке ключей.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token с областями read:user, read:repository, read:issue, а для перезапуска и отмены — write:repository, write:issue. Приложение отправляет его только на {} и хранит в связке ключей.";
 "Fehlgeschlagene Jobs neu starten" = "Перезапустить неудачные задания";
 "Für diesen Commit gibt es keine Läufe." = "Для этого коммита нет запусков.";
 "Im Browser anmelden" = "Войти через браузер";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Перезапустить все задания";
 "Deployment freigeben" = "Одобрить deployment";
 "Entwurf" = "Черновик";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub запустит выбранный рабочий процесс с состоянием {} на {}; то, что есть только локально, не войдет в запуск.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} запустит выбранный рабочий процесс с состоянием {} на {}; то, что есть только локально, не войдет в запуск.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab создаст новый конвейер для состояния {} на {}; то, что есть только локально, не войдет в запуск.";
 "Issues" = "Issues";
 "Job neu starten" = "Перезапустить задание";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "в очереди: перенос в {} после предыдущего заказа";
 "Abnehmen und Branch behalten" = "Принять и сохранить ветку";
 "Merge Request anlegen" = "Создать merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Открывает страницу нового merge request во вкладке браузера. Сначала сделайте push ветки сами; приложение ничего не записывает в GitHub или GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Открывает страницу нового merge request во вкладке браузера. Сначала сделайте push ветки сами; приложение ничего не записывает в GitHub, GitLab, Forgejo или Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Файл рабочего процесса сам создает повторяющиеся заказы: {}";
 "„{}“ ({})" = "«{}» ({})";
 "täglich" = "ежедневно";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Выполняет push ветки с Вашими учетными данными, создает merge request со сводкой отчета о проверке и комментирует issue заказа. Перед этим gitleaks проверяет все, что отправляется.";
 "Das Remote des Ordners wird noch geprüft …" = "Проверка удаленного репозитория папки…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "У папки нет удаленного репозитория на GitHub или GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "У папки нет удаленного репозитория на GitHub, GitLab, Forgejo или Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Для {} нет токена. Войдите на панели CI; для GitLab нужна область «api».";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Токену для {} не хватает прав на запись: на GitHub — для pull requests и issues, на GitLab — области «api».";
 "Dem Token von {} fehlt das Recht „{}“." = "Токену для {} не хватает права «{}».";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Работает, когда готов второй производитель.";
 "Mitkopieren" = "Копировать также";
 "Pfad-Abhängigkeiten: {}" = "Зависимости по пути: {}";
+"Testdienste: {}" = "Тестовые сервисы: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Тестовый сервис «{}» не запустился: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Тестовым сервисам нужен Docker, которого здесь нет.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "В Linux проверочные команды достигают своих тестовых сервисов только при доступе к сети (gates.network).";
 "Probelauf" = "Пробный запуск";
 "Probelauf bestanden in {}" = "Пробный запуск пройден за {}";
 "Probelauf bestanden: {} Tests in {}" = "Пробный запуск пройден: тестов — {}, время — {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Строки новые или изменены после последнего коммита; ссылка показала бы другой текст.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "У ветки нет upstream, и нет удаленного репозитория «origin».";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Коммит еще не опубликован на {}. После push ссылку можно будет скопировать.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Неизвестно, как устроены веб-страницы {}. Для собственного сервера GitHub или GitLab поможет правило хоста в настройках CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Неизвестно, как устроены веб-страницы {}. Для собственного сервера GitHub, GitLab, Forgejo или Gitea поможет правило хоста в настройках CI.";
 "Task ausführen …" = "Выполнить задачу…";
 "Letzten Task wiederholen" = "Повторить последнюю задачу";
 "Task suchen" = "Найти задачу";

@@ -3,7 +3,7 @@
 
 use super::ledger::Ledger;
 use super::{Cx, Factory};
-use crate::effect::{Effect, SandboxRun, ScanRange};
+use crate::effect::{Effect, ScanRange};
 use crate::event::{Event, Phase, PromptKind};
 use crate::evidence::{Bound, Deviation, Evidence, GateRecord, Manifest, ManifestEntry};
 use crate::gates::{
@@ -218,6 +218,18 @@ impl Factory {
         let current = gate
             .as_ref()
             .is_some_and(|g| gates.iter().any(|c| c.name == g.name && c.run == g.run));
+        if outcome.services_failed {
+            let scratch = self.ledger.scratch(id);
+            scratch.gate_started = None;
+            scratch.gate_running = None;
+            // No builder can fix the host's Docker, so this costs no review round.
+            let reason = crate::station::FailReason::Effect {
+                effect: "test services".into(),
+                detail: outcome.excerpt,
+            };
+            self.ledger.fail(cx, id, reason);
+            return;
+        }
         let failure = judge_command(&outcome).err();
         let excerpt = outcome.excerpt.clone();
         let record = GateRecord {
@@ -489,15 +501,7 @@ impl Ledger {
         let Some(gate) = gates.get(index) else { return };
         let images = rules.images().map(|dir| format!("{dir}/{id}/{}", order.updated().wall));
         let name = gate.name.clone();
-        let run = SandboxRun {
-            command: gate.run.clone(),
-            env: rules.gate_env().clone(),
-            network: rules.network().to_vec(),
-            sockets: rules.sockets().to_vec(),
-            sandbox: rules.sandbox(),
-            deadline_ms: rules.limits().gate_ms(),
-            output_limit: rules.limits().gate_output_bytes(),
-        };
+        let run = rules.gate_run(&gate.run);
         self.set_phase(cx, id, Phase::Gate { index });
         let effect = Effect::RunGate {
             order: id.clone(),

@@ -31,7 +31,6 @@ pub fn open_session_row(controller: &(impl AsWorkspace + ?Sized), row: usize) {
     let controller = &controller.as_workspace();
     let state = crate::host::state();
     if let Some(panel) = panel_of(&state, controller) {
-        panel.reload(&state);
         panel.sessions_source.open_row(&state, row);
     }
 }

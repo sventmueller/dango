@@ -9,23 +9,45 @@ pub enum Kind {
     GitHub,
     /// GitLab, on gitlab.com or a self-managed instance.
     GitLab,
+    /// Forgejo, on codeberg.org or a server of one's own.
+    Forgejo,
+    /// Gitea, on gitea.com or a server of one's own.
+    Gitea,
 }
 
 impl Kind {
+    /// Every service.
+    pub const ALL: [Kind; 4] = [Kind::GitHub, Kind::GitLab, Kind::Forgejo, Kind::Gitea];
+
+    /// Its name, the same in every language.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::GitHub => "GitHub",
+            Kind::GitLab => "GitLab",
+            Kind::Forgejo => "Forgejo",
+            Kind::Gitea => "Gitea",
+        }
+    }
+
+    /// Whether its CI runs workflow files as GitHub Actions does, and its changes are pull requests.
+    pub fn runs_workflows(self) -> bool {
+        self != Kind::GitLab
+    }
+
     /// The word for it in host rules and keychain accounts.
     pub fn word(self) -> &'static str {
         match self {
             Kind::GitHub => "github",
             Kind::GitLab => "gitlab",
+            Kind::Forgejo => "forgejo",
+            Kind::Gitea => "gitea",
         }
     }
 
-    fn from_word(word: &str) -> Option<Kind> {
-        match word.trim().to_ascii_lowercase().as_str() {
-            "github" => Some(Kind::GitHub),
-            "gitlab" => Some(Kind::GitLab),
-            _ => None,
-        }
+    /// The service [`Kind::word`] names, in any case.
+    pub fn from_word(word: &str) -> Option<Kind> {
+        let word = word.trim().to_ascii_lowercase();
+        Kind::ALL.into_iter().find(|kind| kind.word() == word)
     }
 }
 
@@ -52,6 +74,7 @@ impl Forge {
             (Kind::GitHub, "github.com") => "https://api.github.com".to_string(),
             (Kind::GitHub, _) => format!("{web}/api/v3"),
             (Kind::GitLab, _) => format!("{web}/api/v4"),
+            (Kind::Forgejo | Kind::Gitea, _) => format!("{web}/api/v1"),
         };
         Forge {
             kind,
@@ -74,7 +97,7 @@ impl fmt::Display for Forge {
     }
 }
 
-/// The user's word on a host the name does not give away: `host[:port][/prefix]=github|gitlab`.
+/// The user's word on a host the name does not give away: `host[:port][/prefix]=` and [`Kind::word`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostRule {
     /// The host with its port, as remotes name it.
@@ -204,17 +227,27 @@ pub fn candidates(url: &str, rules: &[HostRule]) -> Vec<Forge> {
         return vec![Forge::new(rule.kind, scheme, host, &rule.prefix, project)];
     }
     let name = host.split(':').next().unwrap_or(host);
+    let named = |word: &str| name.split('.').any(|part| part.contains(word));
     let kind = match name {
         "github.com" => return vec![Forge::new(Kind::GitHub, "https", "github.com", "", path)],
         "gitlab.com" => return vec![Forge::new(Kind::GitLab, "https", "gitlab.com", "", path)],
-        _ if name.split('.').any(|part| part.contains("gitlab")) => Kind::GitLab,
-        _ if name.split('.').any(|part| part.contains("github")) => Kind::GitHub,
+        "codeberg.org" => Kind::Forgejo,
+        _ if named("gitlab") => Kind::GitLab,
+        _ if named("github") => Kind::GitHub,
+        _ if named("forgejo") => Kind::Forgejo,
+        _ if named("gitea") => Kind::Gitea,
         _ => return Vec::new(),
     };
     if kind == Kind::GitHub {
         return vec![Forge::new(kind, scheme, host, "", path)];
     }
     let parts: Vec<&str> = path.split('/').collect();
+    if kind != Kind::GitLab {
+        // A repository there is always `owner/name`, so what comes before is the instance's own path.
+        let (prefix, project) = parts.split_at(parts.len().saturating_sub(2));
+        let prefix: String = prefix.iter().map(|p| format!("/{p}")).collect();
+        return vec![Forge::new(kind, scheme, host, &prefix, &project.join("/"))];
+    }
     (0..parts.len().saturating_sub(1))
         .map(|cut| {
             let prefix: String = parts[..cut].iter().map(|p| format!("/{p}")).collect();
@@ -232,6 +265,38 @@ pub(crate) fn under(path: &str, prefix: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forgejo_and_gitea_are_known_by_name_or_rule_also_under_a_path() {
+        let place = |url: &str, rules: &[HostRule]| {
+            let found = candidates(url, rules);
+            assert_eq!(found.len(), 1, "{url}");
+            (found[0].kind, found[0].api.clone(), found[0].project.clone())
+        };
+        let forge = |kind, api: &str, project: &str| (kind, api.to_string(), project.to_string());
+        assert_eq!(
+            place("git@codeberg.org:acme/widget.git", &[]),
+            forge(Kind::Forgejo, "https://codeberg.org/api/v1", "acme/widget")
+        );
+        assert_eq!(
+            place("https://gitea.com/acme/widget.git", &[]),
+            forge(Kind::Gitea, "https://gitea.com/api/v1", "acme/widget")
+        );
+        assert_eq!(
+            place("https://forgejo.example.com:8443/git/acme/widget.git", &[]),
+            forge(
+                Kind::Forgejo,
+                "https://forgejo.example.com:8443/git/api/v1",
+                "acme/widget"
+            )
+        );
+        let rules = [HostRule::parse("code.example.com/scm = Gitea").unwrap()];
+        assert_eq!(
+            place("ssh://git@code.example.com/scm/acme/widget.git", &rules),
+            forge(Kind::Gitea, "https://code.example.com/scm/api/v1", "acme/widget")
+        );
+        assert_eq!(rules[0].entry(), "code.example.com/scm=gitea");
+    }
 
     #[test]
     fn every_url_form_git_takes_names_host_and_path() {

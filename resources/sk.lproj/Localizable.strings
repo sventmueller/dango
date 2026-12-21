@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Načítavajú sa spustenia…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token s prístupom na čítanie k Actions, na opätovné spustenie a zrušenie s prístupom na zápis. Aplikácia ho posiela iba na {} a uchováva ho v kľúčenke.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token s rozsahom read_api, na opätovné spustenie a zrušenie s rozsahom api. Aplikácia ho posiela iba na {} a uchováva ho v kľúčenke.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token s rozsahmi read:user, read:repository, read:issue, na opätovné spustenie a zrušenie s rozsahmi write:repository, write:issue. Aplikácia ho posiela iba na {} a uchováva ho v kľúčenke.";
 "Fehlgeschlagene Jobs neu starten" = "Znova spustiť neúspešné joby";
 "Für diesen Commit gibt es keine Läufe." = "Pre tento commit neexistujú žiadne spustenia.";
 "Im Browser anmelden" = "Prihlásiť sa v prehliadači";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Znova spustiť všetky joby";
 "Deployment freigeben" = "Schváliť deployment";
 "Entwurf" = "Koncept";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub spustí zvolený workflow so stavom {} na {}; čo existuje iba lokálne, sa nezahrnie.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} spustí zvolený workflow so stavom {} na {}; čo existuje iba lokálne, sa nezahrnie.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab vytvorí novú pipeline pre stav {} na {}; čo existuje iba lokálne, sa nezahrnie.";
 "Issues" = "Issues";
 "Job neu starten" = "Znova spustiť job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "vo fronte: prevzatie do {} po predchádzajúcej zákazke";
 "Abnehmen und Branch behalten" = "Prijať a ponechať vetvu";
 "Merge Request anlegen" = "Vytvoriť merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Otvorí stránku nového merge requestu v tabe prehliadača. Vetvu najprv pushnite sami; aplikácia do GitHubu ani GitLabu nič nezapisuje.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Otvorí stránku nového merge requestu v tabe prehliadača. Vetvu najprv pushnite sami; aplikácia do GitHubu, GitLabu, Forgeja ani Gitey nič nezapisuje.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Súbor pracovného postupu sám zakladá opakované zákazky: {}";
 "„{}“ ({})" = "„{}“ ({})";
 "täglich" = "denne";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Pushne vetvu s vašimi prístupovými údajmi, vytvorí merge request so súhrnom kontrolnej správy a pridá komentár k issue zákazky. Predtým gitleaks skontroluje všetko, čo odchádza.";
 "Das Remote des Ordners wird noch geprüft …" = "Kontroluje sa vzdialený repozitár priečinka…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Priečinok nemá vzdialený repozitár na GitHube ani GitLabe.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Priečinok nemá vzdialený repozitár na GitHube, GitLabe, Forgeje ani Gitei.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Pre {} nie je k dispozícii token. Prihláste sa v paneli CI; GitLab potrebuje rozsah „api“.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Tokenu pre {} chýbajú práva na zápis: na GitHube pre pull requesty a issues, na GitLabe rozsah „api“.";
 "Dem Token von {} fehlt das Recht „{}“." = "Tokenu pre {} chýba právo „{}“.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Spúšťa sa, keď je pripravený druhý výrobca.";
 "Mitkopieren" = "Kopírovať so sebou";
 "Pfad-Abhängigkeiten: {}" = "Závislosti ciest: {}";
+"Testdienste: {}" = "Testovacie služby: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Testovacia služba „{}“ sa nespustila: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Testovacie služby potrebujú Docker, ktorý tu chýba.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "V Linuxe sa kontrolné príkazy dostanú k svojim testovacím službám len s prístupom k sieti (gates.network).";
 "Probelauf" = "Skúšobné spustenie";
 "Probelauf bestanden in {}" = "Skúšobné spustenie úspešné za {}";
 "Probelauf bestanden: {} Tests in {}" = "Skúšobné spustenie úspešné: testy ({}) za {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Riadky sú od posledného commitu nové alebo zmenené; odkaz by ukázal iný text.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Vetva nemá upstream a neexistuje vzdialený repozitár „origin“.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit ešte nie je zverejnený na {}. Po pushi sa odkaz dá skopírovať.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nie je známe, ako sú usporiadané webové stránky {}. Pre vlastný server GitHub alebo GitLab pomôže pravidlo hostiteľa v nastaveniach CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nie je známe, ako sú usporiadané webové stránky {}. Pre vlastný server GitHub, GitLab, Forgejo alebo Gitea pomôže pravidlo hostiteľa v nastaveniach CI.";
 "Task ausführen …" = "Spustiť úlohu…";
 "Letzten Task wiederholen" = "Zopakovať poslednú úlohu";
 "Task suchen" = "Hľadať úlohu";

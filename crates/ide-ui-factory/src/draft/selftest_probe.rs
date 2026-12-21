@@ -104,6 +104,11 @@ impl DraftTab {
                 .iter()
                 .map(|f| f.stringValue().to_string())
                 .collect(),
+            services: if setup.services.isHidden() {
+                String::new()
+            } else {
+                setup.services.stringValue().to_string()
+            },
             trial: labels.into_iter().find(|l| *l == line).unwrap_or_default(),
             can_try: setup.try_run.isEnabled(),
             can_confirm: setup.confirm.isEnabled(),

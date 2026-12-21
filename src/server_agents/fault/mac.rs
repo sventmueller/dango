@@ -128,6 +128,10 @@ impl World {
             self.mac.tabs.renew(None);
             self.save_closes();
         }
+        let removed = self.mac.tabs.kept().forget_closed(None, lists);
+        if !removed.is_empty() {
+            self.save_closes();
+        }
         let due = self.mac.tabs.kept().due_closes(None, lists);
         for closing in due {
             let taken = matches!(

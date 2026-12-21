@@ -130,7 +130,7 @@ fn reason(gap: &Gap) -> String {
             &[remote],
         ),
         Gap::Unknown(url) => tf(
-            "Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen.",
+            "Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen.",
             &[url],
         ),
         Gap::Failed(message) => message.clone(),

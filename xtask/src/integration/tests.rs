@@ -80,6 +80,8 @@ fn complete() -> Fake {
         "glab",
         "claude",
         "codex",
+        "docker",
+        "psql",
         "gemini",
         "agy",
         "codex-acp",

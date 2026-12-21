@@ -1,5 +1,7 @@
 //! Runs, jobs and steps as both services report them, in one shape.
 
+use crate::forge::Kind;
+
 /// How far a run, job or step got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum State {
@@ -213,18 +215,29 @@ impl Issue {
     }
 }
 
-/// A GitHub workflow of the checkout that may be started by hand, since it names `workflow_dispatch`.
+/// A workflow of the checkout that may be started by hand, since it names `workflow_dispatch`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workflow {
-    /// Its file name below `.github/workflows`, which the API takes as its id.
+    /// Its file name below its workflow folder, which the API takes as its id.
     pub file: String,
     /// Its `name:`, else the file name.
     pub name: String,
 }
 
-/// The workflows of the checkout at `root` that may be started by hand, by name.
-pub fn manual_workflows(root: &std::path::Path) -> Vec<Workflow> {
-    let Ok(entries) = std::fs::read_dir(root.join(".github/workflows")) else {
+/// The folders where `kind` looks for workflows, of which it takes the first that is there.
+fn workflow_folders(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::GitHub => &[".github/workflows"],
+        Kind::GitLab => &[],
+        Kind::Forgejo => &[".forgejo/workflows", ".gitea/workflows", ".github/workflows"],
+        Kind::Gitea => &[".gitea/workflows", ".github/workflows"],
+    }
+}
+
+/// The workflows of the checkout at `root` that may be started by hand on `kind`, by name.
+pub fn manual_workflows(root: &std::path::Path, kind: Kind) -> Vec<Workflow> {
+    let mut folders = workflow_folders(kind).iter().map(|folder| root.join(folder));
+    let Some(entries) = folders.find_map(|folder| std::fs::read_dir(folder).ok()) else {
         return Vec::new();
     };
     let mut workflows: Vec<Workflow> = entries
@@ -376,6 +389,24 @@ mod tests {
         assert_eq!(workflow("ci.yml", commented), None);
         let unnamed = "on: [push, workflow_dispatch]\njobs:\n  build:\n    name: Build\n";
         assert_eq!(workflow("ci.yml", unnamed).map(|w| w.name), Some("ci.yml".into()));
+    }
+
+    #[test]
+    fn a_service_takes_its_own_workflow_folder_before_githubs() {
+        let root = ide_core::testing::scratch("ci-workflow-folders");
+        let add = |folder: &str, file: &str| {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+            std::fs::write(root.join(folder).join(file), "on: workflow_dispatch\n").unwrap();
+        };
+        let files = |kind| -> Vec<String> { manual_workflows(&root, kind).into_iter().map(|w| w.file).collect() };
+        add(".github/workflows", "hub.yml");
+        assert_eq!(files(Kind::Forgejo), ["hub.yml"]);
+        add(".gitea/workflows", "tea.yml");
+        add(".forgejo/workflows", "jo.yml");
+        assert_eq!(files(Kind::GitHub), ["hub.yml"]);
+        assert_eq!(files(Kind::Gitea), ["tea.yml"]);
+        assert_eq!(files(Kind::Forgejo), ["jo.yml"]);
+        assert!(files(Kind::GitLab).is_empty());
     }
 
     #[test]

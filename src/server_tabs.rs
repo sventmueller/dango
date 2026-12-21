@@ -6,6 +6,7 @@
 //! shows locked until they trust it (E441).
 
 mod apply;
+mod closes;
 pub(crate) mod plan;
 mod terminals;
 mod there;
@@ -23,6 +24,7 @@ use ide_wire::{Event, TabEntry, TabList};
 use crate::context::AppContext;
 use crate::window::WindowController;
 
+pub(crate) use closes::{closing, keep_before};
 use plan::Closing;
 pub(crate) use plan::{Local, SERVED};
 #[cfg(feature = "selftest")]
@@ -63,7 +65,9 @@ pub(crate) struct ServerTabs {
     /// The key under which each terminal view without a tab opens its terminal, until the server told what came of it.
     apart: RefCell<std::collections::HashMap<u64, String>>,
     /// Whether the closes kept on disk were read (C11).
-    closes_read: Cell<bool>,
+    closes_loaded: Cell<bool>,
+    /// A read of the close journal or its retry is on the way.
+    closes_reading: Cell<bool>,
     /// The closes on their way to a server.
     closes_sending: RefCell<HashSet<Closing>>,
 }
@@ -110,12 +114,10 @@ fn keeping(cx: &AppContext) -> Option<Arc<Client>> {
     cx.server().client().filter(|client| client.keeps_tabs())
 }
 
-/// The app's server connected: the Mac follows its list from now on, the closes it kept first.
+/// The app's server connected: the Mac follows its list from now on.
 pub(crate) fn connected(cx: &AppContext) {
     cx.server_tabs().reading.set(false);
-    if !read_closes(cx) {
-        read(cx);
-    }
+    read(cx);
 }
 
 /// The key the Mac's tab `local` opens its server tab under: the one an earlier try made, else, for an agent tab, one
@@ -171,6 +173,9 @@ fn read(cx: &AppContext) {
     let Some(client) = keeping(cx) else {
         return;
     };
+    if !closes::loaded(cx) {
+        return;
+    }
     let tabs = cx.server_tabs();
     if tabs.reading.get() || tabs.busy.get() > 0 {
         tabs.due.set(true);
@@ -183,6 +188,9 @@ fn read(cx: &AppContext) {
     let client_of = Arc::clone(&client);
     let then = crate::server_agents::on_main(move |(lists, sessions): Read<Vec<TabList>>| {
         back.with(|cx| {
+            if !keeping(cx).is_some_and(|current| Arc::ptr_eq(&current, &client_of)) {
+                return;
+            }
             let tabs = cx.server_tabs();
             if let Some(sessions) = sessions {
                 crate::server_agents::listed(cx, None, &sessions);
@@ -198,12 +206,20 @@ fn read(cx: &AppContext) {
             }
         });
     });
-    crate::server_link::off_main(move || {
-        then((
-            client.tabs(None, ASK).ok(),
-            client.session_list(ASK).ok().map(|list| list.sessions),
-        ))
-    });
+    ide_core::thread::detach_answering(
+        "server-tab-list",
+        then,
+        move |then| {
+            then((
+                client.tabs(None, ASK).ok(),
+                client.session_list(ASK).ok().map(|list| list.sessions),
+            ));
+        },
+        |then, error| {
+            ide_core::diag::report("reading the server's tabs", error);
+            then((None, None));
+        },
+    );
 }
 
 /// The windows of `folder` that are open.
@@ -227,107 +243,9 @@ pub(crate) fn local_of(controller: &WindowController, tab: ide_ui_common::worksp
     crate::terminal::of_document(controller, tab).map(|view| Local::Terminal(view.id()))
 }
 
-/// Document `tab` of `controller`'s window closes: the server's tab it showed closes on every device (E438), unless
-/// the app quits, when the server keeps it for the next launch.
-pub(crate) fn closing(controller: &WindowController, tab: ide_ui_common::workspace_host::TabId) {
-    let cx = controller.context();
-    if crate::session::is_quitting(cx) {
-        return;
-    }
-    let Some(local) = local_of(controller, tab) else {
-        return;
-    };
-    close_kept(cx, &local);
-}
-
-/// Closes the server's tab `local` showed, if it showed one: the close is kept on disk and sent until the server's list
-/// lacks the tab, so one the server did not take is sent again on the next connection (C11).
-fn close_kept(cx: &AppContext, local: &Local) {
-    let tabs = cx.server_tabs();
-    let Some(id) = tabs.tab_of(local) else {
-        return;
-    };
-    let server = tabs.hosted.borrow_mut().remove(&id);
-    let closing = {
-        let mut kept = tabs.kept.borrow_mut();
-        kept.bound.remove(&id);
-        kept.titles.remove(&id);
-        let closing = Closing {
-            server,
-            workspace: kept.workspace_of(&id).unwrap_or_default(),
-            id,
-        };
-        kept.closing.insert(closing.clone());
-        closing
-    };
-    save_closes(cx);
-    send_close(cx, closing);
-}
-
-/// Sends `closing` to its server unless it is on its way; a server that took it, or knows no such tab, is done with
-/// it, which forgets a close whose workspace the Mac did not know at once. One the server could not keep goes again with
-/// its next list.
-fn send_close(cx: &AppContext, closing: Closing) {
-    let tabs = cx.server_tabs();
-    if !tabs.closes_sending.borrow_mut().insert(closing.clone()) {
-        return;
-    }
-    let client = match &closing.server {
-        Some(bin) => crate::server_agents::host_client(cx, bin),
-        None => cx.server().client(),
-    };
-    let Some(client) = client else {
-        tabs.closes_sending.borrow_mut().remove(&closing);
-        return;
-    };
-    let back = cx.back();
-    let sent = closing.clone();
-    let then = crate::server_agents::on_main(move |taken: bool| {
-        back.with(|cx| {
-            let tabs = cx.server_tabs();
-            tabs.closes_sending.borrow_mut().remove(&sent);
-            if taken && sent.workspace.is_empty() && tabs.kept.borrow_mut().closing.remove(&sent) {
-                // A list asked for before the server took the close still shows the tab.
-                tabs.epoch.set(tabs.epoch.get() + 1);
-                save_closes(cx);
-            }
-        });
-    });
-    crate::server_link::off_main(move || {
-        let taken = match client.close_tab(&closing.id, ASK) {
-            Ok(()) => true,
-            Err(error) => {
-                ide_core::diag::report("closing a tab on the server", error.to_string());
-                is_settled(&error)
-            }
-        };
-        then(taken);
-    });
-}
-
-/// Whether a close that failed with `error` would fail so again.
-fn is_settled(error: &ide_server::AskError) -> bool {
-    matches!(error, ide_server::AskError::Refused(why) if !why.passing && !why.is(ide_wire::refusal::FAILED))
-}
-
-/// Sends again the closes of `server` whose tab its `lists` still show, and those whose workspace the Mac did not know.
-fn resend_closes(cx: &AppContext, server: Option<&std::path::Path>, lists: &[TabList]) {
-    let due = cx.server_tabs().kept.borrow().due_closes(server, lists);
-    for closing in due {
-        send_close(cx, closing);
-    }
-}
-
-/// `server` lost the tabs it kept and starts its list anew (C16): the Mac's tabs it showed are no longer bound, so they
-/// are registered again rather than closed, and the closes it had not taken are moot.
-fn renewed(cx: &AppContext, server: Option<&std::path::Path>) {
-    cx.server_tabs().renew(server);
-    save_closes(cx);
-}
-
 impl ServerTabs {
     /// Lets go of what `server`, which lost the tabs it kept, bound and had to close (C16).
-    pub(crate) fn renew(&self, server: Option<&std::path::Path>) {
+    pub(crate) fn renew(&self, server: Option<&std::path::Path>) -> Vec<Closing> {
         let of_server: Vec<String> = {
             let hosted = self.hosted.borrow();
             (self.kept.borrow().bound.keys())
@@ -340,7 +258,7 @@ impl ServerTabs {
             kept.bound.remove(id);
             kept.titles.remove(id);
         }
-        kept.closing.retain(|closing| closing.server.as_deref() != server);
+        kept.remove_closes(|closing| closing.server.as_deref() == server)
     }
 
     /// What the Mac keeps of the server's tabs, for the fault test that follows them as the app does (E435).
@@ -348,45 +266,6 @@ impl ServerTabs {
     pub(crate) fn kept(&self) -> std::cell::RefMut<'_, plan::Kept> {
         self.kept.borrow_mut()
     }
-}
-
-/// Where the closes the servers have not taken yet are kept.
-fn closes_file() -> PathBuf {
-    ide_core::paths::data_dir().join("server-tab-closes.json")
-}
-
-/// Writes the closes the servers have not taken yet, in order on the disk lane.
-fn save_closes(cx: &AppContext) {
-    let mut closes: Vec<Closing> = cx.server_tabs().kept.borrow().closing.iter().cloned().collect();
-    closes.sort_by(|a, b| (&a.workspace, &a.id).cmp(&(&b.workspace, &b.id)));
-    let written = ide_core::lane::DISK.try_run(move || {
-        if let Err(error) = ide_core::atomic_write::write_json(&closes_file(), &closes) {
-            ide_core::diag::report("keeping the tabs to close", error.to_string());
-        }
-    });
-    if written.is_err() {
-        ide_core::diag::report("keeping the tabs to close", "the disk lane is full");
-    }
-}
-
-/// Reads the closes kept from before, once, off the main thread, then reads the lists; whether it went to read them.
-fn read_closes(cx: &AppContext) -> bool {
-    let tabs = cx.server_tabs();
-    if tabs.closes_read.replace(true) {
-        return false;
-    }
-    let back = cx.back();
-    let then = crate::server_agents::on_main(move |closes: Vec<Closing>| {
-        back.with(|cx| {
-            cx.server_tabs().kept.borrow_mut().closing.extend(closes);
-            read(cx);
-        });
-    });
-    let asked = ide_core::lane::DISK.try_run(move || {
-        let closes = ide_core::atomic_write::read_json::<Vec<Closing>>(&closes_file());
-        then(closes.ok().flatten().unwrap_or_default());
-    });
-    asked.is_ok()
 }
 
 /// How the agent tab of thread `thread` starts its session of `agent` in `folder`: as the server's tab it shows, as a
@@ -444,26 +323,4 @@ fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf, fill: impl
     crate::window::workspaces::open_behind(cx, mtm, folder, fill);
     cx.server_tabs().opening.borrow_mut().remove(workspace);
     read(cx);
-}
-
-#[cfg(test)]
-mod tests {
-    use ide_server::AskError;
-    use ide_wire::{Refusal, refusal};
-
-    use super::is_settled;
-
-    #[test]
-    fn a_close_the_server_could_not_keep_is_not_settled() {
-        let refused = |code| AskError::Refused(Refusal::coded(code, "why"));
-        assert!(is_settled(&refused(refusal::GONE)));
-        for error in [
-            refused(refusal::FAILED),
-            refused(refusal::BUSY),
-            AskError::Expired,
-            AskError::Closed,
-        ] {
-            assert!(!is_settled(&error), "{error}");
-        }
-    }
 }

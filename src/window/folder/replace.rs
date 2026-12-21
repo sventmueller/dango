@@ -94,6 +94,14 @@ impl Folder<'_> {
     /// with its own layout in the tab in front; the other tabs close. Closing a document ends its terminal or agent
     /// session.
     fn replace_project(&self, folder: PathBuf) {
+        let controller = self.controller;
+        let target = folder.clone();
+        let ids = controller.tab_ids().into_iter().map(|id| (controller, id));
+        if !crate::server_tabs::keep_before(controller, ids, move |controller| {
+            controller.folder().replace_project(target);
+        }) {
+            return;
+        }
         layout::save(self.controller);
         crate::editor::discard_changes(self.controller);
         self.controller.clear_tabs();

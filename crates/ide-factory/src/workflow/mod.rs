@@ -8,6 +8,7 @@ pub mod edit;
 mod read;
 pub mod recurring;
 pub mod rules;
+pub mod services;
 
 use std::collections::BTreeMap;
 
@@ -17,6 +18,7 @@ use toml_edit::{Document, DocumentMut, Item, TableLike};
 pub use defaults::UserDefaults;
 pub use read::Expected;
 use read::{Reader, join};
+pub use services::TestService;
 
 use crate::budget::{Budget, Budgets};
 use crate::limits::{Limit, Limits};
@@ -186,6 +188,7 @@ pub struct Workflow {
     network: Vec<String>,
     sockets: Vec<String>,
     sandbox: Option<GateSandbox>,
+    services: Vec<TestService>,
     location: Option<WorktreeLocation>,
     copy: Vec<String>,
     setup: Option<String>,
@@ -224,7 +227,7 @@ impl Workflow {
         self.images.as_deref()
     }
 
-    /// Hosts gates and agents may reach (E173, E187).
+    /// Hosts gates may reach (E187); agents get no network (E491).
     pub fn network(&self) -> &[String] {
         &self.network
     }
@@ -237,6 +240,11 @@ impl Workflow {
     /// How tightly the gate sandbox holds gates, when the file says.
     pub fn sandbox(&self) -> Option<GateSandbox> {
         self.sandbox
+    }
+
+    /// The test services every gate command gets (E492).
+    pub fn services(&self) -> &[TestService] {
+        &self.services
     }
 
     /// Where worktrees lie, when the file says.
@@ -456,7 +464,7 @@ fn read_gates(r: &mut Reader<'_>, gates: &dyn TableLike, workflow: &mut Workflow
     r.known(
         gates,
         "gates",
-        &["command", "env", "images", "network", "sockets", "sandbox"],
+        &["command", "env", "images", "network", "sockets", "sandbox", "service"],
     );
     for item in r.tables(gates, "gates", "command") {
         let Some(table) = item.as_table_like() else { continue };
@@ -496,10 +504,7 @@ fn read_gates(r: &mut Reader<'_>, gates: &dyn TableLike, workflow: &mut Workflow
     if let Some(env) = r.table(gates, "gates", "env") {
         for (name, _) in env.iter() {
             let path = join("gates.env", name);
-            let valid = !name.is_empty()
-                && !name.starts_with(|c: char| c.is_ascii_digit())
-                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-            if !valid {
+            if !is_variable_name(name) {
                 let span = env.get(name).and_then(Item::span);
                 r.error(
                     &path,
@@ -528,6 +533,13 @@ fn read_gates(r: &mut Reader<'_>, gates: &dyn TableLike, workflow: &mut Workflow
     workflow.sandbox = r
         .word(gates, "gates", "sandbox", &["strict", "relaxed", "off"])
         .and_then(GateSandbox::of_key);
+    workflow.services = services::read(r, gates);
+}
+
+fn is_variable_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 fn read_worktree(r: &mut Reader<'_>, worktree: &dyn TableLike, workflow: &mut Workflow) {

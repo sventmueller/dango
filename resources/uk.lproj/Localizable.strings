@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Читання запусків…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token із доступом на читання до Actions, а для перезапуску й скасування — із доступом на запис. Програма надсилає його лише на {} і зберігає у вʼязці.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token з областю read_api, а для перезапуску й скасування — api. Програма надсилає його лише на {} і зберігає у вʼязці.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token з областями read:user, read:repository, read:issue, а для перезапуску й скасування — write:repository, write:issue. Програма надсилає його лише на {} і зберігає у вʼязці.";
 "Fehlgeschlagene Jobs neu starten" = "Перезапустити невдалі завдання";
 "Für diesen Commit gibt es keine Läufe." = "Для цього коміту немає запусків.";
 "Im Browser anmelden" = "Увійти через браузер";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Перезапустити всі завдання";
 "Deployment freigeben" = "Схвалити deployment";
 "Entwurf" = "Чернетка";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub запустить вибраний робочий процес зі станом {} на {}; те, що є лише локально, не ввійде в запуск.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} запустить вибраний робочий процес зі станом {} на {}; те, що є лише локально, не ввійде в запуск.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab створить новий конвеєр для стану {} на {}; те, що є лише локально, не ввійде в запуск.";
 "Issues" = "Issues";
 "Job neu starten" = "Перезапустити завдання";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "у черзі: перенесення в {} після попереднього замовлення";
 "Abnehmen und Branch behalten" = "Прийняти й зберегти гілку";
 "Merge Request anlegen" = "Створити merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Відкриває сторінку нового merge request у вкладці браузера. Спершу зробіть push гілки самі; програма нічого не записує в GitHub чи GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Відкриває сторінку нового merge request у вкладці браузера. Спершу зробіть push гілки самі; програма нічого не записує в GitHub, GitLab, Forgejo чи Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Файл робочого процесу сам створює повторювані замовлення: {}";
 "„{}“ ({})" = "«{}» ({})";
 "täglich" = "щодня";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Робить push гілки з вашими обліковими даними, створює merge request із підсумком звіту про перевірку й коментує issue замовлення. Перед цим gitleaks перевіряє все, що виходить назовні.";
 "Das Remote des Ordners wird noch geprüft …" = "Перевірка віддаленого репозиторію папки…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Папка не має віддаленого репозиторію на GitHub чи GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Папка не має віддаленого репозиторію на GitHub, GitLab, Forgejo чи Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Для {} немає токена. Увійдіть на панелі CI; GitLab потребує області «api».";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Токену {} бракує прав на запис: на GitHub — для pull requests та issues, на GitLab — області «api».";
 "Dem Token von {} fehlt das Recht „{}“." = "Токену {} бракує права «{}».";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Працює, коли готовий другий виробник.";
 "Mitkopieren" = "Копіювати також";
 "Pfad-Abhängigkeiten: {}" = "Залежності за шляхом: {}";
+"Testdienste: {}" = "Тестові служби: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Тестова служба «{}» не запустилася: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Тестовим службам потрібен Docker, якого тут немає.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "У Linux команди перевірки досягають своїх тестових служб лише з доступом до мережі (gates.network).";
 "Probelauf" = "Пробний запуск";
 "Probelauf bestanden in {}" = "Пробний запуск пройдено за {}";
 "Probelauf bestanden: {} Tests in {}" = "Пробний запуск пройдено: тестів — {}, час — {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Рядки нові або змінені після останнього коміту; посилання показало б інший текст.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Гілка не має upstream, і немає віддаленого репозиторію «origin».";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Коміт ще не опубліковано на {}. Після push посилання можна буде скопіювати.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Невідомо, як побудовано вебсторінки {}. Для власного сервера GitHub або GitLab допоможе правило хоста в параметрах CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Невідомо, як побудовано вебсторінки {}. Для власного сервера GitHub, GitLab, Forgejo або Gitea допоможе правило хоста в параметрах CI.";
 "Task ausführen …" = "Виконати задачу…";
 "Letzten Task wiederholen" = "Повторити останню задачу";
 "Task suchen" = "Знайти задачу";

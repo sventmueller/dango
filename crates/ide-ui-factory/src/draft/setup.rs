@@ -29,6 +29,7 @@ pub(super) struct SetupView {
     pub(super) commands: Retained<NSStackView>,
     pub(super) copies: Retained<NSStackView>,
     dependencies: Retained<NSTextField>,
+    pub(super) services: Retained<NSTextField>,
     pub(super) sandbox: Retained<NSPopUpButton>,
     roles: Retained<NSTextField>,
     trial: Retained<NSTextField>,
@@ -55,6 +56,7 @@ impl SetupView {
         let commands = ui::column(mtm, space::XS);
         let copies = ui::column(mtm, space::XS);
         let dependencies = ui::note(mtm, "", NARROWEST);
+        let services = ui::note(mtm, "", NARROWEST);
         let sandbox = NSPopUpButton::new(mtm);
         for level in GateSandbox::ALL {
             sandbox.addItemWithTitle(&ns(gate_sandbox_words(level)));
@@ -83,6 +85,7 @@ impl SetupView {
             &*commands as &NSView,
             &copies,
             &dependencies,
+            &services,
             &level,
             &roles,
             &trial,
@@ -98,6 +101,7 @@ impl SetupView {
             commands,
             copies,
             dependencies,
+            services,
             sandbox,
             roles,
             trial,
@@ -219,6 +223,9 @@ impl SetupView {
         self.dependencies
             .setStringValue(&ns(&tf("Pfad-Abhängigkeiten: {}", &[&dependencies])));
         self.dependencies.setHidden(dependencies.is_empty());
+        let services = setup.services().join(", ");
+        self.services.setStringValue(&ns(&tf("Testdienste: {}", &[&services])));
+        self.services.setHidden(services.is_empty());
         let roles = chain.map_or_else(
             || t("Kein Builder ist bereit.").to_string(),
             |c| tf("Agenten: {}", &[c]),

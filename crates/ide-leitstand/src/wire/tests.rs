@@ -86,6 +86,12 @@ fn a_forge_and_an_account_cross_without_the_keychain() {
         (crossed.remote.as_str(), crossed.token.as_deref()),
         ("origin", Some("t"))
     );
+    let own_server = ide_ci::candidates("git@codeberg.org:acme/widget.git", &[]).remove(0);
+    let mut crossed = across(&Forge::of("origin".into(), &own_server, None));
+    assert_eq!(crossed.forge(), own_server);
+    crossed.kind = None;
+    crossed.gitlab = true;
+    assert_eq!(crossed.forge().kind, ide_ci::Kind::GitLab, "as an older peer says it");
     let harness = ide_session::accounts::Harness::Claude;
     let own = ide_session::accounts::Account::own("Eigenes", harness);
     let chosen = ide_session::accounts::Chosen {

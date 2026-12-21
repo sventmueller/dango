@@ -11,7 +11,7 @@ use ide_process::Supervisor;
 
 use ide_ui_common::util::main_soon;
 
-/// Hosts whose name does not say which service runs there, as `host[:port][/prefix]=github|gitlab`. Only the user
+/// Hosts whose name does not say which service runs there, as `host[:port][/prefix]=service`. Only the user
 /// sets them: a project could otherwise send a token elsewhere.
 pub const CI_HOSTS: Key<Vec<String>> = Key::user("ciHosts", ide_core::settings::Sharing::Shared, Vec::new);
 

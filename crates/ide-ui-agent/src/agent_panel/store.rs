@@ -295,16 +295,15 @@ fn apply(changes: Vec<Change>) -> Option<BTreeSet<String>> {
     for change in changes {
         match change {
             Change::Record {
-                entry,
+                mut entry,
                 subscription,
                 title,
             } => {
-                let index = index_of(&mut index);
-                let id = entry.id.clone();
-                let _ = index.record_entry(entry, subscription);
+                // One write, as a panel that reads between two would list the thread's own title.
                 if let Some(title) = title {
-                    let _ = index.rename(&id, &title);
+                    entry.title = title;
                 }
+                let _ = index_of(&mut index).record_entry(entry, subscription);
             }
             Change::Rename(id, title) => {
                 let _ = index_of(&mut index).rename(&id, &title);

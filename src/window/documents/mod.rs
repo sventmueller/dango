@@ -336,6 +336,9 @@ impl WindowController {
     /// window with its last tab.
     pub(crate) fn close_tab_now(&self, id: TabId) {
         let Some(tab) = self.tab_of_document(id) else { return };
+        if !crate::server_tabs::keep_before(self, [(self, id)], move |controller| controller.close_tab_now(id)) {
+            return;
+        }
         let split = tab.panes.is_split();
         self.forget_document(&tab, id);
         if split && !tab.panes.is_split() && self.current_tab().is_some_and(|current| Rc::ptr_eq(&current, &tab)) {
@@ -360,7 +363,8 @@ impl WindowController {
 
     /// Takes the document `id` out of `tab` and tells what showed it that it closes.
     pub(super) fn forget_document(&self, tab: &TabWindow, id: TabId) {
-        self.ivars().documents.restored.pending.borrow_mut().remove(&id);
+        let restored = self.ivars().documents.restored.pending.borrow_mut().remove(&id);
+        drop(restored);
         crate::editor::closing(self, id);
         crate::preview::closing(self, id);
         crate::debug::closing(self, id);

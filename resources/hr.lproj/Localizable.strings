@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Čitanje pokretanja…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Osobni pristupni token s pristupom za čitanje za Actions, a za ponovno pokretanje i otkazivanje s pristupom za pisanje. Aplikacija ga šalje samo na {} i čuva ga u privjesku ključeva.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Osobni pristupni token s opsegom read_api, a za ponovno pokretanje i otkazivanje api. Aplikacija ga šalje samo na {} i čuva ga u privjesku ključeva.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Osobni pristupni token s opsezima read:user, read:repository, read:issue, a za ponovno pokretanje i otkazivanje write:repository, write:issue. Aplikacija ga šalje samo na {} i čuva ga u privjesku ključeva.";
 "Fehlgeschlagene Jobs neu starten" = "Ponovno pokreni neuspjele poslove";
 "Für diesen Commit gibt es keine Läufe." = "Za ovaj commit nema pokretanja.";
 "Im Browser anmelden" = "Prijava putem preglednika";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Ponovno pokreni sve poslove";
 "Deployment freigeben" = "Odobri deployment";
 "Entwurf" = "Skica";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub pokreće odabrani tijek rada sa stanjem grane {} na {}; ono što postoji samo lokalno ne ulazi u pokretanje.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} pokreće odabrani tijek rada sa stanjem grane {} na {}; ono što postoji samo lokalno ne ulazi u pokretanje.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab stvara novi cjevovod za stanje grane {} na {}; ono što postoji samo lokalno ne ulazi u pokretanje.";
 "Issues" = "Issues";
 "Job neu starten" = "Ponovno pokreni posao";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "u redu čekanja: preuzimanje u {} nakon prethodnog radnog naloga";
 "Abnehmen und Branch behalten" = "Prihvati i zadrži granu";
 "Merge Request anlegen" = "Izradi merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Otvara stranicu za novi merge request u kartici preglednika. Najprije sami napravite push grane; aplikacija ništa ne zapisuje na GitHub ili GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Otvara stranicu za novi merge request u kartici preglednika. Najprije sami napravite push grane; aplikacija ništa ne zapisuje na GitHub, GitLab, Forgejo ili Giteu.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Datoteka tijeka rada sama stvara ponavljajuće radne naloge: {}";
 "„{}“ ({})" = "“{}” ({})";
 "täglich" = "svakodnevno";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Radi push grane s vašim pristupnim podacima, izrađuje merge request sa sažetkom izvješća o provjeri i komentira issue radnog naloga. Prije toga gitleaks provjerava sve što izlazi.";
 "Das Remote des Ordners wird noch geprüft …" = "Provjera udaljenog repozitorija mape…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Mapa nema udaljeni repozitorij na GitHubu ni GitLabu.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Mapa nema udaljeni repozitorij na GitHubu, GitLabu, Forgeju ni Gitei.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Za {} nema tokena. Prijavite se u oknu CI; GitLab treba opseg “api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Tokenu za {} nedostaju prava pisanja: na GitHubu za pull requestove i issuee, na GitLabu opseg “api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "Tokenu za {} nedostaje pravo “{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Pokreće se kada je spreman drugi proizvođač.";
 "Mitkopieren" = "Kopiraj i ovo";
 "Pfad-Abhängigkeiten: {}" = "Ovisnosti putanja: {}";
+"Testdienste: {}" = "Testne usluge: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Testna usluga „{}“ nije se pokrenula: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Testne usluge trebaju Docker, koji ovdje nedostaje.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Na Linuxu naredbe provjere dolaze do svojih testnih usluga samo uz pristup mreži (gates.network).";
 "Probelauf" = "Probno pokretanje";
 "Probelauf bestanden in {}" = "Probno pokretanje uspjelo za {}";
 "Probelauf bestanden: {} Tests in {}" = "Probno pokretanje uspjelo: testova {} za {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Retci su novi ili promijenjeni od zadnjeg commita; poveznica bi prikazala drugačiji tekst.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Grana nema upstream, a ne postoji ni udaljeni repozitorij “origin”.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit još nije objavljen na {}. Nakon pusha poveznica se može kopirati.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nije poznato kako su građene web stranice za {}. Za vlastiti GitHub ili GitLab poslužitelj pomaže pravilo hosta u postavkama CI-ja.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nije poznato kako su građene web stranice za {}. Za vlastiti GitHub, GitLab, Forgejo ili Gitea poslužitelj pomaže pravilo hosta u postavkama CI-ja.";
 "Task ausführen …" = "Pokreni zadatak…";
 "Letzten Task wiederholen" = "Ponovno pokreni zadnji zadatak";
 "Task suchen" = "Pretraži zadatke";

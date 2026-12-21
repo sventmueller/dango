@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "正在读取运行…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "一个对 Actions 有读取权限的 Personal Access Token；重新运行和取消需要写入权限。此 App 只会把它发送到 {}，并将其保存在钥匙串中。";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "一个具有 read_api 范围的 Personal Access Token；重新运行和取消需要 api 范围。此 App 只会把它发送到 {}，并将其保存在钥匙串中。";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "一个具有 read:user, read:repository, read:issue 范围的 Personal Access Token；重新运行和取消需要 write:repository, write:issue 范围。此 App 只会把它发送到 {}，并将其保存在钥匙串中。";
 "Fehlgeschlagene Jobs neu starten" = "重新运行失败的作业";
 "Für diesen Commit gibt es keine Läufe." = "此提交没有运行。";
 "Im Browser anmelden" = "通过浏览器登录";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "重新运行所有作业";
 "Deployment freigeben" = "批准 Deployment";
 "Entwurf" = "草稿";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub 将以 {} 在 {} 上的状态启动所选工作流；仅存在于本地的内容不会包含在内。";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} 将以 {} 在 {} 上的状态启动所选工作流；仅存在于本地的内容不会包含在内。";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab 将为 {} 在 {} 上的状态创建新的流水线；仅存在于本地的内容不会包含在内。";
 "Issues" = "Issue";
 "Job neu starten" = "重新运行作业";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "排队中：在前一个工单之后并入 {}";
 "Abnehmen und Branch behalten" = "验收并保留分支";
 "Merge Request anlegen" = "创建 Merge Request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "在浏览器标签页中打开新建 Merge Request 的页面。请先自行推送分支；此 App 不会向 GitHub 或 GitLab 写入任何内容。";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "在浏览器标签页中打开新建 Merge Request 的页面。请先自行推送分支；此 App 不会向 GitHub、GitLab、Forgejo 或 Gitea 写入任何内容。";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "工作流文件会自行创建定期工单：{}";
 "„{}“ ({})" = "“{}”（{}）";
 "täglich" = "每天";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge Request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "使用你的访问凭证推送分支，创建附有测试报告摘要的 Merge Request，并在工单的 Issue 中发表评论。在此之前，gitleaks 会检查所有外发内容。";
 "Das Remote des Ordners wird noch geprüft …" = "正在检查文件夹的远程仓库…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "此文件夹在 GitHub 或 GitLab 上没有远程仓库。";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "此文件夹在 GitHub、GitLab、Forgejo 或 Gitea 上没有远程仓库。";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "没有 {} 的 Token。请在 CI 面板中登录；GitLab 需要“api”范围。";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "{} 的 Token 缺少写入权限：GitHub 需要 Pull Request 和 Issue 的写入权限，GitLab 需要“api”范围。";
 "Dem Token von {} fehlt das Recht „{}“." = "{} 的 Token 缺少“{}”权限。";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "第二家厂商就绪时运行。";
 "Mitkopieren" = "一并拷贝";
 "Pfad-Abhängigkeiten: {}" = "路径依赖：{}";
+"Testdienste: {}" = "测试服务：{}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "测试服务“{}”未启动：{}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "测试服务需要 Docker，但此处没有。";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "在 Linux 上，检查命令只有在可访问网络（gates.network）时才能连接到其测试服务。";
 "Probelauf" = "试运行";
 "Probelauf bestanden in {}" = "试运行已通过，用时 {}";
 "Probelauf bestanden: {} Tests in {}" = "试运行已通过：{} 个测试，用时 {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "这些行自上次提交以来是新增或已更改的；链接会显示不同的文本。";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "此分支没有上游，也没有名为“origin”的远程仓库。";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "此提交尚未发布到 {}。推送后即可拷贝链接。";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "尚不清楚 {} 的网页结构。对于自建的 GitHub 或 GitLab 服务器，可在 CI 设置中添加主机规则。";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "尚不清楚 {} 的网页结构。对于自建的 GitHub、GitLab、Forgejo 或 Gitea 服务器，可在 CI 设置中添加主机规则。";
 "Task ausführen …" = "运行任务…";
 "Letzten Task wiederholen" = "再次运行上一个任务";
 "Task suchen" = "搜索任务";

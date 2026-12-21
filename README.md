@@ -144,7 +144,7 @@ Before each prompt Dango keeps a checkpoint, as a commit under `refs/ide-checkpo
 
 The Software Factory (⌘9) carries out work orders: a goal with criteria you can check, written by hand or taken from an issue with **Turn into Work Order** in the CI panel. **File › New Work Order…** opens a draft, which takes files, pictures and text, checked for secrets first. With planning, a planner writes the specification, may ask you questions or split the goal into two to eight sub-orders, and you approve it; directly, the builder starts at once. Agents in fixed roles, planner, builder, reviewer and helper, work in a git worktree of their own, and the project's checks and the reviewer run before you see the result.
 
-The work order's tab shows what runs now, the diff with accept and discard per hunk, and the test report. You accept the result, and only then is it merged; on request the factory pushes the branch, opens a pull or merge request and comments on the issue, after gitleaks found no secret. The first work order in a project sets the factory up with a trial run, and only a green one writes `.dango/factory.toml`. **Settings › Software Factory** sets the budget per work order, how many run at once, and whether paused ones resume after a restart.
+The work order's tab shows what runs now, the diff with accept and discard per hunk, and the test report. You accept the result, and only then is it merged; on request the factory pushes the branch, opens a pull or merge request and comments on the issue, after gitleaks found no secret. Checks that need a database name its container image in `.dango/factory.toml` ([example](docs/phase-17.md#nachtrag-projekte-mit-testdatenbank)); Dango starts one per check with Docker and removes it afterwards, and the builder can ask for a check while it works. The first work order in a project sets the factory up with a trial run, and only a green one writes `.dango/factory.toml`. **Settings › Software Factory** sets the budget per work order, how many run at once, and whether paused ones resume after a restart.
 
 ## iPhone app
 
@@ -244,14 +244,14 @@ The Git panel stages and discards files or single hunks, commits, commits and pu
 
 ## CI
 
-GitHub Actions and GitLab CI, also GitHub Enterprise Server and self-managed GitLab:
+GitHub Actions, GitLab CI and the Actions of Forgejo and Gitea, on github.com, gitlab.com, codeberg.org, gitea.com and servers of your own:
 
 - runs, jobs and logs of the current branch;
-- re-running failed jobs, a single job or, on GitHub, a whole run; starting manual jobs or approving waiting deployments; starting a new pipeline or a workflow that may be started by hand; cancelling;
+- re-running failed jobs, a single job or, except on GitLab, a whole run; starting manual jobs or approving waiting deployments; starting a new pipeline or a workflow that may be started by hand; cancelling;
 - the open pull requests or merge requests and the issues, which open in the browser tab;
 - a failed job's log handed to an agent, marked as text from outside.
 
-The token comes from the keychain, `gh` or `glab`, the login shell's environment, or one you enter in **Settings › CI**.
+The token comes from the keychain, `gh` or `glab`, the login shell's environment, or one you enter in the CI panel. Forgejo and Gitea take a token with the scopes `read:user`, `read:repository` and `read:issue`, and `write:repository` and `write:issue` to re-run, cancel and publish. **Settings › CI** says which service runs on a host whose name does not tell. A server too old for the API for runs shows its pull requests and issues without runs.
 
 ## Containers
 

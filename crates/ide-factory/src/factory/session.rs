@@ -100,10 +100,6 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        if !self.rules.network().is_empty() && !self.rules.gates_confirmed() {
-            self.ledger.wait(cx, id, WaitReason::GateCommandsChanged);
-            return;
-        }
         let capabilities = self.supply.agents.get(&choice.entry.agent).map_or_else(
             || crate::routing::Capabilities::of(&choice.entry.agent),
             |s| s.capabilities,
@@ -124,7 +120,6 @@ impl Factory {
             frozen: order.work().frozen().unwrap_or_default().to_string(),
             read_only: role.reads_only(),
             subagents: capabilities.reports_subagents,
-            network: self.rules.network().to_vec(),
             tools: self.rules.tools(role).to_vec(),
             budget_usd,
             checkpoint_thread: id.checkpoint_thread(role),

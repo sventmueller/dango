@@ -11,4 +11,7 @@ pub(crate) enum Tie {
 
 /// Each new field or variant by its type and its name as `shape.json` has them, and each further type of a field's values
 /// as `name: type`.
-pub(crate) const ADDED: &[(&str, &str, Tie)] = &[];
+pub(crate) const ADDED: &[(&str, &str, Tie)] = &[
+    // An older server takes Forgejo and Gitea for GitHub: its requests go to the same host, which refuses what it lacks.
+    ("Forge", "kind", Tie::Skippable),
+];

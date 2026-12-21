@@ -63,6 +63,9 @@ pub struct CommandOutcome {
     pub excerpt: String,
     /// Pictures it wrote to its own folder outside the worktree (C69).
     pub images: Vec<String>,
+    /// The command never ran, as a test service did not start; the excerpt says why (E492).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub services_failed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

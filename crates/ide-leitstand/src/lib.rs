@@ -8,6 +8,7 @@
 
 mod api;
 mod clock;
+mod desk;
 mod drafts;
 mod effects;
 mod freeze;
@@ -34,6 +35,7 @@ mod sessions;
 mod setups;
 mod siblings;
 mod store;
+mod test_services;
 mod trial;
 pub mod wire;
 
@@ -276,6 +278,13 @@ impl Leitstand {
         match delivery {
             Delivery::Input(root, kind) => match *kind {
                 InputKind::Rules(rules) if !self.folders.rules_differ(&root, &rules) => {}
+                InputKind::Rules(rules) => {
+                    if !rules.services().is_empty() {
+                        test_services::sweep_soon(self.bridge.services());
+                    }
+                    trial::rules_changed(self, &root, &rules);
+                    self.input(cx, &root, InputKind::Rules(rules));
+                }
                 InputKind::Agents(agents) => {
                     if let Some(folder) = self.folders.borrow_mut().get_mut(&root) {
                         folder.agents.clone_from(&agents);

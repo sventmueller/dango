@@ -344,8 +344,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
         let ours = rows
             .iter()
             .position(|(kind, open, t)| *kind == "AI" && !*open && *t == title);
-        let terminal = rows.iter().position(|(kind, _, _)| *kind == "CLI");
-        let (Some(ours), Some(terminal)) = (ours, terminal) else {
+        let Some(ours) = ours.filter(|_| rows.iter().any(|(kind, _, _)| *kind == "CLI")) else {
             return give_up_saying(
                 NAME,
                 "the panel lists the closed session and the terminal's",
@@ -367,8 +366,11 @@ fn reopen(root: PathBuf, key: AgentKey) {
             },
             move || {
                 let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
-                if let Some(controller) = controller_of(&root) {
-                    ide_ui_agent::agent_panel::open_session_row(&controller, terminal);
+                if let Some(controller) = controller_of(&root)
+                    && let Some(row) = ide_ui_agent::agent_panel::inspect(&controller)
+                        .and_then(|seen| seen.rows.iter().position(|(kind, _, _)| *kind == "CLI"))
+                {
+                    ide_ui_agent::agent_panel::open_session_row(&controller, row);
                 }
                 soon(
                     "the terminal's session opens with its conversation",

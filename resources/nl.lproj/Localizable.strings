@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Runs lezen…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Een personal access token met leestoegang tot Actions, met schrijftoegang om opnieuw uit te voeren en te annuleren. De app stuurt hem alleen naar {} en bewaart hem in de sleutelhanger.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Een personal access token met het bereik read_api, api om opnieuw uit te voeren en te annuleren. De app stuurt hem alleen naar {} en bewaart hem in de sleutelhanger.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Een personal access token met de bereiken read:user, read:repository, read:issue; write:repository, write:issue om opnieuw uit te voeren en te annuleren. De app stuurt hem alleen naar {} en bewaart hem in de sleutelhanger.";
 "Fehlgeschlagene Jobs neu starten" = "Voer mislukte jobs opnieuw uit";
 "Für diesen Commit gibt es keine Läufe." = "Er zijn geen runs voor deze commit.";
 "Im Browser anmelden" = "Log in met browser";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Voer alle jobs opnieuw uit";
 "Deployment freigeben" = "Keur deployment goed";
 "Entwurf" = "Concept";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub start de gekozen workflow met de stand van {} op {}; wat alleen lokaal staat, gaat niet mee.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} start de gekozen workflow met de stand van {} op {}; wat alleen lokaal staat, gaat niet mee.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab maakt een nieuwe pipeline aan voor de stand van {} op {}; wat alleen lokaal staat, gaat niet mee.";
 "Issues" = "Issues";
 "Job neu starten" = "Voer job opnieuw uit";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "in wachtrij: overname naar {} na de werkorder ervoor";
 "Abnehmen und Branch behalten" = "Accepteer en behoud branch";
 "Merge Request anlegen" = "Maak merge request aan";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Opent de pagina voor een nieuwe merge request in het browsertabblad. Push de branch eerst zelf; de app schrijft niets naar GitHub of GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Opent de pagina voor een nieuwe merge request in het browsertabblad. Push de branch eerst zelf; de app schrijft niets naar GitHub, GitLab, Forgejo of Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Het workflowbestand maakt zelf terugkerende werkorders aan: {}";
 "„{}“ ({})" = "'{}' ({})";
 "täglich" = "dagelijks";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Pusht de branch met je inloggegevens, maakt een merge request aan met een samenvatting van het testrapport en plaatst een opmerking bij de issue van de werkorder. Eerst controleert gitleaks alles wat naar buiten gaat.";
 "Das Remote des Ordners wird noch geprüft …" = "Remote van de map controleren…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "De map heeft geen remote op GitHub of GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "De map heeft geen remote op GitHub, GitLab, Forgejo of Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Er is geen token voor {}. Log in via het CI-paneel; GitLab heeft het bereik 'api' nodig.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Het token voor {} mist schrijfrechten: op GitHub voor pull requests en issues, op GitLab het bereik 'api'.";
 "Dem Token von {} fehlt das Recht „{}“." = "Het token voor {} mist het recht '{}'.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Wordt uitgevoerd als een tweede leverancier gereed is.";
 "Mitkopieren" = "Kopieer mee";
 "Pfad-Abhängigkeiten: {}" = "Padafhankelijkheden: {}";
+"Testdienste: {}" = "Testservices: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "De testservice ‘{}’ is niet gestart: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "De testservices hebben Docker nodig, dat hier ontbreekt.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Onder Linux bereiken controlecommando’s hun testservices alleen met netwerktoegang (gates.network).";
 "Probelauf" = "Proefrun";
 "Probelauf bestanden in {}" = "Proefrun geslaagd in {}";
 "Probelauf bestanden: {} Tests in {}" = "Proefrun geslaagd: {} tests in {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "De regels zijn nieuw of gewijzigd sinds de laatste commit; een link zou andere tekst tonen.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "De branch heeft geen upstream, en er is geen remote 'origin'.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "De commit is nog niet gepubliceerd op {}. Na een push kun je de link kopiëren.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Hoe de webpagina's van {} zijn opgebouwd, is niet bekend. Voor een eigen GitHub- of GitLab-server helpt een hostregel in de CI-instellingen.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Hoe de webpagina's van {} zijn opgebouwd, is niet bekend. Voor een eigen GitHub-, GitLab-, Forgejo- of Gitea-server helpt een hostregel in de CI-instellingen.";
 "Task ausführen …" = "Voer taak uit…";
 "Letzten Task wiederholen" = "Voer laatste taak opnieuw uit";
 "Task suchen" = "Zoek taak";

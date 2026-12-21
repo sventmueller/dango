@@ -37,7 +37,7 @@ impl CiPanel {
         self.act(move || client.rerun_failed(&run));
     }
 
-    /// Starts every job of `run` again, on GitHub.
+    /// Starts every job of `run` again, where workflow files run.
     pub(crate) fn rerun_all(&self, run: Option<Run>) {
         let (Some(run), Some(client)) = (run, self.client()) else {
             return;
@@ -62,7 +62,7 @@ impl CiPanel {
     }
 
     /// Asks which run to start for the current branch, then starts it: a new pipeline on GitLab, a workflow that may
-    /// be started by hand on GitHub.
+    /// be started by hand elsewhere.
     pub(crate) fn start_run(&self) {
         let (Some(client), Some(window)) = (self.client(), self.workspace().and_then(Workspace::window)) else {
             return;
@@ -71,15 +71,15 @@ impl CiPanel {
             return;
         };
         let workflows = self.read().workflows.clone();
-        let github = self.is_github();
-        if github && workflows.is_empty() {
+        let pulls = self.runs_workflows();
+        if pulls && workflows.is_empty() {
             return;
         }
         let mtm = self.mtm();
-        let informative = if github {
+        let informative = if pulls {
             tf(
-                "GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit.",
-                &[&branch, &client.forge().host],
+                "{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit.",
+                &[client.forge().kind.name(), &branch, &client.forge().host],
             )
         } else {
             tf(
@@ -91,7 +91,7 @@ impl CiPanel {
             .informative(&informative)
             .button(t("Starten"), Role::Plain)
             .button(t("Abbrechen"), Role::Plain);
-        let popup = github.then(|| {
+        let popup = pulls.then(|| {
             let popup = NSPopUpButton::initWithFrame_pullsDown(
                 NSPopUpButton::alloc(mtm),
                 NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 26.0)),
@@ -313,6 +313,10 @@ impl CiPanel {
             ),
             ide_ci::Kind::GitLab => tf(
                 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund.",
+                &[&forge.host],
+            ),
+            ide_ci::Kind::Forgejo | ide_ci::Kind::Gitea => tf(
+                "Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund.",
                 &[&forge.host],
             ),
         };

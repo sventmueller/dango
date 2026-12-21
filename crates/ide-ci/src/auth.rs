@@ -244,6 +244,7 @@ impl Auth {
                 )
                 .and_then(|p| glab_token(&p))
                 .map(|t| (t, Source::Glab)),
+            Kind::Forgejo | Kind::Gitea => None,
         };
         if let Some((token, source)) = from_tool {
             return Some(credential(token, source));
@@ -369,6 +370,10 @@ impl Auth {
             Kind::GitLab if host_of("GITLAB_HOST").unwrap_or_else(|| "gitlab.com".into()) == forge.host => {
                 &["GITLAB_TOKEN"]
             }
+            Kind::Forgejo if host_of("FORGEJO_HOST").as_deref() == Some(forge.host.as_str()) => &["FORGEJO_TOKEN"],
+            Kind::Gitea if host_of("GITEA_SERVER_URL").as_deref() == Some(forge.host.as_str()) => {
+                &["GITEA_SERVER_TOKEN"]
+            }
             _ => &[],
         };
         names.iter().find_map(|name| get(name).map(|token| (token, *name)))
@@ -386,6 +391,11 @@ pub fn product_client(forge: &Forge) -> Option<&'static str> {
     (!id.is_empty()).then_some(id)
 }
 
+/// Whether the app can sign in to `forge` through the browser; Forgejo and Gitea take a token the user types.
+pub fn signs_in_by_browser(forge: &Forge) -> bool {
+    matches!(forge.kind, Kind::GitHub | Kind::GitLab)
+}
+
 /// Whether `forge` is on a host where the product's OAuth app lives, rather than one the user names an app for.
 pub fn is_public_host(forge: &Forge) -> bool {
     matches!(forge.host.as_str(), "github.com" | "gitlab.com")
@@ -397,7 +407,7 @@ pub fn is_public_host(forge: &Forge) -> bool {
 pub struct SignIn {
     /// The host the token is for.
     pub host: String,
-    /// The command to run on the host, such as `gh auth login --hostname github.com`.
+    /// The command to run on the host, such as `gh auth login --hostname github.com`; empty for a service without one.
     pub command: String,
     /// The variables that carry a token for it, with any that must name the host first, such as `GH_HOST=…`.
     pub variables: Vec<String>,
@@ -417,9 +427,18 @@ impl SignIn {
             ),
             Kind::GitLab if host == "gitlab.com" => ("glab", vec!["GITLAB_TOKEN".into()]),
             Kind::GitLab => ("glab", vec![format!("GITLAB_HOST={host} with GITLAB_TOKEN")]),
+            Kind::Forgejo => ("", vec![format!("FORGEJO_HOST={host} with FORGEJO_TOKEN")]),
+            Kind::Gitea => (
+                "",
+                vec![format!("GITEA_SERVER_URL=https://{host} with GITEA_SERVER_TOKEN")],
+            ),
         };
         SignIn {
-            command: format!("{command} auth login --hostname {host}"),
+            command: if command.is_empty() {
+                String::new()
+            } else {
+                format!("{command} auth login --hostname {host}")
+            },
             variables,
             host,
         }
@@ -428,12 +447,14 @@ impl SignIn {
 
 impl std::fmt::Display for SignIn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (host, variables) = (&self.host, self.variables.join(" or "));
+        if self.command.is_empty() {
+            return write!(f, "no token for {host}: set {variables} in this host's login shell");
+        }
+        let command = &self.command;
         write!(
             f,
-            "no token for {}: run `{}` on this host, or set {} in its login shell",
-            self.host,
-            self.command,
-            self.variables.join(" or ")
+            "no token for {host}: run `{command}` on this host, or set {variables} in its login shell"
         )
     }
 }
@@ -451,7 +472,7 @@ fn secret_account(forge: &Forge, account: &str) -> String {
 /// `https://gitlab.example.com/` as `gitlab.example.com`.
 fn bare_host(text: &str) -> String {
     let text = text.split_once("://").map_or(text, |(_, rest)| rest);
-    text.trim_end_matches('/').to_ascii_lowercase()
+    text.split('/').next().unwrap_or(text).to_ascii_lowercase()
 }
 
 /// The token `gh auth token` printed.
@@ -587,6 +608,10 @@ mod tests {
         assert!(said("https://gitlab.com/a/b.git").ends_with("set GITLAB_TOKEN in its login shell"));
         assert!(said("git@gitlab.example.com:g/p.git").contains("GITLAB_HOST=gitlab.example.com with GITLAB_TOKEN"));
         assert!(said("https://github.corp.example/a/b.git").contains("GH_HOST=github.corp.example"));
+        assert_eq!(
+            said("https://codeberg.org/a/b.git"),
+            "no token for codeberg.org: set FORGEJO_HOST=codeberg.org with FORGEJO_TOKEN in this host's login shell"
+        );
     }
 
     #[test]
@@ -610,6 +635,25 @@ mod tests {
             env(&[("GITLAB_TOKEN", "lab")]),
         );
         assert_eq!(other.find(&forge("https://gitlab.com/a/b.git")).unwrap().token, "lab");
+        let tools = Arc::new(Tools::default());
+        let own = Auth::new(
+            Arc::new(Memory::default()),
+            tools.clone(),
+            env(&[
+                ("FORGEJO_TOKEN", "jo"),
+                ("GITEA_SERVER_URL", "https://gitea.example.com/git/"),
+                ("GITEA_SERVER_TOKEN", "tea"),
+            ]),
+        );
+        assert_eq!(
+            own.find(&forge("https://codeberg.org/a/b.git")),
+            None,
+            "no host is named"
+        );
+        assert_eq!(own.find(&forge("https://gitea.com/a/b.git")), None);
+        let tea = own.find(&forge("https://gitea.example.com/git/a/b.git")).unwrap();
+        assert_eq!(tea.token, "tea");
+        assert!(tools.ran.lock().unwrap().is_empty());
     }
 
     #[test]

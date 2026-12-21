@@ -7,7 +7,7 @@
 use ide_ui_terminal::{TerminalView, find};
 use ide_wire::TabEntry;
 
-use super::{Local, close_kept, keeping};
+use super::{Local, closes::close_kept, keeping};
 use crate::context::AppContext;
 use ide_session::LaunchError;
 

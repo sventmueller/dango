@@ -548,16 +548,19 @@ fn close_tab(id: u64, root: PathBuf) {
     let tabs = crate::window::tab_count(&controller);
     // SAFETY: The action takes its sender, which may be nil.
     let () = unsafe { msg_send![&*controller, ideCloseTab: None::<&AnyObject>] };
-    let after = crate::window::tab_count(&controller);
+    let probe = root.clone();
+    let count = move || controller_of(&probe).map_or(0, |controller| crate::window::tab_count(&controller));
+    let after = count.clone();
     let gone = move || {
-        inspect::view(id).is_none()
+        count() + 1 == tabs
+            && inspect::view(id).is_none()
             && shell.is_some_and(|pid| Supervisor::global().running().iter().all(|process| process.pid != pid))
     };
     helpers::wait_within(Duration::from_secs(8), gone, move |gone| {
         check(
             "closing the tab drops the view and ends the shell",
-            gone && after + 1 == tabs,
-            format!("{tabs} then {after} tabs; shell {shell:?}"),
+            gone,
+            format!("{tabs} then {} tabs; shell {shell:?}", after()),
         );
         exit_shell(root);
     });

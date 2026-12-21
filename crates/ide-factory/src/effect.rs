@@ -11,7 +11,7 @@ use crate::event::{Action, TargetState};
 use crate::ids::{HunkId, OperationId, OrderId, PromptId, RequestId, RunId, SessionKey};
 use crate::routing::RankEntry;
 use crate::station::Role;
-use crate::workflow::{GateSandbox, WorktreeLocation};
+use crate::workflow::{GateSandbox, TestService, WorktreeLocation};
 
 /// A command run in the gate sandbox (E187) under its deadline and output limit (C67).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,9 @@ pub struct SandboxRun {
     /// How tightly the gate sandbox holds it.
     #[serde(default)]
     pub sandbox: GateSandbox,
+    /// The test services it gets (E492).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<TestService>,
     /// When the whole process group is ended.
     pub deadline_ms: u64,
     /// How much output it may print before it is ended.
@@ -107,8 +110,6 @@ pub enum Effect {
         read_only: bool,
         /// Whether subagents and background work stay on; off where the path does not report them (E189).
         subagents: bool,
-        /// Hosts the session may reach (E173).
-        network: Vec<String>,
         /// Tools switched on for the role (E191).
         tools: Vec<String>,
         /// A ceiling in dollars for paths that take one at their start (C64).

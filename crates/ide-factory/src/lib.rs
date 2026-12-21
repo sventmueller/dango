@@ -77,6 +77,7 @@ pub mod metrics;
 pub mod models;
 pub mod options;
 pub mod order;
+mod pairs;
 pub mod panel;
 pub mod prompt;
 pub mod publish;

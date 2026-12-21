@@ -13,7 +13,7 @@ use ide_factory::event::{Phase, TurnOutcome};
 use ide_factory::input::RequestKind;
 use ide_factory::quota::QuotaObservation;
 use ide_factory::routing::{Agent, RankEntry, Readiness};
-use ide_factory::{Asked, InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
+use ide_factory::{InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
 use ide_process::Supervisor;
 use ide_session::{
     AgentPath, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal, SubscriberId,
@@ -28,6 +28,10 @@ use crate::Host;
 mod attach;
 pub use attach::{Found, SessionAccess};
 mod pace;
+mod requests;
+#[cfg(test)]
+use requests::permission_subject;
+use requests::{asked, questions};
 mod usage;
 use usage::{changed_limits, changed_usage};
 
@@ -72,7 +76,8 @@ pub(super) struct Ready {
     pub(super) login: Vec<(String, String)>,
     /// The login shell's environment without credentials, which the order's sessions get (E186).
     pub(super) env: Vec<(String, String)>,
-    pub(super) network: Vec<String>,
+    /// The folder where a builder asks for checks (E493).
+    pub(super) desk: Option<PathBuf>,
 }
 
 /// What links a session of the registry to its order.
@@ -155,6 +160,12 @@ impl Sessions {
 
     fn find(&self, key: &SessionKey) -> Option<SessionId> {
         self.links.iter().find(|(_, link)| link.key == *key).map(|(id, _)| *id)
+    }
+
+    /// The order whose builder the session of `key` is.
+    fn building(&self, key: &SessionKey) -> Option<OrderId> {
+        let link = self.links.get(&self.find(key)?)?;
+        (link.role == ide_factory::Role::Builder).then(|| link.order.clone())
     }
 
     /// The links of the sessions that work now, oldest first (C58).
@@ -270,13 +281,16 @@ impl Leitstand {
             Program::Missing => return self.input(cx, &ready.root, failed(Readiness::NotInstalled)),
             Program::Unready(why) => return self.input(cx, &ready.root, failed(Readiness::StartFailed(why))),
         };
+        let mut read_roots = ready.read_roots.clone();
+        read_roots.extend(ready.desk.as_deref().map(super::desk::answers));
         let order = ide_session::Order {
             order: ready.order.0.clone(),
             role: role_of(ready.role),
             worktree: ready.worktree.clone(),
-            build_dir: None,
-            read_roots: ready.read_roots.clone(),
-            allowed_domains: ready.network.clone(),
+            build_dir: ready.desk.as_deref().map(super::desk::asks),
+            read_roots,
+            // `gates.network` is for the checks only: Codex and the own agent refuse a list of domains (E491).
+            allowed_domains: Vec::new(),
             // O1 holds for the path whose bounds the paid group `factory` proved: Claude kept every one of them.
             refuse_outside: matches!(path, AgentPath::Claude { .. }),
             frozen: ready.frozen.clone(),
@@ -302,6 +316,15 @@ impl Leitstand {
         };
         match started {
             Ok((id, Some(subscriber))) => {
+                if let Some(folder) = ready.desk {
+                    let place = super::gates::Place {
+                        root: ready.root.clone(),
+                        worktree: ready.worktree,
+                        frozen: ready.frozen,
+                        folder,
+                    };
+                    self.folders.open_desk(&ready.order, place, ready.login, &ready.title);
+                }
                 let link = Link {
                     root: ready.root,
                     order: ready.order,
@@ -435,6 +458,11 @@ impl Leitstand {
         text: String,
         schema: Option<String>,
     ) {
+        let building = self.sessions.borrow().building(key);
+        let text = match building.and_then(|order| self.folders.take_checks(root, &order)) {
+            Some(note) => format!("{text}\n\n{note}"),
+            None => text,
+        };
         let order = {
             let mut sessions = self.sessions.borrow_mut();
             let Some(id) = sessions.find(key) else { return };
@@ -565,55 +593,6 @@ pub(super) enum Stop {
     Turn,
     Background,
     Session,
-}
-
-/// The questions of the request `request` that waits in `thread`.
-fn questions(thread: &Thread, request: &str) -> Vec<String> {
-    thread
-        .pending_requests()
-        .into_iter()
-        .find_map(|entry| match &entry.kind {
-            EntryKind::Question(q) if q.request_id.as_deref() == Some(request) => {
-                Some(q.items.iter().map(|item| item.question.clone()).collect())
-            }
-            _ => None,
-        })
-        .unwrap_or_default()
-}
-
-/// What the request `request` waiting in `thread` asks: its questions, or the tool and what it would run on (E221).
-fn asked(thread: &Thread, request: &str) -> Asked {
-    thread
-        .pending_requests()
-        .into_iter()
-        .find_map(|entry| match &entry.kind {
-            EntryKind::Question(q) if q.request_id.as_deref() == Some(request) => Some(Asked {
-                text: q
-                    .items
-                    .iter()
-                    .map(|item| item.question.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n\n"),
-                tool: None,
-            }),
-            EntryKind::PermissionRequest(p) if p.request_id == request => Some(Asked {
-                text: permission_subject(&p.input),
-                tool: Some(p.title.clone().unwrap_or_else(|| p.tool_name.clone())),
-            }),
-            _ => None,
-        })
-        .unwrap_or_default()
-}
-
-/// The part of a tool's input a person reads first: the command, the path or the address, else the input as JSON.
-fn permission_subject(input: &serde_json::Value) -> String {
-    ["command", "file_path", "path", "url", "query", "pattern"]
-        .iter()
-        .find_map(|field| input.get(field).and_then(serde_json::Value::as_str))
-        .map_or_else(
-            || serde_json::to_string_pretty(input).unwrap_or_default(),
-            str::to_string,
-        )
 }
 
 /// What `signals` and the session's state mean for the factory, with what `link` remembers between flushes. Nothing

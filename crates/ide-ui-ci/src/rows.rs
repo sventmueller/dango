@@ -3,7 +3,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use ide_ci::{Item, Job, Kind, Run, State};
+use ide_ci::{Item, Job, Run, State};
 use ide_ui_common::style::{BODY, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use objc2::rc::Retained;
@@ -143,8 +143,9 @@ impl CiPanel {
         self.read().items.iter().find(|i| i.number == number).cloned()
     }
 
-    pub(crate) fn is_github(&self) -> bool {
-        self.read().forge.as_ref().is_some_and(|f| f.kind == Kind::GitHub)
+    /// Whether the service runs workflow files and calls its changes pull requests, unlike GitLab.
+    pub(crate) fn runs_workflows(&self) -> bool {
+        self.read().forge.as_ref().is_some_and(|f| f.kind.runs_workflows())
     }
 
     /// A hash of what the row of `key` shows apart from the times, which [`CiPanel::retime`] keeps current in place;
@@ -165,7 +166,7 @@ impl CiPanel {
             }
             Key::Item(number) => {
                 let item = state.items.iter().find(|i| i.number == number)?;
-                let github = state.forge.as_ref().is_some_and(|f| f.kind == Kind::GitHub);
+                let pulls = state.forge.as_ref().is_some_and(|f| f.kind.runs_workflows());
                 let seen = (
                     &item.title,
                     &item.author,
@@ -173,7 +174,7 @@ impl CiPanel {
                     item.draft,
                     item.updated.is_some(),
                 );
-                (seen, state.tab, github).hash(&mut hasher);
+                (seen, state.tab, pulls).hash(&mut hasher);
             }
             Key::Step(run, job, number) => {
                 let step = job_in(&state, run, job)?.steps.iter().find(|s| s.number == number)?;
@@ -227,8 +228,8 @@ impl CiPanel {
             }
             Key::Item(number) => {
                 let item = state.items.iter().find(|i| i.number == number)?;
-                let github = state.forge.as_ref().is_some_and(|f| f.kind == Kind::GitHub);
-                item_texts(item, state.tab == Tab::Changes, github)
+                let pulls = state.forge.as_ref().is_some_and(|f| f.kind.runs_workflows());
+                item_texts(item, state.tab == Tab::Changes, pulls)
             }
             Key::Step(run, job, number) => {
                 let step = job_in(&state, run, job)?.steps.iter().find(|s| s.number == number)?;
@@ -450,7 +451,7 @@ impl CiPanel {
                     Some(sel!(ideCiRerun:)),
                     state == State::Failed && !busy,
                 )];
-                if self.is_github() {
+                if self.runs_workflows() {
                     entries.push((
                         t("Alle Jobs neu starten"),
                         Some(sel!(ideCiRerunAll:)),
@@ -488,10 +489,10 @@ impl CiPanel {
     fn job_entries(&self, run: u64, job: u64, busy: bool) -> Vec<(&'static str, Option<Sel>, bool)> {
         let state = self.find_job(run, job).map_or(State::Neutral, |j| j.state);
         let run_active = self.find_run(run).is_some_and(|r| r.state.is_active());
-        // GitHub re-runs a job only once its whole run has ended.
-        let finished =
-            matches!(state, State::Failed | State::Success | State::Cancelled) && !(self.is_github() && run_active);
-        let start = if self.is_github() {
+        // GitHub, Forgejo and Gitea re-run a job only once its whole run has ended.
+        let finished = matches!(state, State::Failed | State::Success | State::Cancelled)
+            && !(self.runs_workflows() && run_active);
+        let start = if self.runs_workflows() {
             t("Deployment freigeben")
         } else {
             t("Job starten")
@@ -565,8 +566,8 @@ impl Texts {
 }
 
 /// A merge request's or issue's row: its number and title, then who opened it, its branch and when it last changed.
-fn item_texts(item: &Item, change: bool, github: bool) -> Texts {
-    let sign = if change && !github { "!" } else { "#" };
+fn item_texts(item: &Item, change: bool, pulls: bool) -> Texts {
+    let sign = if change && !pulls { "!" } else { "#" };
     let title = format!("{sign}{} {}", item.number, item.title);
     let mut detail: Vec<String> = Vec::new();
     if item.draft {

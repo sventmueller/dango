@@ -327,8 +327,11 @@ impl Account {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Forge {
     pub remote: String,
-    /// GitLab rather than GitHub.
+    /// GitLab rather than GitHub, for a peer that does not know `kind`.
     pub gitlab: bool,
+    /// `ide_ci::Kind::word`; `None` from a peer that knows only GitHub and GitLab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     /// `ide_ci::Forge::host`.
     pub host: String,
     /// `ide_ci::Forge::web`.
@@ -346,6 +349,7 @@ impl Forge {
         Forge {
             remote,
             gitlab: forge.kind == ide_ci::Kind::GitLab,
+            kind: Some(forge.kind.word().to_string()),
             host: forge.host.clone(),
             web: forge.web.clone(),
             api: forge.api.clone(),
@@ -356,11 +360,15 @@ impl Forge {
 
     pub fn forge(&self) -> ide_ci::Forge {
         ide_ci::Forge {
-            kind: if self.gitlab {
-                ide_ci::Kind::GitLab
-            } else {
-                ide_ci::Kind::GitHub
-            },
+            kind: self
+                .kind
+                .as_deref()
+                .and_then(ide_ci::Kind::from_word)
+                .unwrap_or(if self.gitlab {
+                    ide_ci::Kind::GitLab
+                } else {
+                    ide_ci::Kind::GitHub
+                }),
             host: self.host.clone(),
             web: self.web.clone(),
             api: self.api.clone(),

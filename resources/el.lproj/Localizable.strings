@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Ανάγνωση των εκτελέσεων…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Ένα personal access token με δικαίωμα ανάγνωσης για τα Actions και, για επανεκτέλεση και ακύρωση, με δικαίωμα εγγραφής. Η εφαρμογή το στέλνει μόνο στο {} και το φυλάσσει στην κλειδοθήκη.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Ένα personal access token με το εύρος read_api ή, για επανεκτέλεση και ακύρωση, με το εύρος api. Η εφαρμογή το στέλνει μόνο στο {} και το φυλάσσει στην κλειδοθήκη.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Ένα personal access token με τα εύρη read:user, read:repository, read:issue ή, για επανεκτέλεση και ακύρωση, με τα εύρη write:repository, write:issue. Η εφαρμογή το στέλνει μόνο στο {} και το φυλάσσει στην κλειδοθήκη.";
 "Fehlgeschlagene Jobs neu starten" = "Επανεκτέλεση αποτυχημένων job";
 "Für diesen Commit gibt es keine Läufe." = "Δεν υπάρχουν εκτελέσεις για αυτό το commit.";
 "Im Browser anmelden" = "Σύνδεση μέσω προγράμματος περιήγησης";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Επανεκτέλεση όλων των job";
 "Deployment freigeben" = "Έγκριση deployment";
 "Entwurf" = "Πρόχειρο";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "Το GitHub ξεκινά το επιλεγμένο workflow με την κατάσταση του {} στο {}. Ό,τι υπάρχει μόνο τοπικά δεν συμπεριλαμβάνεται.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "Το {} ξεκινά το επιλεγμένο workflow με την κατάσταση του {} στο {}. Ό,τι υπάρχει μόνο τοπικά δεν συμπεριλαμβάνεται.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "Το GitLab δημιουργεί νέο pipeline για την κατάσταση του {} στο {}. Ό,τι υπάρχει μόνο τοπικά δεν συμπεριλαμβάνεται.";
 "Issues" = "Issues";
 "Job neu starten" = "Επανεκτέλεση job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "σε αναμονή: ενσωμάτωση στο {} μετά το προηγούμενο δελτίο εργασίας";
 "Abnehmen und Branch behalten" = "Αποδοχή και διατήρηση branch";
 "Merge Request anlegen" = "Δημιουργία merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Ανοίγει τη σελίδα για ένα νέο merge request σε καρτέλα περιήγησης. Κάντε πρώτα push του branch μόνοι σας· η εφαρμογή δεν γράφει τίποτα στο GitHub ή στο GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Ανοίγει τη σελίδα για ένα νέο merge request σε καρτέλα περιήγησης. Κάντε πρώτα push του branch μόνοι σας· η εφαρμογή δεν γράφει τίποτα στο GitHub, GitLab, Forgejo ή στο Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Το αρχείο workflow δημιουργεί μόνο του επαναλαμβανόμενα δελτία εργασίας: {}";
 "„{}“ ({})" = "«{}» ({})";
 "täglich" = "ημερήσιο";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Κάνει push του branch με τα διαπιστευτήριά σας, δημιουργεί ένα merge request με σύνοψη της αναφοράς ελέγχου και σχολιάζει το issue του δελτίου εργασίας. Πρώτα το gitleaks ελέγχει ό,τι βγαίνει προς τα έξω.";
 "Das Remote des Ordners wird noch geprüft …" = "Έλεγχος του remote του φακέλου…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Ο φάκελος δεν έχει remote στο GitHub ή στο GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Ο φάκελος δεν έχει remote στο GitHub, GitLab, Forgejo ή στο Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Δεν υπάρχει token για το {}. Συνδεθείτε στο πλαίσιο CI· το GitLab χρειάζεται το εύρος «api».";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Στο token για το {} λείπουν δικαιώματα εγγραφής: στο GitHub για pull request και issue, στο GitLab το εύρος «api».";
 "Dem Token von {} fehlt das Recht „{}“." = "Στο token για το {} λείπει το δικαίωμα «{}».";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Εκτελείται όταν είναι έτοιμος δεύτερος κατασκευαστής.";
 "Mitkopieren" = "Αντιγραφή επίσης";
 "Pfad-Abhängigkeiten: {}" = "Εξαρτήσεις διαδρομής: {}";
+"Testdienste: {}" = "Υπηρεσίες δοκιμών: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Η υπηρεσία δοκιμών «{}» δεν ξεκίνησε: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Οι υπηρεσίες δοκιμών χρειάζονται το Docker, που λείπει εδώ.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Στο Linux οι εντολές ελέγχου φτάνουν στις υπηρεσίες δοκιμών τους μόνο με πρόσβαση στο δίκτυο (gates.network).";
 "Probelauf" = "Δοκιμαστική εκτέλεση";
 "Probelauf bestanden in {}" = "Η δοκιμαστική εκτέλεση πέτυχε σε {}";
 "Probelauf bestanden: {} Tests in {}" = "Η δοκιμαστική εκτέλεση πέτυχε: {} δοκιμές σε {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Οι γραμμές είναι νέες ή άλλαξαν από το τελευταίο commit· ένας σύνδεσμος θα έδειχνε άλλο κείμενο.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Το branch δεν έχει upstream και δεν υπάρχει remote «origin».";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Το commit δεν έχει δημοσιευτεί ακόμη στο {}. Μετά από push μπορείτε να αντιγράψετε τον σύνδεσμο.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Δεν είναι γνωστό πώς είναι δομημένες οι ιστοσελίδες του {}. Για δικό σας διακομιστή GitHub ή GitLab βοηθά ένας κανόνας host στις ρυθμίσεις CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Δεν είναι γνωστό πώς είναι δομημένες οι ιστοσελίδες του {}. Για δικό σας διακομιστή GitHub, GitLab, Forgejo ή Gitea βοηθά ένας κανόνας host στις ρυθμίσεις CI.";
 "Task ausführen …" = "Εκτέλεση εργασίας…";
 "Letzten Task wiederholen" = "Επανάληψη τελευταίας εργασίας";
 "Task suchen" = "Αναζήτηση εργασίας";

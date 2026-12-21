@@ -251,6 +251,7 @@ impl Leitstand {
         self.shared.borrow_mut().quitting = true;
         self.broadcast(cx, &InputKind::Quit);
         self.sessions.borrow_mut().stop_all();
+        self.folders.end_desks();
         let roots = self.folders.roots();
         for root in &roots {
             power::hold(self, root, false, 0);

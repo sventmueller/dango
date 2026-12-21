@@ -1,6 +1,6 @@
 //! The `ci-settings` scenario: the CI tab of the settings lists the host rules and OAuth apps; removing the GitLab
 //! stub's rule makes its host unknown to the open panel, adding it back through the sheet, given as a URL, makes it
-//! known again, a host the app cannot use is refused, and removing an OAuth app forgets it.
+//! known again, a host added as a Forgejo asks for a token only, a host the app cannot use is refused, and removing an OAuth app forgets it.
 
 use std::path::PathBuf;
 
@@ -10,11 +10,14 @@ use objc2_app_kit::NSAlertFirstButtonReturn;
 
 use super::super::git::wait_for;
 use super::super::helpers;
-use super::super::{check, finish, give_up, give_up_saying, snapshot};
+use super::super::{check, drawn_snapshot, finish, give_up, give_up_saying, snapshot};
 use super::stubs;
 use crate::ci_panel::{CI_HOSTS, CI_OAUTH_CLIENTS, selftest as panel};
 use crate::window::WindowController;
 use ide_ui_settings::selftest::{CiList, ci_selftest as tab};
+
+/// Where the sheet's menu has Forgejo.
+const FORGEJO: isize = 2;
 
 pub(super) const SCENARIO: &str = "ci-settings";
 
@@ -81,7 +84,56 @@ fn host_removed(root: PathBuf, ok: bool) {
         ok && rules().len() == 1,
         format!("{:?}", rules()),
     );
-    super::super::git::pictures(root.clone(), "ci-unknown", add_host);
+    super::super::git::pictures(root.clone(), "ci-unknown", add_forgejo);
+}
+
+/// Adds the host as a Forgejo, whose panel offers a token only, then takes it back.
+fn add_forgejo(root: PathBuf) {
+    if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
+        tab::click_add(&owner);
+    }
+    wait_for(
+        root,
+        |_| settings_sheet(),
+        |root, _| {
+            let Some(owner) = ide_ui_settings::selftest::ci_tab() else {
+                return give_up(SCENARIO, "the settings show the CI page");
+            };
+            let offered = tab::fill_add(&owner, &gitlab_place(), FORGEJO);
+            check(
+                "the sheet offers every service",
+                offered == ["GitHub", "GitLab", "Forgejo", "Gitea"],
+                format!("{offered:?}"),
+            );
+            helpers::wait_windows_drawn(move || {
+                if let Some(sheet) = ide_ui_settings::selftest::window().and_then(|w| w.attachedSheet()) {
+                    drawn_snapshot(&sheet, "settings-ci-add");
+                }
+                if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
+                    tab::answer_add(&owner, &gitlab_place(), FORGEJO, NSAlertFirstButtonReturn);
+                }
+                wait_for(root, |c| phase(c) == "SignIn", forgejo_added);
+            });
+        },
+    );
+}
+
+fn forgejo_added(root: PathBuf, ok: bool) {
+    let entry = format!("{}=forgejo", gitlab_place());
+    let browser = super::super::git::window_of(&root).and_then(|c| panel::browser_button(&c));
+    check(
+        "a host added as Forgejo asks to sign in, and not through the browser",
+        ok && rules().contains(&entry) && browser == Some(false),
+        format!("{:?}, browser {browser:?}", rules()),
+    );
+    super::super::git::pictures(root, "ci-sign-in-token", |root| {
+        if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
+            let (hosts, _) = tab::rows(&owner, CiList::Hosts);
+            let row = hosts.iter().position(|r| r[0] == gitlab_place()).unwrap_or(0);
+            tab::remove(&owner, CiList::Hosts, row);
+        }
+        wait_for(root, |c| phase(c) == "Unknown", |root, _| add_host(root));
+    });
 }
 
 fn add_host(root: PathBuf) {

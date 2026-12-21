@@ -1,0 +1,5 @@
+[
+  {"number": 30, "title": "Newer", "body": "Two", "user": {"login": "ada", "username": "ada"}, "labels": [{"id": 1, "name": "agent"}], "html_url": "https://git.example.com/acme/widget/issues/30", "created_at": "2026-11-09T12:00:00Z", "updated_at": "2026-11-09T12:00:00Z", "pull_request": null},
+  {"number": 28, "title": "Older", "body": "One", "user": {"login": "ada", "username": "ada"}, "labels": [{"id": 1, "name": "agent"}], "html_url": "https://git.example.com/acme/widget/issues/28", "created_at": "2026-11-08T12:00:00Z", "updated_at": "2026-11-10T12:00:00Z", "pull_request": null},
+  {"number": 27, "title": "Unlabelled", "body": "", "user": {"login": "ada", "username": "ada"}, "labels": [], "html_url": "https://git.example.com/acme/widget/issues/27", "created_at": "2026-11-07T12:00:00Z", "updated_at": "2026-11-07T12:00:00Z", "pull_request": null}
+]

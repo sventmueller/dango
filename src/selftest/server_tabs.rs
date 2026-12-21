@@ -212,6 +212,11 @@ fn mac_closes(controller: Retained<WindowController>, mine: Retained<TerminalVie
     };
     if let Some(tab) = cx.terminals().tab_of(mine.id()) {
         controller.close_tab_now(tab);
+        check(
+            "the tab stays open until its close is recorded",
+            controller.tab_ids().contains(&tab),
+            "",
+        );
     }
     let listed = move |id: String| {
         ask(move |client| {
@@ -233,9 +238,10 @@ fn mac_closes(controller: Retained<WindowController>, mine: Retained<TerminalVie
         },
         move |ok| {
             check("a tab the Mac closes leaves the server's list", ok, "");
+            let cx = crate::context::app();
+            let id = cx.server_tabs().tab_of(&Local::Terminal(mine.id()));
+            check("the closed tab is no longer bound", id.is_none(), format!("{id:?}"));
             locked::phone_opens();
         },
     );
-    let id = cx.server_tabs().tab_of(&Local::Terminal(mine.id()));
-    check("the closed tab is no longer bound", id.is_none(), format!("{id:?}"));
 }

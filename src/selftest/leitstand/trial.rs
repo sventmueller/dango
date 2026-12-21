@@ -1,7 +1,8 @@
 //! The `leitstand-trial` scenario (E227): two projects without a workflow file. In the first, the draft of its first
 //! order starts with the setup, "Starten" stays off, a check command that passes runs once on the base branch, and
 //! confirming writes `.dango/factory.toml` and lets the draft start. In the second, the command fails: the setup names
-//! why, cannot be confirmed, and no workflow file appears.
+//! why, cannot be confirmed, and no workflow file appears. A third project brings an unconfirmed workflow file with a test
+//! service, whose image the setup names (E492).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -17,6 +18,9 @@ use crate::util::main_soon;
 const SCENARIO: &str = "leitstand-trial";
 const GREEN: &str = "leitstand-trial-green";
 const RED: &str = "leitstand-trial-red";
+const SERVICES: &str = "leitstand-trial-services";
+const SERVED: &str = "[[gates.command]]\nname = \"database\"\nrun = \"sh check.sh\"\n\n[[gates.service]]\n\
+                      name = \"postgres\"\nimage = \"postgres:17.12-alpine\"\nport = 5432\nvariable = \"DB_PORT\"\n";
 const PASSES: &str = "test -f README.md";
 const FAILS: &str = "echo the suite is broken; exit 3";
 /// A trial makes a worktree, runs the command under the sandbox and removes the worktree again.
@@ -30,12 +34,13 @@ pub(crate) fn run() {
             ide_factory::routing::Agent::Claude,
             ide_factory::routing::AgentStatus::ready(&ide_factory::routing::Agent::Claude),
         )])));
-    project(GREEN, |root| typed(root, PASSES, green));
+    project(GREEN, &[], |root| typed(root, PASSES, green));
 }
 
-/// Makes the folder `name`, commits it, opens it trusted and opens a draft in it, then `then`.
-fn project(name: &'static str, then: fn(PathBuf)) {
-    let root = match helpers::make_project(name, &[("README.md", "# Trial\n")]) {
+/// Makes the folder `name` with a README and `more`, commits it, opens it trusted and opens a draft in it, then `then`.
+fn project(name: &'static str, more: &[(&str, &str)], then: fn(PathBuf)) {
+    let files = [&[("README.md", "# Trial\n")], more].concat();
+    let root = match helpers::make_project(name, &files) {
         Ok(root) => root,
         Err(error) => return give_up_saying(SCENARIO, "the scenario's folder is made", error.to_string()),
     };
@@ -148,7 +153,7 @@ fn green(root: PathBuf) {
                 done && file.contains(PASSES),
                 format!("{file:?} / {shown:?}"),
             );
-            project(RED, |root| typed(root, FAILS, red));
+            project(RED, &[], |root| typed(root, FAILS, red));
         },
     );
 }
@@ -164,5 +169,29 @@ fn red(root: PathBuf) {
             && !root.join(WORKFLOW_FILE).exists(),
         format!("{shown:?}"),
     );
-    finish(SCENARIO);
+    project(SERVICES, &[(WORKFLOW_FILE, SERVED)], services);
+}
+
+/// The setup names the image a check command gets as its test service, also when the draft opened before the workflow
+/// file was read.
+fn services(root: PathBuf) {
+    let line = splat_i18n::tf("Testdienste: {}", &["postgres:17.12-alpine"]);
+    let probe = root.clone();
+    wait_within(
+        SHORT,
+        move || {
+            (seen(&probe).and_then(|s| s.setup)).is_some_and(|s| s.services == line && s.commands == ["sh check.sh"])
+        },
+        move |named| {
+            check(
+                "the setup shows the workflow file's check command and names the images of its test services",
+                named,
+                format!("{:?}", seen(&root)),
+            );
+            if let Some(window) = window_of(&root).and_then(|c| c.window()) {
+                snapshot(&window, "leitstand-trial-services");
+            }
+            finish(SCENARIO);
+        },
+    );
 }

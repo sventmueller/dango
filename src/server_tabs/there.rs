@@ -130,6 +130,9 @@ pub(crate) fn follow_there(cx: &AppContext, bin: &Path) {
     let Some(client) = crate::server_agents::host_client(cx, bin).filter(|client| client.keeps_tabs()) else {
         return;
     };
+    if !super::closes::loaded(cx) {
+        return;
+    }
     let tabs = cx.server_tabs();
     let turn = tabs.turns.get() + 1;
     let workspace = {
@@ -144,23 +147,35 @@ pub(crate) fn follow_there(cx: &AppContext, bin: &Path) {
     let (back, folder, asked) = (cx.back(), bin.to_path_buf(), Arc::clone(&client));
     let then = crate::server_agents::on_main(move |(list, sessions): super::Read<TabList>| {
         back.with(|cx| {
-            if let Some(sessions) = sessions {
+            let current = crate::server_agents::host_client(cx, &folder).is_some_and(|now| Arc::ptr_eq(&now, &client));
+            if let Some(sessions) = sessions.filter(|_| current) {
                 crate::server_agents::listed(cx, Some(&folder), &sessions);
             }
             let tabs = cx.server_tabs();
             let came = (tabs.there.borrow().get(&folder)).map_or(Came::Late, |there| {
                 (there.reads.borrow_mut()).end(turn, tabs.epoch.get(), tabs.busy.get() > 0)
             });
-            if let Some(list) = list.filter(|_| came == Came::Follow) {
+            if let Some(list) = list.filter(|_| came == Came::Follow && current) {
                 shown_there(cx, &folder, &list, client);
+            }
+            if came == Came::Follow && !current {
+                follow_there(cx, &folder);
             }
             read_due(cx);
         });
     });
-    crate::server_link::off_main(move || {
-        let list = asked.tabs(Some(&workspace), ASK).ok().and_then(|mut lists| lists.pop());
-        then((list, asked.session_list(ASK).ok().map(|list| list.sessions)));
-    });
+    ide_core::thread::detach_answering(
+        "remote-server-tab-list",
+        then,
+        move |then| {
+            let list = asked.tabs(Some(&workspace), ASK).ok().and_then(|mut lists| lists.pop());
+            then((list, asked.session_list(ASK).ok().map(|list| list.sessions)));
+        },
+        |then, error| {
+            ide_core::diag::report("reading a remote server's tabs", error);
+            then((None, None));
+        },
+    );
 }
 
 /// Reads the lists that became due while a read or a start was under way.
@@ -274,6 +289,7 @@ mod tests {
     ) {
         let (dir, hub, client) = crate::server_agents::tests::served(name);
         let cx = Rc::new(AppContext::default());
+        cx.server_tabs().closes_loaded.set(true);
         cx.leitstand_runtime().unbind();
         let target = Target {
             host: "server.invalid".into(),

@@ -56,6 +56,22 @@ fn with_history(claude: u32, codex: u32) -> App {
 }
 
 #[test]
+fn the_figures_come_back_from_json_as_they_went() {
+    let app = with_history(1, 1);
+    let metrics = Metrics::new(app.factory.orders(), app.wall);
+    assert!(metrics.figures().len() > 1);
+    let json = serde_json::to_value(&metrics).unwrap();
+    assert_eq!(serde_json::from_value::<Metrics>(json).unwrap(), metrics);
+    let mut empty = serde_json::to_value(Metrics::default()).unwrap();
+    empty["figures"] = serde_json::json!({});
+    assert_eq!(
+        serde_json::from_value::<Metrics>(empty).unwrap(),
+        Metrics::default(),
+        "a server up to 1.0.50 sends no figures as an empty map"
+    );
+}
+
+#[test]
 fn the_figures_count_every_order_and_rate_only_the_eligible_ones() {
     let mut app = with_history(2, 1);
     app.hold.insert("send_prompt");

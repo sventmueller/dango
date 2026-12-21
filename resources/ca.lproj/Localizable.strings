@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Llegint les execucions…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Un personal access token amb accés de lectura a Actions i, per tornar a executar i cancel·lar, amb accés d’escriptura. L’app només l’envia a {} i el conserva al clauer.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Un personal access token amb l’àmbit read_api i, per tornar a executar i cancel·lar, api. L’app només l’envia a {} i el conserva al clauer.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Un personal access token amb els àmbits read:user, read:repository, read:issue i, per tornar a executar i cancel·lar, write:repository, write:issue. L’app només l’envia a {} i el conserva al clauer.";
 "Fehlgeschlagene Jobs neu starten" = "Torna a executar els jobs fallits";
 "Für diesen Commit gibt es keine Läufe." = "Aquest commit no té execucions.";
 "Im Browser anmelden" = "Inicia la sessió al navegador";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Torna a executar tots els jobs";
 "Deployment freigeben" = "Aprova el deployment";
 "Entwurf" = "Esborrany";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub inicia el workflow triat amb l’estat de {} a {}; el que només és local no s’hi inclou.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} inicia el workflow triat amb l’estat de {} a {}; el que només és local no s’hi inclou.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab crea un pipeline nou per a l’estat de {} a {}; el que només és local no s’hi inclou.";
 "Issues" = "Issues";
 "Job neu starten" = "Torna a executar el job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "a la cua: incorporació a {} després de l’ordre de treball anterior";
 "Abnehmen und Branch behalten" = "Accepta i conserva la branca";
 "Merge Request anlegen" = "Crea una merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Obre la pàgina d’una nova merge request a la pestanya del navegador. Abans fes push de la branca tu mateix; l’app no escriu res a GitHub ni a GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Obre la pàgina d’una nova merge request a la pestanya del navegador. Abans fes push de la branca tu mateix; l’app no escriu res a GitHub, GitLab, Forgejo ni a Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "El fitxer de flux de treball crea per si mateix ordres de treball recurrents: {}";
 "„{}“ ({})" = "“{}” ({})";
 "täglich" = "diària";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Fa push de la branca amb les teves credencials, crea una merge request amb un resum de l’informe de verificació i comenta la issue de l’ordre de treball. Abans, gitleaks comprova tot el que surt.";
 "Das Remote des Ordners wird noch geprüft …" = "Comprovant el remot de la carpeta…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "La carpeta no té cap remot a GitHub ni a GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "La carpeta no té cap remot a GitHub, GitLab, Forgejo ni a Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "No hi ha cap token per a {}. Inicia la sessió al tauler de CI; GitLab necessita l’àmbit “api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Al token de {} li falten permisos d’escriptura: a GitHub per a pull requests i issues, a GitLab l’àmbit “api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "Al token de {} li falta el permís “{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "S’executa quan hi ha un segon fabricant a punt.";
 "Mitkopieren" = "Copia també";
 "Pfad-Abhängigkeiten: {}" = "Dependències de camí: {}";
+"Testdienste: {}" = "Serveis de prova: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "El servei de prova «{}» no s’ha engegat: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Els serveis de prova necessiten Docker, que aquí falta.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "A Linux, les ordres de control només arriben als seus serveis de prova amb accés a la xarxa (gates.network).";
 "Probelauf" = "Execució de prova";
 "Probelauf bestanden in {}" = "Execució de prova superada en {}";
 "Probelauf bestanden: {} Tests in {}" = "Execució de prova superada: {} proves en {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Les línies són noves o han canviat des de l’últim commit; un enllaç mostraria un altre text.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "La branca no té cap upstream i no hi ha cap remot “origin”.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "El commit encara no s’ha publicat a {}. Després de fer push, es podrà copiar l’enllaç.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "No se sap com estan organitzades les pàgines web de {}. Per a un servidor de GitHub o GitLab propi, ajuda una regla de host a la configuració de CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "No se sap com estan organitzades les pàgines web de {}. Per a un servidor de GitHub, GitLab, Forgejo o Gitea propi, ajuda una regla de host a la configuració de CI.";
 "Task ausführen …" = "Executa una tasca…";
 "Letzten Task wiederholen" = "Torna a executar l’última tasca";
 "Task suchen" = "Cerca una tasca";

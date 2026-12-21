@@ -79,6 +79,7 @@ impl QuotaState {
 /// The quotas the app observed, newest observation per key.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct QuotaBook {
+    #[serde(with = "crate::pairs")]
     entries: BTreeMap<QuotaKey, QuotaObservation>,
 }
 

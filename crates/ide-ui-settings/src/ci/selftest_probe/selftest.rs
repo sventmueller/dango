@@ -1,5 +1,6 @@
 use objc2::DefinedClass;
-use objc2_app_kit::NSModalResponse;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSModalResponse, NSWindow};
 
 use crate::ci::{CiSettings, List};
 use ide_ui_common::util::ns;
@@ -32,12 +33,26 @@ pub fn click_add(owner: &CiSettings) {
 
 /// Types `place` into the add sheet, picks the service at `service`, and ends it with `response`.
 pub fn answer_add(owner: &CiSettings, place: &str, service: isize, response: NSModalResponse) -> bool {
-    let Some(window) = owner.ivars().views.get().and_then(|v| v.hosts.window()) else {
+    let Some((window, sheet)) = add_sheet(owner) else {
         return false;
     };
-    let Some(sheet) = window.attachedSheet() else {
-        return false;
+    fill_add(owner, place, service);
+    window.endSheet_returnCode(&sheet, response);
+    true
+}
+
+fn add_sheet(owner: &CiSettings) -> Option<(Retained<NSWindow>, Retained<NSWindow>)> {
+    let window = owner.ivars().views.get()?.hosts.window()?;
+    let sheet = window.attachedSheet()?;
+    Some((window, sheet))
+}
+
+/// Types `place` into the add sheet and picks the service at `service`; the services its menu offers.
+pub fn fill_add(owner: &CiSettings, place: &str, service: isize) -> Vec<String> {
+    let Some((_, sheet)) = add_sheet(owner) else {
+        return Vec::new();
     };
+    let mut offered = Vec::new();
     fn collect(view: &objc2_app_kit::NSView, into: &mut Vec<objc2::rc::Retained<objc2_app_kit::NSView>>) {
         for subview in view.subviews().iter() {
             collect(&subview, into);
@@ -56,10 +71,10 @@ pub fn answer_add(owner: &CiSettings, place: &str, service: isize, response: NSM
         }
         if let Some(popup) = view.downcast_ref::<objc2_app_kit::NSPopUpButton>() {
             popup.selectItemAtIndex(service);
+            offered = popup.itemTitles().iter().map(|title| title.to_string()).collect();
         }
     }
-    window.endSheet_returnCode(&sheet, response);
-    true
+    offered
 }
 
 /// The problem the tab shows, if any.

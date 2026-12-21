@@ -121,7 +121,7 @@ fn a_tab_the_mac_closed_does_not_open_again_while_the_server_still_lists_it() {
     kept.closing.insert(closing("w1"));
     kept.closing.insert(closing("w2"));
     assert!(plan_in(&list(vec![entry("t1", TabKind::Agent)]), &[], &mut kept).is_empty());
-    plan_in(&list(Vec::new()), &[], &mut kept);
+    assert_eq!(kept.forget_closed(None, &[list(Vec::new())]), vec![closing("w1")]);
     assert_eq!(
         kept.closing,
         HashSet::from([closing("w2")]),
@@ -129,7 +129,7 @@ fn a_tab_the_mac_closed_does_not_open_again_while_the_server_still_lists_it() {
     );
     let mut remote = list(Vec::new());
     remote.workspace = "w2".into();
-    plan(&remote, Some(Path::new("/bin/m")), &[], &mut kept);
+    assert!(kept.forget_closed(Some(Path::new("/bin/m")), &[remote]).is_empty());
     assert_eq!(
         kept.closing.len(),
         1,

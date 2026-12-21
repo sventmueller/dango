@@ -1,5 +1,5 @@
 //! The guards that keep an order from passing G2, its gate set or the take-over queue by a side way (E164, E190,
-//! E174): a partial acceptance closes only for the state it was given for, setup and network wait for the confirmed
+//! E174): a partial acceptance closes only for the state it was given for, setup waits for the confirmed
 //! gate set, an order made without a window waits for one, a late result moves nothing the user moved, and the queue
 //! goes on whichever way its head leaves.
 
@@ -7,6 +7,7 @@ mod support;
 
 use ide_factory::effect::Effect;
 use ide_factory::event::{OpResult, Phase};
+use ide_factory::station::FailReason;
 use ide_factory::{Condition, InputKind, PauseReason, Stage, Station, TakeOverBlocker, WaitReason};
 use support::{App, WORKFLOW, rules};
 
@@ -152,37 +153,48 @@ fn a_rule_change_voids_an_acceptance_kept_over_a_moved_base() {
 }
 
 #[test]
-fn setup_and_the_agents_network_wait_for_the_confirmed_gate_set() {
-    for (text, held) in [
-        ("[worktree]\nsetup = \"make setup\"\n", "prepare_worktree"),
-        ("[gates]\nnetwork = [\"crates.io\"]\n", "start_session"),
-    ] {
-        let text = format!("{text}{WORKFLOW}");
-        let workflow = ide_factory::workflow::parse(&text).unwrap().workflow;
-        let unconfirmed = ide_factory::workflow::rules::Rules::new(
-            &ide_factory::workflow::UserDefaults::default(),
-            Some(&workflow),
-            &ide_factory::workflow::rules::Confirmations::default(),
-        );
-        let hash = unconfirmed.gate_hash().to_string();
-        let mut app = App::new(Stage::One, unconfirmed);
-        let id = app.order("o1");
-        app.settle();
-        assert_eq!(
-            app.condition(&id),
-            Condition::Waiting(WaitReason::GateCommandsChanged),
-            "{held}"
-        );
-        assert_eq!(app.asked(held), 0, "{held}");
-        app.send(InputKind::ConfirmGates(hash));
-        app.settle();
-        assert_eq!(app.station(&id), Station::Acceptance, "{held}");
-        assert!(app.effects.iter().any(|e| match e {
-            Effect::PrepareWorktree { setup, .. } => setup.is_some(),
-            Effect::StartSession { network, .. } => network == &["crates.io"],
-            _ => false,
-        }));
-    }
+fn setup_waits_for_the_confirmed_gate_set() {
+    let text = format!("[worktree]\nsetup = \"make setup\"\n{WORKFLOW}");
+    let workflow = ide_factory::workflow::parse(&text).unwrap().workflow;
+    let unconfirmed = ide_factory::workflow::rules::Rules::new(
+        &ide_factory::workflow::UserDefaults::default(),
+        Some(&workflow),
+        &ide_factory::workflow::rules::Confirmations::default(),
+    );
+    let hash = unconfirmed.gate_hash().to_string();
+    let mut app = App::new(Stage::One, unconfirmed);
+    let id = app.order("o1");
+    app.settle();
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::GateCommandsChanged));
+    assert_eq!(app.asked("prepare_worktree"), 0);
+    app.send(InputKind::ConfirmGates(hash));
+    app.settle();
+    assert_eq!(app.station(&id), Station::Acceptance);
+    assert!(
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::PrepareWorktree { setup: Some(_), .. }))
+    );
+}
+
+#[test]
+fn a_test_service_that_does_not_start_stops_the_order_without_a_review_round() {
+    let mut app = app();
+    app.gates.push_back(ide_factory::gates::CommandOutcome {
+        services_failed: true,
+        excerpt: "Docker is not running".into(),
+        ..Default::default()
+    });
+    let id = app.order("o1");
+    app.settle();
+    assert!(
+        matches!(app.condition(&id), Condition::Failed(FailReason::Effect { detail, .. }) if detail.contains("Docker"))
+    );
+    assert_eq!(app.get(&id).review().rounds(), 0);
+    app.send(InputKind::Continue(id.clone()));
+    app.settle();
+    assert_eq!(app.station(&id), Station::Acceptance, "the check runs again");
+    assert!(!app.get(&id).review().gates().is_empty());
 }
 
 #[test]

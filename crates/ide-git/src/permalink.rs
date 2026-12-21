@@ -39,6 +39,7 @@ impl WebRepo {
             .map(|rule| match rule.kind {
                 Kind::GitHub => Service::GitHub,
                 Kind::GitLab => Service::GitLab,
+                Kind::Forgejo | Kind::Gitea => Service::Gitea,
             });
         let service = ruled.or_else(|| by_name(&name))?;
         Some(WebRepo {

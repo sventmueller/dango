@@ -12,6 +12,7 @@ struct Entry<J, M> {
 /// The replacements asked for and not yet applied, by their ticket.
 pub struct Replacing<J, M> {
     next: u64,
+    running: Option<u64>,
     waiting: BTreeMap<u64, Entry<J, M>>,
 }
 
@@ -19,6 +20,7 @@ impl<J, M> Default for Replacing<J, M> {
     fn default() -> Self {
         Replacing {
             next: 1,
+            running: None,
             waiting: BTreeMap::new(),
         }
     }
@@ -50,12 +52,16 @@ impl<J, M> Replacing<J, M> {
         }
     }
 
-    /// The earliest replacement, once its paths are resolved; none while it still waits, so later ones wait for it.
+    /// Starts the earliest resolved replacement once the previous one has finished applying.
     pub fn next_due(&mut self) -> Option<Due<J, M>> {
+        if self.running.is_some() {
+            return None;
+        }
         let entry = self.waiting.first_entry()?;
         entry.get().resolved.as_ref()?;
         let ticket = *entry.key();
         let Entry { job, resolved } = entry.remove();
+        self.running = Some(ticket);
         Some(Due {
             ticket,
             job,
@@ -66,11 +72,22 @@ impl<J, M> Replacing<J, M> {
     /// Puts `job` of `ticket`, just taken as due, back first to have its paths resolved again, as when the open
     /// documents changed meanwhile.
     pub fn again(&mut self, ticket: u64, job: J) {
-        self.waiting.insert(ticket, Entry { job, resolved: None });
+        if self.finish(ticket) {
+            self.waiting.insert(ticket, Entry { job, resolved: None });
+        }
+    }
+
+    /// Releases the next replacement after the running one applied or failed.
+    pub fn finish(&mut self, ticket: u64) -> bool {
+        if self.running != Some(ticket) {
+            return false;
+        }
+        self.running = None;
+        true
     }
 
     pub fn is_empty(&self) -> bool {
-        self.waiting.is_empty()
+        self.running.is_none() && self.waiting.is_empty()
     }
 }
 
@@ -79,7 +96,30 @@ mod tests {
     use super::*;
 
     fn due(replacing: &mut Replacing<&'static str, u32>) -> Vec<(&'static str, Option<u32>)> {
-        std::iter::from_fn(|| replacing.next_due().map(|due| (due.job, due.resolved))).collect()
+        std::iter::from_fn(|| {
+            let due = replacing.next_due()?;
+            assert!(replacing.finish(due.ticket));
+            Some((due.job, due.resolved))
+        })
+        .collect()
+    }
+
+    #[test]
+    fn a_resolved_replacement_waits_for_the_previous_write() {
+        let mut replacing = Replacing::default();
+        let first = replacing.ask("first");
+        let second = replacing.ask("second");
+        replacing.resolved(first, Some(1));
+        assert_eq!(replacing.next_due().unwrap().ticket, first);
+        replacing.resolved(second, Some(2));
+        assert!(replacing.next_due().is_none());
+        assert!(!replacing.finish(second));
+        assert!(replacing.next_due().is_none());
+        assert!(replacing.finish(first));
+        assert_eq!(replacing.next_due().unwrap().ticket, second);
+        assert!(!replacing.is_empty());
+        assert!(replacing.finish(second));
+        assert!(replacing.is_empty());
     }
 
     #[test]

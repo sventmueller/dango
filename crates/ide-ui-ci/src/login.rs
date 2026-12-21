@@ -59,7 +59,8 @@ static CALLBACK_PORT: Mutex<()> = Mutex::new(());
 
 /// Whether the browser login can start for `forge`; else the note that says why not.
 pub(crate) fn availability(forge: &Forge) -> Result<(), &'static str> {
-    if ide_ci::is_public_host(forge) && ide_ci::product_client(forge).is_none() {
+    let unregistered = ide_ci::is_public_host(forge) && ide_ci::product_client(forge).is_none();
+    if unregistered || !ide_ci::signs_in_by_browser(forge) {
         return Err(t("Browser-Anmeldung noch nicht eingerichtet"));
     }
     Ok(())
@@ -220,7 +221,8 @@ impl CiPanel {
                 "Trag die Client-ID einer OAuth-App ein, die auf diesem Host registriert ist und den Device Flow erlaubt.",
             )
             .to_string(),
-            Kind::GitLab => tf(
+            // `availability` keeps every other service from getting here.
+            _ => tf(
                 "Trag die Application-ID einer Anwendung ein, die auf diesem Host registriert ist: nicht vertraulich, Bereich api, Redirect-URI {}.",
                 &[&oauth::redirect_uri(oauth::CALLBACK_PORT)],
             ),
@@ -255,7 +257,7 @@ impl CiPanel {
         self.show();
         match forge.kind {
             Kind::GitHub => self.device_flow(forge, client, ticket),
-            Kind::GitLab => self.pkce_flow(forge, client, ticket),
+            _ => self.pkce_flow(forge, client, ticket),
         }
     }
 
@@ -413,6 +415,7 @@ mod tests {
         }
         let rules = [ide_ci::HostRule::parse("git.example.com=gitlab").unwrap()];
         assert_eq!(availability(&forge("https://git.example.com/a/b.git", &rules)), Ok(()));
+        assert!(availability(&forge("https://codeberg.org/a/b.git", &[])).is_err());
     }
 
     #[test]

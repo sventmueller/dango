@@ -94,6 +94,12 @@ pub struct Setup {
     dependencies: Vec<String>,
     sandbox: GateSandbox,
     roles: Vec<String>,
+    /// The images of the test services every check command gets (E492).
+    #[serde(default)]
+    services: Vec<String>,
+    /// Includes the service configuration without sending its environment to clients.
+    #[serde(default)]
+    gate_hash: String,
     trial: Trial,
     /// The choices the trial ran with.
     tried: Option<u64>,
@@ -115,9 +121,36 @@ impl Setup {
             dependencies,
             sandbox,
             roles,
+            services: Vec::new(),
+            gate_hash: String::new(),
             trial: Trial::NotRun,
             tried: None,
         }
+    }
+
+    /// The same with the workflow file's test services.
+    #[must_use]
+    pub(crate) fn with_rules(mut self, rules: &ide_factory::workflow::rules::Rules) -> Setup {
+        self.gate_hash = rules.gate_hash().to_string();
+        self.services = rules.services().iter().map(|service| service.image.clone()).collect();
+        self
+    }
+
+    pub(crate) fn matches_rules(&self, rules: &ide_factory::workflow::rules::Rules) -> bool {
+        self.gate_hash == rules.gate_hash() && rules.errors().is_empty()
+    }
+
+    /// The same with what the project folder offers: the paths to copy and the path dependencies.
+    #[must_use]
+    pub fn with_offers(mut self, copy: Vec<CopyChoice>, dependencies: Vec<String>) -> Setup {
+        self.copy = copy;
+        self.dependencies = dependencies;
+        self
+    }
+
+    /// The images of the test services.
+    pub fn services(&self) -> &[String] {
+        &self.services
     }
 
     pub fn commands(&self) -> &[SetupCommand] {
@@ -172,6 +205,10 @@ impl Setup {
         self.tried = Some(self.key());
     }
 
+    pub(crate) fn started_with(&self, key: u64) -> bool {
+        self.trial == Trial::Running && self.tried == Some(key)
+    }
+
     /// The trial that started with the choices `key` ended with `trial`.
     pub fn tried(&mut self, key: u64, trial: Trial) {
         self.trial = trial;
@@ -184,6 +221,7 @@ impl Setup {
         self.commands.hash(&mut hasher);
         self.chosen().hash(&mut hasher);
         self.sandbox.hash(&mut hasher);
+        self.gate_hash.hash(&mut hasher);
         hasher.finish()
     }
 
@@ -221,9 +259,7 @@ impl Setup {
         if !chosen.is_empty() {
             text = edit(&text, &["worktree", "copy"], EditValue::Texts(chosen))?;
         }
-        if !self.sandbox.is_strict() {
-            text = edit(&text, &["gates", "sandbox"], EditValue::Text(self.sandbox.key().into()))?;
-        }
+        text = edit(&text, &["gates", "sandbox"], EditValue::Text(self.sandbox.key().into()))?;
         Ok(text)
     }
 

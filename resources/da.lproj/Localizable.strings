@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Læser kørslerne…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Et personal access token med læseadgang til Actions – og skriveadgang for at kunne køre igen og annullere. Appen sender det kun til {} og gemmer det i nøgleringen.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Et personal access token med scopet read_api – api for at kunne køre igen og annullere. Appen sender det kun til {} og gemmer det i nøgleringen.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Et personal access token med scopes read:user, read:repository, read:issue; write:repository, write:issue for at kunne køre igen og annullere. Appen sender det kun til {} og gemmer det i nøgleringen.";
 "Fehlgeschlagene Jobs neu starten" = "Kør mislykkede jobs igen";
 "Für diesen Commit gibt es keine Läufe." = "Der er ingen kørsler for dette commit.";
 "Im Browser anmelden" = "Log ind via browser";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Kør alle jobs igen";
 "Deployment freigeben" = "Godkend deployment";
 "Entwurf" = "Kladde";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub starter det valgte workflow med tilstanden af {} på {}; det, der kun findes lokalt, kommer ikke med.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} starter det valgte workflow med tilstanden af {} på {}; det, der kun findes lokalt, kommer ikke med.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab opretter en ny pipeline for tilstanden af {} på {}; det, der kun findes lokalt, kommer ikke med.";
 "Issues" = "Issues";
 "Job neu starten" = "Kør job igen";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "i kø: overførsel til {} efter arbejdsordren før";
 "Abnehmen und Branch behalten" = "Accepter og behold branch";
 "Merge Request anlegen" = "Opret merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Åbner siden til en ny merge request i browserfanen. Push selv branchen først; appen skriver intet til GitHub eller GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Åbner siden til en ny merge request i browserfanen. Push selv branchen først; appen skriver intet til GitHub, GitLab, Forgejo eller Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Workflow-arkivet opretter selv tilbagevendende arbejdsordrer: {}";
 "„{}“ ({})" = "“{}” ({})";
 "täglich" = "dagligt";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Pusher branchen med dine adgangsoplysninger, opretter en merge request med et resumé af testrapporten og kommenterer arbejdsordrens issue. Først kontrollerer gitleaks alt, hvad der sendes ud.";
 "Das Remote des Ordners wird noch geprüft …" = "Kontrollerer mappens remote…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Mappen har ingen remote på GitHub eller GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Mappen har ingen remote på GitHub, GitLab, Forgejo eller Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Der er intet token til {}. Log ind i CI-panelet; GitLab kræver scopet “api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Tokenet til {} mangler skriverettigheder: på GitHub til pull requests og issues, på GitLab scopet “api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "Tokenet til {} mangler rettigheden “{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Kører, når en anden leverandør er klar.";
 "Mitkopieren" = "Kopiér med";
 "Pfad-Abhängigkeiten: {}" = "Stiafhængigheder: {}";
+"Testdienste: {}" = "Testtjenester: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Testtjenesten “{}” startede ikke: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Testtjenesterne kræver Docker, som mangler her.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Under Linux når kontrolkommandoer kun deres testtjenester med netværksadgang (gates.network).";
 "Probelauf" = "Prøvekørsel";
 "Probelauf bestanden in {}" = "Prøvekørsel bestået på {}";
 "Probelauf bestanden: {} Tests in {}" = "Prøvekørsel bestået: {} test på {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Linjerne er nye eller ændret siden seneste commit; et link ville vise en anden tekst.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Branchen har ingen upstream, og der er ingen remote “origin”.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commitet er endnu ikke offentliggjort på {}. Efter et push kan linket kopieres.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Det vides ikke, hvordan websiderne på {} er opbygget. For en egen GitHub- eller GitLab-server hjælper en værtsregel i CI-indstillingerne.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Det vides ikke, hvordan websiderne på {} er opbygget. For en egen GitHub-, GitLab-, Forgejo- eller Gitea-server hjælper en værtsregel i CI-indstillingerne.";
 "Task ausführen …" = "Kør opgave…";
 "Letzten Task wiederholen" = "Kør seneste opgave igen";
 "Task suchen" = "Søg efter opgave";
