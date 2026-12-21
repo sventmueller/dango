@@ -11,6 +11,7 @@ mod folder;
 pub(super) mod gaps;
 pub(super) mod hunks;
 pub(super) mod intake;
+pub(super) mod live;
 pub(super) mod metrics;
 mod new_order;
 pub(super) mod order;

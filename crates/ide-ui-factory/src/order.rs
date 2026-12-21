@@ -684,7 +684,7 @@ impl OrderTab {
 fn tooltip(command: Command) -> Option<&'static str> {
     match command {
         Command::MergeRequest => Some(t(
-            "Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab.",
+            "Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea.",
         )),
         Command::AcceptAsChange | Command::Publish => Some(t(
             "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht.",

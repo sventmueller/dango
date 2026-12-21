@@ -1,4 +1,4 @@
-//! One client for both services: runs of a commit or branch, their jobs and logs, re-running, starting and cancelling;
+//! One client for every service: runs of a commit or branch, their jobs and logs, re-running, starting and cancelling;
 //! open merge requests and issues, and one issue or a label's issues with their text.
 
 use std::sync::Arc;
@@ -6,8 +6,8 @@ use std::sync::Arc;
 use crate::error::{Error, Result};
 use crate::forge::{Forge, Kind};
 use crate::http::{self, MAX_PAGES, Method, Request, Response, Transport};
-use crate::model::{Issue, Item, Job, Run};
-use crate::{github, gitlab};
+use crate::model::{Issue, Item, Job, Run, State};
+use crate::{gitea, github, gitlab};
 
 /// The API of one repository, with the token of its host if there is one.
 #[derive(Clone)]
@@ -69,6 +69,7 @@ impl Client {
         match self.forge.kind {
             Kind::GitHub => github::runs(self, branch, sha),
             Kind::GitLab => gitlab::runs(self, branch, sha),
+            Kind::Forgejo | Kind::Gitea => gitea::runs(self, branch, sha),
         }
     }
 
@@ -77,19 +78,23 @@ impl Client {
         match self.forge.kind {
             Kind::GitHub => github::jobs(self, run),
             Kind::GitLab => gitlab::jobs(self, run),
+            Kind::Forgejo | Kind::Gitea => gitea::jobs(self, run),
         }
     }
 
     /// The log of `job` as the service gives it, escape sequences and all; a very long one keeps its end.
     pub fn log(&self, job: &Job) -> Result<String> {
         let url = match self.forge.kind {
-            Kind::GitHub => github::log_url(self, job),
+            Kind::GitHub | Kind::Forgejo | Kind::Gitea => github::log_url(self, job),
             Kind::GitLab => gitlab::log_url(self, job),
         };
         match self.get(&url, "log") {
             Ok(response) => Ok(response.text()),
             // GitHub keeps no log for a job that never started, such as a skipped one, and redirects to a missing blob.
             Err(Error::NotFound { .. }) if self.forge.kind == Kind::GitHub && job.steps.is_empty() => Ok(String::new()),
+            Err(Error::NotFound { .. }) if self.forge.kind.runs_workflows() && never_ran(job.state) => {
+                Ok(String::new())
+            }
             Err(error) => Err(error),
         }
     }
@@ -99,14 +104,15 @@ impl Client {
         let url = match self.forge.kind {
             Kind::GitHub => github::rerun_url(self, run),
             Kind::GitLab => gitlab::retry_url(self, run),
+            Kind::Forgejo | Kind::Gitea => return gitea::rerun_failed(self, run),
         };
         self.post(&url, "run").map(drop)
     }
 
-    /// Starts every job of `run` again; GitHub only, GitLab starts a new pipeline instead ([`Client::start_run`]).
+    /// Starts every job of `run` again, except on GitLab, which starts a new pipeline instead ([`Client::start_run`]).
     pub fn rerun_all(&self, run: &Run) -> Result<()> {
         match self.forge.kind {
-            Kind::GitHub => self.post(&github::rerun_all_url(self, run), "run").map(drop),
+            Kind::GitHub | Kind::Forgejo | Kind::Gitea => self.post(&github::rerun_all_url(self, run), "run").map(drop),
             Kind::GitLab => Err(Error::NotFound {
                 what: "re-running a whole pipeline".into(),
             }),
@@ -118,6 +124,7 @@ impl Client {
         let url = match self.forge.kind {
             Kind::GitHub => github::retry_job_url(self, job),
             Kind::GitLab => gitlab::retry_job_url(self, job),
+            Kind::Forgejo | Kind::Gitea => gitea::retry_job_url(self, job),
         };
         self.post(&url, "job").map(drop)
     }
@@ -128,29 +135,33 @@ impl Client {
         match self.forge.kind {
             Kind::GitHub => github::approve_deployments(self, job),
             Kind::GitLab => self.post(&gitlab::play_url(self, job), "job").map(drop),
+            Kind::Forgejo | Kind::Gitea => Err(Error::NotFound {
+                what: "a job that waits for someone".into(),
+            }),
         }
     }
 
-    /// Starts a new run for the remote's `branch`: a pipeline on GitLab, the workflow file `workflow` on GitHub.
+    /// Starts a new run for the remote's `branch`: a pipeline on GitLab, the workflow file `workflow` elsewhere.
     pub fn start_run(&self, branch: &str, workflow: Option<&str>) -> Result<()> {
         match (self.forge.kind, workflow) {
             (Kind::GitLab, _) => self.post(&gitlab::new_pipeline_url(self, branch), "pipeline").map(drop),
-            (Kind::GitHub, Some(workflow)) => {
+            (_, Some(workflow)) => {
                 let body = serde_json::json!({ "ref": branch });
                 self.post_json(&github::dispatch_url(self, workflow), "workflow", &body)
                     .map(drop)
             }
-            (Kind::GitHub, None) => Err(Error::NotFound {
+            (_, None) => Err(Error::NotFound {
                 what: "workflow".into(),
             }),
         }
     }
 
-    /// The open merge requests, pull requests on GitHub, last changed first.
+    /// The open merge requests, pull requests outside GitLab, last changed first.
     pub fn changes(&self) -> Result<Vec<Item>> {
         match self.forge.kind {
             Kind::GitHub => github::pulls(self),
             Kind::GitLab => gitlab::merge_requests(self),
+            Kind::Forgejo | Kind::Gitea => gitea::pulls(self),
         }
     }
 
@@ -159,13 +170,14 @@ impl Client {
         match self.forge.kind {
             Kind::GitHub => github::issues(self),
             Kind::GitLab => gitlab::issues(self),
+            Kind::Forgejo | Kind::Gitea => gitea::issues(self),
         }
     }
 
     /// The issue `number` with its text and labels, open or not; never its comments.
     pub fn issue(&self, number: u64) -> Result<Issue> {
         match self.forge.kind {
-            Kind::GitHub => github::issue(self, number),
+            Kind::GitHub | Kind::Forgejo | Kind::Gitea => github::issue(self, number),
             Kind::GitLab => gitlab::issue(self, number),
         }
     }
@@ -175,6 +187,7 @@ impl Client {
         match self.forge.kind {
             Kind::GitHub => github::labelled_issues(self, label),
             Kind::GitLab => gitlab::labelled_issues(self, label),
+            Kind::Forgejo | Kind::Gitea => gitea::labelled_issues(self, label),
         }
     }
 
@@ -187,28 +200,38 @@ impl Client {
                 self.forge.page(),
                 encode(branch)
             ),
+            Kind::Forgejo | Kind::Gitea => {
+                let branch: Vec<String> = branch.split('/').map(encode).collect();
+                format!("{}/compare/{}", self.forge.page(), branch.join("/"))
+            }
         }
     }
 
     /// The page where a new issue starts.
     pub fn new_issue_page(&self) -> String {
         match self.forge.kind {
-            Kind::GitHub => format!("{}/issues/new", self.forge.page()),
+            Kind::GitHub | Kind::Forgejo | Kind::Gitea => format!("{}/issues/new", self.forge.page()),
             Kind::GitLab => format!("{}/-/issues/new", self.forge.page()),
         }
     }
 
     pub fn cancel(&self, run: &Run) -> Result<()> {
         let url = match self.forge.kind {
-            Kind::GitHub => github::cancel_url(self, run),
+            Kind::GitHub | Kind::Forgejo | Kind::Gitea => github::cancel_url(self, run),
             Kind::GitLab => gitlab::cancel_url(self, run),
         };
         self.post(&url, "run").map(drop)
     }
 
-    /// The name of the account the token belongs to.
+    /// The name of the account the token belongs to, or the host for a token that may not read it.
     pub fn account(&self) -> Result<String> {
-        let response = self.get(&format!("{}/user", self.forge.api), "account")?;
+        let response = match self.get(&format!("{}/user", self.forge.api), "account") {
+            // Forgejo's tokens for single repositories cannot have the scope that reads the account.
+            Err(Error::MissingScope { host, .. }) if matches!(self.forge.kind, Kind::Forgejo | Kind::Gitea) => {
+                return Ok(host);
+            }
+            read => read?,
+        };
         let user: serde_json::Value = http::json(&response)?;
         user.get("login")
             .or(user.get("username"))
@@ -222,7 +245,14 @@ impl Client {
     }
 
     pub(crate) fn post(&self, url: &str, what: &str) -> Result<Response> {
-        self.call(Method::Post, url, what, None)
+        match self.call(Method::Post, url, what, None) {
+            // Forgejo cancels runs from version 16 on and re-runs them from version 17 on.
+            Err(Error::NotFound { .. }) if self.forge.kind == Kind::Forgejo => Err(Error::Http {
+                status: 404,
+                message: "this version of Forgejo cannot do that through its API".into(),
+            }),
+            answer => answer,
+        }
     }
 
     pub(crate) fn post_json(&self, url: &str, what: &str, body: &serde_json::Value) -> Result<Response> {
@@ -235,7 +265,7 @@ impl Client {
                 ("Accept".to_string(), "application/vnd.github+json".to_string()),
                 ("X-GitHub-Api-Version".to_string(), "2022-11-28".to_string()),
             ],
-            Kind::GitLab => vec![("Accept".to_string(), "application/json".to_string())],
+            Kind::GitLab | Kind::Forgejo | Kind::Gitea => vec![("Accept".to_string(), "application/json".to_string())],
         };
         if let Some(token) = &self.token {
             if !crate::forge::may_carry_secrets(url) {
@@ -295,6 +325,11 @@ pub fn locate(candidates: &[Forge], token: Option<&str>, transport: Arc<dyn Tran
         }
     }
     Err(Error::NotFound { what: "project".into() })
+}
+
+/// Whether a job in `state` has not started, so it has no log.
+fn never_ran(state: State) -> bool {
+    matches!(state, State::Queued | State::Skipped | State::Cancelled)
 }
 
 /// Whether `a` and `b` have the same scheme, host and port, as written.

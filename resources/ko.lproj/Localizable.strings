@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "실행 읽는 중…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Actions에 대한 읽기 권한이 있는 개인 액세스 토큰(재실행 및 취소에는 쓰기 권한 필요). 앱은 이 토큰을 {}에만 보내고 키체인에 보관합니다.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "read_api 범위가 있는 개인 액세스 토큰(재실행 및 취소에는 api 범위 필요). 앱은 이 토큰을 {}에만 보내고 키체인에 보관합니다.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "read:user, read:repository, read:issue 범위가 있는 개인 액세스 토큰(재실행 및 취소에는 write:repository, write:issue 범위 필요). 앱은 이 토큰을 {}에만 보내고 키체인에 보관합니다.";
 "Fehlgeschlagene Jobs neu starten" = "실패한 잡 재실행";
 "Für diesen Commit gibt es keine Läufe." = "이 커밋에는 실행이 없습니다.";
 "Im Browser anmelden" = "브라우저로 로그인";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "모든 잡 재실행";
 "Deployment freigeben" = "Deployment 승인";
 "Entwurf" = "초안";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub는 {} 브랜치의 상태로 선택한 워크플로를 시작합니다. 기준은 {}에 있는 상태이며, 로컬에만 있는 것은 포함되지 않습니다.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{}는 {} 브랜치의 상태로 선택한 워크플로를 시작합니다. 기준은 {}에 있는 상태이며, 로컬에만 있는 것은 포함되지 않습니다.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab은 {} 브랜치의 상태로 새로운 파이프라인을 만듭니다. 기준은 {}에 있는 상태이며, 로컬에만 있는 것은 포함되지 않습니다.";
 "Issues" = "Issue";
 "Job neu starten" = "잡 재실행";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "대기 중: 앞선 작업 주문 다음에 {}(으)로 가져오기";
 "Abnehmen und Branch behalten" = "검수 완료 후 브랜치 유지";
 "Merge Request anlegen" = "Merge Request 만들기";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "브라우저 탭에서 새 Merge Request 페이지를 엽니다. 먼저 브랜치를 직접 푸시하십시오. 앱은 GitHub나 GitLab에 아무것도 쓰지 않습니다.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "브라우저 탭에서 새 Merge Request 페이지를 엽니다. 먼저 브랜치를 직접 푸시하십시오. 앱은 GitHub, GitLab, Forgejo나 Gitea에 아무것도 쓰지 않습니다.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "워크플로 파일이 반복 작업 주문을 직접 만듭니다: {}";
 "„{}“ ({})" = "‘{}’({})";
 "täglich" = "매일";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge Request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "사용자의 인증 정보로 브랜치를 푸시하고, 검증 보고서 요약이 담긴 Merge Request를 만든 다음, 작업 주문의 Issue에 댓글을 답니다. 그 전에 gitleaks가 밖으로 나가는 모든 내용을 검사합니다.";
 "Das Remote des Ordners wird noch geprüft …" = "폴더의 원격을 확인하는 중…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "폴더에 GitHub 또는 GitLab 원격이 없습니다.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "폴더에 GitHub, GitLab, Forgejo 또는 Gitea 원격이 없습니다.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "{}의 토큰이 없습니다. CI 패널에서 로그인하십시오. GitLab에는 ‘api’ 범위가 필요합니다.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "{}의 토큰에 쓰기 권한이 없습니다. GitHub에서는 Pull Request와 Issue에 대한 쓰기 권한이, GitLab에서는 ‘api’ 범위가 필요합니다.";
 "Dem Token von {} fehlt das Recht „{}“." = "{}의 토큰에 ‘{}’ 권한이 없습니다.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "두 번째 벤더가 준비되면 실행됩니다.";
 "Mitkopieren" = "함께 복사";
 "Pfad-Abhängigkeiten: {}" = "경로 의존성: {}";
+"Testdienste: {}" = "테스트 서비스: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "테스트 서비스 ‘{}’이(가) 시작되지 않았습니다: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "테스트 서비스에는 Docker가 필요하지만 여기에는 없습니다.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Linux에서 검사 명령은 네트워크 접근(gates.network)이 있어야만 테스트 서비스에 연결됩니다.";
 "Probelauf" = "시험 실행";
 "Probelauf bestanden in {}" = "시험 실행 통과({})";
 "Probelauf bestanden: {} Tests in {}" = "시험 실행 통과: 테스트 {}개({})";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "이 행들은 마지막 커밋 이후 새로 추가되었거나 변경되었습니다. 링크는 다른 텍스트를 표시합니다.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "브랜치에 업스트림이 없고 원격 ‘origin’도 없습니다.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "커밋이 아직 {}에 게시되지 않았습니다. 푸시한 후에 링크를 복사할 수 있습니다.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}의 웹 페이지 구조를 알 수 없습니다. 자체 GitHub 또는 GitLab 서버라면 CI 설정의 호스트 규칙이 도움이 됩니다.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}의 웹 페이지 구조를 알 수 없습니다. 자체 GitHub, GitLab, Forgejo 또는 Gitea 서버라면 CI 설정의 호스트 규칙이 도움이 됩니다.";
 "Task ausführen …" = "작업 실행…";
 "Letzten Task wiederholen" = "마지막 작업 다시 실행";
 "Task suchen" = "작업 검색";

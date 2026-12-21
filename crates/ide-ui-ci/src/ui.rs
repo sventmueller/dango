@@ -234,13 +234,15 @@ impl Ui {
             &detail,
             Some(first),
         );
-        let other = borderless_button(mtm, second.0, Some(panel), second.1);
-        ui_size::set_system_font(&other, BODY);
-        other.setContentTintColor(Some(&NSColor::controlAccentColor()));
-        other.setEnabled(available.is_ok() || second.1 != sel!(ideCiBrowserLogin:));
-        state.addArrangedSubview(&other);
-        if let Err(note) = available {
-            state.addArrangedSubview(&small_note(mtm, note));
+        if ide_ci::signs_in_by_browser(forge) {
+            let other = borderless_button(mtm, second.0, Some(panel), second.1);
+            ui_size::set_system_font(&other, BODY);
+            other.setContentTintColor(Some(&NSColor::controlAccentColor()));
+            other.setEnabled(available.is_ok() || second.1 != sel!(ideCiBrowserLogin:));
+            state.addArrangedSubview(&other);
+            if let Err(note) = available {
+                state.addArrangedSubview(&small_note(mtm, note));
+            }
         }
         self.browser.set(Some(available.is_ok()));
         self.add_problem(mtm, &state, panel.read().problem.as_deref());
@@ -337,12 +339,8 @@ impl Ui {
     /// The tab's titles and the buttons that act on what it lists.
     fn show_tab(&self, panel: &CiPanel) {
         let state = panel.read();
-        let github = panel.is_github();
-        let changes = if github {
-            t("Pull Requests")
-        } else {
-            t("Merge Requests")
-        };
+        let pulls = panel.runs_workflows();
+        let changes = if pulls { t("Pull Requests") } else { t("Merge Requests") };
         self.tabs.setLabel_forSegment(&ns(changes), 1);
         let index = Tab::ALL.iter().position(|t| *t == state.tab).unwrap_or(0);
         self.tabs.setSelectedSegment(isize::try_from(index).unwrap_or(0));
@@ -350,7 +348,7 @@ impl Ui {
         let ready = !state.busy && state.client.is_some();
         let failed = state.runs.iter().any(|r| r.run.state == ide_ci::State::Failed);
         let active = state.runs.iter().any(|r| r.run.state.is_active());
-        let startable = state.head.branch.is_some() && (!github || !state.workflows.is_empty());
+        let startable = state.head.branch.is_some() && (!pulls || !state.workflows.is_empty());
         let Buttons {
             start,
             rerun,
@@ -364,7 +362,7 @@ impl Ui {
         rerun.setEnabled(failed && ready);
         cancel.setEnabled(active && ready);
         start.setEnabled(startable && ready);
-        start.setToolTip(Some(&ns(match (github, startable) {
+        start.setToolTip(Some(&ns(match (pulls, startable) {
             (true, false) if state.head.branch.is_some() => {
                 t("Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch).")
             }
@@ -372,7 +370,7 @@ impl Ui {
             _ => t("Lauf starten …"),
         })));
         let (add_tip, add_ok) = match state.tab {
-            Tab::Changes if github => (t("Neuer Pull Request im Browser"), state.head.branch.is_some()),
+            Tab::Changes if pulls => (t("Neuer Pull Request im Browser"), state.head.branch.is_some()),
             Tab::Changes => (t("Neuer Merge Request im Browser"), state.head.branch.is_some()),
             _ => (t("Neues Issue im Browser"), true),
         };
@@ -384,13 +382,13 @@ impl Ui {
     /// Says why the list is empty, or hides the note when it is not.
     pub(crate) fn show_empty_list(&self, panel: &CiPanel) {
         let state = panel.read();
-        let github = panel.is_github();
+        let pulls = panel.runs_workflows();
         let note = match state.tab {
             Tab::Runs if state.runs.is_empty() => Some(t("Für diesen Commit gibt es keine Läufe.").to_string()),
             Tab::Runs => None,
             _ if state.items_problem.is_some() => state.items_problem.clone(),
             _ if !state.items.is_empty() => None,
-            Tab::Changes if github => Some(t("Keine offenen Pull Requests.").to_string()),
+            Tab::Changes if pulls => Some(t("Keine offenen Pull Requests.").to_string()),
             Tab::Changes => Some(t("Keine offenen Merge Requests.").to_string()),
             Tab::Issues => Some(t("Keine offenen Issues.").to_string()),
         };

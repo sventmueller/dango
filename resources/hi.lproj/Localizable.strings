@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "रन पढ़े जा रहे हैं…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Actions पर पढ़ने के ऐक्सेस वाला Personal Access Token; दोबारा चलाने और रद्द करने के लिए लिखने का ऐक्सेस भी चाहिए। ऐप इसे केवल {} को भेजता है और कीचेन में रखता है।";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "read_api स्कोप वाला Personal Access Token; दोबारा चलाने और रद्द करने के लिए api स्कोप चाहिए। ऐप इसे केवल {} को भेजता है और कीचेन में रखता है।";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "read:user, read:repository, read:issue स्कोप वाला Personal Access Token; दोबारा चलाने और रद्द करने के लिए write:repository, write:issue स्कोप चाहिए। ऐप इसे केवल {} को भेजता है और कीचेन में रखता है।";
 "Fehlgeschlagene Jobs neu starten" = "विफल जॉब दोबारा चलाएँ";
 "Für diesen Commit gibt es keine Läufe." = "इस कमिट के लिए कोई रन नहीं है।";
 "Im Browser anmelden" = "ब्राउज़र में साइन इन करें";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "सभी जॉब दोबारा चलाएँ";
 "Deployment freigeben" = "Deployment स्वीकृत करें";
 "Entwurf" = "ड्राफ़्ट";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub चुना गया वर्कफ़्लो ब्रांच {} की उस स्थिति के साथ शुरू करता है जो {} पर है; जो सिर्फ़ लोकल है, वह शामिल नहीं होता।";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} चुना गया वर्कफ़्लो ब्रांच {} की उस स्थिति के साथ शुरू करता है जो {} पर है; जो सिर्फ़ लोकल है, वह शामिल नहीं होता।";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab ब्रांच {} की उस स्थिति के लिए नई पाइपलाइन बनाता है जो {} पर है; जो सिर्फ़ लोकल है, वह शामिल नहीं होता।";
 "Issues" = "Issues";
 "Job neu starten" = "जॉब दोबारा चलाएँ";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "कतार में : पिछले वर्क ऑर्डर के बाद {} में शामिल करना";
 "Abnehmen und Branch behalten" = "स्वीकार करें और ब्रांच रखें";
 "Merge Request anlegen" = "Merge Request बनाएँ";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "ब्राउज़र टैब में नए Merge Request का पेज खोलता है। पहले ब्रांच को स्वयं पुश करें; ऐप GitHub या GitLab पर कुछ नहीं लिखता।";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "ब्राउज़र टैब में नए Merge Request का पेज खोलता है। पहले ब्रांच को स्वयं पुश करें; ऐप GitHub, GitLab, Forgejo या Gitea पर कुछ नहीं लिखता।";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "वर्कफ़्लो फ़ाइल अपने आप आवर्ती वर्क ऑर्डर बनाती है : {}";
 "„{}“ ({})" = "“{}” ({})";
 "täglich" = "रोज़ाना";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge Request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "आपके क्रेडेंशियल से ब्रांच पुश करता है, जाँच रिपोर्ट के सारांश के साथ Merge Request बनाता है और वर्क ऑर्डर के Issue पर टिप्पणी करता है। पहले gitleaks बाहर जाने वाली हर चीज़ जाँचता है।";
 "Das Remote des Ordners wird noch geprüft …" = "फ़ोल्डर का रिमोट जाँचा जा रहा है…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "फ़ोल्डर का GitHub या GitLab पर कोई रिमोट नहीं है।";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "फ़ोल्डर का GitHub, GitLab, Forgejo या Gitea पर कोई रिमोट नहीं है।";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "{} के लिए कोई टोकन नहीं है। CI पैनल में साइन इन करें; GitLab को “api” स्कोप चाहिए।";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "{} के टोकन में लिखने की अनुमतियाँ नहीं हैं : GitHub पर Pull Requests और Issues के लिए, GitLab पर “api” स्कोप।";
 "Dem Token von {} fehlt das Recht „{}“." = "{} के टोकन में “{}” अनुमति नहीं है।";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "दूसरा वेंडर तैयार होने पर चलता है।";
 "Mitkopieren" = "साथ में कॉपी करें";
 "Pfad-Abhängigkeiten: {}" = "पाथ डिपेंडेंसी : {}";
+"Testdienste: {}" = "टेस्ट सेवाएँ : {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "टेस्ट सेवा “{}” शुरू नहीं हुई : {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "टेस्ट सेवाओं को Docker चाहिए, जो यहाँ नहीं है।";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Linux पर जाँच कमांड अपनी टेस्ट सेवाओं तक केवल नेटवर्क एक्सेस के साथ पहुँचते हैं (gates.network)।";
 "Probelauf" = "ट्रायल रन";
 "Probelauf bestanden in {}" = "ट्रायल रन {} में पास";
 "Probelauf bestanden: {} Tests in {}" = "ट्रायल रन पास : {} टेस्ट, {} में";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "पिछले कमिट के बाद से ये पंक्तियाँ नई हैं या बदली गई हैं; लिंक कोई दूसरा टेक्स्ट दिखाएगा।";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "इस ब्रांच का कोई अपस्ट्रीम नहीं है, और “origin” नाम का कोई रिमोट नहीं है।";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "कमिट अभी {} पर प्रकाशित नहीं हुआ है। पुश के बाद लिंक कॉपी किया जा सकता है।";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "{} के वेब पेज कैसे बने हैं, यह पता नहीं है। अपने GitHub या GitLab सर्वर के लिए CI सेटिंग्ज़ में होस्ट नियम मदद करता है।";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "{} के वेब पेज कैसे बने हैं, यह पता नहीं है। अपने GitHub, GitLab, Forgejo या Gitea सर्वर के लिए CI सेटिंग्ज़ में होस्ट नियम मदद करता है।";
 "Task ausführen …" = "टास्क चलाएँ…";
 "Letzten Task wiederholen" = "पिछला टास्क फिर से चलाएँ";
 "Task suchen" = "टास्क खोजें";

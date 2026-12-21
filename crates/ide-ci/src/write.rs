@@ -10,13 +10,14 @@ use crate::forge::Kind;
 use crate::http;
 use crate::model::{Item, seconds};
 
+/// An account; Gitea sends both fields.
 #[derive(Deserialize)]
 struct RawUser {
-    #[serde(alias = "username")]
-    login: String,
+    login: Option<String>,
+    username: Option<String>,
 }
 
-/// A pull request or merge request as both services send it.
+/// A pull request or merge request as the services send it.
 #[derive(Deserialize)]
 struct RawChange {
     #[serde(alias = "iid")]
@@ -39,6 +40,12 @@ struct RawChange {
 struct RawHead {
     #[serde(rename = "ref")]
     reference: String,
+    repo: Option<HeadRepo>,
+}
+
+#[derive(Deserialize)]
+struct HeadRepo {
+    full_name: Option<String>,
 }
 
 impl RawChange {
@@ -46,7 +53,7 @@ impl RawChange {
         Item {
             number: self.number,
             title: self.title,
-            author: self.user.map(|u| u.login),
+            author: self.user.and_then(|u| u.login.or(u.username)),
             url: self.html_url,
             updated: self.updated_at.as_deref().and_then(seconds),
             draft: self.draft,
@@ -55,7 +62,7 @@ impl RawChange {
     }
 }
 
-/// A comment on GitHub, a note on GitLab.
+/// A comment, on GitLab a note.
 #[derive(Deserialize)]
 struct RawComment {
     id: u64,
@@ -88,7 +95,7 @@ impl Client {
     /// Opens a merge request (pull request) of `branch` into `base` with `title` and the Markdown `body`.
     pub fn open_change(&self, branch: &str, base: &str, title: &str, body: &str) -> Result<Item> {
         let (url, payload) = match self.forge.kind {
-            Kind::GitHub => (
+            Kind::GitHub | Kind::Forgejo | Kind::Gitea => (
                 format!("{}/pulls", self.repo()),
                 serde_json::json!({ "title": title, "head": branch, "base": base, "body": body }),
             ),
@@ -122,10 +129,23 @@ impl Client {
                 self.project(),
                 encode(branch)
             ),
+            Kind::Forgejo | Kind::Gitea => crate::gitea::all_pulls_url(self),
         };
         let changes = self.pages(&url, "merge requests", http::json::<Vec<RawChange>>)?;
         Ok(changes
             .into_iter()
+            .filter(|change| match self.forge.kind {
+                Kind::Forgejo | Kind::Gitea => change.head.as_ref().is_some_and(|head| {
+                    head.reference == branch
+                        && head
+                            .repo
+                            .as_ref()
+                            .and_then(|repo| repo.full_name.as_deref())
+                            .is_none_or(|name| name.eq_ignore_ascii_case(&self.forge.project))
+                }),
+                // These APIs already filtered by the requested head.
+                Kind::GitHub | Kind::GitLab => true,
+            })
             .find(|c| c.body.as_deref().is_some_and(|b| b.contains(marker)))
             .map(RawChange::item))
     }
@@ -143,6 +163,7 @@ impl Client {
         let url = match self.forge.kind {
             Kind::GitHub => format!("{}?per_page=100", self.comments_url(number)),
             Kind::GitLab => format!("{}?sort=desc&per_page=100", self.comments_url(number)),
+            Kind::Forgejo | Kind::Gitea => self.comments_url(number),
         };
         let comments = self.pages(&url, "comments", http::json::<Vec<RawComment>>)?;
         Ok(comments
@@ -167,6 +188,13 @@ impl Client {
                     .and_then(|r| http::json::<RawBranch>(&r))
                     .map(|b| b.commit.id)
             }
+            Kind::Forgejo | Kind::Gitea => {
+                let path: Vec<String> = branch.split('/').map(encode).collect();
+                let url = format!("{}/branches/{}", self.repo(), path.join("/"));
+                self.get(&url, "branch")
+                    .and_then(|r| http::json::<RawBranch>(&r))
+                    .map(|b| b.commit.id)
+            }
         };
         match read {
             Ok(commit) => Ok(Some(commit)),
@@ -185,12 +213,12 @@ impl Client {
 
     fn comments_url(&self, number: u64) -> String {
         match self.forge.kind {
-            Kind::GitHub => format!("{}/issues/{number}/comments", self.repo()),
+            Kind::GitHub | Kind::Forgejo | Kind::Gitea => format!("{}/issues/{number}/comments", self.repo()),
             Kind::GitLab => format!("{}/issues/{number}/notes", self.project()),
         }
     }
 
-    /// GitHub names a comment's page; GitLab's note is an anchor on its issue's page.
+    /// The services name a comment's page; GitLab's note is an anchor on its issue's page.
     fn comment_page(&self, number: u64, comment: &RawComment) -> String {
         comment
             .html_url

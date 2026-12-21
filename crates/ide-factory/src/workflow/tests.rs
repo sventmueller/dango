@@ -390,3 +390,40 @@ fn the_users_gate_sandbox_applies_without_confirmation_and_the_file_overrides_it
         GateSandbox::Strict
     );
 }
+
+const SERVICE: &str = "[[gates.command]]\nname = \"check\"\nrun = \"make check\"\n\n[[gates.service]]\n\
+                       image = \"postgres:17\"\nport = 5432\nvariable = \"DB_PORT\"\n\
+                       env = { POSTGRES_PASSWORD = \"test\" }\nready = \"pg_isready -h 127.0.0.1\"\n";
+
+#[test]
+fn a_test_service_reaches_the_gates_and_needs_a_confirmation_of_its_own() {
+    let rules = |text: &str| {
+        let workflow = parse(text).unwrap().workflow;
+        Rules::new(&UserDefaults::default(), Some(&workflow), &Confirmations::default())
+    };
+    let with = rules(SERVICE);
+    let run = with.gate_run("make check");
+    assert_eq!(run.services.len(), 1);
+    let service = &run.services[0];
+    assert_eq!((service.name.as_str(), service.port), ("postgres:17", 5432));
+    let without = rules("[[gates.command]]\nname = \"check\"\nrun = \"make check\"\n");
+    assert_ne!(with.gate_hash(), without.gate_hash());
+    assert!(
+        !serde_json::to_string(&without).unwrap().contains("services"),
+        "the evidence of a project without services keeps its hash"
+    );
+}
+
+#[test]
+fn a_test_service_with_something_missing_or_wrong_is_an_error_at_its_key() {
+    for (from, to, key) in [
+        ("image = \"postgres:17\"", "", "gates.service.image"),
+        ("postgres:17", "--privileged", "gates.service.image"),
+        ("port = 5432", "port = 0", "gates.service.port"),
+        ("DB_PORT", "DB-PORT", "gates.service.variable"),
+        ("ready =", "volume =", "gates.service.volume"),
+    ] {
+        let errors = parse(&SERVICE.replace(from, to)).unwrap_err();
+        assert!(errors.iter().any(|e| e.key == key), "{key}: {errors:?}");
+    }
+}

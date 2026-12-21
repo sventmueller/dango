@@ -7,8 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::recurring::RecurringOrder;
-use super::{GateCommand, GateSandbox, IssueIntake, UserDefaults, Workflow, WorkflowError, WorktreeLocation};
+use super::{
+    GateCommand, GateSandbox, IssueIntake, TestService, UserDefaults, Workflow, WorkflowError, WorktreeLocation,
+};
 use crate::budget::Budgets;
+use crate::effect::SandboxRun;
 use crate::hash::hash_json;
 use crate::limits::Limits;
 use crate::relevance::{PatternError, Relevance, RelevancePatterns};
@@ -113,6 +116,8 @@ struct GateSet<'a> {
     images: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sandbox: Option<GateSandbox>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    services: &'a [TestService],
 }
 
 /// The effective rule set of a project.
@@ -131,6 +136,8 @@ pub struct Rules {
     network: Vec<String>,
     sockets: Vec<String>,
     sandbox: GateSandbox,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    services: Vec<TestService>,
     /// What the workflow file sets of it, which the user confirms with the gates; their own default needs no
     /// confirmation.
     #[serde(skip)]
@@ -244,6 +251,7 @@ impl Rules {
             network: file.network().to_vec(),
             sockets: file.sockets().to_vec(),
             sandbox: file.sandbox().unwrap_or(defaults.gate_sandbox()),
+            services: file.services().to_vec(),
             file_sandbox: file.sandbox(),
             location: file.location().unwrap_or(defaults.location()),
             copy,
@@ -308,6 +316,7 @@ impl Rules {
             sockets: &self.sockets,
             images: self.images.as_deref(),
             sandbox: self.file_sandbox.filter(|level| !level.is_strict()),
+            services: &self.services,
         })
     }
 
@@ -399,7 +408,7 @@ impl Rules {
         self.images.as_deref()
     }
 
-    /// Hosts gates and agents may reach.
+    /// Hosts gates may reach; agents get no network (E491).
     pub fn network(&self) -> &[String] {
         &self.network
     }
@@ -412,6 +421,25 @@ impl Rules {
     /// How tightly the gate sandbox holds gates.
     pub fn sandbox(&self) -> GateSandbox {
         self.sandbox
+    }
+
+    /// The test services every gate command gets (E492).
+    pub fn services(&self) -> &[TestService] {
+        &self.services
+    }
+
+    /// The run of the gate command `command` under these rules.
+    pub fn gate_run(&self, command: &str) -> SandboxRun {
+        SandboxRun {
+            command: command.to_string(),
+            env: self.gate_env.clone(),
+            network: self.network.clone(),
+            sockets: self.sockets.clone(),
+            sandbox: self.sandbox,
+            services: self.services.clone(),
+            deadline_ms: self.limits.gate_ms(),
+            output_limit: self.limits.gate_output_bytes(),
+        }
     }
 
     pub fn location(&self) -> WorktreeLocation {

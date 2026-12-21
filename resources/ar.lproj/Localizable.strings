@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "جارٍ قراءة عمليات التشغيل…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "رمز وصول شخصي (Personal Access Token) مع إذن قراءة لـ Actions، وإذن كتابة لإعادة التشغيل والإلغاء. يرسله التطبيق إلى {} فقط ويحتفظ به في سلسلة المفاتيح.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "رمز وصول شخصي (Personal Access Token) بالنطاق read_api، وبالنطاق api لإعادة التشغيل والإلغاء. يرسله التطبيق إلى {} فقط ويحتفظ به في سلسلة المفاتيح.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "رمز وصول شخصي (Personal Access Token) بالنطاقات read:user, read:repository, read:issue، وبالنطاقات write:repository, write:issue لإعادة التشغيل والإلغاء. يرسله التطبيق إلى {} فقط ويحتفظ به في سلسلة المفاتيح.";
 "Fehlgeschlagene Jobs neu starten" = "إعادة تشغيل الوظائف الفاشلة";
 "Für diesen Commit gibt es keine Läufe." = "لا توجد عمليات تشغيل لـ Commit هذا.";
 "Im Browser anmelden" = "تسجيل الدخول عبر المتصفح";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "إعادة تشغيل كل الوظائف";
 "Deployment freigeben" = "الموافقة على Deployment";
 "Entwurf" = "مسودة";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "يبدأ GitHub تشغيل Workflow المختار بحالة {} على {}؛ وما يوجد محليًا فقط لا يدخل فيه.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "يبدأ {} تشغيل Workflow المختار بحالة {} على {}؛ وما يوجد محليًا فقط لا يدخل فيه.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "ينشئ GitLab Pipeline جديدًا لحالة {} على {}؛ وما يوجد محليًا فقط لا يدخل فيه.";
 "Issues" = "‏Issues";
 "Job neu starten" = "إعادة تشغيل الوظيفة";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "في قائمة الانتظار: الضم إلى {} بعد أمر العمل السابق";
 "Abnehmen und Branch behalten" = "قبول والاحتفاظ بالفرع";
 "Merge Request anlegen" = "إنشاء Merge Request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "يفتح صفحة Merge Request جديد في علامة تبويب المتصفح. نفّذ Push للفرع بنفسك أولًا؛ لا يكتب التطبيق شيئًا إلى GitHub أو GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "يفتح صفحة Merge Request جديد في علامة تبويب المتصفح. نفّذ Push للفرع بنفسك أولًا؛ لا يكتب التطبيق شيئًا إلى GitHub، GitLab، Forgejo أو Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "ينشئ ملف سير العمل أوامر عمل متكررة بنفسه: {}";
 "„{}“ ({})" = "‏“{}” ({})";
 "täglich" = "يوميًا";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "‏Merge Request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "ينفّذ Push للفرع ببيانات الاعتماد الخاصة بك، وينشئ Merge Request بملخص لتقرير الفحص، ويعلّق على Issue أمر العمل. قبل ذلك يفحص gitleaks كل ما يخرج.";
 "Das Remote des Ordners wird noch geprüft …" = "جارٍ فحص المستودع البعيد للمجلد…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "ليس للمجلد مستودع بعيد على GitHub أو GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "ليس للمجلد مستودع بعيد على GitHub، GitLab، Forgejo أو Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "لا يوجد رمز مميز لـ {}. سجّل الدخول في لوحة CI؛ يحتاج GitLab إلى النطاق “api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "يفتقر الرمز المميز لـ {} إلى أذونات الكتابة: على GitHub لـ Pull Requests وIssues، وعلى GitLab إلى النطاق “api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "يفتقر الرمز المميز لـ {} إلى الإذن “{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "يعمل عندما يكون مورّد ثانٍ جاهزًا.";
 "Mitkopieren" = "نسخ أيضًا";
 "Pfad-Abhängigkeiten: {}" = "تبعيات المسار: {}";
+"Testdienste: {}" = "خدمات الاختبار: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "لم تبدأ خدمة الاختبار «{}»: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "تحتاج خدمات الاختبار إلى Docker، وهو غير موجود هنا.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "في Linux لا تصل أوامر الفحص إلى خدمات الاختبار إلا مع الوصول إلى الشبكة (gates.network).";
 "Probelauf" = "تشغيل تجريبي";
 "Probelauf bestanden in {}" = "نجح التشغيل التجريبي في {}";
 "Probelauf bestanden: {} Tests in {}" = "نجح التشغيل التجريبي: اختبارات {} في {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "الأسطر جديدة أو تغيّرت منذ آخر Commit؛ سيُظهر الرابط نصًا مختلفًا.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "ليس للفرع Upstream، ولا يوجد مستودع بعيد “origin”.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "لم يُنشر الـ Commit على {} بعد. بعد تنفيذ Push يمكن نسخ الرابط.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "بنية صفحات الويب لـ {} غير معروفة. لخادم GitHub أو GitLab خاص بك، تفيد قاعدة مضيف في إعدادات CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "بنية صفحات الويب لـ {} غير معروفة. لخادم GitHub، GitLab، Forgejo أو Gitea خاص بك، تفيد قاعدة مضيف في إعدادات CI.";
 "Task ausführen …" = "تشغيل مهمة…";
 "Letzten Task wiederholen" = "تكرار آخر مهمة";
 "Task suchen" = "البحث عن مهمة";

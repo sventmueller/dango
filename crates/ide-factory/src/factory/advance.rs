@@ -426,6 +426,7 @@ impl Ledger {
                 network: rules.network().to_vec(),
                 sockets: rules.sockets().to_vec(),
                 sandbox: rules.sandbox(),
+                services: Vec::new(),
                 deadline_ms: rules.limits().setup_ms(),
                 output_limit: rules.limits().gate_output_bytes(),
             });

@@ -11,16 +11,25 @@
 *.key
 *.pem
 
-# Local agent instructions, settings, skills and browser logs.
+# Local agent settings, skills and browser logs.
 CLAUDE.md
+!/CLAUDE.md
 /.claude/
 /.playwright-mcp/
 
 # Crash inputs that `cargo xtask fuzz` found; each becomes a regression test before it is deleted.
 /fuzz/*/artifacts/
 
-# Plans and notes stay local.
-/docs/
+# Project decisions and their references are versioned. Other notes stay local.
+/docs/*
+!/docs/plan.md
+!/docs/phase-*.md
+!/docs/development.md
+!/docs/glossary.md
+!/docs/host-duties.md
+!/docs/codex.md
+!/docs/opencode.md
+!/docs/snappy.md
 
 # The local Linux test server (phase 22); it never goes to GitHub.
 /local/

@@ -339,6 +339,8 @@ pub struct DraftSeen {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupSeen {
     pub commands: Vec<String>,
+    /// The line about the test services, empty while it is hidden.
+    pub services: String,
     /// The line about the trial run.
     pub trial: String,
     /// Whether "Probelauf" can be pressed.

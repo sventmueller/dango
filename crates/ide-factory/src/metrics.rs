@@ -114,6 +114,7 @@ impl Rate {
 /// The figures of a set of orders.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Metrics {
+    #[serde(with = "crate::pairs")]
     figures: BTreeMap<Key, Figures>,
     median_wait_ms: Option<u64>,
     orders: u32,

@@ -10,8 +10,8 @@ use ide_core::explain::Explained;
 use ide_factory::effect::SandboxRun;
 use ide_factory::gates::CommandOutcome;
 use ide_factory::station::RiskClass;
-use ide_factory::workflow::WORKFLOW_FILE;
-use ide_factory::workflow::rules::Rules;
+use ide_factory::workflow::rules::{Confirmations, Rules};
+use ide_factory::workflow::{UserDefaults, WORKFLOW_FILE, parse};
 use ide_git::thread_trees::order;
 use splat_i18n::{t, tf};
 
@@ -39,6 +39,42 @@ fn commands(rules: &Rules) -> Vec<SetupCommand> {
     seen
 }
 
+/// What `rules` alone say about the setup.
+fn ruled(rules: &Rules) -> Setup {
+    Setup::new(commands(rules), Vec::new(), Vec::new(), rules.sandbox(), Vec::new()).with_rules(rules)
+}
+
+/// The setup `shown` under the rules `now` instead of `before`, with what the user typed and chose kept; none when
+/// the rules say the same about it.
+fn reread(shown: &Setup, before: &Rules, now: &Rules) -> Option<Setup> {
+    let (old, new) = (ruled(before), ruled(now));
+    if old == new {
+        return None;
+    }
+    let runs = |setup: &Setup| -> Vec<String> { setup.commands().iter().map(|c| c.run().to_string()).collect() };
+    let typed = runs(shown) != runs(&old) && !shown.runnable().is_empty();
+    let runs = runs(if typed { shown } else { &new });
+    let sandbox = if shown.sandbox() == old.sandbox() {
+        new.sandbox()
+    } else {
+        shown.sandbox()
+    };
+    let copied: Vec<bool> = shown.copy().iter().map(CopyChoice::chosen).collect();
+    let mut next = new.with_offers(shown.copy().to_vec(), shown.dependencies().to_vec());
+    next.choose(&runs, &copied, sandbox);
+    Some(next)
+}
+
+/// The rules of `root` become `now`: a setup that shows already, such as one opened before the workflow file was
+/// read, shows its check commands and test services from now on.
+pub(super) fn rules_changed(leitstand: &Leitstand, root: &Path, now: &Rules) {
+    if let Some(folder) = leitstand.folders.borrow_mut().get_mut(root)
+        && let Some(next) = (folder.setup.as_ref()).and_then(|shown| reread(shown, folder.factory.rules(), now))
+    {
+        folder.setup = Some(next);
+    }
+}
+
 /// What the setup of `root` offers under `rules`; reads the disk.
 fn found(root: &Path, rules: &Rules) -> Setup {
     let copy = OFFERED
@@ -51,11 +87,14 @@ fn found(root: &Path, rules: &Rules) -> Setup {
         .filter_map(|folder| folder.file_name())
         .map(|name| format!("../{}", name.to_string_lossy()))
         .collect();
-    Setup::new(commands(rules), copy, dependencies, rules.sandbox(), Vec::new())
+    ruled(rules).with_offers(copy, dependencies)
 }
 
 /// Why `outcome` of the command `name` failed, or `None` when it passed.
 fn failure(name: &str, outcome: &CommandOutcome) -> Option<String> {
+    if outcome.services_failed {
+        return Some(outcome.excerpt.clone());
+    }
     if outcome.timed_out {
         return Some(tf("„{}“ hat das Zeitlimit überschritten.", &[name]));
     }
@@ -128,6 +167,7 @@ fn commands_in(run: &Run, worktree: &Path, repos: &git::Repos, folders: &Path) -
     for (index, command) in run.commands.iter().enumerate() {
         let job = gates::Job {
             env: ide_process::order_env::for_orders(&run.login, &[]),
+            docker: super::test_services::docker_env(&run.login),
             rules: gates::rules(None, &run.root),
             common_dir: copy.as_ref().map(|c| c.common_dir().to_path_buf()),
             dependencies: siblings::targets(&run.root),
@@ -171,7 +211,7 @@ pub fn setup(leitstand: &Leitstand, root: &Path) -> Option<Setup> {
         }
         folder.factory.rules().clone()
     };
-    let shown = Setup::new(commands(&rules), Vec::new(), Vec::new(), rules.sandbox(), Vec::new());
+    let shown = ruled(&rules);
     if let Some(folder) = leitstand.folders.borrow_mut().get_mut(root) {
         folder.setup = Some(shown.clone());
     }
@@ -189,13 +229,11 @@ pub fn setup(leitstand: &Leitstand, root: &Path) -> Option<Setup> {
 /// What the disk lane found for the setup of `root`; the user's choices so far stay.
 pub(super) fn setup_found(leitstand: &Leitstand, root: &Path, found: Setup) {
     if let Some(folder) = leitstand.folders.borrow_mut().get_mut(root) {
-        let mut setup = found;
-        if let Some(shown) = &folder.setup {
-            let runs: Vec<String> = shown.commands().iter().map(|c| c.run().to_string()).collect();
-            let chosen: Vec<bool> = setup.copy().iter().map(CopyChoice::chosen).collect();
-            setup.choose(&runs, &chosen, shown.sandbox());
-        }
-        folder.setup = Some(setup);
+        // The rules may have changed since the search began, so only what it found on the disk counts.
+        folder.setup = Some(match folder.setup.take() {
+            Some(shown) => shown.with_offers(found.copy().to_vec(), found.dependencies().to_vec()),
+            None => found,
+        });
     }
     leitstand.changed(root);
 }
@@ -229,7 +267,7 @@ pub fn try_setup(leitstand: &Leitstand, root: &Path) {
         let Some(folder) = folders.get_mut(root) else { return };
         let rules = folder.factory.rules().clone();
         let project = folder.project.clone();
-        let Some(setup) = folder.setup.as_mut().filter(|s| s.can_try()) else {
+        let Some(setup) = folder.setup.as_mut().filter(|s| s.can_try() && s.matches_rules(&rules)) else {
             return;
         };
         setup.started();
@@ -241,13 +279,8 @@ pub fn try_setup(leitstand: &Leitstand, root: &Path) {
                 commands: setup.runnable().into_iter().cloned().collect(),
                 copy: setup.chosen(),
                 run: SandboxRun {
-                    command: String::new(),
-                    env: rules.gate_env().clone(),
-                    network: rules.network().to_vec(),
-                    sockets: rules.sockets().to_vec(),
                     sandbox: setup.sandbox(),
-                    deadline_ms: rules.limits().gate_ms(),
-                    output_limit: rules.limits().gate_output_bytes(),
+                    ..rules.gate_run("")
                 },
                 login: Vec::new(),
                 stamp: leitstand.clock.now().wall,
@@ -274,6 +307,7 @@ pub(super) fn trial_ended(leitstand: &Leitstand, root: &Path, key: u64, trial: T
         .borrow_mut()
         .get_mut(root)
         .and_then(|f| f.setup.as_mut())
+        && setup.started_with(key)
     {
         setup.tried(key, trial);
     }
@@ -296,11 +330,7 @@ pub fn confirm_setup(leitstand: &Leitstand, root: &Path) {
     leitstand.bridge.with_environment(move |login| {
         let path = login.iter().find(|(name, _)| name == "PATH").map(|(_, v)| v.as_str());
         let queued = ide_core::lane::DISK.try_run(move || {
-            let written = write(&root, &setup).map(|()| {
-                super::rules::load(&root, &defaults, &confirmed, path)
-                    .gate_hash()
-                    .to_string()
-            });
+            let written = write(&root, &setup, &defaults, &confirmed, path);
             back.deliver(Delivery::SetupWritten(root, written));
         });
         if queued.is_err() {
@@ -339,16 +369,74 @@ pub(super) fn setup_written(leitstand: &Leitstand, root: &Path, written: Result<
     leitstand.changed(root);
 }
 
-/// Writes the workflow file of `root` with `setup`'s choices into what it holds.
-fn write(root: &Path, setup: &Setup) -> Result<(), Explained> {
+/// Check the exact input of the edit, and confirm only the hash of the text we write.
+fn write(
+    root: &Path,
+    setup: &Setup,
+    defaults: &UserDefaults,
+    confirmed: &Confirmations,
+    path: Option<&str>,
+) -> Result<String, Explained> {
     let file = root.join(WORKFLOW_FILE);
-    let text = setup.file(ide_factory::kept::read_text(&file).as_deref())?;
-    ide_factory::kept::write_text(&file, &text).map_err(|error| Explained::of(&error))
+    let read = || match std::fs::read_to_string(&file) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(Explained::of(&error)),
+    };
+    let changed = || Explained(t("Die Prüfbefehle haben sich inzwischen geändert.").into());
+    let existing = read()?;
+    let parsed = existing.as_deref().map(parse).transpose().map_err(|_| changed())?;
+    let before = Rules::new(defaults, parsed.as_ref().map(|p| &p.workflow), confirmed);
+    if !setup.matches_rules(&super::rules::with_detected(root, path, before, confirmed)) {
+        return Err(changed());
+    }
+    let text = setup.file(existing.as_deref())?;
+    let edited = parse(&text).map_err(|_| changed())?;
+    let after = Rules::new(defaults, Some(&edited.workflow), confirmed);
+    if read()? != existing {
+        return Err(changed());
+    }
+    ide_factory::kept::write_text(&file, &text).map_err(|error| Explained::of(&error))?;
+    Ok(after.gate_hash().to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_change_invalidates_a_running_trial_and_blocks_a_stale_write() {
+        let root = ide_core::testing::scratch("trial-services");
+        let file = root.join(WORKFLOW_FILE);
+        let text =
+            "[[gates.command]]\nname='db'\nrun='check'\n[[gates.service]]\nimage='db'\nport=80\nvariable='PORT'\n";
+        let defaults = UserDefaults::default();
+        let confirmed = Confirmations::default();
+        let load = || super::super::rules::load(&root, &defaults, &confirmed, None);
+        ide_factory::kept::write_text(&file, text).unwrap();
+        let before = load();
+        let mut setup = ruled(&before);
+        setup.started();
+        let key = setup.key();
+        for change in ["port=81", "variable='OTHER'", "ready='true'", "env={A='b'}"] {
+            let next = match change.split_once('=').unwrap().0 {
+                "port" => text.replace("port=80", change),
+                "variable" => text.replace("variable='PORT'", change),
+                _ => format!("{text}{change}\n"),
+            };
+            ide_factory::kept::write_text(&file, &next).unwrap();
+            let mut shown = reread(&setup, &before, &load()).unwrap();
+            shown.tried(key, Trial::Passed { took: 1, tests: None });
+            assert!(!shown.can_confirm());
+            assert!(write(&root, &setup, &defaults, &confirmed, None).is_err());
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), next);
+        }
+        ide_factory::kept::write_text(&file, text).unwrap();
+        assert_eq!(
+            write(&root, &setup, &defaults, &confirmed, None).unwrap(),
+            load().gate_hash()
+        );
+    }
 
     #[test]
     fn a_command_that_ends_badly_says_why() {
@@ -371,14 +459,40 @@ mod tests {
     }
 
     #[test]
+    fn a_setup_opened_before_the_workflow_file_was_read_takes_its_commands_and_services() {
+        let rules = |text: &str| {
+            let parsed = ide_factory::workflow::parse(text).unwrap();
+            Rules::new(&Default::default(), Some(&parsed.workflow), &Default::default())
+        };
+        let before = rules("");
+        let now = rules(
+            "[[gates.command]]\nname = \"db\"\nrun = \"make db\"\n\n[[gates.service]]\nimage = \"postgres:17\"\n\
+             port = 5432\nvariable = \"DB_PORT\"\n",
+        );
+        let copy = vec![CopyChoice::new(".env", true)];
+        let mut shown = ruled(&before).with_offers(copy.clone(), Vec::new());
+        let untouched = reread(&shown, &before, &now).unwrap();
+        assert_eq!(untouched.commands(), [SetupCommand::new("db", "make db")]);
+        assert_eq!(untouched.services(), ["postgres:17"]);
+        assert_eq!(untouched.copy(), copy);
+        shown.choose(&["make mine".into()], &[true], shown.sandbox());
+        let key = shown.key();
+        shown.tried(key, Trial::Passed { took: 1, tests: None });
+        let typed = reread(&shown, &before, &now).unwrap();
+        assert_eq!(typed.commands(), [SetupCommand::new("db", "make mine")]);
+        assert!(!typed.can_confirm(), "a trial without the services counts no more");
+        assert_eq!(reread(&untouched, &now, &now), None);
+    }
+
+    #[test]
     fn writing_keeps_what_the_file_held() {
         let root = std::env::temp_dir().join(format!("leitstand-trial-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join(".dango")).unwrap_or_default();
         std::fs::write(root.join(WORKFLOW_FILE), "# kept\nversion = 1\n").unwrap_or_default();
-        let mut setup = Setup::default();
+        let mut setup = ruled(&Rules::default());
         setup.choose(&["make test".into()], &[], ide_factory::workflow::GateSandbox::Strict);
-        assert_eq!(write(&root, &setup), Ok(()));
+        assert!(write(&root, &setup, &UserDefaults::default(), &Confirmations::default(), None).is_ok());
         let text = std::fs::read_to_string(root.join(WORKFLOW_FILE)).unwrap_or_default();
         assert!(text.starts_with("# kept\n") && text.contains("make test"), "{text}");
         let _ = std::fs::remove_dir_all(&root);

@@ -5,7 +5,7 @@
 //! worktree fails it. Everything here blocks.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ide_core::Cancel;
 use ide_factory::effect::SandboxRun;
@@ -15,6 +15,8 @@ use ide_process::Supervisor;
 use ide_process::gate::{Gate, Limits, Stopped};
 use ide_process::sandbox::{Network, Profile};
 use ide_process::supervisor::Ending;
+
+use super::test_services;
 
 /// How many lines of the end of a gate's output the builder and the evidence get.
 const EXCERPT_LINES: usize = 200;
@@ -42,11 +44,54 @@ pub(super) struct Job {
     pub(super) links: Vec<PathBuf>,
     /// The login shell's environment without credentials (E186).
     pub(super) env: Vec<(String, String)>,
+    /// The environment of the docker command that runs its test services (E492).
+    pub(super) docker: Vec<(String, String)>,
     /// The order's gitleaks rules, frozen from the main checkout (C52), which its output is cleaned with.
     pub(super) rules: ide_git::FrozenRules,
     /// The activity view's name for it.
     pub(super) label: String,
     pub(super) cancel: Cancel,
+}
+
+/// Where the commands of an order run.
+#[derive(Clone)]
+pub(super) struct Place {
+    /// The user's working copy.
+    pub(super) root: PathBuf,
+    pub(super) worktree: PathBuf,
+    pub(super) frozen: Option<PathBuf>,
+    /// The run's own folder.
+    pub(super) folder: PathBuf,
+}
+
+impl Job {
+    /// The job that runs `run` at `place`, with the worktree's repository; reads the disk.
+    pub(super) fn at(
+        place: Place,
+        run: SandboxRun,
+        images: Option<PathBuf>,
+        label: String,
+        cancel: Cancel,
+        login: &[(String, String)],
+    ) -> (Job, Option<ide_git::Repository>) {
+        let main = super::git::open(&place.root, login).ok();
+        let copy = main.and_then(|main| super::git::open_in(&main, &place.worktree).ok());
+        let job = Job {
+            env: ide_process::order_env::for_orders(login, &[]),
+            docker: super::test_services::docker_env(login),
+            rules: rules(place.frozen.as_deref(), &place.root),
+            common_dir: copy.as_ref().map(|c| c.common_dir().to_path_buf()),
+            dependencies: super::siblings::targets(&place.root),
+            links: super::siblings::links(&place.root, &place.worktree),
+            images,
+            worktree: place.worktree,
+            folder: place.folder,
+            run,
+            label,
+            cancel,
+        };
+        (job, copy)
+    }
 }
 
 /// Runs `job` until it ended and nothing of its process group is left, and says what it did.
@@ -56,6 +101,17 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> CommandOutcom
     {
         return failed(&error.to_string());
     }
+    let started = Instant::now();
+    let deadline = Duration::from_millis(job.run.deadline_ms);
+    let services = match test_services::start(job, started + deadline) {
+        Ok(services) => services,
+        Err(why) => {
+            return CommandOutcome {
+                services_failed: true,
+                ..failed(&why.0)
+            };
+        }
+    };
     let temp = match short_temp() {
         Ok(temp) => temp,
         Err(error) => return failed(&error.to_string()),
@@ -72,14 +128,16 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> CommandOutcom
     } else {
         Vec::new()
     };
-    let profile = profile(job, &temp, private.as_ref(), hidden_config);
-    let env = environment(job, &temp, private.as_ref(), neutral);
+    let profile = profile(job, &temp, private.as_ref(), hidden_config).ports(&services.ports());
+    let mut env = environment(job, &temp, private.as_ref(), neutral);
+    env.retain(|(name, _)| !services.variables().iter().any(|(set, _)| set == name));
+    env.extend(services.variables());
     let gate = Gate {
         supervisor: Supervisor::global(),
         env: &env,
         sandbox: (job.run.sandbox != GateSandbox::Off).then_some(&profile),
         limits: Limits {
-            deadline: Duration::from_millis(job.run.deadline_ms),
+            deadline: deadline.saturating_sub(started.elapsed()),
             output: job.run.output_limit,
             ..Limits::default()
         },
@@ -113,6 +171,7 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> CommandOutcom
         duration_ms: u64::try_from(outcome.took.as_millis()).unwrap_or(u64::MAX),
         excerpt: without_secrets(excerpt(&output), &job.env, &job.rules),
         images: job.images.as_deref().map(pictures).unwrap_or_default(),
+        services_failed: false,
     }
 }
 
@@ -264,13 +323,31 @@ pub(super) fn rules(frozen: Option<&Path>, root: &Path) -> ide_git::FrozenRules 
 /// vendor and the evidence (C50), with the order's frozen `rules`, never a configuration in the worktree; withheld
 /// whole when the check fails, as it then cannot tell.
 fn without_secrets(text: String, env: &[(String, String)], rules: &ide_git::FrozenRules) -> String {
+    filtered(text, env, rules, false)
+}
+
+/// Container logs can contain credentials even when the host has no scanner.
+pub(super) fn service_error(mut text: String, job: &Job) -> String {
+    for value in job.run.services.iter().flat_map(|service| service.env.values()) {
+        if !value.is_empty() {
+            text = text.replace(value, REMOVED);
+        }
+    }
+    filtered(text, &job.env, &job.rules, true)
+}
+
+fn filtered(text: String, env: &[(String, String)], rules: &ide_git::FrozenRules, require_scan: bool) -> String {
     if text.trim().is_empty() {
         return text;
     }
     let git = ide_git::Git::new(Supervisor::global(), env.to_vec());
     match git.scan_text_frozen(&text, rules) {
         Ok(ide_git::SecretScan::Found(findings)) => removed(&text, &findings),
+        Ok(ide_git::SecretScan::NotInstalled) if require_scan => {
+            "[Docker output withheld: gitleaks unavailable]".into()
+        }
         Ok(ide_git::SecretScan::Clean | ide_git::SecretScan::NotInstalled) => text,
+        Err(_) if require_scan => "[Docker output withheld: secrets check failed]".into(),
         Err(error) => format!("[output withheld: the secrets check of it failed: {error}]"),
     }
 }
@@ -294,7 +371,7 @@ fn removed(text: &str, findings: &[ide_git::Finding]) -> String {
 }
 
 /// What `git status` shows in the worktree after a gate, untracked files included and ignored ones not (F53).
-fn left_behind(copy: &ide_git::Repository) -> Vec<String> {
+pub(super) fn left_behind(copy: &ide_git::Repository) -> Vec<String> {
     let options = ide_git::StatusOptions {
         untracked: ide_git::Untracked::All,
         ignored: false,
@@ -476,6 +553,7 @@ mod tests {
         .unwrap();
         let rules = crate::freeze::frozen_rules(&frozen);
         let cleaned = without_secrets(output.clone(), &env, &rules);
+        assert_eq!(filtered(output.clone(), &env, &rules, true), cleaned);
         assert!(!cleaned.contains(&token) && !cleaned.contains(&own), "{cleaned}");
         assert!(
             cleaned.contains(REMOVED) && cleaned.contains("test result: ok"),

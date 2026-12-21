@@ -165,6 +165,8 @@ pub struct Profile {
     /// The Unix sockets that may be reached; `None` for all of them.
     sockets: Option<Vec<PathBuf>>,
     loopback: bool,
+    /// The ports of the loopback address that may be reached, such as a test service's.
+    ports: Vec<u16>,
     terminals: bool,
     /// The data folder whose server folders stay shut, `None` where the profile has no server to keep out.
     server: Option<PathBuf>,
@@ -204,6 +206,7 @@ impl Profile {
             confined: None,
             sockets: None,
             loopback: false,
+            ports: Vec::new(),
             terminals: false,
             server: Some(resolved(&ide_core::paths::data_dir())),
             launcher: None,
@@ -264,6 +267,7 @@ impl Profile {
             }),
             sockets: Some(Vec::new()),
             loopback: false,
+            ports: Vec::new(),
             terminals: false,
             server: None,
             launcher: None,
@@ -281,6 +285,14 @@ impl Profile {
     #[must_use]
     pub fn loopback(mut self) -> Profile {
         self.loopback = true;
+        self
+    }
+
+    /// The same with connections to these ports of the loopback address. Under Linux they are out of reach with the
+    /// network off, whose namespace has a loopback address of its own.
+    #[must_use]
+    pub fn ports(mut self, ports: &[u16]) -> Profile {
+        self.ports.extend_from_slice(ports);
         self
     }
 
@@ -443,6 +455,11 @@ impl Profile {
         }
         if self.loopback && self.network == Network::Off {
             text.push_str("(allow network* (local ip \"localhost:*\") (remote ip \"localhost:*\"))\n");
+        }
+        if self.network == Network::Off {
+            for port in &self.ports {
+                text.push_str(&format!("(allow network-outbound (remote ip \"localhost:{port}\"))\n"));
+            }
         }
         text
     }

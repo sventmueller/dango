@@ -19,6 +19,8 @@ struct RawRun {
     id: u64,
     name: Option<String>,
     display_title: Option<String>,
+    /// The workflow's file, on Gitea followed by `@` and the ref.
+    path: Option<String>,
     run_number: u64,
     event: Option<String>,
     status: Option<String>,
@@ -45,8 +47,9 @@ struct RawJob {
     html_url: Option<String>,
     started_at: Option<String>,
     completed_at: Option<String>,
+    /// Gitea sends `null` for a job without any.
     #[serde(default)]
-    steps: Vec<RawStep>,
+    steps: Option<Vec<RawStep>>,
 }
 
 #[derive(Deserialize)]
@@ -73,7 +76,7 @@ struct RawIssue {
     title: String,
     body: Option<String>,
     #[serde(default)]
-    labels: Vec<RawLabel>,
+    labels: Option<Vec<RawLabel>>,
     user: Option<RawUser>,
     html_url: String,
     created_at: Option<String>,
@@ -91,7 +94,7 @@ impl RawIssue {
             number: self.number,
             title: self.title,
             body: self.body.unwrap_or_default(),
-            labels: self.labels.into_iter().map(|l| l.name).collect(),
+            labels: self.labels.unwrap_or_default().into_iter().map(|l| l.name).collect(),
             author: self.user.map(|u| u.login),
             url: self.html_url,
             created: self.created_at.as_deref().and_then(seconds),
@@ -140,7 +143,7 @@ fn state(status: Option<&str>, conclusion: Option<&str>) -> State {
     }
 }
 
-fn repo(client: &Client) -> String {
+pub(crate) fn repo(client: &Client) -> String {
     format!("{}/repos/{}", client.forge.api, client.forge.project)
 }
 
@@ -156,7 +159,7 @@ pub(crate) fn runs(client: &Client, branch: Option<&str>, sha: &str) -> Result<V
     Ok(runs)
 }
 
-fn read_runs(client: &Client, url: &str) -> Result<Vec<Run>> {
+pub(crate) fn read_runs(client: &Client, url: &str) -> Result<Vec<Run>> {
     let response = client.get(url, "workflow runs")?;
     let runs: Runs = http::json(&response)?;
     Ok(runs
@@ -164,7 +167,10 @@ fn read_runs(client: &Client, url: &str) -> Result<Vec<Run>> {
         .into_iter()
         .map(|r| Run {
             id: r.id,
-            name: r.name.or(r.display_title).unwrap_or_default(),
+            name: (r.name.filter(|name| !name.is_empty()))
+                .or(r.path.as_deref().and_then(workflow_file))
+                .or(r.display_title)
+                .unwrap_or_default(),
             state: state(r.status.as_deref(), r.conclusion.as_deref()),
             url: r.html_url,
             branch: r.head_branch,
@@ -177,13 +183,24 @@ fn read_runs(client: &Client, url: &str) -> Result<Vec<Run>> {
         .collect())
 }
 
+/// The file name in a workflow's `path`; Gitea names a run by it, as its answer has no workflow name.
+fn workflow_file(path: &str) -> Option<String> {
+    let path = path.split('@').next()?;
+    let file = path.rsplit('/').next()?;
+    (!file.is_empty()).then(|| file.to_string())
+}
+
 pub(crate) fn jobs(client: &Client, run: &Run) -> Result<Vec<Job>> {
     let url = format!(
         "{}/actions/runs/{}/jobs?filter=latest&per_page=100",
         repo(client),
         run.id
     );
-    client.pages(&url, "jobs", |response| {
+    read_jobs(client, &url)
+}
+
+pub(crate) fn read_jobs(client: &Client, url: &str) -> Result<Vec<Job>> {
+    client.pages(url, "jobs", |response| {
         let jobs: Jobs = http::json(response)?;
         Ok(jobs.jobs.into_iter().map(job).collect())
     })
@@ -201,6 +218,7 @@ fn job(raw: RawJob) -> Job {
         finished: raw.completed_at.as_deref().and_then(seconds),
         steps: raw
             .steps
+            .unwrap_or_default()
             .into_iter()
             .map(|s| Step {
                 number: s.number,
@@ -270,7 +288,7 @@ pub(crate) fn issues(client: &Client) -> Result<Vec<Item>> {
     items(client, &url, "issues")
 }
 
-fn items(client: &Client, url: &str, what: &str) -> Result<Vec<Item>> {
+pub(crate) fn items(client: &Client, url: &str, what: &str) -> Result<Vec<Item>> {
     let raw: Vec<RawItem> = http::json(&client.get(url, what)?)?;
     let pulls = url.contains("/pulls?");
     Ok(raw
@@ -300,14 +318,19 @@ pub(crate) fn issue(client: &Client, number: u64) -> Result<Issue> {
     Ok(raw.issue())
 }
 
-/// The open issues with `label`, oldest first, pull requests left out.
+/// The open issues with `label`, oldest first.
 pub(crate) fn labelled_issues(client: &Client, label: &str) -> Result<Vec<Issue>> {
     let url = format!(
         "{}/issues?state=open&labels={}&sort=created&direction=asc&per_page=50",
         repo(client),
         encode(label)
     );
-    client.pages(&url, "issues", |response| {
+    read_issues(client, &url)
+}
+
+/// The issues at `url`, pull requests left out.
+pub(crate) fn read_issues(client: &Client, url: &str) -> Result<Vec<Issue>> {
+    client.pages(url, "issues", |response| {
         let raw: Vec<RawIssue> = http::json(response)?;
         Ok(raw
             .into_iter()

@@ -15,16 +15,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use dispatch2::MainThreadBound;
-use objc2::MainThreadMarker;
-
 use ide_core::explain::Explain;
 use ide_document::{Document, Edit, EditError, ReadOnly, SaveError, Store};
 use ide_project::open_files::OpenFiles;
 use ide_project::{Replacement, SearchError, SearchOptions, replacements};
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{TabId, WindowId};
-use objc2::DefinedClass;
 use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadMarker};
 
 use super::model::{Due, Only};
 use super::panel::SearchPanel;
@@ -65,6 +63,7 @@ impl Done {
 enum Failure {
     /// Its editor does not let the user change it.
     ReadOnly,
+    Busy,
     Search(SearchError),
     Open(io::Error),
     Edit(EditError),
@@ -75,12 +74,17 @@ impl Explain for Failure {
     fn explain(&self) -> String {
         match self {
             Failure::ReadOnly => ReadOnly::Protected.explain(),
+            Failure::Busy => busy().to_string(),
             Failure::Search(error) => error.explain(),
             Failure::Open(error) => error.explain(),
             Failure::Edit(error) => error.explain(),
             Failure::Save(error) => error.explain(),
         }
     }
+}
+
+fn busy() -> &'static str {
+    splat_i18n::t("Die App ist gerade ausgelastet. Versuch es gleich noch einmal.")
 }
 
 /// What a replacement replaces with what, and where the files it saves go.
@@ -116,7 +120,8 @@ impl Gather {
         if left == 0
             && let Some(done) = self.done.borrow_mut().take()
         {
-            done(std::mem::take(&mut *self.result.borrow_mut()));
+            let result = std::mem::take(&mut *self.result.borrow_mut());
+            done(result);
         }
     }
 }
@@ -131,26 +136,20 @@ struct Waiting {
 }
 
 impl Waiting {
-    fn take(mut self, view: &EditorTextView) {
+    fn take(mut self, view: Option<&EditorTextView>) {
         self.used = true;
         let How {
             options, with, only, ..
         } = &*self.how;
-        self.gather.count(&self.path, in_editor(view, options, with, only));
+        let result = view.map_or(Err(Failure::Busy), |view| in_editor(view, options, with, only));
+        self.gather.count(&self.path, result);
     }
 }
 
 impl Drop for Waiting {
     fn drop(&mut self) {
         if !self.used {
-            let How {
-                options,
-                with,
-                only,
-                store,
-            } = &*self.how;
-            self.gather
-                .count(&self.path, in_file(&self.path, options, with, only, store.clone()));
+            in_closed(vec![self.path.clone()], &self.how, &self.gather);
         }
         self.gather.release();
     }
@@ -169,25 +168,36 @@ fn in_closed(closed: Vec<PathBuf>, how: &How, gather: &Rc<Gather>) {
         how.store.clone(),
     );
     gather.wait();
-    let bound = MainThreadBound::new(Rc::clone(gather), mtm);
-    let spawned = crate::util::spawn("ide-replace", move || {
-        ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
-        let mut result = Done::default();
-        for path in &closed {
-            result.count(path, in_file(path, &options, &with, &only, store.clone()));
-        }
+    let waiting = MainThreadBound::new(Rc::clone(gather), mtm);
+    let then = move |result: Done| {
         main_soon(move || {
             if let Some(mtm) = MainThreadMarker::new() {
-                let gather = bound.get(mtm);
-                gather.result.borrow_mut().merge(result);
-                gather.release();
+                let waiting = waiting.get(mtm);
+                waiting.result.borrow_mut().merge(result);
+                waiting.release();
             }
         });
-    });
-    if let Err(error) = spawned {
-        crate::diag::report("replacing in closed files", error);
-        gather.release();
-    }
+    };
+    ide_core::thread::detach_answering(
+        "ide-replace",
+        then,
+        move |then| {
+            ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
+            let mut result = Done::default();
+            for path in &closed {
+                let replaced = ide_core::lane::contained(|| in_file(path, &options, &with, &only, store.clone()));
+                result.count(path, replaced.unwrap_or(Err(Failure::Busy)));
+            }
+            then(result);
+        },
+        |then, error| {
+            crate::diag::report("replacing in closed files", error);
+            then(Done {
+                problems: vec![busy().into()],
+                ..Done::default()
+            });
+        },
+    );
 }
 
 /// What shows a file the replacement changes: an editor, or a restored tab whose editor loads once it shows.
@@ -276,23 +286,49 @@ fn resolved_for(cx: &AppContext, panel: u64, ticket: u64, resolved: Option<Resol
         return;
     };
     panel.ivars().replacing.borrow_mut().resolved(ticket, resolved);
-    loop {
-        let due = panel.ivars().replacing.borrow_mut().next_due();
-        let Some(Due { ticket, job, resolved }) = due else {
-            return;
-        };
-        match resolved {
-            None => (job.done)(Done {
-                problems: vec![splat_i18n::t("Die App ist gerade ausgelastet. Versuch es gleich noch einmal.").into()],
-                ..Done::default()
-            }),
-            Some(resolved) if !resolved.open.holds(&shown(cx)) => {
-                let files = job.files.clone();
-                panel.ivars().replacing.borrow_mut().again(ticket, job);
-                return resolve(cx, panel.ivars().id, ticket, files);
-            }
-            Some(resolved) => run(cx, job, &resolved),
-        }
+    next(cx, &panel);
+}
+
+fn next(cx: &AppContext, panel: &SearchPanel) {
+    let due = panel.ivars().replacing.borrow_mut().next_due();
+    let Some(Due {
+        ticket,
+        mut job,
+        resolved,
+    }) = due
+    else {
+        return;
+    };
+    let id = panel.ivars().id;
+    if resolved
+        .as_ref()
+        .is_some_and(|resolved| !resolved.open.holds(&shown(cx)))
+    {
+        let files = job.files.clone();
+        panel.ivars().replacing.borrow_mut().again(ticket, job);
+        return resolve(cx, id, ticket, files);
+    }
+    let back = cx.back();
+    let done = job.done;
+    job.done = Box::new(move |result| {
+        main_soon(move || {
+            back.with(|cx| {
+                if let Some(panel) = super::panel(cx.search_panels(), id) {
+                    let finished = panel.ivars().replacing.borrow_mut().finish(ticket);
+                    if finished {
+                        next(cx, &panel);
+                    }
+                }
+            });
+        });
+        done(result);
+    });
+    match resolved {
+        Some(resolved) => run(cx, job, &resolved),
+        None => (job.done)(Done {
+            problems: vec![busy().into()],
+            ..Done::default()
+        }),
     }
 }
 

@@ -21,7 +21,6 @@ pub(super) struct Wanted {
     pub(super) resume: Option<String>,
     pub(super) worktree: PathBuf,
     pub(super) frozen: Option<PathBuf>,
-    pub(super) network: Vec<String>,
 }
 
 /// A path's program, and the ids it starts under.
@@ -42,6 +41,9 @@ impl Leitstand {
         };
         #[cfg(feature = "selftest")]
         let script = self.probe.script_for(&title, wanted.role);
+        let desk = (wanted.role == Role::Builder)
+            .then(|| self.folders.desk_folder(root, &wanted.order))
+            .flatten();
         let root = root.to_path_buf();
         let (back, services) = (self.back(), self.bridge.services());
         let started = crate::spawn("order-session", move || {
@@ -73,6 +75,13 @@ impl Leitstand {
             let attached =
                 super::store::attachments(&super::store::project(&super::store::base(), &root), &wanted.order);
             read_roots.extend(Some(attached).filter(|dir| dir.is_dir()));
+            let desk = desk.filter(|desk| match super::desk::prepare(desk) {
+                Ok(()) => true,
+                Err(error) => {
+                    ide_core::diag::report("preparing a builder's checks", error);
+                    false
+                }
+            });
             back.deliver(Delivery::Launch(Box::new(Ready {
                 order: wanted.order,
                 title,
@@ -88,7 +97,7 @@ impl Leitstand {
                 root,
                 login,
                 env,
-                network: wanted.network,
+                desk,
             })));
         });
         if let Err(why) = started {

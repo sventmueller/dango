@@ -89,6 +89,25 @@ impl super::Leitstand {
             .is_some_and(|f| f.factory.rules().has_gates())
     }
 
+    /// The results the builder of `order` got for the checks it asked for, oldest first, each with its exit code in the
+    /// first line.
+    pub fn desk_answers(&self, root: &std::path::Path, order: &ide_factory::OrderId) -> Vec<String> {
+        let desk = super::store::desk(&super::store::project(&super::store::base(), root), order);
+        let Ok(files) = std::fs::read_dir(super::desk::answers(&desk)) else {
+            return Vec::new();
+        };
+        let mut answers: Vec<_> = files
+            .flatten()
+            .filter(|file| file.path().extension().is_some_and(|e| e == "txt"))
+            .filter_map(|file| {
+                let at = file.metadata().and_then(|m| m.modified()).ok()?;
+                Some((at, std::fs::read_to_string(file.path()).ok()?))
+            })
+            .collect();
+        answers.sort();
+        answers.into_iter().map(|(_, text)| text).collect()
+    }
+
     /// Writes `logs`, each an order's id and its log's lines, where the factory of `root` reads them when it starts.
     pub fn seed_logs(&self, root: &std::path::Path, logs: &[(ide_factory::OrderId, String)]) -> std::io::Result<()> {
         let project = super::store::project(&super::store::base(), root);

@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Đang đọc các lần chạy…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Một personal access token có quyền đọc Actions, và quyền ghi để chạy lại và hủy. Ứng dụng chỉ gửi token này đến {} và giữ nó trong Chuỗi khóa.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Một personal access token với phạm vi read_api, hoặc api để chạy lại và hủy. Ứng dụng chỉ gửi token này đến {} và giữ nó trong Chuỗi khóa.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Một personal access token với phạm vi read:user, read:repository, read:issue; thêm write:repository, write:issue để chạy lại và hủy. Ứng dụng chỉ gửi token này đến {} và giữ nó trong Chuỗi khóa.";
 "Fehlgeschlagene Jobs neu starten" = "Chạy lại các job thất bại";
 "Für diesen Commit gibt es keine Läufe." = "Commit này không có lần chạy nào.";
 "Im Browser anmelden" = "Đăng nhập bằng trình duyệt";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Chạy lại tất cả job";
 "Deployment freigeben" = "Phê duyệt deployment";
 "Entwurf" = "Bản nháp";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub khởi chạy workflow đã chọn với trạng thái của {} trên {}; những gì chỉ có ở máy cục bộ sẽ không được đưa vào.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} khởi chạy workflow đã chọn với trạng thái của {} trên {}; những gì chỉ có ở máy cục bộ sẽ không được đưa vào.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab tạo pipeline mới cho trạng thái của {} trên {}; những gì chỉ có ở máy cục bộ sẽ không được đưa vào.";
 "Issues" = "Issue";
 "Job neu starten" = "Chạy lại job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "đang chờ: tiếp nhận vào {} sau phiếu công việc trước đó";
 "Abnehmen und Branch behalten" = "Nghiệm thu và giữ nhánh";
 "Merge Request anlegen" = "Tạo merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Mở trang tạo merge request mới trong tab trình duyệt. Hãy tự push nhánh trước; ứng dụng không ghi gì lên GitHub hay GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Mở trang tạo merge request mới trong tab trình duyệt. Hãy tự push nhánh trước; ứng dụng không ghi gì lên GitHub, GitLab, Forgejo hay Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Tệp quy trình tự tạo các phiếu công việc định kỳ: {}";
 "„{}“ ({})" = "“{}” ({})";
 "täglich" = "hằng ngày";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Push nhánh bằng thông tin đăng nhập của bạn, tạo merge request kèm bản tóm tắt báo cáo kiểm tra và nhận xét vào issue của phiếu công việc. Trước đó, gitleaks kiểm tra mọi thứ được gửi ra ngoài.";
 "Das Remote des Ordners wird noch geprüft …" = "Đang kiểm tra remote của thư mục…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Thư mục không có remote trên GitHub hay GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Thư mục không có remote trên GitHub, GitLab, Forgejo hay Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Không có token cho {}. Hãy đăng nhập trong khung CI; GitLab cần phạm vi “api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Token của {} thiếu quyền ghi: trên GitHub cho pull request và issue, trên GitLab là phạm vi “api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "Token của {} thiếu quyền “{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Chạy khi có một hãng thứ hai sẵn sàng.";
 "Mitkopieren" = "Sao chép kèm";
 "Pfad-Abhängigkeiten: {}" = "Phụ thuộc theo đường dẫn: {}";
+"Testdienste: {}" = "Dịch vụ kiểm thử: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Dịch vụ kiểm thử “{}” không khởi động được: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Các dịch vụ kiểm thử cần Docker, vốn không có ở đây.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Trên Linux, lệnh kiểm tra chỉ tới được dịch vụ kiểm thử của chúng khi có truy cập mạng (gates.network).";
 "Probelauf" = "Chạy thử";
 "Probelauf bestanden in {}" = "Chạy thử đạt trong {}";
 "Probelauf bestanden: {} Tests in {}" = "Chạy thử đạt: {} kiểm thử trong {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Các dòng này mới hoặc đã thay đổi kể từ commit gần nhất; liên kết sẽ hiển thị văn bản khác.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Nhánh không có upstream và không có remote “origin”.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit chưa được công bố trên {}. Sau khi push, có thể sao chép liên kết.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Không rõ cấu trúc các trang web của {}. Với máy chủ GitHub hoặc GitLab của riêng bạn, một quy tắc máy chủ trong cài đặt CI sẽ giúp ích.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Không rõ cấu trúc các trang web của {}. Với máy chủ GitHub, GitLab, Forgejo hoặc Gitea của riêng bạn, một quy tắc máy chủ trong cài đặt CI sẽ giúp ích.";
 "Task ausführen …" = "Chạy tác vụ…";
 "Letzten Task wiederholen" = "Chạy lại tác vụ gần nhất";
 "Task suchen" = "Tìm tác vụ";

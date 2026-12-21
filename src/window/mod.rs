@@ -6,6 +6,7 @@
 pub(crate) mod account_menu;
 mod activity_bar;
 mod agent_choices;
+mod closing;
 mod document_area;
 mod documents;
 mod editor_commands;
@@ -55,7 +56,7 @@ use objc2_foundation::{NSArray, NSNotification, NSObjectProtocol};
 use splat_i18n::t;
 
 use crate::context::AppContext;
-use crate::util::{FlagGuard, guarded, main_soon};
+use crate::util::{guarded, main_soon};
 #[cfg(feature = "selftest")]
 pub(crate) use activity_bar::choosable as choosable_panels;
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
@@ -199,21 +200,7 @@ define_class!(
                     self.workspace().close_last_tab(&tab);
                     false
                 }
-                Some(tab) => {
-                    let weak = objc2::rc::Weak::from(window);
-                    let close: documents::Close = Rc::new(move |_: &WindowController| {
-                        if let Some(window) = weak.load() {
-                            window.close();
-                        }
-                    });
-                    let may = (!self.is_last_tab() || crate::leitstand::may_close(self.context(), self, self.mtm()))
-                        && self.documents_may_close(&documents::ids_of(&tab.documents()), close);
-                    if !may {
-                        let titles: Vec<String> = tab.documents().iter().map(|document| document.title()).collect();
-                        crate::diag::report("closing a tab", format!("the close of {titles:?} waits or was refused"));
-                    }
-                    may
-                }
+                Some(tab) => closing::tab_may_close(self, window, &tab),
                 None => true,
             })
         }
@@ -870,64 +857,6 @@ impl WindowController {
         let Some(tab) = self.current_tab() else { return };
         let note = notice::show(self.mtm(), tab.content(), text);
         *self.ivars().notice.borrow_mut() = Some((note, text.to_string()));
-    }
-
-    /// Closes the window, and with it the other workspaces of its group (E202).
-    fn close_window(&self) {
-        if workspaces::closes_app_instead(self) {
-            return workspaces::quit(self);
-        }
-        if !self.workspace().close_group() {
-            self.close_window_alone();
-        }
-    }
-
-    /// Closes the window's tabs, but not the other workspaces of its group.
-    fn close_window_alone(&self) {
-        self.close_window_with(Vec::new());
-    }
-
-    /// Closes the tabs of the window in front once each of their documents agrees, asked one after the other; one
-    /// that refuses keeps them all, and `others`, workspaces of its group off screen, close quietly once all agreed.
-    /// The layout is the one before the first tab closed.
-    fn close_window_with(&self, others: Vec<Retained<WindowController>>) {
-        self.restoring().finish();
-        let Some(current) = self.current_tab() else { return };
-        let windows: Vec<Retained<NSWindow>> = current
-            .window()
-            .tabbedWindows()
-            .map(|tabbed| tabbed.iter().collect())
-            .unwrap_or_else(|| vec![current.window().clone()]);
-        let documents: Vec<Rc<Document>> = windows
-            .iter()
-            .filter_map(|window| self.tab_of_window(window))
-            .flat_map(|tab| tab.documents())
-            .collect();
-        let weak: Vec<objc2::rc::Weak<NSWindow>> =
-            windows.iter().map(|window| objc2::rc::Weak::from(&**window)).collect();
-        let close: documents::Close = Rc::new(move |controller: &WindowController| {
-            for other in &others {
-                other.workspace().close_quietly();
-            }
-            controller.close_windows(&weak);
-        });
-        if !crate::leitstand::may_close(self.context(), self, self.mtm())
-            || !self.documents_may_close(&documents::ids_of(&documents), Rc::clone(&close))
-        {
-            return;
-        }
-        close(self);
-    }
-
-    /// Closes `windows`, the tabs of a window whose documents agreed; the layout is the one before the first closed.
-    fn close_windows(&self, windows: &[objc2::rc::Weak<NSWindow>]) {
-        layout::save(self);
-        let _closing = FlagGuard::raise(&self.ivars().closing);
-        let _window = FlagGuard::raise(&self.ivars().workspace.closing_window);
-        workspaces::loosen(self);
-        for window in windows.iter().filter_map(objc2::rc::Weak::load) {
-            window.close();
-        }
     }
 
     /// Brings the window to the front, as the workspace that shows if it is off screen (E202).

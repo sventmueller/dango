@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "קורא את ההרצות…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "טוקן מסוג Personal Access Token עם הרשאת קריאה ל-Actions, ועם הרשאת כתיבה כדי להפעיל מחדש ולבטל. היישום שולח אותו רק אל {} ושומר אותו בצרור המפתחות.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "טוקן מסוג Personal Access Token עם ההיקף read_api, ועם api כדי להפעיל מחדש ולבטל. היישום שולח אותו רק אל {} ושומר אותו בצרור המפתחות.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "טוקן מסוג Personal Access Token עם ההיקפים read:user, read:repository, read:issue, ועם write:repository, write:issue כדי להפעיל מחדש ולבטל. היישום שולח אותו רק אל {} ושומר אותו בצרור המפתחות.";
 "Fehlgeschlagene Jobs neu starten" = "הפעלה מחדש של Jobs שנכשלו";
 "Für diesen Commit gibt es keine Läufe." = "אין הרצות עבור Commit זה.";
 "Im Browser anmelden" = "התחברות בדפדפן";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "הפעלה מחדש של כל ה-Jobs";
 "Deployment freigeben" = "אישור ה-Deployment";
 "Entwurf" = "טיוטה";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "‏GitHub מפעיל את ה-Workflow שנבחר עם המצב של {} ב-{}; מה שקיים רק מקומית לא נכלל.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "‏{} מפעיל את ה-Workflow שנבחר עם המצב של {} ב-{}; מה שקיים רק מקומית לא נכלל.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "‏GitLab יוצר Pipeline חדש עבור המצב של {} ב-{}; מה שקיים רק מקומית לא נכלל.";
 "Issues" = "‏Issues";
 "Job neu starten" = "הפעלה מחדש של ה-Job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "בתור: שילוב ל-{} אחרי הזמנת העבודה הקודמת";
 "Abnehmen und Branch behalten" = "קבלה ושמירת ה-Branch";
 "Merge Request anlegen" = "יצירת Merge Request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "פותח את הדף של Merge Request חדש בכרטיסיית הדפדפן. יש לבצע Push ל-Branch באופן עצמאי לפני כן; היישום לא כותב דבר ל-GitHub או ל-GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "פותח את הדף של Merge Request חדש בכרטיסיית הדפדפן. יש לבצע Push ל-Branch באופן עצמאי לפני כן; היישום לא כותב דבר ל-GitHub, GitLab, Forgejo או ל-Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "קובץ תהליך העבודה יוצר בעצמו הזמנות עבודה חוזרות: {}";
 "„{}“ ({})" = "‏״{}״ ({})";
 "täglich" = "יומי";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "‏Merge Request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "מבצע Push ל-Branch עם פרטי הגישה שלך, יוצר Merge Request עם סיכום דוח הבדיקה ומוסיף הערה ל-Issue של הזמנת העבודה. לפני כן gitleaks בודק את כל מה שיוצא.";
 "Das Remote des Ordners wird noch geprüft …" = "בודק את ה-Remote של התיקיה…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "לתיקיה אין Remote ב-GitHub או ב-GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "לתיקיה אין Remote ב-GitHub, GitLab, Forgejo או ב-Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "אין טוקן עבור {}. יש להתחבר בחלונית CI; GitLab דורש את ההיקף ״api״.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "לטוקן של {} חסרות הרשאות כתיבה: ב-GitHub עבור Pull Requests ו-Issues, ב-GitLab ההיקף ״api״.";
 "Dem Token von {} fehlt das Recht „{}“." = "לטוקן של {} חסרה ההרשאה ״{}״.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "פועל כשיצרן שני מוכן.";
 "Mitkopieren" = "העתקה נלווית";
 "Pfad-Abhängigkeiten: {}" = "תלויות נתיב: {}";
+"Testdienste: {}" = "שירותי בדיקה: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "שירות הבדיקה „{}” לא התחיל: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "שירותי הבדיקה זקוקים ל־Docker, שחסר כאן.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "ב־Linux פקודות הבדיקה מגיעות לשירותי הבדיקה שלהן רק עם גישה לרשת (gates.network).";
 "Probelauf" = "הרצת ניסיון";
 "Probelauf bestanden in {}" = "הרצת הניסיון עברה תוך {}";
 "Probelauf bestanden: {} Tests in {}" = "הרצת הניסיון עברה: {} בדיקות תוך {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "השורות חדשות או השתנו מאז ה-Commit האחרון; קישור היה מציג מלל אחר.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "ל-Branch אין Upstream, ואין Remote בשם ״origin״.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "ה-Commit עדיין לא פורסם ב-{}. לאחר Push ניתן יהיה להעתיק את הקישור.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "לא ידוע כיצד בנויים דפי האינטרנט של {}. לשרת GitHub או GitLab באירוח עצמי, כלל מארח בהגדרות ה-CI יכול לעזור.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "לא ידוע כיצד בנויים דפי האינטרנט של {}. לשרת GitHub, GitLab, Forgejo או Gitea באירוח עצמי, כלל מארח בהגדרות ה-CI יכול לעזור.";
 "Task ausführen …" = "הרצת משימה…";
 "Letzten Task wiederholen" = "הרצה חוזרת של המשימה האחרונה";
 "Task suchen" = "חיפוש משימה";

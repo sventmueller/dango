@@ -143,6 +143,29 @@ impl Kept {
             .collect()
     }
 
+    /// Forgets closes when the matching server and workspace lists the tabs without them.
+    pub(crate) fn forget_closed(&mut self, server: Option<&Path>, lists: &[TabList]) -> Vec<Closing> {
+        self.remove_closes(|closing| {
+            closing.server.as_deref() == server
+                && lists
+                    .iter()
+                    .any(|list| list.workspace == closing.workspace && list.tabs.iter().all(|tab| tab.id != closing.id))
+        })
+    }
+
+    pub(crate) fn remove_closes(&mut self, remove: impl Fn(&Closing) -> bool) -> Vec<Closing> {
+        let mut removed = Vec::new();
+        self.closing.retain(|closing| {
+            if remove(closing) {
+                removed.push(closing.clone());
+                false
+            } else {
+                true
+            }
+        });
+        removed
+    }
+
     /// The workspace whose list showed the server's tab `id` last.
     pub(crate) fn workspace_of(&self, id: &str) -> Option<String> {
         (self.orders.iter())
@@ -183,16 +206,10 @@ pub(crate) enum Step {
 }
 
 /// What the Mac does to follow `list` of `server` with `shown`, its tabs of that workspace in the window's order;
-/// `kept` learns the bindings, titles and order the steps settle. Only the closes of this workspace of this server
-/// are let go once its list lacks them (C12).
+/// `kept` learns the bindings, titles and order the steps settle.
 pub(crate) fn plan(list: &TabList, server: Option<&Path>, shown: &[Shown], kept: &mut Kept) -> Vec<Step> {
     let mut steps = Vec::new();
     let listed: HashSet<&str> = list.tabs.iter().map(|tab| tab.id.as_str()).collect();
-    kept.closing.retain(|closing| {
-        closing.server.as_deref() != server
-            || closing.workspace != list.workspace
-            || listed.contains(closing.id.as_str())
-    });
     let on_mac: HashSet<&Local> = shown.iter().map(|tab| &tab.local).collect();
     let mut gone = Vec::new();
     for entry in &list.tabs {

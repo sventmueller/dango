@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "実行を読み込み中…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Actionsへの読み取りアクセス権を持つパーソナルアクセストークン（再実行とキャンセルには書き込みアクセス権が必要）。アプリはこのトークンを{}にのみ送信し、キーチェーンに保存します。";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "read_apiスコープを持つパーソナルアクセストークン（再実行とキャンセルにはapiスコープが必要）。アプリはこのトークンを{}にのみ送信し、キーチェーンに保存します。";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "read:user, read:repository, read:issueスコープを持つパーソナルアクセストークン（再実行とキャンセルにはwrite:repository, write:issueスコープが必要）。アプリはこのトークンを{}にのみ送信し、キーチェーンに保存します。";
 "Fehlgeschlagene Jobs neu starten" = "失敗したジョブを再実行";
 "Für diesen Commit gibt es keine Läufe." = "このコミットには実行がありません。";
 "Im Browser anmelden" = "ブラウザでサインイン";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "すべてのジョブを再実行";
 "Deployment freigeben" = "Deploymentを承認";
 "Entwurf" = "下書き";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHubは、選択したワークフローを{}の{}上の状態で開始します。ローカルにしかないものは含まれません。";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{}は、選択したワークフローを{}の{}上の状態で開始します。ローカルにしかないものは含まれません。";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLabは、{}の{}上の状態に対して新しいパイプラインを作成します。ローカルにしかないものは含まれません。";
 "Issues" = "Issue";
 "Job neu starten" = "ジョブを再実行";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "待機中: 前の作業指示のあとで{}に取り込みます";
 "Abnehmen und Branch behalten" = "検収してブランチを残す";
 "Merge Request anlegen" = "Merge Requestを作成";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "新しいMerge Requestのページをブラウザタブで開きます。先にブランチを自分でプッシュしてください。アプリはGitHubやGitLabに何も書き込みません。";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "新しいMerge Requestのページをブラウザタブで開きます。先にブランチを自分でプッシュしてください。アプリはGitHub、GitLab、ForgejoやGiteaに何も書き込みません。";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "ワークフローファイルが定期的な作業指示を自動的に作成します: {}";
 "„{}“ ({})" = "“{}”（{}）";
 "täglich" = "毎日";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge Request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "あなたの認証情報でブランチをプッシュし、検証レポートの要約を付けたMerge Requestを作成して、作業指示のIssueにコメントします。その前に、外部に送るものすべてをgitleaksがチェックします。";
 "Das Remote des Ordners wird noch geprüft …" = "フォルダのリモートを確認中…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "フォルダにGitHubまたはGitLabのリモートがありません。";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "フォルダにGitHub、GitLab、ForgejoまたはGiteaのリモートがありません。";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "{}のトークンがありません。CIパネルでサインインしてください。GitLabには“api”スコープが必要です。";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "{}のトークンに書き込み権限がありません。GitHubではPull RequestとIssueへの書き込み権限、GitLabでは“api”スコープが必要です。";
 "Dem Token von {} fehlt das Recht „{}“." = "{}のトークンに“{}”の権限がありません。";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "2つ目のベンダーの準備ができると実行されます。";
 "Mitkopieren" = "一緒にコピー";
 "Pfad-Abhängigkeiten: {}" = "パス依存関係: {}";
+"Testdienste: {}" = "テストサービス: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "テストサービス「{}」が開始しませんでした: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "テストサービスにはDockerが必要ですが、ここにはありません。";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Linuxでは、チェックコマンドはネットワークアクセス（gates.network）がある場合にのみテストサービスに到達できます。";
 "Probelauf" = "試行";
 "Probelauf bestanden in {}" = "試行に合格（{}）";
 "Probelauf bestanden: {} Tests in {}" = "試行に合格: {}件のテスト（{}）";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "これらの行は最後のコミット以降に追加または変更されています。リンクは別のテキストを表示します。";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "ブランチにアップストリームがなく、リモート“origin”もありません。";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "コミットはまだ{}に公開されていません。プッシュするとリンクをコピーできます。";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}のWebページの構成は不明です。独自のGitHubまたはGitLabサーバの場合は、CI設定のホストルールが役立ちます。";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "{}のWebページの構成は不明です。独自のGitHub、GitLab、ForgejoまたはGiteaサーバの場合は、CI設定のホストルールが役立ちます。";
 "Task ausführen …" = "タスクを実行…";
 "Letzten Task wiederholen" = "最後のタスクを再実行";
 "Task suchen" = "タスクを検索";

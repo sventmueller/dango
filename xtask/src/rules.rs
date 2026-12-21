@@ -100,8 +100,9 @@ const IGNORED_POISON: usize = 387;
 const STRING_ERRORS: usize = 44;
 /// How many polls (`eventually`, `eventually_ok`) and `thread::sleep` calls test code may make, which wait for another
 /// thread some time instead of reaching the state in order with `ide_core::testing`'s clock and run queue; a ratchet
-/// like `APP_LOOKUPS` (E354).
-const TEST_WAITS: usize = 155;
+/// like `APP_LOOKUPS` (E354). One of them asks real Forgejo and Gitea servers in Docker, which report nothing by
+/// themselves (`ide-ci/tests/live_gitea.rs`).
+const TEST_WAITS: usize = 156;
 /// How many exceptions from the panic lints production code may make on a whole function, `impl`, module or file
 /// instead of on the one statement that needs it; a ratchet like `APP_LOOKUPS`.
 const PANIC_EXCEPTIONS: usize = 0;

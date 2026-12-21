@@ -1,5 +1,5 @@
-//! CI for the app (E12): GitHub Actions and GitLab CI of a repository's remote, on github.com, gitlab.com, GitHub
-//! Enterprise Server and self-managed GitLab, also under a path or on another port.
+//! CI for the app (E12): GitHub Actions, GitLab CI and the Actions of Forgejo and Gitea for a repository's remote, on
+//! github.com, gitlab.com, codeberg.org, gitea.com and servers of one's own, also under a path or on another port.
 //!
 //! - [`candidates`] reads which service a remote URL belongs to and where its API is, with the user's [`HostRule`]s
 //!   for hosts whose name does not tell; [`locate`] asks the API which split of a self-managed GitLab's path is the
@@ -11,12 +11,12 @@
 //! - [`FolderCi`] is one folder's CI without a window, for a server that answers the iPhone: the runs of HEAD, where
 //!   they stand, a job's log and re-running; without a token it says how the host signs in ([`SignIn`]).
 //! - [`panel`] is what the app's CI panel decides without a window (E98): its phase, the rows, and when to read again.
-//! - [`permalink`] links lines of a file or a commit on the remote's web pages, also beyond GitHub and GitLab (E364).
+//! - [`permalink`] links lines of a file or a commit on the remote's web pages, also beyond these services (E364).
 //! - [`Client`] reads runs of a commit or branch, their jobs, steps and logs, re-runs failed jobs, single jobs or whole
 //!   runs, starts manual jobs (GitHub: approves waiting deployments) and new runs, cancels, and lists open merge
 //!   requests and issues ([`Item`]), one issue or the open issues of a label with text and labels ([`Issue`]), with
 //!   paging, rate limits and typed [`Error`]s; [`log`] makes logs readable and
-//!   cuts out the failure for an agent. [`manual_workflows`] finds the GitHub workflows a checkout may start by hand.
+//!   cuts out the failure for an agent. [`manual_workflows`] finds the workflow files a checkout may start by hand.
 //! - On the user's click only (E177), [`Client`] also opens a merge request (pull request) from a branch, comments on an
 //!   issue, finds either again by a marker in its text, and reads where a branch points on the service; a token
 //!   without the rights for it fails with [`Error::MissingScope`].
@@ -31,6 +31,7 @@ mod auth;
 mod client;
 mod error;
 mod folder;
+mod gitea;
 mod github;
 mod gitlab;
 mod http;
@@ -42,7 +43,7 @@ mod write;
 
 pub use auth::{
     Auth, Commands, Credential, Keychain, Memory, Printed, SaveError, SecretError, SecretStore, SignIn, Source,
-    Supervised, is_public_host, product_client,
+    Supervised, is_public_host, product_client, signs_in_by_browser,
 };
 pub use client::{Client, locate};
 pub use error::{Error, Result};

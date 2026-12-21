@@ -4,21 +4,13 @@ use ide_ci::{HostRule, Kind};
 use ide_core::explain::Explained;
 use splat_i18n::tf;
 
-/// The name of `kind` as the tab shows it.
-pub fn service_name(kind: Kind) -> &'static str {
-    match kind {
-        Kind::GitHub => "GitHub",
-        Kind::GitLab => "GitLab",
-    }
-}
-
 /// The host rules `entries` as the table shows them: the place, then the service; an entry the app does not
 /// understand shows as it is, with a question mark.
 pub fn host_rows(entries: &[String]) -> Vec<[String; 2]> {
     entries
         .iter()
         .map(|entry| match HostRule::parse(entry) {
-            Some(rule) => [format!("{}{}", rule.host, rule.prefix), service_name(rule.kind).into()],
+            Some(rule) => [format!("{}{}", rule.host, rule.prefix), rule.kind.name().into()],
             None => [entry.clone(), "?".into()],
         })
         .collect()
@@ -128,7 +120,6 @@ mod tests {
             host_rows(&["code.example.com:8443/gitlab=GitLab".to_string()]),
             [["code.example.com:8443/gitlab".to_string(), "GitLab".to_string()]]
         );
-        assert_eq!(service_name(Kind::GitHub), "GitHub");
     }
 
     #[test]

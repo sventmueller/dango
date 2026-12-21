@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use ide_ci::{Client, Error, Forge, Kind, Run, Source};
+use ide_ci::{Client, Error, Forge, Run, Source};
 use ide_git::{StatusOptions, Untracked};
 
 use super::work;
@@ -105,10 +105,7 @@ pub(crate) fn load(root: &Path, place: &ide_git::Where, known: Option<(String, S
         Ok(items) => (items, None),
         Err(error) => (Vec::new(), Some(crate::model::problem(&error))),
     };
-    let workflows = match forge.kind {
-        Kind::GitHub => ide_ci::manual_workflows(repo.root()),
-        Kind::GitLab => Vec::new(),
-    };
+    let workflows = ide_ci::manual_workflows(repo.root(), forge.kind);
     Loaded::Ready(Box::new(Snapshot {
         head,
         client,

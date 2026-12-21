@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Odczytywanie uruchomień…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Osobisty token dostępu z prawem odczytu do Actions, a do ponownego uruchamiania i anulowania z prawem zapisu. Aplikacja wysyła go tylko do {} i przechowuje w pęku kluczy.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Osobisty token dostępu z zakresem read_api, a do ponownego uruchamiania i anulowania z zakresem api. Aplikacja wysyła go tylko do {} i przechowuje w pęku kluczy.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Osobisty token dostępu z zakresami read:user, read:repository, read:issue, a do ponownego uruchamiania i anulowania z zakresami write:repository, write:issue. Aplikacja wysyła go tylko do {} i przechowuje w pęku kluczy.";
 "Fehlgeschlagene Jobs neu starten" = "Uruchom ponownie nieudane joby";
 "Für diesen Commit gibt es keine Läufe." = "Ten commit nie ma uruchomień.";
 "Im Browser anmelden" = "Zaloguj się w przeglądarce";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Uruchom ponownie wszystkie joby";
 "Deployment freigeben" = "Zatwierdź deployment";
 "Entwurf" = "Wersja robocza";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub uruchomi wybrany workflow ze stanem {} na {}; to, co jest tylko lokalnie, nie zostanie uwzględnione.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} uruchomi wybrany workflow ze stanem {} na {}; to, co jest tylko lokalnie, nie zostanie uwzględnione.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab utworzy nowy pipeline dla stanu {} na {}; to, co jest tylko lokalnie, nie zostanie uwzględnione.";
 "Issues" = "Issues";
 "Job neu starten" = "Uruchom ponownie job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "w kolejce: przejęcie do {} po poprzednim zleceniu";
 "Abnehmen und Branch behalten" = "Akceptuj i zachowaj gałąź";
 "Merge Request anlegen" = "Utwórz merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Otwiera stronę nowego merge requestu w karcie przeglądarki. Najpierw sam zrób push gałęzi; aplikacja nic nie zapisuje w GitHubie ani GitLabie.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Otwiera stronę nowego merge requestu w karcie przeglądarki. Najpierw sam zrób push gałęzi; aplikacja nic nie zapisuje w GitHubie, GitLabie, Forgejo ani Gitei.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Plik przepływu pracy sam tworzy cykliczne zlecenia: {}";
 "„{}“ ({})" = "„{}” ({})";
 "täglich" = "codziennie";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Wykonuje push gałęzi z twoimi danymi logowania, tworzy merge request z podsumowaniem raportu z kontroli i komentuje issue zlecenia. Wcześniej gitleaks sprawdza wszystko, co wychodzi.";
 "Das Remote des Ordners wird noch geprüft …" = "Sprawdzanie repozytorium zdalnego folderu…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Folder nie ma repozytorium zdalnego w GitHubie ani GitLabie.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Folder nie ma repozytorium zdalnego w GitHubie, GitLabie, Forgejo ani Gitei.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Brak tokenu dla {}. Zaloguj się w panelu CI; GitLab wymaga zakresu „api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Token dla {} nie ma uprawnień do zapisu: w GitHubie dla pull requestów i issues, w GitLabie zakresu „api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "Token dla {} nie ma uprawnienia „{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Uruchamiany, gdy gotowy jest drugi producent.";
 "Mitkopieren" = "Kopiuj także";
 "Pfad-Abhängigkeiten: {}" = "Zależności ścieżek: {}";
+"Testdienste: {}" = "Usługi testowe: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Usługa testowa „{}” się nie uruchomiła: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Usługi testowe wymagają Dockera, którego tu brakuje.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "W systemie Linux polecenia kontrolne docierają do swoich usług testowych tylko z dostępem do sieci (gates.network).";
 "Probelauf" = "Przebieg próbny";
 "Probelauf bestanden in {}" = "Przebieg próbny zaliczony w {}";
 "Probelauf bestanden: {} Tests in {}" = "Przebieg próbny zaliczony: testy ({}) w {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Wiersze są nowe lub zmienione od ostatniego commitu; łącze pokazałoby inny tekst.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Gałąź nie ma gałęzi nadrzędnej (upstream) i nie ma repozytorium zdalnego „origin”.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit nie jest jeszcze opublikowany w {}. Po wykonaniu push łącze będzie można skopiować.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nie wiadomo, jak zbudowane są strony internetowe {}. Dla własnego serwera GitHub lub GitLab pomoże reguła hosta w ustawieniach CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nie wiadomo, jak zbudowane są strony internetowe {}. Dla własnego serwera GitHub, GitLab, Forgejo lub Gitea pomoże reguła hosta w ustawieniach CI.";
 "Task ausführen …" = "Uruchom zadanie…";
 "Letzten Task wiederholen" = "Uruchom ponownie ostatnie zadanie";
 "Task suchen" = "Szukaj zadań";

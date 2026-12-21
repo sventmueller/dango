@@ -278,7 +278,9 @@ impl ForgeAccess {
         match self {
             ForgeAccess::Ready => None,
             ForgeAccess::Unknown => Some(t("Das Remote des Ordners wird noch geprüft …").into()),
-            ForgeAccess::NoRemote => Some(t("Der Ordner hat kein Remote bei GitHub oder GitLab.").into()),
+            ForgeAccess::NoRemote => {
+                Some(t("Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea.").into())
+            }
             ForgeAccess::NoToken { host } => Some(tf(
                 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“.",
                 &[host],

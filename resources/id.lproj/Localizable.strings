@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Membaca run…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token dengan akses baca ke Actions, dengan akses tulis untuk menjalankan ulang dan membatalkan. Aplikasi hanya mengirimkannya ke {} dan menyimpannya di Rantai Kunci.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token dengan cakupan read_api, api untuk menjalankan ulang dan membatalkan. Aplikasi hanya mengirimkannya ke {} dan menyimpannya di Rantai Kunci.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal access token dengan cakupan read:user, read:repository, read:issue; write:repository, write:issue untuk menjalankan ulang dan membatalkan. Aplikasi hanya mengirimkannya ke {} dan menyimpannya di Rantai Kunci.";
 "Fehlgeschlagene Jobs neu starten" = "Jalankan Ulang Job yang Gagal";
 "Für diesen Commit gibt es keine Läufe." = "Commit ini tidak memiliki run.";
 "Im Browser anmelden" = "Masuk dengan Browser";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Jalankan Ulang Semua Job";
 "Deployment freigeben" = "Setujui Deployment";
 "Entwurf" = "Draf";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub memulai workflow yang dipilih dengan status {} di {}; apa yang hanya ada di lokal tidak ikut dijalankan.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} memulai workflow yang dipilih dengan status {} di {}; apa yang hanya ada di lokal tidak ikut dijalankan.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab membuat pipeline baru untuk status {} di {}; apa yang hanya ada di lokal tidak ikut dijalankan.";
 "Issues" = "Issue";
 "Job neu starten" = "Jalankan Ulang Job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "dalam antrean: pengambilan ke {} setelah order kerja sebelumnya";
 "Abnehmen und Branch behalten" = "Terima dan Pertahankan Branch";
 "Merge Request anlegen" = "Buat Merge Request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Membuka halaman merge request baru di tab browser. Push branch sendiri terlebih dahulu; aplikasi tidak menulis apa pun ke GitHub atau GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Membuka halaman merge request baru di tab browser. Push branch sendiri terlebih dahulu; aplikasi tidak menulis apa pun ke GitHub, GitLab, Forgejo atau Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "File workflow membuat order kerja berulang dengan sendirinya: {}";
 "„{}“ ({})" = "“{}” ({})";
 "täglich" = "harian";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge Request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Melakukan push branch dengan kredensial Anda, membuat merge request dengan ringkasan laporan pemeriksaan, dan mengomentari issue order kerja. Sebelumnya, gitleaks memeriksa semua yang keluar.";
 "Das Remote des Ordners wird noch geprüft …" = "Memeriksa remote folder…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Folder tidak memiliki remote di GitHub atau GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Folder tidak memiliki remote di GitHub, GitLab, Forgejo atau Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Tidak ada token untuk {}. Masuk di panel CI; GitLab memerlukan cakupan “api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Token untuk {} tidak memiliki hak tulis: di GitHub untuk pull request dan issue, di GitLab cakupan “api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "Token untuk {} tidak memiliki hak “{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Berjalan saat vendor kedua siap.";
 "Mitkopieren" = "Ikut Disalin";
 "Pfad-Abhängigkeiten: {}" = "Dependensi path: {}";
+"Testdienste: {}" = "Layanan pengujian: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Layanan pengujian “{}” tidak dimulai: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Layanan pengujian memerlukan Docker, yang tidak ada di sini.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Di Linux, perintah pemeriksaan hanya mencapai layanan pengujiannya dengan akses jaringan (gates.network).";
 "Probelauf" = "Uji Coba";
 "Probelauf bestanden in {}" = "Uji coba lulus dalam {}";
 "Probelauf bestanden: {} Tests in {}" = "Uji coba lulus: {} tes dalam {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Baris-baris ini baru atau berubah sejak commit terakhir; tautan akan menampilkan teks yang berbeda.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Branch tidak memiliki upstream, dan tidak ada remote “origin”.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commit belum dipublikasikan di {}. Setelah di-push, tautan dapat disalin.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Struktur halaman web {} tidak diketahui. Untuk server GitHub atau GitLab Anda sendiri, aturan host di pengaturan CI dapat membantu.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Struktur halaman web {} tidak diketahui. Untuk server GitHub, GitLab, Forgejo atau Gitea Anda sendiri, aturan host di pengaturan CI dapat membantu.";
 "Task ausführen …" = "Jalankan Tugas…";
 "Letzten Task wiederholen" = "Jalankan Lagi Tugas Terakhir";
 "Task suchen" = "Cari Tugas";

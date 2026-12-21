@@ -15,6 +15,7 @@ use ide_factory::event::OpResult;
 use ide_factory::evidence::{Manifest, ManifestEntry};
 use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId};
 
+use super::desk::Desk;
 use super::launching::Wanted;
 use super::sessions::Stop;
 use super::{
@@ -33,6 +34,8 @@ pub(super) struct Work {
     pub(super) snapshots: BTreeMap<OrderId, ide_git::RefSnapshot>,
     /// What stops each order's running gate (C67).
     gates: BTreeMap<OrderId, Cancel>,
+    /// Where each order's builder asks for checks during its turn (E493).
+    pub(super) desks: BTreeMap<OrderId, Desk>,
     /// The number of the last run of a gate or setup command, for its own folder.
     runs: u64,
 }
@@ -68,6 +71,7 @@ impl Leitstand {
         if publish::handles(&effect) {
             return self.publish_effect(root, effect);
         }
+        self.folders.close_desk(root, &effect);
         match effect {
             Effect::StartSession {
                 order,
@@ -76,7 +80,6 @@ impl Leitstand {
                 resume,
                 worktree,
                 frozen,
-                network,
                 ..
             } => self.start_session(
                 root,
@@ -87,7 +90,6 @@ impl Leitstand {
                     resume,
                     worktree: PathBuf::from(worktree),
                     frozen: (!frozen.is_empty()).then(|| PathBuf::from(frozen)),
-                    network,
                 },
             ),
             Effect::SendPrompt {
@@ -181,18 +183,25 @@ impl Leitstand {
         let branch = info.as_ref().map(|i| i.branch.clone()).unwrap_or_default();
         let folder = root.to_path_buf();
         match effect {
-            Effect::ScanSecrets { order, run_id, range } => self.bridge.on_git(root, move |main, _| {
-                let since = match &range {
-                    ScanRange::Pending => "HEAD".to_string(),
-                    ScanRange::Diff { base, .. } => base.clone(),
-                };
-                let scan = main.and_then(|main| git::scan(&main, &worktree, &since, &freeze::frozen_rules(&frozen)));
-                Some(InputKind::Scanned(
-                    order,
-                    run_id,
-                    scan.unwrap_or(ide_factory::gates::SecretScan::NotInstalled),
-                ))
-            }),
+            Effect::ScanSecrets { order, run_id, range } => {
+                let desk = self.folders.desk(root, &order);
+                self.bridge.on_git(root, move |main, _| {
+                    if let Some(desk) = desk {
+                        desk.quiet();
+                    }
+                    let since = match &range {
+                        ScanRange::Pending => "HEAD".to_string(),
+                        ScanRange::Diff { base, .. } => base.clone(),
+                    };
+                    let scan =
+                        main.and_then(|main| git::scan(&main, &worktree, &since, &freeze::frozen_rules(&frozen)));
+                    Some(InputKind::Scanned(
+                        order,
+                        run_id,
+                        scan.unwrap_or(ide_factory::gates::SecretScan::NotInstalled),
+                    ))
+                })
+            }
             Effect::Commit {
                 order,
                 op,
@@ -286,17 +295,23 @@ impl Leitstand {
                 branch,
                 keep_branch,
                 reports,
-            } => self.bridge.on_git(root, move |main, _| {
-                if let Err(error) = ide_factory::reports::keep(Path::new(&path), &folder, &order, &reports) {
-                    ide_core::diag::report("keeping an order's reports", error);
-                }
-                let result = match main {
-                    Ok(main) => git::remove_worktree(&main, &folder, &order, &path, &branch, keep_branch),
-                    Err(error) => git::failed(&error),
-                };
-                measure_space(&back, &folder);
-                Some(InputKind::Done { order, op, result })
-            }),
+            } => {
+                let desk = self.folders.desk(root, &order);
+                self.bridge.on_git(root, move |main, _| {
+                    if let Some(desk) = desk {
+                        desk.quiet();
+                    }
+                    if let Err(error) = ide_factory::reports::keep(Path::new(&path), &folder, &order, &reports) {
+                        ide_core::diag::report("keeping an order's reports", error);
+                    }
+                    let result = match main {
+                        Ok(main) => git::remove_worktree(&main, &folder, &order, &path, &branch, keep_branch),
+                        Err(error) => git::failed(&error),
+                    };
+                    measure_space(&back, &folder);
+                    Some(InputKind::Done { order, op, result })
+                })
+            }
             Effect::Verify { ref order, ref op, .. } if self.folders.setup_runs(root, order, op) => {}
             Effect::Verify {
                 order,
@@ -423,22 +438,14 @@ impl Leitstand {
         let (back, services) = (self.back(), self.bridge.services());
         let started = crate::spawn("order-gate", move || {
             let login = login(&*services);
-            let main = git::open(&root, &login).ok();
-            let worktree = info.worktree.clone().unwrap_or_default();
-            let copy = main.as_ref().and_then(|main| git::open_in(main, &worktree).ok());
-            let job = gates::Job {
-                env: ide_process::order_env::for_orders(&login, &[]),
-                rules: gates::rules(info.frozen.as_deref(), &root),
-                common_dir: copy.as_ref().map(|c| c.common_dir().to_path_buf()),
-                dependencies: siblings::targets(&root),
-                links: siblings::links(&root, &worktree),
-                images: images.map(|dir| gates::images_folder(&dir, &ide_core::paths::home())),
-                worktree,
+            let place = gates::Place {
+                root: root.clone(),
+                worktree: info.worktree.clone().unwrap_or_default(),
+                frozen: info.frozen.clone(),
                 folder,
-                run,
-                label,
-                cancel,
             };
+            let images = images.map(|dir| gates::images_folder(&dir, &ide_core::paths::home()));
+            let (job, copy) = gates::Job::at(place, run, images, label, cancel, &login);
             let outcome = gates::run(&job, copy.as_ref());
             back.deliver(Delivery::Input(
                 root,
@@ -635,6 +642,7 @@ fn prepared(
         let copy = git::open_in(main, &tree.path).ok();
         let job = gates::Job {
             env: ide_process::order_env::for_orders(login, &[]),
+            docker: Vec::new(),
             rules: gates::rules(frozen, root),
             common_dir: copy.as_ref().map(|c| c.common_dir().to_path_buf()),
             dependencies: siblings::targets(root),

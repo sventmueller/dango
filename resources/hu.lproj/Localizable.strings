@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "A futások beolvasása…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Személyes hozzáférési token olvasási joggal az Actionshöz, az újrafuttatáshoz és a megszakításhoz írási joggal. Az app csak ide küldi el: {}, és a kulcskarikában tárolja.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Személyes hozzáférési token read_api hatókörrel, az újrafuttatáshoz és a megszakításhoz api hatókörrel. Az app csak ide küldi el: {}, és a kulcskarikában tárolja.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Személyes hozzáférési token read:user, read:repository, read:issue hatókörrel, az újrafuttatáshoz és a megszakításhoz write:repository, write:issue hatókörrel. Az app csak ide küldi el: {}, és a kulcskarikában tárolja.";
 "Fehlgeschlagene Jobs neu starten" = "Sikertelen jobok újrafuttatása";
 "Für diesen Commit gibt es keine Läufe." = "Ehhez a commithoz nincsenek futások.";
 "Im Browser anmelden" = "Bejelentkezés böngészőben";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Összes job újrafuttatása";
 "Deployment freigeben" = "Deployment jóváhagyása";
 "Entwurf" = "Piszkozat";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "A GitHub a(z) {} ág a(z) {} hoszton lévő állapotával indítja el a kiválasztott munkafolyamatot; ami csak helyben van meg, az nem kerül bele.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "A {} a(z) {} ág a(z) {} hoszton lévő állapotával indítja el a kiválasztott munkafolyamatot; ami csak helyben van meg, az nem kerül bele.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "A GitLab új pipeline-t hoz létre a(z) {} ág a(z) {} hoszton lévő állapotához; ami csak helyben van meg, az nem kerül bele.";
 "Issues" = "Issue-k";
 "Job neu starten" = "Job újrafuttatása";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "sorban áll: átvétel a(z) {} ágba az előző munkarendelés után";
 "Abnehmen und Branch behalten" = "Elfogadás és az ág megtartása";
 "Merge Request anlegen" = "Merge request létrehozása";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Megnyitja egy új merge request oldalát a böngészőlapon. Előbb pusholja saját maga az ágat; az app semmit sem ír a GitHubra vagy a GitLabra.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Megnyitja egy új merge request oldalát a böngészőlapon. Előbb pusholja saját maga az ágat; az app semmit sem ír a GitHubra, a GitLabra, a Forgejóra vagy a Giteára.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "A munkafolyamatfájl magától hoz létre ismétlődő munkarendeléseket: {}";
 "„{}“ ({})" = "„{}” ({})";
 "täglich" = "naponta";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Pusholja az ágat az Ön hozzáférési adataival, létrehoz egy merge requestet a tesztjelentés összefoglalójával, és megjegyzést fűz a munkarendelés issue-jához. Előbb a gitleaks ellenőriz mindent, ami kimegy.";
 "Das Remote des Ordners wird noch geprüft …" = "A mappa távoli tárolójának ellenőrzése…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "A mappának nincs távoli tárolója a GitHubon vagy a GitLabon.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "A mappának nincs távoli tárolója a GitHubon, a GitLabon, a Forgejón vagy a Giteán.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Nincs token ehhez: {}. Jelentkezzen be a CI-panelen; a GitLabnak az „api” hatókör kell.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "A(z) {} tokenjéből hiányoznak az írási jogok: GitHubon a pull requestekhez és issue-khoz, GitLabon az „api” hatókör.";
 "Dem Token von {} fehlt das Recht „{}“." = "A(z) {} tokenjéből hiányzik a(z) „{}” jog.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Akkor fut, ha egy második gyártó is kész.";
 "Mitkopieren" = "Átmásolás";
 "Pfad-Abhängigkeiten: {}" = "Útvonalfüggőségek: {}";
+"Testdienste: {}" = "Tesztszolgáltatások: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "A(z) „{}” tesztszolgáltatás nem indult el: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "A tesztszolgáltatásokhoz Docker kell, amely itt hiányzik.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Linuxon az ellenőrző parancsok csak hálózati hozzáféréssel érik el a tesztszolgáltatásaikat (gates.network).";
 "Probelauf" = "Próbafuttatás";
 "Probelauf bestanden in {}" = "Próbafuttatás sikeres, időtartam: {}";
 "Probelauf bestanden: {} Tests in {}" = "Próbafuttatás sikeres: {} teszt, időtartam: {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "A sorok az utolsó commit óta újak vagy módosultak; egy hivatkozás más szöveget mutatna.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Az ágnak nincs upstreamje, és nincs „origin” nevű távoli tároló sem.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "A commit még nincs közzétéve itt: {}. Push után a hivatkozás másolható.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nem ismert, hogyan épülnek fel a(z) {} weboldalai. Saját GitHub- vagy GitLab-szerverhez a CI-beállítások egy hosztszabálya segít.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Nem ismert, hogyan épülnek fel a(z) {} weboldalai. Saját GitHub-, GitLab-, Forgejo- vagy Gitea-szerverhez a CI-beállítások egy hosztszabálya segít.";
 "Task ausführen …" = "Feladat futtatása…";
 "Letzten Task wiederholen" = "Utolsó feladat ismételt futtatása";
 "Task suchen" = "Feladat keresése";

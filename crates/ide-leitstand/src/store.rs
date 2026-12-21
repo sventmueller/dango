@@ -61,6 +61,11 @@ pub(super) fn run_folder(project: &Path, order: &OrderId, run: u64) -> PathBuf {
     project.join("runs").join(&order.0).join(run.to_string())
 }
 
+/// The folder where the builder of `order` asks for checks (E493), which goes with the order's runs.
+pub(super) fn desk(project: &Path, order: &OrderId) -> PathBuf {
+    project.join("runs").join(&order.0).join("desk")
+}
+
 /// Removes the log, the specification, the frozen configuration and the runs of `order`; what is missing already is
 /// no error.
 pub(super) fn delete_order(project: &Path, order: &OrderId) -> io::Result<()> {
@@ -358,6 +363,7 @@ mod tests {
     use ide_factory::budget::Spend;
     use ide_factory::event::{Event, Phase};
     use ide_factory::log::{LOG_VERSION, LogFailure, read};
+    use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
     use ide_factory::{Stamp, workflow::rules::Confirmations};
 
     use super::*;
@@ -503,7 +509,21 @@ mod tests {
         day.add("2026-11-16", Some("anthropic-api"), &Spend::new(1.5, 100, 0.0));
         save_day(&base, &day);
         assert_eq!(load_day(&base), day);
-        let quotas = QuotaBook::default();
+        let mut quotas = QuotaBook::default();
+        for (window, utilization) in [("five_hour", 0.4), ("seven_day", 0.8)] {
+            quotas.observe(QuotaObservation {
+                key: QuotaKey {
+                    account: "me".into(),
+                    service: "claude-subscription".into(),
+                    window: window.into(),
+                },
+                utilization: Some(utilization),
+                status: QuotaStatus::Allowed,
+                window_seconds: 18_000,
+                resets_at: Some(1_700_000_000_000),
+                observed_at: 1_699_999_000_000,
+            });
+        }
         save_quotas(&base, &quotas);
         assert_eq!(load_quotas(&base), quotas);
         let project = project(&base, Path::new("/work/shop"));

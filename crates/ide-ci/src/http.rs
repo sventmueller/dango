@@ -230,8 +230,8 @@ pub(crate) fn checked(response: Response, host: &str, what: &str) -> Result<Resp
 }
 
 /// What a refusal names as missing from the token: GitHub's `x-accepted-github-permissions` for fine-grained tokens,
-/// GitLab's `insufficient_scope` with its `scope`, and nothing named for GitHub's "Resource not accessible by …",
-/// which classic tokens and apps get.
+/// GitLab's `insufficient_scope` with its `scope`, the `required=[…]` of Forgejo's and Gitea's message, and
+/// nothing named for GitHub's "Resource not accessible by …", which classic tokens and apps get.
 fn missing_scope(response: &Response) -> Option<String> {
     if let Some(wanted) = response.header("x-accepted-github-permissions") {
         return Some(wanted.trim().to_string());
@@ -242,6 +242,10 @@ fn missing_scope(response: &Response) -> Option<String> {
         return Some(scope.to_string());
     }
     let message = body.get("message").and_then(serde_json::Value::as_str)?;
+    if let Some((_, wanted)) = message.split_once("does not have at least one of required scope(s)") {
+        let scopes = wanted.split_once('[').and_then(|(_, rest)| rest.split_once(']'));
+        return Some(scopes.map_or_else(String::new, |(scopes, _)| scopes.trim().replace(' ', ", ")));
+    }
     message.starts_with("Resource not accessible by").then(String::new)
 }
 

@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_factory::Asked;
 use ide_factory::quota::{QuotaKey, QuotaStatus};
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_thread::LimitStatus;

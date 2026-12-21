@@ -140,6 +140,11 @@ pub fn group_ends_within(group: i32, timeout: std::time::Duration) -> bool {
     }
 }
 
+/// This host's name, as other hosts and shared services tell it apart.
+pub fn host_name() -> String {
+    rustix::system::uname().nodename().to_string_lossy().into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead, BufReader};

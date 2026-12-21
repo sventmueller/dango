@@ -17,7 +17,7 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize
 use splat_i18n::t;
 
 use super::{form, list_bar};
-use crate::model::ci::{app_rows, host_rows, service_name, with_rule};
+use crate::model::ci::{app_rows, host_rows, with_rule};
 use ide_ui_common::util::{guarded, ns};
 
 const TABLE_HEIGHT: f64 = 110.0;
@@ -214,8 +214,8 @@ impl CiSettings {
         let field = NSTextField::textFieldWithString(&ns(""), mtm);
         field.setPlaceholderString(Some(&ns("git.example.com")));
         let service = NSPopUpButton::new(mtm);
-        for kind in [Kind::GitHub, Kind::GitLab] {
-            service.addItemWithTitle(&ns(service_name(kind)));
+        for kind in Kind::ALL {
+            service.addItemWithTitle(&ns(kind.name()));
         }
         service.selectItemAtIndex(1);
         let accessory = NSStackView::new(mtm);
@@ -239,12 +239,11 @@ impl CiSettings {
                 if !first(response) {
                     return;
                 }
-                let kind = if service.indexOfSelectedItem() == 0 {
-                    Kind::GitHub
-                } else {
-                    Kind::GitLab
+                let chosen = usize::try_from(service.indexOfSelectedItem()).ok();
+                let Some(kind) = chosen.and_then(|index| Kind::ALL.get(index)) else {
+                    return;
                 };
-                this.add_rule(&field.stringValue().to_string(), kind);
+                this.add_rule(&field.stringValue().to_string(), *kind);
             });
     }
 

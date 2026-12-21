@@ -18,6 +18,7 @@ use crate::window::layout::Restoring;
 use crate::window::{TabId, TabKind, WindowController, tabs::TabWindow};
 
 type Ready = Box<dyn FnOnce(&EditorTextView)>;
+type Needed = Box<dyn FnOnce(Option<&EditorTextView>)>;
 
 pub(super) struct File {
     path: PathBuf,
@@ -26,6 +27,7 @@ pub(super) struct File {
     loading: bool,
     preview: bool,
     ready: Vec<Ready>,
+    needed: Vec<Needed>,
 }
 
 #[derive(Default)]
@@ -81,6 +83,7 @@ impl Restoring<'_> {
                 loading: false,
                 preview: false,
                 ready: Vec::new(),
+                needed: Vec::new(),
             },
         );
         Some(id)
@@ -161,16 +164,13 @@ impl Restoring<'_> {
 
     fn finish_restored_editor(&self, id: TabId, result: Option<std::io::Result<Document>>) {
         let Some(result) = result else {
-            if let Some(file) = self
-                .controller
-                .ivars()
-                .documents
-                .restored
-                .pending
-                .borrow_mut()
-                .get_mut(&id)
-            {
+            let pending = &self.controller.ivars().documents.restored.pending;
+            let needed = pending.borrow_mut().get_mut(&id).map_or_else(Vec::new, |file| {
                 file.loading = false;
+                std::mem::take(&mut file.needed)
+            });
+            for answer in needed {
+                answer(None);
             }
             let window = MainThreadBound::new(Weak::from(self.controller), self.controller.mtm());
             main_after(Duration::from_millis(50), move || {
@@ -196,7 +196,11 @@ impl Restoring<'_> {
                 .is_some_and(|doc| doc.id == id);
         let file = {
             let mut pending = self.controller.ivars().documents.restored.pending.borrow_mut();
-            if !front && let Some(file) = pending.get_mut(&id).filter(|file| file.ready.is_empty()) {
+            if !front
+                && let Some(file) = pending
+                    .get_mut(&id)
+                    .filter(|file| file.ready.is_empty() && file.needed.is_empty())
+            {
                 file.loading = false;
                 return;
             }
@@ -251,6 +255,9 @@ impl Restoring<'_> {
         for ready in file.ready {
             ready(&view);
         }
+        for answer in file.needed {
+            answer(Some(&view));
+        }
     }
 }
 
@@ -260,14 +267,14 @@ pub(in crate::window) fn restored_pending(controller: &WindowController) -> Vec<
     pending.iter().map(|(id, file)| (*id, file.path.clone())).collect()
 }
 
-/// Loads the editor of `controller`'s restored tab `id` now, in front or not, and hands it to `ready`.
+/// Loads the editor of `controller`'s restored tab `id` now, in front or not. A refused load answers with `None`.
 pub(in crate::window) fn load_restored_now(
     controller: &WindowController,
     id: TabId,
-    ready: impl FnOnce(&EditorTextView) + 'static,
+    answer: impl FnOnce(Option<&EditorTextView>) + 'static,
 ) {
     if let Some(file) = controller.ivars().documents.restored.pending.borrow_mut().get_mut(&id) {
-        file.ready.push(Box::new(ready));
+        file.needed.push(Box::new(answer));
     }
     controller.restoring().load_restored_editor(id);
 }

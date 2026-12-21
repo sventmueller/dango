@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Luetaan ajoja…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal Access Token, jolla on lukuoikeus Actionsiin; uudelleenajoon ja peruuttamiseen tarvitaan kirjoitusoikeus. Appi lähettää sen vain osoitteeseen {} ja säilyttää sen avainnipussa.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal Access Token, jonka käyttöalue on read_api; uudelleenajoon ja peruuttamiseen tarvitaan api. Appi lähettää sen vain osoitteeseen {} ja säilyttää sen avainnipussa.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Personal Access Token, jonka käyttöalueet ovat read:user, read:repository, read:issue; uudelleenajoon ja peruuttamiseen tarvitaan write:repository, write:issue. Appi lähettää sen vain osoitteeseen {} ja säilyttää sen avainnipussa.";
 "Fehlgeschlagene Jobs neu starten" = "Aja epäonnistuneet työt uudelleen";
 "Für diesen Commit gibt es keine Läufe." = "Tälle commitille ei ole ajoja.";
 "Im Browser anmelden" = "Kirjaudu selaimessa";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Aja kaikki työt uudelleen";
 "Deployment freigeben" = "Hyväksy deployment";
 "Entwurf" = "Luonnos";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub käynnistää valitun työnkulun haaran {} tilalla palvelimella {}; vain paikallisesti oleva ei ole mukana.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} käynnistää valitun työnkulun haaran {} tilalla palvelimella {}; vain paikallisesti oleva ei ole mukana.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab luo uuden putken haaran {} tilalle palvelimella {}; vain paikallisesti oleva ei ole mukana.";
 "Issues" = "Issuet";
 "Job neu starten" = "Aja työ uudelleen";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "jonossa: käyttöönotto haaraan {} edellisen työtilauksen jälkeen";
 "Abnehmen und Branch behalten" = "Ota vastaan ja säilytä haara";
 "Merge Request anlegen" = "Luo merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Avaa uuden merge requestin sivun selainvälilehdessä. Pushaa haara ensin itse; appi ei kirjoita mitään GitHubiin tai GitLabiin.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Avaa uuden merge requestin sivun selainvälilehdessä. Pushaa haara ensin itse; appi ei kirjoita mitään GitHubiin, GitLabiin, Forgejoon tai Giteaan.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "Työnkulkutiedosto luo itse toistuvia työtilauksia: {}";
 "„{}“ ({})" = "”{}” ({})";
 "täglich" = "päivittäin";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Pushaa haaran tunnistetiedoillasi, luo merge requestin, jossa on yhteenveto testiraportista, ja kommentoi työtilauksen issueta. gitleaks tarkistaa ensin kaiken, mikä lähtee ulos.";
 "Das Remote des Ordners wird noch geprüft …" = "Kansion etärepositoriota tarkistetaan…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "Kansiolla ei ole etärepositoriota GitHubissa tai GitLabissa.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "Kansiolla ei ole etärepositoriota GitHubissa, GitLabissa, Forgejossa tai Giteassa.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "Palvelulle {} ei ole tokenia. Kirjaudu sisään CI-paneelissa; GitLab tarvitsee käyttöalueen ”api”.";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Palvelun {} tokenilta puuttuvat kirjoitusoikeudet: GitHubissa pull requesteihin ja issueihin, GitLabissa käyttöalue ”api”.";
 "Dem Token von {} fehlt das Recht „{}“." = "Palvelun {} tokenilta puuttuu oikeus ”{}”.";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Käytössä, kun toinen valmistaja on valmiina.";
 "Mitkopieren" = "Kopioi mukana";
 "Pfad-Abhängigkeiten: {}" = "Polkuriippuvuudet: {}";
+"Testdienste: {}" = "Testipalvelut: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "Testipalvelu ”{}” ei käynnistynyt: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Testipalvelut tarvitsevat Dockerin, joka puuttuu täältä.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "Linuxissa tarkistuskomennot tavoittavat testipalvelunsa vain verkkoyhteydellä (gates.network).";
 "Probelauf" = "Koeajo";
 "Probelauf bestanden in {}" = "Koeajo läpäisty ajassa {}";
 "Probelauf bestanden: {} Tests in {}" = "Koeajo läpäisty: testejä {}, aika {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Rivit ovat uusia tai muuttuneita viimeisimmän commitin jälkeen; linkki näyttäisi eri tekstin.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "Haaralla ei ole upstream-haaraa, eikä etärepositoriota ”origin” ole.";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "Commitia ei ole vielä julkaistu palvelimella {}. Linkin voi kopioida Pushin jälkeen.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "Palvelimen {} verkkosivujen rakennetta ei tunneta. Omalle GitHub- tai GitLab-palvelimelle auttaa palvelinsääntö CI-asetuksissa.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "Palvelimen {} verkkosivujen rakennetta ei tunneta. Omalle GitHub-, GitLab-, Forgejo- tai Gitea-palvelimelle auttaa palvelinsääntö CI-asetuksissa.";
 "Task ausführen …" = "Suorita tehtävä…";
 "Letzten Task wiederholen" = "Suorita viimeisin tehtävä uudelleen";
 "Task suchen" = "Etsi tehtävää";

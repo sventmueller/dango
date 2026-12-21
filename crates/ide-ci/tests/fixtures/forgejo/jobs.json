@@ -1,0 +1,5 @@
+[
+  {"id": 71, "attempt": 1, "name": "build", "status": "success", "needs": null, "runs_on": ["docker"], "run_id": 501, "task_id": 900, "repo_id": 1, "owner_id": 1, "html_url": "https://codeberg.org/acme/widget/actions/runs/12/jobs/0"},
+  {"id": 72, "attempt": 1, "name": "test", "status": "failure", "needs": ["build"], "runs_on": ["docker"], "run_id": 501, "task_id": 901, "repo_id": 1, "owner_id": 1, "html_url": "https://codeberg.org/acme/widget/actions/runs/12/jobs/1"},
+  {"id": 73, "attempt": 0, "name": "deploy", "status": "skipped", "needs": ["test"], "runs_on": ["docker"], "run_id": 501, "task_id": 0, "repo_id": 1, "owner_id": 1, "html_url": "https://codeberg.org/acme/widget/actions/runs/12/jobs/2"}
+]

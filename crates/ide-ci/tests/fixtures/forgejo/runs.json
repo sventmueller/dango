@@ -1,0 +1,4 @@
+{"total_count": 2, "workflow_runs": [
+  {"id": 501, "title": "Fix the parser", "workflow_id": "testing.yml", "index_in_repo": 12, "status": "failure", "event": "push", "trigger_event": "push", "prettyref": "main", "commit_sha": "{{SHA}}", "html_url": "https://codeberg.org/acme/widget/actions/runs/12", "created": "2026-11-09T12:00:00+01:00", "started": "2026-11-09T12:00:05+01:00", "stopped": "2026-11-09T12:03:00+01:00", "updated": "2026-11-09T12:03:00+01:00", "need_approval": false},
+  {"id": 502, "title": "Fix the parser", "workflow_id": "lint.yml", "index_in_repo": 13, "status": "blocked", "event": "push", "trigger_event": "push", "prettyref": "main", "commit_sha": "{{SHA}}", "html_url": "https://codeberg.org/acme/widget/actions/runs/13", "created": "2026-11-09T12:00:00+01:00", "updated": "2026-11-09T12:00:00+01:00", "need_approval": false}
+]}

@@ -954,6 +954,7 @@
 "Die Läufe werden gelesen …" = "Leyendo las ejecuciones…";
 "Ein Personal Access Token mit Lesezugriff auf Actions, zum Neustarten und Abbrechen mit Schreibzugriff. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Un token de acceso personal con acceso de lectura a Actions y, para volver a ejecutar y cancelar, de escritura. La app solo lo envía a {} y lo guarda en el llavero.";
 "Ein Personal Access Token mit dem Bereich read_api, zum Neustarten und Abbrechen api. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Un token de acceso personal con el ámbito read_api y, para volver a ejecutar y cancelar, api. La app solo lo envía a {} y lo guarda en el llavero.";
+"Ein Personal Access Token mit den Bereichen read:user, read:repository und read:issue, zum Neustarten, Abbrechen und Veröffentlichen write:repository und write:issue. Die App schickt ihn nur an {} und behält ihn im Schlüsselbund." = "Un token de acceso personal con los ámbitos read:user, read:repository, read:issue y, para volver a ejecutar y cancelar, write:repository, write:issue. La app solo lo envía a {} y lo guarda en el llavero.";
 "Fehlgeschlagene Jobs neu starten" = "Volver a ejecutar jobs fallidos";
 "Für diesen Commit gibt es keine Läufe." = "Este commit no tiene ejecuciones.";
 "Im Browser anmelden" = "Iniciar sesión en el navegador";
@@ -1296,7 +1297,7 @@
 "Alle Jobs neu starten" = "Volver a ejecutar todos los jobs";
 "Deployment freigeben" = "Aprobar deployment";
 "Entwurf" = "Borrador";
-"GitHub startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "GitHub inicia el flujo de trabajo elegido con el estado de {} en {}; lo que solo está en local no se incluye.";
+"{} startet den gewählten Workflow mit dem Stand von {} auf {}; was nur lokal liegt, läuft nicht mit." = "{} inicia el flujo de trabajo elegido con el estado de {} en {}; lo que solo está en local no se incluye.";
 "GitLab legt eine neue Pipeline für den Stand von {} auf {} an; was nur lokal liegt, läuft nicht mit." = "GitLab crea un pipeline nuevo para el estado de {} en {}; lo que solo está en local no se incluye.";
 "Issues" = "Issues";
 "Job neu starten" = "Volver a ejecutar job";
@@ -2308,7 +2309,7 @@
 "eingereiht: Übernahme in {} nach dem Auftrag davor" = "en cola: incorporación a {} tras la orden de trabajo anterior";
 "Abnehmen und Branch behalten" = "Aceptar y conservar la rama";
 "Merge Request anlegen" = "Crear merge request";
-"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab." = "Abre la página de un nuevo merge request en una pestaña del navegador. Antes haz push de la rama tú mismo; la app no escribe nada en GitHub ni en GitLab.";
+"Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub, GitLab, Forgejo oder Gitea." = "Abre la página de un nuevo merge request en una pestaña del navegador. Antes haz push de la rama tú mismo; la app no escribe nada en GitHub, GitLab, Forgejo ni en Gitea.";
 "Die Workflow-Datei legt wiederkehrende Aufträge selbst an: {}" = "El archivo de flujo de trabajo crea por sí mismo órdenes de trabajo recurrentes: {}";
 "„{}“ ({})" = "«{}» ({})";
 "täglich" = "diaria";
@@ -2374,7 +2375,7 @@
 "Merge Request" = "Merge request";
 "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht." = "Hace push de la rama con tus credenciales, crea un merge request con un resumen del informe de verificación y comenta el issue de la orden de trabajo. Antes, gitleaks comprueba todo lo que sale.";
 "Das Remote des Ordners wird noch geprüft …" = "Comprobando el remoto de la carpeta…";
-"Der Ordner hat kein Remote bei GitHub oder GitLab." = "La carpeta no tiene ningún remoto en GitHub ni en GitLab.";
+"Der Ordner hat kein Remote bei GitHub, GitLab, Forgejo oder Gitea." = "La carpeta no tiene ningún remoto en GitHub, GitLab, Forgejo ni en Gitea.";
 "Für {} ist kein Token da. Im CI-Panel anmelden; GitLab braucht den Bereich „api“." = "No hay ningún token para {}. Inicia sesión en el panel de CI; GitLab necesita el ámbito «api».";
 "Dem Token von {} fehlen Schreibrechte: bei GitHub für Pull Requests und Issues, bei GitLab der Bereich „api“." = "Al token de {} le faltan permisos de escritura: en GitHub para pull requests e issues, en GitLab el ámbito «api».";
 "Dem Token von {} fehlt das Recht „{}“." = "Al token de {} le falta el permiso «{}».";
@@ -2825,6 +2826,10 @@
 "Läuft, wenn ein zweiter Hersteller bereit ist." = "Se ejecuta cuando hay un segundo fabricante listo.";
 "Mitkopieren" = "Copiar también";
 "Pfad-Abhängigkeiten: {}" = "Dependencias de ruta: {}";
+"Testdienste: {}" = "Servicios de prueba: {}";
+"Der Testdienst „{}“ ist nicht gestartet: {}" = "El servicio de prueba «{}» no ha arrancado: {}";
+"Die Testdienste brauchen Docker, das hier fehlt." = "Los servicios de prueba necesitan Docker, que falta aquí.";
+"Unter Linux erreichen Prüfbefehle ihre Testdienste nur mit Netz (gates.network)." = "En Linux, los comandos de control solo llegan a sus servicios de prueba con acceso a la red (gates.network).";
 "Probelauf" = "Ejecución de prueba";
 "Probelauf bestanden in {}" = "Ejecución de prueba superada en {}";
 "Probelauf bestanden: {} Tests in {}" = "Ejecución de prueba superada: {} pruebas en {}";
@@ -3361,7 +3366,7 @@
 "Die Zeilen sind seit dem letzten Commit neu oder geändert; ein Link zeigte anderen Text." = "Las líneas son nuevas o han cambiado desde el último commit; un enlace mostraría otro texto.";
 "Der Branch hat keinen Upstream, und es gibt kein Remote „origin“." = "La rama no tiene upstream y no hay ningún remoto «origin».";
 "Der Commit ist noch nicht auf {} veröffentlicht. Nach einem Push lässt sich der Link kopieren." = "El commit aún no está publicado en {}. Tras un push, se podrá copiar el enlace.";
-"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub- oder GitLab-Server hilft eine Host-Regel in den CI-Einstellungen." = "No se sabe cómo están estructuradas las páginas web de {}. Para un servidor de GitHub o GitLab propio, ayuda una regla de host en los ajustes de CI.";
+"Wie die Webseiten von {} aufgebaut sind, ist nicht bekannt. Für einen eigenen GitHub-, GitLab-, Forgejo- oder Gitea-Server hilft eine Host-Regel in den CI-Einstellungen." = "No se sabe cómo están estructuradas las páginas web de {}. Para un servidor de GitHub, GitLab, Forgejo o Gitea propio, ayuda una regla de host en los ajustes de CI.";
 "Task ausführen …" = "Ejecutar tarea…";
 "Letzten Task wiederholen" = "Volver a ejecutar la última tarea";
 "Task suchen" = "Buscar tarea";

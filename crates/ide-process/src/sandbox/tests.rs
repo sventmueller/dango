@@ -481,6 +481,27 @@ fn a_relaxed_gate_opens_a_terminal_and_a_local_port_and_a_strict_one_neither() {
 }
 
 #[test]
+fn a_strict_gate_reaches_only_the_local_ports_it_was_given() {
+    let scratch = ide_core::testing::scratch("gate-ports");
+    let (work, temp, home) = (scratch.join("work"), scratch.join("temp"), scratch.join("home"));
+    for folder in [&work, &temp, &home] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let listen = || std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let (given, other) = (listen(), listen());
+    let port = |listener: &std::net::TcpListener| listener.local_addr().unwrap().port();
+    let profile = Profile::gate(std::slice::from_ref(&work), &temp, &home).ports(&[port(&given)]);
+    let connect = |port: u16| {
+        format!(
+            "/usr/bin/perl -MIO::Socket::INET -e 'IO::Socket::INET->new(PeerAddr => \"127.0.0.1\", PeerPort => {port}) \
+             or exit 4'"
+        )
+    };
+    assert!(sandboxed(&profile, &connect(port(&given))));
+    assert!(!sandboxed(&profile, &connect(port(&other))));
+}
+
+#[test]
 fn a_gate_starts_no_program_that_hands_work_outside() {
     let scratch = ide_core::testing::scratch("sandbox-programs");
     let (work, temp, home) = (scratch.join("w"), scratch.join("t"), scratch.join("h"));

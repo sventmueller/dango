@@ -57,9 +57,9 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
 pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: &str, lists: &[TabList]) {
     let renewed = cx.server_tabs().kept.borrow_mut().new_epoch(server, epoch);
     if renewed {
-        super::renewed(cx, server);
+        super::closes::forget(cx.server_tabs().renew(server));
     }
-    super::resend_closes(cx, server, lists);
+    super::closes::took_in(cx, server, lists);
     let unanswered: Vec<u64> = cx.server_tabs().unanswered.borrow_mut().drain().collect();
     for view in unanswered.into_iter().filter_map(ide_ui_terminal::find) {
         crate::terminal::wake(cx, &view);

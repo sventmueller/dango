@@ -440,10 +440,18 @@ fn behind(root: PathBuf, a: TabId) {
                     && held,
                 format!("{shape}, held {held}, alive {alive}, session {session}"),
             );
-            for id in [terminal, agent].into_iter().flatten() {
-                controller.close_tab(id);
+            let closed: Vec<TabId> = [terminal, agent].into_iter().flatten().collect();
+            for id in &closed {
+                controller.close_tab(*id);
             }
-            saving(root);
+            let probe = root.clone();
+            helpers::wait_until(
+                move || {
+                    helpers::window_of(&probe)
+                        .is_some_and(|controller| closed.iter().all(|id| !controller.tab_ids().contains(id)))
+                },
+                move |_| saving(root),
+            );
         },
     );
 }
