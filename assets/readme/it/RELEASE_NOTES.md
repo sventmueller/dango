@@ -1,1 +1,7 @@
 - Aprire un pannello mentre uno spazio di lavoro sta ancora ripristinando i suoi pannelli non rovina più la barra dei pannelli e non fa più chiudere Dango.
+- I controlli di Software Factory possono usare servizi di test come un database: `[[gates.service]]` in `.dango/factory.toml` indica un’immagine container, che Dango avvia per ogni controllo e poi rimuove.
+- Il Builder di un ordine di lavoro può eseguire i controlli del progetto mentre lavora, invece di scoprire un errore solo dopo il suo turno.
+- Consentire l’accesso alla rete ai controlli non esclude più Codex e l’agente integrato da un ordine di lavoro; gli agenti stessi lì non hanno più la rete.
+- Il pannello CI e Software Factory funzionano con Forgejo e Gitea, su codeberg.org, gitea.com e server propri: esecuzioni, job e log, riesecuzione e annullamento, pull request e issue. Accedi con un token di accesso.
+- Dango ricorda dopo un riavvio le quote degli account degli agenti che ha visto, e le metriche di Software Factory ricompaiono non appena gli ordini di lavoro sono conclusi.
+- L’agente integrato calcola i costi di Claude Opus 5.6 e Sonnet 5.6 ai prezzi di listino.

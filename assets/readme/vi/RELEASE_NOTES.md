@@ -1,1 +1,7 @@
 - Mở tab khi không gian làm việc vẫn đang khôi phục các tab của nó không còn làm hỏng thanh tab hay khiến Dango thoát nữa.
+- Các lần kiểm tra của Software Factory có thể dùng dịch vụ kiểm thử như cơ sở dữ liệu: `[[gates.service]]` trong `.dango/factory.toml` chỉ định một image container, Dango khởi chạy cho mỗi lần kiểm tra và xóa đi sau đó.
+- Người xây dựng của một phiếu công việc có thể chạy các lần kiểm tra của dự án ngay khi đang làm, thay vì chỉ biết về lỗi sau lượt của mình.
+- Cho phép truy cập mạng cho các lần kiểm tra không còn loại Codex và tác nhân tích hợp khỏi phiếu công việc; bản thân các tác nhân không còn được dùng mạng ở đó.
+- Bảng CI và Software Factory hoạt động với Forgejo và Gitea, trên codeberg.org, gitea.com và máy chủ riêng của bạn: lượt chạy, job và nhật ký, chạy lại và hủy, pull request và issue. Đăng nhập bằng mã thông báo truy cập.
+- Dango ghi nhớ hạn mức của các tài khoản tác nhân đã thấy kể cả sau khi khởi động lại, và các chỉ số của Software Factory hiện lại ngay khi phiếu công việc hoàn tất.
+- Tác nhân tích hợp tính chi phí của Claude Opus 5.6 và Sonnet 5.6 theo giá niêm yết.

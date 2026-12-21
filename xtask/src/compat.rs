@@ -306,6 +306,12 @@ impl Server {
         }
     }
 
+    /// What the server printed after it said that it serves.
+    fn said(&self) -> String {
+        let said = std::fs::read_to_string(self.dir.join("server.out")).unwrap_or_default();
+        said.lines().skip(1).map(|line| format!("{line}\n")).collect()
+    }
+
     fn log(&self) -> String {
         let log = std::fs::read_to_string(self.dir.join("server.log")).unwrap_or_default();
         // A debug build notes every flush to the disk there.
@@ -408,8 +414,20 @@ fn ran_within(cmd: &mut Command, dir: &Path, limit: Duration) -> Result<Ran, Str
     })
 }
 
-/// One run of `client`'s script against a fresh server of `server`, with the options `lacks`.
+/// What the restarted server of 1.0.50 says when it gives up at once, as the lock of the process it replaced may
+/// still be held a moment; later servers wait for it.
+const RESTART_TOO_SOON: &str = "failed listening: another server runs";
+
+/// One run of `client`'s script against a fresh server of `server`, with the options `lacks`; a run that failed only
+/// because the restarted server gave up too soon runs once more.
 fn script(scratch: &Scratch, client: &Path, server: &Path, lacks: &[&str]) -> Result<Ran, String> {
+    match script_once(scratch, client, server, lacks) {
+        Err(why) if why.contains(RESTART_TOO_SOON) => script_once(scratch, client, server, lacks),
+        ran => ran,
+    }
+}
+
+fn script_once(scratch: &Scratch, client: &Path, server: &Path, lacks: &[&str]) -> Result<Ran, String> {
     let dir = scratch.run()?;
     let serving = Server::start(server, &dir)?;
     let ran = ran(client, "connect", &dir, lacks)?;
@@ -421,7 +439,7 @@ fn script(scratch: &Scratch, client: &Path, server: &Path, lacks: &[&str]) -> Re
     } else {
         &lacks.join(" ")
     };
-    Err(format!("{what}:\n{}{}", ran.said, serving.log()))
+    Err(format!("{what}:\n{}{}{}", ran.said, serving.said(), serving.log()))
 }
 
 /// Runs the script of `client` against `server` as they are, which it returns, then once for everything that may be

@@ -4,3 +4,4 @@
 - Allowing network access for checks no longer keeps Codex and the built-in agent out of a work order; the agents themselves get no network there any more.
 - The CI panel and the Software Factory work with Forgejo and Gitea, on codeberg.org, gitea.com and servers of your own: runs, jobs and logs, re-running and cancelling, pull requests and issues. Sign in with an access token.
 - Dango remembers the usage limits it has seen of your agent accounts across a restart, and the figures of the Software Factory appear again once orders are finished.
+- Dango's own agent counts the costs of Claude Opus 5.6 and Sonnet 5.6 at their list prices.

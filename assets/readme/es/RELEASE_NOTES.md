@@ -1,1 +1,7 @@
 - Abrir una pestaña mientras un espacio de trabajo aún recupera sus pestañas ya no estropea la barra de pestañas ni hace que Dango se cierre.
+- Los controles de Software Factory pueden usar servicios de prueba como una base de datos: `[[gates.service]]` en `.dango/factory.toml` indica una imagen de contenedor, que Dango inicia para cada control y elimina después.
+- El constructor de una orden de trabajo puede ejecutar los controles del proyecto mientras trabaja, en lugar de enterarse de un fallo solo después de su turno.
+- Permitir el acceso a la red a los controles ya no deja fuera de una orden de trabajo a Codex ni al agente propio; los propios agentes ya no tienen red allí.
+- El panel de CI y Software Factory funcionan con Forgejo y Gitea, en codeberg.org, gitea.com y servidores propios: ejecuciones, trabajos y registros, volver a ejecutar y cancelar, solicitudes de incorporación de cambios e incidencias. Inicia sesión con un token de acceso.
+- Dango recuerda tras un reinicio las cuotas de las cuentas de agente que ha visto, y las métricas de Software Factory vuelven a aparecer en cuanto terminan órdenes de trabajo.
+- El agente propio calcula el coste de Claude Opus 5.6 y Sonnet 5.6 a sus precios de lista.

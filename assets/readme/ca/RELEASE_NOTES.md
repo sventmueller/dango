@@ -1,1 +1,7 @@
 - Obrir una pestanya mentre un espai de treball encara recupera les seves pestanyes ja no espatlla la barra de pestanyes ni fa que Dango es tanqui.
+- Els controls de Software Factory poden fer servir serveis de prova com una base de dades: `[[gates.service]]` a `.dango/factory.toml` indica una imatge de contenidor, que Dango inicia per a cada control i elimina després.
+- El constructor d’una ordre de treball pot executar els controls del projecte mentre treballa, en lloc d’assabentar-se d’un error només després del seu torn.
+- Permetre l’accés a la xarxa als controls ja no deixa Codex i l’agent propi fora d’una ordre de treball; els agents mateixos ja no hi tenen xarxa.
+- El tauler de CI i Software Factory funcionen amb Forgejo i Gitea, a codeberg.org, gitea.com i servidors propis: execucions, tasques i registres, tornar a executar i cancel·lar, sol·licituds d’incorporació i incidències. Inicia la sessió amb un testimoni d’accés.
+- Dango recorda les quotes dels comptes d’agent que ha vist després d’un reinici, i les mètriques de Software Factory tornen a aparèixer quan les ordres de treball s’acaben.
+- L’agent propi calcula el cost de Claude Opus 5.6 i Sonnet 5.6 als seus preus de llista.

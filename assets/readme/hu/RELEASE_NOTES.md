@@ -1,1 +1,7 @@
 - Ha akkor nyit meg egy lapot, amikor a munkaterület még visszaállítja a lapjait, az már nem rontja el a lapsávot, és nem lép ki tőle a Dango.
+- A Software Factory ellenőrzései tesztszolgáltatásokat, például adatbázist is használhatnak: a(z) `.dango/factory.toml` fájlban a `[[gates.service]]` egy konténerképet nevez meg, amelyet a Dango minden ellenőrzéshez elindít, majd eltávolít.
+- A munkarendelés építője már munka közben futtathatja a projekt ellenőrzéseit, ahelyett hogy csak a köre után értesülne egy hibáról.
+- Ha az ellenőrzések hálózati hozzáférést kapnak, az már nem zárja ki a Codexet és a beépített ügynököt a munkarendelésből; maguk az ügynökök ott már nem kapnak hálózatot.
+- A CI panel és a Software Factory a Forgejóval és a Giteával is működik a codeberg.org-on, a gitea.com-on és saját szervereken: futtatások, feladatok és naplók, újrafuttatás és megszakítás, pull requestek és issue-k. Hozzáférési tokennel lehet bejelentkezni.
+- A Dango újraindítás után is emlékszik az ügynökfiókok látott kvótáira, és a Software Factory mutatói ismét megjelennek, amint munkarendelések befejeződnek.
+- A beépített ügynök a Claude Opus 5.6 és a Sonnet 5.6 költségét listaáron számolja.

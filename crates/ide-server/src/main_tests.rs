@@ -41,7 +41,7 @@ impl Server {
 pub(crate) fn serve_in(dir: &Path, endpoint: &Endpoint) -> Result<(), CliError> {
     let hub = Hub::new("9.9.9", |_| {});
     hub.network().place(dir.join("net"));
-    ide_server::serve(listen(endpoint)?, Arc::clone(&hub))?;
+    ide_server::serve(ide_server::listen(endpoint)?, Arc::clone(&hub))?;
     hub.network().start(&hub);
     Ok(())
 }
