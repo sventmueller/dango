@@ -1,1 +1,7 @@
 - Abrir uma aba enquanto um espaço de trabalho ainda restaura suas abas não estraga mais a barra de abas nem faz o Dango encerrar.
+- As verificações do Software Factory podem usar serviços de teste, como um banco de dados: `[[gates.service]]` em `.dango/factory.toml` indica uma imagem de contêiner, que o Dango inicia para cada verificação e remove depois.
+- O construtor de uma ordem de serviço pode executar as verificações do projeto enquanto trabalha, em vez de saber de uma falha só depois da sua vez.
+- Permitir acesso à rede nas verificações não deixa mais o Codex e o agente integrado de fora de uma ordem de serviço; os próprios agentes não têm mais rede ali.
+- O painel de CI e o Software Factory funcionam com Forgejo e Gitea, em codeberg.org, gitea.com e servidores próprios: execuções, jobs e logs, executar novamente e cancelar, pull requests e issues. Inicie a sessão com um token de acesso.
+- O Dango lembra, após reiniciar, as cotas das contas de agente que viu, e as métricas do Software Factory voltam a aparecer assim que ordens de serviço são concluídas.
+- O agente integrado calcula o custo do Claude Opus 5.6 e do Sonnet 5.6 pelos preços de tabela.

@@ -6,7 +6,7 @@ use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_server::{Client, ConnectError, Ending, Hub, handover};
 use ide_wire::{Call, ClientKind, Endpoint, Listening, Reply, Status};
@@ -86,21 +86,8 @@ fn identity() -> ide_core::identity::Identity {
     }
 }
 
-/// Listens at `endpoint`, where a server that goes may hold the lock a moment longer than its socket.
-fn listen(endpoint: &Endpoint) -> std::io::Result<Listening> {
-    let until = Instant::now() + Duration::from_secs(2);
-    loop {
-        match endpoint.listen() {
-            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse && Instant::now() < until => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            listening => return listening,
-        }
-    }
-}
-
 fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
-    let listening = listen(endpoint)?;
+    let listening = ide_server::listen(endpoint)?;
     ide_server::keep_data_private();
     ide_server::end_what_a_crash_left();
     let (ended, end) = std::sync::mpsc::channel();

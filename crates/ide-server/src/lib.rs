@@ -112,6 +112,20 @@ fn runtime_dir() -> Option<std::path::PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from)
 }
 
+/// Listens at `endpoint`, where a server that goes, or the process a restart replaced, may hold the lock a moment
+/// longer than its socket.
+pub fn listen(endpoint: &ide_wire::Endpoint) -> std::io::Result<ide_wire::Listening> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        match endpoint.listen() {
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse && std::time::Instant::now() < until => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            listening => return listening,
+        }
+    }
+}
+
 /// Where the server of this data folder listens: `server` in the data folder, or, when that path is too long for a
 /// socket, in a folder of its own in the runtime folder or the temporary one.
 pub fn endpoint() -> ide_wire::Endpoint {

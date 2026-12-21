@@ -1,1 +1,7 @@
 - Membuka tab semasa ruang kerja masih memulihkan tabnya tidak lagi merosakkan bar tab atau menyebabkan Dango berhenti.
+- Pemeriksaan Software Factory boleh menggunakan perkhidmatan ujian seperti pangkalan data: `[[gates.service]]` dalam `.dango/factory.toml` menamakan imej bekas, yang dimulakan oleh Dango untuk setiap pemeriksaan dan dibuang selepas itu.
+- Pembina sesuatu pesanan kerja boleh menjalankan pemeriksaan projek semasa bekerja, dan tidak lagi hanya mengetahui kegagalan selepas gilirannya.
+- Membenarkan akses rangkaian untuk pemeriksaan tidak lagi mengecualikan Codex dan ejen terbina dalam daripada pesanan kerja; ejen itu sendiri tidak lagi mendapat rangkaian di situ.
+- Panel CI dan Software Factory berfungsi dengan Forgejo dan Gitea, di codeberg.org, gitea.com dan pelayan anda sendiri: larian, kerja dan log, jalankan semula dan batal, permintaan tarik dan isu. Daftar masuk dengan token akses.
+- Dango mengingati kuota akaun ejen yang telah dilihatnya selepas dimulakan semula, dan metrik Software Factory muncul semula sebaik sahaja pesanan kerja selesai.
+- Ejen terbina dalam mengira kos Claude Opus 5.6 dan Sonnet 5.6 pada harga senarainya.

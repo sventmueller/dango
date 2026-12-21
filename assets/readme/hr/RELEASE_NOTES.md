@@ -1,1 +1,7 @@
 - Otvaranje kartice dok radni prostor još vraća svoje kartice više ne kvari traku s karticama niti prekida Dango.
+- Provjere Software Factoryja mogu koristiti testne usluge poput baze podataka: `[[gates.service]]` u `.dango/factory.toml` navodi sliku spremnika koju Dango pokreće za svaku provjeru i zatim uklanja.
+- Izvođač radnog naloga može pokretati provjere projekta dok radi, umjesto da za pogrešku sazna tek nakon svojeg poteza.
+- Dopuštanje mrežnog pristupa provjerama više ne isključuje Codex i vlastitog agenta iz radnog naloga; sami agenti ondje više nemaju mrežu.
+- CI ploča i Software Factory rade s Forgejom i Giteom, na codeberg.org, gitea.com i vlastitim poslužiteljima: pokretanja, poslovi i zapisnici, ponovno pokretanje i otkazivanje, zahtjevi za spajanje i issues. Prijavite se pristupnim tokenom.
+- Dango pamti viđene kvote agentskih računa i nakon ponovnog pokretanja, a pokazatelji Software Factoryja ponovno se prikazuju čim se radni nalozi završe.
+- Vlastiti agent obračunava troškove za Claude Opus 5.6 i Sonnet 5.6 po njihovim cjenovnim cijenama.

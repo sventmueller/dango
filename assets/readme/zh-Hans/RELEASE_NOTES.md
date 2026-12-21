@@ -1,1 +1,7 @@
 - 在工作区仍在恢复标签页时打开标签页，不再会弄乱标签页栏或导致 Dango 退出。
+- Software Factory 的检查可以使用数据库等测试服务：`.dango/factory.toml` 中的 `[[gates.service]]` 指定一个容器镜像，Dango 会为每次检查启动它，并在之后将其移除。
+- 工单的构建者可以在工作期间运行项目的检查，而不必等到自己的回合结束后才得知失败。
+- 允许检查访问网络后，Codex 和内置智能体不再被排除在工单之外；智能体本身在那里不再获得网络。
+- CI 面板和 Software Factory 支持 codeberg.org、gitea.com 和你自己的服务器上的 Forgejo 和 Gitea：运行、作业和日志，重新运行和取消，拉取请求和议题。使用访问令牌登录。
+- Dango 在重新启动后仍会记住它看到的智能体账户配额，工单一完成，Software Factory 的指标就会再次显示。
+- 内置智能体按标价计算 Claude Opus 5.6 和 Sonnet 5.6 的费用。

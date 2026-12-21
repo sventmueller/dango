@@ -1,1 +1,7 @@
 - Att öppna en flik medan en arbetsyta fortfarande återställer sina flikar förstör inte längre flikfältet och får inte Dango att avslutas.
+- Kontroller i Software Factory kan använda testtjänster som en databas: `[[gates.service]]` i `.dango/factory.toml` anger en containeravbild, som Dango startar för varje kontroll och tar bort efteråt.
+- Byggaren av en arbetsorder kan köra projektets kontroller medan den arbetar, i stället för att få veta om ett fel först efter sin tur.
+- Att ge kontroller nätverksåtkomst håller inte längre Codex och den egna agenten utanför en arbetsorder; agenterna själva får inte längre nätverk där.
+- CI-panelen och Software Factory fungerar med Forgejo och Gitea, på codeberg.org, gitea.com och egna servrar: körningar, jobb och loggar, kör igen och avbryt, pull requests och issues. Logga in med en åtkomsttoken.
+- Dango minns kvoterna för agentkonton som den har sett även efter en omstart, och nyckeltalen i Software Factory visas igen så snart arbetsordrar är klara.
+- Den egna agenten räknar kostnaden för Claude Opus 5.6 och Sonnet 5.6 till listpris.

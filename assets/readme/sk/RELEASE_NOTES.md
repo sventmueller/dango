@@ -1,1 +1,7 @@
 - Otvorenie tabu vo chvíli, keď pracovný priestor ešte obnovuje svoje taby, už nepokazí lištu tabov ani neukončí Dango.
+- Kontroly Software Factory môžu používať testovacie služby, napríklad databázu: `[[gates.service]]` v `.dango/factory.toml` uvádza obraz kontajnera, ktorý Dango spustí pre každú kontrolu a potom odstráni.
+- Staviteľ zákazky môže spúšťať kontroly projektu už počas práce, namiesto toho, aby sa o chybe dozvedel až po svojom ťahu.
+- Povolenie prístupu k sieti pre kontroly už nevylučuje Codex a vlastného agenta zo zákazky; samotní agenti tam už sieť nedostanú.
+- Panel CI a Software Factory pracujú s Forgejo a Gitea na codeberg.org, gitea.com aj vlastných serveroch: behy, úlohy a protokoly, opätovné spustenie a zrušenie, pull requesty a issues. Prihláste sa prístupovým tokenom.
+- Dango si pamätá kvóty účtov agentov aj po reštarte a metriky Software Factory sa znova zobrazia, hneď ako sú zákazky dokončené.
+- Vlastný agent počíta náklady Claude Opus 5.6 a Sonnet 5.6 podľa ich cenníkových cien.

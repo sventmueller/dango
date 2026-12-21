@@ -1,1 +1,7 @@
 - Wer einen Tab öffnet, während ein Arbeitsbereich seine Tabs noch wiederherstellt, bringt damit nicht mehr die Tableiste durcheinander oder Dango zum Absturz.
+- Prüfungen der Software Factory können Testdienste wie eine Datenbank nutzen: `[[gates.service]]` in `.dango/factory.toml` nennt ein Container-Image, das Dango für jede Prüfung startet und danach wieder entfernt.
+- Der Builder eines Auftrags kann die Prüfungen des Projekts schon während seiner Arbeit ausführen, statt von einem Fehler erst nach seinem Zug zu erfahren.
+- Wer Prüfungen Netzwerkzugriff erlaubt, schließt damit Codex und den eigenen Agenten nicht mehr von einem Auftrag aus; die Agenten selbst bekommen dort kein Netzwerk mehr.
+- Das CI-Panel und die Software Factory arbeiten mit Forgejo und Gitea, auf codeberg.org, gitea.com und eigenen Servern: Läufe, Jobs und Logs, erneut ausführen und abbrechen, Pull Requests und Issues. Die Anmeldung geht mit einem Zugangstoken.
+- Dango merkt sich die Kontingente der Agent-Konten über einen Neustart hinweg, und die Kennzahlen der Software Factory erscheinen wieder, sobald Aufträge abgeschlossen sind.
+- Der eigene Agent berechnet die Kosten von Claude Opus 5.6 und Sonnet 5.6 zu deren Listenpreisen.

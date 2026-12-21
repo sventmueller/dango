@@ -1,1 +1,7 @@
 - Deschiderea unei file în timp ce un spațiu de lucru încă își restaurează filele nu mai strică bara de file și nu mai închide Dango.
+- Controalele Software Factory pot folosi servicii de test, cum ar fi o bază de date: `[[gates.service]]` din `.dango/factory.toml` numește o imagine de container, pe care Dango o pornește pentru fiecare control și o elimină apoi.
+- Constructorul unui ordin de lucru poate rula controalele proiectului în timp ce lucrează, în loc să afle de un eșec abia după rândul său.
+- Permiterea accesului la rețea pentru controale nu mai exclude Codex și agentul propriu dintr-un ordin de lucru; agenții înșiși nu mai primesc rețea acolo.
+- Panoul CI și Software Factory funcționează cu Forgejo și Gitea, pe codeberg.org, gitea.com și servere proprii: rulări, joburi și jurnale, rulare din nou și anulare, pull requesturi și issues. Autentifică-te cu un token de acces.
+- Dango reține după o repornire cotele conturilor de agent pe care le-a văzut, iar indicatorii Software Factory apar din nou de îndată ce ordinele de lucru sunt finalizate.
+- Agentul propriu calculează costurile Claude Opus 5.6 și Sonnet 5.6 la prețurile lor de listă.

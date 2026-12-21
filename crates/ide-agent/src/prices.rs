@@ -91,15 +91,17 @@ impl Price {
 
 /// Anthropic's list prices, as published on 2026-10-06; a dated model id takes the price of its family.
 pub(crate) fn anthropic(model: &str) -> Option<Price> {
-    let table: [(&str, Price); 13] = [
+    let table: [(&str, Price); 15] = [
         ("claude-fable-5-1", Price::new(10.0, 50.0).cache_read_at(0.25)),
         ("claude-mythos-5-1", Price::new(10.0, 50.0).cache_read_at(0.25)),
         ("claude-fable-5", Price::new(10.0, 50.0)),
+        ("claude-opus-5-6", Price::new(4.0, 20.0).cache_read_at(0.20)),
         ("claude-opus-5-5", Price::new(4.0, 20.0).cache_read_at(0.20)),
         ("claude-opus-5", Price::new(5.0, 25.0)),
         ("claude-opus-4-8", Price::new(5.0, 25.0)),
         ("claude-opus-4-7", Price::new(5.0, 25.0)),
         ("claude-opus-4-6", Price::new(5.0, 25.0)),
+        ("claude-sonnet-5-6", Price::new(2.0, 10.0).cache_read_at(0.20)),
         ("claude-sonnet-5-5", Price::new(2.0, 10.0).cache_read_at(0.20)),
         ("claude-sonnet-5", Price::new(2.0, 10.0)),
         ("claude-sonnet-4-6", Price::new(3.0, 15.0)),
@@ -164,6 +166,8 @@ mod tests {
     fn a_dated_id_takes_its_familys_price_and_the_longest_name_wins() {
         assert_eq!(anthropic("claude-haiku-4-5-20251001").unwrap().input, 1.0);
         assert_eq!(anthropic("claude-opus-5-5").unwrap().input, 4.0);
+        assert_eq!(anthropic("claude-opus-5-6").unwrap().output, 20.0);
+        assert_eq!(anthropic("claude-sonnet-5-6").unwrap().input, 2.0);
         assert_eq!(anthropic("claude-opus-5").unwrap().input, 5.0);
         assert_eq!(anthropic("claude-opus-5-20260101").unwrap().input, 5.0);
         assert_eq!(anthropic("claude-opus-50"), None);

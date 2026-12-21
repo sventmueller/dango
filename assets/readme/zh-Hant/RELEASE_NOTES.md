@@ -1,1 +1,7 @@
 - 在工作區仍在還原標籤頁時打開標籤頁，不再會弄亂標籤頁列或導致 Dango 結束。
+- Software Factory 的檢查可以使用資料庫等測試服務：`.dango/factory.toml` 中的 `[[gates.service]]` 指定一個容器映像檔，Dango 會為每次檢查啟動它，並在之後將其移除。
+- 工單的建構者可以在工作期間執行專案的檢查，而不必等到自己的回合結束後才得知失敗。
+- 允許檢查存取網路後，Codex 和內建代理程式不再被排除在工單之外；代理程式本身在那裡不再取得網路。
+- CI 面板和 Software Factory 支援 codeberg.org、gitea.com 和你自己的伺服器上的 Forgejo 和 Gitea：執行、工作和記錄，重新執行和取消，提取要求和議題。使用存取權杖登入。
+- Dango 在重新啟動後仍會記住它看到的代理程式帳號配額，工單一完成，Software Factory 的指標就會再次顯示。
+- 內建代理程式依定價計算 Claude Opus 5.6 和 Sonnet 5.6 的費用。

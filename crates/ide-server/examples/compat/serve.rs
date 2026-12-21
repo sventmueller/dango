@@ -16,7 +16,7 @@ const IDLE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Serves at `endpoint` until a client ends the server; a restart starts this program anew in the same process.
 pub(crate) fn serve(endpoint: &Endpoint) -> Done {
-    let listening = endpoint.listen().map_err(doing("listening"))?;
+    let listening = ide_server::listen(endpoint).map_err(doing("listening"))?;
     let (ended, end) = std::sync::mpsc::channel();
     let hub = Hub::new(ide_product::VERSION, move |ending| {
         let _ = ended.send(ending);
