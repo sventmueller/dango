@@ -13,7 +13,7 @@ use crate::ui;
 use ide_core::explain::Explained;
 
 pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     backend.account(Box::new(answer(
         tab.mtm,
         open,
@@ -32,10 +32,10 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
     } else {
         t("Nicht angemeldet")
     };
-    let mut views: Vec<objc2::rc::Retained<NSView>> = vec![
-        rows::pair(mtm, Some(t("Konto")), said),
-        rows::pair(mtm, Some(t("Art")), &account.method),
-    ];
+    let mut views: Vec<objc2::rc::Retained<NSView>> = vec![rows::pair(mtm, Some(t("Konto")), said)];
+    if account.signed_in {
+        views.push(rows::pair(mtm, Some(t("Art")), &account.method));
+    }
     if let Some(name) = &account.name {
         views.push(rows::pair(mtm, Some(t("Adresse")), name));
     }
@@ -47,25 +47,7 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
             "Claude Code"
         };
         let question = tf("Von {} abmelden? Laufende Sitzungen in allen Tabs enden.", &[name]);
-        if !rows::confirm(tab.mtm, &question, t("Abmelden")) {
-            return;
-        }
-        let Some(open) = tab.overlays.current() else {
-            return;
-        };
-        open.frame.set_notice(Some(t("Wird ausgeführt …")));
-        let done = answer(
-            tab.mtm,
-            &open,
-            |tab, open, result: Result<(), Explained>| match result {
-                Ok(()) => {
-                    signed_out(tab);
-                    tab.overlays.refill(tab);
-                }
-                Err(why) => open.frame.set_notice(Some(&why.0)),
-            },
-        );
-        super::manage::of(tab).sign_out(Box::new(done));
+        rows::confirm(tab, &question, t("Abmelden"), sign_out);
     });
     rows::block(&leave, (!account.signed_in).then(|| t("Niemand ist angemeldet.")));
     open.frame.set_buttons(&[ui::view(&leave)]);
@@ -85,4 +67,23 @@ fn signed_out(tab: &AgentTab) {
         };
         other.start_failed(problem);
     }
+}
+
+fn sign_out(tab: &AgentTab) {
+    let Some(open) = tab.overlays.current() else {
+        return;
+    };
+    open.frame.set_notice(Some(t("Wird ausgeführt …")));
+    let done = answer(
+        tab.mtm,
+        &open,
+        |tab, open, result: Result<(), Explained>| match result {
+            Ok(()) => {
+                signed_out(tab);
+                tab.overlays.refill(tab);
+            }
+            Err(why) => open.frame.set_problem(&why.0),
+        },
+    );
+    super::manage::of(tab).sign_out(Box::new(done));
 }

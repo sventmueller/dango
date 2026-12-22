@@ -14,6 +14,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
         mac: mac.to_owned(),
         app: ide_core::identity::identity().name.clone(),
         sealed: true,
+        types: true,
         can: vec![ide_companion::CAN_OPEN_WITH_IMAGES.to_owned()],
         ..Snapshot::default()
     };

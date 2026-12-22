@@ -3,6 +3,8 @@
 //! thread model has no place for is ignored, never guessed at.
 #![deny(clippy::indexing_slicing)]
 
+mod pictures;
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -407,6 +409,7 @@ impl Mapper {
         entry.status = status;
         entry.view = view;
         entry.output = output(&call.content, call.raw_output.as_ref());
+        entry.set_pictures(pictures::of(&call.content));
         entry.input = input;
         if ended {
             entry.ended = Some(at);
@@ -466,6 +469,7 @@ impl Mapper {
             ended: matches!(status, Some(ToolStatus::Completed | ToolStatus::Failed)).then_some(at),
             status,
             output: output(content, fields.raw_output.as_ref()),
+            pictures: Some(pictures::of(content)).filter(|pictures| !pictures.is_empty()),
             ..ToolPatch::default()
         };
         out.push(Update::Tool { key: id, patch });

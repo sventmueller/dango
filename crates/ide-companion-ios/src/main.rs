@@ -94,6 +94,11 @@ mod icloud_error;
 mod link;
 #[cfg(target_os = "ios")]
 mod list;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod live;
 #[cfg(target_os = "ios")]
 mod mac_reach;
 #[cfg_attr(
@@ -159,8 +164,6 @@ mod staleness;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod tab_state;
-#[cfg(target_os = "ios")]
-mod terminal;
 #[cfg(target_os = "ios")]
 mod thread;
 #[cfg(target_os = "ios")]

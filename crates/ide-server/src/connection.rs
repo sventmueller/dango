@@ -483,11 +483,12 @@ impl Connection {
     }
 }
 
-/// Whether the answer `reply` of a call is still true: a tab that runs no more, as after a restart of the server, starts
-/// again when its call comes again, while one that was closed stays closed.
+/// Whether the answer `reply` of a call is still true: a tab that runs no more or as another session or terminal, as
+/// after a restart of the server, is asked for anew when its call comes again, while one that was closed stays closed.
 fn still_holds(hub: &Hub, reply: &Reply) -> bool {
     match reply {
-        Reply::Tab(entry) if entry.runs() => hub.tabs().entry_of(&entry.id).is_none_or(|now| now.runs()),
+        Reply::Tab(entry) if entry.runs() => (hub.tabs().entry_of(&entry.id))
+            .is_none_or(|now| now.runs() && (now.session, now.terminal) == (entry.session, entry.terminal)),
         _ => true,
     }
 }

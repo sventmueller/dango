@@ -68,7 +68,12 @@ impl View {
         let io = |error: std::io::Error| Failed::Other(format!("the view: {error}"));
         let mut writer = script.endpoint.connect().map_err(io)?;
         let (columns, rows) = (80, 24);
-        let call = Call::Attach { id, columns, rows };
+        let call = Call::Attach {
+            id,
+            columns,
+            rows,
+            frames: None,
+        };
         let frame = Message::Call { id: 7, call }
             .to_frame()
             .map_err(|error| io(error.into()))?;

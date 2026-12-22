@@ -274,6 +274,45 @@ fn the_order_comes_from_the_server_unless_the_mac_moved_a_tab() {
 }
 
 #[test]
+fn a_tab_the_server_opened_on_the_mac_goes_to_its_place_there() {
+    let (one, two, new) = (
+        Local::Agent("one".into()),
+        Local::Agent("two".into()),
+        Local::Agent("new".into()),
+    );
+    let mut kept = bound(&[("t1", one.clone()), ("t2", two.clone())]);
+    let tabs = list(vec![
+        entry("t3", TabKind::Agent),
+        entry("t1", TabKind::Agent),
+        entry("t2", TabKind::Agent),
+    ]);
+    let steps = plan_in(&tabs, &[agent("one", "t1"), agent("two", "t2")], &mut kept);
+    assert_eq!(steps, [Step::Open(entry("t3", TabKind::Agent))]);
+    kept.bound.insert("t3".into(), new.clone());
+    kept.titles.insert("t3".into(), "t3".into());
+    let beside = [agent("one", "t1"), agent("new", "t3"), agent("two", "t2")];
+    let steps = plan_in(&tabs, &beside, &mut kept);
+    assert_eq!(steps, [Step::Reorder(vec![new, one, two])], "not a move the user made");
+    kept.ordered(&tabs);
+    let steps = plan_in(&tabs, &beside, &mut kept);
+    assert!(matches!(&steps[..], [Step::Move(..)]), "one the user made: {steps:?}");
+}
+
+#[test]
+fn a_tab_the_server_opens_on_the_mac_goes_beside_its_neighbour_there() {
+    let (one, two) = (Local::Agent("one".into()), Local::Agent("two".into()));
+    let kept = bound(&[("t2", one.clone()), ("t3", two.clone())]);
+    let tabs = list(
+        ["t1", "t2", "t3", "t4", "t5"]
+            .map(|id| entry(id, TabKind::Agent))
+            .to_vec(),
+    );
+    assert_eq!(kept.beside(&tabs, "t1"), Some((one, false)));
+    assert_eq!(kept.beside(&tabs, "t5"), Some((two, true)));
+    assert_eq!(Kept::default().beside(&tabs, "t1"), None);
+}
+
+#[test]
 fn a_tab_bound_the_first_time_takes_the_servers_title_instead_of_sending_its_own() {
     let mut renamed = entry("t1", TabKind::Agent);
     renamed.conversation = Some("c1".into());

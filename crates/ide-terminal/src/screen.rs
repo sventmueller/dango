@@ -10,7 +10,7 @@ use ide_vt::selection::{Anchor, Kind, Selection, Side};
 use ide_vt::style::Attrs;
 use ide_vt::term::{CursorShape as VtShape, Modes};
 
-use crate::input::{InputModes, KittyFlags, MouseEncoding, MouseTracking};
+use crate::input::InputModes;
 use crate::session::{CellSide, Scroll, SelectionKind};
 use crate::snapshot::{Cell, CellFlags, Cursor, CursorShape, Damage, Highlight, Palette, Point, Rgb, Snapshot};
 
@@ -257,35 +257,7 @@ impl Own {
     }
 
     pub(crate) fn input_modes(&self) -> InputModes {
-        let modes = self.terminal.modes();
-        let mouse = if modes.contains(Modes::MOUSE_MOTION) {
-            MouseTracking::AnyMotion
-        } else if modes.contains(Modes::MOUSE_DRAG) {
-            MouseTracking::ButtonMotion
-        } else if modes.contains(Modes::MOUSE_CLICK) {
-            MouseTracking::Clicks
-        } else {
-            MouseTracking::Off
-        };
-        let mouse_encoding = if modes.contains(Modes::SGR_MOUSE) {
-            MouseEncoding::Sgr
-        } else if modes.contains(Modes::UTF8_MOUSE) {
-            MouseEncoding::Utf8
-        } else {
-            MouseEncoding::Default
-        };
-        InputModes {
-            app_cursor: modes.contains(Modes::APP_CURSOR),
-            app_keypad: modes.contains(Modes::APP_KEYPAD),
-            newline: modes.contains(Modes::LINE_FEED_NEW_LINE),
-            bracketed_paste: modes.contains(Modes::BRACKETED_PASTE),
-            focus_reporting: modes.contains(Modes::FOCUS),
-            mouse,
-            mouse_encoding,
-            alternate_screen: modes.contains(Modes::ALT_SCREEN),
-            alternate_scroll: modes.contains(Modes::ALTERNATE_SCROLL),
-            kitty: KittyFlags(u8::try_from(self.terminal.keyboard_protocol() & 0x1f).unwrap_or(0)),
-        }
+        InputModes::of(&self.terminal)
     }
 
     pub(crate) fn visible_text(&self) -> Vec<String> {

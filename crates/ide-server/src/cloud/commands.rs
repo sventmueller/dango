@@ -1,4 +1,4 @@
-//! The iPhone's commands for this server, mapped onto the hub: lines and Ctrl-C for its terminals, prompts, stops and
+//! The iPhone's commands for this server, mapped onto the hub: lines, keys, texts and Ctrl-C for its terminals, prompts, stops and
 //! answers for its agent sessions, the last lines of a terminal as a detail, and new threads and terminals in a
 //! workspace no client has open (`open`); orders go to the server app's factory (`orders`). While no client shows an
 //! agent session, the server also switches its model (`settings`) and its mode (`modes`) and reads and restores its
@@ -8,7 +8,7 @@
 
 use std::time::SystemTime;
 
-use ide_companion::{Action, Detail, TAIL_BYTES, TERMINAL_LINES, TextTail, Want};
+use ide_companion::{Action, Detail, TAIL_BYTES, TERMINAL_LINES, TextTail, Typing, Unfit, Want};
 use ide_session::{Command, Prompt, Reply as SessionReply};
 use ide_thread::actor::Actor;
 use ide_thread::{Attachment, Thread};
@@ -24,7 +24,11 @@ use crate::hub::Hub;
 pub(crate) use ide_server_cloud::outcome::{By, Handled, refused, unknown};
 
 fn gone() -> Handled {
-    refused(t("Die Sitzung gibt es auf dem Server nicht mehr."))
+    refused(no_longer_there())
+}
+
+fn no_longer_there() -> &'static str {
+    t("Die Sitzung gibt es auf dem Server nicht mehr.")
 }
 
 /// The answer to a prompt or another command as session `id` took it, `took` telling a reply that carried it out
@@ -162,6 +166,7 @@ fn on_server(
         Action::TypeLine { session, text, running } if terminal => {
             type_line(hub, &ids, session, text, running.as_deref())
         }
+        Action::TypeKeys { .. } | Action::TypeText { .. } if terminal => type_into(hub, &ids, action.typing()?),
         Action::Interrupt { session } if terminal => match ids.terminal_of(session) {
             Some(id) if hub.terminals().type_bytes(id, b"\x03") => Handled::Done,
             _ => gone(),
@@ -170,6 +175,10 @@ fn on_server(
             Some(tail) => Handled::Detail(Detail::Text(tail)),
             None => gone(),
         },
+        Action::Fetch(Want::Picture { session, entry, index }) if agent => {
+            let running = ids.agent_of(session).and_then(|id| state::agent(hub, id));
+            running.map_or_else(gone, |agent| picture(&agent.thread, *entry, *index))
+        }
         Action::Close { session } if terminal || agent => close(hub, &ids, agents, (session, &by.actor)),
         Action::Prompt { session, text, .. } if agent => {
             let Some(id) = ids.agent_of(session) else {
@@ -270,22 +279,49 @@ fn on_kept_tab(hub: &Hub, ids: &Ids, action: &Action, (images, by): (Vec<Attachm
     })
 }
 
-fn type_line(hub: &Hub, ids: &Ids, session: &str, text: &str, running: Option<&str>) -> Handled {
-    let Some(id) = ids.terminal_of(session) else {
-        return gone();
-    };
-    let Some((_, _, now)) = hub.terminals().tail(id, 1, 1024) else {
-        return gone();
-    };
+/// The terminal the iPhone knows as `session` while `running` still runs there, as the iPhone saw.
+fn as_seen(hub: &Hub, ids: &Ids, session: &str, running: Option<&str>) -> Result<u64, &'static str> {
+    let id = ids.terminal_of(session).ok_or_else(no_longer_there)?;
+    let (_, _, now) = hub.terminals().tail(id, 1, 1024).ok_or_else(no_longer_there)?;
     if now.as_deref() != running {
-        return refused(t("Im Terminal läuft inzwischen etwas anderes."));
+        return Err(t("Im Terminal läuft inzwischen etwas anderes."));
     }
+    Ok(id)
+}
+
+fn type_line(hub: &Hub, ids: &Ids, session: &str, text: &str, running: Option<&str>) -> Handled {
+    let id = match as_seen(hub, ids, session, running) {
+        Ok(id) => id,
+        Err(why) => return refused(why),
+    };
     let mut line = text.as_bytes().to_vec();
     line.push(b'\r');
     if hub.terminals().type_bytes(id, &line) {
         Handled::Done
     } else {
         gone()
+    }
+}
+
+fn picture(thread: &ide_thread::Thread, entry: u64, index: usize) -> Handled {
+    match ide_agent_host::pictures::detail(thread, entry, index) {
+        Ok(detail) => Handled::Detail(detail),
+        Err(why) => Handled::Refused(why.0),
+    }
+}
+
+/// Presses keys or pastes a text as the iPhone's `typing` says (E501).
+fn type_into(hub: &Hub, ids: &Ids, (session, typing, running): (&str, Typing<'_>, Option<&str>)) -> Handled {
+    if let Err(unfit) = typing.check() {
+        return refused(match unfit {
+            Unfit::TooManyKeys => t("Das sind zu viele Tasten auf einmal."),
+            Unfit::ControlCharacters => t("Der Text darf keine Steuerzeichen enthalten."),
+        });
+    }
+    match as_seen(hub, ids, session, running) {
+        Ok(id) if hub.terminals().type_for_modes(id, |modes| typing.bytes(modes)) => Handled::Done,
+        Ok(_) => gone(),
+        Err(why) => refused(why),
     }
 }
 

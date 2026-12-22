@@ -11,7 +11,7 @@ use ide_acp::mcp_servers::USER_SERVERS;
 use ide_core::settings::State;
 
 use super::agent::{controller_of, picture, tab_of};
-use super::dialog_shapes::{Function, check_shape};
+use super::dialog_shapes::{Function, check_shape, choose, fill, flip, press};
 use super::{check, finish, give_up, give_up_saying, helpers};
 use ide_ui_agent::AgentKey;
 
@@ -73,10 +73,9 @@ fn photo(root: &PathBuf, name: &str) {
 
 /// Opens `command` in the tab and runs `then` once its overlay shows `marker`.
 fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl FnOnce() + 'static) {
-    let Some(tab) = tab_of(key) else {
-        return give_up(NAME, "the AI tab is open");
-    };
-    ide_ui_agent::probe::tab(&tab).type_and_send(command);
+    if let Some(tab) = tab_of(key) {
+        ide_ui_agent::probe::tab(&tab).type_and_send(command);
+    }
     soon("the overlay fills", move || shows(key, marker), then);
 }
 
@@ -137,11 +136,7 @@ fn config(root: PathBuf, key: AgentKey) {
     open(key, "/config", "Modus", move || {
         photo(&root, "agent-dialog-config-acp");
         check_shape(key, Function::Config);
-        let Some(tab) = tab_of(key) else {
-            return give_up(NAME, "the AI tab is open");
-        };
-        let chosen = ide_ui_agent::probe::tab(&tab).choose_in_dialog("Modus", "Code")
-            && ide_ui_agent::probe::tab(&tab).press_dialog_button("Übernehmen");
+        let chosen = choose(key, "Modus", "Code") && press(key, "Übernehmen");
         soon(
             "the agent takes the mode",
             move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).pills().1 == "Code"),
@@ -167,8 +162,7 @@ fn mcp(root: PathBuf, key: AgentKey) {
         );
         photo(&root, "agent-dialog-mcp-acp");
         check_shape(key, Function::Mcp);
-        let flipped =
-            tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).press_dialog_switch("docs eingeschaltet"));
+        let flipped = flip(key, "docs eingeschaltet");
         soon(
             "the server is switched off for the project",
             move || shows(key, "Ausgeschaltet"),
@@ -181,14 +175,11 @@ fn mcp(root: PathBuf, key: AgentKey) {
 }
 
 fn mcp_add(root: PathBuf, key: AgentKey) {
-    let Some(tab) = tab_of(key) else {
-        return give_up(NAME, "the AI tab is open");
-    };
-    let filled = ide_ui_agent::probe::tab(&tab).press_dialog_button("Hinzufügen …")
-        && ide_ui_agent::probe::tab(&tab).fill_dialog_field("docs", "web")
-        && ide_ui_agent::probe::tab(&tab).fill_dialog_field("npx -y docs-mcp", "sh -c web-mcp")
-        && ide_ui_agent::probe::tab(&tab).fill_dialog_field("NAME=Wert, NAME2=Wert", "TOKEN=geheim");
-    let added = ide_ui_agent::probe::tab(&tab).press_dialog_button("Hinzufügen");
+    let filled = press(key, "Hinzufügen …")
+        && fill(key, "docs", "web")
+        && fill(key, "npx -y docs-mcp", "sh -c web-mcp")
+        && fill(key, "NAME=Wert, NAME2=Wert", "TOKEN=geheim");
+    let added = press(key, "Hinzufügen");
     soon(
         "the user's server is listed",
         move || shows(key, "web"),
@@ -218,7 +209,7 @@ fn mcp_add(root: PathBuf, key: AgentKey) {
 /// the user's new one, without the project's server switched off.
 fn restart(root: PathBuf, key: AgentKey) {
     let before = recorded().matches("mcpServers: ").count();
-    let pressed = tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).press_dialog_button("Sitzung neu starten"));
+    let pressed = press(key, "Sitzung neu starten");
     soon(
         "the session starts again",
         move || {
@@ -281,7 +272,7 @@ fn logout(key: AgentKey) {
     open(key, "/logout", "Abmelden", move || {
         check_shape(key, Function::Account);
         helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
-        let pressed = tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).press_dialog_button("Abmelden"));
+        let pressed = press(key, "Abmelden");
         soon(
             "the agent signs out and the session ends",
             move || {

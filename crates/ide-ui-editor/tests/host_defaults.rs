@@ -15,7 +15,9 @@ use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{TabsHost, Workspace};
 use ide_ui_editor::{EditorTextView, Host, Settings};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSMenuItem, NSView};
+use objc2_app_kit::{NSApplication, NSMenuItem, NSTextInputClient, NSView};
+use objc2_core_foundation::{CFRunLoop, CFString, kCFRunLoopDefaultMode};
+use objc2_foundation::{NSRange, NSString};
 use support::{STUB, WORKSPACE};
 
 fn host_defaults(view: &EditorTextView) {
@@ -108,6 +110,49 @@ fn preview_tabs(mtm: MainThreadMarker) {
     assert!(STUB.holds_tab(WORKSPACE, third));
 }
 
+/// Turns the main run loop in `mode` until `done` holds, for at most five seconds; whether it does.
+fn run_until(mode: &CFString, done: impl Fn() -> bool) -> bool {
+    for _ in 0..100 {
+        CFRunLoop::run_in_mode(Some(mode), 0.05, false);
+        if done() {
+            return true;
+        }
+    }
+    false
+}
+
+/// A quit that waits for a save turns the run loop in the mode of modal sessions alone, and hears of the save there.
+fn a_waiting_quit_hears_of_its_save() {
+    let folder = std::env::temp_dir().join(format!("ide-quit-save-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder for the test");
+    let path = folder.join("a.txt");
+    std::fs::write(&path, "one\n").expect("the file is written");
+    ide_ui_editor::open_tab(&Workspace::new(WORKSPACE), &path, 13.0, false);
+    let editor = || {
+        ide_ui_editor::all_editors()
+            .into_iter()
+            .find(|view| view.document().path() == Some(&path))
+    };
+    // SAFETY: Reading a constant CoreFoundation exports.
+    let default = unsafe { kCFRunLoopDefaultMode }.expect("CoreFoundation names its default mode");
+    assert!(run_until(default, || editor().is_some()), "the file opens");
+    let view = editor().expect("the file is open");
+    // SAFETY: The inserted object is an NSString, one of the two types this method accepts.
+    unsafe { view.insertText_replacementRange(&NSString::from_str("x"), NSRange::new(0, 0)) };
+
+    let heard = Rc::new(Cell::new(None));
+    let answer = heard.clone();
+    ide_ui_editor::save_every(Box::new(move |saved| answer.set(Some(saved))));
+    let modal = CFString::from_static_str("NSModalPanelRunLoopMode");
+    assert!(
+        run_until(&modal, || heard.get().is_some()),
+        "the quit hears of the save"
+    );
+    assert_eq!(heard.get(), Some(true));
+    assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some("xone\n"));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 fn main() {
     let mtm = MainThreadMarker::new().expect("a test without the harness runs on the main thread");
     let _ = NSApplication::sharedApplication(mtm);
@@ -134,5 +179,6 @@ fn main() {
     host_defaults(&view);
     tools_defaults(mtm, &view);
     preview_tabs(mtm);
+    a_waiting_quit_hears_of_its_save();
     println!("editor host: the defaults answer as an app without tools");
 }

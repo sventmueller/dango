@@ -6,7 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use ide_companion::GRANT_DEVICE;
-use ide_wire::{Allowance, Call, DeviceInfo, DeviceKind, Listen, Reply, RevokedDevice, refusal};
+use ide_wire::{Allowance, Call, DeviceInfo, DeviceKind, Listen, NetworkSettings, Reply, RevokedDevice, refusal};
 use serde::{Deserialize, Serialize};
 
 use ide_server_client::{CallError, Client};
@@ -14,6 +14,8 @@ use ide_server_client::{CallError, Client};
 use crate::PublicKey;
 
 const ASK: Duration = Duration::from_secs(5);
+/// How long the resolver has for the machine's name in the tailnet.
+const NAMING: Duration = Duration::from_secs(3);
 
 /// Why the server made no device for the iPhone.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,16 +109,34 @@ pub struct Reachable {
 /// Registers the iPhones `wanted` names at the server at `client` and says where they reach it; `None`, with none
 /// registered, when they could not, since the server listens only on the loopback there or not at all.
 pub fn enroll(client: &Client, wanted: &Enroll) -> Result<Option<Reachable>, GrantError> {
-    enroll_at(client, wanted, &ide_wire::listen_addresses())
+    enroll_at(
+        client,
+        wanted,
+        &Machine {
+            listening: &ide_wire::listen_addresses,
+            name: &tailnet_name,
+        },
+    )
 }
 
-/// [`enroll`] at a server whose machine has the addresses `listening`.
-pub fn enroll_at(client: &Client, wanted: &Enroll, listening: &[IpAddr]) -> Result<Option<Reachable>, GrantError> {
+/// What a machine's network gives the server on it.
+pub struct Machine<'a> {
+    /// The addresses it listens at, with or without those of the local network.
+    pub listening: &'a dyn Fn(bool) -> Vec<IpAddr>,
+    /// The name one of its tailnet addresses goes by.
+    pub name: &'a dyn Fn(&[IpAddr]) -> Option<String>,
+}
+
+/// [`enroll`] at a server on `machine`.
+pub fn enroll_at(client: &Client, wanted: &Enroll, machine: &Machine) -> Result<Option<Reachable>, GrantError> {
     let Reply::Network(state) = ask(client, Call::Network)? else {
         return Err(GrantError::Unexpected);
     };
-    let addresses = tailnet(listening, state.settings.port);
-    if state.settings.listen == Listen::Off || addresses.is_empty() {
+    if state.settings.listen == Listen::Off {
+        return Ok(None);
+    }
+    let addresses = dialled(machine, &state.settings);
+    if addresses.is_empty() {
         return Ok(None);
     }
     let devices = if wanted.again.is_some() || !wanted.lapsed.is_empty() {
@@ -224,12 +244,39 @@ impl Enroll {
     }
 }
 
-/// The tailnet ones of `addresses` with `port`, as the iPhone dials them.
-fn tailnet(addresses: &[IpAddr], port: u16) -> Vec<String> {
-    (addresses.iter())
-        .filter(|address| ide_wire::is_tailnet(**address))
-        .map(|address| SocketAddr::new(*address, port).to_string())
+/// Where the iPhone dials a server with `settings` on `machine`, in the order it tries them (E500): by the machine's
+/// name in the tailnet, at its tailnet addresses, then in the local network where the server listens there.
+fn dialled(machine: &Machine, settings: &NetworkSettings) -> Vec<String> {
+    let listening = (machine.listening)(settings.local_network);
+    let (tailnet, others): (Vec<IpAddr>, Vec<IpAddr>) =
+        (listening.into_iter()).partition(|address| ide_wire::is_tailnet(*address));
+    let name = (!tailnet.is_empty()).then(|| (machine.name)(&tailnet)).flatten();
+    let private = (others.into_iter()).filter(|address| settings.local_network && ide_wire::is_private(*address));
+    let port = settings.port;
+    (name.filter(|name| ide_companion::is_tailnet_name(name)))
+        .map(|name| format!("{name}:{port}"))
+        .into_iter()
+        .chain((tailnet.iter().copied().chain(private)).map(|address| SocketAddr::new(address, port).to_string()))
         .collect()
+}
+
+/// The name the resolver, which in a tailnet is Tailscale's, gives one of `addresses`; `None` where it does not within
+/// [`NAMING`]. Its own command is no help: the app for the Mac installs none by itself.
+fn tailnet_name(addresses: &[IpAddr]) -> Option<String> {
+    let (named, names) = std::sync::mpsc::channel();
+    for address in addresses.iter().copied() {
+        let named = named.clone();
+        let asked = std::thread::Builder::new().name("tailnet-name".into()).spawn(move || {
+            if let Some(name) = ide_wire::host_name(address).filter(|name| ide_companion::is_tailnet_name(name)) {
+                let _ = named.send(name);
+            }
+        });
+        if let Err(error) = asked {
+            ide_core::diag::report("server", format!("cannot look up the tailnet name: {error}"));
+        }
+    }
+    drop(named);
+    names.recv_timeout(NAMING).ok()
 }
 
 fn ask(client: &Client, call: Call) -> Result<Reply, GrantError> {
@@ -245,13 +292,17 @@ mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
     use std::os::unix::net::UnixStream;
 
-    use ide_wire::{ClientKind, NetworkSettings, NetworkState};
+    use ide_wire::{ClientKind, NetworkState};
 
     use super::*;
 
     fn state(listen: Listen) -> NetworkState {
         NetworkState {
-            settings: NetworkSettings { listen, port: 7341 },
+            settings: NetworkSettings {
+                listen,
+                port: 7341,
+                local_network: false,
+            },
             listening: Vec::new(),
             fingerprint: "ff".into(),
             pairing: None,
@@ -262,7 +313,7 @@ mod tests {
     /// What came of `wanted` at a server that answers with `replies` in turn and hangs up after them, and the calls it
     /// heard.
     fn asked(wanted: &Enroll, replies: Vec<Reply>) -> (Result<Option<Reachable>, GrantError>, Vec<Call>) {
-        asked_at(wanted, replies, &ide_wire::listen_addresses())
+        asked_at(wanted, replies, &ide_wire::listen_addresses(false))
     }
 
     /// [`asked`] on a machine with the addresses `listening`.
@@ -283,7 +334,11 @@ mod tests {
         })
         .unwrap();
         let client = Client::over(near, ClientKind::Mac, "1").unwrap();
-        let made = enroll_at(&client, wanted, listening);
+        let machine = Machine {
+            listening: &|_| listening.to_vec(),
+            name: &|_| None,
+        };
+        let made = enroll_at(&client, wanted, &machine);
         drop(client);
         (made, heard.iter().collect())
     }
@@ -322,7 +377,10 @@ mod tests {
         let (made, mut heard) = asked(wanted, std::iter::once(state).chain(replies).collect());
         let made = made.unwrap();
         assert_eq!(heard.remove(0), Call::Network);
-        let addresses = tailnet(&ide_wire::listen_addresses(), 7341);
+        let addresses: Vec<String> = (ide_wire::listen_addresses(false).into_iter())
+            .filter(|address| ide_wire::is_tailnet(*address))
+            .map(|address| SocketAddr::new(address, 7341).to_string())
+            .collect();
         assert_eq!(made.is_none(), addresses.is_empty());
         let made = made?;
         assert_eq!((&made.addresses, made.fingerprint.as_str()), (&addresses, "ff"));
@@ -511,7 +569,7 @@ mod tests {
     }
 
     #[test]
-    fn the_iphone_and_the_server_agree_on_the_tailnet() {
+    fn the_iphone_and_the_server_agree_on_the_tailnet_and_private_networks() {
         for address in [
             "100.63.255.255",
             "100.64.0.0",
@@ -520,11 +578,22 @@ mod tests {
             "fd7a:115c:a1e0::1",
             "fd7a:115c:a1e1::1",
             "::1",
+            "10.0.0.1",
+            "172.15.0.1",
+            "172.16.0.1",
+            "192.168.1.2",
+            "fc00::1",
+            "fd12::1",
         ] {
             let address: IpAddr = address.parse().unwrap();
             assert_eq!(
                 ide_companion::is_tailnet(address),
                 ide_wire::is_tailnet(address),
+                "{address}"
+            );
+            assert_eq!(
+                ide_companion::is_private(address),
+                ide_wire::is_private(address),
                 "{address}"
             );
         }
@@ -561,16 +630,52 @@ mod tests {
     }
 
     #[test]
-    fn only_the_tailnet_addresses_go_to_the_iphone_with_the_port() {
-        let addresses = [
-            IpAddr::V4(Ipv4Addr::LOCALHOST),
-            IpAddr::V4(Ipv4Addr::new(100, 121, 223, 42)),
-            IpAddr::V6(Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 1)),
-            IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)),
-        ];
+    fn the_iphone_gets_the_tailnet_name_first_and_private_addresses_only_where_the_server_listens_there() {
+        let addresses = |_| {
+            vec![
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)),
+                IpAddr::V4(Ipv4Addr::new(203, 0, 113, 5)),
+                IpAddr::V4(Ipv4Addr::new(100, 121, 223, 42)),
+                IpAddr::V6(Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 1)),
+            ]
+        };
+        let handed = |name: &'static str, local_network| {
+            let machine = Machine {
+                listening: &addresses,
+                name: &|_| Some(name.to_owned()),
+            };
+            let settings = NetworkSettings {
+                listen: Listen::Automatic,
+                port: 7341,
+                local_network,
+            };
+            dialled(&machine, &settings)
+        };
+        let tailnet = ["100.121.223.42:7341", "[fd7a:115c:a1e0::1]:7341"];
+        let named = ["mac.tail1234.ts.net:7341"].iter().chain(&tailnet);
         assert_eq!(
-            tailnet(&addresses, 7341),
-            ["100.121.223.42:7341", "[fd7a:115c:a1e0::1]:7341"]
+            handed("mac.tail1234.ts.net", false),
+            named.clone().copied().collect::<Vec<_>>()
         );
+        assert_eq!(
+            handed("mac.tail1234.ts.net", true),
+            named.chain(&["192.168.1.2:7341"]).copied().collect::<Vec<_>>()
+        );
+        assert_eq!(handed("mac.example.com", false), tailnet, "no name of another network");
+    }
+
+    #[test]
+    fn a_machine_in_no_tailnet_is_not_asked_for_its_name() {
+        let machine = Machine {
+            listening: &|_| vec![IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2))],
+            name: &|_| panic!("no tailnet"),
+        };
+        let settings = NetworkSettings {
+            listen: Listen::Automatic,
+            port: 7341,
+            local_network: true,
+        };
+        assert_eq!(dialled(&machine, &settings), ["192.168.1.2:7341"]);
     }
 }

@@ -89,7 +89,8 @@ fn badges(refs: &[String], remotes: &[String]) -> Vec<(Badge, String)> {
     found
 }
 
-fn badge_view(mtm: MainThreadMarker, badge: Badge, name: &str) -> Retained<NSView> {
+/// The pill of `name`, the `place`th beside its commit; in a narrow row the last ones lose their text first.
+fn badge_view(mtm: MainThreadMarker, badge: Badge, name: &str, place: u8) -> Retained<NSView> {
     let accent = NSColor::controlAccentColor();
     let (symbol, fill, color) = match badge {
         Badge::Current | Badge::Detached => ("target", accent.clone(), NSColor::alternateSelectedControlTextColor()),
@@ -103,7 +104,7 @@ fn badge_view(mtm: MainThreadMarker, badge: Badge, name: &str) -> Retained<NSVie
     };
     // A remote branch shows as its cloud alone, as in VS Code; its name is in the tooltip and for VoiceOver.
     let text = if badge == Badge::Remote { "" } else { name };
-    let view = pill_with(mtm, Some(symbol), text, &fill, &color);
+    let view = pill_with(mtm, Some(symbol), text, (&fill, &color), 740.0 - f32::from(place));
     if text.is_empty() {
         view.setToolTip(Some(&ns(name)));
         view.setAccessibilityLabel(Some(&ns(name)));
@@ -219,8 +220,8 @@ pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &Commit
     let pills = NSStackView::new(mtm);
     pills.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     pills.setSpacing(scaled(ide_ui_common::style::space::TIGHT));
-    for (badge, name) in names.iter().take(MAX_BADGES) {
-        pills.addArrangedSubview(&badge_view(mtm, *badge, name));
+    for (place, (badge, name)) in (0..).zip(names.iter().take(MAX_BADGES)) {
+        pills.addArrangedSubview(&badge_view(mtm, *badge, name, place));
     }
     for view in [&*text as &NSView, &pills] {
         cell.addSubview(view);

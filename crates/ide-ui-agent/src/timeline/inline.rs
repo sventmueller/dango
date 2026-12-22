@@ -157,6 +157,7 @@ fn same_but_output(old: &ToolCall, new: &ToolCall) -> bool {
         && old.ended == new.ended
         && old.parent == new.parent
         && old.background_task == new.background_task
+        && old.pictures() == new.pictures()
         && old.lines_left_out() == new.lines_left_out()
         && old.changes_left_out() == new.changes_left_out()
         && (new.status == ToolStatus::InProgress || old.elapsed == new.elapsed)

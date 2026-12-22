@@ -156,6 +156,11 @@ pub(crate) fn restore(controller: &WindowController, editor: &mut Opener, now: &
     if let Some(id) = layout.selected.and_then(|index| firsts.get(index).copied().flatten()) {
         controller.select_tab_by_id(id);
     }
+    let lost_front = (layout.selected)
+        .filter(|index| firsts.get(*index).copied().flatten().is_none())
+        .and_then(|index| layout.tabs.get(index)?.documents().into_iter().find_map(Tab::read))
+        .map(|crate::agent_tab::KeptAgent(kept)| kept.session);
+    *controller.ivars().documents.later.lost_front.borrow_mut() = lost_front;
     if let Some(welcome) = welcome
         && controller.documents().len() > 1
         && !layout

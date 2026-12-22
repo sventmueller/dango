@@ -1,8 +1,9 @@
 //! What the iPhone fetches from this Mac on demand (E248): each [`Want`] goes to the module that knows its kind.
 
 use ide_companion::Want;
+use splat_i18n::t;
 
-use super::answer::Answer;
+use super::answer::{Answer, Off};
 use crate::State;
 
 pub(super) fn fetch(cx: &State, prefix: &str, want: &Want, answer: Answer) {
@@ -20,9 +21,20 @@ pub(super) fn fetch(cx: &State, prefix: &str, want: &Want, answer: Answer) {
         Want::Terminal { session } => super::terminal::tail(cx, prefix, session, answer),
         Want::Folder { workspace, path } => super::files::folder(cx, prefix, workspace, path, answer),
         Want::File { workspace, path } => super::files::file(cx, prefix, workspace, path, answer),
+        Want::Picture { session, entry, index } => picture(cx, prefix, session, (*entry, *index), answer),
         Want::Preview { workspace, path } => super::files::preview(cx, prefix, workspace, path, answer),
         other => crate::host().fetch(prefix, other, answer),
     }
+}
+
+fn picture(cx: &State, prefix: &str, session: &str, (entry, index): (u64, usize), answer: Answer) {
+    let Some((_, tab)) = super::commands::find_tab(cx, prefix, session) else {
+        return answer.refuse(t("Den Thread gibt es auf dem Mac nicht mehr."));
+    };
+    let thread = tab.view_snapshot();
+    answer.detail_after(Off::Lane(&ide_core::lane::READS), move || {
+        ide_agent_host::pictures::detail(&thread, entry, index)
+    });
 }
 
 #[cfg(test)]

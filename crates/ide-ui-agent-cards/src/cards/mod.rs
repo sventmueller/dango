@@ -3,6 +3,7 @@
 pub mod hooks;
 pub mod noted;
 mod notice;
+mod pictures;
 
 pub use notice::text as notice_text;
 pub use notice::window_name;
@@ -204,7 +205,7 @@ pub fn build(ctx: &Ctx<'_>, entry: &Entry) -> Retained<NSView> {
         EntryKind::UserMessage(message) => turn::user(ctx, entry, message),
         EntryKind::AgentMessage(message) => turn::answer(ctx, entry.id, &message.markdown, message.streaming),
         EntryKind::Thought(thought) => turn::thought(ctx, entry.id, thought),
-        EntryKind::ToolCall(call) => tool::card(ctx, entry.id, call),
+        EntryKind::ToolCall(call) => pictures::under(ctx, tool::card(ctx, entry.id, call), call),
         EntryKind::Todos(todos) => turn::todos(ctx, todos),
         EntryKind::PermissionRequest(request) => request::permission(ctx, entry.id, request),
         EntryKind::Question(question) => request::question(ctx, entry.id, question),
@@ -327,7 +328,11 @@ pub fn mark(entries: &[std::sync::Arc<Entry>], index: usize) -> Mark {
 /// A guess at a card's height before it is built, so the timeline's length is right without building every card.
 pub fn estimate(entry: &Entry, width: f64) -> f64 {
     let scale = style::chat(1.0);
-    scale_estimate(entry, width / scale) * scale
+    let pictures = match &entry.kind {
+        EntryKind::ToolCall(call) => pictures::height(call, width),
+        _ => 0.0,
+    };
+    scale_estimate(entry, width / scale) * scale + pictures
 }
 
 /// `estimate` at the default text size.

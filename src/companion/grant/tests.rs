@@ -83,7 +83,11 @@ fn a_new_iphone_gets_a_device_only_after_the_yes_and_then_one() {
             panic!("only this Mac's own server")
         };
         let client = client.upgrade().unwrap();
-        ide_server::grant::enroll_at(&client, wanted, &tailnet).map_err(|error| Explained(error.to_string()))
+        let machine = ide_server::grant::Machine {
+            listening: &|_| tailnet.to_vec(),
+            name: &|_| None,
+        };
+        ide_server::grant::enroll_at(&client, wanted, &machine).map_err(|error| Explained(error.to_string()))
     };
     let look =
         |records: &Found, phones: &Phones| hand_on(&ways, &[], records.clone(), phones.clone(), NOW, &make, none);

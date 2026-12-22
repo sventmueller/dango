@@ -1,3 +1,9 @@
-- El servidor de Dango limita cuántas conexiones atiende a la vez, de modo que un cliente defectuoso ya no puede sobrecargarlo.
-- Muchos cambios seguidos se agrupan de camino al iPhone a través de iCloud en lugar de acumularse en el servidor.
-- Por lo demás, esta versión es trabajo interno en el código: Dango funciona como antes.
+- Los terminales en el iPhone son en directo: en color, sin retraso apreciable, con una barra de teclas para flechas, Retorno y Esc y un campo para textos más largos. Si no se puede acceder directamente a tu Mac o servidor, las entradas para un Mac pasan por iCloud con retraso.
+- El iPhone puede conectarse directamente en tu propia red, incluso sin Tailscale. Está desactivado hasta que actives «También en la red local» en los ajustes; solo entran dispositivos enlazados.
+- Las imágenes que devuelven las herramientas, como capturas de pantalla y archivos de imagen leídos, aparecen bajo su tarjeta en el Mac y el iPhone y se abren en grande. El iPhone también muestra las fotos que enviaste y las imágenes de los subagentes.
+- Los diálogos de los agentes, como permisos, servidores MCP, hooks, skills y plugins, comparten un diseño más claro; las confirmaciones aparecen en la ventana a la que pertenecen.
+- Codex muestra los permisos con los que trabaja realmente, salir guardando texto pendiente ya no se bloquea y el servidor ya no escribe en el disco las variables de entorno de tus terminales, que pueden contener secretos.
+- Las pestañas conservan su orden tras reiniciar, los terminales restaurados ya no aparecen duplicados y un espacio de trabajo cuya carpeta falta ya no abre una ventana tras otra. Si hay muchas pestañas en un panel dividido, se desplazan en lugar de ensanchar la ventana.
+- ⌘Esc cambia de forma fiable entre el editor y la entrada del agente que está delante.
+- Los espacios de trabajo en segundo plano usan menos memoria y la app instalada ocupa menos espacio en disco.
+- La CI con Forgejo, Gitea, GitHub y GitLab también funciona cuando tus remotos indican un alias SSH: introduce el nombre real en «Host de la API» en los ajustes.

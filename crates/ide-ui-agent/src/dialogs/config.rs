@@ -17,7 +17,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     backend.settings(Box::new(answer(
         tab.mtm,
         open,
@@ -91,6 +91,7 @@ fn style_rows(tab: &AgentTab, open: &Open, section: StyleSection) -> Vec<Retaine
         };
         super::change(tab, move |backend, done| backend.set_style(&style, done));
     });
+    rows::enable_on_change(open, &choice, &apply);
     rows::block(&apply, section.blocked);
     views.push(ui::view(&ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply])));
     views
@@ -123,5 +124,10 @@ fn choice_row(tab: &AgentTab, open: &Open, setting: &super::model::Setting) -> R
         let key = key.clone();
         super::change(tab, move |backend, done| backend.set_setting(&key, &value, done));
     });
-    rows::labelled(mtm, &setting.label, &ui::view(&ui::row(mtm, 8.0, &[&choice, &apply])))
+    rows::enable_on_change(open, &choice, &apply);
+    rows::labelled(
+        mtm,
+        &setting.label,
+        &ui::view(&ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply])),
+    )
 }

@@ -97,7 +97,7 @@ pub(crate) fn agent_name(id: &str) -> String {
         .unwrap_or_default()
 }
 
-fn rgb((r, g, b): (u8, u8, u8)) -> Retained<UIColor> {
+pub(crate) fn rgb((r, g, b): (u8, u8, u8)) -> Retained<UIColor> {
     UIColor::colorWithRed_green_blue_alpha(f64::from(r) / 255.0, f64::from(g) / 255.0, f64::from(b) / 255.0, 1.0)
 }
 

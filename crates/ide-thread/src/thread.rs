@@ -22,6 +22,7 @@ use crate::update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Up
 mod growth;
 mod mirror;
 mod outputs;
+mod pictures;
 mod requests;
 #[cfg(test)]
 mod tests;
@@ -364,6 +365,7 @@ impl Thread {
     /// ```
     pub fn apply(&mut self, update: Update) -> Vec<Change> {
         let mut changes = Vec::new();
+        let pictures = pictures::brings(&update);
         match update {
             Update::Session(session) => set(&mut self.session, Some(session), Field::Session, &mut changes),
             Update::Title(title) => set(&mut self.title, title, Field::Title, &mut changes),
@@ -442,6 +444,9 @@ impl Thread {
             Update::Background(items) => self.replace_background(items, &mut changes),
             Update::BackgroundItem(patch) => self.background_patch(patch, &mut changes),
             Update::Clear => self.clear(&mut changes),
+        }
+        if pictures {
+            self.bound_pictures(pictures::THREAD_PICTURES, &mut changes);
         }
         changes
     }
@@ -607,6 +612,9 @@ impl Thread {
                 changed |= replace(&mut call.output, Some(output));
                 call.left_out = 0;
                 call.changes_left_out = (0, 0);
+            }
+            if let Some(pictures) = patch.pictures {
+                changed |= replace(&mut call.pictures, crate::model::kept_pictures(pictures));
             }
             if let Some(appended) = patch.appended {
                 changed |= append_output(&mut call.output, &appended);

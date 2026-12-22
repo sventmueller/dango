@@ -471,6 +471,24 @@ fn every_way_a_command_ends_is_answered_as_its_receipt_says() {
 }
 
 #[test]
+fn the_file_a_large_detail_goes_in_is_removed_once_saved() {
+    let store = Fake::ready();
+    store.script().assets = true;
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    let picture = Detail::Picture(ide_companion::Picture {
+        media_type: "image/png".into(),
+        data: "x".repeat(ide_companion::DETAIL_INLINE_BYTES),
+    });
+    bridge.answer("scratch", Handled::Detail(picture)).expect("written");
+    let saved = store.saved(DETAIL_TYPE);
+    let (_, (_, _, fields)) = saved.first().expect("the detail");
+    let Some((_, Value::Asset(file))) = fields.first() else {
+        panic!("no asset: {fields:?}");
+    };
+    assert!(!file.exists());
+}
+
+#[test]
 fn a_large_detail_or_its_file_goes_as_an_asset_where_the_store_takes_files() {
     let store = Fake::ready();
     store.script().assets = true;

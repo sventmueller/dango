@@ -117,6 +117,25 @@ fn ask_again<T: Send + 'static>(
     }
 }
 
+/// Asks `client`'s server for the session the agent knows as `resume` until it says, at most [`ASKS`] times, and goes on
+/// with `then`; a list only reads, so one that expired is asked for again.
+pub(super) fn running_then(
+    client: Arc<Client>,
+    resume: String,
+    then: impl FnOnce(Result<Option<u64>, Unreached>) -> Step + Send + 'static,
+) -> Step {
+    let ask = move || match client.session_list(READ) {
+        Ok(list) => Some(Ok((list.sessions.into_iter())
+            .find(|entry| entry.resume.as_deref() == Some(resume.as_str()))
+            .map(|entry| entry.id))),
+        Err(error) => {
+            ide_core::diag::report("server", format!("no list of the sessions for a start: {error:?}"));
+            (!matches!(error, AskError::Expired)).then_some(Err(Unreached::Unanswered))
+        }
+    };
+    asking_then(ask, then, ASKS)
+}
+
 /// How often a feed is opened before the tab hears that its session did not answer.
 const OPENS: usize = 5;
 

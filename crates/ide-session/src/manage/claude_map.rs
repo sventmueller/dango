@@ -6,6 +6,7 @@ use ide_claude::control::{HooksListing, MemoryDialog, PermissionRules, SettingsR
 use ide_core::explain::Explained;
 use serde_json::{Value, json};
 
+use super::claude_words as words;
 use super::model::{
     Account, Aside, Behavior, Hook, HookDraft, HookEvent, Hooks, InstructionFile, Memory, PermissionRule, Permissions,
     Scope, Setting, Settings, Skill,
@@ -41,7 +42,7 @@ pub(super) fn permissions(rules: PermissionRules) -> Permissions {
             .filter_map(|row| {
                 Some(PermissionRule {
                     behavior: Behavior::from_id(&row.behavior)?,
-                    wording: row.description.map(|d| format!("{}{}", d.prefix, d.emphasis)),
+                    wording: row.description.map(|d| words::rule(&d.prefix, &d.emphasis)),
                     editable: row.editability == "persistent",
                     place: place(&row.source),
                     source: row.source,
@@ -64,7 +65,7 @@ pub(super) fn hooks(listing: HooksListing) -> Hooks {
                 event: row.event,
                 kind: row.kind,
                 text: row.command_text,
-                place: row.source_label,
+                place: hook_place(&row.source, row.source_label),
                 source: row.source,
             })
             .collect(),
@@ -78,6 +79,18 @@ pub(super) fn hooks(listing: HooksListing) -> Hooks {
             })
             .collect(),
         notes: Vec::new(),
+    }
+}
+
+/// Where a hook of `source` lives, for people, with the file the CLI's `label` names in brackets.
+fn hook_place(source: &str, label: String) -> String {
+    let known = place(source);
+    if known == source {
+        return label;
+    }
+    match label.split_once(" (") {
+        Some((_, file)) => format!("{known} ({file}"),
+        None => known,
     }
 }
 
@@ -146,8 +159,8 @@ pub(super) fn memory(dialog: MemoryDialog) -> Memory {
             .files
             .into_iter()
             .map(|f| InstructionFile {
-                label: f.label,
-                place: f.description,
+                label: words::memory_label(&f.label).to_string(),
+                place: words::memory_place(&f.description).to_string(),
                 path: PathBuf::from(f.path),
                 exists: f.exists,
             })
@@ -155,7 +168,7 @@ pub(super) fn memory(dialog: MemoryDialog) -> Memory {
         folders: dialog
             .folders
             .into_iter()
-            .map(|f| (f.label, PathBuf::from(f.path)))
+            .map(|f| (words::memory_label(&f.label).to_string(), PathBuf::from(f.path)))
             .collect(),
         automatic: Some((dialog.auto_memory.enabled, dialog.auto_memory.toggleable)),
     }
@@ -196,13 +209,6 @@ fn at<'a>(settings: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a
     Some(value)
 }
 
-fn text(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
-
 pub(super) fn settings(
     report: &SettingsReport,
     styles: Option<(String, Vec<String>)>,
@@ -226,7 +232,7 @@ pub(super) fn settings(
         shown.push(Setting {
             key: key.to_string(),
             label: label(key).to_string(),
-            value: text(value),
+            value: words::value(key, value),
             source,
             choices: Vec::new(),
             current: String::new(),
@@ -245,6 +251,17 @@ pub(super) fn settings(
     }
 }
 
+/// Where a skill comes from, for people.
+fn skill_source(source: String) -> String {
+    match source.as_str() {
+        "user" | "userSettings" => splat_i18n::t("Alle meine Projekte").to_string(),
+        "project" | "projectSettings" => splat_i18n::t("Projekt").to_string(),
+        "bundled" | "builtin" | "built-in" => splat_i18n::t("Eingebaut").to_string(),
+        "policySettings" => splat_i18n::t("Von der Organisation").to_string(),
+        _ => source,
+    }
+}
+
 pub(super) fn skills(dialog: SkillsDialog) -> Vec<Skill> {
     dialog
         .skills
@@ -259,7 +276,7 @@ pub(super) fn skills(dialog: SkillsDialog) -> Vec<Skill> {
             },
             name: s.name,
             description: s.description,
-            source: s.source,
+            source: skill_source(s.source),
             handles: s.handles,
         })
         .collect()
@@ -286,6 +303,7 @@ mod tests {
         let hooks = hooks(fixture("get_hooks_listing"));
         assert_eq!(hooks.hooks[0].matcher, "Bash");
         assert!(hooks.hooks[0].definition.is_some());
+        assert_eq!(hooks.hooks[0].place, "Alle meine Projekte (~/.claude/settings.json)");
         assert!(hooks.events.iter().any(|e| e.name == "Stop" && !e.matcher));
         let memory = memory(fixture("get_memory_dialog"));
         assert_eq!(memory.automatic, Some((true, true)));

@@ -241,14 +241,14 @@ impl Launch {
         command
     }
 
-    /// The parameters of `thread/start`, or of `thread/resume` for the thread to resume, for the release `version`.
-    pub(crate) fn open_params(&self, version: crate::Version) -> Value {
+    /// The parameters of `thread/start`, or of `thread/resume` for the thread `resume`, for the release `version`.
+    pub(crate) fn open_params(&self, version: crate::Version, resume: Option<&str>) -> Value {
         let mut params = json!({"cwd": self.folder().to_string_lossy()});
         if crate::version::offers(crate::version::Feature::ApprovalsReviewer, version) {
             // Unset, Codex 0.175 and later hand approvals of eligible OpenAI sessions to its own reviewer agent.
             params["approvalsReviewer"] = json!("user");
         }
-        match &self.resume {
+        match resume {
             Some(id) => params["threadId"] = json!(id),
             // Code mode reports a command its sandbox refused only among the raw items (`mapping::code_mode`).
             None => params["experimentalRawEvents"] = json!(true),
@@ -298,7 +298,7 @@ mod tests {
         launch.config.push(("model_verbosity".into(), "\"low\"".into()));
         assert_eq!(launch.args()[..3], ["app-server", "-c", "model_verbosity=\"low\""]);
         assert_eq!(
-            launch.open_params(crate::TESTED),
+            launch.open_params(crate::TESTED, launch.resume.as_deref()),
             json!({"cwd": "/work", "experimentalRawEvents": true, "approvalsReviewer": "user"})
         );
         launch.model = Some("gpt-5.5".into());
@@ -307,7 +307,7 @@ mod tests {
         launch.sandbox = Some(SandboxMode::WorkspaceWrite);
         launch.resume = Some("thr_1".into());
         assert_eq!(
-            launch.open_params(crate::TESTED),
+            launch.open_params(crate::TESTED, launch.resume.as_deref()),
             json!({"cwd": "/work", "threadId": "thr_1", "model": "gpt-5.5", "approvalPolicy": "on-request",
                    "sandbox": "workspace-write", "config": {"model_reasoning_effort": "high"},
                    "approvalsReviewer": "user"})

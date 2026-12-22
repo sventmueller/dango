@@ -1,0 +1,17 @@
+[package]
+name = "ide-keys"
+version = "1.0.0"
+description = "Keys, mouse, paste and focus as the bytes a terminal program reads, for every view of a terminal"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-vt.workspace = true
+ide-workspace-hack.workspace = true

@@ -1,3 +1,9 @@
-- Máy chủ Dango giới hạn số kết nối được phục vụ cùng lúc, nên một máy khách bị lỗi không còn có thể làm nó quá tải.
-- Nhiều thay đổi liên tiếp được gộp lại trên đường đến iPhone qua iCloud thay vì dồn đống trong máy chủ.
-- Ngoài ra, phiên bản này là công việc nội bộ trên mã nguồn: Dango hoạt động như trước.
+- Terminal trên iPhone nay hiển thị trực tiếp: có màu, không có độ trễ đáng kể, có thanh phím cho mũi tên, Return và Esc cùng một ô cho văn bản dài hơn. Nếu không thể kết nối trực tiếp tới máy Mac hoặc máy chủ, dữ liệu nhập cho máy Mac sẽ đi qua iCloud với độ trễ.
+- iPhone có thể kết nối trực tiếp trong mạng của bạn, kể cả khi không có Tailscale. Tính năng này tắt cho đến khi bạn bật “Cả trong mạng cục bộ” trong cài đặt; chỉ thiết bị đã ghép đôi mới vào được.
+- Hình ảnh do công cụ trả về, như ảnh chụp màn hình và tệp ảnh đã đọc, hiện bên dưới thẻ của chúng trên máy Mac và iPhone và có thể mở lớn. iPhone cũng hiển thị ảnh bạn đã gửi và hình ảnh từ các agent phụ.
+- Các hộp thoại của agent, như quyền, máy chủ MCP, hook, skill và plugin, dùng chung một bố cục rõ ràng hơn; phần xác nhận hiện trong đúng cửa sổ liên quan.
+- Codex hiển thị đúng quyền mà nó đang thực sự dùng, việc thoát và lưu văn bản chưa lưu không còn bị treo, và máy chủ không còn ghi các biến môi trường của terminal, vốn có thể chứa bí mật, vào đĩa.
+- Các tab giữ nguyên thứ tự sau khi khởi động lại, terminal được khôi phục không còn xuất hiện hai lần, và không gian làm việc bị mất thư mục không còn mở hết cửa sổ này đến cửa sổ khác. Nhiều tab trong một khung chia sẽ cuộn thay vì làm cửa sổ rộng ra.
+- ⌘Esc chuyển đổi ổn định giữa trình soạn thảo và ô nhập của agent đang ở phía trước.
+- Không gian làm việc chạy nền dùng ít bộ nhớ hơn, và ứng dụng đã cài chiếm ít dung lượng đĩa hơn.
+- CI với Forgejo, Gitea, GitHub và GitLab cũng hoạt động khi remote của bạn dùng bí danh SSH: nhập tên thật vào “Máy chủ API” trong cài đặt.

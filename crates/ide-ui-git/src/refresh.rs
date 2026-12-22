@@ -313,6 +313,7 @@ impl GitPanel {
             self.list().reload(self);
             self.update_busy();
             ui.show_banner(&self.read());
+            self.composer().recheck(self);
             self.show_problem();
         }
         self.refresh_toolbar();

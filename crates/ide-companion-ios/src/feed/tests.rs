@@ -25,6 +25,8 @@ fn line(id: u64, role: Role, text: &str) -> Line {
         tool: None,
         streaming: false,
         command: None,
+        pictures: 0,
+        below: Vec::new(),
     }
 }
 
@@ -50,7 +52,7 @@ fn sending(feed: &Feed, now: f64) -> Vec<Sending> {
         .iter()
         .filter_map(|r| match r {
             Row::Prompt { state, .. } => Some(state.clone()),
-            Row::Line(_) | Row::Tools { .. } | Row::Compacting | Row::Trimmed => None,
+            Row::Line(_) | Row::Tools { .. } | Row::Pictures { .. } | Row::Compacting | Row::Trimmed => None,
         })
         .collect()
 }
@@ -393,7 +395,7 @@ fn tool_calls_in_a_row_fold_into_one_row_that_keeps_failures_in_view() {
             .map(|r| match r {
                 Row::Line(l) => l.id,
                 Row::Tools { id, .. } => id + 100,
-                Row::Prompt { .. } | Row::Compacting | Row::Trimmed => 0,
+                Row::Pictures { .. } | Row::Prompt { .. } | Row::Compacting | Row::Trimmed => 0,
             })
             .collect::<Vec<_>>()
     };
@@ -540,4 +542,66 @@ fn a_prompt_whose_image_is_gone_shows_as_not_sent() {
     feed.restore("c1", ("look", vec![PathBuf::from("/gone.jpg")], 0.0), None, unsent);
     assert_eq!(sending(&feed, 1.0), [Sending::Unsent(Unsent::ImageGone)]);
     assert!(!feed.waits_for_mac());
+}
+
+#[test]
+fn the_pictures_of_a_closed_group_show_under_it_in_the_calls_order() {
+    let with = |line: Line, pictures: usize| Line { pictures, ..line };
+    let mut feed = Feed::default();
+    feed.show(
+        Some(ThreadView {
+            lines: vec![
+                with(tool(1, Step::Done), 2),
+                tool(2, Step::Done),
+                with(tool(3, Step::Done), 1),
+                line(4, Role::Agent, "Done."),
+                with(tool(5, Step::Done), 1),
+            ],
+            ..ThreadView::default()
+        }),
+        0.0,
+    );
+    let shown = |all: Vec<(u64, usize)>| Row::Pictures { all, sent: false };
+    let group = shown(vec![(1, 0), (1, 1), (3, 0)]);
+    let rows = feed.rows(0.0);
+    assert!(matches!(rows[0], Row::Tools { count: 3, .. }));
+    assert_eq!(rows[1], group);
+    assert_eq!(rows[4], shown(vec![(5, 0)]));
+    assert_eq!(rows.len(), 5);
+    feed.toggle(1);
+    assert_eq!(feed.rows(0.0)[4], group, "after the calls once they show");
+}
+
+#[test]
+fn a_subagents_pictures_follow_those_of_its_call() {
+    let call = Line {
+        pictures: 1,
+        below: vec![ide_companion::Pictured { entry: 7, pictures: 2 }],
+        ..tool(1, Step::Done)
+    };
+    let mut feed = Feed::default();
+    feed.show(Some(view(vec![call], vec![], Status::Idle)), 0.0);
+    let all = vec![(1, 0), (7, 0), (7, 1)];
+    assert_eq!(feed.rows(0.0)[1], Row::Pictures { all, sent: false });
+}
+
+#[test]
+fn the_users_pictures_show_above_the_message_in_place_of_their_count() {
+    let sent = |id: u64, text: &str| Line {
+        pictures: 1,
+        ..line(id, Role::User, &ide_companion::with_images(text, "1 image"))
+    };
+    let mut feed = Feed::default();
+    feed.show(
+        Some(view(vec![sent(1, "look"), sent(2, "")], vec![], Status::Idle)),
+        0.0,
+    );
+    let rows = feed.rows(0.0);
+    let shown = |id: u64| Row::Pictures {
+        all: vec![(id, 0)],
+        sent: true,
+    };
+    assert_eq!((&rows[0], &rows[2]), (&shown(1), &shown(2)));
+    assert!(matches!(&rows[1], Row::Line(line) if line.text == "look"));
+    assert_eq!(rows.len(), 3);
 }

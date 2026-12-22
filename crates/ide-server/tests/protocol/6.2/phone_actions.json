@@ -1,0 +1,5 @@
+[
+{"type_keys":{"session":"text","keys":["up","down","left","right","enter","escape","tab","back_tab","new_line"],"running":"text"}},
+{"type_text":{"session":"text","text":"text","enter":true,"running":"text"}},
+{"fetch":{"picture":{"session":"text","entry":3,"index":3}}}
+]

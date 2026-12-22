@@ -1,3 +1,9 @@
-- Poslužitelj Danga ograničava koliko veza poslužuje istodobno, pa ga neispravan klijent više ne može preopteretiti.
-- Mnogo promjena u brzom slijedu objedinjuje se na putu do iPhonea putem iClouda umjesto da se gomila na poslužitelju.
-- Osim toga, ova je verzija interni rad na kodu: Dango radi kao i prije.
+- Terminali na iPhoneu rade uživo: u boji, bez primjetnog kašnjenja, s trakom tipki za strelice, Return i Esc te poljem za duži tekst. Ako Mac ili poslužitelj nije izravno dostupan, unos za Mac ide s kašnjenjem putem iClouda.
+- iPhone se može izravno povezati u tvojoj mreži, i bez Tailscalea. To je isključeno dok u postavkama ne uključiš „I u lokalnoj mreži“; ulaz imaju samo upareni uređaji.
+- Slike koje alati vraćaju, poput snimki zaslona i pročitanih slikovnih datoteka, prikazuju se ispod svoje kartice na Macu i iPhoneu i otvaraju se uvećano. iPhone prikazuje i fotografije koje pošalješ te slike podagenata.
+- Dijalozi agenata, poput dozvola, MCP poslužitelja, hookova, skillova i dodataka, imaju zajednički, pregledniji raspored; potvrde se prikazuju u prozoru kojem pripadaju.
+- Codex prikazuje dozvole s kojima stvarno radi, izlaz uz spremanje nespremljenog teksta više se ne zamrzava, a poslužitelj više ne zapisuje na disk varijable okruženja tvojih terminala, koje mogu sadržavati tajne.
+- Kartice zadržavaju redoslijed nakon ponovnog pokretanja, vraćeni terminali više se ne pojavljuju dvaput, a radni prostor čija mapa nedostaje više ne otvara prozor za prozorom. Mnogo kartica u podijeljenom oknu pomiče se umjesto da širi prozor.
+- ⌘Esc pouzdano prebacuje između uređivača i unosa agenta koji je sprijeda.
+- Radni prostori u pozadini troše manje memorije, a instalirana aplikacija zauzima manje prostora na disku.
+- CI s Forgejom, Giteom, GitHubom i GitLabom radi i kada udaljeni repozitoriji navode SSH alias: unesi pravi naziv pod „API host“ u postavkama.

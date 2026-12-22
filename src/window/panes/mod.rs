@@ -9,6 +9,7 @@ mod pane;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod split;
+mod strip;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Depoda uzak depo yok.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal artık Mac’te açık değil.";
 "Das kann diese App auf dem Mac nicht." = "Mac’teki bu uygulama bunu yapamaz.";
+"Das sind zu viele Tasten auf einmal." = "Bir seferde çok fazla tuş var.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone, anahtarlar ve kimlik bilgileri için dosya oluşturmaz.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Klasöre Mac’te henüz güvenilmiyor.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Kontrol noktası artık Mac’te yok.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Klasör boş.";
 "Der Pfad liegt außerhalb des Projekts." = "Yol projenin dışında.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Durum Mac’te değişti. Lütfen yeniden yükleyin.";
+"Der Text darf keine Steuerzeichen enthalten." = "Metin denetim karakterleri içeremez.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Metin, iPhone’dan bir dosya için çok uzun.";
 "Der Thread hat noch keine Checkpoints." = "Sohbetin henüz kontrol noktası yok.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Uzak çalışma alanının sunucuda henüz bir şey çalıştırmasına izin yok.";

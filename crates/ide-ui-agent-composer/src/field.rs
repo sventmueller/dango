@@ -368,6 +368,9 @@ impl ComposeField {
 
     /// Moves the keyboard focus in `window` to the text, remembering where it was.
     pub fn take_focus_in(&self, window: &NSWindow) {
+        if self.has_focus() {
+            return;
+        }
         let previous = window.firstResponder().map(|r| objc2::rc::Weak::from(&*r));
         *self.previous_focus.borrow_mut() = previous;
         window.makeFirstResponder(Some(&self.text_view));

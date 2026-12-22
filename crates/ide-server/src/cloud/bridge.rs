@@ -443,8 +443,15 @@ impl<S: Store> Bridge<S> {
             unclear,
         };
         let mut saves: Vec<Save> = Vec::new();
+        let mut scratch = None;
         if let Some(detail) = detail {
-            saves.push(self.detail_save(&detail_record(id), &detail, asset, now));
+            let brought = asset.is_some();
+            let save = self.detail_save(&detail_record(id), &detail, asset, now);
+            scratch = (save.2.iter()).find_map(|(_, value)| match value {
+                Value::Asset(file) if !brought => Some(file.clone()),
+                _ => None,
+            });
+            saves.push(save);
         }
         saves.push((
             RECEIPT_TYPE.to_owned(),
@@ -456,7 +463,11 @@ impl<S: Store> Bridge<S> {
         ));
         self.written
             .extend(saves.iter().map(|(_, name, _)| (name.clone(), now)));
-        self.cloud.save_all(Priority::Control, &saves)
+        let saved = self.cloud.save_all(Priority::Control, &saves);
+        if let Some(file) = scratch {
+            let _ = std::fs::remove_file(file);
+        }
+        saved
     }
 
     /// Writes the state record when it changed or its heartbeat is due.

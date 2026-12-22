@@ -8,7 +8,7 @@ use objc2_ui_kit::{UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::t;
 
 use crate::appearance::{ns, symbol};
-use crate::code::{CodeController, Does, Tool, When};
+use crate::code::{CodeController, Tool};
 use crate::list::{ListController, Row, Screen, Section};
 use crate::screen::{self, ago, ci_symbol, ci_text};
 
@@ -186,9 +186,8 @@ impl Ci {
         let tools = if job.status == Status::Failed {
             vec![Tool {
                 title: t("Agent soll es beheben").to_owned(),
-                does: Does::Send(self.fix_action(&job.id)),
+                action: self.fix_action(&job.id),
                 prominent: true,
-                when: When::Always,
                 done: Some(t("Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs.").to_owned()),
             }]
         } else {

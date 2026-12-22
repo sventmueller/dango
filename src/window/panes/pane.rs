@@ -5,7 +5,7 @@ use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::runtime::NSObjectProtocol;
+use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::NSAccessibility;
 use objc2_app_kit::{
@@ -45,11 +45,23 @@ define_class!(
                 }
             });
         }
+
+        #[unsafe(method(ideQuickOpenHere:))]
+        fn quick_open_here(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(window) = self.window() {
+                    window.makeFirstResponder(Some(self));
+                }
+                let app = objc2_app_kit::NSApplication::sharedApplication(self.mtm());
+                // SAFETY: A nil target sends the action along the responder chain to the window, which answers it.
+                unsafe { app.sendAction_to_from(sel!(ideQuickOpen:), None, Some(self)) };
+            });
+        }
     }
 );
 
 impl EmptyPane {
-    fn new(mtm: MainThreadMarker) -> Retained<EmptyPane> {
+    fn new(mtm: MainThreadMarker, number: usize) -> Retained<EmptyPane> {
         let this = Self::alloc(mtm).set_ivars(());
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -60,8 +72,10 @@ impl EmptyPane {
             // SAFETY: A nil target sends the action along the responder chain to the window, which answers it.
             unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, Some(action), mtm) }
         };
-        let open = button(t("Schnell öffnen …"), sel!(ideQuickOpen:));
-        let new = button(t("Neuer Tab …"), sel!(ideNewTab:));
+        let open = button(t("Schnell öffnen …"), sel!(ideQuickOpenHere:));
+        crate::util::set_action(&open, &this, sel!(ideQuickOpenHere:));
+        let new = button(t("Neuer Tab …"), sel!(ideNewTabInPane:));
+        new.setTag(isize::try_from(number).unwrap_or(0));
         let column = NSStackView::new(mtm);
         column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
         column.setSpacing(ide_ui_common::style::space::L);
@@ -111,7 +125,7 @@ impl Pane {
         let bar = PaneBar::new(mtm, number);
         let format_slot = format_slot(mtm);
         let content = NSView::new(mtm);
-        let empty = EmptyPane::new(mtm);
+        let empty = EmptyPane::new(mtm, number);
         content.addSubview(&empty);
         pin_edges(&empty, &content);
         let drop = drop_highlight(mtm);

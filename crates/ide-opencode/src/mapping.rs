@@ -587,6 +587,7 @@ impl Mapper {
                 ToolStatus::Completed
             }),
             output,
+            pictures: Some(cards::pictures(&data.content)).filter(|pictures| !pictures.is_empty()),
             ended: Some(at),
             ..ToolPatch::default()
         };

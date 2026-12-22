@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use ide_companion::wire::PhoneCall;
 use ide_companion::{
-    Grant, GrantedPhone, KeyGrant, PhoneKey, Snapshot, from_json, grant_record, granted_fingerprint, phone_of_record,
-    tailnet_only, to_json,
+    Grant, GrantedPhone, KeyGrant, PhoneKey, Snapshot, from_json, grant_record, granted_fingerprint, handed_only,
+    is_private, is_tailnet_name, phone_of_record, to_json,
 };
 use ide_core::explain::Explained;
 use ide_server::Client;
@@ -372,6 +372,9 @@ fn snapshot_record(prefix: &str) -> String {
 pub(super) struct Plan {
     /// What it is asked for, `None` when nothing.
     pub(super) wanted: Option<Enroll>,
+    /// The server is asked where it is reached though nothing is wanted, as it may have moved, got a name in the
+    /// tailnet or been let into the local network since.
+    locate: bool,
     /// The iPhones that its record names after that: those that hold the server already, and those with a public key
     /// once the server registered that.
     names: Vec<(String, Option<String>)>,
@@ -395,6 +398,11 @@ pub(super) struct Answered {
 }
 
 impl Plan {
+    /// What the server is asked, `None` when nothing.
+    pub(super) fn asked(&self) -> Option<Enroll> {
+        self.wanted.clone().or_else(|| self.locate.then(Enroll::default))
+    }
+
     /// What comes of it where the server `made` this of what was wanted.
     pub(super) fn answered(&self, made: Option<&Reachable>) -> Answered {
         let mut answered = Answered {
@@ -478,6 +486,7 @@ pub(super) fn plan(found: &Found, phones: &Phones, own: &Own, now: u64) -> Plan 
         enroll: again,
     });
     let handed_on = matches!(grant, Some(Handed::Keys(grant)) if !grant.addresses.is_empty());
+    plan.locate = true;
     if !handed_on || enroll != Enroll::default() {
         plan.wanted = Some(enroll);
     }
@@ -541,19 +550,49 @@ fn reached(
     if fingerprint != own.fingerprint {
         return Err(Explained("it answered for another server".to_owned()));
     }
-    let addresses = tailnet_only(addresses);
+    let mut addresses = handed_only(addresses);
     if addresses.is_empty() {
-        return Err(Explained("it gave no address in the tailnet".to_owned()));
+        return Err(Explained(
+            "it gave no address in the tailnet or a private network".to_owned(),
+        ));
     }
+    let before = before.map(Handed::addresses);
     if let Some(before) = before
         && !own.proven
-        && !before.addresses().iter().any(|address| addresses.contains(address))
+        && !is_at_one_of(before, &addresses)
     {
         return Err(Explained(
             "its machine says it is a server handed on before, at other addresses".to_owned(),
         ));
     }
+    let named = |address: &&String| host(address).is_some_and(is_tailnet_name);
+    if !addresses.iter().any(|address| named(&address))
+        && let Some(name) = before.unwrap_or_default().iter().find(named)
+        && is_at_one_of(before.unwrap_or_default(), &addresses)
+    {
+        // The resolver did not answer this time.
+        addresses.insert(0, name.clone());
+    }
     Ok(addresses)
+}
+
+/// Whether a server handed on at `before` is still at one of those among `addresses`. An address in a private network
+/// counts only where it had no other, as every network has the same ones.
+fn is_at_one_of(before: &[String], addresses: &[String]) -> bool {
+    let is_own = |address: &&String| !is_in_private_network(address);
+    let only_private = !before.iter().any(|address| is_own(&address));
+    (before.iter())
+        .filter(|address| only_private || is_own(address))
+        .any(|address| addresses.contains(address))
+}
+
+fn is_in_private_network(address: &str) -> bool {
+    (address.parse::<std::net::SocketAddr>()).is_ok_and(|address| is_private(address.ip()))
+}
+
+/// The host of `address`, a name with a port.
+fn host(address: &str) -> Option<&str> {
+    address.rsplit_once(':').map(|(host, _)| host)
 }
 
 #[cfg(test)]

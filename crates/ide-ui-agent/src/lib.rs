@@ -671,7 +671,8 @@ pub fn toggle_focus(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     let state = host::state();
     let tabs = state.tabs_of(controller);
-    if let Some(focused) = tabs.iter().find(|t| t.composer_has_focus()) {
+    // Every window tab keeps a focus of its own, also one behind the tab in front.
+    if let Some(focused) = tabs.iter().find(|t| t.is_shown() && t.composer_has_focus()) {
         focused.leave_focus();
         return;
     }

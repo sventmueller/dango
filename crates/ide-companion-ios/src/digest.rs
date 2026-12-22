@@ -122,6 +122,8 @@ mod tests {
             tool: None,
             streaming: false,
             command: None,
+            pictures: 0,
+            below: Vec::new(),
         }
     }
 

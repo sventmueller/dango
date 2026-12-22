@@ -1,3 +1,9 @@
-- Strežnik Dango omejuje, koliko povezav streže hkrati, zato ga okvarjen odjemalec ne more več preobremeniti.
-- Veliko sprememb v hitrem zaporedju se na poti do iPhona prek iClouda združi, namesto da bi se kopičile v strežniku.
-- Sicer je ta različica notranje delo na kodi: Dango deluje kot doslej.
+- Terminali na iPhonu delujejo v živo: v barvah, brez opazne zakasnitve, z vrstico tipk za puščice, Return in Esc ter poljem za daljše besedilo. Če Mac ali strežnik ni neposredno dosegljiv, gre vnos za Mac z zakasnitvijo prek iClouda.
+- iPhone se lahko v vašem omrežju poveže neposredno, tudi brez Tailscala. To je izklopljeno, dokler v nastavitvah ne vklopite »Tudi v lokalnem omrežju«; vstopijo lahko le seznanjene naprave.
+- Slike, ki jih vrnejo orodja, na primer posnetki zaslona in prebrane slikovne datoteke, so na Macu in iPhonu prikazane pod svojo kartico in jih lahko odprete povečane. iPhone prikazuje tudi fotografije, ki ste jih poslali, in slike podagentov.
+- Pogovorna okna agentov, na primer dovoljenja, strežniki MCP, hooki, skilli in vtičniki, imajo skupno, preglednejšo postavitev; potrditve se prikažejo v oknu, ki mu pripadajo.
+- Codex prikazuje dovoljenja, s katerimi dejansko dela, izhod s shranjevanjem neshranjenega besedila ne zamrzne več, strežnik pa na disk ne zapisuje več okoljskih spremenljivk vaših terminalov, ki lahko vsebujejo skrivnosti.
+- Zavihki po vnovičnem zagonu ohranijo vrstni red, obnovljeni terminali se ne prikažejo več dvakrat, delovni prostor z manjkajočo mapo pa ne odpira več okna za oknom. Veliko zavihkov v razdeljenem podoknu se pomika, namesto da bi razširili okno.
+- ⌘Esc zanesljivo preklaplja med urejevalnikom in vnosom agenta v ospredju.
+- Delovni prostori v ozadju porabijo manj pomnilnika, nameščena aplikacija pa zasede manj prostora na disku.
+- CI s Forgejem, Giteo, GitHubom in GitLabom deluje tudi, kadar oddaljeni repozitoriji navajajo vzdevek SSH: pravo ime vnesite v nastavitvah pod »Gostitelj API«.

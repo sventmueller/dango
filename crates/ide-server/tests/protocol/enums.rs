@@ -180,6 +180,7 @@ fn companion() -> Enums {
         of::<ide_companion::Step>(""),
         of::<ide_companion::TaskKind>(""),
         of::<ide_companion::TaskState>(""),
+        of::<ide_companion::TypedKey>(""),
         of::<ide_companion::Want>(""),
         of::<ide_companion::wire::PhoneCall>("method"),
         of::<ide_companion::wire::PhoneEvent>("method"),

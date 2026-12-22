@@ -1,3 +1,9 @@
-- Server Dango omezuje, kolik připojení obsluhuje současně, takže ho vadný klient už nemůže přetížit.
-- Mnoho změn rychle po sobě se cestou do iPhonu přes iCloud sloučí, místo aby se hromadily na serveru.
-- Jinak jde v této verzi o vnitřní práci na kódu: Dango funguje jako dosud.
+- Terminály na iPhonu jsou živé: barevné, bez znatelného zpoždění, s lištou kláves pro šipky, Return a Esc a s polem pro delší text. Pokud Mac nebo server není přímo dostupný, vstup pro Mac jde se zpožděním přes iCloud.
+- iPhone se může ve vaší síti připojit přímo, i bez Tailscale. Je to vypnuté, dokud v nastavení nezapnete „Také v místní síti“; dovnitř se dostanou jen spárovaná zařízení.
+- Obrázky, které vracejí nástroje, například snímky obrazovky a načtené obrazové soubory, se zobrazují pod svou kartou na Macu i iPhonu a lze je otevřít ve velkém. iPhone ukazuje i vámi odeslané fotky a obrázky od podagentů.
+- Dialogy agentů, například oprávnění, servery MCP, hooky, skills a pluginy, mají společné a přehlednější rozvržení; potvrzení se zobrazují v okně, ke kterému patří.
+- Codex ukazuje oprávnění, se kterými skutečně pracuje, ukončení s uložením neuloženého textu už nezamrzá a server už nezapisuje na disk proměnné prostředí vašich terminálů, které mohou obsahovat tajné údaje.
+- Panely si po restartu zachovají pořadí, obnovené terminály se už nezobrazují dvakrát a pracovní prostor, jehož složka chybí, už neotevírá jedno okno za druhým. Mnoho panelů v rozdělené části se posouvá, místo aby rozšiřovalo okno.
+- ⌘Esc spolehlivě přepíná mezi editorem a vstupem agenta, který je vpředu.
+- Pracovní prostory na pozadí spotřebují méně paměti a nainstalovaná aplikace zabírá méně místa na disku.
+- CI s Forgejo, Gitea, GitHubem a GitLabem funguje i tehdy, když vzdálené repozitáře uvádějí alias SSH: zadejte skutečný název v nastavení pod „Hostitel API“.

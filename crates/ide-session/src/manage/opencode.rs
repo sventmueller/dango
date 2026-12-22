@@ -184,7 +184,7 @@ impl Manage for OpenCode {
     fn settings(&self, done: Done<Settings>) {
         let caps = self.session.capabilities();
         done(Ok(Settings {
-            settings: acp::settings(&caps.settings()),
+            settings: acp::settings("opencode", &caps.settings()),
             styles: None,
             styles_blocked: Some(t("Dieser Agent hat keine Ausgabestile.")),
             files: vec![(t("Projekt").to_string(), self.cwd.join("opencode.json"))],
@@ -343,7 +343,7 @@ fn status(
             rows: vec![(
                 None,
                 if providers.is_empty() {
-                    "—".to_string()
+                    t("Nicht angemeldet").to_string()
                 } else {
                     providers.join(", ")
                 },
@@ -434,6 +434,6 @@ mod tests {
         );
         assert_eq!(sections[0].rows.len(), 2, "no version");
         assert_eq!(sections[1].rows, [row(t("Ordner"), "/p")]);
-        assert_eq!(sections[2].rows, [(None, "—".to_string())]);
+        assert_eq!(sections[2].rows, [(None, t("Nicht angemeldet").to_string())]);
     }
 }

@@ -189,7 +189,7 @@ pub(super) fn auto_memory(status: Result<MemoryStatus, SessionError>) -> Result<
                     &[&status.consolidated_threads.to_string()],
                 )
             } else {
-                t("Das Gedächtnis wird noch aufgebaut.").to_string()
+                t("Noch nicht bereit. Codex lernt erst nach einigen Unterhaltungen.").to_string()
             }),
             reset: None,
         })),
@@ -214,6 +214,28 @@ pub(super) fn apps(apps: Vec<ide_codex::App>) -> Vec<App> {
         .collect()
 }
 
+/// Where a skill comes from, for people.
+pub(super) fn skill_source(scope: String) -> String {
+    match scope.as_str() {
+        "user" => t("Alle meine Projekte").to_string(),
+        "repo" => t("Projekt").to_string(),
+        "system" => t("Eingebaut").to_string(),
+        "admin" => t("Von der Organisation").to_string(),
+        _ => scope,
+    }
+}
+
+/// How far along a feature is, in the user's words.
+fn stage(stage: String) -> String {
+    match stage.as_str() {
+        "underDevelopment" => t("In Entwicklung").to_string(),
+        "stable" => t("Stabil").to_string(),
+        "beta" => "Beta".to_string(),
+        "experimental" => t("Experimentell").to_string(),
+        _ => stage,
+    }
+}
+
 /// The features `/experimental` lists; on the shared server their switches are greyed, elsewhere a switch holds
 /// until the server ends with the session.
 pub(super) fn features(features: Vec<ide_codex::ExperimentalFeature>, shared: bool) -> Features {
@@ -226,7 +248,7 @@ pub(super) fn features(features: Vec<ide_codex::ExperimentalFeature>, shared: bo
                 shown: feature.display_name.unwrap_or_else(|| feature.name.clone()),
                 description: feature.description.or(feature.announcement).unwrap_or_default(),
                 name: feature.name,
-                stage: feature.stage,
+                stage: stage(feature.stage),
                 enabled: feature.enabled,
                 blocked,
             })

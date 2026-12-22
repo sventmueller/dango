@@ -18,7 +18,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     backend.export(Box::new(answer(
         tab.mtm,
         open,
@@ -45,6 +45,9 @@ fn show(tab: &AgentTab, open: &Open, exported: Exported) {
         views.push(rows::text(mtm, t("… gekürzt; Kopieren und Sichern nehmen alles.")));
     }
     open.frame.set_rows(&views);
+    if exported.text.is_empty() {
+        return open.frame.set_buttons(&[]);
+    }
     let text = exported.text.clone();
     let copy = rows::button(mtm, open, t("Kopieren"), move |_| {
         let pasteboard = NSPasteboard::generalPasteboard();

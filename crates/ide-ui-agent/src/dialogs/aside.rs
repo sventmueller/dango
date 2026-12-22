@@ -40,7 +40,7 @@ fn ask(tab: &AgentTab, open: &Open, backend: &dyn Manage, question: &str) {
                 }
                 Err(why) => {
                     show(tab, open, None);
-                    open.frame.set_notice(Some(&why.0));
+                    open.frame.set_problem(&why.0);
                 }
             },
         )),
@@ -63,8 +63,10 @@ fn show(tab: &AgentTab, open: &Open, asking: Option<&str>) {
     // Questions are the user's own words, which the section headings' capitals would change.
     for aside in asides.iter() {
         views.push(rows::lines(mtm, rows::TEXT_WIDTH, &aside.question, true, &[]));
-        let note = aside.note.as_deref().unwrap_or_default();
-        views.push(rows::lines(mtm, rows::TEXT_WIDTH, &aside.answer, false, &[note]));
+        views.push(rows::answer(mtm, &aside.answer));
+        if let Some(note) = aside.note.as_deref().filter(|note| !note.is_empty()) {
+            views.push(rows::text(mtm, note));
+        }
     }
     drop(asides);
     if let Some(question) = asking {
@@ -74,6 +76,7 @@ fn show(tab: &AgentTab, open: &Open, asking: Option<&str>) {
     let field = rows::field(mtm, open, "question", t("Was möchtest du wissen?"));
     views.push(rows::labelled(mtm, t("Frage"), &field));
     open.frame.set_rows(&views);
+    open.frame.scroll_to_end();
     if let Some(window) = field.window() {
         window.makeFirstResponder(Some(&field));
     }
@@ -88,7 +91,7 @@ fn show(tab: &AgentTab, open: &Open, asking: Option<&str>) {
         let backend = super::manage::of(tab);
         ask(tab, &open, &*backend, &question);
     });
-    send.setKeyEquivalent(&ide_ui_common::util::ns("\r"));
+    rows::confirms(&send);
     rows::block(&send, asking.map(|_| t("Der Agent beantwortet noch die letzte Frage.")));
     open.frame.set_buttons(&[ui::view(&send)]);
 }

@@ -79,6 +79,10 @@ impl Walk {
         tab_of(self.key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).fill_dialog_field(placeholder, text))
     }
 
+    fn search(self, text: &str) -> bool {
+        tab_of(self.key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).search_dialog(text))
+    }
+
     fn dismiss(self) {
         if let Some(tab) = tab_of(self.key) {
             ide_ui_agent::probe::tab(&tab).dismiss_dialog();
@@ -174,7 +178,7 @@ fn codex_skills(walk: Walk, then: Then) {
     walk.open("/skills", "review", move || {
         check(
             "Codex's /skills lists its skills with where each comes from",
-            walk.shows("Reviews") && walk.shows("repo"),
+            walk.shows("Reviews") && walk.shows(t("Projekt")),
             walk.said(),
         );
         let off: &'static [&'static str] = &["skills/config/write", r#""enabled":false"#, "review/SKILL.md"];
@@ -317,21 +321,21 @@ fn memory(walk: Walk, then: Then) {
     });
 }
 
-/// `/config` applies the mode chosen through the session and loads again, as it was.
+/// `/config` applies another mode through the session and loads again, with nothing left to apply.
 fn config(walk: Walk, then: Then) {
     walk.open("/config", "Modus", move || {
         check_shape(walk.key, Function::Config);
-        let moded = walk.shows("Modus");
-        let before = walk.texts();
+        let idle = !walk.press(t("Übernehmen"));
+        let chosen = walk.choose("Modus", "Nur lesen") || walk.choose("Modus", "plan");
         let pressed = walk.press(t("Übernehmen"));
         helpers::wait_within(
             WAIT,
-            move || walk.texts() == before,
+            move || !walk.shows(t("Wird ausgeführt …")) && (walk.shows("Nur lesen") || walk.shows("plan")),
             move |again| {
                 check(
                     "/config applies the mode through the agent's session and loads again",
-                    pressed && again && moded,
-                    walk.said(),
+                    idle && chosen && pressed && again && !walk.press(t("Übernehmen")),
+                    format!("{idle} {chosen} {pressed} {again} {}", walk.said()),
                 );
                 walk.dismiss();
                 then();

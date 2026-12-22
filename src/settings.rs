@@ -115,11 +115,13 @@ impl ide_ui_settings::ServerHost for AppHost {
         );
         let refused = crate::companion::grant::refused().into_iter();
         Some(
-            view.pairing(offers(ide_wire::capability::DEVICES)).with_refused(
-                refused
-                    .map(|(id, name, mark)| RefusedView::new(id, name, mark))
-                    .collect(),
-            ),
+            view.pairing(offers(ide_wire::capability::DEVICES))
+                .in_local_network(network.state.settings.local_network)
+                .with_refused(
+                    refused
+                        .map(|(id, name, mark)| RefusedView::new(id, name, mark))
+                        .collect(),
+                ),
         )
     }
 
@@ -137,6 +139,10 @@ impl ide_ui_settings::ServerHost for AppHost {
 
     fn allow_network(&self, allowed: bool) {
         server_link::network::allow(&self.context(), allowed);
+    }
+
+    fn allow_local_network(&self, allowed: bool) {
+        server_link::network::allow_local(&self.context(), allowed);
     }
 }
 

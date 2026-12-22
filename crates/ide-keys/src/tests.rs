@@ -391,7 +391,7 @@ fn markers_nested_deep_inside_each_other_all_go_in_one_pass() {
 fn modes_after(output: &[u8]) -> InputModes {
     let mut terminal = ide_vt::Terminal::new(ide_vt::Size { columns: 10, lines: 2 }, 0);
     terminal.advance(output);
-    crate::screen::Own::new(terminal).input_modes()
+    InputModes::of(&terminal)
 }
 
 #[test]
@@ -641,4 +641,30 @@ fn modes_read_back_from_their_word_as_they_were() {
         assert_eq!(InputModes::from_bits(modes.to_bits()), modes, "{output:?}");
     }
     assert_ne!(modes_after(outputs[1]), InputModes::default(), "the modes were set");
+}
+
+#[test]
+fn a_fresh_terminal_needs_nothing_and_a_full_screen_program_its_modes() {
+    assert!(InputModes::default().restoring().is_empty());
+    let modes = InputModes {
+        alternate_screen: true,
+        alternate_scroll: true,
+        bracketed_paste: true,
+        mouse: MouseTracking::ButtonMotion,
+        mouse_encoding: MouseEncoding::Sgr,
+        kitty: KittyFlags(1),
+        ..InputModes::default()
+    };
+    let restoring = modes.restoring();
+    assert_eq!(
+        String::from_utf8_lossy(&restoring),
+        "\x1b[?1049h\x1b[?2004h\x1b[?1007h\x1b[?1002h\x1b[?1006h\x1b[>1u"
+    );
+    let mut terminal = Terminal::new(ide_vt::Size { columns: 80, lines: 24 }, 0);
+    terminal.advance(&restoring);
+    assert_eq!(
+        InputModes::of(&terminal).restoring(),
+        restoring,
+        "a view that joins late reads the same modes"
+    );
 }

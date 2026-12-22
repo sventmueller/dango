@@ -321,6 +321,7 @@ impl Restore {
                 &|tab| copied.holds(tab),
             );
         }
+        let front = controller.selected_tab();
         let mut opened = Vec::with_capacity(record.tabs.len());
         for tab in &record.tabs {
             let id = match tab {
@@ -351,7 +352,9 @@ impl Restore {
         if controller.tab_ids().is_empty() {
             controller.open_welcome();
         }
-        if let Some(id) = record.selected.and_then(|index| opened.get(index).copied().flatten()) {
+        // The record names the tab in front only when it is an editor or a welcome page; else the layout does.
+        let selected = record.selected.and_then(|index| opened.get(index).copied().flatten());
+        if let Some(id) = selected.or(front) {
             controller.select_tab_by_id(id);
         }
         if restored > 0 {

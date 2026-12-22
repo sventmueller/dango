@@ -200,7 +200,8 @@ impl Mapper {
                         } else {
                             ToolStatus::Completed
                         }),
-                        output: Some(tools::output(&name, structured, content)),
+                        output: tools::shown_output(&name, structured, content),
+                        pictures: Some(tools::pictures(content)).filter(|pictures| !pictures.is_empty()),
                         ended: Some(now),
                         results: tools::result_count(&name, structured),
                         background_task: tools::background_task(structured),

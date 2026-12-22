@@ -122,7 +122,10 @@ pub(crate) fn server_terminal_of_tab(controller: &WindowController, tab: TabId) 
         .kept_in(controller.id().get(), tab)
         .and_then(|view| {
             let joined = view.joined();
-            joined.server.or(joined.remote)
+            joined
+                .server
+                .or(joined.remote)
+                .or_else(|| ide_ui_terminal::rejoins(&view))
         })
 }
 

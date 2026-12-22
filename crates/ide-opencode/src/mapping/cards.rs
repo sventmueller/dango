@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use ide_agent_core::json::read;
-use ide_thread::{TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
+use ide_thread::{Picture, TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
 use serde_json::Value;
 
 use super::payload::{ContentPart, ToolInput, ToolMetadata};
@@ -188,6 +188,14 @@ pub(crate) fn content_text(content: &[ContentPart]) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
+/// The pictures among the files of a tool's `content`, which carry their bytes in the URI.
+pub(crate) fn pictures(content: &[ContentPart]) -> Vec<Picture> {
+    (content.iter().filter_map(|part| part.uri.as_deref()))
+        .filter_map(|uri| uri.strip_prefix("data:")?.split_once(";base64,"))
+        .filter_map(|(_, data)| Picture::decoded(data))
+        .collect()
+}
+
 /// The one changed file of an edit's metadata as a diff, from its `files` of `FileDiff.Info`.
 fn file_diff(metadata: &ToolMetadata) -> Option<ToolOutput> {
     let [one] = &**metadata.files.as_ref()? else {
@@ -358,5 +366,17 @@ mod tests {
             [TodoStatus::InProgress, TodoStatus::Completed, TodoStatus::Pending]
         );
         assert_eq!(todos(&json!({})), None);
+    }
+
+    #[test]
+    fn files_that_are_pictures_show_as_such() {
+        let content: Vec<ContentPart> = serde_json::from_value(json!([
+            {"type": "text", "text": "read"},
+            {"type": "file", "uri": "data:image/png;base64,iVBORw0K", "mime": "image/png"},
+            {"type": "file", "uri": "data:application/pdf;base64,JVBERi0=", "mime": "application/pdf"},
+            {"type": "file", "uri": "file:///a.png", "mime": "image/png"},
+        ]))
+        .unwrap();
+        assert_eq!(pictures(&content).len(), 1);
     }
 }

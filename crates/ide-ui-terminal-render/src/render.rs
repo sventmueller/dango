@@ -22,6 +22,8 @@ use objc2_core_text::{
 };
 use objc2_foundation::{NSMutableAttributedString, NSNumber, NSRange, NSString};
 
+use unicode_width::UnicodeWidthChar as _;
+
 use crate::boxdraw::{self, Pen};
 use crate::palette::Theme;
 use crate::shape::{self, Shaped, Typography};
@@ -268,12 +270,14 @@ impl Fonts {
                 advance: advance_of(&primary, glyph),
             });
         }
-        let text = CFString::from_str(c.encode_utf8(&mut [0; 4]));
+        // From SF Mono, Core Text falls back to emoji for symbols such as Claude's ⏺, unless U+FE0E asks for text.
+        let narrow = c.width() == Some(1);
+        let text = CFString::from_str(&if narrow { format!("{c}\u{fe0e}") } else { c.to_string() });
         let range = CFRange {
             location: 0,
-            length: CFIndex::try_from(units.len()).unwrap_or(1),
+            length: CFIndex::try_from(units.len() + usize::from(narrow)).unwrap_or(1),
         };
-        // SAFETY: The range covers the string, which holds the one character.
+        // SAFETY: The range covers the string, which holds the character and the selector after a narrow one.
         let fallback = unsafe { primary.for_string(&text, range) };
         let glyph = glyph_in(&fallback, units)?;
         Some(Glyph {

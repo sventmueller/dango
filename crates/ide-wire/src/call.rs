@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::capability::{DEVICES, NETWORK, SESSIONS, TABS, TERMINALS, WORKSPACES};
 use crate::session::{self, Verb};
-use crate::{Content, Hello, Refusal, Reply, TerminalSpec};
+use crate::{Content, Frames, Hello, Refusal, Reply, TerminalSpec};
 
 /// What one side asks of the other, as the `method` and the `params` of a request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51,6 +51,10 @@ pub enum Call {
         id: u64,
         columns: u16,
         rows: u16,
+        /// Asks for the stream of [`crate::frames`] in place of the plain bytes, where the server names
+        /// [`crate::capability::FRAMES`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frames: Option<Frames>,
     },
     #[serde(rename = "terminal/resize")]
     Resize {

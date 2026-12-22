@@ -6,11 +6,12 @@ use std::time::Duration;
 use ide_process::framing;
 use ide_rpc::Transport;
 use ide_server_common::seats::{Seat, Seats};
-use ide_wire::{Call, Incoming, handover};
+use ide_wire::{Call, Incoming, Reply, handover, refusal};
 
 use crate::connection::{Connection, NoCall};
 use crate::hub::Hub;
 use crate::origin::Origin;
+use crate::terminals;
 
 /// How long a client has for its first call before the server hangs up.
 const FIRST_CALL: Duration = Duration::from_secs(10);
@@ -86,16 +87,25 @@ pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, origin: Origin, seat: S
     }
     if let Incoming::Call {
         id,
-        call: Ok(Call::Attach {
-            id: terminal,
-            columns,
-            rows,
-        }),
+        call:
+            Ok(Call::Attach {
+                id: terminal,
+                columns,
+                rows,
+                frames,
+            }),
     } = Incoming::read(&body)
     {
-        return hub
-            .terminals()
-            .attach(id, terminal, (columns, rows), (stream, seat), early);
+        if !may_attach(hub, &origin, terminal) {
+            let why = crate::cloud::open::not_trusted();
+            return terminals::refuse(id, &stream, Reply::refused_as(refusal::UNTRUSTED, why));
+        }
+        let asked = terminals::Asked {
+            terminal,
+            size: (columns, rows),
+            frames,
+        };
+        return hub.terminals().attach(id, &asked, (stream, seat), early);
     }
     let input = Cursor::new(framing::frame(&body))
         .chain(Cursor::new(early))
@@ -110,6 +120,13 @@ pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, origin: Origin, seat: S
         return Err(error);
     }
     Ok(())
+}
+
+/// Whether a client from `origin` may type into `terminal` (E498): a device that is not the user's Mac only where it
+/// may start something as well.
+fn may_attach(hub: &Hub, origin: &Origin, terminal: u64) -> bool {
+    origin.is_the_users()
+        || (hub.terminals().folder(terminal)).is_none_or(|folder| crate::agents::may_run_in(hub, &folder))
 }
 
 /// A seat of its own, for tests that hand the hub a connection.
@@ -136,6 +153,71 @@ mod tests {
         super::serve(endpoint.listen().unwrap(), hub).unwrap();
         let refused = handover::status(endpoint.connect().unwrap(), ClientKind::Mac, "1");
         assert!(matches!(refused, Err(CallError::Refused(_))), "{refused:?}");
+    }
+
+    /// What the server answers a device of `kind` that attaches to `terminal`.
+    fn attaching(hub: &Arc<Hub>, terminal: u64, kind: ide_wire::DeviceKind) -> Result<Call, ide_wire::Refusal> {
+        let call = Call::Attach {
+            id: terminal,
+            columns: 48,
+            rows: 30,
+            frames: Some(ide_wire::Frames { history_bytes: 0 }),
+        };
+        let (server, mut client) = UnixStream::pair().unwrap();
+        let asked = ide_wire::Message::Call {
+            id: 1,
+            call: call.clone(),
+        };
+        client.write_all(&asked.to_frame().unwrap()).unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let origin = Origin::Device(ide_server_common::origin::Peer {
+            id: "d".into(),
+            name: "n".into(),
+            kind,
+        });
+        accept(hub, server, origin, seat()).unwrap();
+        let body = framing::read(&mut BufReader::new(client)).unwrap().unwrap();
+        match Incoming::read(&body) {
+            Incoming::Reply { id: 1, reply } => reply.0.map(|_| call),
+            other => panic!("no reply: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_phone_joins_a_terminal_only_where_it_might_start_one() {
+        use ide_wire::DeviceKind;
+        let dir = ide_core::testing::Scratch::new("serve-trust");
+        let hub = crate::Hub::new("9.9.9", |_| {});
+        let opened = |name: &str, trusted: bool| {
+            let folder = dir.path().join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            hub.tabs().list_for_test(&folder, trusted);
+            let spec = ide_wire::TerminalSpec {
+                program: ide_wire::TerminalProgram::Command {
+                    program: "/bin/cat".into(),
+                    args: Vec::new(),
+                },
+                cwd: folder,
+                columns: 80,
+                rows: 24,
+                env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+                shell_integration: false,
+                ssh_integration: false,
+                scrollback: 100,
+                name: None,
+            };
+            hub.terminals().open(spec).unwrap().id
+        };
+        // Each one listed starts the trust over, so the trusted one is last.
+        let other = opened("other", false);
+        let trusted = opened("trusted", true);
+        assert!(attaching(&hub, trusted, DeviceKind::Phone).is_ok());
+        let refused = attaching(&hub, other, DeviceKind::Phone).unwrap_err();
+        assert!(refused.is(refusal::UNTRUSTED), "{refused:?}");
+        assert!(attaching(&hub, other, DeviceKind::Mac).is_ok(), "the user's own Mac");
+        for id in [trusted, other] {
+            hub.terminals().close(id);
+        }
     }
 
     #[test]

@@ -382,6 +382,13 @@ define_class!(
             });
         }
 
+        #[unsafe(method_id(rectsForCharacterRange:))]
+        fn found_rects(&self, range: NSRange) -> Option<Retained<NSArray<NSValue>>> {
+            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+            let rects: Option<Retained<NSArray<NSValue>>> = unsafe { msg_send![super(self), rectsForCharacterRange: range] };
+            self.guarded(rects.clone(), || crate::insets::beside_gaps(self, range, rects?))
+        }
+
         // TextKit 2's own `textContainerOrigin` lays out the whole text on every call, and the caret asks for it at
         // every keystroke; for this view it is always the inset.
         #[unsafe(method(textContainerOrigin))]

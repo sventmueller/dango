@@ -1,7 +1,7 @@
 //! The list of servers the iPhone knows, and what may change in it: a server is its certificate (docs/phase-32.md,
 //! E465), so a name, an address or the prefix of its ids never puts one in another's place.
 
-use ide_companion::{Grant, KeyGrant, tailnet_only};
+use ide_companion::{Grant, KeyGrant, handed_only};
 #[cfg(not(target_os = "ios"))]
 use ide_wire_net::dial::Keyring;
 use ide_wire_net::{Credentials, Fingerprint, Key};
@@ -9,8 +9,9 @@ use ide_wire_net::{Credentials, Fingerprint, Key};
 use super::Server;
 use super::identity::Identity;
 
-/// `saved` with the servers of `grants`, the texts of the records in iCloud, that it lacks, at their addresses in the
-/// tailnet alone. One it has stays as it is, unless it is among `refused` and a Mac registered this iPhone there anew.
+/// `saved` with the servers of `grants`, the texts of the records in iCloud, that it lacks, at the addresses a hand-over
+/// may name. One it has takes over their addresses (E500), and their credentials only where it is among `refused` and a
+/// Mac registered this iPhone there anew.
 /// `None` when nothing is new; a text that is no grant is passed over.
 pub(super) fn with_grants(
     saved: &[Server],
@@ -28,16 +29,31 @@ pub(super) fn with_grants(
                 servers.push(granted);
                 changed = true;
             }
-            Some(known)
-                if refused.contains(&known.fingerprint()) && known.credentials.device != granted.credentials.device =>
-            {
-                known.credentials = granted.credentials;
-                changed = true;
+            Some(known) => {
+                let addresses = with_addresses(&known.addresses, granted.addresses);
+                if addresses != known.addresses {
+                    known.addresses = addresses;
+                    changed = true;
+                }
+                if refused.contains(&known.fingerprint()) && known.credentials.device != granted.credentials.device {
+                    known.credentials = granted.credentials;
+                    changed = true;
+                }
             }
-            Some(_) => {}
         }
     }
     changed.then_some(servers)
+}
+
+/// `granted` and then the names among `known` that only the user can have given; all of `known` where a Mac handed on
+/// none, as one without Tailscale does.
+fn with_addresses(known: &[String], granted: Vec<String>) -> Vec<String> {
+    if granted.is_empty() {
+        return known.to_vec();
+    }
+    let handed = handed_only(known.to_vec());
+    let own = known.iter().filter(|address| !handed.contains(address)).cloned();
+    granted.iter().cloned().chain(own).collect()
 }
 
 /// The server `grant` hands this iPhone, with its own key pair or with the key the server made.
@@ -46,7 +62,7 @@ fn server_of(grant: &str, identity: &Identity) -> Option<Server> {
         let fingerprint = Fingerprint::from_hex(&grant.fingerprint)?;
         return Some(Server {
             name: grant.name,
-            addresses: tailnet_only(grant.addresses),
+            addresses: handed_only(grant.addresses),
             credentials: identity.granted(&grant.phones, fingerprint)?,
             prefix: None,
         });
@@ -58,7 +74,7 @@ fn server_of(grant: &str, identity: &Identity) -> Option<Server> {
     );
     Some(Server {
         name: grant.name,
-        addresses: tailnet_only(grant.addresses),
+        addresses: handed_only(grant.addresses),
         credentials: Credentials::shared(grant.credentials.device, key, fingerprint),
         prefix: None,
     })

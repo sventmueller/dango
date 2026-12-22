@@ -3,7 +3,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use ide_thread::{ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus, ToolView};
+use ide_thread::{Picture, ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus, ToolView};
 use serde_json::{Value, json};
 
 use crate::protocol::{CommandAction, ContentPart, FileChange, Item, text};
@@ -20,6 +20,7 @@ pub(crate) struct Card {
     pub(crate) view: ToolView,
     pub(crate) status: ToolStatus,
     pub(crate) output: Option<ToolOutput>,
+    pub(crate) pictures: Vec<Picture>,
     pub(crate) elapsed: Option<Duration>,
 }
 
@@ -43,6 +44,7 @@ impl Card {
             view,
             status: status(state),
             output: None,
+            pictures: Vec::new(),
             elapsed: None,
         }
     }
@@ -64,6 +66,7 @@ impl Card {
         call.input = self.input;
         call.view = self.view;
         call.output = self.output;
+        call.set_pictures(self.pictures);
         call.started = Some(at);
         call.ended = ended.then_some(at);
         call.elapsed = self.elapsed;
@@ -83,11 +86,42 @@ impl Card {
             view: Some(self.view).filter(|v| *v != ToolView::Other),
             status: Some(status),
             output: self.output,
+            pictures: Some(self.pictures).filter(|pictures| !pictures.is_empty()),
             ended: Some(at),
             elapsed: self.elapsed,
             ..ToolPatch::default()
         }
     }
+}
+
+/// The command in `line` when it only runs one in a login shell, as the server names every command it starts.
+fn without_shell(line: &str) -> String {
+    let inner = line.split_once(" -lc ").and_then(|(shell, rest)| {
+        let name = shell.rsplit('/').next()?;
+        matches!(name, "zsh" | "bash" | "sh").then(|| one_word(rest))?
+    });
+    inner.unwrap_or_else(|| line.to_string())
+}
+
+/// `text` as the shell reads it when it is a single word.
+fn one_word(text: &str) -> Option<String> {
+    let mut word = String::new();
+    let mut quote = None;
+    let mut chars = text.trim().chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(open), c) if c == open => quote = None,
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '\\') => word.push(chars.next()?),
+            (Some('"'), '\\') => match chars.next_if(|next| matches!(next, '"' | '\\' | '$' | '`')) {
+                Some(escaped) => word.push(escaped),
+                None => word.push(c),
+            },
+            (None, c) if c.is_whitespace() => return None,
+            (_, c) => word.push(c),
+        }
+    }
+    quote.is_none().then_some(word)
 }
 
 pub(super) fn command(
@@ -98,6 +132,7 @@ pub(super) fn command(
     output: Option<&String>,
     elapsed: Option<u64>,
 ) -> Card {
+    let command = without_shell(command);
     let input = json!({"command": command, "cwd": cwd});
     let (kind, view) = match actions {
         [CommandAction::Read { path }] => (
@@ -203,6 +238,43 @@ fn content_text(content: &[ContentPart]) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
+/// The pictures of MCP or dynamic tool content: an MCP tool sends the bytes, a dynamic one a data URI.
+fn content_pictures(content: &[ContentPart]) -> Vec<Picture> {
+    content
+        .iter()
+        .filter_map(|part| {
+            let uri = part.image_url.as_deref().and_then(|uri| uri.split_once(";base64,"));
+            Picture::decoded(part.data.as_deref().or(uri.map(|(_, data)| data))?)
+        })
+        .collect()
+}
+
+/// The card of a picture Codex generated, which it sends along or only leaves in a file.
+fn image_generation(item: &Item) -> Option<Card> {
+    let Item::ImageGeneration {
+        status,
+        revised_prompt,
+        result,
+        saved_path,
+        failure,
+        ..
+    } = item
+    else {
+        return None;
+    };
+    let name = "imageGeneration";
+    let title = revised_prompt.clone().unwrap_or_else(|| name.to_owned());
+    let status = if failure.is_some() { "failed" } else { status };
+    let input = json!({"prompt": revised_prompt});
+    let mut card = Card::new(name, ToolKind::Other, title, input, ToolView::Other, status);
+    let said = failure.as_ref().map(|failure| failure.kind.clone());
+    card.output = said.or_else(|| saved_path.clone()).map(ToolOutput::Text);
+    let sent = result.as_deref().and_then(Picture::decoded);
+    let picture = sent.or_else(|| Picture::read(saved_path.as_deref()?.as_ref()));
+    card.pictures = picture.into_iter().collect();
+    Some(card)
+}
+
 fn mcp(item: &Item) -> Option<Card> {
     let Item::McpToolCall {
         server,
@@ -228,6 +300,7 @@ fn mcp(item: &Item) -> Option<Card> {
         .and_then(content_text);
     let error_text = error.as_ref().and_then(|e| e.message.clone());
     card.output = error_text.or(result_text).map(ToolOutput::Text);
+    card.pictures = (result.as_ref().and_then(|r| r.content.as_deref())).map_or_else(Vec::new, content_pictures);
     card.elapsed = duration_ms.map(Duration::from_millis);
     Some(card)
 }
@@ -299,6 +372,7 @@ fn tool_card(item: &Item) -> Option<Card> {
                 status,
             );
             card.output = content_items.as_deref().and_then(content_text).map(ToolOutput::Text);
+            card.pictures = content_items.as_deref().map_or_else(Vec::new, content_pictures);
             card.elapsed = duration_ms.map(Duration::from_millis);
             card
         }
@@ -316,20 +390,23 @@ fn tool_card(item: &Item) -> Option<Card> {
             )
         }
         Item::WebSearch { query, action, .. } => web_search(query, action.as_ref()),
+        Item::ImageGeneration { .. } => image_generation(item)?,
         Item::ImageView { path, .. } => {
             let view = ToolView::Read {
                 path: path.clone(),
                 offset: None,
                 limit: None,
             };
-            Card::new(
+            let mut card = Card::new(
                 "imageView",
                 ToolKind::Read,
                 path.clone(),
                 json!({"path": path}),
                 view,
                 "completed",
-            )
+            );
+            card.pictures = Picture::read(path.as_ref()).into_iter().collect();
+            card
         }
         _ => return None,
     })
@@ -341,6 +418,24 @@ mod tests {
 
     fn read(value: Value) -> Item {
         Item::read(&value).unwrap()
+    }
+
+    #[test]
+    fn a_command_shows_without_the_shell_that_runs_it() {
+        for (line, shown) in [
+            (
+                r#"/bin/zsh -lc "sleep 25; echo \"fertig mit 'Pause'\"""#,
+                r#"sleep 25; echo "fertig mit 'Pause'""#,
+            ),
+            (r#"bash -lc 'echo '"'"'a b'"'"''"#, "echo 'a b'"),
+            (r#"/bin/zsh -lc "printf '%s\n' \$HOME""#, r"printf '%s\n' $HOME"),
+            ("/bin/zsh -lc ls", "ls"),
+            ("/bin/zsh -lc 'ls' x", "/bin/zsh -lc 'ls' x"),
+            ("ssh host -lc 'ls'", "ssh host -lc 'ls'"),
+            ("ls -la", "ls -la"),
+        ] {
+            assert_eq!(super::without_shell(line), shown);
+        }
     }
 
     #[test]
@@ -400,5 +495,39 @@ mod tests {
             "arguments": {}, "status": "failed", "error": {"message": "offline"}}),
         );
         assert_eq!(card(&item).unwrap().output, Some(ToolOutput::Text("offline".into())));
+    }
+
+    #[test]
+    fn tools_show_the_pictures_they_returned() {
+        let count = |item: Value| {
+            let card = card(&serde_json::from_value(item).unwrap()).unwrap();
+            card.pictures.len()
+        };
+        let mcp = json!({"type": "mcpToolCall", "id": "i", "server": "s", "tool": "shot", "status": "completed",
+            "result": {"content": [{"type": "text", "text": "done"},
+                {"type": "image", "data": "iVBORw0K", "mimeType": "image/png"},
+                {"type": "audio", "data": "UklGRg==", "mimeType": "audio/wav"}]}});
+        assert_eq!(count(mcp), 1);
+        let dynamic = json!({"type": "dynamicToolCall", "id": "i", "tool": "shot", "status": "completed",
+            "contentItems": [{"type": "inputImage", "imageUrl": "data:image/png;base64,iVBORw0K"},
+                {"type": "inputImage", "imageUrl": "https://example.com/a.png"}]});
+        assert_eq!(count(dynamic), 1);
+        let file = std::env::temp_dir().join(format!("codex-picture-{}.png", std::process::id()));
+        std::fs::write(&file, b"\x89PNG\r\n").unwrap();
+        assert_eq!(count(json!({"type": "imageView", "id": "i", "path": file})), 1);
+        let drawn = |more: Value| {
+            let mut item =
+                json!({"type": "imageGeneration", "id": "i", "status": "completed", "revisedPrompt": "a cat"});
+            item.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            item
+        };
+        assert_eq!(count(drawn(json!({"result": "iVBORw0K", "failure": null}))), 1);
+        assert_eq!(count(drawn(json!({"fileId": "f", "savedPath": file}))), 1);
+        let refused = drawn(json!({"result": "", "failure": {"type": "usageLimitExceeded", "limitId": "l"}}));
+        let refused = card(&read(refused)).unwrap();
+        assert_eq!((refused.status, refused.pictures.len()), (ToolStatus::Failed, 0));
+        assert_eq!(refused.output, Some(ToolOutput::Text("usageLimitExceeded".into())));
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(count(json!({"type": "imageView", "id": "i", "path": file})), 0);
     }
 }

@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "למאגר אין Remote.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "המסוף כבר אינו פתוח ב-Mac.";
 "Das kann diese App auf dem Mac nicht." = "האפליקציה הזו ב-Mac לא יכולה לעשות זאת.";
+"Das sind zu viele Tasten auf einmal." = "יותר מדי מקשים בבת אחת.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "ה‑iPhone אינו יוצר קבצים עבור מפתחות ופרטי גישה.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "התיקיה עדיין אינה מהימנה ב-Mac.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "נקודת השחזור כבר אינה קיימת ב-Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "התיקיה ריקה.";
 "Der Pfad liegt außerhalb des Projekts." = "הנתיב נמצא מחוץ לפרויקט.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "המצב השתנה ב-Mac. יש לטעון מחדש.";
+"Der Text darf keine Steuerzeichen enthalten." = "המלל אינו יכול להכיל תווי בקרה.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "הטקסט ארוך מדי לקובץ מה‑iPhone.";
 "Der Thread hat noch keine Checkpoints." = "לשרשור עדיין אין נקודות שחזור.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "סביבת העבודה המרוחקת עדיין אינה רשאית להריץ דבר בשרת.";

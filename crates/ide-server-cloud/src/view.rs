@@ -39,7 +39,10 @@ pub fn view(session: &str, workspace: &str, thread: &Thread) -> ThreadView {
         agent: thread.agent().to_owned(),
         status: status(thread),
         lines: (thread.entries(&Lane::Main).iter())
-            .filter_map(|entry| line(entry.id.get(), &entry.kind))
+            .filter_map(|entry| {
+                let below = ide_agent_host::pictures::below(thread, &entry.kind);
+                line(entry.id.get(), &entry.kind).map(|line| Line { below, ..line })
+            })
             .collect(),
         requests: (thread.pending_requests().into_iter())
             .filter_map(|entry| {
@@ -177,6 +180,8 @@ fn line(id: u64, kind: &EntryKind) -> Option<Line> {
         tool,
         streaming,
         command: None,
+        pictures: kind.images().len(),
+        below: Vec::new(),
     })
 }
 

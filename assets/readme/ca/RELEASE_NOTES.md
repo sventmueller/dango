@@ -1,3 +1,9 @@
-- El servidor de Dango limita quantes connexions atén alhora, de manera que un client defectuós ja no el pot sobrecarregar.
-- Molts canvis seguits s’agrupen de camí a l’iPhone a través d’iCloud en lloc d’acumular-se al servidor.
-- A part d’això, aquesta versió és feina interna al codi: Dango funciona com abans.
+- Els terminals a l’iPhone són en directe: en color, sense retard apreciable, amb una barra de tecles per a les fletxes, Retorn i Esc i un camp per a textos més llargs. Si no es pot accedir directament al Mac o al servidor, les entrades per a un Mac passen per iCloud amb retard.
+- L’iPhone es pot connectar directament a la teva xarxa, fins i tot sense Tailscale. Està desactivat fins que activis «També a la xarxa local» a la configuració; només hi entren els dispositius enllaçats.
+- Les imatges que retornen les eines, com ara captures de pantalla i fitxers d’imatge llegits, apareixen sota la seva targeta al Mac i a l’iPhone i es poden obrir en gran. L’iPhone també mostra les fotos que has enviat i les imatges dels subagents.
+- Els diàlegs dels agents, com ara permisos, servidors MCP, hooks, skills i connectors, comparteixen una disposició més clara; les confirmacions apareixen a la finestra a què pertanyen.
+- Codex mostra els permisos amb què treballa realment, sortir desant els textos pendents ja no es penja i el servidor ja no escriu al disc les variables d’entorn dels teus terminals, que poden contenir secrets.
+- Les pestanyes conserven l’ordre després de reiniciar, els terminals restaurats ja no apareixen duplicats i un espai de treball sense carpeta ja no obre una finestra rere l’altra. Quan hi ha moltes pestanyes en un panell dividit, es desplacen en lloc d’eixamplar la finestra.
+- ⌘Esc canvia de manera fiable entre l’editor i l’entrada de l’agent que és al davant.
+- Els espais de treball en segon pla fan servir menys memòria i l’app instal·lada ocupa menys espai al disc.
+- La CI amb Forgejo, Gitea, GitHub i GitLab també funciona quan els teus remots indiquen un àlies SSH: introdueix el nom real a «Host de l’API» a la configuració.

@@ -155,8 +155,13 @@ pub fn keep(store: &dyn SecretStore, server: &str, credentials: &Credentials) ->
 
 /// The credentials kept for the server called `server`.
 pub fn kept(store: &dyn SecretStore, server: &str) -> Option<Credentials> {
-    let text = store.get(&format!("{ACCOUNT}{server}")).ok()??;
-    serde_json::from_str(&text).ok()
+    readable(store, server).ok()?
+}
+
+/// [`kept`], or why the store does not tell.
+pub fn readable(store: &dyn SecretStore, server: &str) -> Result<Option<Credentials>, SecretError> {
+    let text = store.get(&format!("{ACCOUNT}{server}"))?;
+    Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
 /// Keeps `after`, or nothing, for the server called `server` in place of `before`, in one turn with everyone else who

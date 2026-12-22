@@ -1,3 +1,9 @@
-- De Dango-server beperkt hoeveel verbindingen hij tegelijk bedient, zodat een defecte client hem niet meer kan overbelasten.
-- Veel wijzigingen kort na elkaar worden op weg naar de iPhone via iCloud gebundeld in plaats van zich op de server op te stapelen.
-- Verder bestaat deze versie uit intern werk aan de code: Dango werkt zoals voorheen.
+- Terminals op de iPhone zijn live: in kleur, zonder merkbare vertraging, met een toetsenbalk voor pijlen, Return en Esc en een veld voor langere tekst. Als je Mac of server niet rechtstreeks bereikbaar is, gaat invoer voor een Mac met vertraging via iCloud.
+- De iPhone kan in je eigen netwerk rechtstreeks verbinding maken, ook zonder Tailscale. Dit staat uit totdat je in de instellingen ‘Ook in het lokale netwerk’ inschakelt; alleen gekoppelde apparaten komen binnen.
+- Afbeeldingen die tools teruggeven, zoals schermafbeeldingen en gelezen afbeeldingsbestanden, staan op de Mac en de iPhone onder hun kaart en zijn groot te openen. De iPhone toont ook de foto’s die je hebt gestuurd en afbeeldingen van subagents.
+- De dialoogvensters van de agents, zoals machtigingen, MCP-servers, hooks, skills en plug-ins, hebben een gezamenlijke, duidelijkere indeling; bevestigingen verschijnen in het venster waar ze bij horen.
+- Codex toont de machtigingen waarmee het echt werkt, stoppen en niet-bewaarde tekst bewaren loopt niet meer vast en de server schrijft de omgevingsvariabelen van je terminals, die geheimen kunnen bevatten, niet meer naar de schijf.
+- Tabbladen behouden hun volgorde na een herstart, herstelde terminals verschijnen niet meer dubbel en een werkruimte waarvan de map weg is, opent niet meer het ene venster na het andere. Veel tabbladen in een gesplitst deelvenster scrollen in plaats van het venster breder te maken.
+- ⌘Esc wisselt betrouwbaar tussen de editor en de invoer van de agent die vooraan staat.
+- Werkruimtes op de achtergrond gebruiken minder geheugen en de geïnstalleerde app neemt minder schijfruimte in.
+- CI met Forgejo, Gitea, GitHub en GitLab werkt ook als je remotes een SSH-alias noemen: vul de echte naam in bij ‘API-host’ in de instellingen.

@@ -117,6 +117,7 @@ fn stored_tool(part: &StoredPart, message: &str, created: SystemTime) -> Vec<Upd
         ToolStatus::Failed
     };
     call.ended = Some(at(part.time.completed, created));
+    call.set_pictures(cards::pictures(&state.content));
     call.output = if call.status == ToolStatus::Failed {
         Some(ide_thread::ToolOutput::Text(
             cards::content_text(&state.content).unwrap_or_else(|| state.error.text()),

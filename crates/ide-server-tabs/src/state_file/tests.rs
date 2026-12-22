@@ -151,3 +151,26 @@ fn what_a_newer_version_kept_survives_this_ones_saves() {
     }
     assert_eq!(started(&file).list().workspaces.len(), 3, "those it can read are shown");
 }
+
+#[test]
+fn a_terminal_is_kept_without_its_environment() {
+    let spec = ide_wire::TerminalSpec {
+        program: ide_wire::TerminalProgram::LoginShell("/bin/zsh".into()),
+        cwd: "/".into(),
+        columns: 80,
+        rows: 24,
+        env: vec![("TOKEN".into(), "secret".into())],
+        shell_integration: true,
+        ssh_integration: false,
+        scrollback: 1000,
+        name: None,
+    };
+    let written = serde_json::to_string(&crate::Start::Terminal(spec.clone())).expect("writes");
+    assert!(!written.contains("TOKEN") && !written.contains("secret"), "{written}");
+    let read: crate::Start = serde_json::from_str(&written).expect("reads");
+    let kept = ide_wire::TerminalSpec {
+        env: Vec::new(),
+        ..spec
+    };
+    assert_eq!(read, crate::Start::Terminal(kept));
+}

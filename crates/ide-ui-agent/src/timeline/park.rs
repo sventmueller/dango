@@ -102,9 +102,12 @@ impl Timeline {
 
     /// In view again: builds the cards in view, at the end if it followed it, else where it was.
     pub(super) fn unpark(&self) {
-        if !self.is_seen() {
-            return;
+        if self.is_seen() {
+            self.show_parked();
         }
+    }
+
+    fn show_parked(&self) {
         let Some(at) = self.backlog.unpark() else { return };
         let follows = self.backlog.follows();
         self.catch_up();

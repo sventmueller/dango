@@ -4,6 +4,7 @@
 use ide_claude::Session;
 use ide_claude::cli::{Cli, CliError, PluginAnswer};
 use serde_json::Value;
+use splat_i18n::t;
 
 use super::model::{MarketChange, Marketplace, Plugin, PluginChange, PluginStep, Plugins, Scope};
 
@@ -102,6 +103,20 @@ fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
+/// A plugin's version; the CLI says `unknown` for the ones built in.
+fn version(plugin: &Value) -> Option<String> {
+    let version = plugin.get("version").and_then(Value::as_str)?;
+    (version != "unknown").then(|| version.to_string())
+}
+
+/// The marketplace of a plugin's id as people read it.
+fn market_name(name: &str) -> String {
+    match name {
+        "builtin" => t("Eingebaut").to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// The answers of `plugin list --available` and `plugin marketplace list` in the neutral model.
 pub(super) fn read(plugins: &Value, markets: &Value) -> Plugins {
     let installed: Vec<Plugin> = plugins["installed"]
@@ -112,12 +127,12 @@ pub(super) fn read(plugins: &Value, markets: &Value) -> Plugins {
             let id = text(p, "id");
             let (name, marketplace) = id
                 .split_once('@')
-                .map_or((id.clone(), String::new()), |(n, m)| (n.into(), m.into()));
+                .map_or((id.clone(), String::new()), |(n, m)| (n.into(), market_name(m)));
             Plugin {
                 id,
                 name,
                 marketplace,
-                version: p.get("version").and_then(Value::as_str).map(str::to_string),
+                version: version(p),
                 scope: Some(Scope::from_id(&text(p, "scope")).unwrap_or(Scope::User)),
                 enabled: p.get("enabled").and_then(Value::as_bool).unwrap_or(false),
                 ..Plugin::default()
@@ -133,7 +148,7 @@ pub(super) fn read(plugins: &Value, markets: &Value) -> Plugins {
             name: text(p, "name"),
             marketplace: text(p, "marketplaceName"),
             description: text(p, "description"),
-            version: p.get("version").and_then(Value::as_str).map(str::to_string),
+            version: version(p),
             installs: p.get("installCount").and_then(Value::as_u64),
             ..Plugin::default()
         })
@@ -178,6 +193,14 @@ mod tests {
         assert!(read.installed[0].enabled);
         assert_eq!(read.available[0].installs, Some(12));
         assert_eq!(read.marketplaces[0].source, "owner/market");
+    }
+
+    #[test]
+    fn a_built_in_plugin_shows_no_unknown_version() {
+        let plugins = json!({"installed": [{"id": "flag@builtin", "version": "unknown", "enabled": true}]});
+        let read = read(&plugins, &json!([]));
+        assert_eq!(read.installed[0].version, None);
+        assert_eq!(read.installed[0].marketplace, t("Eingebaut"));
     }
 
     #[test]

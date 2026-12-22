@@ -22,6 +22,7 @@ use crate::ui_helpers::action;
 use crate::view_kit::{Text, activate, label, round, stack};
 
 type Done = Box<dyn FnOnce(String)>;
+type Keep = Box<dyn Fn(&str)>;
 
 pub(crate) struct Ivars {
     hint: String,
@@ -31,6 +32,8 @@ pub(crate) struct Ivars {
     text: OnceCell<Retained<UITextView>>,
     confirm: OnceCell<Retained<UIBarButtonItem>>,
     done: RefCell<Option<Done>>,
+    /// Gets the text with every change.
+    keep: Option<Keep>,
 }
 
 define_class!(
@@ -61,7 +64,12 @@ define_class!(
     unsafe impl UITextViewDelegate for WritingController {
         #[unsafe(method(textViewDidChange:))]
         fn changed(&self, _text: &UITextView) {
-            guarded((), || self.update());
+            guarded((), || {
+                self.update();
+                if let (Some(keep), Some(text)) = (&self.ivars().keep, self.ivars().text.get()) {
+                    keep(&text.text().to_string());
+                }
+            });
         }
     }
 );
@@ -75,7 +83,7 @@ pub(crate) fn present(
     confirm: &str,
     done: impl FnOnce(String) + 'static,
 ) {
-    show(from, (title, hint, confirm), ("", false), Box::new(done));
+    show(from, (title, hint, confirm), ("", false), None, Box::new(done));
 }
 
 /// Presents the sheet as [`present`] does, its text starting as `draft`.
@@ -85,7 +93,18 @@ pub(crate) fn present_draft(
     draft: &str,
     done: impl FnOnce(String) + 'static,
 ) {
-    show(from, (title, hint, confirm), (draft, false), Box::new(done));
+    show(from, (title, hint, confirm), (draft, false), None, Box::new(done));
+}
+
+/// Presents the sheet as [`present_draft`] does and hands `keep` the text with every change, so it outlives the sheet.
+pub(crate) fn present_kept(
+    from: &UIViewController,
+    texts: (&str, &str, &str),
+    draft: &str,
+    keep: impl Fn(&str) + 'static,
+    done: impl FnOnce(String) + 'static,
+) {
+    show(from, texts, (draft, false), Some(Box::new(keep)), Box::new(done));
 }
 
 /// Shows the sheet that changes `text` as code; `confirm` hands the changed text, as typed, to `done`.
@@ -95,11 +114,17 @@ pub(crate) fn present_code(
     text: &str,
     done: impl FnOnce(String) + 'static,
 ) {
-    show(from, (title, hint, confirm), (text, true), Box::new(done));
+    show(from, (title, hint, confirm), (text, true), None, Box::new(done));
 }
 
 /// The sheet with `text` in it, as code when `code` is set.
-fn show(from: &UIViewController, (title, hint, confirm): (&str, &str, &str), (text, code): (&str, bool), done: Done) {
+fn show(
+    from: &UIViewController,
+    (title, hint, confirm): (&str, &str, &str),
+    (text, code): (&str, bool),
+    keep: Option<Keep>,
+    done: Done,
+) {
     let mtm = from.mtm();
     let this = WritingController::alloc(mtm).set_ivars(Ivars {
         hint: hint.to_owned(),
@@ -108,6 +133,7 @@ fn show(from: &UIViewController, (title, hint, confirm): (&str, &str, &str), (te
         text: OnceCell::new(),
         confirm: OnceCell::new(),
         done: RefCell::new(Some(done)),
+        keep,
     });
     // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
     let this: Retained<WritingController> = unsafe { msg_send![super(this), init] };

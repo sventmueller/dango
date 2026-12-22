@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Depozitul nu are remote.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminalul nu mai este deschis pe Mac.";
 "Das kann diese App auf dem Mac nicht." = "Această aplicație de pe Mac nu poate face asta.";
+"Das sind zu viele Tasten auf einmal." = "Sunt prea multe taste deodată.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone-ul nu creează fișiere pentru chei și date de autentificare.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Dosarul nu este încă de încredere pe Mac.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Punctul de control nu mai există pe Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Dosarul este gol.";
 "Der Pfad liegt außerhalb des Projekts." = "Calea se află în afara proiectului.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Starea s-a schimbat pe Mac. Reîncărcați.";
+"Der Text darf keine Steuerzeichen enthalten." = "Textul nu poate conține caractere de control.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Textul este prea lung pentru un fișier de pe iPhone.";
 "Der Thread hat noch keine Checkpoints." = "Conversația nu are încă puncte de control.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Spațiul de lucru la distanță nu are voie încă să execute nimic pe server.";

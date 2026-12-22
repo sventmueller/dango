@@ -23,7 +23,7 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>) {
     let Some(bin) = ide_remote::registry::bin_for(&remote.base) else {
         return;
     };
-    let store = Some(cx.secrets().store());
+    let store = Some(cx.secrets().connections());
     let iphone = super::entitled() && Settings::load_user().get(&super::ENABLED);
     let runs = remote.runs_there();
     let target = remote.target();

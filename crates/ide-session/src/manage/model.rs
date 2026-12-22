@@ -133,6 +133,16 @@ pub struct McpServer {
     pub remote: bool,
 }
 
+/// Where the user connects a server that is a connector of their claude.ai account, which the CLI cannot sign in to.
+const CONNECTORS: &str = "https://claude.ai/customize/connectors";
+
+impl McpServer {
+    /// The page the user connects the server on, where that is the only way to sign in to it.
+    pub fn connected_on(&self) -> Option<&'static str> {
+        (self.transport.as_deref() == Some("claudeai-proxy")).then_some(CONNECTORS)
+    }
+}
+
 /// A new MCP server as the form describes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpDraft {

@@ -213,10 +213,7 @@ fn export(view: &EditorTextView, root: PathBuf) {
                     && html.contains("Pasted"),
                 format!("offered {offered:?}, written {written}"),
             );
-            let closed = || {
-                MainThreadMarker::new().is_some_and(|mtm| NSApplication::sharedApplication(mtm).modalWindow().is_none())
-            };
-            helpers::wait_until(closed, move |_| splat(root));
+            helpers::wait_until(helpers::no_alert, move |_| splat(root));
         },
     );
 }

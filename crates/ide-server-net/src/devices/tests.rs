@@ -37,6 +37,7 @@ fn turned_off_the_listener_stays_off_with_devices() {
     book.set_settings(NetworkSettings {
         listen: Listen::Off,
         port: 1,
+        local_network: false,
     })
     .unwrap();
     assert!(!Book::load(dir.path()).wants_listener());

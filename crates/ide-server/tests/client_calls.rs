@@ -17,7 +17,7 @@ use ide_server::{AskError, Client, Hub, SessionOutcome, TabOpening};
 use ide_session::{AgentPath, Command, Launch, Prompt, Reply as SessionReply, UserChoices};
 use ide_wire::capability::ORDERS;
 use ide_wire::{
-    Call, ClientKind, Content, Earlier, Endpoint, Event, Hello, Incoming, Message, NewWorkspace, Reply,
+    Call, ClientKind, Content, Earlier, Endpoint, Event, Hello, Incoming, Message, NewWorkspace, Reply, TabEntry,
     TerminalProgram, TerminalSpec,
 };
 
@@ -302,18 +302,15 @@ fn a_tab_that_runs_no_more_starts_again_under_the_id_of_the_call_that_opened_it(
         };
         answered(client.open_tab("k-1", &workspace, opening, None, None, WAIT))
     };
+    let end = |tab: &TabEntry| {
+        let id = tab.terminal.unwrap();
+        client.call(Call::CloseTerminal { id }, WAIT).unwrap();
+        while client.tabs(Some(&workspace), WAIT).unwrap()[0].tabs[0].runs() {
+            changes.recv_timeout(WAIT).expect("the tab's end is news");
+        }
+    };
     let first = open();
-    client
-        .call(
-            Call::CloseTerminal {
-                id: first.terminal.unwrap(),
-            },
-            WAIT,
-        )
-        .unwrap();
-    while client.tabs(Some(&workspace), WAIT).unwrap()[0].tabs[0].runs() {
-        changes.recv_timeout(WAIT).expect("the tab's end is news");
-    }
+    end(&first);
     let unheard = |method| matches!(client.ask(after(method, "k-1"), WAIT), Err(AskError::Refused(why)) if why.is(ide_wire::refusal::UNHEARD));
     assert!(
         unheard("tab/open"),
@@ -323,7 +320,14 @@ fn a_tab_that_runs_no_more_starts_again_under_the_id_of_the_call_that_opened_it(
     let again = open();
     assert_eq!(again.id, first.id);
     assert!(again.runs() && again.terminal != first.terminal);
-    client.close_tab(&again.id, WAIT).unwrap();
+    end(&again);
+    let started = answered(client.start_tab("k-2", &first.id, None, WAIT));
+    assert_eq!(
+        open().terminal,
+        started.terminal,
+        "it runs as another terminal than the one the call's answer names"
+    );
+    client.close_tab(&first.id, WAIT).unwrap();
 }
 
 #[test]

@@ -69,6 +69,21 @@ fn listening(mut settings: NetworkSettings, allowed: bool) -> NetworkSettings {
     settings
 }
 
+/// Has the listener take connections in the local network as well, or no longer (E499).
+pub(crate) fn allow_local(cx: &AppContext, allowed: bool) {
+    let Some(network) = cx.server().network() else { return };
+    ask(
+        cx,
+        Call::SetNetwork(in_local_network(network.state.settings.clone(), allowed)),
+    );
+}
+
+/// `settings` with the listener in the local network as well, or not.
+fn in_local_network(mut settings: NetworkSettings, allowed: bool) -> NetworkSettings {
+    settings.local_network = allowed;
+    settings
+}
+
 /// Sends `call` off the main thread and reads the listener anew once it was answered.
 fn ask(cx: &AppContext, call: Call) {
     let Some(client) = cx.server().client() else { return };

@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Repozitorij nima oddaljenega repozitorija.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal na Macu ni več odprt.";
 "Das kann diese App auf dem Mac nicht." = "Ta aplikacija na Macu tega ne zmore.";
+"Das sind zu viele Tasten auf einmal." = "To je preveč tipk naenkrat.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone ne ustvarja datotek za ključe in poverilnice.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Mapi na Macu še ni zaupano.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Kontrolna točka na Macu ne obstaja več.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Mapa je prazna.";
 "Der Pfad liegt außerhalb des Projekts." = "Pot leži zunaj projekta.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Stanje se je na Macu spremenilo. Ponovno naložite.";
+"Der Text darf keine Steuerzeichen enthalten." = "Besedilo ne sme vsebovati kontrolnih znakov.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Besedilo je predolgo za datoteko iz iPhona.";
 "Der Thread hat noch keine Checkpoints." = "Nit še nima kontrolnih točk.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Oddaljeni delovni prostor na strežniku še ne sme ničesar izvajati.";

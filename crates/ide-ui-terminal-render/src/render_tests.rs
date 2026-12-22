@@ -251,3 +251,17 @@ fn only_codepoints_of_the_registration_block_look_up_a_registered_glyph() {
     assert_eq!(registration(&glossary, '\u{100000}').map(|glyph| glyph.id), Some(2));
     assert!(registration(&glossary, 'a').is_none());
 }
+
+#[test]
+fn a_narrow_symbol_is_text_and_a_wide_one_stays_an_emoji() {
+    let fonts = Fonts::new(13.0, SCALE);
+    let coloured = |c: char| {
+        let glyph = fonts.glyph(c, Face::Regular).unwrap();
+        // SAFETY: Reading the traits of a font these fonts keep.
+        unsafe { fonts.font(glyph.font).symbolic_traits() }.contains(CTFontSymbolicTraits::ColorGlyphsTrait)
+    };
+    for c in "⏺✳⏸☑✔◼".chars() {
+        assert!(!coloured(c), "{c}");
+    }
+    assert!(coloured('\u{1f600}') && coloured('\u{231a}'));
+}

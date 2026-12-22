@@ -1,3 +1,9 @@
-- The Dango server limits how many connections it serves at once, so a faulty client can no longer overload it.
-- Many changes in quick succession are bundled on their way to the iPhone through iCloud instead of piling up in the server.
-- Beyond that, this release is internal work on the code: Dango works as before.
+- Terminals on the iPhone are live: in color, without noticeable delay, with a key bar for arrows, Return and Esc and a field for longer text. If your Mac or server cannot be reached directly, input for a Mac goes over iCloud with a delay.
+- The iPhone can connect directly in your own network, even without Tailscale. This is off until you turn on “Also in the Local Network” in the settings; only paired devices get in.
+- Pictures that tools return, such as screenshots and image files read, appear below their card on the Mac and the iPhone and open large. The iPhone also shows the photos you sent and pictures from subagents.
+- The agents' dialogs, such as permissions, MCP servers, hooks, skills and plugins, share one clearer layout; confirmations appear in the window they belong to.
+- Codex shows the permissions it actually works with, quitting and saving unsaved text no longer hangs, and the server no longer writes your terminals' environment variables, which may contain secrets, to disk.
+- Tabs keep their order across a restart, restored terminals no longer appear twice, and a workspace whose folder is gone no longer opens one window after another. Many tabs in a split pane scroll instead of making the window wider.
+- ⌘Esc reliably switches between the editor and the input of the agent in front.
+- Workspaces in the background use less memory, and the installed app takes up less disk space.
+- CI with Forgejo, Gitea, GitHub and GitLab also works when your remotes name an SSH alias: enter the real name under “API Host” in the settings.

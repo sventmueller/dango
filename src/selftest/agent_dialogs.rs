@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::agent::{controller_of, picture, tab_of};
 use super::agent_stand_in::StandIn;
+use super::dialog_shapes::{fill, flip, press};
 use super::{check, give_up, give_up_saying, helpers};
 use ide_ui_agent::AgentKey;
 use ide_ui_agent::probe::TabMenu;
@@ -166,10 +167,7 @@ fn export_overlay(root: PathBuf, key: AgentKey) {
         "the export overlay shows the conversation",
         move || shows(key, "Wie kann ich helfen?"),
         move || {
-            let Some(tab) = tab_of(key) else {
-                return give_up(NAME, "the AI tab is open");
-            };
-            let pressed = ide_ui_agent::probe::tab(&tab).press_dialog_button("Kopieren");
+            let pressed = press(key, "Kopieren");
             let copied = NSPasteboard::generalPasteboard()
                 .stringForType(ide_ui_common::constant!(NSPasteboardTypeString))
                 .map(|s| s.to_string());
@@ -188,7 +186,7 @@ fn export_overlay(root: PathBuf, key: AgentKey) {
 fn export_save(root: PathBuf, key: AgentKey) {
     let file = ide_core::paths::home().join("exported").join("conversation.txt");
     let _ = std::fs::remove_file(&file);
-    let pressed = tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_dialog_button("Sichern …"));
+    let pressed = press(key, "Sichern …");
     let probe = file.clone();
     helpers::wait_until(
         move || probe.is_file(),
@@ -256,10 +254,7 @@ fn mcp_overlay(root: PathBuf, key: AgentKey) {
             if let Some(tab) = tab_of(key) {
                 ide_ui_agent::probe::tab(&tab).search_dialog("");
             }
-            let Some(tab) = tab_of(key) else {
-                return give_up(NAME, "the AI tab is open");
-            };
-            let flipped = ide_ui_agent::probe::tab(&tab).press_dialog_switch("docs eingeschaltet");
+            let flipped = flip(key, "docs eingeschaltet");
             soon(
                 "the switch sends mcp_toggle",
                 move || !stand_in().requests("mcp_toggle").is_empty(),
@@ -282,9 +277,7 @@ fn mcp_reconnect(root: PathBuf, key: AgentKey) {
         "the list loads again after the switch",
         move || shows(key, "Neu verbinden"),
         move || {
-            if let Some(tab) = tab_of(key) {
-                ide_ui_agent::probe::tab(&tab).press_dialog_button("Neu verbinden");
-            }
+            press(key, "Neu verbinden");
             soon(
                 "Reconnect sends mcp_reconnect",
                 move || !stand_in().requests("mcp_reconnect").is_empty(),
@@ -306,13 +299,9 @@ fn mcp_add(root: PathBuf, key: AgentKey) {
         "the list loads again after Reconnect",
         move || shows(key, "Hinzufügen …"),
         move || {
-            let Some(tab) = tab_of(key) else {
-                return give_up(NAME, "the AI tab is open");
-            };
-            let opened = ide_ui_agent::probe::tab(&tab).press_dialog_button("Hinzufügen …");
-            let filled = ide_ui_agent::probe::tab(&tab).fill_dialog_field("docs", "web")
-                && ide_ui_agent::probe::tab(&tab).fill_dialog_field("npx -y docs-mcp", "npx -y web-mcp");
-            let added = ide_ui_agent::probe::tab(&tab).press_dialog_button("Hinzufügen");
+            let opened = press(key, "Hinzufügen …");
+            let filled = fill(key, "docs", "web") && fill(key, "npx -y docs-mcp", "npx -y web-mcp");
+            let added = press(key, "Hinzufügen");
             let args = stand_in().dir.join("sub-1.args");
             soon(
                 "Add runs claude mcp add-json",
@@ -342,9 +331,7 @@ fn mcp_remove(root: PathBuf, key: AgentKey) {
         move || shows(key, "Entfernen"),
         move || {
             helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
-            if let Some(tab) = tab_of(key) {
-                ide_ui_agent::probe::tab(&tab).press_dialog_button("Entfernen");
-            }
+            press(key, "Entfernen");
             let args = stand_in().dir.join("sub-2.args");
             soon(
                 "Remove runs claude mcp remove",

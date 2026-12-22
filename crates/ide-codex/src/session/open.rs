@@ -89,24 +89,18 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
 }
 
 fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), SessionError> {
-    let launch = &shared.launch;
-    let resuming = launch.resume.is_some();
-    let request = if resuming {
+    let mut request = if shared.launch.resume.is_some() {
         method::THREAD_RESUME
     } else {
         method::THREAD_START
     };
-    let params = launch.open_params(version);
-    let result = match shared.call(request, params.clone(), None, reply::raw).wait() {
-        Err(SessionError::Own(CodexError::Server(error))) if error.message.contains("experimentalRawEvents") => {
-            let mut params = params;
-            if let Some(fields) = params.as_object_mut() {
-                fields.remove("experimentalRawEvents");
-            }
-            shared.call(request, params, None, reply::raw).wait()?
-        }
-        other => other?,
-    };
+    let mut answer = ask_for_thread(shared, version, request);
+    if request == method::THREAD_RESUME && answer.as_ref().is_err_and(is_unsaved) {
+        request = method::THREAD_START;
+        answer = ask_for_thread(shared, version, request);
+    }
+    let result = answer?;
+    let resuming = request == method::THREAD_RESUME;
     let thread = read::<ThreadAnswer>(&result).thread;
     let opened: ThreadRef = read(&thread);
     let id = opened
@@ -116,6 +110,7 @@ fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), Sess
         let mut state = shared.core.state();
         let state = &mut *state;
         state.caps.learn_thread(&result);
+        state.overrides.show(&mut state.caps);
         state.mapper.set_thread(&id);
         let mut updates = Vec::new();
         if resuming {
@@ -129,6 +124,26 @@ fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), Sess
     shared.core.apply(updates);
     shared.core.emit(Event::Capabilities);
     Ok(())
+}
+
+fn ask_for_thread(shared: &Arc<Shared>, version: crate::Version, request: &'static str) -> Result<Value, SessionError> {
+    let resume = (shared.launch.resume.as_deref()).filter(|_| request == method::THREAD_RESUME);
+    let mut params = shared.launch.open_params(version, resume);
+    match shared.call(request, params.clone(), None, reply::raw).wait() {
+        Err(SessionError::Own(CodexError::Server(error))) if error.message.contains("experimentalRawEvents") => {
+            if let Some(fields) = params.as_object_mut() {
+                fields.remove("experimentalRawEvents");
+            }
+            shared.call(request, params, None, reply::raw).wait()
+        }
+        other => other,
+    }
+}
+
+/// Whether Codex has nothing saved of the thread to resume: it writes a thread down with its first prompt, so one never
+/// prompted is gone with its server.
+fn is_unsaved(error: &SessionError) -> bool {
+    matches!(error, SessionError::Own(CodexError::Server(error)) if error.message.contains("no rollout found"))
 }
 
 /// The thread's head as the opened thread sets it.

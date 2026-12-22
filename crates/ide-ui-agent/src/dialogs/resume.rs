@@ -20,7 +20,7 @@ const LISTED: usize = 200;
 type Past = (Resume, SystemTime, String);
 
 pub(super) fn fill(tab: &AgentTab, open: &Open) {
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     let shown = answer(tab.mtm, open, |tab, open, past: Vec<Past>| show(tab, open, past));
     let cwd = tab.cwd.clone();
     let read = move || shown(read_past(&cwd));
@@ -53,9 +53,10 @@ fn show(tab: &AgentTab, open: &Open, past: Vec<Past>) {
     if past.is_empty() {
         views.push(rows::text(mtm, t("Keine früheren Sitzungen")));
     }
+    let searched = !past.is_empty();
     for (resume, when) in past {
         let title = resume.title.clone().unwrap_or_else(|| resume.session.clone());
-        let text = rows::lines(
+        let text = rows::entry(
             mtm,
             rows::BESIDE_ONE,
             &crate::format::first_line(&title, 200),
@@ -65,10 +66,12 @@ fn show(tab: &AgentTab, open: &Open, past: Vec<Past>) {
         let button = rows::button(mtm, open, t("Fortsetzen"), move |tab| {
             continue_session(tab, resume.clone())
         });
-        views.push(ui::view(&ui::row(mtm, 8.0, &[&text, &ui::spacer(mtm), &button])));
+        views.push(rows::beside(mtm, &[&text, &ui::spacer(mtm), &button]));
     }
     open.frame.set_rows(&views);
-    open.frame.reveal_search();
+    if searched {
+        open.frame.reveal_search();
+    }
 }
 
 /// The CLI's id of the session `tab` runs or continues.

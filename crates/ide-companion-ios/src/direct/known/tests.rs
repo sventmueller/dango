@@ -72,13 +72,32 @@ fn a_server_of_the_same_name_stands_beside_the_known_one() {
 }
 
 #[test]
-fn a_grant_leads_into_the_tailnet_only() {
+fn a_grant_leads_into_the_tailnet_and_private_networks_only() {
     let identity = identity();
     let spoofed = grant("evo-1", 1, &["203.0.113.5:7341", "evil.example.com:7341", TAILNET]);
     let servers = with_grants(&[], &[&spoofed], &identity, &[]).unwrap();
     assert_eq!(servers[0].addresses, [TAILNET]);
     let nowhere = grant("evo-1", 1, &["203.0.113.5:7341"]);
     assert_eq!(with_grants(&[], &[&nowhere], &identity, &[]), None);
+    let home = ["mac.tail1.ts.net:7341", TAILNET, "192.168.1.5:7341"];
+    let servers = with_grants(&[], &[&grant("evo-1", 1, &home)], &identity, &[]).unwrap();
+    assert_eq!(servers[0].addresses, home);
+}
+
+#[test]
+fn a_known_server_takes_over_where_a_mac_says_it_is() {
+    let identity = identity();
+    let mut known = server("evo-1", 1, "192.168.1.5:7341");
+    known.addresses.push("box.example.com:7341".into());
+    let moved = grant("evo-1", 1, &[TAILNET, "192.168.1.9:7341"]);
+    let servers = with_grants(&[known], &[&moved], &identity, &[]).unwrap();
+    assert_eq!(
+        servers[0].addresses,
+        [TAILNET, "192.168.1.9:7341", "box.example.com:7341"],
+        "the name only the user can have given stays"
+    );
+    assert_eq!(with_grants(&servers, &[&moved], &identity, &[]), None);
+    assert_eq!(with_grants(&servers, &[&grant("evo-1", 1, &[])], &identity, &[]), None);
 }
 
 #[test]

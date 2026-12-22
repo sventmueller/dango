@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "रिपॉज़िटरी में कोई रिमोट नहीं है।";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "टर्मिनल अब Mac पर खुला नहीं है।";
 "Das kann diese App auf dem Mac nicht." = "Mac पर यह ऐप ऐसा नहीं कर सकता।";
+"Das sind zu viele Tasten auf einmal." = "एक साथ बहुत ज़्यादा कीज़ हैं।";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone कुंजियों और क्रेडेंशियल के लिए फ़ाइलें नहीं बनाता।";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "फ़ोल्डर पर Mac पर अभी भरोसा नहीं किया गया है।";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "चेकपॉइंट अब Mac पर मौजूद नहीं है।";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "फ़ोल्डर खाली है।";
 "Der Pfad liegt außerhalb des Projekts." = "पाथ प्रोजेक्ट के बाहर है।";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Mac पर स्थिति बदल गई है। कृपया फिर से लोड करें।";
+"Der Text darf keine Steuerzeichen enthalten." = "टेक्स्ट में कंट्रोल वर्ण नहीं हो सकते।";
 "Der Text ist zu lang für eine Datei vom iPhone." = "iPhone से बनी फ़ाइल के लिए टेक्स्ट बहुत लंबा है।";
 "Der Thread hat noch keine Checkpoints." = "थ्रेड में अभी कोई चेकपॉइंट नहीं है।";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "रिमोट वर्कस्पेस को सर्वर पर अभी कुछ भी चलाने की अनुमति नहीं है।";

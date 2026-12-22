@@ -1,11 +1,14 @@
 //! The agent's tool calls, what they show, and its to-do list.
 
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use ide_core::json::{As, LineCounts, Maybe, Millis, Time};
 use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use super::Picture;
 
 /// The sort of work a tool does, as ACP names it, for the card's icon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +71,8 @@ pub struct ToolCall {
     /// The input as far as the card shows it field by field.
     pub view: ToolView,
     pub output: Option<ToolOutput>,
+    #[serde(default, skip_serializing_if = "no_pictures")]
+    pub(crate) pictures: Arc<[Picture]>,
     /// When it began to run.
     #[serde(rename = "started_ms", alias = "started", default, with = "As::<Maybe<Time>>")]
     pub started: Option<SystemTime>,
@@ -90,6 +95,10 @@ pub struct ToolCall {
     pub(crate) changes_left_out: (usize, usize),
 }
 
+fn no_pictures(pictures: &Arc<[Picture]>) -> bool {
+    pictures.is_empty()
+}
+
 /// How many lines of a tool's text output stay once the call has ended; no card shows more.
 pub const OUTPUT_LINES: usize = 400;
 /// How many characters of one output line stay once the call has ended.
@@ -101,6 +110,16 @@ pub(crate) const OLD_OUTPUT_LINES: usize = 20;
 pub(crate) const OLD_OUTPUT_LINE: usize = 200;
 
 impl ToolCall {
+    /// The pictures it returned, the oldest calls' dropped once a thread holds too many bytes of them.
+    pub fn pictures(&self) -> &[Picture] {
+        &self.pictures
+    }
+
+    /// Has it return `pictures`, of which a call keeps the first few.
+    pub fn set_pictures(&mut self, pictures: Vec<Picture>) {
+        self.pictures = crate::model::kept_pictures(pictures);
+    }
+
     /// A call that has just been announced.
     pub fn new(call_id: impl Into<String>, name: impl Into<String>, kind: ToolKind) -> ToolCall {
         let name = name.into();
@@ -113,6 +132,7 @@ impl ToolCall {
             input: Value::Null,
             view: ToolView::Other,
             output: None,
+            pictures: Arc::default(),
             started: None,
             ended: None,
             elapsed: None,

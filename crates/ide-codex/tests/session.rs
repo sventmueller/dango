@@ -68,6 +68,20 @@ fn the_shared_daemon_resumes_the_thread_and_ignores_other_clients_approvals() {
 }
 
 #[test]
+fn a_thread_codex_never_saved_starts_afresh() {
+    let (mut launch, log) = launch("unsaved", "unsaved");
+    launch.resume = Some(THREAD.into());
+    let run = start(launch, log);
+    wait("the fresh thread", || run.session.is_ready());
+    assert_eq!(run.last("thread/resume")["params"]["threadId"], THREAD);
+    let started = run.last("thread/start");
+    assert_eq!(started["params"]["threadId"], serde_json::Value::Null);
+    assert_eq!(started["params"]["experimentalRawEvents"], true);
+    assert_eq!(run.session.snapshot().status(), Status::Idle);
+    run.session.stop(Duration::from_millis(100));
+}
+
+#[test]
 fn a_remote_control_another_app_holds_is_told_apart_from_no_connection() {
     use ide_codex::remote::Failure;
     use ide_codex::test_server::CodexLog;

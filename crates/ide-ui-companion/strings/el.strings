@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Το αποθετήριο δεν έχει remote.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Το τερματικό δεν είναι πια ανοιχτό στο Mac.";
 "Das kann diese App auf dem Mac nicht." = "Αυτή η εφαρμογή στο Mac δεν μπορεί να το κάνει αυτό.";
+"Das sind zu viele Tasten auf einmal." = "Είναι πάρα πολλά πλήκτρα μαζί.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "Το iPhone δεν δημιουργεί αρχεία για κλειδιά και διαπιστευτήρια.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Δεν έχετε ακόμη εμπιστευτεί τον φάκελο στο Mac.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Το σημείο ελέγχου δεν υπάρχει πια στο Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Ο φάκελος είναι κενός.";
 "Der Pfad liegt außerhalb des Projekts." = "Η διαδρομή βρίσκεται εκτός του έργου.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Η κατάσταση άλλαξε στο Mac. Φορτώστε ξανά.";
+"Der Text darf keine Steuerzeichen enthalten." = "Το κείμενο δεν επιτρέπεται να περιέχει χαρακτήρες ελέγχου.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Το κείμενο είναι πολύ μεγάλο για αρχείο από το iPhone.";
 "Der Thread hat noch keine Checkpoints." = "Το νήμα δεν έχει ακόμη σημεία ελέγχου.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Ο απομακρυσμένος χώρος εργασίας δεν επιτρέπεται ακόμη να εκτελεί τίποτα στον διακομιστή.";

@@ -12,11 +12,14 @@ workspace = true
 
 [dependencies]
 ide-companion = { path = "../ide-companion" }
+ide-keys.workspace = true
+ide-vt.workspace = true
 ide-wire-net = { path = "../ide-wire-net" }
 ide-workspace-hack.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 splat-i18n.workspace = true
+unicode-width = "0.2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 base64.workspace = true

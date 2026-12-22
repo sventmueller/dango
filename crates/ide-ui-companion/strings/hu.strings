@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "A tárolónak nincs távoli tárolója.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "A terminál már nincs megnyitva a Mac gépen.";
 "Das kann diese App auf dem Mac nicht." = "Ez a Macen futó app erre nem képes.";
+"Das sind zu viele Tasten auf einmal." = "Ez túl sok billentyű egyszerre.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "Az iPhone nem hoz létre fájlokat kulcsokhoz és hitelesítő adatokhoz.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "A mappában még nem bíznak meg a Mac gépen.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "A visszaállítási pont már nem létezik a Mac gépen.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "A mappa üres.";
 "Der Pfad liegt außerhalb des Projekts." = "Az elérési út a projekten kívül esik.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Az állapot megváltozott a Mac gépen. Kérjük, töltse újra.";
+"Der Text darf keine Steuerzeichen enthalten." = "A szöveg nem tartalmazhat vezérlőkaraktereket.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "A szöveg túl hosszú egy iPhone-ról létrehozott fájlhoz.";
 "Der Thread hat noch keine Checkpoints." = "A szálnak még nincs visszaállítási pontja.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "A távoli munkaterület még nem futtathat semmit a kiszolgálón.";

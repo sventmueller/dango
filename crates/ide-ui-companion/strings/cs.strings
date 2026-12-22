@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Repozitář nemá žádný vzdálený repozitář.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminál už není na Macu otevřený.";
 "Das kann diese App auf dem Mac nicht." = "Tohle tato aplikace na Macu neumí.";
+"Das sind zu viele Tasten auf einmal." = "To je příliš mnoho kláves najednou.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "Soubory pro klíče a přístupové údaje iPhone nevytváří.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Složce na Macu ještě nedůvěřujete.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Kontrolní bod už na Macu neexistuje.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Složka je prázdná.";
 "Der Pfad liegt außerhalb des Projekts." = "Cesta leží mimo projekt.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Stav se na Macu změnil. Načtěte znovu.";
+"Der Text darf keine Steuerzeichen enthalten." = "Text nesmí obsahovat řídicí znaky.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Text je příliš dlouhý pro soubor z iPhonu.";
 "Der Thread hat noch keine Checkpoints." = "Vlákno zatím nemá žádné kontrolní body.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Vzdálený pracovní prostor zatím nesmí na serveru nic spouštět.";

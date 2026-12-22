@@ -95,7 +95,13 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
     let remote = crate::direct::server_of(workspace);
     let terminal = RcBlock::new(move |_: NonNull<UIAlertAction>| {
         if let Some(from) = weak.load() {
-            ask_terminal(&from, &workspace_id, remote.clone(), demo);
+            ask_terminal(
+                &from,
+                from.as_super().as_super(),
+                &workspace_id,
+                remote.as_deref(),
+                demo,
+            );
         }
     });
     let new_terminal = UIAlertAction::actionWithTitle_style_handler(
@@ -346,15 +352,21 @@ fn refused(from: &SessionsController, workspace: String, demo: bool, text: Strin
     from.presentViewController_animated_completion(&alert, true, None);
 }
 
-/// Asks for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac, or on
+/// Asks on `front` for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac, or on
 /// the server `remote` it runs on, and then shows it (E259).
-fn ask_terminal(from: &SessionsController, workspace: &str, remote: Option<String>, demo: bool) {
-    let weak = Weak::from(from);
+pub(crate) fn ask_terminal(
+    from: &SessionsController,
+    front: &objc2_ui_kit::UIViewController,
+    workspace: &str,
+    remote: Option<&str>,
+    demo: bool,
+) {
+    let (weak, front_weak) = (Weak::from(from), Weak::from(front));
     let workspace = workspace.to_owned();
     crate::screen::ask_line(
-        from.as_super().as_super(),
+        front,
         t("Neues Terminal"),
-        &match remote.as_deref() {
+        &match remote {
             Some(server) => tf("Öffnet sich auf {} im Ordner des Projekts.", &[server]),
             None => t("Öffnet sich auf dem Mac im Ordner des Projekts.").to_owned(),
         },
@@ -367,27 +379,25 @@ fn ask_terminal(from: &SessionsController, workspace: &str, remote: Option<Strin
                 workspace: workspace.clone(),
                 command,
             };
-            let back = Weak::from(&*from);
-            let remote = remote.clone();
-            remote::ask(from.mtm(), action, demo, move |mtm, answer| {
-                let Some(from) = back.load() else { return };
+            let (back, front) = (Weak::from(&*from), front_weak.clone());
+            remote::ask(from.mtm(), action, demo, move |_, answer| {
+                let (Some(from), Some(front)) = (back.load(), front.load()) else {
+                    return;
+                };
                 match answer {
                     Ok(Detail::Text(TextTail {
                         session: Some(session),
                         title,
                         ..
                     })) => {
-                        let screen = crate::terminal::controller(mtm, &session, &title, remote.as_deref(), demo);
-                        if let Some(navigation) = from.navigationController() {
-                            navigation.pushViewController_animated(&screen, true);
-                        }
+                        from.show_terminal(&session, &title, true);
                     }
                     Ok(_) => ui_helpers::alert(
-                        from.as_super().as_super(),
+                        &front,
                         t("Terminal nicht geöffnet"),
                         t("Die Antwort des Macs ließ sich nicht lesen."),
                     ),
-                    Err(why) => ui_helpers::alert(from.as_super().as_super(), t("Terminal nicht geöffnet"), &why),
+                    Err(why) => ui_helpers::alert(&front, t("Terminal nicht geöffnet"), &why),
                 }
             });
         },

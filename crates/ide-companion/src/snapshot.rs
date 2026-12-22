@@ -30,6 +30,9 @@ pub struct Snapshot {
     /// The Mac takes `Watch` and writes agent threads only for the sessions an iPhone watches (E277).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub watch: bool,
+    /// The server takes [`crate::Action::TypeKeys`] and [`crate::Action::TypeText`] (E501).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub types: bool,
     /// What kind of machine wrote it; older snapshots are all from Macs.
     #[serde(
         default,
@@ -162,7 +165,9 @@ impl Publication {
 pub struct Abilities {
     /// The prefixes of the Macs that read encrypted twins.
     sealing: Vec<String>,
-    /// Every active Mac does, and there is one.
+    /// The prefixes of those that take single keys and texts for a terminal (E501).
+    typing: Vec<String>,
+    /// Every active Mac reads encrypted twins, and there is one.
     all_seal: bool,
     /// Every active Mac takes `Watch`, and there is one.
     all_watch: bool,
@@ -178,6 +183,10 @@ impl Abilities {
                 .filter(|snapshot| snapshot.sealed)
                 .filter_map(prefix)
                 .collect(),
+            typing: (snapshots.0.iter())
+                .filter(|snapshot| snapshot.types)
+                .filter_map(prefix)
+                .collect(),
             all_seal: all(|snapshot| snapshot.sealed),
             all_watch: all(|snapshot| snapshot.watch),
         }
@@ -188,7 +197,12 @@ impl Abilities {
         self.sealing.iter().any(|prefix| prefix == mac_prefix(id))
     }
 
-    /// Whether every active Mac does, as a record all of them read needs.
+    /// Whether the Mac that session id `id` belongs to takes [`crate::Action::TypeKeys`] and [`crate::Action::TypeText`].
+    pub fn types(&self, id: &str) -> bool {
+        self.typing.iter().any(|prefix| prefix == mac_prefix(id))
+    }
+
+    /// Whether every active Mac reads them, as a record all of them read needs.
     pub fn seal_all(&self) -> bool {
         self.all_seal
     }
@@ -332,6 +346,13 @@ mod tests {
         assert!(Abilities::of(&Snapshots(vec![on("mac1", true)])).seal_all());
         assert!(!Abilities::default().seal_all());
         assert!(!abilities.watch());
+        assert!(!abilities.types("mac1-1.2-7"));
+        let typing = Snapshot {
+            types: true,
+            ..on("mac1", false)
+        };
+        let abilities = Abilities::of(&Snapshots(vec![typing, on("mac2", false)]));
+        assert!(abilities.types("mac1-1.2-7") && !abilities.types("mac2-1.2-7"));
         let watching = Snapshot {
             watch: true,
             ..on("mac1", true)

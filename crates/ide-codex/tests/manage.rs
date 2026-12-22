@@ -321,7 +321,7 @@ fn the_new_calls_send_what_the_schema_defines_and_read_the_answers_into_their_ty
     let profiles = answer(run.session.permission_profiles()).unwrap();
     assert_eq!(profiles.len(), 3, "both pages");
     let apps = answer(run.session.apps()).unwrap();
-    assert_eq!(apps.len(), 2, "both pages");
+    assert_eq!(apps.iter().filter(|app| app.is_accessible).count(), 2, "both pages");
     let features = answer(run.session.experimental_features()).unwrap();
     assert_eq!(features.len(), 3);
     let set = answer(run.session.set_experimental_feature("js_repl", true)).unwrap();

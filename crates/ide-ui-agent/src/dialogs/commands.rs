@@ -62,6 +62,7 @@ fn canonical(name: &str, route: Route) -> &str {
         "login" => "logout",
         "feedback" => "bug",
         "side" if route == Route::Codex => "btw",
+        "memories" if route == Route::Codex => "memory",
         "ps" | "stop" | "subagents" if route == Route::Codex => "tasks",
         other => other,
     }
@@ -109,10 +110,16 @@ fn offered_overlays(route: Route, acp: Option<&ide_thread::Capabilities>) -> Vec
         "btw",
         "resume",
     ];
+    let without_styles = || {
+        ALL.into_iter()
+            .filter(|name| *name != "output-style")
+            .collect::<Vec<_>>()
+    };
     match route {
-        Route::Claude | Route::OpenCode => ALL.to_vec(),
+        Route::Claude => ALL.to_vec(),
+        Route::OpenCode => without_styles(),
         Route::Codex => {
-            let mut names = ALL.to_vec();
+            let mut names = without_styles();
             names.extend(["review", "goal", "apps", "experimental"]);
             names
         }
@@ -417,6 +424,17 @@ mod tests {
         assert_eq!(codex("/plugin"), dialog(Dialog::Plugins, ""));
         assert_eq!(codex("/login"), dialog(Dialog::Account, ""));
         assert_eq!(codex("/feedback"), dialog(Dialog::Feedback, ""));
+    }
+
+    #[test]
+    fn only_claude_offers_output_styles_in_the_menu() {
+        let offers = |route| {
+            menu(route, None, Vec::new())
+                .iter()
+                .any(|(name, _)| name == "output-style")
+        };
+        assert!(offers(Route::Claude));
+        assert!(!offers(Route::Codex) && !offers(Route::OpenCode));
     }
 
     #[test]

@@ -350,6 +350,11 @@ fn kept_file() -> Option<PathBuf> {
 
 /// The image of the JPEG file at `path`, scaled down for a thumbnail.
 pub(super) fn picture(path: &Path) -> Option<Retained<UIImage>> {
+    thumbnail(path, TILE)
+}
+
+/// The image of the file at `path`, scaled down for a square of `side` points.
+pub(super) fn thumbnail(path: &Path, side: CGFloat) -> Option<Retained<UIImage>> {
     let image = UIImage::imageWithContentsOfFile(&ns(&path.to_string_lossy()))?;
     // SAFETY: reading the size of a valid image.
     let size = unsafe { image.size() };
@@ -357,7 +362,7 @@ pub(super) fn picture(path: &Path) -> Option<Retained<UIImage>> {
     if short <= 0.0 {
         return None;
     }
-    let scale = (TILE * 3.0 / short).min(1.0);
+    let scale = (side * 3.0 / short).min(1.0);
     image
         .imageByPreparingThumbnailOfSize(CGSize {
             width: (size.width * scale).round(),

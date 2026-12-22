@@ -1,7 +1,7 @@
 //! Which server's ids start with what: such a prefix belongs to the server whose certificate a Mac's hand-over names for
 //! it, never to whoever says it first, so no server takes another one's place in the list.
 
-use ide_companion::{Grant, KeyGrant, Snapshot, from_json, granted_fingerprint, mac_prefix, tailnet_only};
+use ide_companion::{Grant, KeyGrant, Snapshot, from_json, granted_fingerprint, handed_only, mac_prefix};
 use serde::{Deserialize, Serialize};
 
 use super::Server;
@@ -38,7 +38,7 @@ impl Handed {
         (said == fingerprint).then(|| Handed {
             fingerprint,
             prefix,
-            addresses: tailnet_only(addresses),
+            addresses: handed_only(addresses),
         })
     }
 

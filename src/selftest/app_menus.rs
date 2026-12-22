@@ -169,10 +169,7 @@ fn recent(mtm: MainThreadMarker) {
         format!("{:?}", titles(&menu)),
     );
     handed(mtm, &delegate, &a, &b);
-    helpers::wait_until(
-        move || NSApplication::sharedApplication(mtm).modalWindow().is_none(),
-        |_| install(),
-    );
+    helpers::wait_until(helpers::no_alert, |_| install());
 }
 
 /// Folders and files handed to the app, as the Finder or the terminal command hand them, and a click on the Dock icon.

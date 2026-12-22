@@ -882,7 +882,9 @@ impl BrowserView {
         let proceed =
             failure == Failure::Insecure && url.as_deref().is_some_and(|url| trust::can_accept(self.browser(), url));
         parts.failure.show(&failure, url.as_deref(), proceed);
-        if let Some(web) = self.live_web() {
+        let web = self.live_web();
+        let focused = web.as_ref().is_some_and(|web| holds_focus(web));
+        if let Some(web) = web {
             web.setHidden(true);
         }
         if let Some(url) = url {
@@ -890,6 +892,10 @@ impl BrowserView {
         }
         *self.ivars().failure.borrow_mut() = Some(failure);
         self.refresh();
+        // AppKit hands the focus of a view that hides to the next one in the window, such as the commit message.
+        if focused {
+            self.focus_address();
+        }
     }
 
     fn hide_failure(&self) {
@@ -948,4 +954,14 @@ impl BrowserView {
             *self.ivars().title.borrow_mut() = title;
         }
     }
+}
+
+/// Whether the keyboard focus of `view`'s window is in `view`.
+fn holds_focus(view: &NSView) -> bool {
+    let focus = view.window().and_then(|window| window.firstResponder());
+    focus.is_some_and(|focus| {
+        focus
+            .downcast_ref::<NSView>()
+            .is_some_and(|focus| focus.isDescendantOf(view))
+    })
 }

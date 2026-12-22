@@ -16,7 +16,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     backend.features(Box::new(answer(
         tab.mtm,
         open,
@@ -37,7 +37,7 @@ fn show(tab: &AgentTab, open: &Open, features: &Features) {
         views.push(rows::text(mtm, t("Keine experimentellen Funktionen.")));
     }
     for feature in &features.features {
-        let text = rows::lines(
+        let text = rows::entry(
             mtm,
             rows::BESIDE_ONE,
             &feature.shown,
@@ -56,7 +56,7 @@ fn show(tab: &AgentTab, open: &Open, features: &Features) {
                 super::change(tab, move |backend, done| backend.set_feature(&switched, on, done));
             },
         );
-        views.push(ui::view(&ui::row(mtm, 8.0, &[&text, &ui::spacer(mtm), &switch])));
+        views.push(rows::beside(mtm, &[&text, &ui::spacer(mtm), &switch]));
     }
     open.frame.set_rows(&views);
 }

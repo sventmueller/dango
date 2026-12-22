@@ -99,6 +99,9 @@ mod tests {
         let items = input(&message, true, &remote);
         assert_eq!(items[2]["text"], "a.rs:2-3\n```\ntwo\nthree\n```");
         assert_eq!(items[3]["text"], "See /srv/app/missing.rs.");
-        assert_eq!(remote.open_params(crate::TESTED)["cwd"], "/srv/app");
+        assert_eq!(
+            remote.open_params(crate::TESTED, remote.resume.as_deref())["cwd"],
+            "/srv/app"
+        );
     }
 }

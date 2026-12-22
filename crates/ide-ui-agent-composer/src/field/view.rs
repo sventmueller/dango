@@ -69,6 +69,20 @@ define_class!(
             resigned
         }
 
+        /// A view that leaves its place, as when its pane is split, loses the focus without resigning it.
+        #[unsafe(method(viewDidMoveToWindow))]
+        fn view_did_move_to_window(&self) {
+            // SAFETY: The overridden method, which takes nothing.
+            let () = unsafe { msg_send![super(self), viewDidMoveToWindow] };
+            guarded((), || {
+                if let Some(field) = self.field()
+                    && !field.has_focus()
+                {
+                    field.focused(false);
+                }
+            });
+        }
+
         #[unsafe(method(paste:))]
         fn paste(&self, sender: Option<&AnyObject>) {
             let pasteboard = NSPasteboard::generalPasteboard();

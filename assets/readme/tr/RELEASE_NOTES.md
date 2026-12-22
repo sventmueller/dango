@@ -1,3 +1,9 @@
-- Dango sunucusu aynı anda hizmet verdiği bağlantı sayısını sınırlıyor; böylece hatalı bir istemci artık onu aşırı yükleyemiyor.
-- Art arda gelen çok sayıda değişiklik, sunucuda birikmek yerine iCloud üzerinden iPhone’a giderken birleştiriliyor.
-- Bunun dışında bu sürüm kod üzerinde iç çalışmadan oluşuyor: Dango eskisi gibi çalışıyor.
+- iPhone’daki terminaller artık canlı: renkli, fark edilir gecikme olmadan, oklar, Return ve Esc için bir tuş çubuğu ve uzun metinler için bir alanla. Mac’inize veya sunucunuza doğrudan ulaşılamıyorsa Mac’e giden girdiler iCloud üzerinden gecikmeli iletilir.
+- iPhone, Tailscale olmadan da kendi ağınızda doğrudan bağlanabilir. Ayarlarda “Yerel Ağda da” seçeneğini açana kadar kapalıdır; yalnızca eşlenmiş aygıtlar girebilir.
+- Ekran görüntüleri ve okunan görüntü dosyaları gibi araçların döndürdüğü resimler, Mac ve iPhone’da kartlarının altında görünür ve büyük açılır. iPhone, gönderdiğiniz fotoğrafları ve alt ajanların resimlerini de gösterir.
+- İzinler, MCP sunucuları, hook’lar, skill’ler ve eklentiler gibi ajan pencereleri ortak ve daha anlaşılır bir düzen kullanır; onaylar ait oldukları pencerede görünür.
+- Codex gerçekte çalıştığı izinleri gösterir, kaydedilmemiş metni kaydederek çıkmak artık takılmaz ve sunucu, gizli bilgiler içerebilen terminal ortam değişkenlerinizi artık diske yazmaz.
+- Sekmeler yeniden başlatmadan sonra sırasını korur, geri yüklenen terminaller artık iki kez görünmez ve klasörü kaybolan bir çalışma alanı artık art arda pencere açmaz. Bölünmüş bir bölmedeki çok sayıda sekme, pencereyi genişletmek yerine kaydırılır.
+- ⌘Esc, düzenleyici ile öndeki ajanın girişi arasında güvenilir biçimde geçiş yapar.
+- Arka plandaki çalışma alanları daha az bellek kullanır ve yüklü uygulama diskte daha az yer kaplar.
+- Forgejo, Gitea, GitHub ve GitLab ile CI, uzak depolarınız bir SSH takma adı kullandığında da çalışır: ayarlarda “API sunucusu” altına gerçek adı girin.

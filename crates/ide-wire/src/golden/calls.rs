@@ -2,7 +2,7 @@ use serde_json::{Map, Value, json};
 
 use super::samples;
 use crate::{
-    Allowance, Call, Capabilities, ClientKind, Content, DeviceKind, Earlier, Hello, KnownTab, Limits, Listen,
+    Allowance, Call, Capabilities, ClientKind, Content, DeviceKind, Earlier, Frames, Hello, KnownTab, Limits, Listen,
     NetworkSettings, NewTab, NewWorkspace, Opening, Protocols, TabKind, TerminalProgram, TerminalSpec,
 };
 
@@ -98,6 +98,22 @@ fn known_tab() -> KnownTab {
     }
 }
 
+/// Samples of calls with a field that is left out where it has its default.
+pub(super) fn optional() -> Vec<(&'static str, Call)> {
+    let framed = Call::Attach {
+        id: 12,
+        columns: 48,
+        rows: 30,
+        frames: Some(Frames { history_bytes: 262_144 }),
+    };
+    let local = Call::SetNetwork(NetworkSettings {
+        listen: Listen::Automatic,
+        port: 7419,
+        local_network: true,
+    });
+    vec![("attach_framed", framed), ("set_network_local", local)]
+}
+
 /// A sample of every call.
 pub(super) fn samples() -> Vec<(&'static str, Call)> {
     samples!(Call {
@@ -115,7 +131,12 @@ pub(super) fn samples() -> Vec<(&'static str, Call)> {
             spec: spec(),
             once: "1797684033200-81c6".into(),
         },
-        "attach": Call::Attach { .. } => Call::Attach { id: 12, columns: 120, rows: 40 },
+        "attach": Call::Attach { .. } => Call::Attach {
+            id: 12,
+            columns: 120,
+            rows: 40,
+            frames: None,
+        },
         "resize": Call::Resize { .. } => Call::Resize { id: 12, columns: 100, rows: 30 },
         "close_terminal": Call::CloseTerminal { .. } => Call::CloseTerminal { id: 12 },
         "session_list": Call::SessionList => Call::SessionList,
@@ -175,7 +196,11 @@ pub(super) fn samples() -> Vec<(&'static str, Call)> {
         },
         "revoke_device": Call::RevokeDevice { .. } => Call::RevokeDevice { id: "d-1".into() },
         "network": Call::Network => Call::Network,
-        "set_network": Call::SetNetwork(_) => Call::SetNetwork(NetworkSettings { listen: Listen::Off, port: 7419 }),
+        "set_network": Call::SetNetwork(_) => Call::SetNetwork(NetworkSettings {
+            listen: Listen::Off,
+            port: 7419,
+            local_network: false,
+        }),
         "addon": Call::Addon { .. } => Call::Addon {
             addon: "org.example.weather".into(),
             call: content(&json!({"method": "today", "params": {"city": "Bern"}})),

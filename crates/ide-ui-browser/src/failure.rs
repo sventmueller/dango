@@ -6,7 +6,7 @@ use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
     NSBezelStyle, NSButton, NSColor, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSStackView,
-    NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSStackViewGravity, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSError;
 use splat_i18n::{t, tf};
@@ -179,8 +179,9 @@ impl FailurePage {
         let buttons = NSStackView::new(mtm);
         buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         buttons.setSpacing(ide_ui_common::style::space::L);
-        buttons.addArrangedSubview(&retry);
-        buttons.addArrangedSubview(&proceed);
+        // Arranged views stand at the leading end of the row, which is as wide as the text.
+        buttons.addView_inGravity(&retry, NSStackViewGravity::Center);
+        buttons.addView_inGravity(&proceed, NSStackViewGravity::Center);
         let stack = NSStackView::new(mtm);
         stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
         stack.setAlignment(NSLayoutAttribute::CenterX);

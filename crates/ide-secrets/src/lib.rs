@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 mod bounded;
+mod once;
 mod remembered;
 mod turns;
 
@@ -26,6 +27,7 @@ use ide_core::LockIgnoringPoison;
 use zeroize::Zeroizing;
 
 pub use bounded::{Bounded, Read, keychain_lane};
+pub use once::Once;
 pub use remembered::Remembered;
 pub use turns::{Turn, Turns};
 

@@ -2,6 +2,7 @@
 
 mod message;
 mod notice;
+mod picture;
 mod request;
 mod task;
 mod tool;
@@ -17,6 +18,8 @@ use ide_core::unknown::{Unknown, keeps_unknown};
 
 pub use message::*;
 pub use notice::*;
+pub use picture::Picture;
+pub(crate) use picture::kept as kept_pictures;
 pub use request::*;
 pub use task::*;
 pub use tool::*;

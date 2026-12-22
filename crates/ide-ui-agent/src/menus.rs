@@ -197,7 +197,7 @@ impl Menus {
         }
         let menu = NSMenu::new(tab.mtm);
         menu.setAutoenablesItems(false);
-        let (models, efforts, current, effort) = {
+        let (models, efforts, current, checked, effort) = {
             let state = tab.state.borrow();
             let current = state
                 .thread()
@@ -209,9 +209,12 @@ impl Menus {
                 .iter()
                 .map(|m| (m.value.clone(), m.name.clone(), m.description.clone()))
                 .collect();
-            let supported = known
-                .iter()
-                .find(|m| Some(&m.value) == current.as_ref())
+            let checked = current.as_deref().and_then(|current| {
+                let values: Vec<&str> = known.iter().map(|m| m.value.as_str()).collect();
+                running_choice(&values, current)
+            });
+            let supported = checked
+                .map(|at| &known[at])
                 .map(|m| m.efforts.clone())
                 .filter(|l| !l.is_empty())
                 .unwrap_or_else(|| ["low", "medium", "high", "xhigh", "max"].map(str::to_string).to_vec());
@@ -220,7 +223,7 @@ impl Menus {
                 .effort()
                 .map(str::to_string)
                 .or_else(|| state.picks().effort().map(str::to_string));
-            (models, supported, current, effort)
+            (models, supported, current, checked, effort)
         };
         let heading = menu_item(tab, &menu, t("Modell"), sel!(ideAgentPickModel:), -1);
         heading.setEnabled(false);
@@ -232,9 +235,14 @@ impl Menus {
             entry.setEnabled(false);
         }
         for (n, (value, name, description)) in models.iter().enumerate() {
-            let entry = menu_item(tab, &menu, name, sel!(ideAgentPickModel:), index_tag(n));
+            let shown = if value == "default" && name.starts_with("Default") {
+                t("Standard (empfohlen)")
+            } else {
+                name
+            };
+            let entry = menu_item(tab, &menu, shown, sel!(ideAgentPickModel:), index_tag(n));
             entry.setToolTip(Some(&ns(description)));
-            if Some(value) == current.as_ref() {
+            if Some(n) == checked {
                 entry.setState(objc2_app_kit::NSControlStateValueOn);
             }
         }
@@ -572,5 +580,34 @@ impl Menus {
                     .collect()
             })
             .unwrap_or_default()
+    }
+}
+
+/// The place among the menu's `values` of the model `current` the session runs: the CLI offers aliases such as `opus`
+/// and reports the model behind one, such as `claude-opus-5-6`; a model none names is the one `default` stands for.
+fn running_choice(values: &[&str], current: &str) -> Option<usize> {
+    let at = |wanted: &dyn Fn(&str) -> bool| values.iter().position(|value| wanted(value));
+    let bare = |name: &str| name.split('[').next().unwrap_or_default().to_string();
+    let long = |name: &str| name.contains("[1m]");
+    let family = |value: &str| bare(current).split('-').any(|part| part == bare(value));
+    at(&|value| value == current)
+        .or_else(|| at(&|value| family(value) && long(value) == long(current)))
+        .or_else(|| at(&|value| family(value)))
+        .or_else(|| at(&|value| value == "default"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::running_choice;
+
+    #[test]
+    fn the_menu_marks_the_alias_behind_which_the_running_model_stands() {
+        let values = ["default", "opus", "opus[1m]", "sonnet", "claude-haiku-5-5"];
+        assert_eq!(running_choice(&values, "sonnet"), Some(3));
+        assert_eq!(running_choice(&values, "claude-opus-5-6"), Some(1));
+        assert_eq!(running_choice(&values, "claude-opus-5-6[1m]"), Some(2));
+        assert_eq!(running_choice(&values, "claude-haiku-5-5"), Some(4));
+        assert_eq!(running_choice(&["default", "sonnet"], "claude-opus-5-6"), Some(0));
+        assert_eq!(running_choice(&["sonnet"], "claude-opus-5-6"), None);
     }
 }

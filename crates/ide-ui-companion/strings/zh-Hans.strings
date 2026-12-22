@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "仓库没有远程仓库。";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "终端在 Mac 上已不再打开。";
 "Das kann diese App auf dem Mac nicht." = "Mac 上的这个 App 无法执行此操作。";
+"Das sind zu viele Tasten auf einmal." = "一次发送的按键过多。";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone 不会创建用于密钥和凭证的文件。";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "该文件夹在 Mac 上尚未被信任。";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "该检查点在 Mac 上已不存在。";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "文件夹为空。";
 "Der Pfad liegt außerhalb des Projekts." = "路径位于项目之外。";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Mac 上的状态已更改。请重新加载。";
+"Der Text darf keine Steuerzeichen enthalten." = "文本不能包含控制字符。";
 "Der Text ist zu lang für eine Datei vom iPhone." = "文本太长，无法作为来自 iPhone 的文件。";
 "Der Thread hat noch keine Checkpoints." = "该对话还没有检查点。";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "远程工作区暂时还不能在服务器上执行任何内容。";

@@ -17,7 +17,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage, rest: &str
     if !super::needs_session(tab, open, backend) {
         return;
     }
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     if !rest.is_empty() {
         let set = answer(tab.mtm, open, |tab, open, result: Result<(), Explained>| match result {
             Ok(()) => tab.overlays.refill(tab),
@@ -77,9 +77,9 @@ fn buttons(tab: &AgentTab, open: &Open, goal: Option<&Goal>) -> Vec<Retained<NSV
         buttons.push(ui::view(&button));
     }
     let clear = rows::button(mtm, open, t("Ziel löschen"), |tab| {
-        if rows::confirm(tab.mtm, t("Ziel löschen?"), t("Löschen")) {
+        rows::confirm(tab, t("Ziel löschen?"), t("Löschen"), |tab| {
             super::change(tab, |backend, done| backend.clear_goal(done));
-        }
+        });
     });
     buttons.push(ui::view(&clear));
     buttons

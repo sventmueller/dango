@@ -233,7 +233,16 @@ pub struct Tab {
 pub enum Start {
     /// An `ide_session::PortableLaunch`, without the environment and the thread a client sent with it.
     Agent(serde_json::Value),
-    Terminal(ide_wire::TerminalSpec),
+    /// Kept without its environment, which holds the user's secrets; started again it gets the server's login shell's.
+    Terminal(#[serde(serialize_with = "without_environment")] ide_wire::TerminalSpec),
+}
+
+fn without_environment<S: serde::Serializer>(spec: &ide_wire::TerminalSpec, serializer: S) -> Result<S::Ok, S::Error> {
+    let kept = ide_wire::TerminalSpec {
+        env: Vec::new(),
+        ..spec.clone()
+    };
+    kept.serialize(serializer)
 }
 
 /// What the client that shows a tab says of it.

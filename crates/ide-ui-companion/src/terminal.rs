@@ -1,7 +1,7 @@
-//! A terminal's last lines for the iPhone, stopping what it runs (E253), and a line typed into it or a new terminal
-//! that runs a command (E259).
+//! A terminal's last lines for the iPhone, stopping what it runs (E253), a line, keys or a text typed into it
+//! (E259, E501) and a new terminal that runs a command.
 
-use ide_companion::{Detail, TERMINAL_LINES, TextTail};
+use ide_companion::{Action, Detail, TERMINAL_LINES, TextTail, Typing, Unfit};
 use ide_core::explain::Explained;
 use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
@@ -82,6 +82,11 @@ fn refusal(text: &str, seen: Option<&str>, now: Option<&str>) -> Option<&'static
     if text.chars().any(|c| c.is_control() && c != '\t') {
         return Some(t("Die Zeile darf keine Zeilenumbrüche oder Steuerzeichen enthalten."));
     }
+    moved_on(seen, now)
+}
+
+/// Why nothing may be typed into a terminal running `now` when the iPhone saw it run `seen`, if it may not.
+fn moved_on(seen: Option<&str>, now: Option<&str>) -> Option<&'static str> {
     match (seen, now) {
         (None, None) => None,
         (None, Some(_)) => Some(t("Im Terminal läuft gerade ein Befehl.")),
@@ -105,6 +110,35 @@ pub(super) fn type_line(cx: &State, prefix: &str, session: &str, text: &str, see
     }
     let line = format!("{text}\r").into_bytes();
     let sent = live(workspace, tab).and_then(|view| view.with_session(|s| s.type_bytes(line)));
+    answer.done(sent.ok_or_else(|| Explained(gone().to_owned())));
+}
+
+/// Types what `action`, an [`Action::TypeKeys`] or an [`Action::TypeText`], says.
+pub(super) fn carry_out(cx: &State, prefix: &str, action: &Action, answer: Answer) {
+    if let Some(typing) = action.typing() {
+        type_into(cx, prefix, typing, answer);
+    }
+}
+
+/// Presses the keys or pastes the text of `typing` in terminal `session`, under the conditions of [`type_line`].
+fn type_into(cx: &State, prefix: &str, (session, typing, seen): (&str, Typing<'_>, Option<&str>), answer: Answer) {
+    let Some((workspace, tab, _)) = find(cx, prefix, session) else {
+        return answer.refuse(gone());
+    };
+    if !runs(workspace) {
+        return answer.refuse(not_trusted());
+    }
+    if let Err(unfit) = typing.check() {
+        return answer.refuse(match unfit {
+            Unfit::TooManyKeys => t("Das sind zu viele Tasten auf einmal."),
+            Unfit::ControlCharacters => t("Der Text darf keine Steuerzeichen enthalten."),
+        });
+    }
+    if let Some(why) = moved_on(seen, running_of(workspace, tab).as_deref()) {
+        return answer.refuse(why);
+    }
+    let sent =
+        live(workspace, tab).and_then(|view| view.with_session(|s| s.type_bytes(typing.bytes(&s.input_modes()))));
     answer.done(sent.ok_or_else(|| Explained(gone().to_owned())));
 }
 
@@ -203,6 +237,45 @@ mod tests {
         );
         stage.runs_untrusted();
         assert_eq!(typed(format!("{untrusted}-3"), "ls", None), refused(gone()));
+    }
+
+    #[test]
+    fn keys_and_texts_go_only_where_a_line_would() {
+        use ide_companion::{MOST_KEYS, TypedKey};
+        let stage = stage(vec![
+            Room::new(1, None).terminal(8, "claude", Some("claude")),
+            Room::new(2, None).untrusted().terminal(3, "sh", None),
+        ]);
+        let (cx, _) = stage.linked("mac");
+        let (trusted, untrusted) = (id_of(&cx, "mac", 1), id_of(&cx, "mac", 2));
+        let typed = |session: String, typing: Typing<'_>, seen: Option<&str>| {
+            let (sent, got) = answer();
+            type_into(&cx, "mac", (&session, typing, seen), sent);
+            got.try_recv().ok().map(|forwarded| forwarded.outcome)
+        };
+        let refused = |why: &str| Some(Outcome::Refused(why.to_owned()));
+        let up = Typing::Keys(&[TypedKey::Up]);
+        let text = |text| Typing::Text { text, enter: true };
+        assert_eq!(typed(format!("{trusted}-9"), up, None), refused(gone()));
+        assert_eq!(typed(format!("{untrusted}-3"), up, None), refused(not_trusted()));
+        let claude = || format!("{trusted}-8");
+        assert_eq!(
+            typed(claude(), text("a\nb"), None),
+            refused(t("Im Terminal läuft gerade ein Befehl."))
+        );
+        assert_eq!(
+            typed(claude(), text("a\u{1b}[A"), Some("claude")),
+            refused(t("Der Text darf keine Steuerzeichen enthalten."))
+        );
+        assert_eq!(
+            typed(claude(), Typing::Keys(&[TypedKey::Up; MOST_KEYS + 1]), Some("claude")),
+            refused(t("Das sind zu viele Tasten auf einmal."))
+        );
+        assert_eq!(
+            typed(claude(), text("a\nb"), Some("claude")),
+            refused(gone()),
+            "the text fits, but the terminal has no view to take it"
+        );
     }
 
     #[test]

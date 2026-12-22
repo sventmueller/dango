@@ -484,6 +484,11 @@ pub fn spawn_options(view: &TerminalView) -> Options {
     view.ivars().process.options(view)
 }
 
+/// The server no longer has the terminal `view` would join, so it starts as a new one does.
+pub fn lost_terminal(view: &TerminalView) {
+    view.ivars().process.rejoin.set(None);
+}
+
 /// The server's terminal `view` joins when it starts, as a restored one does.
 pub fn rejoins(view: &TerminalView) -> Option<u64> {
     view.ivars().process.rejoins()

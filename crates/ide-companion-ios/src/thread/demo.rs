@@ -1,17 +1,20 @@
 //! The demo's prompt rows, as `cargo xtask companion --demo -- -rows` pictures them: a prompt in each state of its
-//! row and a line that arrived with an own photo (E412, E413); `-unreachable` adds why the last read failed (E419).
+//! row and a line that arrived with an own photo (E412, E413); `-unreachable` adds why the last read failed (E419),
+//! and `-pictures` scrolls to the tools' pictures and opens the first under `-pictures open` (E507).
 
 use std::ptr::NonNull;
+use std::time::Duration;
 
 use block2::RcBlock;
 use ide_companion::prompts::Unsent;
 use ide_companion::{Demo, Line, Role, ThreadView, with_images};
-use objc2::rc::Retained;
-use objc2::{AnyThread, DefinedClass};
+use objc2::rc::{Retained, Weak};
+use objc2::{AnyThread, DefinedClass, MainThreadOnly};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSIndexPath;
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIBezierPath, UIColor, UIGraphicsImageRenderer, UIGraphicsImageRendererContext, UIImage,
+    UITableViewScrollPosition,
 };
 use splat_i18n::t;
 
@@ -21,6 +24,9 @@ use crate::link;
 
 const PHOTO_COMMAND: &str = "demo-photo";
 const ROWS: &str = "-rows";
+const PICTURES: &str = "-pictures";
+/// How long the demo's thread takes to lay out and its pictures to come.
+const SETTLES: Duration = Duration::from_secs(2);
 
 fn argument(name: &str) -> Option<Option<String>> {
     let arguments: Vec<String> = std::env::args().collect();
@@ -49,9 +55,36 @@ impl ThreadController {
                 tool: None,
                 streaming: false,
                 command: Some(PHOTO_COMMAND.into()),
+                pictures: 0,
+                below: Vec::new(),
             });
         }
         Some(view)
+    }
+
+    /// Scrolls to the tools' pictures under `-pictures`, and opens the first under `-pictures open`.
+    pub(super) fn demo_pictures(&self) {
+        let Some(open) = argument(PICTURES) else { return };
+        let weak = Weak::from(self);
+        crate::remote::after(self.mtm(), SETTLES, move |mtm| {
+            let Some(this) = weak.load() else { return };
+            let found = (this.ivars().rows.borrow().iter().enumerate()).find_map(|(at, row)| match row {
+                Row::Pictures { all, sent: false } => Some((isize::try_from(at).ok()?, *all.first()?)),
+                _ => None,
+            });
+            let Some((at, first)) = found else { return };
+            let path = NSIndexPath::indexPathForRow_inSection(at, 0);
+            let Some(table) = this.ivars().table.get() else { return };
+            this.ivars().stuck.set(false);
+            table.scrollToRowAtIndexPath_atScrollPosition_animated(&path, UITableViewScrollPosition::Middle, false);
+            if open.as_deref() == Some("open") {
+                crate::remote::after(mtm, SETTLES, move |_| {
+                    if let Some(this) = weak.load().filter(|this| this.presentedViewController().is_none()) {
+                        this.picture_tapped(first);
+                    }
+                });
+            }
+        });
     }
 
     /// Adds the demo's prompt rows once under `-rows`, and opens the unclear one's choices under `-rows unclear`.

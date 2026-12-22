@@ -189,10 +189,12 @@ impl Book {
         let settings = read.unwrap_or(Some(NetworkSettings {
             listen: Listen::Automatic,
             port: ide_wire_net::DEFAULT_PORT,
+            local_network: false,
         }));
         let settings = settings.unwrap_or(NetworkSettings {
             listen: Listen::Off,
             port: ide_wire_net::DEFAULT_PORT,
+            local_network: false,
         });
         let mut book = Book {
             dir: dir.to_path_buf(),

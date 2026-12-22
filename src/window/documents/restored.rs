@@ -9,7 +9,7 @@ use dispatch2::MainThreadBound;
 use ide_document::{Document, recovery::RecoveryId};
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSTextField, NSView};
+use objc2_app_kit::{NSText, NSTextField, NSView};
 use splat_i18n::tf;
 
 use crate::editor::EditorTextView;
@@ -245,7 +245,11 @@ impl Restoring<'_> {
             && window
                 .firstResponder()
                 .and_then(|responder| responder.downcast::<NSView>().ok())
-                .is_none_or(|focus| !focus.acceptsFirstResponder() || focus.isDescendantOf(&document.view))
+                .is_none_or(|focus| {
+                    // AppKit gives a window that shows for the first time its first text field, the sidebar's search.
+                    let in_field = focus.downcast_ref::<NSText>().is_some_and(NSText::isFieldEditor);
+                    in_field || !focus.acceptsFirstResponder() || focus.isDescendantOf(&document.view)
+                })
         {
             window.makeFirstResponder(Some(&view));
         }

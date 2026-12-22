@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "El repositori no té cap remot.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "El terminal ja no és obert al Mac.";
 "Das kann diese App auf dem Mac nicht." = "Aquesta app del Mac no ho pot fer.";
+"Das sind zu viele Tasten auf einmal." = "Són massa tecles alhora.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "L’iPhone no crea fitxers per a claus i credencials.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Encara no confies en la carpeta al Mac.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "El punt de control ja no existeix al Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "La carpeta és buida.";
 "Der Pfad liegt außerhalb des Projekts." = "El camí és fora del projecte.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "L’estat ha canviat al Mac. Torna a carregar.";
+"Der Text darf keine Steuerzeichen enthalten." = "El text no pot contenir caràcters de control.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "El text és massa llarg per a un fitxer des de l’iPhone.";
 "Der Thread hat noch keine Checkpoints." = "El fil encara no té punts de control.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "L’espai de treball remot encara no pot executar res al servidor.";

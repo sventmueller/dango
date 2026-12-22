@@ -2,27 +2,29 @@
 //! and every client view attached to it gets the raw output, beginning with what came before it attached.
 
 use std::collections::{HashMap, VecDeque};
-use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
+use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use ide_core::{Ending, LockIgnoringPoison, Spawner};
-use ide_server_common::seats::Seat;
-use ide_terminal::{Event as TerminalEvent, Foreground, Options, Program, Session, Size, Tap};
+use ide_terminal::{Event as TerminalEvent, Foreground, InputModes, Options, Program, Session, Size, Tap};
 use ide_wire::{
-    Event, Message, OpenedTerminal, PROTOCOL, Reply, TerminalFront, TerminalInfo, TerminalList, TerminalProgram,
-    TerminalSpec, refusal,
+    Event, OpenedTerminal, TerminalFront, TerminalInfo, TerminalList, TerminalProgram, TerminalSpec, frames,
 };
 
 use crate::hub::Hub;
 use crate::roster::Roster;
 
+mod heard;
+mod sizes;
+mod stream;
 mod views;
 
-use views::{Account, View};
+use sizes::Sizes;
+pub(crate) use stream::{Asked, refuse};
+use views::{Account, Chunk, View};
 
 /// The output kept for a view that attaches later, about a screenful of history for a busy program.
 const BACKLOG: usize = 2 * 1024 * 1024;
@@ -50,8 +52,38 @@ struct Held {
     cwd: PathBuf,
     name: Option<String>,
     title: Mutex<String>,
+    /// Taken before `relay`, never while that is held.
+    sizes: Mutex<Sizes>,
     relay: Mutex<Relay>,
     front: Mutex<Option<(TerminalFront, bool)>>,
+}
+
+impl Held {
+    fn sizes(&self) -> MutexGuard<'_, Sizes> {
+        self.sizes.lock_ignoring_poison()
+    }
+
+    fn relay(&self) -> MutexGuard<'_, Relay> {
+        self.relay.lock_ignoring_poison()
+    }
+
+    /// What runs in front as last seen, and whether it reads a password.
+    fn front(&self) -> MutexGuard<'_, Option<(TerminalFront, bool)>> {
+        self.front.lock_ignoring_poison()
+    }
+
+    /// Changes whose size counts, and the terminal's with it where that is another now.
+    fn change_size(&self, change: impl FnOnce(&mut Sizes) -> Option<sizes::Cells>) {
+        let mut sizes = self.sizes();
+        let changed = change(&mut sizes);
+        let Some(session) = self.session.get() else { return };
+        session.set_answers(!sizes.plain_leads());
+        if let Some((columns, rows)) = changed {
+            // Before the program hears of it, so what it draws for the new size follows the news of that.
+            self.relay().tell(frames::SIZE, &frames::of_size((columns, rows)));
+            session.resize(size(columns, rows));
+        }
+    }
 }
 
 struct Relay {
@@ -74,7 +106,7 @@ impl Relay {
     /// Adds view `id`, unless the terminal ended, whose views are gone, so `view` sends what waits and ends.
     fn join(&mut self, id: u64, view: Arc<View>) {
         if self.ended {
-            view.finish();
+            Relay::finish(&view);
         } else {
             self.views.push((id, view));
         }
@@ -84,8 +116,36 @@ impl Relay {
     fn end(&mut self) {
         self.ended = true;
         for (_, view) in self.views.drain(..) {
-            view.finish();
+            Relay::finish(&view);
         }
+    }
+
+    fn finish(view: &View) {
+        if view.is_framed() {
+            view.offer(&Arc::from(frames::frames(frames::ENDED, b"")));
+        }
+        view.finish();
+    }
+
+    /// The last `most` bytes of the output, from the start of a line where that cuts it.
+    fn recent(&self, most: usize) -> Vec<u8> {
+        let cut = self.backlog.len().saturating_sub(most);
+        if cut == 0 {
+            return self.backlog.iter().copied().collect();
+        }
+        let line = self.backlog.iter().skip(cut).position(|byte| *byte == b'\n');
+        self.backlog
+            .iter()
+            .skip(line.map_or(cut, |at| cut + at + 1))
+            .copied()
+            .collect()
+    }
+
+    /// Sends the framed views a frame of `kind`.
+    fn tell(&mut self, kind: u8, payload: &[u8]) {
+        let chunk: Chunk = Arc::from(frames::frames(kind, payload));
+        self.views.retain(|(_, view)| !view.is_framed() || view.offer(&chunk));
+        self.account.relieve();
     }
 
     /// Takes view `id` out, whose client went away.
@@ -103,8 +163,13 @@ impl Relay {
             }
             self.backlog.drain(..cut.min(self.backlog.len()));
         }
-        let chunk: Arc<[u8]> = Arc::from(bytes);
-        self.views.retain(|(_, view)| view.offer(&chunk));
+        let any = |framed| self.views.iter().any(|(_, view)| view.is_framed() == framed);
+        let plain: Option<Chunk> = any(false).then(|| Arc::from(bytes));
+        let framed: Option<Chunk> = any(true).then(|| Arc::from(frames::frames(frames::OUTPUT, bytes)));
+        self.views.retain(|(_, view)| {
+            let chunk = if view.is_framed() { &framed } else { &plain };
+            chunk.as_ref().is_none_or(|chunk| view.offer(chunk))
+        });
         self.account.relieve();
     }
 }
@@ -137,6 +202,7 @@ impl Terminals {
             cwd: spec.cwd.clone(),
             name: spec.name.clone(),
             title: Mutex::new(String::new()),
+            sizes: Mutex::new(Sizes::new((spec.columns.max(1), spec.rows.max(1)))),
             relay: Mutex::new(Relay::new(&self.account)),
             front: Mutex::new(None),
         });
@@ -216,16 +282,17 @@ impl Terminals {
         for (id, held) in held {
             let Some(session) = held.session.get() else { continue };
             let now = (front(session.foreground()), session.reads_password());
-            let mut known = held.front.lock_ignoring_poison();
-            if known.as_ref() != Some(&now) {
-                changes.push(Event::TerminalFront {
-                    id,
-                    front: now.0.clone(),
-                    password: now.1,
-                    pid: session.pid(),
-                });
-                *known = Some(now);
+            if held.front().replace(now.clone()).as_ref() == Some(&now) {
+                continue;
             }
+            let (front, password) = now;
+            held.relay().tell(frames::FRONT, &stream::in_front(&front, password));
+            changes.push(Event::TerminalFront {
+                id,
+                front,
+                password,
+                pid: session.pid(),
+            });
         }
         changes
     }
@@ -235,7 +302,7 @@ impl Terminals {
         let held = self.registry();
         held.iter()
             .filter_map(|(id, held)| {
-                let (front, password) = held.front.lock_ignoring_poison().clone()?;
+                let (front, password) = held.front().clone()?;
                 Some(Event::TerminalFront {
                     id: *id,
                     front,
@@ -270,7 +337,7 @@ impl Terminals {
         let Some(held) = self.registry().remove(&id) else {
             return;
         };
-        held.relay.lock_ignoring_poison().end();
+        held.relay().end();
         let code = match ending {
             Ending::Code(code) => Some(code),
             Ending::Signal(_) | Ending::Unknown => None,
@@ -346,6 +413,19 @@ impl Terminals {
         true
     }
 
+    /// Types into terminal `id` what `bytes` makes for the modes its program reads its input in; whether it exists.
+    pub(crate) fn type_for_modes(&self, id: u64, bytes: impl FnOnce(&InputModes) -> Vec<u8>) -> bool {
+        let modes = self
+            .session(id)
+            .and_then(|held| Some(held.session.get()?.input_modes()));
+        modes.is_some_and(|modes| self.type_bytes(id, &bytes(&modes)))
+    }
+
+    /// The folder terminal `id` was started in.
+    pub(crate) fn folder(&self, id: u64) -> Option<PathBuf> {
+        Some(self.session(id)?.cwd.clone())
+    }
+
     /// Whether terminal `id` still runs.
     pub(crate) fn holds(&self, id: u64) -> bool {
         self.registry().contains_key(&id)
@@ -355,12 +435,10 @@ impl Terminals {
         self.registry().get(&id).cloned()
     }
 
-    /// Changes the size of terminal `id`; whether it exists.
+    /// Changes the size of terminal `id`, once a framed view that sets it is done with it; whether it exists.
     pub(crate) fn resize(&self, id: u64, columns: u16, rows: u16) -> bool {
         let Some(held) = self.session(id) else { return false };
-        if let Some(session) = held.session.get() {
-            session.resize(size(columns, rows));
-        }
+        held.change_size(|sizes| sizes.asked((columns, rows)));
         true
     }
 
@@ -374,63 +452,6 @@ impl Terminals {
             self.ended(&hub, id, Ending::Unknown);
         }
         true
-    }
-
-    /// Turns `stream` into a view of terminal `terminal`, answering call `call` first; `early` is what the client sent
-    /// right after its call. The view holds `seat` until its client goes.
-    pub(crate) fn attach(
-        &self,
-        call: i64,
-        terminal: u64,
-        size: (u16, u16),
-        (stream, seat): (UnixStream, Seat),
-        early: Vec<u8>,
-    ) -> io::Result<()> {
-        let mut out = stream.try_clone()?;
-        let Some(held) = self.session(terminal) else {
-            let reason = format!("there is no terminal {terminal}");
-            out.write_all(
-                &Message::Reply {
-                    id: call,
-                    reply: Reply::refused_as(refusal::GONE, reason),
-                }
-                .to_frame()?,
-            )?;
-            return stream.shutdown(std::net::Shutdown::Both);
-        };
-        out.write_all(
-            &Message::Reply {
-                id: call,
-                reply: Reply::Attached { protocol: PROTOCOL },
-            }
-            .to_frame()?,
-        )?;
-        let id = self.next_view.fetch_add(1, Ordering::Relaxed);
-        let view = View::new(&self.account, stream.try_clone()?);
-        {
-            let mut relay = held.relay.lock_ignoring_poison();
-            let mut first: Vec<u8> = relay.backlog.iter().copied().collect();
-            if let Some(session) = held.session.get() {
-                first.extend(session.input_modes().restoring());
-            }
-            view.offer(&Arc::from(first));
-            relay.join(id, Arc::clone(&view));
-        }
-        self.account.relieve();
-        if let Some(session) = held.session.get() {
-            session.set_answers(false);
-            redraw(session, size);
-        }
-        std::thread::Builder::new()
-            .name("terminal-view-out".into())
-            .spawn(move || send_out(&view, out))?;
-        std::thread::Builder::new()
-            .name("terminal-view-in".into())
-            .spawn(move || {
-                take_in(&held, id, stream, &early);
-                drop(seat);
-            })?;
-        Ok(())
     }
 }
 
@@ -457,7 +478,7 @@ fn options(spec: TerminalSpec, held: Weak<Held>) -> Options {
     options.ssh_integration = spec.ssh_integration;
     options.tap = Some(Tap::new(move |bytes| {
         if let Some(held) = held.upgrade() {
-            held.relay.lock_ignoring_poison().hear(bytes);
+            held.relay().hear(bytes);
         }
     }));
     options
@@ -469,55 +490,6 @@ fn size(columns: u16, rows: u16) -> Size {
         lines: rows.max(1),
         ..Size::default()
     }
-}
-
-/// Sets the view's size by way of one row less, so the program hears of a change and draws its screen again even
-/// where the size stays the same.
-fn redraw(session: &Session, (columns, rows): (u16, u16)) {
-    if rows > 1 {
-        session.resize(size(columns, rows - 1));
-    }
-    session.resize(size(columns, rows));
-}
-
-fn send_out(view: &View, mut out: UnixStream) {
-    while let Some(chunk) = view.next() {
-        if out.write_all(&chunk).is_err() {
-            break;
-        }
-    }
-    view.let_go();
-    let _ = out.shutdown(std::net::Shutdown::Both);
-}
-
-fn take_in(held: &Held, view: u64, mut stream: UnixStream, early: &[u8]) {
-    let Some(session) = held.session.get() else { return };
-    if !early.is_empty() {
-        session.write(early.to_vec());
-    }
-    let mut buffer = [0u8; 16 * 1024];
-    loop {
-        match stream.read(&mut buffer) {
-            Ok(0) | Err(_) => break,
-            Ok(read) => {
-                if let Some(bytes) = buffer.get(..read) {
-                    session.write(bytes.to_vec());
-                }
-            }
-        }
-    }
-    let gone = {
-        let mut relay = held.relay.lock_ignoring_poison();
-        let gone = relay.leave(view);
-        if relay.views.is_empty() {
-            session.set_answers(true);
-        }
-        gone
-    };
-    if let Some(gone) = gone {
-        gone.let_go();
-    }
-    let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
 fn front(foreground: Foreground) -> TerminalFront {
@@ -540,6 +512,8 @@ fn foreground_name(foreground: Foreground) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::net::UnixStream;
+
     use super::*;
 
     #[test]
@@ -552,7 +526,7 @@ mod tests {
         let account = Arc::new(Account::default());
         let mut relay = Relay::new(&account);
         let (stream, _client) = UnixStream::pair().unwrap();
-        let early = View::new(&account, stream);
+        let early = View::new(&account, stream, false);
         relay.join(1, Arc::clone(&early));
         relay.hear(b"last words");
         relay.end();
@@ -563,10 +537,59 @@ mod tests {
         );
         assert!(early.next().is_none(), "the view there at the end goes");
         let (stream, _client) = UnixStream::pair().unwrap();
-        let late = View::new(&account, stream);
+        let late = View::new(&account, stream, false);
         relay.join(2, Arc::clone(&late));
         assert!(relay.views.is_empty());
         assert!(late.next().is_none(), "a late view's connection ends too");
         assert_eq!(account.bytes(), 0);
+    }
+
+    /// What waits for `view`, as frames.
+    fn waiting(view: &View) -> Vec<(u8, Vec<u8>)> {
+        let mut all = Vec::new();
+        while view.waiting() > 0 {
+            all.extend(view.next().unwrap().iter());
+        }
+        let mut all = &all[..];
+        std::iter::from_fn(|| frames::read(&mut all).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_framed_view_hears_the_output_the_news_and_the_end_in_order_and_a_plain_one_only_bytes() {
+        let account = Arc::new(Account::default());
+        let mut relay = Relay::new(&account);
+        let (stream, _client) = UnixStream::pair().unwrap();
+        let framed = View::new(&account, stream, true);
+        let (stream, _other) = UnixStream::pair().unwrap();
+        let plain = View::new(&account, stream, false);
+        relay.join(1, Arc::clone(&framed));
+        relay.join(2, Arc::clone(&plain));
+        relay.hear(b"ls");
+        relay.tell(frames::SIZE, &frames::of_size((48, 30)));
+        relay.hear(b"dir");
+        relay.end();
+        assert_eq!(
+            waiting(&framed),
+            [
+                (frames::OUTPUT, b"ls".to_vec()),
+                (frames::SIZE, vec![0, 48, 0, 30]),
+                (frames::OUTPUT, b"dir".to_vec()),
+                (frames::ENDED, Vec::new()),
+            ]
+        );
+        assert_eq!(plain.next().as_deref(), Some(&b"ls"[..]));
+        assert_eq!(plain.next().as_deref(), Some(&b"dir"[..]));
+        assert!(plain.next().is_none() && framed.next().is_none());
+        assert_eq!(account.bytes(), 0);
+    }
+
+    #[test]
+    fn a_short_history_begins_with_a_line() {
+        let mut relay = Relay::new(&Arc::new(Account::default()));
+        relay.hear(b"first\nsecond\nthird");
+        assert_eq!(relay.recent(usize::MAX), b"first\nsecond\nthird");
+        assert_eq!(relay.recent(9), b"third");
+        assert_eq!(relay.recent(3), b"ird", "a line longer than that is cut");
+        assert!(relay.recent(0).is_empty());
     }
 }

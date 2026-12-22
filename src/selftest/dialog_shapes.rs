@@ -49,7 +49,12 @@ fn mcp(tokens: &[&str]) -> bool {
     let mut rest = tokens;
     while let ["switch", "Neu verbinden", more @ ..] = rest {
         rest = match more {
-            ["Anmelden" | "Abmelden", "Entfernen", after @ ..] | ["Entfernen", after @ ..] => after,
+            [
+                "Anmelden" | "Abmelden" | "Auf claude.ai verbinden",
+                "Entfernen",
+                after @ ..,
+            ]
+            | ["Entfernen", after @ ..] => after,
             _ => return false,
         };
     }
@@ -73,6 +78,26 @@ pub(crate) fn check_shape(key: AgentKey, function: Function) {
         modal && fits(function, &controls),
         format!("{controls:?}"),
     );
+}
+
+/// Presses the button `title` of the open overlay.
+pub(crate) fn press(key: AgentKey, title: &str) -> bool {
+    tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_dialog_button(title))
+}
+
+/// Flips the switch `label` of the open overlay.
+pub(crate) fn flip(key: AgentKey, label: &str) -> bool {
+    tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_dialog_switch(label))
+}
+
+/// Chooses `title` in the popup `label` of the open overlay.
+pub(crate) fn choose(key: AgentKey, label: &str, title: &str) -> bool {
+    tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).choose_in_dialog(label, title))
+}
+
+/// Types `text` into the field with `placeholder`.
+pub(crate) fn fill(key: AgentKey, placeholder: &str, text: &str) -> bool {
+    tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).fill_dialog_field(placeholder, text))
 }
 
 #[cfg(test)]

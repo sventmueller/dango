@@ -40,7 +40,7 @@ The first call is `connection/hello`. The client says its `kind`, the protocols 
 
 The frame, the hello with its `protocols` and this refusal keep their form in every protocol to come, so that two sides of any age can tell each other that they do not fit.
 
-A connection for the bytes of a terminal begins with `terminal/attach` in place of the hello. Its answer names the `protocol` of the server, and after it both sides send the terminal's plain bytes and no frames any more.
+A connection for the bytes of a terminal begins with `terminal/attach` in place of the hello. Its answer names the `protocol` of the server, and after it both sides send the terminal's plain bytes and no frames any more. Where the server names the capability `frames`, the attach may ask for `frames` with `history_bytes`: then both sides send small binary frames ([`frames.rs`](src/frames.rs)), which carry the terminal's size, what runs in front and its end beside the bytes, and the client sends one at least every 30 seconds.
 
 A capability is mostly the name of a subject: call the methods of a subject only where the other side names it, and name a subject yourself to hear its news. Three more concern the connection: `events` for a client that reads notifications and requests at any time, `heartbeat` for one that sends `connection/ping` often enough never to be silent for the `silence_ms` of the server's limits, and `pieces` for one that puts large frames together from parts (`ide-process`, `framing.rs`). A small client names `events` and its subjects.
 

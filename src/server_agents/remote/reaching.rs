@@ -145,7 +145,7 @@ pub(super) fn reach(back: &Back, bin: &Path, installed: bool, then: Reached) {
 
 /// Reaches the machine `forward` leads to off the main thread for those who joined the attempt.
 fn begin(cx: &AppContext, bin: &Path, forward: Forward) {
-    let store = cx.secrets().store();
+    let store = cx.secrets().connections();
     let (back, folder) = (cx.back(), bin.to_path_buf());
     let then = super::super::on_main(move |reached: Result<(Client, Route), NoWay>| {
         back.with(|cx| arrived(cx, &folder, reached));
@@ -176,7 +176,7 @@ fn arrived(cx: &AppContext, bin: &Path, reached: Result<(Client, Route), NoWay>)
     let reached = reached.map(|(client, route)| {
         let (client, ids) = hosts.install(&cx.back(), bin, client);
         if let (Route::Bridge, Some(forward)) = (route, Forward::of(bin)) {
-            direct::pair_for_later(Arc::clone(&client), &forward, cx.secrets().store());
+            direct::pair_for_later(Arc::clone(&client), &forward, cx.secrets().connections());
         }
         (client, ids)
     });

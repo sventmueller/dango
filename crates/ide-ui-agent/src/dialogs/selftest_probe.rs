@@ -217,6 +217,8 @@ impl TabProbe<'_> {
         });
         let Some(popup) = found else { return false };
         popup.selectItemWithTitle(&ide_ui_common::util::ns(title));
+        // SAFETY: The popup's own action and target, sent on the main thread as picking an item does.
+        unsafe { popup.sendAction_to(popup.action(), popup.target().as_deref()) };
         popup.titleOfSelectedItem().is_some_and(|t| t.to_string() == title)
     }
 
@@ -235,7 +237,7 @@ impl TabProbe<'_> {
         let found = find_in::<objc2_app_kit::NSSearchField>(&open.frame.shade, &|field| !field.isHidden());
         let Some(field) = found else { return false };
         field.setStringValue(&ide_ui_common::util::ns(text));
-        open.frame.filter();
+        open.frame.search_changed();
         sent
     }
 }

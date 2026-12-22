@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Repositoriolla ei ole etärepositoriota.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Pääte ei ole enää auki Macissa.";
 "Das kann diese App auf dem Mac nicht." = "Tämä Macin app ei pysty tähän.";
+"Das sind zu viele Tasten auf einmal." = "Liian monta näppäintä kerralla.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone ei luo tiedostoja avaimille ja kirjautumistiedoille.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Et ole vielä luottanut kansioon Macissa.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Tarkistuspistettä ei ole enää Macissa.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Kansio on tyhjä.";
 "Der Pfad liegt außerhalb des Projekts." = "Polku on projektin ulkopuolella.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Tila on muuttunut Macissa. Lataa uudelleen.";
+"Der Text darf keine Steuerzeichen enthalten." = "Teksti ei saa sisältää ohjausmerkkejä.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Teksti on liian pitkä tiedostoksi iPhonesta.";
 "Der Thread hat noch keine Checkpoints." = "Ketjussa ei ole vielä tarkistuspisteitä.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Etätyötila ei saa vielä ajaa mitään palvelimella.";

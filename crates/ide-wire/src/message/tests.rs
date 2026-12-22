@@ -67,6 +67,7 @@ fn first_calls() -> Vec<(&'static str, Call, Reach)> {
                 id: 1,
                 columns: 80,
                 rows: 24,
+                frames: None,
             },
             ANY,
         ),
@@ -218,6 +219,7 @@ fn local_calls() -> Vec<(&'static str, Call, Reach)> {
     let settings = crate::NetworkSettings {
         listen: crate::Listen::Automatic,
         port: 7341,
+        local_network: false,
     };
     let network = Reach::Local("the network settings");
     vec![
@@ -426,6 +428,7 @@ fn answers() -> Vec<(Call, Reply, &'static [&'static str])> {
                 id: 3,
                 columns: 80,
                 rows: 24,
+                frames: None,
             },
             Reply::Attached { protocol: PROTOCOL },
             &["protocol"],
