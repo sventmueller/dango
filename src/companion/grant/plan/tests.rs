@@ -374,6 +374,47 @@ fn a_server_handed_on_before_moves_only_where_it_proved_its_certificate() {
     assert!(taken(&said, &[elsewhere, TAILNET]).is_ok());
 }
 
+#[test]
+fn a_server_handed_on_is_asked_where_it_is_and_its_name_and_private_addresses_follow() {
+    let known = found(vec![phone("a")], Some(keys(vec![listed("a", true)], None)));
+    let here = own("ff", false);
+    let plan = plan(&known, &allowed(&["a"]), &here, NOW);
+    assert_eq!((&plan.wanted, plan.asked()), (&None, Some(Enroll::default())));
+    let (name, private) = ("kiri.tail1234.ts.net:7341", "192.168.178.20:7341");
+    let after = |before: &Found, addresses: &[&str]| {
+        let mut after = before.clone();
+        take_in(&mut after, &here, &plan, Some(reachable(addresses, &[]))).map(|()| after)
+    };
+    let addresses = |found: &Found| found.grant("ff").unwrap().addresses().to_vec();
+    let named = after(&known, &[name, TAILNET, private]).unwrap();
+    assert_eq!(addresses(&named), [name, TAILNET, private]);
+    assert_eq!(
+        named.grant("ff").unwrap().phones(),
+        [listed("a", true)],
+        "nobody loses access"
+    );
+    let unnamed = after(&named, &[TAILNET]).unwrap();
+    assert_eq!(
+        addresses(&unnamed),
+        [name, TAILNET],
+        "the resolver was silent, the local network was turned off"
+    );
+    assert!(
+        after(&named, &["100.64.0.9:7341", private]).is_err(),
+        "the same private address is no sign of the same machine"
+    );
+}
+
+#[test]
+fn a_server_in_no_tailnet_is_known_by_its_private_address() {
+    let private = "192.168.178.20:7341".to_owned();
+    assert!(is_at_one_of(
+        std::slice::from_ref(&private),
+        std::slice::from_ref(&private)
+    ));
+    assert!(!is_at_one_of(&[private.clone(), TAILNET.to_owned()], &[private]));
+}
+
 /// The server `fingerprint` that says its ids start with `prefix`, this Mac's own if `here`.
 fn claims(fingerprint: &str, prefix: &str, here: bool) -> Own {
     Own {

@@ -703,6 +703,7 @@ pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Ve
         Action::TypeLine { session, text, running } => {
             super::terminal::type_line(cx, prefix, session, text, running.as_deref(), answer);
         }
+        Action::TypeKeys { .. } | Action::TypeText { .. } => super::terminal::carry_out(cx, prefix, action, answer),
         // It only says what an iPhone watches, which its presence record already told; there is nothing to answer.
         Action::Watch { .. } => {}
         Action::UseAccount { agent, account, .. } => super::accounts::use_account(agent, account, answer),

@@ -121,13 +121,15 @@ impl From<Value> for StoredError {
     }
 }
 
-/// A part of a tool's `content`, of which only text parts carry text.
+/// A part of a tool's `content`: a text, or a file by its URI.
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct ContentPart {
     #[serde(default, rename = "type", deserialize_with = "lenient")]
     pub(crate) kind: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub(crate) text: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub(crate) uri: Option<String>,
 }
 
 /// What a tool's `metadata` holds of what the cards show: a command's output so far and an edit's changed files.

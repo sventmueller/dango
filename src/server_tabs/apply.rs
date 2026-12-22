@@ -90,6 +90,14 @@ pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &
         (steps, running)
     };
     carry(cx, controller, &shown, steps, list, source);
+    for (tab, _) in &shown {
+        if let Local::Terminal(id) = tab.local
+            && cx.server_tabs().lost.borrow_mut().remove(&id)
+            && let Some(view) = ide_ui_terminal::find(id)
+        {
+            crate::terminal::wake(cx, &view);
+        }
+    }
     for agent in ide_ui_agent::of_workspace(controller) {
         let local = Local::Agent(agent.thread_id().to_string());
         match running.iter().find(|(running, _)| *running == local) {
@@ -161,7 +169,9 @@ fn carry(
             back.with(|cx| read_again(cx, bin.as_deref()));
         });
     }
-    let front = controller.selected_tab();
+    let mut front = controller.selected_tab();
+    // An agent may know no past session of a conversation without a prompt, whose tab only the server opens again.
+    let lost_front = controller.restoring().take_lost_front();
     let document = |local: &Local| shown.iter().find(|(tab, _)| tab.local == *local).map(|(_, id)| *id);
     let mut opened = false;
     let is_key = || controller.window().is_some_and(|window| window.isKeyWindow());
@@ -172,10 +182,21 @@ fn carry(
             Step::Open(entry) => {
                 // A terminal there may start as it opens, which asks the server the tab is noted at.
                 cx.server_tabs().hosted(&entry.id, source.bin.as_deref());
+                let beside = cx.server_tabs().kept.borrow().beside(list, &entry.id);
+                let beside = beside.and_then(|(local, after)| Some((document_of(cx, controller, &local)?, after)));
+                let open = || match beside {
+                    Some((id, after)) => {
+                        crate::window::open_beside(controller, id, after, || open(cx, controller, &entry, source));
+                    }
+                    None => open(cx, controller, &entry, source),
+                };
                 if key {
-                    open(cx, controller, &entry, source);
+                    open();
                 } else {
-                    crate::window::open_in_place(controller, || open(cx, controller, &entry, source));
+                    crate::window::open_in_place(controller, open);
+                }
+                if lost_front.is_some() && entry.conversation == lost_front {
+                    front = controller.selected_tab();
                 }
                 opened = true;
             }
@@ -204,8 +225,22 @@ fn carry(
             }
         }
     }
-    if let Some(front) = front.filter(|_| opened && is_key()) {
-        controller.select_tab_by_id(front);
+    if let Some(front) = front.filter(|_| opened) {
+        if is_key() {
+            controller.select_tab_by_id(front);
+        } else {
+            crate::window::open_in_place(controller, || controller.select_tab_by_id(front));
+        }
+    }
+}
+
+/// The document of the tab `local` in `controller`'s window, also of one opened since the plan was made.
+fn document_of(cx: &AppContext, controller: &WindowController, local: &Local) -> Option<TabId> {
+    match local {
+        Local::Agent(thread) => (ide_ui_agent::of_workspace(controller).into_iter())
+            .find(|agent| agent.thread_id().to_string() == *thread)
+            .and_then(|agent| agent.tab()),
+        Local::Terminal(view) => cx.terminals().tab_of(*view),
     }
 }
 

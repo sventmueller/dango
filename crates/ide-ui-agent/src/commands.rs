@@ -88,9 +88,9 @@ pub(crate) fn run_command(tab: &AgentTab, action: CommandAction, rest: &str) {
             } else {
                 t("Sitzung archivieren?")
             };
-            if crate::dialogs::confirm(tab.mtm, question, t("Archivieren")) {
+            crate::dialogs::confirm_showing(tab, question, "", t("Archivieren"), |tab| {
                 act(tab, |actions, done| actions.archive(done), close_own_tab);
-            }
+            });
         }
         CommandAction::Delete => {
             let question = if on_shared_codex(tab) {
@@ -98,9 +98,9 @@ pub(crate) fn run_command(tab: &AgentTab, action: CommandAction, rest: &str) {
             } else {
                 t("Sitzung endgültig löschen?")
             };
-            if crate::dialogs::confirm(tab.mtm, question, t("Löschen")) {
+            crate::dialogs::confirm(tab, question, t("Löschen"), |tab| {
                 act(tab, |actions, done| actions.delete(done), close_own_tab);
-            }
+            });
         }
         CommandAction::Compact => compact(tab),
         CommandAction::Init => act(tab, |actions, done| actions.init(done), |_| {}),
@@ -242,9 +242,10 @@ fn undo_last_turn(tab: &AgentTab) {
         return tell(tab, t("Dieser Zug lässt sich nicht zurücknehmen."));
     }
     let last = last.id.get();
-    if crate::dialogs::confirm(tab.mtm, t("Den letzten Zug zurücknehmen?"), t("Zurücknehmen")) {
+    let question = t("Den letzten Zug zurücknehmen?");
+    crate::dialogs::confirm(tab, question, t("Zurücknehmen"), move |tab| {
         crate::rewind_actions::rewind(tab, last, 3);
-    }
+    });
 }
 
 /// Whether the session runs on Codex's shared server, which the phone reaches through Remote Control (E148).

@@ -399,20 +399,25 @@ pub(crate) enum RawOutput {
     None,
 }
 
-/// A part of some content, of which only text parts carry text.
+/// A part of some content: a text, or a picture as bytes in base64 or as a data URI.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 #[serde(from = "Value")]
 pub(crate) struct ContentPart {
     pub(crate) kind: Option<String>,
     pub(crate) text: Option<String>,
+    pub(crate) data: Option<String>,
+    pub(crate) image_url: Option<String>,
 }
 
 impl From<Value> for ContentPart {
     fn from(value: Value) -> ContentPart {
         let head: ItemHead = ide_agent_core::json::read(&value);
+        let field = |name: &str| value.get(name).and_then(Value::as_str).map(str::to_owned);
         ContentPart {
             kind: head.kind,
             text: head.text,
+            data: field("data"),
+            image_url: field("imageUrl"),
         }
     }
 }

@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "У репозиторії немає віддаленого репозиторію.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Термінал на Mac більше не відкритий.";
 "Das kann diese App auf dem Mac nicht." = "Ця програма на Mac так не вміє.";
+"Das sind zu viele Tasten auf einmal." = "Забагато клавіш за один раз.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone не створює файли для ключів і облікових даних.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Папці на Mac ще не довіряють.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Контрольної точки на Mac більше не існує.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Папка порожня.";
 "Der Pfad liegt außerhalb des Projekts." = "Шлях лежить поза проєктом.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Стан на Mac змінився. Завантажте знову.";
+"Der Text darf keine Steuerzeichen enthalten." = "Текст не може містити керівних символів.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Текст задовгий для файлу з iPhone.";
 "Der Thread hat noch keine Checkpoints." = "У чаті ще немає контрольних точок.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Віддалений робочий простір ще не може нічого виконувати на сервері.";

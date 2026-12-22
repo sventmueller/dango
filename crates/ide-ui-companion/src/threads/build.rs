@@ -233,6 +233,8 @@ mod tests {
             tool: None,
             streaming: streaming && id + 1 == texts.len() as u64,
             command: None,
+            pictures: 0,
+            below: Vec::new(),
         });
         ThreadView {
             session: "a-1".into(),

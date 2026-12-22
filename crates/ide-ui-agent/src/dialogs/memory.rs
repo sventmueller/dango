@@ -20,7 +20,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     backend.auto_memory(Box::new(answer(
         tab.mtm,
         open,
@@ -42,13 +42,13 @@ fn show(tab: &AgentTab, open: &Open, memory: &Memory, auto: Option<&AutoMemory>)
     let mtm = tab.mtm;
     let mut views: Vec<Retained<NSView>> = vec![rows::section(mtm, t("Anweisungen"))];
     for file in &memory.files {
-        let text = rows::lines(mtm, rows::BESIDE_ONE, &file.label, false, &[&file.place]);
+        let text = rows::entry(mtm, rows::BESIDE_ONE, &file.label, false, &[&file.place]);
         let path = file.path.clone();
         let exists = file.exists;
         let button = rows::button(mtm, open, if exists { t("Öffnen") } else { t("Anlegen") }, move |tab| {
             open_or_make(tab, &path, exists);
         });
-        views.push(ui::view(&ui::row(mtm, 8.0, &[&text, &ui::spacer(mtm), &button])));
+        views.push(rows::beside(mtm, &[&text, &ui::spacer(mtm), &button]));
     }
     if let Some(auto) = auto {
         views.extend(auto_rows(tab, open, auto));
@@ -66,7 +66,7 @@ fn show(tab: &AgentTab, open: &Open, memory: &Memory, auto: Option<&AutoMemory>)
         let button = rows::button(mtm, open, label, move |_| {
             NSWorkspace::sharedWorkspace().openURL(&NSURL::fileURLWithPath(&ns(&folder.to_string_lossy())));
         });
-        views.push(ui::view(&button));
+        views.push(ui::view(&ui::row(mtm, 0.0, &[&button, &ui::spacer(mtm)])));
     }
     open.frame.set_rows(&views);
 }
@@ -91,13 +91,10 @@ fn auto_rows(tab: &AgentTab, open: &Open, auto: &AutoMemory) -> Vec<Retained<NSV
         views.push(rows::text(mtm, status));
     }
     let reset = rows::button(mtm, open, t("Zurücksetzen"), |tab| {
-        if rows::confirm(
-            tab.mtm,
-            t("Alles vergessen, was der Agent sich gemerkt hat?"),
-            t("Zurücksetzen"),
-        ) {
+        let question = t("Alles vergessen, was der Agent sich gemerkt hat?");
+        rows::confirm(tab, question, t("Zurücksetzen"), |tab| {
             super::change(tab, |backend, done| backend.memory_reset(done));
-        }
+        });
     });
     rows::block(&reset, auto.reset);
     views.push(ui::view(&ui::row(mtm, 0.0, &[&reset, &ui::spacer(mtm)])));

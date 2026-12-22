@@ -64,6 +64,7 @@ pub(crate) struct Ivars {
 mod header;
 mod opening;
 mod tabs;
+mod terminals;
 use header::Header;
 pub(crate) use opening::{not_kept, title};
 use tabs::opens_at;
@@ -363,6 +364,7 @@ impl SessionsController {
                 .sessions(&self.ivars().workspace.id, Instant::now()),
         );
         let old = self.ivars().sections.replace(sections(&all));
+        self.pass_on();
         let Some(table) = self.tableView() else { return };
         let project_rows = self.ivars().project.borrow().len();
         let changed = match project_before {
@@ -422,11 +424,7 @@ impl SessionsController {
             Kind::Order => OrderController::new(mtm, &session.id, &session.title, self.ivars().demo)
                 .into_super()
                 .into_super(),
-            Kind::Terminal => {
-                let server = crate::direct::server_of(&self.ivars().workspace);
-                crate::terminal::controller(mtm, &session.id, &session.title, server.as_deref(), self.ivars().demo)
-                    .into_super()
-            }
+            Kind::Terminal => return self.show_terminal(&session.id, &session.title, animated),
         };
         navigation.pushViewController_animated(&next, animated);
     }
@@ -455,13 +453,7 @@ impl SessionsController {
         let (title, message, button, action) = match session.kind {
             Kind::Terminal => (
                 tf("„{}“ schließen?", &[&session.title]),
-                match crate::direct::server_of(&self.ivars().workspace).as_deref() {
-                    Some(server) => tf(
-                        "Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet.",
-                        &[server],
-                    ),
-                    None => t("Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet.").to_owned(),
-                },
+                self.place().closing(),
                 t("Schließen"),
                 Action::Close { session: id.clone() },
             ),

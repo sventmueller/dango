@@ -8,6 +8,7 @@ mod regroup;
 mod restored;
 mod split_mode;
 
+pub(in crate::window) use front::documents_came_forward;
 pub(crate) use front::open_palette;
 #[cfg(feature = "selftest")]
 pub(crate) use pane_commands::selftest_probe;
@@ -53,6 +54,8 @@ pub(super) struct State {
     target: RefCell<Option<Target>>,
     /// Whether a window tab about to open goes to the end of the tab bar instead of after the one in front.
     at_end: Cell<bool>,
+    /// The document a new window tab goes beside instead of the tab in front, and on which side of it.
+    beside: Cell<Option<(TabId, NSWindowOrderingMode)>>,
     /// Whether a tab that is selected leaves the window where it is among the others, without the focus.
     stays_behind: Cell<bool>,
     restored: restored::Editors,
@@ -68,6 +71,7 @@ impl Default for State {
             next_id: Cell::new(1),
             target: RefCell::default(),
             at_end: Cell::new(false),
+            beside: Cell::new(None),
             stays_behind: Cell::new(false),
             restored: restored::Editors::default(),
             later: crate::window::layout::Waiting::default(),
@@ -362,6 +366,7 @@ impl WindowController {
             }
         } else if self.current_tab().is_some_and(|current| Rc::ptr_eq(&current, &tab)) {
             self.restoring().load_restored_editors(&tab);
+            documents_came_forward(self);
         }
         crate::session::changed();
     }
@@ -383,8 +388,7 @@ impl WindowController {
         if let Some(tab) = self.tab_of_document(id) {
             tab.mark_focused(id);
             self.select(&tab);
-            ide_ui_agent::show_pending(self);
-            self.tabs_came_forward();
+            documents_came_forward(self);
         }
     }
 
@@ -546,20 +550,24 @@ impl WindowController {
         opened
     }
 
-    /// Puts `tab` into the tab group of the tab in front, after it or at the end as `at_end` says.
+    /// Puts `tab` into the tab group of the tab in front, after it, or where `at_end` or `open_beside` says.
     fn attach(&self, tab: &Rc<TabWindow>) {
         let Some(current) = self.current_tab() else { return };
+        let beside = (self.ivars().documents.beside.get())
+            .and_then(|(id, ordering)| self.tab_of_document(id).map(|tab| (tab, ordering)));
         // A workspace off screen groups its tabs only when it comes back; AppKit frees a group that regrouping empties
         // while a window still points at it.
-        let anchor = if self.ivars().documents.at_end.get() {
-            tab
-        } else {
-            &current
+        let (anchor, ordering) = match &beside {
+            Some((beside, ordering)) => (beside, *ordering),
+            None if self.ivars().documents.at_end.get() => (tab, NSWindowOrderingMode::Above),
+            None => (&current, NSWindowOrderingMode::Above),
         };
-        if super::workspaces::place_away(self, tab, anchor, NSWindowOrderingMode::Above) {
+        if super::workspaces::place_away(self, tab, anchor, ordering) {
             return;
         }
-        let last = if self.ivars().documents.at_end.get() {
+        let last = if let Some((beside, _)) = &beside {
+            Some(beside.window())
+        } else if self.ivars().documents.at_end.get() {
             current.window().tabbedWindows().and_then(|tabbed| tabbed.iter().last())
         } else {
             None
@@ -570,7 +578,7 @@ impl WindowController {
         if !self.workspace().in_full_screen() {
             target.setFrame_display(current.window().frame(), false);
         }
-        target.addTabbedWindow_ordered(&tab.window(), NSWindowOrderingMode::Above);
+        target.addTabbedWindow_ordered(&tab.window(), ordering);
     }
 }
 
@@ -580,6 +588,20 @@ pub(crate) fn rekey_tab(controller: &WindowController, id: TabId, key: Option<St
         document.set_key(key);
         tab.refresh();
     }
+}
+
+/// Runs `open`, which opens a document in `controller`'s window, so that a window tab it gets goes right after the
+/// document `id`, or right before it with `after` false.
+pub(crate) fn open_beside(controller: &WindowController, id: TabId, after: bool, open: impl FnOnce()) {
+    let ordering = if after {
+        NSWindowOrderingMode::Above
+    } else {
+        NSWindowOrderingMode::Below
+    };
+    let beside = &controller.ivars().documents.beside;
+    let before = beside.replace(Some((id, ordering)));
+    open();
+    beside.set(before);
 }
 
 /// Runs `open`, which opens documents in `controller`'s window, and leaves the window behind the one in front of it,

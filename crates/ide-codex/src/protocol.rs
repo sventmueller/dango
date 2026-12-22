@@ -333,6 +333,18 @@ pub(crate) enum Item {
         id: String,
         path: String,
     },
+    #[serde(rename_all = "camelCase")]
+    ImageGeneration {
+        id: String,
+        #[serde(default)]
+        status: String,
+        revised_prompt: Option<String>,
+        /// The picture in base64, absent where the server only names a file.
+        result: Option<String>,
+        saved_path: Option<String>,
+        #[serde(default, deserialize_with = "object")]
+        failure: Option<ImageFailure>,
+    },
     EnteredReviewMode {
         id: String,
         #[serde(default)]
@@ -348,6 +360,13 @@ pub(crate) enum Item {
     },
     #[serde(other)]
     Other,
+}
+
+/// Why a picture was not generated, such as `usageLimitExceeded`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(crate) struct ImageFailure {
+    #[serde(rename = "type")]
+    pub(crate) kind: String,
 }
 
 /// The state reported by a collaboration tool for one of its receivers.
@@ -375,6 +394,7 @@ impl Item {
             | Item::CollabAgentToolCall { id, .. }
             | Item::WebSearch { id, .. }
             | Item::ImageView { id, .. }
+            | Item::ImageGeneration { id, .. }
             | Item::EnteredReviewMode { id, .. }
             | Item::ExitedReviewMode { id, .. }
             | Item::ContextCompaction { id } => Some(id),

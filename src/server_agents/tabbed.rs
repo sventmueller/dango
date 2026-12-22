@@ -11,10 +11,9 @@ use ide_session::{LaunchError, PortableLaunch};
 use ide_ui_agent::Unreached;
 use ide_wire::{KnownTab, TabEntry, TabKind};
 
-use super::calls::{self, COMMAND, READ, Start};
+use super::calls::{self, COMMAND, Start};
 use super::lane::Step;
 use super::routed::Started;
-use super::way::Way;
 use crate::server_tabs::TabStart;
 
 /// What a start as a tab found: the session's start, and the tab where the server answered with one.
@@ -36,34 +35,49 @@ pub(super) fn start(
         TabStart::Open { workspace, agent } => match launch.resume.clone() {
             None => Ask::Open(workspace, agent),
             Some(resume) => {
-                let there = match Way::running(&*client, &resume, READ) {
-                    Ok(there) => there.filter(|there| !known.contains(there)),
-                    Err(why) => {
-                        done(((Start::from(why), None), None));
-                        return Step::Done;
+                let known = known.clone();
+                let asked = Arc::clone(&client);
+                return calls::running_then(asked, resume.clone(), move |running| {
+                    let there = match running {
+                        Ok(there) => there.filter(|there| !known.contains(there)),
+                        Err(why) => {
+                            done(((Start::from(why), None), None));
+                            return Step::Done;
+                        }
+                    };
+                    let resumed = KnownTab {
+                        workspace,
+                        kind: TabKind::Agent,
+                        title: agent.to_owned(),
+                        agent: Some(agent.to_owned()),
+                        conversation: Some(resume),
+                        session: there,
+                        terminal: None,
+                        launch: ide_wire::Content::of(&launch).ok(),
+                        opened_once: Some(key.clone()),
+                    };
+                    match client.register_tab(&resumed, COMMAND) {
+                        Ok(entry) => started(client, launch, Ask::Start(entry.id), (key, feed), done),
+                        Err(error) => {
+                            done(((Start::from(calls::unreached(&error)), None), None));
+                            Step::Done
+                        }
                     }
-                };
-                let resumed = KnownTab {
-                    workspace,
-                    kind: TabKind::Agent,
-                    title: agent.to_owned(),
-                    agent: Some(agent.to_owned()),
-                    conversation: Some(resume),
-                    session: there,
-                    terminal: None,
-                    launch: ide_wire::Content::of(&launch).ok(),
-                    opened_once: Some(key.clone()),
-                };
-                match client.register_tab(&resumed, COMMAND) {
-                    Ok(entry) => Ask::Start(entry.id),
-                    Err(error) => {
-                        done(((Start::from(calls::unreached(&error)), None), None));
-                        return Step::Done;
-                    }
-                }
+                });
             }
         },
     };
+    started(client, launch, ask, (key, feed), done)
+}
+
+/// Asks `ask` of `client`'s server for `launch` under the first of `keys`, as [`start`] does once it knows the tab.
+fn started(
+    client: Arc<Client>,
+    launch: PortableLaunch,
+    ask: Ask,
+    (key, feed): (String, String),
+    done: impl FnOnce(Tabbed) + Send + 'static,
+) -> Step {
     let asked = Arc::clone(&client);
     calls::asking_then(
         move || {
@@ -181,7 +195,7 @@ mod tests {
     use super::*;
 
     /// What a start as a tab of `tab` found in `client`'s server.
-    fn started(client: &Arc<Client>, launch: &PortableLaunch, tab: TabStart, key: &str) -> Option<Tabbed> {
+    fn tab_started(client: &Arc<Client>, launch: &PortableLaunch, tab: TabStart, key: &str) -> Option<Tabbed> {
         let (tell, heard) = std::sync::mpsc::channel();
         let keys = (key.to_owned(), format!("feed-{key}"));
         let step = start(
@@ -226,7 +240,7 @@ mod tests {
             workspace: workspace.id.clone(),
             agent: "claude",
         };
-        let Some(((first, _), Some(entry))) = started(&client, &portable, open(), "k1") else {
+        let Some(((first, _), Some(entry))) = tab_started(&client, &portable, open(), "k1") else {
             panic!("the server answers with the tab");
         };
         assert!(
@@ -234,13 +248,13 @@ mod tests {
             "nothing starts (E441)"
         );
         assert!(!entry.trusted && !entry.runs());
-        let Some((_, Some(again))) = started(&client, &portable, open(), "k1") else {
+        let Some((_, Some(again))) = tab_started(&client, &portable, open(), "k1") else {
             panic!("the server answers the same key again");
         };
         assert_eq!(again.id, entry.id, "asking again under the key opens no second tab");
         let lists = client.tabs(Some(&workspace.id), COMMAND).unwrap();
         assert_eq!(lists[0].tabs.len(), 1);
-        let Some((_, kept)) = started(&client, &portable, TabStart::Kept(entry.id.clone()), "k2") else {
+        let Some((_, kept)) = tab_started(&client, &portable, TabStart::Kept(entry.id.clone()), "k2") else {
             panic!("the server answers the start");
         };
         assert!(kept.is_none(), "a tab in an untrusted folder does not start");

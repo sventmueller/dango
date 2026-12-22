@@ -45,5 +45,5 @@ pub use host::{
 };
 use host::{forget, host, listener, next_id, option_as_meta, register};
 pub use input::chord_of;
-pub use session::{rejoins, release_session, spawn_options};
+pub use session::{lost_terminal, rejoins, release_session, spawn_options};
 pub use view::{Joined, TerminalView};

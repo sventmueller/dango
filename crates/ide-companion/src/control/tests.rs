@@ -24,6 +24,8 @@ fn line(id: u64, text: &str) -> Line {
         tool: None,
         streaming: false,
         command: None,
+        pictures: 0,
+        below: Vec::new(),
     }
 }
 
@@ -291,5 +293,33 @@ fn records_name_their_kinds_in_one_style_and_those_of_older_versions_read() {
     both::<crate::GitSummary>(
         r#"{"branch":"main","changes":1,"ahead":0,"behind":0,"lines":[3,4]}"#,
         r#"{"branch":"main","changes":1,"ahead":0,"behind":0,"lines":{"added":3,"removed":4}}"#,
+    );
+}
+
+#[test]
+fn keys_and_text_for_a_terminal_travel_by_name() {
+    let keys = Action::TypeKeys {
+        session: "mac-t7".into(),
+        keys: vec![TypedKey::Up, TypedKey::BackTab, TypedKey::NewLine],
+        running: Some("claude".into()),
+    };
+    let json = r#"{"type_keys":{"session":"mac-t7","keys":["up","back_tab","new_line"],"running":"claude"}}"#;
+    assert_eq!(to_json(&keys), json);
+    assert_eq!(from_json::<Action>(json), Some(keys.clone()));
+    assert_eq!(keys.target(), "mac-t7");
+    let text = Action::TypeText {
+        session: "mac-t7".into(),
+        text: "one\ntwo".into(),
+        enter: false,
+        running: None,
+    };
+    let json = r#"{"type_text":{"session":"mac-t7","text":"one\ntwo","running":null}}"#;
+    assert_eq!(to_json(&text), json);
+    assert_eq!(from_json::<Action>(json), Some(text));
+    let unknown = r#"{"type_keys":{"session":"s","keys":["hyper"],"running":null}}"#;
+    assert_eq!(
+        from_json::<Action>(unknown),
+        None,
+        "nothing is typed of what is not understood"
     );
 }

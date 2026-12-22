@@ -19,7 +19,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     let caps = backend.mcp_caps();
     backend.mcp_servers(Box::new(answer(
         tab.mtm,
@@ -46,7 +46,10 @@ fn state(server: &McpServer) -> (&'static str, objc2::rc::Retained<NSColor>) {
 /// The line under a server's name: its state, how it is reached, where it lives, its tools or why it failed.
 fn detail(server: &McpServer) -> String {
     let mut parts = vec![state(server).0.to_string()];
-    parts.extend(server.transport.clone());
+    parts.extend(match server.connected_on() {
+        Some(_) => Some("claude.ai".to_string()),
+        None => server.transport.clone(),
+    });
     if let Some(scope) = server.scope {
         parts.push(scope_name(scope).to_string());
     }
@@ -71,7 +74,7 @@ fn scope_name(scope: Scope) -> &'static str {
 fn show(tab: &AgentTab, open: &Open, servers: &[McpServer], caps: &McpCaps) {
     let mtm = tab.mtm;
     open.clear_fields();
-    open.frame.set_notice(caps.live);
+    open.frame.set_notice(caps.live.or(caps.add));
     let mut views: Vec<Retained<NSView>> = Vec::new();
     if servers.is_empty() {
         views.push(rows::text(mtm, t("Keine MCP-Server eingerichtet.")));
@@ -121,15 +124,18 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
     });
     rows::block(&reconnect, caps.reconnect);
     let mut controls: Vec<Retained<NSView>> = vec![ui::view(&reconnect)];
-    if server.remote {
+    if let Some(page) = server.connected_on() {
+        controls.extend((server.state != McpState::Connected).then(|| connect_button(tab, open, page)));
+    } else if server.remote {
         controls.push(sign_button(tab, open, server, caps));
     }
     if let Some(scope) = server.scope {
         let named = server.name.clone();
         let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
-            if rows::confirm(tab.mtm, &tf("MCP-Server „{}“ entfernen?", &[&named]), t("Entfernen")) {
+            let (question, named) = (tf("MCP-Server „{}“ entfernen?", &[&named]), named.clone());
+            rows::confirm(tab, &question, t("Entfernen"), move |tab| {
                 super::change(tab, |backend, done| backend.mcp_remove(&named, scope, done));
-            }
+            });
         });
         let foreign = (!caps.scopes.contains(&scope)).then(|| t("Dieser Agent kann das hier nicht."));
         rows::block(&remove, caps.remove.or(foreign));
@@ -140,6 +146,21 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
     let column = ui::column(mtm, 4.0, &[&head, &detail, &actions]);
     column.setEdgeInsets(ui::insets(4.0, 0.0, 6.0, 0.0));
     ui::view(&column)
+}
+
+/// Opens `page`, where the user connects a server of their claude.ai account; the session takes it with "Neu verbinden".
+fn connect_button(tab: &AgentTab, open: &Open, page: &'static str) -> Retained<NSView> {
+    let button = rows::button(tab.mtm, open, t("Auf claude.ai verbinden"), move |tab| {
+        if let Some(url) = NSURL::URLWithString(&ns(page)) {
+            NSWorkspace::sharedWorkspace().openURL(&url);
+        }
+        if let Some(open) = tab.overlays.current() {
+            open.frame.set_notice(Some(t(
+                "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“.",
+            )));
+        }
+    });
+    ui::view(&button)
 }
 
 /// "Anmelden" for a server that waits for it, else "Abmelden".
@@ -174,7 +195,7 @@ fn sign_in(tab: &AgentTab, name: &str) {
                 show_callback(tab, open, &named);
             }
             Ok(None) => tab.overlays.refill(tab),
-            Err(why) => open.frame.set_notice(Some(&why.0)),
+            Err(why) => open.frame.set_problem(&why.0),
         },
     );
     manage::of(tab).mcp_sign_in(name, Box::new(done));
@@ -185,7 +206,7 @@ fn show_callback(tab: &AgentTab, open: &Open, name: &str) {
     open.clear_fields();
     open.frame.set_notice(Some(t("Melde dich im Browser an. Landet der Browser danach auf einer Seite, die nicht lädt, füge ihre Adresse hier ein.")));
     let field = rows::field(mtm, open, "callback", t("Adresse nach der Anmeldung"));
-    open.frame.set_rows(&[rows::labelled(mtm, t("Adresse"), &field)]);
+    open.frame.set_form(&[rows::labelled(mtm, t("Adresse"), &field)]);
     let named = name.to_string();
     let take = rows::button(mtm, open, t("Übernehmen"), move |tab| {
         let Some(open) = tab.overlays.current() else {
@@ -218,37 +239,34 @@ fn show_form(tab: &AgentTab, open: &Open, caps: &McpCaps) {
         .collect();
     let scope = rows::choice(mtm, open, "scope", t("Gilt für"), &scopes);
     let first = Scope::ALL.iter().position(|s| caps.scopes.contains(s));
-    if let (Some(popup), Some(first)) = (
-        (&*scope as &objc2::runtime::AnyObject).downcast_ref::<objc2_app_kit::NSPopUpButton>(),
-        first,
-    ) {
-        popup.selectItemAtIndex(isize::try_from(first).unwrap_or(0));
+    if let Some(first) = first {
+        rows::select(&scope, first);
     }
-    open.frame.set_rows(&[
-        rows::labelled(mtm, t("Name"), &rows::field(mtm, open, "name", "docs")),
-        rows::labelled(
-            mtm,
-            t("Verbindung"),
-            &rows::choice(mtm, open, "transport", t("Verbindung"), &transports),
-        ),
-        rows::labelled(mtm, t("Befehl"), &rows::field(mtm, open, "command", "npx -y docs-mcp")),
-        rows::labelled(
-            mtm,
-            t("Adresse"),
-            &rows::field(mtm, open, "url", "https://example.com/mcp"),
-        ),
-        rows::labelled(
-            mtm,
-            t("Umgebung"),
-            &rows::field(mtm, open, "env", "NAME=Wert, NAME2=Wert"),
-        ),
-        rows::labelled(
-            mtm,
-            t("Header"),
-            &rows::field(mtm, open, "headers", "Authorization: Bearer …"),
-        ),
+    let transport = rows::choice(mtm, open, "transport", t("Verbindung"), &transports);
+    let field = |key, name, example| rows::labelled(mtm, name, &rows::field(mtm, open, key, example));
+    let name = field("name", t("Name"), "docs");
+    let command = field("command", t("Befehl"), "npx -y docs-mcp");
+    let env = field("env", t("Umgebung"), "NAME=Wert, NAME2=Wert");
+    let url = field("url", t("Adresse"), "https://example.com/mcp");
+    let headers = field("headers", t("Header"), "Authorization: Bearer …");
+    open.frame.set_form(&[
+        name,
+        rows::labelled(mtm, t("Verbindung"), &transport),
+        command.clone(),
+        url.clone(),
+        env.clone(),
+        headers.clone(),
         rows::labelled(mtm, t("Gilt für"), &scope),
     ]);
+    let fields = Transport::ALL
+        .iter()
+        .map(|transport| match transport {
+            Transport::Stdio => vec![command.clone(), env.clone()],
+            Transport::Http | Transport::Sse => vec![url.clone(), headers.clone()],
+        })
+        .collect();
+    rows::show_chosen(open, &transport, fields);
+    open.focus("name");
     let cancel = rows::button(mtm, open, t("Abbrechen"), |tab| tab.overlays.refill(tab));
     let add = rows::button(mtm, open, t("Hinzufügen"), |tab| {
         let Some(open) = tab.overlays.current() else {
@@ -256,9 +274,10 @@ fn show_form(tab: &AgentTab, open: &Open, caps: &McpCaps) {
         };
         match draft(&open) {
             Ok(draft) => super::change(tab, move |backend, done| backend.mcp_add(draft, done)),
-            Err(why) => open.frame.set_notice(Some(why)),
+            Err(why) => open.frame.set_problem(why),
         }
     });
+    rows::confirms(&add);
     open.frame.set_buttons(&[ui::view(&cancel), ui::view(&add)]);
 }
 

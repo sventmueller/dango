@@ -4,69 +4,68 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use ide_ui_agent::AgentKey;
+use ide_ui_agent::{AgentKey, AgentTab, probe};
 use serde_json::json;
 
 use super::agent::{NAME, controller_of, long_session, picture, tab_of};
 use super::{check, finish, give_up, helpers};
 
-/// A frame of the session the `squeezed` step plays.
-fn squeezed_frame(kind: &str, id: &str, content: serde_json::Value) -> String {
-    json!({"type": kind, "message": {"model": "claude-opus-5-5", "id": id, "type": "message",
+const SCREENSHOT: &str = include_str!("../../crates/ide-companion/src/demo/picture-0.txt");
+
+/// Plays a frame of the `squeezed` step's session in `tab`.
+fn frame(tab: &AgentTab, kind: &str, id: &str, content: &serde_json::Value) {
+    let frame = json!({"type": kind, "message": {"model": "claude-opus-5-5", "id": id, "type": "message",
            "role": if kind == "user" { "user" } else { "assistant" }, "content": content, "stop_reason": null,
            "usage": {"input_tokens": 10, "output_tokens": 20}},
-           "parent_tool_use_id": null, "session_id": "51e1f7e5-0000-4000-8000-0000000000ff", "uuid": format!("{id}-uuid")})
-    .to_string()
+           "parent_tool_use_id": null, "session_id": "51e1f7e5-0000-4000-8000-0000000000ff", "uuid": format!("{id}-uuid")});
+    probe::tab(tab).feed(&frame.to_string());
 }
 
 /// A shell starts in a timeline that has taken its width.
 pub(super) fn squeezed(root: PathBuf) {
-    let Some(controller) = controller_of(&root) else {
-        return give_up(NAME, "the folder's window is open");
+    let Some(tab) = controller_of(&root).and_then(|controller| probe::open_replay(&controller)) else {
+        return give_up(NAME, "the AI tab opens in the folder's window");
     };
-    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
-        return give_up(NAME, "the AI tab opens");
-    };
-    ide_ui_agent::probe::tab(&tab).feed(&squeezed_frame(
-        "assistant",
-        "msg_sq_1",
-        json!([{"type": "tool_use", "id": "toolu_sq", "name": "Bash",
-                "input": {"command": "rg -n pattern src | head -40", "description": "Search the sources"}}]),
-    ));
+    let input = json!({"command": "rg -n pattern src | head -40", "description": "Search the sources"});
+    let call = json!([{"type": "tool_use", "id": "toolu_sq", "name": "Bash", "input": input}]);
+    frame(&tab, "assistant", "msg_sq_1", &call);
     let key = tab.key;
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).inspect().rows > 0),
+        move || tab_of(key).is_some_and(|t| probe::tab(&t).inspect().rows > 0),
         move |_| squeezed_output(root, key),
     );
 }
 
-/// The shell's output arrives, its card is built, and the next entry follows before the row took the card's height.
+/// The shell's output arrives with a picture, its card is built, and the next entry follows before the row took the
+/// card's height.
 fn squeezed_output(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     let output: String = (1..=40).map(|n| format!("line {n} of the output\n")).collect();
-    ide_ui_agent::probe::tab(&tab).feed(&squeezed_frame(
-        "user",
-        "msg_sq_2",
-        json!([{"tool_use_id": "toolu_sq", "type": "tool_result", "content": output}]),
-    ));
+    let source = json!({"type": "base64", "media_type": "image/png", "data": SCREENSHOT});
+    let content = json!([{"type": "text", "text": output}, {"type": "image", "source": source}]);
+    let result = json!([{"tool_use_id": "toolu_sq", "type": "tool_result", "content": content}]);
+    frame(&tab, "user", "msg_sq_2", &result);
     if let Some(window) = controller.window() {
         window.layoutIfNeeded();
         window.displayIfNeeded();
     }
-    ide_ui_agent::probe::tab(&tab).feed(&squeezed_frame(
-        "assistant",
-        "msg_sq_3",
-        json!([{"type": "thinking", "thinking": "Next step.", "signature": ""}]),
-    ));
+    let thinking = json!([{"type": "thinking", "thinking": "Next step.", "signature": ""}]);
+    frame(&tab, "assistant", "msg_sq_3", &thinking);
     super::agent::when_drawn(root, move |root| {
         if let Some(tab) = tab_of(key) {
-            let misfits = ide_ui_agent::probe::timeline(&tab).misfits();
+            let misfits = probe::timeline(&tab).misfits();
             check(
                 "a shell card keeps its height when the next entry follows its output at once",
                 misfits.is_empty(),
                 misfits.join(" | "),
+            );
+            let pictures = probe::timeline(&tab).pictures().len();
+            check(
+                "the picture a tool returned shows under its card",
+                pictures == 1,
+                pictures.to_string(),
             );
         }
         if let Some(controller) = controller_of(&root) {
@@ -78,19 +77,16 @@ fn squeezed_output(root: PathBuf, key: AgentKey) {
 
 /// A thousand entries: built and scrolled without building a card for each (E25).
 fn long(root: PathBuf) {
-    let Some(controller) = controller_of(&root) else {
-        return give_up(NAME, "the folder's window is open");
+    let Some(tab) = controller_of(&root).and_then(|controller| probe::open_replay(&controller)) else {
+        return give_up(NAME, "the AI tab opens in the folder's window");
     };
-    let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
-        return give_up(NAME, "the AI tab opens");
-    };
-    let notices = ide_ui_agent::probe::notifications_posted();
+    let notices = probe::notifications_posted();
     let recording = long_session();
     let started = Instant::now();
-    ide_ui_agent::probe::tab(&tab).feed(&recording);
-    ide_ui_agent::probe::timeline(&tab).scroll_to_end();
+    probe::tab(&tab).feed(&recording);
+    probe::timeline(&tab).scroll_to_end();
     let fed = started.elapsed();
-    let seen = ide_ui_agent::probe::tab(&tab).inspect();
+    let seen = probe::tab(&tab).inspect();
     check(
         "a thousand entries load in under a second",
         seen.rows == 1000 && fed < Duration::from_secs(1),
@@ -103,8 +99,8 @@ fn long(root: PathBuf) {
     );
     let started = Instant::now();
     for row in (0..1000).step_by(50).rev() {
-        ide_ui_agent::probe::timeline(&tab).show_row(row);
-        ide_ui_agent::probe::timeline(&tab).draw_now();
+        probe::timeline(&tab).show_row(row);
+        probe::timeline(&tab).draw_now();
     }
     let scrolled = started.elapsed();
     check(
@@ -113,14 +109,13 @@ fn long(root: PathBuf) {
         format!(
             "20 jumps in {} ms, {} cards built",
             scrolled.as_millis(),
-            ide_ui_agent::probe::tab(&tab).inspect().built
+            probe::tab(&tab).inspect().built
         ),
     );
-    let watched = ide_ui_agent::probe::finished_notice_delay() + Duration::from_secs(1);
-    let quiet =
-        move || ide_ui_agent::probe::notifications_posted() == notices || ide_ui_common::notify::app_in_background();
+    let watched = probe::finished_notice_delay() + Duration::from_secs(1);
+    let quiet = move || probe::notifications_posted() == notices || ide_ui_common::notify::app_in_background();
     helpers::stays(watched, quiet, move |quiet| {
-        let posted = ide_ui_agent::probe::notifications_posted() - notices;
+        let posted = probe::notifications_posted() - notices;
         check(
             "a finished session in view notifies only while another app is in front",
             quiet,
@@ -135,28 +130,25 @@ fn behind(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let (Some(tab), Some(_front)) = (
-        ide_ui_agent::probe::open_replay(&controller),
-        ide_ui_agent::probe::open_replay(&controller),
-    ) else {
+    let (Some(tab), Some(_front)) = (probe::open_replay(&controller), probe::open_replay(&controller)) else {
         return give_up(NAME, "two AI tabs open");
     };
     let key = tab.key;
     let before = controller.context().workspaces().notices().len();
-    ide_ui_agent::probe::tab(&tab).feed(&format!(
+    probe::tab(&tab).feed(&format!(
         ">> {}",
         json!({"type": "user", "uuid": "behind-u", "message": {"role": "user", "content": [{"type": "text", "text": "Fix the parser"}]}})
     ));
     let ran = tab.status();
-    ide_ui_agent::probe::tab(&tab).feed(
+    probe::tab(&tab).feed(
         &json!({"type": "result", "subtype": "success", "is_error": false, "duration_ms": 900, "duration_api_ms": 800,
                 "num_turns": 1, "result": "ok", "stop_reason": "end_turn", "session_id": "51e1f7e5-0000-4000-8000-0000000000fe",
                 "total_cost_usd": 0.01, "usage": {"input_tokens": 10, "output_tokens": 20}, "uuid": "behind-r"})
         .to_string(),
     );
-    let probe = root.clone();
+    let at = root.clone();
     helpers::wait_until(
-        move || finished_notices(&probe, key, before).is_some_and(|(seen, wanted)| seen.contains(&wanted)),
+        move || finished_notices(&at, key, before).is_some_and(|(seen, wanted)| seen.contains(&wanted)),
         move |_| {
             let (Some(tab), Some((seen, wanted))) = (tab_of(key), finished_notices(&root, key, before)) else {
                 return give_up(NAME, "the folder's window and the AI tab are open");

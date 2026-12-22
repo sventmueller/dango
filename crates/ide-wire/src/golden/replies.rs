@@ -68,6 +68,7 @@ fn network() -> NetworkState {
         settings: NetworkSettings {
             listen: Listen::Automatic,
             port: 7419,
+            local_network: false,
         },
         listening: vec!["100.64.0.7:7419".into()],
         fingerprint: "ab12cd34".into(),
@@ -189,6 +190,7 @@ pub(super) fn asked(reply: &Reply) -> Call {
             id: 12,
             columns: 120,
             rows: 40,
+            frames: None,
         },
         Reply::Terminal(_) => Call::OpenTerminal {
             spec: spec(),

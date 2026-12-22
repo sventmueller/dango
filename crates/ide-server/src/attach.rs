@@ -30,7 +30,12 @@ fn attach(endpoint: &Endpoint, id: u64) -> io::Result<()> {
     writer.write_all(
         &Message::Call {
             id: 1,
-            call: Call::Attach { id, columns, rows },
+            call: Call::Attach {
+                id,
+                columns,
+                rows,
+                frames: None,
+            },
         }
         .to_frame()?,
     )?;

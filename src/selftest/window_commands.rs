@@ -55,11 +55,6 @@ pub(crate) fn run() {
     });
 }
 
-/// Whether no alert runs modal, so the next one a step opens is the only one.
-fn no_alert() -> bool {
-    MainThreadMarker::new().is_some_and(|mtm| NSApplication::sharedApplication(mtm).modalWindow().is_none())
-}
-
 /// The title of the tab in front of `root`'s window.
 fn controller_front(root: &Path) -> Option<String> {
     let controller = controller(root)?;
@@ -353,7 +348,7 @@ fn files_menu_shown(root: PathBuf) {
         let probe = root.clone();
         wait_until(
             move || {
-                no_alert()
+                helpers::no_alert()
                     && controller(&probe)
                         .and_then(|c| crate::probe::file_tree_outline(&c))
                         .is_some_and(|outline| row_of(&outline, &probe.join("src/other2.rs")).is_some())

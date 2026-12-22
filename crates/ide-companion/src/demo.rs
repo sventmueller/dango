@@ -3,8 +3,9 @@
 mod details;
 
 use crate::{
-    AgentOffer, Asked, Choice, CiEnd, CiSummary, GitSummary, Kind, Line, ModeChoice, Offered, Request, RequestKind,
-    Role, Session, Setting, Source, Status, Step, Task, TaskKind, TaskState, ThreadView, Workspace,
+    AgentOffer, Asked, Choice, CiEnd, CiSummary, GitSummary, Kind, Line, ModeChoice, Offered, Pictured, Request,
+    RequestKind, Role, Session, Setting, Source, Status, Step, Task, TaskKind, TaskState, ThreadView, Workspace,
+    with_images,
 };
 
 /// A fixed set of workspaces on two Macs, with terminals, agent threads and orders.
@@ -116,6 +117,8 @@ fn line(id: u64, role: Role, text: &str, tool: Option<Step>) -> Line {
         tool,
         streaming: false,
         command: None,
+        pictures: 0,
+        below: Vec::new(),
     }
 }
 
@@ -298,13 +301,15 @@ impl Demo {
             .into_iter()
             .flat_map(|w| self.sessions(&w.id))
             .find(|s| s.id == session && s.kind == Kind::Agent)?;
+        let asked = with_images(
+            "The login form accepts an empty password. Fix it and add a test.",
+            "1 image",
+        );
         let mut lines = vec![
-            line(
-                1,
-                Role::User,
-                "The login form accepts an empty password. Fix it and add a test.",
-                None,
-            ),
+            Line {
+                pictures: 1,
+                ..line(1, Role::User, &asked, None)
+            },
             line(
                 2,
                 Role::Thought,
@@ -313,7 +318,11 @@ impl Demo {
                 None,
             ),
             line(3, Role::Tool, "Read src/login.rs", Some(Step::Done)),
-            line(4, Role::Tool, "Search \"validate\" in src", Some(Step::Done)),
+            Line {
+                pictures: details::PICTURES.len(),
+                below: vec![Pictured { entry: 9, pictures: 1 }],
+                ..line(4, Role::Tool, "Screenshots of the login page", Some(Step::Done))
+            },
             line(5, Role::Agent, ANSWER, None),
             line(6, Role::Todos, TODOS, None),
             line(7, Role::Tool, "Edit src/login.rs", Some(Step::Running)),

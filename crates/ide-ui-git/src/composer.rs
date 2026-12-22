@@ -72,6 +72,24 @@ impl Composer {
         }
     }
 
+    /// Takes the refusal of a commit off the panel once its reason is gone.
+    pub(crate) fn recheck(&self, panel: &GitPanel) {
+        let (shown, staged) = {
+            let state = panel.read();
+            let shown = [Refusal::NoMessage, Refusal::NothingStaged]
+                .into_iter()
+                .find(|refusal| (state.problem.as_ref()).is_some_and(|problem| problem.message == refused(*refusal)));
+            (shown, !state.model.staged.is_empty())
+        };
+        let (Some(shown), Some(ui)) = (shown, panel.ui()) else {
+            return;
+        };
+        let amend = ui.amend.state() == NSControlStateValueOn;
+        if model::refusal(&ui.message.text(), amend, staged) != Some(shown) {
+            panel.set_problem(None);
+        }
+    }
+
     /// Commits what is staged, then pushes for `Task::Push`, or pulls and pushes for `Task::Pull`.
     pub(crate) fn commit(&self, panel: &GitPanel, after: Option<Task>) {
         let Some(ui) = panel.ui() else { return };
@@ -79,11 +97,7 @@ impl Composer {
         let amend = ui.amend.state() == NSControlStateValueOn;
         let staged = !panel.read().model.staged.is_empty();
         if let Some(refusal) = model::refusal(&message, amend, staged) {
-            let text = match refusal {
-                Refusal::NoMessage => t("Die Commit-Nachricht fehlt."),
-                Refusal::NothingStaged => t("Nichts vorgemerkt. Merke zuerst Änderungen vor (+)."),
-            };
-            panel.set_problem(Some(Problem::plain(text)));
+            panel.set_problem(Some(Problem::plain(refused(refusal))));
             return;
         }
         self.after.set(after);
@@ -133,3 +147,10 @@ impl Composer {
 }
 
 mod model;
+/// What the panel says to a commit refused for `refusal`.
+fn refused(refusal: Refusal) -> &'static str {
+    match refusal {
+        Refusal::NoMessage => t("Die Commit-Nachricht fehlt."),
+        Refusal::NothingStaged => t("Nichts vorgemerkt. Merke zuerst Änderungen vor (+)."),
+    }
+}

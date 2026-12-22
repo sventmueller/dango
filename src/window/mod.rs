@@ -56,7 +56,7 @@ use splat_i18n::t;
 use crate::context::AppContext;
 use crate::util::{guarded, main_soon};
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
-pub(crate) use documents::{holds_tab, open_in_place, open_palette, order_documents, rekey_tab};
+pub(crate) use documents::{holds_tab, open_beside, open_in_place, open_palette, order_documents, rekey_tab};
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
@@ -125,8 +125,7 @@ define_class!(
                     tab.clear_above_sidebar(true);
                     self.sidebar().follow_toolbar();
                 }
-                ide_ui_agent::show_pending(self);
-                self.tabs_came_forward();
+                documents::documents_came_forward(self);
                 crate::remote::sync(self, ide_ui_remote::Trigger::Focus);
             });
         }

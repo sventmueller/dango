@@ -16,6 +16,7 @@ fn the_state_tells_the_listener_its_addresses_and_certificate() {
         settings: NetworkSettings {
             listen: Listen::Off,
             port: 7,
+            local_network: false,
         },
         listening: Vec::new(),
         fingerprint: "ab12".into(),
@@ -85,7 +86,7 @@ fn an_iphones_key_is_registered_and_where_it_reaches_the_server_is_printed() {
     };
     let Some(made) = ide_server::grant::enroll(&server.client, &wanted).unwrap() else {
         assert!(
-            !ide_wire::listen_addresses()
+            !ide_wire::listen_addresses(false)
                 .iter()
                 .any(|address| ide_wire::is_tailnet(*address)),
             "only a machine in no tailnet is not handed on"
@@ -106,8 +107,25 @@ fn the_network_is_shown_turned_and_moved_by_its_words() {
     assert!(off.starts_with("Network: off, port 0\n"), "{off}");
     let on = network_at(&server.client, &words("on --port 0")).unwrap();
     assert!(on.starts_with(&format!("Network: {AUTOMATIC}, port 0\n")), "{on}");
-    let usage = "usage: ide-server network [on|off] [--port <port>]";
-    for wrong in ["--port", "--port eighty", "sideways", "off up"] {
+    let local = network_at(&server.client, &words("--local on")).unwrap();
+    let on = format!("Network: {AUTOMATIC}, port 0, also in the local network\n");
+    assert!(local.starts_with(&on), "{local}");
+    let kept = network_at(&server.client, &words("off")).unwrap();
+    assert!(
+        kept.starts_with("Network: off, port 0, also in the local network\n"),
+        "{kept}"
+    );
+    let gone = network_at(&server.client, &words("on --local off")).unwrap();
+    assert!(gone.starts_with(&format!("Network: {AUTOMATIC}, port 0\n")), "{gone}");
+    let usage = "usage: ide-server network [on|off] [--port <port>] [--local on|off]";
+    for wrong in [
+        "--port",
+        "--port eighty",
+        "sideways",
+        "off up",
+        "--local",
+        "--local maybe",
+    ] {
         assert_eq!(
             said(network_at(&server.client, &words(wrong))),
             Err(usage.to_string()),

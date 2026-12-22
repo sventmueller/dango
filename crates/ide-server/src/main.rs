@@ -20,7 +20,7 @@ mod workspace_cli;
 
 use cli_error::CliError;
 
-const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | restart-if-idle | bridge | run [--name <name>] -- <program> … | run --id <terminal id> | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] | workspace … | setup | uninstall | version";
+const USAGE: &str = "usage: ide-server serve | status | terminals | stop | restart | restart-if-idle | bridge | run [--name <name>] -- <program> … | run --id <terminal id> | close --name <name> | pair | grant | devices | revoke <device> | network [on|off] [--port <port>] [--local on|off] | workspace … | setup | uninstall | version";
 const ASK: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {

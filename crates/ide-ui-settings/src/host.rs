@@ -61,6 +61,8 @@ pub trait ServerHost {
     fn allow_device(&self, id: &str);
     /// Allows the network listener, or turns it off for good.
     fn allow_network(&self, allowed: bool);
+    /// Has the network listener take connections in the local network as well, or no longer (E499).
+    fn allow_local_network(&self, allowed: bool);
 }
 
 /// The settings sync between the user's Macs (E113), which the General tab switches.

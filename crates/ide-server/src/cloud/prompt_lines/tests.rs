@@ -236,6 +236,8 @@ fn thread(texts: &[(Role, &str)]) -> ThreadView {
             tool: None,
             streaming: false,
             command: None,
+            pictures: 0,
+            below: Vec::new(),
         })
         .collect();
     ThreadView {

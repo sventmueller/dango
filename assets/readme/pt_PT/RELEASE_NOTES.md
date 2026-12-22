@@ -1,3 +1,9 @@
-- O servidor do Dango limita quantas ligações atende em simultâneo, pelo que um cliente com defeito já não o consegue sobrecarregar.
-- Muitas alterações seguidas são agrupadas a caminho do iPhone através do iCloud em vez de se acumularem no servidor.
-- De resto, esta versão é trabalho interno no código: o Dango funciona como antes.
+- Os terminais no iPhone são em direto: a cores, sem atraso percetível, com uma barra de teclas para setas, Return e Esc e um campo para textos mais longos. Se não for possível aceder diretamente ao seu Mac ou servidor, a introdução para um Mac passa pelo iCloud com atraso.
+- O iPhone pode ligar-se diretamente na sua própria rede, mesmo sem o Tailscale. Está desativado até ativar “Também na rede local” nas definições; só entram dispositivos emparelhados.
+- As imagens que as ferramentas devolvem, como capturas de ecrã e ficheiros de imagem lidos, aparecem por baixo do respetivo cartão no Mac e no iPhone e abrem em tamanho grande. O iPhone também mostra as fotografias que enviou e as imagens de subagentes.
+- Os diálogos dos agentes, como permissões, servidores MCP, hooks, skills e plugins, têm uma disposição comum e mais clara; as confirmações aparecem na janela a que pertencem.
+- O Codex mostra as permissões com que realmente trabalha, sair guardando texto não guardado já não bloqueia e o servidor já não escreve no disco as variáveis de ambiente dos seus terminais, que podem conter segredos.
+- Os separadores mantêm a ordem após reiniciar, os terminais restaurados já não aparecem em duplicado e um espaço de trabalho cuja pasta desapareceu já não abre uma janela a seguir à outra. Muitos separadores num painel dividido deslocam-se em vez de alargar a janela.
+- ⌘Esc alterna de forma fiável entre o editor e a introdução do agente que está à frente.
+- Os espaços de trabalho em segundo plano usam menos memória e a app instalada ocupa menos espaço em disco.
+- A CI com Forgejo, Gitea, GitHub e GitLab também funciona quando os seus remotos indicam um alias SSH: introduza o nome real em “Anfitrião da API” nas definições.

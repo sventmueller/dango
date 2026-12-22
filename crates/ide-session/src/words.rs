@@ -50,20 +50,35 @@ pub fn tokens(count: u64) -> String {
     match count {
         0..1000 => count.to_string(),
         1000..1_000_000 => tf("{} k", &[&(count.div_ceil(1000)).to_string()]),
-        _ => tf("{} M", &[&format!("{:.1}", count as f64 / 1_000_000.0)]),
+        1_000_000..1_000_000_000 => tf("{},{} Mio.", &tenths(count, 1_000_000).each_ref().map(String::as_str)),
+        _ => tf(
+            "{},{} Mrd.",
+            &tenths(count, 1_000_000_000).each_ref().map(String::as_str),
+        ),
     }
 }
 
-/// The name of an effort level as the composer shows it.
+/// The whole units of `unit` in `count` and the first decimal, cut.
+fn tenths(count: u64, unit: u64) -> [String; 2] {
+    [(count / unit).to_string(), (count % unit * 10 / unit).to_string()]
+}
+
+/// The name of an effort level as the composer shows it; one the app has no word for shows the agent's, capitalized.
 pub fn effort_name(level: &str) -> String {
-    match level {
-        "minimal" => t("Minimal").to_string(),
-        "low" => t("Niedrig").to_string(),
-        "medium" => t("Mittel").to_string(),
-        "high" => t("Hoch").to_string(),
-        "xhigh" => t("Extra hoch").to_string(),
-        "max" => t("Maximal").to_string(),
-        other => other.to_string(),
+    self::level(level).unwrap_or_else(|| {
+        let mut rest = level.chars();
+        rest.next()
+            .map(|first| first.to_uppercase().chain(rest).collect())
+            .unwrap_or_default()
+    })
+}
+
+/// The name of a usage limit's window as the agents call it.
+pub fn limit_window(window: &str) -> &str {
+    match window {
+        "five_hour" => t("5-Stundenlimit"),
+        "seven_day" => t("Wochenlimit"),
+        other => other,
     }
 }
 
@@ -105,16 +120,28 @@ pub fn mode(agent: &str, mode: &str) -> Option<(&'static str, &'static str)> {
 
 /// The name of a thought level by the agent's value for it, where the app has a word for it.
 pub fn level(value: &str) -> Option<String> {
-    let name = effort_name(value);
-    (name != value).then_some(name)
+    Some(
+        match value {
+            "minimal" => t("Minimal"),
+            "low" => t("Niedrig"),
+            "medium" => t("Mittel"),
+            "high" => t("Hoch"),
+            "xhigh" => t("Extra hoch"),
+            "max" => t("Maximal"),
+            _ => return None,
+        }
+        .to_string(),
+    )
 }
 
-/// The name of the choice `value` of `option`: the app's word for a thought level it knows, else the agent's name.
+/// The name of the choice `value` of `option`: for a thought level the app's word, else the agent's name, capitalized
+/// when it is only the value.
 pub fn choice(option: &ConfigOption, value: &str, agents_name: &str) -> String {
-    if option.category == Category::ThoughtLevel
-        && let Some(name) = level(value)
-    {
-        return name;
+    if option.category == Category::ThoughtLevel && (agents_name == value || level(value).is_some()) {
+        return effort_name(value);
+    }
+    if value == "default" && agents_name == "Default" {
+        return t("Standard").to_string();
     }
     agents_name.to_string()
 }
@@ -132,6 +159,7 @@ pub fn heading(option: &ConfigOption) -> String {
     match option.category {
         Category::Model => t("Modell").to_string(),
         Category::ThoughtLevel => t("Denktiefe").to_string(),
+        Category::Mode => t("Modus").to_string(),
         _ => option.name.clone(),
     }
 }
@@ -215,5 +243,8 @@ mod tests {
         assert_eq!(current(&other), other.current_name());
         assert_eq!(level("turbo"), None);
         assert_eq!(level("max").as_deref(), Some("Maximal"));
+        assert_eq!(effort_name("persistent"), "Persistent");
+        let effort = option(Category::ThoughtLevel, "ultra", &[("ultra", "ultra")]);
+        assert_eq!(current(&effort), "Ultra");
     }
 }

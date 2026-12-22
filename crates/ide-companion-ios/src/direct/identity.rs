@@ -85,7 +85,7 @@ impl Identity {
         };
         let waits = (grants.iter())
             .filter_map(|grant| ide_companion::from_json::<KeyGrant>(grant))
-            .any(|grant| !ide_companion::tailnet_only(grant.addresses.clone()).is_empty() && !is_let_in(&grant));
+            .any(|grant| !ide_companion::handed_only(grant.addresses.clone()).is_empty() && !is_let_in(&grant));
         Some(Standing {
             mark: ide_companion::key_mark(&self.pairs.first()?.key.public().to_text()),
             waits,
@@ -222,7 +222,8 @@ mod tests {
         let tailnet = "100.64.0.1:7341";
         assert!(waits(&grant(tailnet, &[]), &[]));
         assert!(!waits(&grant(tailnet, &named(&mine, None)), &[]));
-        assert!(!waits(&grant("192.168.1.2:7341", &[]), &[]), "no server it could reach");
+        assert!(waits(&grant("192.168.1.2:7341", &[]), &[]), "in the same network");
+        assert!(!waits(&grant("203.0.113.5:7341", &[]), &[]), "no server it could reach");
         let held = Server {
             name: "Studio".into(),
             addresses: Vec::new(),

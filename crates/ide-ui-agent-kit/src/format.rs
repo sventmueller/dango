@@ -35,8 +35,17 @@ pub fn tokens(count: u64) -> String {
     match count {
         0..1000 => count.to_string(),
         1000..1_000_000 => tf("{} k", &[&(count.div_ceil(1000)).to_string()]),
-        _ => tf("{} M", &[&format!("{:.1}", count as f64 / 1_000_000.0)]),
+        1_000_000..1_000_000_000 => tf("{},{} Mio.", &tenths(count, 1_000_000).each_ref().map(String::as_str)),
+        _ => tf(
+            "{},{} Mrd.",
+            &tenths(count, 1_000_000_000).each_ref().map(String::as_str),
+        ),
     }
+}
+
+/// The whole units of `unit` in `count` and the first decimal, cut.
+fn tenths(count: u64, unit: u64) -> [String; 2] {
+    [(count / unit).to_string(), (count % unit * 10 / unit).to_string()]
 }
 
 /// US dollars in the user's number format.
@@ -185,6 +194,8 @@ mod tests {
         assert_eq!(elapsed(Duration::from_secs(7440)), "2 h 4 min");
         assert_eq!(tokens(950), "950");
         assert_eq!(tokens(12_960), "13 k");
+        assert_eq!(tokens(283_790_000), "283,7 Mio.");
+        assert_eq!(tokens(6_236_800_000), "6,2 Mrd.");
     }
 
     #[test]

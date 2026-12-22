@@ -1,10 +1,15 @@
 //! The server's network listener as clients see it (docs/phase-22.md, E293): its settings, the devices paired with
-//! it, and the addresses it may listen at, which are the loopback for ssh tunnels and the tailnet, never all of them.
+//! it, and the addresses it may listen at: the loopback for ssh tunnels, the tailnet and, where the user turned it on, the
+//! private networks (E499), never a public one.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};
+
+mod names;
+
+pub use names::host_name;
 
 /// When the server listens on the network.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -27,6 +32,9 @@ keeps_unknown!(Listen);
 pub struct NetworkSettings {
     pub listen: Listen,
     pub port: u16,
+    /// Whether it also listens in the private networks this machine is in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_network: bool,
 }
 
 /// The listener as it is now.
@@ -129,16 +137,43 @@ pub fn is_tailnet(address: IpAddr) -> bool {
     }
 }
 
-/// The addresses a server listens at: the loopback, for ssh tunnels, and this machine's tailnet addresses.
-pub fn listen_addresses() -> Vec<IpAddr> {
+/// Whether `address` belongs to a private network: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, or fd00::/8 beside the
+/// tailnet.
+pub fn is_private(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => v4.is_private(),
+        IpAddr::V6(v6) => v6.octets().starts_with(&[0xfd]) && !is_tailnet(address),
+    }
+}
+
+/// The addresses a server listens at: the loopback, for ssh tunnels, this machine's tailnet addresses, and with
+/// `local_network` its addresses in private networks.
+pub fn listen_addresses(local_network: bool) -> Vec<IpAddr> {
     let mut addresses = vec![IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
-    addresses.extend(interface_addresses().into_iter().filter(|address| is_tailnet(*address)));
+    addresses.extend(
+        interface_addresses()
+            .into_iter()
+            .filter_map(|(address, reaches_others)| {
+                (is_tailnet(address) || (local_network && reaches_others && is_private(address))).then_some(address)
+            }),
+    );
     addresses.sort();
     addresses.dedup();
     addresses
 }
 
-fn interface_addresses() -> Vec<IpAddr> {
+/// The names that networks of containers and virtual machines on this machine begin with, which no other device is in.
+const VIRTUAL: [&str; 6] = ["bridge", "br-", "docker", "veth", "virbr", "vmnet"];
+
+/// Whether another device may be in the network of the interface `name`.
+fn reaches_others(name: &str, flags: libc::c_int) -> bool {
+    flags & libc::IFF_UP != 0
+        && flags & (libc::IFF_LOOPBACK | libc::IFF_POINTOPOINT) == 0
+        && !VIRTUAL.iter().any(|kind| name.starts_with(kind))
+}
+
+/// The addresses of this machine's interfaces, each with whether another device may be in its network.
+fn interface_addresses() -> Vec<(IpAddr, bool)> {
     let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: `getifaddrs` writes a list it allocated into the pointer, which is freed below.
     if unsafe { libc::getifaddrs(&raw mut first) } != 0 {
@@ -147,11 +182,21 @@ fn interface_addresses() -> Vec<IpAddr> {
     let mut addresses = Vec::new();
     let mut next = first;
     while !next.is_null() {
-        // SAFETY: `next` is a node of the list `getifaddrs` returned, which lives until `freeifaddrs`.
-        let entry = unsafe { &*next };
-        // SAFETY: `ifa_addr` is null or points at a socket address of the family it names, inside the same list.
-        if let Some(address) = unsafe { address_of(entry.ifa_addr) } {
-            addresses.push(address);
+        // SAFETY: `next` is a node of the list `getifaddrs` returned, which lives until `freeifaddrs`. In the same list its
+        // name is a string ended by a zero byte, and `ifa_addr` is null or points at a socket address of the family it
+        // names.
+        let (entry, name, address) = unsafe {
+            let entry = &*next;
+            (
+                entry,
+                std::ffi::CStr::from_ptr(entry.ifa_name),
+                address_of(entry.ifa_addr),
+            )
+        };
+        if let Some(address) = address {
+            let name = name.to_string_lossy();
+            let flags = entry.ifa_flags.cast_signed();
+            addresses.push((address, reaches_others(&name, flags)));
         }
         next = entry.ifa_next;
     }
@@ -202,13 +247,67 @@ mod tests {
     }
 
     #[test]
+    fn private_networks_are_those_of_rfc_1918_and_the_local_ones_of_ipv6() {
+        let private = [
+            "10.1.2.3",
+            "172.16.0.1",
+            "172.31.255.254",
+            "192.168.178.20",
+            "fd12:3456::1",
+        ];
+        let other = [
+            "8.8.8.8",
+            "172.32.0.1",
+            "100.64.0.1",
+            "169.254.1.1",
+            "127.0.0.1",
+            "fe80::1",
+            "fc00::1",
+            "2001:db8::1",
+            "fd7a:115c:a1e0::1",
+        ];
+        for address in private {
+            assert!(is_private(address.parse().unwrap()), "{address}");
+        }
+        for address in other {
+            assert!(!is_private(address.parse().unwrap()), "{address}");
+        }
+    }
+
+    #[test]
+    fn networks_only_this_machine_is_in_do_not_count_as_local() {
+        let up = libc::IFF_UP | libc::IFF_BROADCAST;
+        for name in ["en0", "eth0", "wlp3s0"] {
+            assert!(reaches_others(name, up), "{name}");
+        }
+        for name in ["bridge100", "docker0", "br-1f2e", "veth12", "virbr0", "vmnet8"] {
+            assert!(!reaches_others(name, up), "{name}");
+        }
+        assert!(!reaches_others("en1", libc::IFF_BROADCAST), "it is down");
+        assert!(!reaches_others("utun4", up | libc::IFF_POINTOPOINT), "a VPN");
+        assert!(!reaches_others("lo0", up | libc::IFF_LOOPBACK));
+    }
+
+    #[test]
     fn the_listener_never_takes_every_address() {
-        let addresses = listen_addresses();
+        let addresses = listen_addresses(false);
         assert!(addresses.contains(&IpAddr::V4(Ipv4Addr::LOCALHOST)));
         assert!(
             addresses
                 .iter()
                 .all(|address| address.is_loopback() || is_tailnet(*address))
         );
+        let local = listen_addresses(true);
+        assert!(addresses.iter().all(|address| local.contains(address)));
+        assert!(
+            (local.iter()).all(|address| address.is_loopback() || is_tailnet(*address) || is_private(*address)),
+            "never a public one"
+        );
+    }
+
+    #[test]
+    fn settings_from_before_the_local_network_leave_it_off() {
+        let settings: NetworkSettings = serde_json::from_str(r#"{"listen":"automatic","port":7341}"#).unwrap();
+        assert!(!settings.local_network);
     }
 }

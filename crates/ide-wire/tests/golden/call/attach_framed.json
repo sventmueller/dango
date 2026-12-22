@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":7,"method":"terminal/attach","params":{"terminal":12,"columns":48,"rows":30,"frames":{"history_bytes":262144}}}

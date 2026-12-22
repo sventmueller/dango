@@ -287,6 +287,23 @@ pub struct Line {
     /// even when the Mac masked or reworded the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// How many pictures a tool call returned or the user attached, which a [`crate::Want::Picture`] fetches one by one.
+    #[serde(default, skip_serializing_if = "no_pictures")]
+    pub pictures: usize,
+    /// The calls with pictures of the subagent this call started, which has no lines of its own here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub below: Vec<Pictured>,
+}
+
+/// An entry with pictures, for [`crate::Want::Picture`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pictured {
+    pub entry: u64,
+    pub pictures: usize,
+}
+
+fn no_pictures(pictures: &usize) -> bool {
+    *pictures == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -634,6 +651,25 @@ pub enum Action {
         /// The program the iPhone saw running.
         running: Option<String>,
     },
+    /// Presses `keys` in terminal `session` in turn, refused when another program than `running` runs by then (E501);
+    /// only where the server names [`crate::Snapshot::types`].
+    TypeKeys {
+        session: String,
+        keys: Vec<TypedKey>,
+        /// The program the iPhone saw running, `None` while the shell waited.
+        running: Option<String>,
+    },
+    /// Pastes `text`, which may have several lines, into terminal `session`, under the conditions of
+    /// [`Action::TypeKeys`].
+    TypeText {
+        session: String,
+        text: String,
+        /// Whether Enter follows the text.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        enter: bool,
+        /// The program the iPhone saw running, `None` while the shell waited.
+        running: Option<String>,
+    },
     /// Makes account `account` of agent `agent` the one the agent's new sessions run with on the Mac that
     /// [`crate::Accounts::target`] `target` names (E238).
     #[serde(alias = "UseAccount")]
@@ -680,71 +716,21 @@ pub enum Action {
     TrustWorkspace { workspace: String, trusted: bool },
 }
 
-impl Action {
-    /// The workspace or session the command is about, whose id starts with its Mac's prefix.
-    pub fn target(&self) -> &str {
-        match self {
-            Action::Prompt { session, .. }
-            | Action::Answer { session, .. }
-            | Action::Stop { session }
-            | Action::StopTask { session, .. }
-            | Action::Configure { session, .. }
-            | Action::SetMode { session, .. }
-            | Action::Restore { session, .. }
-            | Action::Interrupt { session }
-            | Action::Close { session }
-            | Action::TypeLine { session, .. }
-            | Action::Order { session, .. } => session,
-            Action::NewThread { workspace, .. }
-            | Action::Commit { workspace, .. }
-            | Action::Push { workspace, .. }
-            | Action::RerunCi { workspace, .. }
-            | Action::FixCi { workspace, .. }
-            | Action::NewOrder { workspace, .. }
-            | Action::CreateFile { workspace, .. }
-            | Action::SaveFile { workspace, .. }
-            | Action::NewTerminal { workspace, .. }
-            | Action::RemoveWorkspace { workspace, .. }
-            | Action::TrustWorkspace { workspace, .. } => workspace,
-            Action::CreateWorkspace { server, .. } => server,
-            Action::Fetch(want) => want.target(),
-            Action::Watch { sessions } => sessions.first().map_or("", String::as_str),
-            Action::UseAccount { target, .. } | Action::ReadUsage { target } => target,
-        }
-    }
-
-    /// The id [`Action::target`] reads, to readdress the command, as the server does for what a Mac client carries out;
-    /// `None` for a `Watch`, which names many.
-    pub fn target_mut(&mut self) -> Option<&mut String> {
-        match self {
-            Action::Prompt { session, .. }
-            | Action::Answer { session, .. }
-            | Action::Stop { session }
-            | Action::StopTask { session, .. }
-            | Action::Configure { session, .. }
-            | Action::SetMode { session, .. }
-            | Action::Restore { session, .. }
-            | Action::Interrupt { session }
-            | Action::Close { session }
-            | Action::TypeLine { session, .. }
-            | Action::Order { session, .. } => Some(session),
-            Action::NewThread { workspace, .. }
-            | Action::Commit { workspace, .. }
-            | Action::Push { workspace, .. }
-            | Action::RerunCi { workspace, .. }
-            | Action::FixCi { workspace, .. }
-            | Action::NewOrder { workspace, .. }
-            | Action::CreateFile { workspace, .. }
-            | Action::SaveFile { workspace, .. }
-            | Action::NewTerminal { workspace, .. }
-            | Action::RemoveWorkspace { workspace, .. }
-            | Action::TrustWorkspace { workspace, .. } => Some(workspace),
-            Action::CreateWorkspace { server, .. } => Some(server),
-            Action::Fetch(want) => Some(want.target_mut()),
-            Action::Watch { .. } => None,
-            Action::UseAccount { target, .. } | Action::ReadUsage { target } => Some(target),
-        }
-    }
+/// A key an [`Action::TypeKeys`] presses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TypedKey {
+    Up,
+    Down,
+    Left,
+    Right,
+    Enter,
+    Escape,
+    Tab,
+    /// ⇧Tab.
+    BackTab,
+    /// A line break in the text being written, as ⇧Enter makes, rather than sending it.
+    NewLine,
 }
 
 /// The record name of command `id`.
@@ -781,6 +767,7 @@ pub fn from_json<T: for<'de> Deserialize<'de>>(text: &str) -> Option<T> {
 mod fit;
 mod hint;
 mod images;
+mod target;
 pub use fit::fit;
 pub use hint::{HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, hint_json, hinted};
 pub use images::{IMAGES_MARK, jpegs, with_images, without_images};

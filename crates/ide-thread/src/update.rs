@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::{
-    Activity, BackgroundItem, ContextBreakdown, EntryId, EntryKind, Lane, ModelCost, OutputTail, RateLimit,
+    Activity, BackgroundItem, ContextBreakdown, EntryId, EntryKind, Lane, ModelCost, OutputTail, Picture, RateLimit,
     RequestState, Status, TaskStatus, Todo, ToolOutput, ToolStatus, ToolView, TurnUsage,
 };
 
@@ -144,6 +144,8 @@ pub struct ToolPatch {
     pub view: Option<ToolView>,
     pub status: Option<ToolStatus>,
     pub output: Option<ToolOutput>,
+    /// The pictures it returned.
+    pub pictures: Option<Vec<Picture>>,
     /// Output that came after what is known, added to the end of what the command wrote, which keeps its last
     /// [`STREAMED_OUTPUT`](crate::STREAMED_OUTPUT) bytes.
     pub appended: Option<String>,

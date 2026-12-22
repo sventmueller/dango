@@ -15,6 +15,9 @@ const YOUNG: [&str; 4] = [
     "collaborationMode/list",
 ];
 
+/// How many apps the stand-in's directory lists that the account never connected.
+const DIRECTORY: usize = 3000;
+
 fn plugin(name: &str, installed: bool) -> Value {
     json!({"id": format!("{name}@openai-curated"), "name": name, "version": "1.2.0",
            "localVersion": if installed { json!("1.1.0") } else { Value::Null }, "enabled": installed,
@@ -35,6 +38,18 @@ fn hook(key: &str, event: &str, matcher: Option<&str>, command: &str, trust: [&s
 fn app(id: &str, name: &str) -> Value {
     json!({"id": id, "name": name, "description": format!("{name} for Codex"), "isAccessible": true,
            "isEnabled": true, "installUrl": format!("https://apps.example.test/{id}"), "pluginDisplayNames": []})
+}
+
+/// The first page of the account's apps: one connected, then a directory as long as the real one, none of it connected.
+fn directory() -> Vec<Value> {
+    let listed = (0..DIRECTORY).map(|n| {
+        let mut app = app(&format!("directory_{n}"), &format!("Directory app {n}"));
+        app["isAccessible"] = json!(false);
+        app
+    });
+    std::iter::once(app("connector_github", "GitHub"))
+        .chain(listed)
+        .collect()
 }
 
 fn feature(name: &str, stage: &str, enabled: bool) -> Value {
@@ -83,7 +98,7 @@ fn list(method: &str, params: &Value) -> Option<Value> {
             {"id": ":read-only", "description": null, "allowed": true},
             {"id": ":workspace", "description": null, "allowed": true}], "nextCursor": "profiles-2"}),
         "app/list" if second => json!({"data": [app("connector_slack", "Slack")], "nextCursor": null}),
-        "app/list" => json!({"data": [app("connector_github", "GitHub")], "nextCursor": "apps-2"}),
+        "app/list" => json!({"data": directory(), "nextCursor": "apps-2"}),
         "experimentalFeature/list" => json!({"data": [feature("unified_exec", "beta", true),
             feature("web_search_request", "stable", false), feature("js_repl", "underDevelopment", false)],
             "nextCursor": null}),

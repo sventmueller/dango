@@ -8,6 +8,16 @@ impl Timeline {
         self.park();
     }
 
+    /// Builds the cards again where no window shows, as behind a locked screen, when the timeline is in front; whether
+    /// it had to.
+    pub(crate) fn show_unseen(&self) -> bool {
+        let unseen = self.is_visible() && !self.on_display();
+        if unseen {
+            self.show_parked();
+        }
+        unseen
+    }
+
     /// How many cards hold a version of their entry the thread replaced since, which counts twice (E327).
     pub(crate) fn stale_cards(&self) -> usize {
         let thread = self.thread.borrow();

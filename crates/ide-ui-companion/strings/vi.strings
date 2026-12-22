@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Kho lưu trữ không có remote.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal không còn mở trên Mac.";
 "Das kann diese App auf dem Mac nicht." = "Ứng dụng này trên Mac không thể làm điều đó.";
+"Das sind zu viele Tasten auf einmal." = "Quá nhiều phím cùng một lúc.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone không tạo tệp cho khóa và thông tin xác thực.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Thư mục chưa được tin cậy trên Mac.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Điểm kiểm tra không còn trên Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Thư mục trống.";
 "Der Pfad liegt außerhalb des Projekts." = "Đường dẫn nằm ngoài dự án.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Trạng thái đã thay đổi trên Mac. Hãy tải lại.";
+"Der Text darf keine Steuerzeichen enthalten." = "Văn bản không được chứa ký tự điều khiển.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Văn bản quá dài cho một tệp từ iPhone.";
 "Der Thread hat noch keine Checkpoints." = "Luồng chưa có điểm kiểm tra nào.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Không gian làm việc từ xa chưa được phép chạy gì trên máy chủ.";

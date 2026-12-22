@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_agent::{Keychain, Memory, Remembered, SecretStore};
+use ide_secrets::Once;
 
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
@@ -336,24 +337,37 @@ impl AppContext {
 }
 
 /// The one store of the app's secrets — CI tokens and the own agent's keys — which they share.
-pub(crate) struct Secrets(Arc<dyn SecretStore>);
+pub(crate) struct Secrets {
+    store: Arc<dyn SecretStore>,
+    /// The same store for connections to other machines, which are made anew without the user asking.
+    connections: Arc<dyn SecretStore>,
+}
 
 impl Default for Secrets {
     fn default() -> Self {
         if cfg!(feature = "selftest") && std::env::var_os("IDE_SELFTEST").is_some() {
-            return Secrets(Arc::new(Memory::default()));
+            return Secrets::of(Arc::new(Memory::default()));
         }
         let service = objc2_foundation::NSBundle::mainBundle().bundleIdentifier().map_or_else(
             || ide_core::identity::identity().keychain_service().to_string(),
             |id| id.to_string(),
         );
-        Secrets(Arc::new(Remembered::new(Keychain::new(&service))))
+        Secrets::of(Arc::new(Remembered::new(Keychain::new(&service))))
     }
 }
 
 impl Secrets {
+    fn of(store: Arc<dyn SecretStore>) -> Secrets {
+        let connections = Arc::new(Once::new(store.clone()));
+        Secrets { store, connections }
+    }
+
     pub(crate) fn store(&self) -> Arc<dyn SecretStore> {
-        self.0.clone()
+        self.store.clone()
+    }
+
+    pub(crate) fn connections(&self) -> Arc<dyn SecretStore> {
+        self.connections.clone()
     }
 }
 

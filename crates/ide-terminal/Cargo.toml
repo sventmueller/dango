@@ -18,6 +18,7 @@ fuzzing = ["ide-vt/fuzzing"]
 
 [dependencies]
 ide-core.workspace = true
+ide-keys.workspace = true
 base64.workspace = true
 ide-vt.workspace = true
 libc.workspace = true

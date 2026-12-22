@@ -353,6 +353,8 @@ pub(crate) struct TabWindow {
     toolbar_watch: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
     /// What undo and redo act on in the tab, which goes with it into another window.
     undo: Retained<objc2_foundation::NSUndoManager>,
+    /// Whether the tab was in front before.
+    shown: std::cell::Cell<bool>,
 }
 
 impl Drop for TabWindow {
@@ -440,6 +442,7 @@ impl TabWindow {
             window_watch: std::cell::RefCell::new(window_watch),
             toolbar_watch,
             undo: objc2_foundation::NSUndoManager::new(mtm),
+            shown: std::cell::Cell::new(false),
         });
         follow_interface_size(&tab);
         tab
@@ -533,6 +536,9 @@ impl TabWindow {
             Some(view) => self.window().makeFirstResponder(Some(&view)),
             None => self.window().makeFirstResponder(None),
         };
+        if let Some(controller) = self.controller.load() {
+            super::documents::documents_came_forward(&controller);
+        }
     }
 
     /// Gives the keyboard focus to the next pane that shows, after the last the first.
@@ -643,6 +649,11 @@ impl TabWindow {
 
     pub(super) fn shown_title(&self) -> String {
         self.shown_title.borrow().clone()
+    }
+
+    /// Whether the tab comes to the front for the first time, which counts as its first time from then on.
+    pub(crate) fn shows_first_time(&self) -> bool {
+        !self.shown.replace(true)
     }
 
     /// Puts the folder's sidebar `view` into the tab, in place of its picture.
@@ -803,8 +814,8 @@ pub(super) fn status_words(color: &NSColor) -> &'static str {
     }
 }
 
-/// The view at or under `view` to give the keyboard focus: a text view if there is one, as an editor or a composer
-/// has, else the first that takes the focus.
+/// The view at or under `view` to give the keyboard focus: a text view if there is one, first one to write in, as an
+/// editor or a composer has, else the first that takes the focus.
 pub(super) fn first_responder_in(view: &NSView) -> Option<Retained<NSView>> {
     fn find(view: &NSView, want: &dyn Fn(&NSView) -> bool) -> Option<Retained<NSView>> {
         if want(view) {
@@ -816,11 +827,15 @@ pub(super) fn first_responder_in(view: &NSView) -> Option<Retained<NSView>> {
         let responder: &NSResponder = view;
         responder.acceptsFirstResponder()
     };
-    let text = |view: &NSView| {
+    let text = |view: &NSView, editable: bool| {
         let object: &objc2::runtime::AnyObject = view;
-        object.downcast_ref::<objc2_app_kit::NSTextView>().is_some()
+        object
+            .downcast_ref::<objc2_app_kit::NSTextView>()
+            .is_some_and(|text| text.isEditable() || !editable)
     };
-    find(view, &|view| text(view) && takes(view)).or_else(|| find(view, &|view| takes(view)))
+    find(view, &|view| text(view, true) && takes(view))
+        .or_else(|| find(view, &|view| text(view, false) && takes(view)))
+        .or_else(|| find(view, &|view| takes(view)))
 }
 
 /// The installed agents' entries for a thread in a worktree of its own (I1), if any agent is installed, each tagged with

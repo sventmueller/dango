@@ -2,7 +2,6 @@
 //! instructions ask for. The review runs as a turn of the conversation; with instructions typed after the command it
 //! starts at once.
 
-use objc2_app_kit::NSTextField;
 use splat_i18n::t;
 
 use super::manage::Manage;
@@ -38,28 +37,24 @@ fn show(tab: &AgentTab, open: &Open) {
     .into_iter()
     .map(|name| (name, None))
     .collect();
-    let base = rows::field(mtm, open, "base", t("Basis-Branch"));
-    if let Some(field) = (&*base as &objc2::runtime::AnyObject).downcast_ref::<NSTextField>() {
-        field.setStringValue(&ide_ui_common::util::ns(BASE));
-    }
-    open.frame.set_rows(&[
-        rows::labelled(
-            mtm,
-            t("Prüfen"),
-            &rows::choice(mtm, open, "target", t("Prüfen"), &targets),
-        ),
-        rows::labelled(mtm, t("Branch"), &base),
-        rows::labelled(
-            mtm,
-            t("Commit"),
-            &rows::field(mtm, open, "commit", t("SHA des Commits")),
-        ),
-        rows::labelled(
-            mtm,
-            t("Anweisungen"),
-            &rows::field(mtm, open, "custom", t("Worauf soll der Review achten?")),
-        ),
+    let target_choice = rows::choice(mtm, open, "target", t("Prüfen"), &targets);
+    let base = rows::field_with(mtm, open, "base", t("Basis-Branch"), BASE);
+    let commit = rows::field(mtm, open, "commit", t("SHA des Commits"));
+    let custom = rows::field(mtm, open, "custom", t("Worauf soll der Review achten?"));
+    let base = rows::labelled(mtm, t("Branch"), &base);
+    let commit = rows::labelled(mtm, t("Commit"), &commit);
+    let custom = rows::labelled(mtm, t("Anweisungen"), &custom);
+    open.frame.set_form(&[
+        rows::labelled(mtm, t("Prüfen"), &target_choice),
+        base.clone(),
+        commit.clone(),
+        custom.clone(),
     ]);
+    rows::show_chosen(
+        open,
+        &target_choice,
+        vec![Vec::new(), vec![base], vec![commit], vec![custom]],
+    );
     open.frame.set_notice(None);
     let go = rows::button(mtm, open, t("Review starten"), |tab| {
         let Some(open) = tab.overlays.current() else {
@@ -67,10 +62,10 @@ fn show(tab: &AgentTab, open: &Open) {
         };
         match target(&open) {
             Ok(target) => start(tab, target),
-            Err(why) => open.frame.set_notice(Some(why)),
+            Err(why) => open.frame.set_problem(why),
         }
     });
-    go.setKeyEquivalent(&ide_ui_common::util::ns("\r"));
+    rows::confirms(&go);
     open.frame.set_buttons(&[ui::view(&go)]);
 }
 
@@ -111,7 +106,7 @@ fn start(tab: &AgentTab, target: ReviewTarget) {
         &open,
         |tab, open, result: Result<(), Explained>| match result {
             Ok(()) => tab.overlays.close(tab),
-            Err(why) => open.frame.set_notice(Some(&why.0)),
+            Err(why) => open.frame.set_problem(&why.0),
         },
     );
     super::manage::of(tab).review(target, Box::new(done));

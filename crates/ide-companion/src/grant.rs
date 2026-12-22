@@ -31,7 +31,7 @@ const PHONE_PREFIX: &str = "phone-key-";
 pub struct Grant {
     /// The name the server goes by.
     pub name: String,
-    /// Where it listens in the tailnet, each as `address:port`.
+    /// Where it is reached, each as `host:port`, of the kinds [`handed_only`] lets through.
     pub addresses: Vec<String>,
     pub credentials: GrantKey,
     /// See [`KeyGrant::prefix`].
@@ -54,7 +54,7 @@ pub struct GrantKey {
 pub struct KeyGrant {
     /// The name the Mac gives the server.
     pub name: String,
-    /// Where it listens in the tailnet, each as `address:port`.
+    /// Where it is reached, each as `host:port`, of the kinds [`handed_only`] lets through.
     pub addresses: Vec<String>,
     /// The SHA-256 of the server's certificate in hexadecimal, which the iPhone pins.
     pub fingerprint: String,
@@ -149,11 +149,37 @@ pub fn is_tailnet(address: IpAddr) -> bool {
     }
 }
 
-/// The ones of `addresses` that are an address in the tailnet with its port, the only ones a hand-over may name.
-pub fn tailnet_only(addresses: Vec<String>) -> Vec<String> {
-    (addresses.into_iter())
-        .filter(|address| (address.parse::<SocketAddr>()).is_ok_and(|address| is_tailnet(address.ip())))
-        .collect()
+/// Whether `address` is one of a private network, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fd00::/8, and not of the
+/// tailnet, whose range is in the last one.
+pub fn is_private(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => v4.is_private(),
+        IpAddr::V6(v6) => v6.octets()[0] == 0xfd && !is_tailnet(address),
+    }
+}
+
+/// Whether `host` is a machine's name in a tailnet, such as `mac.tail1234.ts.net`.
+pub fn is_tailnet_name(host: &str) -> bool {
+    let is_label = |label: &str| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
+    let host = host.to_ascii_lowercase();
+    (host.strip_suffix(".ts.net")).is_some_and(|rest| rest.split('.').count() == 2 && rest.split('.').all(is_label))
+}
+
+/// The ones of `addresses` a hand-over may name, each with its port: names and addresses in the tailnet, and addresses
+/// in private networks (E500).
+pub fn handed_only(addresses: Vec<String>) -> Vec<String> {
+    addresses.into_iter().filter(|address| may_be_handed(address)).collect()
+}
+
+fn may_be_handed(address: &str) -> bool {
+    if let Ok(address) = address.parse::<SocketAddr>() {
+        return is_tailnet(address.ip()) || is_private(address.ip());
+    }
+    (address.rsplit_once(':')).is_some_and(|(host, port)| port.parse::<u16>().is_ok() && is_tailnet_name(host))
 }
 
 /// The name of the grant record of the server with certificate `fingerprint`.
@@ -281,22 +307,38 @@ mod tests {
     }
 
     #[test]
-    fn only_tailnet_addresses_with_a_port_are_handed_on() {
-        let spoofed = [
+    fn a_hand_over_names_the_tailnet_and_private_networks_only() {
+        let handed = [
+            "mac.tail1234.ts.net:7341",
             "100.64.0.1:7341",
             "[fd7a:115c:a1e0::1]:7341",
-            "100.128.0.1:7341",
+            "10.1.2.3:7341",
+            "172.31.0.1:7341",
+            "192.168.178.20:7341",
+            "[fd12:3456::1]:7341",
+        ];
+        let kept_back = [
             "203.0.113.5:7341",
+            "172.32.0.1:7341",
             "127.0.0.1:7341",
+            "169.254.1.1:7341",
+            "[fe80::1]:7341",
+            "[2001:db8::1]:7341",
+            "[::ffff:192.168.1.2]:7341",
+            "192.168.1.2",
+            "100.128.0.1:7341",
             "[::ffff:100.64.0.1]:7341",
-            "100.64.0.1",
             "100.64.0.1.example.com:7341",
+            "ts.net:7341",
+            "mac.ts.net:7341",
+            "mac.tail1234.ts.net",
+            "mac.tail1234.ts.net.example.com:7341",
+            "a@b.tail1234.ts.net:7341",
             "evil.example.com:7341",
         ];
-        assert_eq!(
-            tailnet_only(spoofed.map(str::to_owned).to_vec()),
-            ["100.64.0.1:7341", "[fd7a:115c:a1e0::1]:7341"]
-        );
+        let all = handed.iter().chain(&kept_back).map(|address| (*address).to_owned());
+        assert_eq!(handed_only(all.collect()), handed);
+        assert!(!is_private("fd7a:115c:a1e0::1".parse().unwrap()), "it is the tailnet's");
     }
 
     fn to_value(grant: &Grant) -> serde_json::Value {

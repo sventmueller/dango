@@ -1,3 +1,9 @@
-- O servidor do Dango limita quantas conexões atende ao mesmo tempo, e um cliente com defeito não consegue mais sobrecarregá-lo.
-- Muitas alterações seguidas são agrupadas a caminho do iPhone pelo iCloud em vez de se acumularem no servidor.
-- Fora isso, esta versão é trabalho interno no código: o Dango funciona como antes.
+- Os terminais no iPhone são ao vivo: em cores, sem atraso perceptível, com uma barra de teclas para setas, Return e Esc e um campo para textos mais longos. Se o seu Mac ou servidor não puder ser acessado diretamente, a entrada para um Mac passa pelo iCloud com atraso.
+- O iPhone pode se conectar diretamente na sua própria rede, mesmo sem o Tailscale. O recurso fica desativado até você ativar “Também na rede local” nos ajustes; só dispositivos emparelhados entram.
+- As imagens que as ferramentas retornam, como capturas de tela e arquivos de imagem lidos, aparecem abaixo do cartão no Mac e no iPhone e abrem em tamanho grande. O iPhone também mostra as fotos que você enviou e as imagens de subagentes.
+- Os diálogos dos agentes, como permissões, servidores MCP, hooks, skills e plug-ins, têm um layout comum e mais claro; as confirmações aparecem na janela a que pertencem.
+- O Codex mostra as permissões com que realmente trabalha, encerrar salvando texto não salvo não trava mais e o servidor não grava mais no disco as variáveis de ambiente dos seus terminais, que podem conter segredos.
+- As abas mantêm a ordem após reiniciar, os terminais restaurados não aparecem mais em dobro e um espaço de trabalho cuja pasta sumiu não abre mais uma janela após a outra. Muitas abas em um painel dividido rolam em vez de alargar a janela.
+- ⌘Esc alterna de forma confiável entre o editor e a entrada do agente que está à frente.
+- Os espaços de trabalho em segundo plano usam menos memória, e o app instalado ocupa menos espaço em disco.
+- A CI com Forgejo, Gitea, GitHub e GitLab também funciona quando seus remotos usam um alias SSH: digite o nome real em “Host da API” nos ajustes.

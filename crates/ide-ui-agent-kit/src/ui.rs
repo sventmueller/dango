@@ -130,7 +130,7 @@ pub fn framed(
 pub type Pictures = std::rc::Rc<std::cell::RefCell<std::collections::HashMap<u64, Retained<NSImage>>>>;
 
 /// The side of a picture's tile, about as large as in Claude's app.
-const TILE: f64 = 76.0;
+pub const TILE: f64 = 76.0;
 const TILE_PADDING: f64 = 6.0;
 const TILE_RADIUS: f64 = 10.0;
 /// The pixels that cover a tile on a Retina display.

@@ -14,10 +14,13 @@ use super::model::{
     McpServer, McpState, Memory, PermissionCaps, PermissionRule, Permissions, PluginCaps, PluginChange, PluginStep,
     Plugins, Scope, Settings, Skill, StatusSection, Transport,
 };
-use super::{Done, Manage, claude_map};
+use super::{Done, Manage, claude_map, claude_words};
 
 /// How long to wait for the login shell's environment a writer runs with.
 const ENVIRONMENT: Duration = Duration::from_secs(10);
+/// How long a change waits for the session to read the settings file again, and how often it looks.
+const CAUGHT_UP: Duration = Duration::from_secs(4);
+const LOOK_AGAIN: Duration = Duration::from_millis(150);
 
 pub(super) struct Claude {
     session: Option<Session>,
@@ -51,6 +54,24 @@ impl Claude {
             .ok_or_else(|| Explained(splat_i18n::t("Die Sitzung läuft nicht.").to_string()))
     }
 
+    /// Writes `edit` and answers once the session lists the hooks as it left them.
+    fn edit_hook(&self, edit: HookEdit, done: Done<()>) {
+        let session = self.session.clone();
+        self.with_cli(
+            move |cli| {
+                let before = session.as_ref().and_then(|session| session.hooks_listing().wait().ok());
+                cli.edit_hook(&edit)?;
+                if let Some(before) = before {
+                    catch_up(session.as_ref(), Session::hooks_listing, |listed| {
+                        listed.hooks != before.hooks
+                    });
+                }
+                Ok(())
+            },
+            done,
+        );
+    }
+
     /// Runs `work` with the CLI on the work lane and answers through `done`, also when the lane is full.
     fn with_cli<T: Send + 'static>(
         &self,
@@ -68,6 +89,24 @@ impl Claude {
             },
             done,
         );
+    }
+}
+
+/// Waits until what `ask` reads from the running session holds `written`, as the session follows its settings files with
+/// a delay and an overlay that loads at once would show the state before the change; blocks the work lane, never the
+/// session's reader.
+fn catch_up<T: ide_claude::control::Answer>(
+    session: Option<&Session>,
+    ask: impl Fn(&Session) -> ide_claude::Reply<T>,
+    written: impl Fn(&T) -> bool,
+) {
+    let Some(session) = session else { return };
+    let until = std::time::Instant::now() + CAUGHT_UP;
+    while let Ok(listed) = ask(session).wait() {
+        if written(&listed) || std::time::Instant::now() >= until {
+            return;
+        }
+        std::thread::sleep(LOOK_AGAIN);
     }
 }
 
@@ -150,8 +189,8 @@ impl Manage for Claude {
                         .sections
                         .into_iter()
                         .map(|section| StatusSection {
-                            title: section.title,
-                            rows: section.rows.into_iter().map(|row| (row.label, row.value)).collect(),
+                            title: claude_words::status_name(&section.title).to_string(),
+                            rows: section.rows.into_iter().map(status_row).collect(),
                         })
                         .collect()
                 }))
@@ -288,7 +327,23 @@ impl Manage for Claude {
             behavior: behavior.id().to_string(),
             destination: claude_map::settings_source(scope).to_string(),
         };
-        self.with_cli(move |cli| cli.edit_permission_rules(&edit).map(|_| ()), done);
+        let (session, rule, source) = (
+            self.session.clone(),
+            rule.to_string(),
+            claude_map::settings_source(scope),
+        );
+        self.with_cli(
+            move |cli| {
+                let answer = cli.edit_permission_rules(&edit)?;
+                // The CLI may store a rule in another spelling than the user typed.
+                let stored = answer["stored"][0].as_str().unwrap_or(&rule);
+                catch_up(session.as_ref(), Session::permission_rules, |listed| {
+                    lists(listed, stored, behavior, source)
+                });
+                Ok(())
+            },
+            done,
+        );
     }
 
     fn rule_remove(&self, rule: &PermissionRule, done: Done<()>) {
@@ -297,7 +352,17 @@ impl Manage for Claude {
             behavior: rule.behavior.id().to_string(),
             source: rule.source.clone(),
         };
-        self.with_cli(move |cli| cli.edit_permission_rules(&edit).map(|_| ()), done);
+        let (session, removed) = (self.session.clone(), rule.clone());
+        self.with_cli(
+            move |cli| {
+                cli.edit_permission_rules(&edit)?;
+                catch_up(session.as_ref(), Session::permission_rules, |listed| {
+                    !lists(listed, &removed.rule, removed.behavior, &removed.source)
+                });
+                Ok(())
+            },
+            done,
+        );
     }
 
     fn hooks_blocked(&self) -> Blocked {
@@ -320,7 +385,7 @@ impl Manage for Claude {
             event: draft.event,
             matcher: draft.matcher,
         };
-        self.with_cli(move |cli| cli.edit_hook(&edit).map(|_| ()), done);
+        self.edit_hook(edit, done);
     }
 
     fn hook_replace(&self, old: &Hook, draft: HookDraft, done: Done<()>) {
@@ -331,7 +396,7 @@ impl Manage for Claude {
             matcher: draft.matcher,
             target: target(old),
         };
-        self.with_cli(move |cli| cli.edit_hook(&edit).map(|_| ()), done);
+        self.edit_hook(edit, done);
     }
 
     fn hook_remove(&self, hook: &Hook, done: Done<()>) {
@@ -339,7 +404,7 @@ impl Manage for Claude {
             source: hook.source.clone(),
             target: target(hook),
         };
-        self.with_cli(move |cli| cli.edit_hook(&edit).map(|_| ()), done);
+        self.edit_hook(edit, done);
     }
 
     fn memory(&self, done: Done<Memory>) {
@@ -352,7 +417,17 @@ impl Manage for Claude {
     }
 
     fn set_auto_memory(&self, on: bool, done: Done<()>) {
-        self.with_cli(move |cli| cli.set_auto_memory(on).map(|_| ()), done);
+        let session = self.session.clone();
+        self.with_cli(
+            move |cli| {
+                cli.set_auto_memory(on)?;
+                catch_up(session.as_ref(), Session::memory_dialog, |dialog| {
+                    dialog.auto_memory.enabled == on
+                });
+                Ok(())
+            },
+            done,
+        );
     }
 
     fn settings(&self, done: Done<Settings>) {
@@ -462,6 +537,24 @@ impl Manage for Claude {
             done,
         );
     }
+}
+
+/// Whether `rules` holds `rule` with `behavior` from the settings file `source`.
+fn lists(rules: &ide_claude::control::PermissionRules, rule: &str, behavior: Behavior, source: &str) -> bool {
+    rules
+        .state
+        .rules
+        .iter()
+        .any(|row| row.rule == rule && row.behavior == behavior.id() && row.source == source)
+}
+
+/// A row of `/status` in the app's words.
+fn status_row(row: ide_claude::control::StatusRow) -> (Option<String>, String) {
+    let value = claude_words::status_value(row.label.as_deref().unwrap_or_default(), &row.value);
+    (
+        row.label.map(|label| claude_words::status_name(&label).to_string()),
+        value,
+    )
 }
 
 /// The hook `hook` as an edit names it.

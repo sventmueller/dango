@@ -37,6 +37,7 @@ impl Server {
         let free = NetworkSettings {
             listen: Listen::Automatic,
             port: 0,
+            local_network: false,
         };
         local.call(Call::SetNetwork(free), WAIT).unwrap();
         Server {

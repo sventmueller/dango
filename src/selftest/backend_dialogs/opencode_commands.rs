@@ -64,6 +64,7 @@ fn plugins(walk: Walk, then: Then) {
 
 fn permissions(walk: Walk, then: Then) {
     walk.open("/permissions", "git status *", move || {
+        helpers::answer_when_shown(NSAlertFirstButtonReturn, None);
         let removed: &'static [&'static str] = &[r#""method":"DELETE""#, "/api/permission/saved/psv_1"];
         walk.change(
             (removed, "src/*"),

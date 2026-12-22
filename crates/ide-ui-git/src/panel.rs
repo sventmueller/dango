@@ -161,6 +161,7 @@ define_class!(
                 if let Some(ui) = self.ui() {
                     ui.show_placeholder();
                 }
+                self.composer().recheck(self);
                 #[cfg(feature = "messages")]
                 self.message_edited();
             });

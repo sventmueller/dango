@@ -14,6 +14,7 @@ mod feedback;
 mod frame;
 mod goal;
 mod hooks;
+mod listing;
 mod manage;
 mod mcp;
 mod memory;
@@ -41,7 +42,7 @@ use frame::Frame;
 pub(crate) use ide_session::manage::model;
 pub use manage::remove_claude_rule;
 pub(crate) use manage::{Actions, Done, actions_of};
-pub(crate) use rows::confirm;
+pub(crate) use rows::{confirm, confirm_showing};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Dialog {
@@ -154,25 +155,46 @@ impl Dialog {
 /// What a button of an overlay does.
 type Action = Rc<dyn Fn(&AgentTab)>;
 
+/// A field of a form.
+struct Field {
+    key: &'static str,
+    control: objc2::rc::Retained<objc2_app_kit::NSControl>,
+    /// What it held before the user typed.
+    initial: String,
+}
+
 /// An open overlay of a tab.
 pub(crate) struct Open {
     pub(crate) dialog: Dialog,
     pub(crate) frame: Frame,
     /// Tells answers for this overlay from answers for one closed before.
-    pub(crate) generation: u64,
+    pub(crate) generation: Cell<u64>,
     pub(crate) tab: Weak<AgentTab>,
     /// Whether it waits for the session to start, to fill itself then.
     waiting: Cell<bool>,
     /// What each button does, by its tag.
     actions: RefCell<Vec<Action>>,
-    /// The form's fields, by their key.
-    fields: RefCell<Vec<(&'static str, objc2::rc::Retained<objc2_app_kit::NSControl>)>>,
+    /// The form's fields.
+    fields: RefCell<Vec<Field>>,
 }
 
 impl Open {
-    /// Keeps `control` as the form's field `key`.
+    /// Keeps `control`, with what it holds now, as the form's field `key`.
     pub(crate) fn keep_field(&self, key: &'static str, control: &objc2_app_kit::NSControl) {
-        self.fields.borrow_mut().push((key, objc2::Message::retain(control)));
+        self.fields.borrow_mut().push(Field {
+            key,
+            control: objc2::Message::retain(control),
+            initial: control.stringValue().to_string(),
+        });
+    }
+
+    /// Whether the user typed something into a field that closing the overlay would lose.
+    pub(crate) fn holds_input(&self) -> bool {
+        self.fields.borrow().iter().any(|field| {
+            let object: &objc2::runtime::AnyObject = &field.control;
+            object.downcast_ref::<objc2_app_kit::NSTextField>().is_some()
+                && field.control.stringValue().to_string() != field.initial
+        })
     }
 
     /// The text of the form's field `key`, trimmed; empty when there is none.
@@ -180,16 +202,25 @@ impl Open {
         self.fields
             .borrow()
             .iter()
-            .find(|(k, _)| *k == key)
-            .map(|(_, control)| control.stringValue().to_string().trim().to_string())
+            .find(|field| field.key == key)
+            .map(|field| field.control.stringValue().to_string().trim().to_string())
             .unwrap_or_default()
+    }
+
+    /// Moves the keyboard focus to the form's field `key`.
+    pub(crate) fn focus(&self, key: &str) {
+        let fields = self.fields.borrow();
+        let field = fields.iter().find(|field| field.key == key);
+        if let Some((control, window)) = field.and_then(|f| Some((&f.control, f.control.window()?))) {
+            window.makeFirstResponder(Some(control));
+        }
     }
 
     /// The index chosen in the form's pop-up `key`.
     pub(crate) fn chosen(&self, key: &str) -> Option<usize> {
         let fields = self.fields.borrow();
-        let (_, control) = fields.iter().find(|(k, _)| *k == key)?;
-        let object: &objc2::runtime::AnyObject = control;
+        let field = fields.iter().find(|field| field.key == key)?;
+        let object: &objc2::runtime::AnyObject = &field.control;
         let popup = object.downcast_ref::<objc2_app_kit::NSPopUpButton>()?;
         usize::try_from(popup.indexOfSelectedItem()).ok()
     }
@@ -224,7 +255,7 @@ pub(crate) fn answer<T: Send + 'static>(
     open: &Open,
     then: impl FnOnce(&AgentTab, &Open, T) + 'static,
 ) -> impl FnOnce(T) + Send + 'static {
-    let generation = open.generation;
+    let generation = open.generation.get();
     let bound = MainThreadBound::new((open.tab.clone(), then), mtm);
     move |value| {
         main_soon(move || {
@@ -234,7 +265,7 @@ pub(crate) fn answer<T: Send + 'static>(
             let (tab, then) = bound.into_inner(mtm);
             let Some(tab) = tab.upgrade() else { return };
             let open = tab.overlays.current();
-            if let Some(open) = open.filter(|open| open.generation == generation) {
+            if let Some(open) = open.filter(|open| open.generation.get() == generation) {
                 then(&tab, &open, value);
             }
         });
@@ -265,11 +296,6 @@ impl Overlays {
         self.asides.borrow_mut().push(aside);
     }
 
-    /// Opens `dialog` over `tab`, in place of an overlay open before.
-    pub(crate) fn open(&self, tab: &AgentTab, dialog: Dialog) {
-        self.open_with(tab, dialog, "");
-    }
-
     /// Opens `dialog` over `tab` with `rest`, what was typed after its command: the instructions of a review, which
     /// starts at once, or a goal's objective, which is set at once. The overlay fills itself again without it.
     pub(crate) fn open_with(&self, tab: &AgentTab, dialog: Dialog, rest: &str) {
@@ -279,9 +305,9 @@ impl Overlays {
         let generation = self.opened.get() + 1;
         self.opened.set(generation);
         let open = Rc::new(Open {
-            dialog: dialog.clone(),
+            dialog,
             frame,
-            generation,
+            generation: Cell::new(generation),
             tab: weak,
             waiting: Cell::new(false),
             actions: RefCell::new(Vec::new()),
@@ -291,25 +317,30 @@ impl Overlays {
         open.frame
             .set_asking(!tab.state.borrow().thread().pending_requests().is_empty());
         *self.open.borrow_mut() = Some(open.clone());
+        self.fill(tab, &open, rest);
+    }
+
+    /// Asks the agent of `tab` for what `open` shows.
+    fn fill(&self, tab: &AgentTab, open: &Open, rest: &str) {
         let backend = manage::of(tab);
-        match dialog {
-            Dialog::Status => status::fill(tab, &open, &*backend),
-            Dialog::Export => export::fill(tab, &open, &*backend),
-            Dialog::Mcp => mcp::fill(tab, &open, &*backend),
-            Dialog::Permissions => permissions::fill(tab, &open, &*backend),
-            Dialog::Hooks => hooks::fill(tab, &open, &*backend),
-            Dialog::Memory => memory::fill(tab, &open, &*backend),
-            Dialog::Config => config::fill(tab, &open, &*backend),
-            Dialog::Skills => skills::fill(tab, &open, &*backend),
-            Dialog::Plugins => plugins::fill(tab, &open, &*backend),
-            Dialog::Account => account::fill(tab, &open, &*backend),
-            Dialog::Feedback => feedback::fill(tab, &open, &*backend),
-            Dialog::Aside(question) => aside::fill(tab, &open, &*backend, &question),
-            Dialog::Resume => resume::fill(tab, &open),
-            Dialog::Review => review::fill(tab, &open, &*backend, rest),
-            Dialog::Goal => goal::fill(tab, &open, &*backend, rest),
-            Dialog::Apps => apps::fill(tab, &open, &*backend),
-            Dialog::Features => features::fill(tab, &open, &*backend),
+        match &open.dialog {
+            Dialog::Status => status::fill(tab, open, &*backend),
+            Dialog::Export => export::fill(tab, open, &*backend),
+            Dialog::Mcp => mcp::fill(tab, open, &*backend),
+            Dialog::Permissions => permissions::fill(tab, open, &*backend),
+            Dialog::Hooks => hooks::fill(tab, open, &*backend),
+            Dialog::Memory => memory::fill(tab, open, &*backend),
+            Dialog::Config => config::fill(tab, open, &*backend),
+            Dialog::Skills => skills::fill(tab, open, &*backend),
+            Dialog::Plugins => plugins::fill(tab, open, &*backend),
+            Dialog::Account => account::fill(tab, open, &*backend),
+            Dialog::Feedback => feedback::fill(tab, open, &*backend),
+            Dialog::Aside(question) => aside::fill(tab, open, &*backend, question),
+            Dialog::Resume => resume::fill(tab, open),
+            Dialog::Review => review::fill(tab, open, &*backend, rest),
+            Dialog::Goal => goal::fill(tab, open, &*backend, rest),
+            Dialog::Apps => apps::fill(tab, open, &*backend),
+            Dialog::Features => features::fill(tab, open, &*backend),
         }
     }
 
@@ -323,12 +354,18 @@ impl Overlays {
         }
     }
 
-    /// Fills the open overlay again, such as after its session started or a change was written.
+    /// Fills the open overlay again, such as after its session started or a change was written, with its search and
+    /// its place in the list kept.
     pub(crate) fn refill(&self, tab: &AgentTab) {
-        let dialog = self.open.borrow().as_ref().map(|open| open.dialog.clone());
-        if let Some(dialog) = dialog {
-            self.open(tab, dialog);
-        }
+        let Some(open) = self.current() else {
+            return;
+        };
+        let generation = self.opened.get() + 1;
+        self.opened.set(generation);
+        open.generation.set(generation);
+        open.waiting.set(false);
+        open.frame.keep_until_filled();
+        self.fill(tab, &open, "");
     }
 }
 
@@ -343,7 +380,7 @@ pub(crate) fn change(tab: &AgentTab, act: impl FnOnce(&dyn manage::Manage, manag
         &open,
         |tab, open, result: Result<(), ide_core::explain::Explained>| match result {
             Ok(()) => tab.overlays.refill(tab),
-            Err(why) => open.frame.set_notice(Some(&why.0)),
+            Err(why) => open.frame.set_problem(&why.0),
         },
     );
     act(&*manage::of(tab), Box::new(done));
@@ -367,7 +404,7 @@ pub(crate) fn needs_session(tab: &AgentTab, open: &Open, backend: &dyn manage::M
         }
     };
     if starting {
-        open.frame.set_rows(&[rows::waiting(mtm)]);
+        open.frame.set_waiting();
         open.frame.set_notice(Some(t("Startet die Sitzung …")));
         return false;
     }
@@ -412,7 +449,10 @@ impl AgentTab {
 /// The goal of `tab`'s conversation may have changed, as after a turn or when the agent tells: an open `/goal` shows
 /// it anew.
 pub(crate) fn goal_changed(tab: &AgentTab) {
-    let showing = tab.overlays.current().is_some_and(|open| open.dialog == Dialog::Goal);
+    let showing = tab
+        .overlays
+        .current()
+        .is_some_and(|open| open.dialog == Dialog::Goal && !open.holds_input());
     if showing {
         tab.overlays.refill(tab);
     }
@@ -462,24 +502,29 @@ fn sign_in_words(name: &str, outcome: Result<(), Option<String>>) -> String {
     }
 }
 
-/// Opens a terminal in the tab's folder with the agent's CLI, `claude` or `codex`, on the clipboard, for what this
-/// version of the CLI shows only there.
-pub(crate) fn open_terminal(tab: &AgentTab) {
-    let codex = crate::commands::route(tab) == Route::Codex;
+/// The CLI of `tab`'s agent, which shows in a terminal what this version of it shows only there; none for an agent
+/// without one.
+pub(crate) fn cli_of(tab: &AgentTab) -> Option<&'static str> {
+    match crate::commands::route(tab) {
+        Route::Claude => Some("claude"),
+        Route::Codex => Some("codex"),
+        Route::OpenCode => Some("opencode"),
+        Route::Acp | Route::Own => None,
+    }
+}
+
+/// Opens a terminal in the tab's folder with the agent's `cli` on the clipboard.
+pub(crate) fn open_terminal(tab: &AgentTab, cli: &str) {
     let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
     pasteboard.clearContents();
     pasteboard.setString_forType(
-        &ide_ui_common::util::ns(if codex { "codex" } else { "claude" }),
+        &ide_ui_common::util::ns(cli),
         ide_ui_common::constant!(objc2_app_kit::NSPasteboardTypeString),
     );
     if let Some(controller) = tab.controller() {
         crate::host::host().open_terminal(controller.id(), &tab.cwd);
-        let said = if codex {
-            t("„codex“ liegt in der Zwischenablage.")
-        } else {
-            t("„claude“ liegt in der Zwischenablage.")
-        };
-        ide_ui_common::workspace_host::Notices::show_notice(&controller, said);
+        let said = tf("„{}“ liegt in der Zwischenablage.", &[cli]);
+        ide_ui_common::workspace_host::Notices::show_notice(&controller, &said);
     }
     tab.overlays.close(tab);
 }

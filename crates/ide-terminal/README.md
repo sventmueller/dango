@@ -1,6 +1,6 @@
 # ide-terminal
 
-Terminal sessions without a window: the user's shell in a PTY with its screen kept by `ide-vt`, keys, mouse and paste turned into bytes, shell integration for prompts and the working directory, the program in front with coding agents recognised, and what pasting an image does. The view draws snapshots and sends input; events arrive on the session's reader thread. The terminal of both apps (phase 15, E204), moved here from Tapa with its history; the decision numbers in this README are Tapa's plan's.
+Terminal sessions without a window: the user's shell in a PTY with its screen kept by `ide-vt`, keys, mouse and paste turned into bytes by `ide-keys`, shell integration for prompts and the working directory, the program in front with coding agents recognised, and what pasting an image does. The view draws snapshots and sends input; events arrive on the session's reader thread. The terminal of both apps (phase 15, E204), moved here from Tapa with its history; the decision numbers in this README are Tapa's plan's.
 
 ```mermaid
 flowchart TB

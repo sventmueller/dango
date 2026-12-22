@@ -60,10 +60,7 @@ fn root() -> PathBuf {
 
 /// Runs `step` once no alert is up any more, as the step before may have left one.
 fn next(step: impl FnOnce() + 'static) {
-    wait_until(
-        || MainThreadMarker::new().is_some_and(|mtm| NSApplication::sharedApplication(mtm).modalWindow().is_none()),
-        move |_| step(),
-    );
+    wait_until(helpers::no_alert, move |_| step());
 }
 
 fn controller() -> Option<Retained<WindowController>> {
@@ -748,11 +745,7 @@ fn after_writing(view: &EditorTextView, then: impl FnOnce(Retained<EditorTextVie
     let view = view.retain();
     let watched = view.clone();
     wait_until(
-        move || {
-            !ide_ui_editor::probe::writing(&watched)
-                && MainThreadMarker::new()
-                    .is_some_and(|mtm| NSApplication::sharedApplication(mtm).modalWindow().is_none())
-        },
+        move || !ide_ui_editor::probe::writing(&watched) && helpers::no_alert(),
         move |_| then(view),
     );
 }

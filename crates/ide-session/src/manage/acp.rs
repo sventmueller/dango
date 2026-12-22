@@ -25,6 +25,8 @@ pub(super) struct Acp {
     caps: Capabilities,
     thread: Arc<Thread>,
     cwd: PathBuf,
+    /// The agent's id, by which the app names its modes.
+    id: String,
     name: String,
     /// Whether the workspace is trusted, so the project's servers go over (E22).
     trusted: bool,
@@ -39,6 +41,7 @@ impl Acp {
             caps: place.caps.unwrap_or_default(),
             thread: place.thread,
             cwd: place.cwd,
+            id: place.agent.id().to_string(),
             name: place.agent.name().to_string(),
             trusted: place.trusted,
             environment: place.environment,
@@ -63,7 +66,7 @@ impl Manage for Acp {
     }
 
     fn status(&self, done: Done<Vec<StatusSection>>) {
-        done(Ok(status(&self.caps, &self.name, &self.cwd)));
+        done(Ok(status(&self.caps, (&self.id, &self.name), &self.cwd)));
     }
 
     fn export(&self, done: Done<Exported>) {
@@ -151,7 +154,7 @@ impl Manage for Acp {
 
     fn settings(&self, done: Done<Settings>) {
         done(Ok(Settings {
-            settings: settings(&self.caps),
+            settings: settings(&self.id, &self.caps),
             styles: None,
             styles_blocked: None,
             files: Vec::new(),
@@ -210,15 +213,10 @@ impl Manage for Acp {
     fn account(&self, done: Done<Account>) {
         done(Ok(Account {
             signed_in: self.live(),
-            method: if self.caps.auth_methods.is_empty() {
-                t("Der Agent meldet keine Anmeldung.").to_string()
-            } else {
-                self.caps
-                    .auth_methods
-                    .iter()
-                    .map(|m| m.name.clone())
-                    .collect::<Vec<_>>()
-                    .join(", ")
+            method: match self.caps.auth_methods.as_slice() {
+                [] => t("Der Agent meldet keine Anmeldung.").to_string(),
+                [only] => only.name.clone(),
+                _ => t("Vom Agenten nicht gemeldet").to_string(),
             },
             name: None,
         }));
@@ -272,7 +270,18 @@ fn listed(server: &McpServerSpec) -> McpServer {
 /// The key under which the session's mode shows among the settings.
 const MODE: &str = "mode";
 
-pub(super) fn settings(caps: &Capabilities) -> Vec<Setting> {
+/// The name of `mode` of the agent with the id `agent`: the app's word where it has one.
+fn mode_name(agent: &str, mode: &ide_thread::Mode) -> String {
+    match crate::words::mode(agent, &mode.id) {
+        Some((name, _)) => name.to_string(),
+        None if mode.id == "default" && mode.name == "Default" => t("Standard").to_string(),
+        None => mode.name.clone(),
+    }
+}
+
+/// The settings of a session of the agent with the id `agent`; an agent that lists its mode among its options too shows
+/// it once.
+pub(super) fn settings(agent: &str, caps: &Capabilities) -> Vec<Setting> {
     let source = t("Sitzung").to_string();
     let mut settings = Vec::new();
     if !caps.modes.is_empty() {
@@ -284,14 +293,18 @@ pub(super) fn settings(caps: &Capabilities) -> Vec<Setting> {
                 .modes
                 .iter()
                 .find(|m| m.id == current)
-                .map(|m| m.name.clone())
+                .map(|m| mode_name(agent, m))
                 .unwrap_or_default(),
             source: source.clone(),
-            choices: caps.modes.iter().map(|m| (m.id.clone(), m.name.clone())).collect(),
+            choices: caps.modes.iter().map(|m| (m.id.clone(), mode_name(agent, m))).collect(),
             current,
         });
     }
-    let mut options: Vec<_> = caps.options.iter().collect();
+    let mut options: Vec<_> = caps
+        .options
+        .iter()
+        .filter(|o| caps.modes.is_empty() || o.category != Category::Mode)
+        .collect();
     options.sort_by_key(|o| match &o.category {
         Category::Mode => 0,
         Category::Model => 1,
@@ -302,7 +315,10 @@ pub(super) fn settings(caps: &Capabilities) -> Vec<Setting> {
     for option in options {
         let (choices, current) = match &option.value {
             OptionValue::Select { current, choices } => (
-                choices.iter().map(|c| (c.value.clone(), c.name.clone())).collect(),
+                choices
+                    .iter()
+                    .map(|c| (c.value.clone(), crate::words::choice(option, &c.value, &c.name)))
+                    .collect(),
                 current.clone(),
             ),
             OptionValue::Bool(on) => (
@@ -316,8 +332,8 @@ pub(super) fn settings(caps: &Capabilities) -> Vec<Setting> {
         };
         settings.push(Setting {
             key: option.id.clone(),
-            label: option.name.clone(),
-            value: option.current_name(),
+            label: crate::words::heading(option),
+            value: crate::words::current(option),
             source: source.clone(),
             choices,
             current,
@@ -326,12 +342,12 @@ pub(super) fn settings(caps: &Capabilities) -> Vec<Setting> {
     settings
 }
 
-fn status(caps: &Capabilities, name: &str, cwd: &std::path::Path) -> Vec<StatusSection> {
+fn status(caps: &Capabilities, (id, name): (&str, &str), cwd: &std::path::Path) -> Vec<StatusSection> {
     let mut agent = vec![(Some(t("Agent").to_string()), name.to_string())];
-    if let Some((id, title, version)) = &caps.agent {
+    if let Some((program, title, version)) = &caps.agent {
         agent.push((
             Some(t("Programm").to_string()),
-            title.clone().unwrap_or_else(|| id.clone()),
+            title.clone().unwrap_or_else(|| program.clone()),
         ));
         agent.push((Some(t("Version").to_string()), version.clone()));
     }
@@ -342,9 +358,9 @@ fn status(caps: &Capabilities, name: &str, cwd: &std::path::Path) -> Vec<StatusS
     if let Some(mode) = caps
         .mode
         .as_ref()
-        .and_then(|id| caps.modes.iter().find(|m| m.id == *id))
+        .and_then(|current| caps.modes.iter().find(|m| m.id == *current))
     {
-        session.push((Some(t("Modus").to_string()), mode.name.clone()));
+        session.push((Some(t("Modus").to_string()), mode_name(id, mode)));
     }
     if let Some(model) = caps.model() {
         session.push((Some(t("Modell").to_string()), model.current_name()));

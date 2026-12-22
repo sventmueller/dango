@@ -23,7 +23,7 @@ pub use ide_vt::term::ratty;
 #[doc(hidden)]
 pub mod fuzzing;
 mod gather;
-pub mod input;
+pub use ide_keys as input;
 pub mod integration;
 mod io;
 mod loads;

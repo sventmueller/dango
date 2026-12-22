@@ -3,13 +3,14 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use super::*;
-use crate::terminals::{Relay, send_out};
+use crate::terminals::Relay;
+use crate::terminals::stream::send_out;
 
 const MIB: usize = 1 << 20;
 
 fn view(account: &Arc<Account>) -> (Arc<View>, UnixStream) {
     let (server, client) = UnixStream::pair().unwrap();
-    (View::new(account, server), client)
+    (View::new(account, server, false), client)
 }
 
 fn chunk(bytes: usize) -> Chunk {
@@ -149,7 +150,7 @@ fn a_client_that_leaves_frees_its_waiting_output_at_once() {
 fn letting_go_ends_a_writer_blocked_on_a_client_that_does_not_read() {
     let account = Arc::new(Account::default());
     let (server, client) = UnixStream::pair().unwrap();
-    let view = View::new(&account, server.try_clone().unwrap());
+    let view = View::new(&account, server.try_clone().unwrap(), false);
     let (done, finished) = mpsc::channel();
     let writer = Arc::clone(&view);
     std::thread::spawn(move || {

@@ -81,6 +81,7 @@ pub(crate) fn snapshot(hub: &Hub, agents: &[Agent], identity: &Identity) -> Snap
         device: identity.device,
         prefix: identity.prefix.clone(),
         can: ide_companion::SERVER_CAN.map(str::to_owned).to_vec(),
+        types: true,
         ..Snapshot::default()
     };
     let kept = hub.tabs().kept();

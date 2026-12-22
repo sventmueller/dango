@@ -68,13 +68,25 @@ pub(crate) fn loading(vc: &UIViewController) {
 
 /// Covers `vc` with why nothing came, and a button that calls `retry`.
 pub(crate) fn failed(vc: &UIViewController, why: &str, retry: impl Fn() + 'static) {
-    let state = empty_state(vc.mtm(), "exclamationmark.icloud", t("Nicht geladen"), Some(why));
-    let button = state.button();
-    button.setTitle(Some(&ns(t("Erneut versuchen"))));
-    state.setButton(&button);
+    let texts = (t("Nicht geladen"), why);
+    offer(vc, "exclamationmark.icloud", texts, t("Erneut versuchen"), retry);
+}
+
+/// Covers `vc` with symbol `symbol`, a title and what it means, and a button titled `button` that calls `f`.
+pub(crate) fn offer(
+    vc: &UIViewController,
+    symbol: &str,
+    (title, why): (&str, &str),
+    button: &str,
+    f: impl Fn() + 'static,
+) {
+    let state = empty_state(vc.mtm(), symbol, title, Some(why));
+    let look = state.button();
+    look.setTitle(Some(&ns(button)));
+    state.setButton(&look);
     state
         .buttonProperties()
-        .setPrimaryAction(Some(&action(vc.mtm(), "", None, retry)));
+        .setPrimaryAction(Some(&action(vc.mtm(), "", None, f)));
     show_state(vc, Some(&state));
 }
 

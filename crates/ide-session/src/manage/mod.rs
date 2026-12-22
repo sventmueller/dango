@@ -10,6 +10,7 @@ pub mod actions;
 mod claude;
 mod claude_map;
 mod claude_plugins;
+mod claude_words;
 mod codex;
 mod codex_actions;
 mod codex_map;

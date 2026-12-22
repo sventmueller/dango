@@ -21,9 +21,19 @@ pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Arc<[u8
     read(deserializer).map(Arc::from)
 }
 
+/// The bytes of base64 text; `None` where it is none.
+pub fn decode(text: &str) -> Option<Arc<[u8]>> {
+    STANDARD.decode(text).ok().map(Arc::from)
+}
+
+/// `data` as base64 text.
+pub fn encode(data: &[u8]) -> String {
+    STANDARD.encode(data)
+}
+
 /// [`serialize`] for bytes held in another way.
 pub(crate) fn write<S: Serializer>(data: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&STANDARD.encode(data))
+    serializer.serialize_str(&encode(data))
 }
 
 /// [`deserialize`] for bytes held in another way.

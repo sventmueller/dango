@@ -46,6 +46,8 @@ pub(super) fn cell(
         }
         Row::Trimmed => (trimmed(mtm), Place::Centre, 8.0),
         Row::Tools { count, unfinished, .. } => (tools(mtm, *count, *unfinished, expanded), Place::Full, 10.0),
+        // The thread's controller makes this row, whose tiles act on it.
+        Row::Pictures { .. } => (UIView::new(mtm), Place::Full, 0.0),
         Row::Compacting => (
             step(mtm, &spinner(mtm), t("Verdichtet den Kontext …")),
             Place::Full,
@@ -73,6 +75,16 @@ pub(super) fn cell(
             ),
         },
     };
+    around(mtm, &view, &place, room)
+}
+
+/// The cell of the pictures in `strip`.
+pub(super) fn pictures(mtm: MainThreadMarker, strip: &UIView) -> Retained<UITableViewCell> {
+    around(mtm, strip, &Place::Full, 8.0)
+}
+
+/// A cell with `view` at `place`, `room` points from its top and bottom.
+fn around(mtm: MainThreadMarker, view: &UIView, place: &Place, room: f64) -> Retained<UITableViewCell> {
     let cell = UITableViewCell::initWithStyle_reuseIdentifier(
         UITableViewCell::alloc(mtm),
         UITableViewCellStyle::Default,
@@ -82,7 +94,7 @@ pub(super) fn cell(
     cell.setBackgroundConfiguration(Some(&UIBackgroundConfiguration::clearConfiguration(mtm)));
     let content = cell.contentView();
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
-    content.addSubview(&view);
+    content.addSubview(view);
     let margins = content.layoutMarginsGuide();
     let (leading, trailing) = match place {
         Place::Full => (

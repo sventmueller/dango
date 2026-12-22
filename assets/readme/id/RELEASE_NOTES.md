@@ -1,3 +1,9 @@
-- Server Dango membatasi jumlah koneksi yang dilayani sekaligus, sehingga klien yang bermasalah tidak lagi dapat membebaninya secara berlebihan.
-- Banyak perubahan yang beruntun digabungkan dalam perjalanan ke iPhone melalui iCloud, bukan menumpuk di server.
-- Selain itu, versi ini berisi pekerjaan internal pada kode: Dango bekerja seperti sebelumnya.
+- Terminal di iPhone kini langsung: berwarna, tanpa jeda yang terasa, dengan bilah tombol untuk panah, Return, dan Esc serta kolom untuk teks yang lebih panjang. Jika Mac atau server tidak dapat dijangkau langsung, masukan untuk Mac dikirim lewat iCloud dengan jeda.
+- iPhone dapat terhubung langsung di jaringan Anda sendiri, bahkan tanpa Tailscale. Fitur ini mati hingga Anda menyalakan “Juga di Jaringan Lokal” di pengaturan; hanya perangkat yang dipasangkan yang bisa masuk.
+- Gambar yang dikembalikan alat, seperti tangkapan layar dan file gambar yang dibaca, muncul di bawah kartunya di Mac dan iPhone dan dapat dibuka besar. iPhone juga menampilkan foto yang Anda kirim dan gambar dari subagen.
+- Dialog agen, seperti izin, server MCP, hook, skill, dan plugin, memakai tata letak bersama yang lebih jelas; konfirmasi muncul di jendela tempatnya berada.
+- Codex menampilkan izin yang benar-benar dipakainya, keluar sambil menyimpan teks yang belum disimpan tidak lagi macet, dan server tidak lagi menulis variabel lingkungan terminal Anda, yang mungkin berisi rahasia, ke disk.
+- Tab mempertahankan urutannya setelah dimulai ulang, terminal yang dipulihkan tidak lagi muncul dua kali, dan ruang kerja yang foldernya hilang tidak lagi membuka jendela satu demi satu. Banyak tab di panel terpisah bisa digulir alih-alih melebarkan jendela.
+- ⌘Esc beralih dengan andal antara editor dan masukan agen yang ada di depan.
+- Ruang kerja di latar belakang memakai lebih sedikit memori, dan aplikasi yang terpasang memakan lebih sedikit ruang disk.
+- CI dengan Forgejo, Gitea, GitHub, dan GitLab juga berfungsi saat remote Anda memakai alias SSH: masukkan nama aslinya di “Host API” di pengaturan.

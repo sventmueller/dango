@@ -19,7 +19,7 @@ use splat_i18n::{t, tf};
 
 use super::{EditorTextView, display_name, indent};
 use crate::State;
-use crate::util::{after_frame, main_after, main_on_run_loop, ns};
+use crate::util::{later_in_modal_too, main_after, main_in_modal_too, main_on_run_loop, ns};
 
 mod outcome;
 mod writes;
@@ -92,8 +92,9 @@ fn write_then(view: &EditorTextView, target: Option<PathBuf>, then: Then) {
 /// Calls `then` once the run loop is done with what it handles now, so a caller never hears of its save before it
 /// returned.
 fn answer(view: &EditorTextView, then: Then, outcome: Outcome) {
+    let mtm = view.mtm();
     let view = Retained::from(view);
-    after_frame(move || then(&view, outcome));
+    later_in_modal_too(mtm, move || then(&view, outcome));
 }
 
 /// The job that writes `view` to `target`; how the save ended, which the user was told, if there is none.
@@ -136,8 +137,9 @@ fn queue_write(
     let pending = job.clone();
     lane.ask(
         move || job.run(),
-        // The run loop, not the main queue: a wait that turns the run loop inside a block of that queue hears it too.
-        move |written| main_on_run_loop(move || step(serial, id, target, Step::Written(written, remote))),
+        // The run loop, not the main queue: a wait that turns the run loop inside a block of that queue hears it too,
+        // as does a quit that waits for this save.
+        move |written| main_in_modal_too(move || step(serial, id, target, Step::Written(written, remote))),
     )
     .map_err(|why| (Box::new(pending), why))
 }

@@ -71,6 +71,10 @@ impl CodeMode {
                     return Vec::new();
                 }
                 let output = output(&item.output);
+                // The script goes on, and the server reports a command that does not end at once itself.
+                if output.starts_with("Script running") {
+                    return Vec::new();
+                }
                 let state = if refused(&output) { "failed" } else { "completed" };
                 let mut card = cards::command(&unseen.join("\n"), "", &[], state, Some(&output), None);
                 card.id = script.call.clone();
@@ -86,11 +90,12 @@ impl CodeMode {
 
     /// A `commandExecution` item started, so the script command it runs has its card.
     pub(super) fn reported(&mut self, line: &str) {
+        let line = unquoted(line);
         let found = self
             .running
             .iter_mut()
             .flat_map(|s| s.commands.iter_mut())
-            .find(|(command, seen)| !seen && line.contains(command.as_str()));
+            .find(|(command, seen)| !seen && line.contains(&unquoted(command)));
         if let Some((_, seen)) = found {
             *seen = true;
         }
@@ -100,6 +105,11 @@ impl CodeMode {
     pub(super) fn clear(&mut self) {
         self.running.clear();
     }
+}
+
+/// `command` without quotes and backslashes, which the server sets anew for the shell it names.
+fn unquoted(command: &str) -> String {
+    command.replace(['\\', '"', '\''], "")
 }
 
 /// The commands a script passes as `cmd` to `tools.exec_command`, as JavaScript string literals.
@@ -235,6 +245,26 @@ mod tests {
         );
         mode.reported("/bin/zsh -lc \"echo 'hi'\"");
         assert!(mode.raw_item(&output_of("c2", "hi\nexit_code=0"), at).is_empty());
+    }
+
+    #[test]
+    fn a_command_the_server_quotes_anew_gets_no_second_card() {
+        let mut mode = CodeMode::default();
+        let at = SystemTime::UNIX_EPOCH;
+        let script = r"text(await tools.exec_command({cmd:`printf '%s\\n' 'a' >> r.txt`}))";
+        mode.raw_item(&call("c5", script), at);
+        mode.reported(r#"/bin/zsh -lc "printf '%s\\n' 'a' >> r.txt""#);
+        assert!(mode.raw_item(&output_of("c5", "a"), at).is_empty());
+    }
+
+    #[test]
+    fn a_script_that_still_runs_gets_no_card() {
+        let mut mode = CodeMode::default();
+        let at = SystemTime::UNIX_EPOCH;
+        mode.raw_item(&call("c6", "text(await tools.exec_command({cmd:'sleep 60'}))"), at);
+        let running = json!({"threadId": "t", "turnId": "u", "item": {"type": "custom_tool_call_output",
+            "call_id": "c6", "output": "Script running with cell ID 2\nWall time 31.0 seconds\nOutput:\n"}});
+        assert!(mode.raw_item(&running, at).is_empty());
     }
 
     #[test]

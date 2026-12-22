@@ -29,6 +29,8 @@ pub(in crate::window) struct Waiting {
     later: RefCell<Option<Later>>,
     /// Where the window stands until every tab is open and its tab group settled.
     place: Cell<Option<NSRect>>,
+    /// The conversation of the saved tab in front when it did not open, which the server may still open.
+    pub(super) lost_front: RefCell<Option<String>>,
 }
 
 /// The documents each opened tab of a layout started with, by the tab's index in the layout.
@@ -256,6 +258,11 @@ impl WindowController {
 }
 
 impl Restoring<'_> {
+    /// The conversation of the saved tab in front that did not open, once.
+    pub(crate) fn take_lost_front(&self) -> Option<String> {
+        self.waiting.lost_front.take()
+    }
+
     /// Whether saved tabs of the window still wait to open.
     pub(crate) fn later(&self) -> bool {
         self.controller

@@ -1,3 +1,9 @@
-- Le serveur de Dango limite le nombre de connexions qu’il traite à la fois : un client défectueux ne peut plus le surcharger.
-- De nombreuses modifications rapprochées sont regroupées sur leur chemin vers l’iPhone via iCloud au lieu de s’accumuler sur le serveur.
-- Pour le reste, cette version est un travail interne sur le code : Dango fonctionne comme avant.
+- Les terminaux sur l’iPhone sont en direct : en couleur, sans délai perceptible, avec une barre de touches pour les flèches, Retour et Esc et un champ pour les textes plus longs. Si votre Mac ou serveur n’est pas joignable directement, la saisie destinée à un Mac passe par iCloud avec un délai.
+- L’iPhone peut se connecter directement sur votre propre réseau, même sans Tailscale. C’est désactivé tant que vous n’activez pas « Aussi sur le réseau local » dans les réglages ; seuls les appareils jumelés y accèdent.
+- Les images renvoyées par les outils, comme les captures d’écran et les fichiers image lus, s’affichent sous leur carte sur le Mac et l’iPhone et s’ouvrent en grand. L’iPhone montre aussi les photos que vous avez envoyées et les images des sous-agents.
+- Les dialogues des agents, comme les autorisations, les serveurs MCP, les hooks, les skills et les plugins, partagent une présentation plus claire ; les confirmations apparaissent dans la fenêtre concernée.
+- Codex affiche les autorisations avec lesquelles il travaille réellement, quitter en enregistrant du texte non enregistré ne se bloque plus et le serveur n’écrit plus sur le disque les variables d’environnement de vos terminaux, qui peuvent contenir des secrets.
+- Les onglets gardent leur ordre après un redémarrage, les terminaux restaurés n’apparaissent plus en double et un espace de travail dont le dossier a disparu n’ouvre plus une fenêtre après l’autre. Dans un volet divisé, les onglets nombreux défilent au lieu d’élargir la fenêtre.
+- ⌘Esc bascule de manière fiable entre l’éditeur et la saisie de l’agent au premier plan.
+- Les espaces de travail en arrière-plan utilisent moins de mémoire et l’app installée occupe moins d’espace disque.
+- La CI avec Forgejo, Gitea, GitHub et GitLab fonctionne aussi lorsque vos dépôts distants indiquent un alias SSH : saisissez le vrai nom sous « Hôte de l’API » dans les réglages.

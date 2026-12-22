@@ -2,7 +2,7 @@
 //! the agent's own writer. Hooks of plugins and of the organisation are shown but stay as they are.
 
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSView};
+use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
 use super::manage::Manage;
@@ -16,13 +16,14 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     let blocked = backend.hooks_blocked();
     backend.hooks(Box::new(answer(
         tab.mtm,
         open,
         move |tab, open, result: Result<Hooks, Explained>| match result {
             Ok(hooks) => show(tab, open, &hooks, blocked),
+            Err(why) if blocked.is_some_and(|known| known == why.0) => rows::refused(open, tab.mtm, &why.0),
             Err(why) => rows::failed(tab, open, &why.0),
         },
     )));
@@ -31,7 +32,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
 fn show(tab: &AgentTab, open: &Open, hooks: &Hooks, blocked: Blocked) {
     let mtm = tab.mtm;
     open.clear_fields();
-    open.frame.set_notice(None);
+    open.frame.set_notice(blocked);
     let mut views: Vec<Retained<NSView>> = Vec::new();
     for note in &hooks.notes {
         views.push(rows::text(mtm, note));
@@ -42,13 +43,7 @@ fn show(tab: &AgentTab, open: &Open, hooks: &Hooks, blocked: Blocked) {
     let mut last_event = "";
     for hook in &hooks.hooks {
         if hook.event != last_event {
-            // Event names are identifiers in camel case, which the section headings' capitals would garble.
-            views.push(ui::view(&ui::label(
-                mtm,
-                &hook.event,
-                &crate::style::bold(12.0),
-                &NSColor::secondaryLabelColor(),
-            )));
+            views.push(rows::heading(mtm, &hook.event));
             last_event = &hook.event;
         }
         views.push(hook_row(tab, open, hook, &hooks.events, blocked));
@@ -66,12 +61,17 @@ fn show(tab: &AgentTab, open: &Open, hooks: &Hooks, blocked: Blocked) {
 
 fn hook_row(tab: &AgentTab, open: &Open, hook: &Hook, events: &[HookEvent], blocked: Blocked) -> Retained<NSView> {
     let mtm = tab.mtm;
-    let head = if hook.matcher.is_empty() {
-        hook.kind.clone()
+    let kind = if hook.kind == "command" {
+        t("Befehl")
     } else {
-        format!("{} · {}", hook.matcher, hook.kind)
+        &hook.kind
     };
-    let text = rows::lines(mtm, rows::BESIDE_TWO, &head, true, &[&hook.text, &hook.place]);
+    let head = if hook.matcher.is_empty() {
+        kind.to_string()
+    } else {
+        format!("{} · {kind}", hook.matcher)
+    };
+    let text = rows::entry(mtm, rows::BESIDE_TWO, &head, true, &[&hook.text, &hook.place]);
     let fixed: Blocked = hook
         .definition
         .is_none()
@@ -86,13 +86,13 @@ fn hook_row(tab: &AgentTab, open: &Open, hook: &Hook, events: &[HookEvent], bloc
     rows::block(&edit, fixed);
     let removed = hook.clone();
     let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
-        if rows::confirm(tab.mtm, &tf("Hook „{}“ entfernen?", &[&removed.text]), t("Entfernen")) {
-            let removed = removed.clone();
+        let (question, removed) = (tf("Hook „{}“ entfernen?", &[&removed.text]), removed.clone());
+        rows::confirm(tab, &question, t("Entfernen"), move |tab| {
             super::change(tab, move |backend, done| backend.hook_remove(&removed, done));
-        }
+        });
     });
     rows::block(&remove, fixed);
-    ui::view(&ui::row(mtm, 8.0, &[&text, &ui::spacer(mtm), &edit, &remove]))
+    rows::beside(mtm, &[&text, &ui::spacer(mtm), &edit, &remove])
 }
 
 /// The form for a new hook, or for changing `old`.
@@ -107,28 +107,21 @@ fn show_form(tab: &AgentTab, open: &Open, events: &[HookEvent], old: Option<&Hoo
         .map(|s| (super::permissions::scope_name(*s), None))
         .collect();
     let event = rows::choice(mtm, open, "event", t("Ereignis"), &names);
-    if let Some(old) = old {
-        let object: &objc2::runtime::AnyObject = &event;
-        if let (Some(popup), Some(index)) = (
-            object.downcast_ref::<objc2_app_kit::NSPopUpButton>(),
-            events.iter().position(|e| e.name == old.event),
-        ) {
-            popup.selectItemAtIndex(isize::try_from(index).unwrap_or(0));
-        }
+    if let Some(index) = old.and_then(|old| events.iter().position(|e| e.name == old.event)) {
+        rows::select(&event, index);
     }
-    let matcher = rows::field(mtm, open, "matcher", "Bash");
-    let command = rows::field(mtm, open, "command", "echo check");
-    let timeout = rows::field(mtm, open, "timeout", "60");
-    if let Some(old) = old {
-        set_text(&matcher, &old.matcher);
-        set_text(&command, &old.text);
-        if let Some(seconds) = old.definition.as_ref().and_then(|d| d["timeout"].as_u64()) {
-            set_text(&timeout, &seconds.to_string());
-        }
-    }
+    let seconds = old
+        .and_then(|old| old.definition.as_ref()?["timeout"].as_u64())
+        .map(|seconds| seconds.to_string())
+        .unwrap_or_default();
+    let (matched, runs) = old.map_or(("", ""), |old| (&old.matcher, &old.text));
+    let matcher = rows::field_with(mtm, open, "matcher", "Bash", matched);
+    let command = rows::field_with(mtm, open, "command", "echo check", runs);
+    let timeout = rows::field_with(mtm, open, "timeout", "60", &seconds);
+    let matcher = rows::labelled(mtm, t("Auswahl"), &matcher);
     let mut views = vec![
         rows::labelled(mtm, t("Ereignis"), &event),
-        rows::labelled(mtm, t("Auswahl"), &matcher),
+        matcher.clone(),
         rows::labelled(mtm, t("Befehl"), &command),
         rows::labelled(mtm, t("Zeitlimit (s)"), &timeout),
     ];
@@ -139,7 +132,12 @@ fn show_form(tab: &AgentTab, open: &Open, events: &[HookEvent], old: Option<&Hoo
             &rows::choice(mtm, open, "scope", t("Gilt für"), &scopes),
         ));
     }
-    open.frame.set_rows(&views);
+    open.frame.set_form(&views);
+    let matching = events
+        .iter()
+        .map(|e| if e.matcher { vec![matcher.clone()] } else { Vec::new() })
+        .collect();
+    rows::show_chosen(open, &event, matching);
     let catalog = events.to_vec();
     let old = old.cloned();
     let save = rows::button(
@@ -151,7 +149,7 @@ fn show_form(tab: &AgentTab, open: &Open, events: &[HookEvent], old: Option<&Hoo
                 return;
             };
             let Some(draft) = draft(&open, &catalog) else {
-                open.frame.set_notice(Some(t("Der Hook braucht einen Befehl.")));
+                open.frame.set_problem(t("Der Hook braucht einen Befehl."));
                 return;
             };
             match old.clone() {
@@ -160,15 +158,10 @@ fn show_form(tab: &AgentTab, open: &Open, events: &[HookEvent], old: Option<&Hoo
             }
         },
     );
+    rows::confirms(&save);
+    open.focus("command");
     let cancel = rows::button(mtm, open, t("Abbrechen"), |tab| tab.overlays.refill(tab));
     open.frame.set_buttons(&[ui::view(&cancel), ui::view(&save)]);
-}
-
-fn set_text(view: &NSView, text: &str) {
-    let object: &objc2::runtime::AnyObject = view;
-    if let Some(field) = object.downcast_ref::<objc2_app_kit::NSTextField>() {
-        field.setStringValue(&ide_ui_common::util::ns(text));
-    }
 }
 
 /// The form's hook; none without a command.

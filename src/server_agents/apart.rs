@@ -11,14 +11,14 @@ use ide_wire::{Call, Reply, TerminalSpec};
 use super::calls::{self, COMMAND, READ};
 
 /// The server's terminal and its shell's process number, or why there is none.
-pub(crate) type Joined = Result<(u64, u32), Unreached>;
+pub(crate) type Joined = Result<Option<(u64, u32)>, Unreached>;
 
-/// Joins the terminal `known` of `client`'s server while it runs, else opens one of `spec` under `key`, on a lane of
-/// its own; `done` hears it. Whether a lane took it.
+/// Joins the terminal `known` of `client`'s server while it runs, else opens one of `spec` under `key`, or none
+/// without a spec, on a lane of its own; `done` hears it. Whether a lane took it.
 pub(crate) fn terminal(
     client: Arc<Client>,
     known: Option<u64>,
-    spec: TerminalSpec,
+    spec: Option<TerminalSpec>,
     key: String,
     done: impl FnOnce(Joined) + Send + 'static,
 ) -> bool {
@@ -28,7 +28,7 @@ pub(crate) fn terminal(
 fn asking(
     client: Arc<Client>,
     known: Option<u64>,
-    spec: TerminalSpec,
+    spec: Option<TerminalSpec>,
     key: String,
     done: impl FnOnce(Joined) + Send + 'static,
 ) -> Step {
@@ -36,13 +36,16 @@ fn asking(
     let ask = move || {
         if let Some(id) = known {
             match running(client.ask(Call::Terminals, READ), id) {
-                Ok(Some(pid)) => return Some(Ok((id, pid))),
+                Ok(Some(pid)) => return Some(Ok(Some((id, pid)))),
                 Ok(None) => known = None,
                 Err(settled) => return settled.map(Err),
             }
         }
-        let opened = calls::settled(client.open_terminal(&key, spec.clone(), COMMAND));
-        opened.map(|opened| opened.map(|opened| (opened.id, opened.pid)))
+        let Some(spec) = spec.clone() else {
+            return Some(Ok(None));
+        };
+        let opened = calls::settled(client.open_terminal(&key, spec, COMMAND));
+        opened.map(|opened| opened.map(|opened| Some((opened.id, opened.pid))))
     };
     calls::asking(ask, done, calls::ASKS)
 }
@@ -67,11 +70,17 @@ mod tests {
 
     use super::*;
 
-    fn asked(client: &Arc<Client>, known: Option<u64>, spec: &TerminalSpec, key: &str) -> Joined {
+    fn asked(client: &Arc<Client>, known: Option<u64>, spec: Option<&TerminalSpec>, key: &str) -> Joined {
         let (tell, heard) = std::sync::mpsc::channel();
-        let step = asking(Arc::clone(client), known, spec.clone(), key.to_owned(), move |joined| {
-            let _ = tell.send(joined);
-        });
+        let step = asking(
+            Arc::clone(client),
+            known,
+            spec.cloned(),
+            key.to_owned(),
+            move |joined| {
+                let _ = tell.send(joined);
+            },
+        );
         super::super::calls::tests::through(step);
         heard.try_recv().expect("the ask settles")
     }
@@ -93,10 +102,27 @@ mod tests {
             scrollback: 1000,
             name: None,
         };
-        let (first, pid) = asked(&client, None, &spec, "k1").expect("opened");
-        assert_eq!(asked(&client, None, &spec, "k1"), Ok((first, pid)), "the same key");
-        assert_eq!(asked(&client, Some(first), &spec, "k2"), Ok((first, pid)), "joined");
-        let (other, _) = asked(&client, Some(first + 1), &spec, "k3").expect("opened");
+        let (first, pid) = asked(&client, None, Some(&spec), "k1")
+            .expect("answered")
+            .expect("opened");
+        assert_eq!(
+            asked(&client, None, Some(&spec), "k1"),
+            Ok(Some((first, pid))),
+            "the same key"
+        );
+        assert_eq!(
+            asked(&client, Some(first), None, "k2"),
+            Ok(Some((first, pid))),
+            "joined"
+        );
+        assert_eq!(
+            asked(&client, Some(first + 1), None, "k3"),
+            Ok(None),
+            "gone, and none opened for it"
+        );
+        let (other, _) = asked(&client, Some(first + 1), Some(&spec), "k3")
+            .expect("answered")
+            .expect("opened");
         assert_ne!(other, first, "one the server has no more gives way to a new one");
         for id in [first, other] {
             client.call(Call::CloseTerminal { id }, READ).expect("closed");

@@ -1,3 +1,9 @@
-- Dangon palvelin rajoittaa, montako yhteyttä se palvelee kerralla, joten viallinen asiakasohjelma ei voi enää ylikuormittaa sitä.
-- Monta nopeasti peräkkäistä muutosta niputetaan matkalla iPhoneen iCloudin kautta sen sijaan, että ne kasautuisivat palvelimelle.
-- Muilta osin tämä versio on koodin sisäistä työtä: Dango toimii kuten ennenkin.
+- iPhonen päätteet ovat reaaliaikaisia: värillisiä, ilman havaittavaa viivettä, ja niissä on näppäinpalkki nuolille, rivinvaihdolle ja Escille sekä kenttä pidemmille teksteille. Jos Maciin tai palvelimeen ei saada suoraa yhteyttä, Macille menevä syöte kulkee viiveellä iCloudin kautta.
+- iPhone voi muodostaa suoran yhteyden omassa verkossasi myös ilman Tailscalea. Se on pois päältä, kunnes otat asetuksissa käyttöön kohdan ”Myös lähiverkossa”; vain laiteparin muodostaneet laitteet pääsevät sisään.
+- Työkalujen palauttamat kuvat, kuten näyttökuvat ja luetut kuvatiedostot, näkyvät korttinsa alla Macissa ja iPhonessa ja avautuvat suurina. iPhone näyttää myös lähettämäsi kuvat ja aliagenttien kuvat.
+- Agenttien valintaikkunoilla, kuten käyttöoikeuksilla, MCP-palvelimilla, hookeilla, skilleillä ja liitännäisillä, on yhteinen, selkeämpi asettelu; vahvistukset näkyvät siinä ikkunassa, johon ne kuuluvat.
+- Codex näyttää oikeudet, joilla se todella toimii, lopettaminen ja tallentamattoman tekstin tallennus ei enää jumiudu, eikä palvelin enää kirjoita levylle pääteistuntojesi ympäristömuuttujia, joissa voi olla salaisuuksia.
+- Välilehdet säilyttävät järjestyksensä uudelleenkäynnistyksessä, palautetut päätteet eivät enää näy kahteen kertaan, eikä työtila, jonka kansio puuttuu, enää avaa ikkunaa toisensa perään. Jaetun osan monet välilehdet vierivät sen sijaan, että ne leventäisivät ikkunaa.
+- ⌘Esc vaihtaa luotettavasti editorin ja edessä olevan agentin syötekentän välillä.
+- Taustalla olevat työtilat käyttävät vähemmän muistia, ja asennettu appi vie vähemmän levytilaa.
+- CI toimii Forgejon, Gitean, GitHubin ja GitLabin kanssa myös silloin, kun etävarastosi käyttävät SSH-aliasta: anna oikea nimi asetusten kohdassa ”API-palvelin”.

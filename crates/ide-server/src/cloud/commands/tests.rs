@@ -2,13 +2,15 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_companion::{Backing, Device, Kind, Outcome};
+use ide_companion::{Backing, Device, Kind, Outcome, TypedKey};
 
 use super::*;
 use crate::cloud::snapshot::tests::{
     agent, claude_stand_in, identity, open_terminal, report, start_claude, start_launch, tab,
 };
 use ide_core::testing::eventually;
+
+mod terminals;
 
 fn gone_text() -> Handled {
     gone()
@@ -147,6 +149,17 @@ fn sessions_and_terminals_the_server_no_longer_runs_are_gone() {
             text: "ls".into(),
             running: None,
         },
+        Action::TypeKeys {
+            session: terminal.clone(),
+            keys: vec![TypedKey::Up],
+            running: None,
+        },
+        Action::TypeText {
+            session: terminal.clone(),
+            text: "a\nb".into(),
+            enter: true,
+            running: None,
+        },
         Action::Interrupt {
             session: terminal.clone(),
         },
@@ -164,74 +177,6 @@ fn sessions_and_terminals_the_server_no_longer_runs_are_gone() {
             "one already gone counts as closed"
         );
     }
-}
-
-/// Types `text` into terminal `session` as the iPhone does, saying what runs in front as the server sees it now.
-fn type_line_in(hub: &Hub, session: &str, text: &str) -> Handled {
-    let ids = mac().ids();
-    let mut handled = gone_text();
-    eventually(Duration::from_secs(30), "the terminal took the line", || {
-        let running = tail(hub, &ids, session).and_then(|tail| tail.running);
-        let action = Action::TypeLine {
-            session: session.to_owned(),
-            text: text.into(),
-            running,
-        };
-        handled = carry(hub, &mac(), &[], &action);
-        handled == Handled::Done
-    });
-    handled
-}
-
-#[test]
-fn the_servers_own_terminal_takes_lines_and_ctrl_c_and_shows_its_tail() {
-    let dir = ide_core::testing::Scratch::new("carry-terminal");
-    let hub = Hub::new("9.9.9", |_| {});
-    let id = open_terminal(&hub, dir.path(), "exec cat");
-    let ids = mac().ids();
-    let session = ids.terminal(id);
-    assert_eq!(type_line_in(&hub, &session, "hello"), Handled::Done);
-    let mut lines = Vec::new();
-    eventually(Duration::from_secs(30), "the typed line shows", || {
-        lines = tail(&hub, &ids, &session).map(|tail| tail.lines).unwrap_or_default();
-        lines.iter().any(|line| line.contains("hello"))
-    });
-    assert!(
-        !lines.last().is_some_and(|line| line.trim().is_empty()),
-        "no blank lines at the end"
-    );
-    let elsewhere = Action::TypeLine {
-        session: session.clone(),
-        text: "ls".into(),
-        running: Some("no-such-program-runs".into()),
-    };
-    assert_eq!(
-        carry(&hub, &mac(), &[], &elsewhere),
-        refused(t("Im Terminal läuft inzwischen etwas anderes."))
-    );
-    let fetched = carry(
-        &hub,
-        &mac(),
-        &[],
-        &Action::Fetch(Want::Terminal {
-            session: session.clone(),
-        }),
-    );
-    assert!(matches!(fetched, Handled::Detail(Detail::Text(_))), "{fetched:?}");
-    let interrupt = Action::Interrupt {
-        session: session.clone(),
-    };
-    assert_eq!(carry(&hub, &mac(), &[], &interrupt), Handled::Done);
-    hub.tabs().opened(
-        dir.path(),
-        crate::tabs::Tab::new(Kind::Terminal, "sh", Backing::Terminal(id), None, None),
-    );
-    let close = Action::Close {
-        session: session.clone(),
-    };
-    assert_eq!(carry(&hub, &mac(), &[], &close), Handled::Done);
-    assert!(tail(&hub, &ids, &session).is_none(), "closed");
-    assert!(hub.tabs().kept().workspaces.is_empty(), "its tab went with it");
 }
 
 #[test]

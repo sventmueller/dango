@@ -1,3 +1,9 @@
-- Serverul Dango limitează câte conexiuni deservește simultan, astfel încât un client defect nu îl mai poate supraîncărca.
-- Multe modificări în succesiune rapidă sunt grupate în drum spre iPhone prin iCloud, în loc să se adune pe server.
-- În rest, această versiune este muncă internă la cod: Dango funcționează ca înainte.
+- Terminalele de pe iPhone sunt în direct: color, fără întârziere sesizabilă, cu o bară de taste pentru săgeți, Return și Esc și un câmp pentru texte mai lungi. Dacă Mac-ul sau serverul nu poate fi accesat direct, datele introduse pentru un Mac trec prin iCloud cu întârziere.
+- iPhone-ul se poate conecta direct în rețeaua ta, chiar și fără Tailscale. Opțiunea este dezactivată până când activezi „Și în rețeaua locală” în configurări; intră doar dispozitivele asociate.
+- Imaginile returnate de instrumente, cum ar fi capturile de ecran și fișierele imagine citite, apar sub cardul lor pe Mac și iPhone și se deschid mărite. iPhone-ul afișează și pozele trimise de tine și imaginile de la subagenți.
+- Dialogurile agenților, cum ar fi permisiunile, serverele MCP, hookurile, skillurile și pluginurile, au un aspect comun, mai clar; confirmările apar în fereastra de care țin.
+- Codex afișează permisiunile cu care lucrează de fapt, închiderea cu salvarea textului nesalvat nu se mai blochează, iar serverul nu mai scrie pe disc variabilele de mediu ale terminalelor tale, care pot conține secrete.
+- Filele își păstrează ordinea după o repornire, terminalele restaurate nu mai apar de două ori, iar un spațiu de lucru al cărui dosar lipsește nu mai deschide o fereastră după alta. Filele numeroase dintr-un panou divizat derulează în loc să lățească fereastra.
+- ⌘Esc comută fiabil între editor și câmpul de introducere al agentului din față.
+- Spațiile de lucru din fundal folosesc mai puțină memorie, iar aplicația instalată ocupă mai puțin spațiu pe disc.
+- CI cu Forgejo, Gitea, GitHub și GitLab funcționează și când depozitele tale la distanță folosesc un alias SSH: introdu numele real la „Gazdă API” în configurări.

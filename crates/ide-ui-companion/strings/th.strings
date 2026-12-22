@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Repository ไม่มี Remote";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "เทอร์มินัลไม่ได้เปิดอยู่บน Mac แล้ว";
 "Das kann diese App auf dem Mac nicht." = "แอปนี้บน Mac ทำสิ่งนี้ไม่ได้";
+"Das sind zu viele Tasten auf einmal." = "มีแป้นมากเกินไปในครั้งเดียว";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone ไม่สร้างไฟล์สำหรับกุญแจและข้อมูลประจำตัว";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "ยังไม่ได้เชื่อถือโฟลเดอร์บน Mac";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "ไม่มีจุดตรวจสอบนี้บน Mac แล้ว";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "โฟลเดอร์ว่างเปล่า";
 "Der Pfad liegt außerhalb des Projekts." = "พาธอยู่นอกโปรเจ็กต์";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "สถานะเปลี่ยนไปบน Mac โปรดโหลดใหม่";
+"Der Text darf keine Steuerzeichen enthalten." = "ข้อความต้องไม่มีอักขระควบคุม";
 "Der Text ist zu lang für eine Datei vom iPhone." = "ข้อความยาวเกินไปสำหรับไฟล์จาก iPhone";
 "Der Thread hat noch keine Checkpoints." = "เธรดยังไม่มีจุดตรวจสอบ";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "พื้นที่ทำงานระยะไกลยังไม่ได้รับอนุญาตให้รันสิ่งใดบนเซิร์ฟเวอร์";

@@ -173,7 +173,7 @@ impl Manage for Codex {
             .map(|home| (t("Alle meine Projekte").to_string(), home.join("config.toml")))
             .collect();
         let mut settings = Settings {
-            settings: acp::settings(&caps.settings()),
+            settings: acp::settings("codex-acp", &caps.settings()),
             styles: None,
             styles_blocked: Some(t("Codex hat keine Ausgabestile mehr.")),
             files,
@@ -204,7 +204,7 @@ impl Manage for Codex {
                     shown: skill.name.clone(),
                     name: skill.name,
                     description: skill.description,
-                    source: skill.scope,
+                    source: codex_map::skill_source(skill.scope),
                     tokens: None,
                     enabled: skill.enabled,
                     handles: json!({ "path": skill.path }),
@@ -414,7 +414,7 @@ fn status(
         session.push((Some(t("Modell").to_string()), model.clone()));
     }
     if let Some(effort) = &caps.effort {
-        session.push((Some(t("Aufwand").to_string()), effort.clone()));
+        session.push((Some(t("Aufwand").to_string()), crate::words::effort_name(effort)));
     }
     let mut sections = vec![
         StatusSection {
@@ -435,7 +435,7 @@ fn status(
                     let used = limit
                         .utilization
                         .map_or_else(|| "—".to_string(), |u| format!("{:.0} %", u * 100.0));
-                    (Some(limit.window.clone()), used)
+                    (Some(crate::words::limit_window(&limit.window).to_string()), used)
                 })
                 .collect(),
         });
@@ -509,7 +509,7 @@ mod tests {
             [
                 row(t("Ordner"), "/p"),
                 row(t("Modell"), "gpt-5.5"),
-                row(t("Aufwand"), "high")
+                row(t("Aufwand"), "Hoch")
             ]
         );
         let limit = |window: &str, utilization| RateLimit {
@@ -524,6 +524,6 @@ mod tests {
             &[limit("five_hour", Some(0.42)), limit("weekly", None)],
         );
         assert_eq!(with[2].title, t("Grenzen"));
-        assert_eq!(with[2].rows, [row("five_hour", "42 %"), row("weekly", "—")]);
+        assert_eq!(with[2].rows, [row("5-Stundenlimit", "42 %"), row("weekly", "—")]);
     }
 }

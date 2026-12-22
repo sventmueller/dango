@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ide_agent_core::json::text;
-use ide_thread::{Hunk, TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
+use ide_thread::{Hunk, Picture, TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
 use serde_json::Value;
 
 /// How a tool call appears in the timeline.
@@ -225,6 +225,22 @@ pub(crate) const RESULT_FIELDS: [&str; 18] = [
     "backgroundTaskId",
 ];
 
+/// The pictures among the blocks of a tool's result.
+pub(crate) fn pictures(content: &Value) -> Vec<Picture> {
+    (content.as_array().into_iter().flatten())
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("image"))
+        .filter_map(|block| block.pointer("/source/data").and_then(Value::as_str))
+        .filter_map(Picture::decoded)
+        .collect()
+}
+
+/// [`output`], or `None` for a result of pictures alone, whose card would say that there was no output.
+pub(crate) fn shown_output(name: &str, structured: Option<&Value>, content: &Value) -> Option<ToolOutput> {
+    let output = output(name, structured, content);
+    let bare = matches!(&output, ToolOutput::Text(text) if text.trim().is_empty());
+    (!bare || pictures(content).is_empty()).then_some(output)
+}
+
 /// What a call of `name` returned, from its structured result when the tool has one, else from the text.
 pub(crate) fn output(name: &str, structured: Option<&Value>, content: &Value) -> ToolOutput {
     let structured = structured.filter(|v| v.is_object());
@@ -398,5 +414,25 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].status, TodoStatus::InProgress);
         assert_eq!(list[0].active_form.as_deref(), Some("Picking"));
+    }
+
+    #[test]
+    fn a_results_pictures_come_with_it_and_stand_for_its_text_where_it_has_none() {
+        let picture =
+            json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0K"}});
+        let alone = json!([picture]);
+        assert_eq!(pictures(&alone).len(), 1);
+        assert_eq!(shown_output("Read", None, &alone), None);
+        let both = json!([{"type": "text", "text": "Took a screenshot"}, picture]);
+        assert_eq!(pictures(&both).len(), 1);
+        assert_eq!(
+            shown_output("mcp__x__shot", None, &both),
+            Some(ToolOutput::Text("Took a screenshot".into()))
+        );
+        assert_eq!(pictures(&json!("text")).len(), 0);
+        assert_eq!(
+            shown_output("Read", None, &json!("")),
+            Some(ToolOutput::Text(String::new()))
+        );
     }
 }

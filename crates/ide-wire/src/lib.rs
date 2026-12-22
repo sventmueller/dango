@@ -20,6 +20,7 @@ pub mod capability;
 mod content;
 mod endpoint;
 mod event;
+pub mod frames;
 #[cfg(test)]
 mod golden;
 pub mod handover;
@@ -44,6 +45,7 @@ pub use capability::Capabilities;
 pub use content::Content;
 pub use endpoint::{Endpoint, Listening, MAX_SOCKET_PATH};
 pub use event::Event;
+pub use frames::Frames;
 pub use handshake::{
     Behind, ClientInfo, ClientKind, CloudInfo, Hello, Limits, OLDEST_PROTOCOL, OrdersInfo, PROTOCOL, Protocols, Status,
     Welcome, behind, negotiate,
@@ -51,7 +53,7 @@ pub use handshake::{
 pub use message::{Answered, FACTORY_SESSIONS, Incoming, Message, SERVER_SESSIONS};
 pub use network::{
     Allowance, DeviceInfo, DeviceKind, DeviceList, EnrolledDevice, Listen, NetworkSettings, NetworkState, PairingCode,
-    RevokedDevice, is_tailnet, listen_addresses,
+    RevokedDevice, host_name, is_private, is_tailnet, listen_addresses,
 };
 pub use peer::same_user;
 pub use refusal::Refusal;

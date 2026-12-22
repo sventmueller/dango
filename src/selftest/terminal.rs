@@ -51,7 +51,7 @@ const STYLES: &str = "printf '\\033[1mbold\\033[0m \\033[3mitalic\\033[0m \\033[
                       \\033[4:3mcurly\\033[0m \\033[4:2mdouble\\033[0m \\033[9mstrike\\033[0m \\033[2mdim\\033[0m \
                       \\033[7minverse\\033[0m \\033[31mred \\033[32mgreen \\033[33myellow \\033[34mblue \
                       \\033[35mmagenta \\033[36mcyan\\033[0m \\033[38;2;255;136;0mtrue\\033[48;2;40;90;160mcolour\\033[0m\
-                      \\n漢字 ✓ é ü ╭──┬──╮ ╔═╦═╗ ╟─╫─╢ ┄┆╍┉ ▌▐█ ░▒▓\\n  ➜  Local:   http://localhost:5173/\\n'\r";
+                      \\n漢字 ✓ é ü ╭──┬──╮ ╔═╦═╗ ╟─╫─╢ ┄┆╍┉ ▌▐█ ░▒▓\\n⏺ ✳ ⏸ ✔ ☑ 😀\\n  ⎿  ok\\n  ➜  Local:   http://localhost:5173/\\n'\r";
 
 pub(crate) fn run() {
     helpers::open_project(NAME, PROJECT, &[("README.md", "# Terminal\n")], opened);

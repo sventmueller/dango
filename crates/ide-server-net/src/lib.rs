@@ -1,5 +1,5 @@
-//! The server's network listener (docs/phase-22.md, E293): TLS on the loopback, for ssh tunnels, and on the tailnet,
-//! never on every address; it runs only while a device is paired or a pairing code is open, and every connection
+//! The server's network listener (docs/phase-22.md, E293): TLS on the loopback, for ssh tunnels, on the tailnet and,
+//! where the user turned it on, in the local network (E499), never on every address; it runs only while a device is paired or a pairing code is open, and every connection
 //! proves a paired device's key before it reaches the hub. The local socket stays as it is. Beside it the client's side
 //! of a remote server ([`dial`]) and the devices a Mac asks for on an iPhone's behalf ([`grant`]).
 
@@ -27,7 +27,9 @@ use ide_wire_net::admit::{Admission, Doorman, Limits};
 use ide_wire_net::{DeviceKey, DeviceKeys, Fingerprint, ServerIdentity};
 
 use devices::Book;
-pub use dial::{Follow, Kept, Reached, Route, change, confirmed_over, follow, keep, kept, pair, paired_over, reach};
+pub use dial::{
+    Follow, Kept, Reached, Route, change, confirmed_over, follow, keep, kept, pair, paired_over, reach, readable,
+};
 use ide_server_common::origin::Origin;
 use ide_server_common::roster::Roster;
 use ide_server_common::seats::{Seat, Seats};
@@ -167,7 +169,8 @@ impl Network {
     }
 
     fn addresses(&self) -> Vec<std::net::IpAddr> {
-        let mut addresses = ide_wire::listen_addresses();
+        let local_network = self.book().settings().local_network;
+        let mut addresses = ide_wire::listen_addresses(local_network);
         if self.loopback_only.load(Ordering::Relaxed) {
             addresses.retain(std::net::IpAddr::is_loopback);
         }

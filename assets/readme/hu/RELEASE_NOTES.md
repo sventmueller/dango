@@ -1,3 +1,9 @@
-- A Dango kiszolgálója korlátozza, hány kapcsolatot szolgál ki egyszerre, így egy hibás kliens már nem tudja túlterhelni.
-- A gyorsan egymást követő módosítások összevonva jutnak el az iCloudon át az iPhone-ra, és nem torlódnak fel a kiszolgálón.
-- Ezen túl ez a verzió a kódon végzett belső munka: a Dango ugyanúgy működik, mint eddig.
+- Az iPhone termináljai élők: színesek, érezhető késleltetés nélkül, billentyűsávval a nyilakhoz, a Returnhöz és az Eschez, valamint mezővel a hosszabb szövegekhez. Ha a Mac vagy a szerver közvetlenül nem érhető el, a Macnek szánt bevitel késleltetve, az iCloudon át megy.
+- Az iPhone a saját hálózatodban közvetlenül is csatlakozhat, Tailscale nélkül is. Ez ki van kapcsolva, amíg a beállításokban be nem kapcsolod „A helyi hálózaton is” lehetőséget; csak párosított eszközök jutnak be.
+- Az eszközök által visszaadott képek, például képernyőképek és beolvasott képfájlok, a Macen és az iPhone-on is a kártyájuk alatt jelennek meg, és nagyban is megnyithatók. Az iPhone az elküldött fotóidat és az alügynökök képeit is mutatja.
+- Az ügynökök párbeszédablakai, például az engedélyek, az MCP-szerverek, a hookok, a skillek és a bővítmények, közös, áttekinthetőbb elrendezést kaptak; a megerősítések abban az ablakban jelennek meg, amelyhez tartoznak.
+- A Codex azokat az engedélyeket mutatja, amelyekkel ténylegesen dolgozik, a nem mentett szöveg mentésével járó kilépés már nem akad el, a szerver pedig már nem írja lemezre a termináljaid környezeti változóit, amelyek titkokat tartalmazhatnak.
+- A lapok újraindítás után is megtartják a sorrendjüket, a visszaállított terminálok már nem jelennek meg kétszer, és az a munkaterület, amelynek hiányzik a mappája, már nem nyit egymás után ablakokat. Az osztott panel sok lapja görgethető, és nem szélesíti az ablakot.
+- A ⌘Esc megbízhatóan vált a szerkesztő és az elöl lévő ügynök beviteli mezője között.
+- A háttérben lévő munkaterületek kevesebb memóriát használnak, és a telepített app kevesebb helyet foglal a lemezen.
+- A CI a Forgejóval, a Giteával, a GitHubbal és a GitLabbal akkor is működik, ha a távoli tárolóid SSH-aliast adnak meg: írd be a valódi nevet a beállításokban az „API-hoszt” mezőbe.

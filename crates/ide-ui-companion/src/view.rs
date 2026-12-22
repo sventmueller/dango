@@ -50,6 +50,7 @@ pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
             .filter_map(|entry| {
                 let mut line = line(entry.id.get(), &entry.kind)?;
                 line.command = sent_by(&head.commands, &entry.kind);
+                line.below = ide_agent_host::pictures::below(thread, &entry.kind);
                 Some(line)
             })
             .collect(),
@@ -206,6 +207,8 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
         tool,
         streaming,
         command: None,
+        pictures: kind.images().len(),
+        below: Vec::new(),
     })
 }
 

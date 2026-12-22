@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "The repository has no remote.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "The terminal is no longer open on the Mac.";
 "Das kann diese App auf dem Mac nicht." = "This app on the Mac can’t do that.";
+"Das sind zu viele Tasten auf einmal." = "That is too many keys at once.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "The iPhone does not create files for keys and credentials.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "The folder is not trusted on the Mac yet.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "The checkpoint no longer exists on the Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "The folder is empty.";
 "Der Pfad liegt außerhalb des Projekts." = "The path lies outside the project.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "The state changed on the Mac. Please reload.";
+"Der Text darf keine Steuerzeichen enthalten." = "The text may not contain control characters.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "The text is too long for a file from the iPhone.";
 "Der Thread hat noch keine Checkpoints." = "The thread has no checkpoints yet.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "The remote workspace may not run anything on the server yet.";

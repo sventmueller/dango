@@ -8,6 +8,7 @@
 //! iPhone is shown with its terminals only.
 
 mod answer;
+pub(crate) mod attach;
 /// What a server can do, by name: the one table of `ide-wire`, which as a whole does not build for iOS.
 #[path = "../../ide-wire/src/capability.rs"]
 #[cfg_attr(not(test), expect(dead_code, reason = "the iPhone asks for a few of the names only"))]
@@ -19,6 +20,7 @@ mod ids;
 #[cfg(target_os = "ios")]
 mod keychain;
 mod known;
+mod near;
 pub(crate) mod pool;
 mod rounds;
 #[cfg(target_os = "ios")]
@@ -271,39 +273,44 @@ fn invalid(why: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Erro
     io::Error::new(io::ErrorKind::InvalidData, why)
 }
 
+/// A connection that proved this iPhone's key at the first address of `server` that admits it, and that address: in the
+/// local network before all others, then from the one it last answered at.
+fn dialed(server: &Server) -> io::Result<(UnixStream, String)> {
+    let mut why = io::Error::new(io::ErrorKind::NotFound, "the server has no address");
+    let addresses = near::first(routes().addresses(server));
+    let kept = kept(server);
+    for address in addresses {
+        match ide_wire_net::dial::open_kept(&address, &kept, seconds(), DIAL) {
+            Ok(stream) => return Ok((stream, address)),
+            Err(error) => {
+                if ide_wire_net::dial::is_unpaired(&error) {
+                    routes().refused(server);
+                }
+                why = error;
+            }
+        }
+    }
+    Err(why)
+}
+
 impl Connection {
     /// Reaches `server` at the first of its addresses that admits the iPhone, from the one it last answered at, and
     /// introduces the app at `version`.
     pub(crate) fn open(server: &Server, version: &str) -> io::Result<Connection> {
-        let mut why = io::Error::new(io::ErrorKind::NotFound, "the server has no address");
-        let addresses = routes().addresses(server);
-        let kept = kept(server);
-        for address in &addresses {
-            match ide_wire_net::dial::open_kept(address, &kept, seconds(), DIAL) {
-                Ok(stream) => {
-                    stream.set_read_timeout(Some(ASK))?;
-                    let mut connection = Connection {
-                        stream,
-                        next: 0,
-                        address: address.clone(),
-                        can: Capabilities::default(),
-                        limits: Limits::default(),
-                    };
-                    let welcome: Welcome = (connection.call("connection/hello", &hello(version)))
-                        .map_err(|error| fit::greeted(&mut routes(), server, error))?;
-                    (connection.can, connection.limits) = (welcome.capabilities, welcome.limits);
-                    routes().reached(server, address);
-                    return Ok(connection);
-                }
-                Err(error) => {
-                    if ide_wire_net::dial::is_unpaired(&error) {
-                        routes().refused(server);
-                    }
-                    why = error;
-                }
-            }
-        }
-        Err(why)
+        let (stream, address) = dialed(server)?;
+        stream.set_read_timeout(Some(ASK))?;
+        let mut connection = Connection {
+            stream,
+            next: 0,
+            address,
+            can: Capabilities::default(),
+            limits: Limits::default(),
+        };
+        let welcome: Welcome = (connection.call("connection/hello", &hello(version)))
+            .map_err(|error| fit::greeted(&mut routes(), server, error))?;
+        (connection.can, connection.limits) = (welcome.capabilities, welcome.limits);
+        routes().reached(server, &connection.address);
+        Ok(connection)
     }
 
     /// Asks for a sign of life, which the server answers without looking at anything (E472).

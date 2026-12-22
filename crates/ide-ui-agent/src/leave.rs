@@ -2,7 +2,6 @@
 
 use dispatch2::MainThreadBound;
 use ide_ui_common::util::main_on_run_loop;
-use objc2::MainThreadMarker;
 use splat_i18n::t;
 
 use crate::tab::AgentTab;
@@ -16,10 +15,7 @@ pub(crate) fn to_end(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
     drop(state);
     let Some(handle) = handle else { return act(tab) };
     if reported {
-        if agreed(tab.mtm) {
-            act(tab);
-        }
-        return;
+        return ask(tab, act);
     }
     let bound = MainThreadBound::new((tab.me.borrow().clone(), act), tab.mtm);
     let answered = move |working: Option<bool>| {
@@ -28,10 +24,11 @@ pub(crate) fn to_end(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
                 return;
             };
             let (tab, act) = bound.into_inner(mtm);
-            if let Some(tab) = tab.upgrade()
-                && (working == Some(false) || agreed(mtm))
-            {
+            let Some(tab) = tab.upgrade() else { return };
+            if working == Some(false) {
                 act(&tab);
+            } else {
+                ask(&tab, act);
             }
         });
     };
@@ -41,7 +38,7 @@ pub(crate) fn to_end(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
     }
 }
 
-fn agreed(mtm: MainThreadMarker) -> bool {
+fn ask(tab: &AgentTab, act: impl FnOnce(&AgentTab) + 'static) {
     let question = t("Sitzung neu starten? Befehle und Agenten, die im Hintergrund noch laufen, enden dabei.");
-    crate::dialogs::confirm(mtm, question, t("Neu starten"))
+    crate::dialogs::confirm(tab, question, t("Neu starten"), act);
 }

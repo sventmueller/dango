@@ -17,7 +17,7 @@ pub(super) const VIEW_BYTES: usize = 16 << 20;
 /// Bytes waiting for all views of all terminals; past it the views furthest behind are let go.
 pub(super) const ALL_BYTES: usize = 64 << 20;
 
-type Chunk = Arc<[u8]>;
+pub(super) type Chunk = Arc<[u8]>;
 
 fn key(chunk: &Chunk) -> usize {
     Arc::as_ptr(chunk).cast::<u8>().addr()
@@ -122,6 +122,8 @@ pub(super) struct View {
     ready: Condvar,
     /// The view's connection, shut when the view is let go so a write blocked on a slow client returns.
     stream: UnixStream,
+    /// Whether its client reads the frames of `ide_wire::frames` rather than plain bytes.
+    framed: bool,
 }
 
 impl View {
@@ -129,17 +131,22 @@ impl View {
         self.waiting.lock_repairing("terminal view output", Waiting::repair)
     }
 
-    pub(super) fn new(account: &Arc<Account>, stream: UnixStream) -> Arc<View> {
+    pub(super) fn new(account: &Arc<Account>, stream: UnixStream, framed: bool) -> Arc<View> {
         let view = Arc::new(View {
             account: Arc::clone(account),
             waiting: Mutex::new(Waiting::default()),
             ready: Condvar::new(),
             stream,
+            framed,
         });
         let mut ledger = account.lock();
         ledger.views.retain(|view| view.strong_count() > 0);
         ledger.views.push(Arc::downgrade(&view));
         view
+    }
+
+    pub(super) fn is_framed(&self) -> bool {
+        self.framed
     }
 
     /// Queues `chunk`; false when the view is closed or, too far behind now, let go.

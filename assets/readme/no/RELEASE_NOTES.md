@@ -1,3 +1,9 @@
-- Dango-serveren begrenser hvor mange tilkoblinger den betjener samtidig, slik at en defekt klient ikke lenger kan overbelaste den.
-- Mange endringer rett etter hverandre samles på vei til iPhone via iCloud i stedet for å hope seg opp på serveren.
-- Utover dette er denne versjonen internt arbeid med koden: Dango fungerer som før.
+- Terminaler på iPhone er direkte: i farger, uten merkbar forsinkelse, med en tastelinje for piler, Retur og Esc og et felt for lengre tekst. Hvis Macen eller serveren ikke kan nås direkte, går inndata til en Mac med forsinkelse via iCloud.
+- iPhone kan koble til direkte på ditt eget nettverk, også uten Tailscale. Dette er av til du slår på «Også på det lokale nettverket» i innstillingene; bare sammenkoblede enheter slipper inn.
+- Bilder som verktøy returnerer, for eksempel skjermbilder og leste bildefiler, vises under kortet sitt på Mac og iPhone og kan åpnes i stor størrelse. iPhone viser også bildene du har sendt, og bilder fra underagenter.
+- Dialogene til agentene, for eksempel tillatelser, MCP-servere, hooks, skills og plugins, har et felles og tydeligere oppsett; bekreftelser vises i vinduet de hører til.
+- Codex viser tillatelsene det faktisk arbeider med, appen henger ikke lenger når du avslutter og arkiverer ulagret tekst, og serveren skriver ikke lenger miljøvariablene til terminalene dine, som kan inneholde hemmeligheter, til disken.
+- Faner beholder rekkefølgen etter omstart, gjenopprettede terminaler vises ikke lenger dobbelt, og et arbeidsområde der mappen er borte, åpner ikke lenger det ene vinduet etter det andre. Mange faner i en delt rute ruller i stedet for å gjøre vinduet bredere.
+- ⌘Esc bytter pålitelig mellom editoren og inndatafeltet til agenten som er fremst.
+- Arbeidsområder i bakgrunnen bruker mindre minne, og den installerte appen tar mindre diskplass.
+- CI med Forgejo, Gitea, GitHub og GitLab fungerer også når fjernlagrene dine bruker et SSH-alias: Skriv inn det virkelige navnet under «API-vert» i innstillingene.

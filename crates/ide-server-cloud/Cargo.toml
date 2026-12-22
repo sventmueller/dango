@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-ide-agent-host.workspace = true
+ide-agent-host = { workspace = true, features = ["companion"] }
 ide-cloud = { path = "../ide-cloud" }
 ide-companion.workspace = true
 ide-core.workspace = true

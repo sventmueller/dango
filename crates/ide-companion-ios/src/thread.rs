@@ -11,6 +11,8 @@ mod demo;
 mod load;
 mod mode;
 mod outgoing;
+mod picture_view;
+mod pictures;
 mod rebind;
 mod reply;
 mod tasks;
@@ -71,6 +73,8 @@ pub(crate) struct Ivars {
     heights: RefCell<HashMap<usize, f64>>,
     /// The thumbnails of the images sent, for their bubbles.
     thumbs: RefCell<HashMap<PathBuf, Retained<UIImage>>>,
+    /// The pictures of the agent's tools and of the user's messages.
+    pictures: pictures::Pictures,
     /// The requests the cards show, with the answer sent to each.
     cards: RefCell<Vec<(Request, Option<String>)>>,
     table: OnceCell<Retained<UITableView>>,
@@ -229,9 +233,12 @@ define_class!(
                 {
                     self.cache_photos(line);
                 }
+                if let Row::Pictures { all, sent } = &row {
+                    return cells::pictures(mtm, &self.picture_strip(all, *sent));
+                }
                 let expanded = match &row {
                     Row::Line(Line { id, .. }) | Row::Tools { id, .. } => self.ivars().feed.borrow().expanded(*id),
-                    Row::Prompt { .. } | Row::Compacting | Row::Trimmed => false,
+                    Row::Pictures { .. } | Row::Prompt { .. } | Row::Compacting | Row::Trimmed => false,
                 };
                 cells::cell(mtm, &row, expanded, &self.ivars().thumbs.borrow())
             })
@@ -288,7 +295,7 @@ fn tappable(row: &Row) -> bool {
         Row::Line(line) => line.role == Role::Thought,
         Row::Tools { .. } => true,
         Row::Prompt { state, .. } => state.retries() || state.recalls(),
-        Row::Compacting | Row::Trimmed => false,
+        Row::Pictures { .. } | Row::Compacting | Row::Trimmed => false,
     }
 }
 
@@ -313,6 +320,7 @@ impl ThreadController {
             rows: RefCell::new(Vec::new()),
             heights: RefCell::new(HashMap::new()),
             thumbs: RefCell::new(HashMap::new()),
+            pictures: pictures::Pictures::default(),
             cards: RefCell::new(Vec::new()),
             table: OnceCell::new(),
             bar: OnceCell::new(),

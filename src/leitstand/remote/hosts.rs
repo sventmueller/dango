@@ -272,7 +272,7 @@ fn look_again(cx: &AppContext, bin: &Path) {
 /// Connects to the server of the machine whose stand-ins are in `bin` off the main thread, then attaches the
 /// machine's folders that windows show and has their views look again.
 fn connect(bin: PathBuf, slot: u64, back: Back) {
-    let store = back.with(|cx| cx.secrets().store());
+    let store = back.with(|cx| cx.secrets().connections());
     let work = move || {
         let client = crate::server_agents::connect_host(&bin, store.as_ref()).map(Arc::new);
         if let Ok(client) = &client {

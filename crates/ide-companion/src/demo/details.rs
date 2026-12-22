@@ -92,11 +92,18 @@ impl Demo {
                 revision: Some("demo".into()),
             }),
             Want::Order { session } => Detail::Order(order(session)),
+            Want::Picture { index, .. } => Detail::Picture(crate::Picture {
+                media_type: "image/png".into(),
+                data: (*PICTURES.get(*index)?).to_owned(),
+            }),
             Want::Preview { .. } => return None,
             Want::Folders { folder, .. } => Detail::Folders(folders(folder.as_deref())),
         })
     }
 }
+
+/// The pictures one of the demo thread's tools returned, PNG files in base64.
+pub(super) const PICTURES: [&str; 2] = [include_str!("picture-0.txt"), include_str!("picture-1.txt")];
 
 /// The demo server's home folder.
 const HOME: &str = "/home/demo";

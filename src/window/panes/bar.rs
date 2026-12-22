@@ -11,13 +11,14 @@ use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
 use objc2_app_kit::{
     NSAccessibility, NSAccessibilityRadioButtonRole, NSAccessibilityTabButtonSubrole, NSAccessibilityTabGroupRole,
     NSBezierPath, NSBox, NSBoxType, NSButton, NSColor, NSEvent, NSFont, NSFontManager, NSFontTraitMask, NSImageView,
-    NSLayoutConstraint, NSLineBreakMode, NSMenu, NSStackView, NSStackViewDistribution, NSTextField, NSTrackingArea,
-    NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView,
+    NSLayoutConstraint, NSLineBreakMode, NSMenu, NSStackView, NSTextField, NSTrackingArea, NSTrackingAreaOptions,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSNumber, NSObjectProtocol, NSPoint, NSRect};
 use splat_i18n::{t, tf};
 
 use super::Side;
+use super::strip::Strip;
 use crate::util::{activate, constant, guarded, item, ns, pin_sides, separator, set_target, symbol, symbol_button};
 use crate::window::tabs::Document;
 use crate::window::{TabId, WindowController};
@@ -457,7 +458,7 @@ pub(super) struct PaneBar {
     pub(super) view: Retained<NSView>,
     /// The "+" that opens a new tab in the pane.
     pub(super) plus: Retained<NSButton>,
-    strip: Retained<NSStackView>,
+    strip: Retained<Strip>,
     items: RefCell<Vec<Retained<PaneTab>>>,
     drop: Retained<NSBox>,
     height: Retained<NSLayoutConstraint>,
@@ -488,10 +489,7 @@ impl PaneBar {
         track.setFillColor(&NSColor::quaternarySystemFillColor());
         track.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
         track.setContentViewMargins(objc2_foundation::NSSize::new(0.0, 0.0));
-        let strip = NSStackView::new(mtm);
-        strip.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        strip.setDistribution(NSStackViewDistribution::FillEqually);
-        ui_size::follow_spacing(&strip, ide_ui_common::style::space::XXS);
+        let strip = Strip::new(mtm, MIN_TAB_WIDTH);
         let line = NSBox::new(mtm);
         line.setBoxType(NSBoxType::Separator);
         let drop = drop_highlight(mtm);
@@ -570,7 +568,7 @@ impl PaneBar {
         let same = items.len() == documents.len() && items.iter().zip(documents).all(|(item, doc)| item.id() == doc.id);
         if !same {
             for item in items.iter() {
-                self.strip.removeArrangedSubview(item);
+                self.strip.tabs().removeArrangedSubview(item);
             }
             let mut kept: Vec<Retained<PaneTab>> = Vec::with_capacity(documents.len());
             for doc in documents {
@@ -585,13 +583,14 @@ impl PaneBar {
                 gone.removeFromSuperview();
             }
             for item in &kept {
-                self.strip.addArrangedSubview(item);
+                self.strip.tabs().addArrangedSubview(item);
             }
             *items = kept;
         }
         for (index, (item, doc)) in items.iter().zip(documents).enumerate() {
             item.show(doc, index == selected, active);
         }
+        self.strip.show(items.get(selected).map(|item| &**item as &NSView));
     }
 
     /// Shows or hides the accent that tells a dragged tab would drop into this bar.
@@ -607,7 +606,7 @@ impl PaneBar {
 
     /// Where among the tabs one dropped at `point`, in window coordinates, goes, leaving out the tab `id`.
     pub(super) fn index_at(&self, point: NSPoint, id: TabId) -> usize {
-        let x = self.strip.convertPoint_fromView(point, None).x;
+        let x = self.strip.tabs().convertPoint_fromView(point, None).x;
         self.items
             .borrow()
             .iter()

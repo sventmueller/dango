@@ -1,3 +1,9 @@
-- Pelayan Dango mengehadkan bilangan sambungan yang dilayan serentak, jadi klien yang rosak tidak lagi boleh membebankannya.
-- Banyak perubahan yang berturut-turut digabungkan dalam perjalanan ke iPhone melalui iCloud dan tidak bertimbun di pelayan.
-- Selain itu, versi ini ialah kerja dalaman pada kod: Dango berfungsi seperti sebelumnya.
+- Terminal pada iPhone kini langsung: berwarna, tanpa kelewatan ketara, dengan bar kekunci untuk anak panah, Return dan Esc serta medan untuk teks lebih panjang. Jika Mac atau pelayan anda tidak dapat dicapai terus, input untuk Mac dihantar melalui iCloud dengan kelewatan.
+- iPhone boleh bersambung terus dalam rangkaian anda sendiri, walaupun tanpa Tailscale. Ciri ini dimatikan sehingga anda menghidupkan “Juga dalam Rangkaian Setempat” dalam tetapan; hanya peranti yang digandingkan boleh masuk.
+- Gambar yang dikembalikan oleh alat, seperti tangkapan skrin dan fail imej yang dibaca, muncul di bawah kadnya pada Mac dan iPhone dan boleh dibuka besar. iPhone juga menunjukkan foto yang anda hantar dan gambar daripada subejen.
+- Dialog ejen, seperti kebenaran, pelayan MCP, hook, skill dan plugin, berkongsi reka letak yang lebih jelas; pengesahan muncul dalam tetingkap yang berkaitan.
+- Codex menunjukkan kebenaran yang sebenarnya digunakan, keluar sambil menyimpan teks yang belum disimpan tidak lagi tergantung, dan pelayan tidak lagi menulis pemboleh ubah persekitaran terminal anda, yang mungkin mengandungi rahsia, ke cakera.
+- Tab mengekalkan susunannya selepas mula semula, terminal yang dipulihkan tidak lagi muncul dua kali, dan ruang kerja yang foldernya hilang tidak lagi membuka tetingkap satu demi satu. Tab yang banyak dalam anak tetingkap terpisah boleh ditatal dan tidak melebarkan tetingkap.
+- ⌘Esc bertukar dengan pasti antara editor dan input ejen yang berada di hadapan.
+- Ruang kerja di latar belakang menggunakan kurang memori, dan app yang dipasang mengambil kurang ruang cakera.
+- CI dengan Forgejo, Gitea, GitHub dan GitLab juga berfungsi apabila remote anda menggunakan alias SSH: masukkan nama sebenar di bawah “Hos API” dalam tetapan.

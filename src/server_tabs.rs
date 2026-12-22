@@ -62,6 +62,9 @@ pub(crate) struct ServerTabs {
     locked: RefCell<HashSet<u64>>,
     /// The terminal views whose open got no answer, which start again under the same key as the lists are read (F4).
     unanswered: RefCell<HashSet<u64>>,
+    /// The restored terminal views whose terminal the server lost, as it does when it restarts with the Mac: they start
+    /// once its list, which may keep their tab, was followed.
+    lost: RefCell<HashSet<u64>>,
     /// The key under which each terminal view without a tab opens its terminal, until the server told what came of it.
     apart: RefCell<std::collections::HashMap<u64, String>>,
     /// Whether the closes kept on disk were read (C11).
@@ -222,15 +225,14 @@ fn read(cx: &AppContext) {
     );
 }
 
-/// The windows of `folder` that are open.
+/// The open window of `folder`, also of one that is gone from the disk, which the window names but could not read.
 fn window_of(cx: &AppContext, folder: &std::path::Path) -> Option<objc2::rc::Retained<WindowController>> {
     let folder = crate::server_workspaces::resolved(folder);
     (cx.windows().all().into_iter()).find(|controller| {
         !controller.is_closed()
-            && controller
-                .folder()
-                .project_root()
-                .is_some_and(|root| crate::server_workspaces::resolved(&root) == folder)
+            && (controller.folder().project_root())
+                .or_else(|| controller.folder().project())
+                .is_some_and(|shown| crate::server_workspaces::resolved(&shown) == folder)
     })
 }
 

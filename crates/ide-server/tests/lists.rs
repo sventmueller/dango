@@ -231,6 +231,7 @@ fn a_device_that_pairs_or_is_revoked_is_news_to_the_clients_that_may_list_device
     let free = NetworkSettings {
         listen: Listen::Automatic,
         port: 0,
+        local_network: false,
     };
     world.client.call(Call::SetNetwork(free), WAIT).unwrap();
     world.hub.network().start(&world.hub);

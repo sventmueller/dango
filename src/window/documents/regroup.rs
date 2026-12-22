@@ -2,6 +2,7 @@
 //! of its group: clicks on the bar then land on the tab beside the one they show, and "Merge All Windows" leaves tabs
 //! behind.
 
+use objc2::MainThreadOnly;
 use std::rc::Rc;
 
 use ide_ui_workspaces::swap::{hide, still};
@@ -20,6 +21,7 @@ fn regroup_around(front: &NSWindow, windows: &[Retained<NSWindow>]) {
     if before.is_empty() && after.is_empty() {
         return;
     }
+    let above = front.isVisible().then(|| directly_above(front));
     still(|| {
         // AppKit's tab bar keeps the item of a window that left it while the bar still animates, and raises on getting
         // the window again; out of its group first, `front` starts one with a new bar.
@@ -43,10 +45,28 @@ fn regroup_around(front: &NSWindow, windows: &[Retained<NSWindow>]) {
         if let Some(group) = front.tabGroup() {
             group.setSelectedWindow(Some(front));
         }
+        // When several windows of the group were still on screen, the window server drops `front` too, which AppKit goes
+        // on calling visible.
+        match above {
+            Some(Some(above)) => front.orderWindow_relativeTo(NSWindowOrderingMode::Below, above.windowNumber()),
+            Some(None) => front.orderFront(None),
+            None => {}
+        }
         if key && !front.isKeyWindow() {
             front.makeKeyWindow();
         }
     });
+}
+
+/// The app's window right above `front` on screen, if it is not the topmost.
+fn directly_above(front: &NSWindow) -> Option<Retained<NSWindow>> {
+    let ordered = objc2_app_kit::NSApplication::sharedApplication(front.mtm()).orderedWindows();
+    let at = ordered.iter().position(|window| std::ptr::eq(&*window, front))?;
+    let grouped = front.tabbedWindows();
+    (ordered.iter().take(at).collect::<Vec<_>>().into_iter().rev()).find(|window| {
+        window.isVisible()
+            && !(grouped.as_ref()).is_some_and(|tabs| tabs.iter().any(|tab| std::ptr::eq(&*tab, &**window)))
+    })
 }
 
 /// Groups the tabs of `controller`'s window anew where they stand, so that its tab bar shows each of them.

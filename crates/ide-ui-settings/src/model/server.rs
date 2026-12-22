@@ -49,6 +49,7 @@ fn connections(clients: &[String]) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NetworkView {
     allowed: bool,
+    local: bool,
     listening: Vec<String>,
     code: Option<(String, u64)>,
     devices: Vec<DeviceView>,
@@ -69,6 +70,22 @@ impl NetworkView {
         NetworkView { pairs, ..self }
     }
 
+    /// This where the listener takes connections `local`ly as well, in the network the Mac is in.
+    #[must_use]
+    pub fn in_local_network(self, local: bool) -> Self {
+        NetworkView { local, ..self }
+    }
+
+    /// Whether the user has the listener take connections in the local network as well.
+    pub fn local(&self) -> bool {
+        self.local
+    }
+
+    /// Whether the local network can be allowed, as it only counts while the listener is.
+    pub fn can_be_local(&self) -> bool {
+        self.offered && self.allowed
+    }
+
     /// Whether the server has a listener to allow.
     pub fn offered(&self) -> bool {
         self.offered
@@ -84,6 +101,7 @@ impl NetworkView {
     pub fn new(allowed: bool, listening: Vec<String>, code: Option<(String, u64)>, devices: Vec<DeviceView>) -> Self {
         NetworkView {
             allowed,
+            local: false,
             listening,
             code,
             devices,
@@ -229,6 +247,15 @@ mod tests {
             (refused.id(), refused.name(), refused.mark()),
             ("p", "Neues iPhone", "3F2A 91C0 FFEE 1234")
         );
+    }
+
+    #[test]
+    fn the_local_network_is_off_until_turned_on_and_counts_only_with_the_listener() {
+        let network = |allowed| NetworkView::new(allowed, Vec::new(), None, Vec::new());
+        assert!(!network(true).local() && network(true).can_be_local());
+        assert!(network(true).in_local_network(true).local());
+        assert!(!network(false).in_local_network(true).can_be_local());
+        assert!(!NetworkView::not_offered().can_be_local());
     }
 
     #[test]

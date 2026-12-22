@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 /// Terminals the server holds.
 pub const TERMINALS: &str = "terminal";
+/// A terminal's stream may come in the frames of `crate::frames`, which `terminal/attach` asks for.
+pub const FRAMES: &str = "frames";
 /// Agent sessions the server runs.
 pub const SESSIONS: &str = "session";
 /// What a session's thread and its news are read by; a server with sessions has it.
@@ -47,8 +49,8 @@ pub const CI: &str = "ci";
 pub const CLOUD: &str = "cloud";
 
 /// What this build knows beyond the add-ons.
-const CORE: [&str; 11] = [
-    TERMINALS, SESSIONS, FEED, AGENT, OWN, TABS, WORKSPACES, DEVICES, NETWORK, PIECES, HEARTBEAT,
+const CORE: [&str; 12] = [
+    TERMINALS, FRAMES, SESSIONS, FEED, AGENT, OWN, TABS, WORKSPACES, DEVICES, NETWORK, PIECES, HEARTBEAT,
 ];
 
 /// The subjects every peer takes, which therefore no capability names.

@@ -37,18 +37,27 @@ pub(super) fn start_there(
     done: impl FnOnce(Started) + Send + 'static,
 ) -> Step {
     let (key, feed) = keys;
-    let running = match launch.resume.as_deref() {
-        Some(resume) => super::way::Way::running(&*client, resume, calls::READ),
-        None => Ok(None),
+    let Some(resume) = launch.resume.clone() else {
+        return start_new(client, launch, (key, feed), done);
     };
-    match running {
-        Ok(Some(there)) if !known.contains(&there) => return opened_there(client, there, feed, done),
-        Ok(_) => {}
+    let known = known.clone();
+    calls::running_then(Arc::clone(&client), resume, move |running| match running {
+        Ok(Some(there)) if !known.contains(&there) => opened_there(client, there, feed, done),
+        Ok(_) => start_new(client, launch, (key, feed), done),
         Err(why) => {
             done((calls::Start::from(why), None));
-            return Step::Done;
+            Step::Done
         }
-    }
+    })
+}
+
+/// Starts `launch` in `client`'s server under the first of `keys`, as [`start_there`] does where none runs yet.
+fn start_new(
+    client: Arc<Client>,
+    launch: PortableLaunch,
+    (key, feed): (String, String),
+    done: impl FnOnce(Started) + Send + 'static,
+) -> Step {
     let asked = Arc::clone(&client);
     calls::asking_then(
         move || calls::start(&asked, &key, &launch),
@@ -77,6 +86,9 @@ pub(super) fn opened_there(
         client,
         move |way| calls::open(way, there, &feed),
         move |opened| {
+            if let Err(why) = &opened {
+                ide_core::diag::report("server", format!("a found session did not open: {why:?}"));
+            }
             done((calls::Start::There(there), Some(opened)));
             Step::Done
         },

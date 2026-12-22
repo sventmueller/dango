@@ -95,6 +95,8 @@ pub(crate) struct Kept {
     /// The order of each workspace's tabs as the server gave it last, or as the Mac has them while it could not take
     /// the server's.
     pub(crate) orders: HashMap<String, Vec<String>>,
+    /// The server's tabs the Mac opened beside its tab in front, which have not taken their place yet.
+    pub(crate) unplaced: HashSet<String>,
     /// The tabs the Mac closed, which it does not open again while their server still lists them.
     pub(crate) closing: HashSet<Closing>,
     /// The Mac's tabs being registered.
@@ -174,6 +176,21 @@ impl Kept {
             .map(|(workspace, _)| workspace.clone())
     }
 
+    /// The Mac's tab the server's tab `id` of `list` belongs beside, and whether after it: the one the server has
+    /// closest before it, else the one closest after it.
+    pub(crate) fn beside(&self, list: &TabList, id: &str) -> Option<(Local, bool)> {
+        let at = list.tabs.iter().position(|entry| entry.id == id)?;
+        let shown = |entry: &TabEntry| self.bound.get(&entry.id).cloned();
+        let before = list.tabs.iter().take(at).rev().find_map(shown);
+        before.map(|local| (local, true)).or_else(|| {
+            list.tabs
+                .iter()
+                .skip(at + 1)
+                .find_map(shown)
+                .map(|local| (local, false))
+        })
+    }
+
     /// The Mac's tabs stand as `list` orders them.
     pub(crate) fn ordered(&mut self, list: &TabList) {
         let ids = list.tabs.iter().map(|entry| entry.id.clone()).collect();
@@ -251,6 +268,7 @@ pub(crate) fn plan(list: &TabList, server: Option<&Path>, shown: &[Shown], kept:
     for entry in &list.tabs {
         let known = !matches!(entry.kind, TabKind::Unknown(_));
         if known && !kept.bound.contains_key(&entry.id) && !kept.is_closing(server, &list.workspace, &entry.id) {
+            kept.unplaced.insert(entry.id.clone());
             steps.push(Step::Open(entry.clone()));
         }
     }
@@ -362,18 +380,20 @@ fn order(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>
     let ids = |entries: &[TabEntry]| entries.iter().map(|entry| entry.id.clone()).collect();
     let before = kept.orders.insert(list.workspace.clone(), ids(&list.tabs));
     if server == mac {
+        kept.unplaced.retain(|id| !mac.contains(&id.as_str()));
         return;
     }
     let mac_kept = match &before {
         None => true,
         Some(before) => {
             let was: Vec<&str> = (before.iter().map(String::as_str))
-                .filter(|id| mac.contains(id))
+                .filter(|id| mac.contains(id) && !kept.unplaced.contains(*id))
                 .collect();
             let now: Vec<&str> = mac.iter().copied().filter(|id| was.contains(id)).collect();
             was == now
         }
     };
+    kept.unplaced.retain(|id| !mac.contains(&id.as_str()));
     if mac_kept {
         let locals = (server.iter()).filter_map(|id| kept.bound.get(*id).cloned()).collect();
         steps.push(Step::Reorder(locals));

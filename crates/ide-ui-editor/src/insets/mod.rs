@@ -18,7 +18,7 @@ use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSKernAttributeName, NSTextInputClient, NSTextStorage,
 };
-use objc2_foundation::{NSDictionary, NSNumber, NSObjectProtocol, NSRange, NSRect, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObjectProtocol, NSRange, NSRect, NSString, NSValue};
 
 use super::view::EditorTextView;
 use crate::util::{constant, with_editing};
@@ -681,6 +681,35 @@ fn publish(view: &EditorTextView, kerned: &[Kerned]) {
             .collect::<Vec<_>>()
             .into();
     }
+}
+
+/// `rects` of the characters in `range`, which the find bar marks, without the gaps at their ends.
+pub(crate) fn beside_gaps(
+    view: &EditorTextView,
+    range: NSRange,
+    rects: Retained<NSArray<NSValue>>,
+) -> Option<Retained<NSArray<NSValue>>> {
+    let gaps = view
+        .textLayoutManager()?
+        .downcast::<GapLayoutManager>()
+        .ok()?
+        .ivars()
+        .gaps
+        .borrow()
+        .clone();
+    let (from, to) = (
+        range.location.cast_signed(),
+        (range.location + range.length).cast_signed(),
+    );
+    let last = rects.count().checked_sub(1)?;
+    let moved: Vec<Retained<NSValue>> = (rects.iter().enumerate())
+        .map(|(index, rect)| {
+            let from = if index == 0 { from } else { -1 };
+            let to = if index == last { to } else { from };
+            (rect.get_rect()).map_or(rect, |rect| NSValue::new(caret_right_of_gap(&gaps, rect, from, to)))
+        })
+        .collect();
+    Some(NSArray::from_retained_slice(&moved))
 }
 
 pub(crate) struct GapIvars {

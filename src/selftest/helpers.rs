@@ -476,7 +476,7 @@ fn wait_for_alert(saying: Option<String>, takes: bool, then: Box<dyn FnOnce(&NSW
 
 fn poll_alert(place: u64, takes: bool, deadline: Instant, then: Box<dyn FnOnce(&NSWindow)>) {
     in_any_mode_after(ALERT_POLL, move || {
-        let shown = MainThreadMarker::new().and_then(|mtm| NSApplication::sharedApplication(mtm).modalWindow());
+        let shown = MainThreadMarker::new().and_then(shown_alert);
         let waiting = ALERT_WAITS
             .lock_ignoring_poison()
             .waiting
@@ -586,11 +586,23 @@ pub(super) fn in_any_mode_after(delay: Duration, then: impl FnOnce() + 'static) 
     unsafe { NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
 }
 
+/// Whether no alert is up, so the next one a step opens is the only one.
+pub(crate) fn no_alert() -> bool {
+    MainThreadMarker::new().is_some_and(|mtm| shown_alert(mtm).is_none())
+}
+
+/// The alert in front: one of its own, or a sheet on a window.
+fn shown_alert(mtm: MainThreadMarker) -> Option<Retained<NSWindow>> {
+    let app = NSApplication::sharedApplication(mtm);
+    let modal = app.modalWindow();
+    modal.or_else(|| app.windows().iter().find_map(|window| window.attachedSheet()))
+}
+
 /// The texts of the alert in front.
 pub(super) fn alert_texts() -> Vec<String> {
     let mut found = Vec::new();
     let mtm = MainThreadMarker::new();
-    let alert = mtm.and_then(|mtm| NSApplication::sharedApplication(mtm).modalWindow());
+    let alert = mtm.and_then(shown_alert);
     if let Some(content) = alert.and_then(|alert| alert.contentView()) {
         texts_in(&content, &mut found);
     }
@@ -611,6 +623,11 @@ pub(crate) fn answer_alert(response: NSModalResponse) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(mtm);
     if app.modalWindow().is_none() {
+        if let Some(sheet) = shown_alert(mtm)
+            && let Some(window) = sheet.sheetParent()
+        {
+            window.endSheet_returnCode(&sheet, response);
+        }
         return;
     }
     app.stopModalWithCode(response);

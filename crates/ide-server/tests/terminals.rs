@@ -10,6 +10,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ide_server::{Client, Hub};
+use ide_wire::frames::{self, Frames};
 use ide_wire::{Call, ClientKind, Endpoint, Event, Incoming, Message, Reply, TerminalProgram, TerminalSpec};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -65,6 +66,7 @@ impl View {
                         id,
                         columns: 80,
                         rows: 24,
+                        frames: None,
                     },
                 }
                 .to_frame()
@@ -228,4 +230,124 @@ fn clients_hear_what_runs_in_front_of_a_terminal() {
         Some(id),
         "a client that comes later hears it too"
     );
+}
+
+/// A framed view of a terminal, as the iPhone has one.
+struct Framed {
+    stream: std::os::unix::net::UnixStream,
+    reader: BufReader<std::os::unix::net::UnixStream>,
+}
+
+impl Framed {
+    fn attach(endpoint: &Endpoint, id: u64, (columns, rows): (u16, u16)) -> Framed {
+        let mut stream = endpoint.connect().unwrap();
+        let call = Call::Attach {
+            id,
+            columns,
+            rows,
+            frames: Some(Frames { history_bytes: 65_536 }),
+        };
+        stream
+            .write_all(&Message::Call { id: 7, call }.to_frame().unwrap())
+            .unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let body = ide_process::framing::read(&mut reader).unwrap().unwrap();
+        assert!(matches!(Incoming::read(&body), Incoming::Reply { id: 7, reply } if reply.0.is_ok()));
+        Framed { stream, reader }
+    }
+
+    fn says(&mut self, kind: u8, payload: &[u8]) {
+        self.stream.write_all(&frames::frames(kind, payload)).unwrap();
+    }
+
+    fn hears(&mut self) -> (u8, Vec<u8>) {
+        frames::read(&mut self.reader).unwrap().unwrap()
+    }
+
+    /// The payload of the next frame of `kind`.
+    fn next_of(&mut self, kind: u8) -> Vec<u8> {
+        loop {
+            let (heard, payload) = self.hears();
+            if heard == kind {
+                return payload;
+            }
+        }
+    }
+
+    fn next_size(&mut self) -> Option<(u16, u16)> {
+        frames::size_of(&self.next_of(frames::SIZE))
+    }
+
+    /// Reads output until `text` came.
+    fn sees(&mut self, text: &str) {
+        let mut seen = Vec::new();
+        while !String::from_utf8_lossy(&seen).contains(text) {
+            seen.extend(self.next_of(frames::OUTPUT));
+        }
+    }
+}
+
+#[test]
+fn a_framed_view_starts_with_the_size_and_the_history_and_hears_the_end() {
+    let (dir, endpoint) = server();
+    let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
+    let id = open(
+        &client,
+        spec(dir.path(), "echo early-bird; read line; echo got-$line; read line"),
+    );
+    assert!(View::attach(&endpoint, id).unwrap().sees("early-bird"));
+    let mut phone = Framed::attach(&endpoint, id, (48, 30));
+    assert_eq!(phone.hears(), (frames::SIZE, frames::of_size((80, 24))), "not its own");
+    let (kind, history) = phone.hears();
+    assert_eq!(kind, frames::OUTPUT);
+    assert!(String::from_utf8_lossy(&history).contains("early-bird"));
+    phone.says(200, b"a kind of a newer client");
+    phone.says(frames::ALIVE, b"");
+    phone.says(frames::INPUT, b"one\n");
+    phone.sees("got-one");
+    assert_eq!(client.call(Call::CloseTerminal { id }, WAIT).unwrap(), Reply::Done);
+    phone.next_of(frames::ENDED);
+    assert!(frames::read(&mut phone.reader).unwrap().is_none(), "nothing follows");
+}
+
+#[test]
+fn the_size_follows_whoever_typed_last_and_goes_back_when_the_iphone_leaves() {
+    let (dir, endpoint) = server();
+    let client = Client::connect(&endpoint, ClientKind::Mac, "1").unwrap();
+    let id = open(&client, spec(dir.path(), "while read line; do stty size; done"));
+    let mut mac = View::attach(&endpoint, id).unwrap();
+    let mut phone = Framed::attach(&endpoint, id, (48, 30));
+    let mut other = Framed::attach(&endpoint, id, (60, 20));
+    assert_eq!((phone.next_size(), other.next_size()), (Some((80, 24)), Some((80, 24))));
+    phone.says(frames::INPUT, b"\n");
+    assert_eq!((phone.next_size(), other.next_size()), (Some((48, 30)), Some((48, 30))));
+    assert!(mac.sees("30 48"), "the program runs at the iPhone's size");
+    mac.stream.write_all(b"\x1b[12;40R\x1b[I").unwrap();
+    phone.says(frames::OWN_SIZE, &frames::of_size((30, 40)));
+    assert_eq!(
+        phone.next_size(),
+        Some((30, 40)),
+        "what the Mac's emulator answers takes nothing back"
+    );
+    mac.stream.write_all(b"\n").unwrap();
+    assert_eq!(phone.next_size(), Some((80, 24)));
+    phone.says(frames::TAKE_SIZE, b"");
+    assert_eq!(phone.next_size(), Some((30, 40)));
+    assert_eq!(other.next_size(), Some((30, 40)));
+    let resized = client.call(
+        Call::Resize {
+            id,
+            columns: 100,
+            rows: 35,
+        },
+        WAIT,
+    );
+    assert_eq!(resized.unwrap(), Reply::Done);
+    drop(phone);
+    let mut last = other.next_size();
+    while last != Some((100, 35)) {
+        assert!(matches!(last, Some((80, 24) | (30, 40))), "{last:?}");
+        last = other.next_size();
+    }
 }

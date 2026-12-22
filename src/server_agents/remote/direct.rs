@@ -138,7 +138,7 @@ fn pair(client: &Client, server: &str, host: &str, store: &dyn SecretStore) -> s
         Reply::Network(state) => state,
         _ => return Err(std::io::Error::other("the server does not say how its network stands")),
     };
-    let before = ide_server::net::kept(store, server);
+    let before = ide_server::net::readable(store, server).map_err(std::io::Error::other)?;
     let held = (before.as_ref()).filter(|credentials| state.fingerprint == credentials.fingerprint.to_hex());
     let name = host_name().unwrap_or_else(|| "Mac".into());
     let stays = match held {
@@ -384,6 +384,18 @@ mod tests {
             }
             heard
         })
+    }
+
+    #[test]
+    fn a_key_the_keychain_does_not_give_registers_no_device() {
+        let dir = ide_core::testing::Scratch::new("direct-refused");
+        let (endpoint, _hub) = serving(dir.path());
+        let client = Client::connect(&endpoint, ClientKind::Bridge, "1").unwrap();
+        assert!(pair(&client, "kiri", "kiri", &ide_secrets::NotReady).is_err());
+        let Ok(Reply::Devices(list)) = client.call(Call::Devices, ASK) else {
+            panic!("no devices");
+        };
+        assert!(list.devices.is_empty());
     }
 
     #[test]

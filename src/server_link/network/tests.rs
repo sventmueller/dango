@@ -15,7 +15,11 @@ fn served(name: &str) -> (ide_core::testing::Scratch, Client) {
 
 fn state(listen: Listen) -> NetworkState {
     NetworkState {
-        settings: NetworkSettings { listen, port: 4242 },
+        settings: NetworkSettings {
+            listen,
+            port: 4242,
+            local_network: false,
+        },
         listening: Vec::new(),
         fingerprint: String::new(),
         pairing: None,
@@ -30,7 +34,8 @@ fn allowing_the_listener_changes_only_whether_it_listens() {
         off,
         NetworkSettings {
             listen: Listen::Off,
-            port: 4242
+            port: 4242,
+            local_network: false,
         }
     );
     let on = listening(off, true);
@@ -38,9 +43,22 @@ fn allowing_the_listener_changes_only_whether_it_listens() {
         on,
         NetworkSettings {
             listen: Listen::Automatic,
-            port: 4242
+            port: 4242,
+            local_network: false,
         }
     );
+}
+
+#[test]
+fn the_local_network_is_turned_on_beside_the_rest_and_outlasts_the_listener() {
+    let settings = state(Listen::Automatic).settings;
+    let on = in_local_network(settings.clone(), true);
+    assert_eq!(
+        (on.local_network, on.port, &on.listen),
+        (true, 4242, &Listen::Automatic)
+    );
+    assert!(listening(listening(on.clone(), false), true).local_network);
+    assert_eq!(in_local_network(on, false), settings);
 }
 
 #[test]
@@ -62,6 +80,7 @@ fn without_a_server_nothing_is_asked_and_the_known_listener_stays() {
     open_pairing(&cx);
     revoke(&cx, "device");
     allow(&cx, true);
+    allow_local(&cx, true);
     assert!(cx.server().network().is_none());
     *cx.server().network.borrow_mut() = Some(Network {
         state: state(Listen::Automatic),

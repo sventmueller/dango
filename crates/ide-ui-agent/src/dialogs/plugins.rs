@@ -20,7 +20,7 @@ use ide_core::explain::Explained;
 const SHOWN: usize = 25;
 
 pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
-    open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    open.frame.set_waiting();
     backend.plugins(Box::new(answer(
         tab.mtm,
         open,
@@ -43,14 +43,12 @@ fn show(tab: &AgentTab, open: &Open, plugins: &Rc<Plugins>, query: &str) {
         views.push(installed_row(tab, open, plugin, &caps));
     }
     views.push(rows::section(mtm, t("Verfügbar")));
-    let search = rows::field(mtm, open, "search", t("Plugin suchen"));
-    if let Some(field) = (&*search as &objc2::runtime::AnyObject).downcast_ref::<objc2_app_kit::NSTextField>() {
-        field.setStringValue(&ide_ui_common::util::ns(query));
-    }
+    let search = rows::field_with(mtm, open, "search", t("Plugin suchen"), query);
     let shown = plugins.clone();
     let find = rows::button(mtm, open, t("Suchen"), move |tab| {
         if let Some(open) = tab.overlays.current() {
             let query = open.text("search");
+            open.frame.keep_until_filled();
             show(tab, &open, &shown, &query);
         }
     });
@@ -103,7 +101,7 @@ fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin, caps: &PluginCaps
     let mut detail = vec![plugin.marketplace.clone()];
     detail.extend(plugin.version.clone());
     detail.extend(plugin.scope.map(|known| scope_name(known).to_string()));
-    let text = rows::lines(
+    let text = rows::entry(
         mtm,
         rows::BESIDE_TWO - 60.0,
         &plugin.name,
@@ -136,19 +134,15 @@ fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin, caps: &PluginCaps
     rows::block(&update, caps.update.or(plugin.update_blocked));
     let (id, name) = (plugin.id.clone(), plugin.name.clone());
     let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
-        if rows::confirm(tab.mtm, &tf("Plugin „{}“ entfernen?", &[&name]), t("Entfernen")) {
-            let id = id.clone();
+        let (question, id) = (tf("Plugin „{}“ entfernen?", &[&name]), id.clone());
+        rows::confirm(tab, &question, t("Entfernen"), move |tab| {
             super::change(tab, move |backend, done| {
                 backend.plugin_change(&id, scope, PluginChange::Uninstall, done);
             });
-        }
+        });
     });
     rows::block(&remove, caps.remove);
-    ui::view(&ui::row(
-        mtm,
-        8.0,
-        &[&text, &ui::spacer(mtm), &switch, &update, &remove],
-    ))
+    rows::beside(mtm, &[&text, &ui::spacer(mtm), &switch, &update, &remove])
 }
 
 fn offered_row(
@@ -163,7 +157,7 @@ fn offered_row(
     if let Some(installs) = plugin.installs {
         detail = format!("{detail} · {}", tf("{} Installationen", &[&installs.to_string()]));
     }
-    let text = rows::lines(
+    let text = rows::entry(
         mtm,
         rows::BESIDE_ONE,
         &plugin.name,
@@ -182,14 +176,14 @@ fn offered_row(
         install(tab, &id, scope, false, None);
     });
     rows::block(&add, caps.install);
-    ui::view(&ui::row(mtm, 8.0, &[&text, &ui::spacer(mtm), &add]))
+    rows::beside(mtm, &[&text, &ui::spacer(mtm), &add])
 }
 
 fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins, blocked: Blocked) -> Vec<Retained<NSView>> {
     let mtm = tab.mtm;
     let mut views = vec![rows::section(mtm, t("Marktplätze"))];
     for market in &plugins.marketplaces {
-        let text = rows::lines(mtm, rows::BESIDE_TWO, &market.name, true, &[&market.source]);
+        let text = rows::entry(mtm, rows::BESIDE_TWO, &market.name, true, &[&market.source]);
         let name = market.name.clone();
         let update = rows::button(mtm, open, t("Aktualisieren"), move |tab| {
             let name = name.clone();
@@ -199,20 +193,16 @@ fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins, blocked: Blocked) -> 
         });
         let name = market.name.clone();
         let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
-            if rows::confirm(tab.mtm, &tf("Marktplatz „{}“ entfernen?", &[&name]), t("Entfernen")) {
-                let name = name.clone();
+            let (question, name) = (tf("Marktplatz „{}“ entfernen?", &[&name]), name.clone());
+            rows::confirm(tab, &question, t("Entfernen"), move |tab| {
                 super::change(tab, move |backend, done| {
                     backend.market_change(&name, MarketChange::Remove, done)
                 });
-            }
+            });
         });
         rows::block(&update, blocked);
         rows::block(&remove, blocked);
-        views.push(ui::view(&ui::row(
-            mtm,
-            8.0,
-            &[&text, &ui::spacer(mtm), &update, &remove],
-        )));
+        views.push(rows::beside(mtm, &[&text, &ui::spacer(mtm), &update, &remove]));
     }
     let source = rows::field(mtm, open, "market", t("owner/repo, Adresse oder Ordner"));
     let add = rows::button(mtm, open, t("Hinzufügen"), |tab| {
@@ -257,11 +247,11 @@ fn install(tab: &AgentTab, id: &str, scope: Scope, update: bool, accept: Option<
             Ok(PluginStep::Confirm { command, sha256 }) => {
                 open.frame.set_notice(None);
                 let question = tf("„{}“ führt zum Installieren diesen Befehl aus. Zulassen?", &[&asked]);
-                if rows::confirm_showing(tab.mtm, &question, &command, t("Befehl zulassen")) {
+                rows::confirm_showing(tab, &question, &command, t("Befehl zulassen"), move |tab| {
                     install(tab, &asked, scope, update, Some(sha256));
-                }
+                });
             }
-            Err(why) => open.frame.set_notice(Some(&why.0)),
+            Err(why) => open.frame.set_problem(&why.0),
         },
     );
     super::manage::of(tab).plugin_install(&id, scope, update, accept, Box::new(done));

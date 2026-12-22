@@ -18,7 +18,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     let mtm = tab.mtm;
     open.clear_fields();
     let Some(sends) = backend.feedback_sends() else {
-        return rows::failed(tab, open, t("Dieser Agent nimmt keine Berichte an."));
+        return rows::refused(open, mtm, t("Dieser Agent nimmt keine Berichte an."));
     };
     let kinds: Vec<(&str, Blocked)> = FeedbackKind::ALL.iter().map(|k| (kind_name(*k), None)).collect();
     let description = rows::field(
@@ -34,7 +34,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
         }
         ui::fixed_height(field, 110.0);
     }
-    open.frame.set_rows(&[
+    open.frame.set_form(&[
         rows::labelled(mtm, t("Art"), &rows::choice(mtm, open, "kind", t("Art"), &kinds)),
         rows::labelled(
             mtm,
@@ -51,31 +51,37 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
         };
         let description = open.text("description");
         if description.is_empty() {
-            open.frame.set_notice(Some(t("Die Beschreibung ist leer.")));
-            return;
-        }
-        if !rows::confirm_showing(tab.mtm, t("Bericht senden?"), sends, t("Senden")) {
+            open.frame.set_problem(t("Die Beschreibung ist leer."));
             return;
         }
         let kind = FeedbackKind::ALL[open.chosen("kind").unwrap_or(0).min(1)];
         let title = open.text("title");
-        open.frame.set_notice(Some(t("Wird ausgeführt …")));
-        let done = answer(
-            tab.mtm,
-            &open,
-            |tab, open, result: Result<String, Explained>| match result {
-                Ok(said) => {
-                    open.clear_fields();
-                    open.frame.set_rows(&[rows::text(tab.mtm, &said)]);
-                    open.frame.set_notice(None);
-                    open.frame.set_buttons(&[]);
-                }
-                Err(why) => open.frame.set_notice(Some(&why.0)),
-            },
-        );
-        super::manage::of(tab).send_feedback(kind, &title, &description, Box::new(done));
+        rows::confirm_showing(tab, t("Bericht senden?"), sends, t("Senden"), move |tab| {
+            send_report(tab, kind, &title, &description);
+        });
     });
     open.frame.set_buttons(&[ui::view(&send)]);
+}
+
+fn send_report(tab: &AgentTab, kind: FeedbackKind, title: &str, description: &str) {
+    let Some(open) = tab.overlays.current() else {
+        return;
+    };
+    open.frame.set_notice(Some(t("Wird ausgeführt …")));
+    let done = answer(
+        tab.mtm,
+        &open,
+        |tab, open, result: Result<String, Explained>| match result {
+            Ok(said) => {
+                open.clear_fields();
+                open.frame.set_rows(&[rows::text(tab.mtm, &said)]);
+                open.frame.set_notice(None);
+                open.frame.set_buttons(&[]);
+            }
+            Err(why) => open.frame.set_problem(&why.0),
+        },
+    );
+    super::manage::of(tab).send_feedback(kind, title, description, Box::new(done));
 }
 
 fn kind_name(kind: FeedbackKind) -> &'static str {

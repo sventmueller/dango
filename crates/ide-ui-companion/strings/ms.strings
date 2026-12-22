@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "Repositori tidak mempunyai remote.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "Terminal tidak lagi dibuka pada Mac.";
 "Das kann diese App auf dem Mac nicht." = "App ini pada Mac tidak boleh melakukannya.";
+"Das sind zu viele Tasten auf einmal." = "Terlalu banyak kekunci sekali gus.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone tidak mencipta fail untuk kunci dan kelayakan.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "Folder ini belum dipercayai pada Mac.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "Titik semak itu tidak lagi wujud pada Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "Folder kosong.";
 "Der Pfad liegt außerhalb des Projekts." = "Laluan berada di luar projek.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Keadaan telah berubah pada Mac. Sila muat semula.";
+"Der Text darf keine Steuerzeichen enthalten." = "Teks tidak boleh mengandungi aksara kawalan.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "Teks terlalu panjang untuk fail daripada iPhone.";
 "Der Thread hat noch keine Checkpoints." = "Thread belum mempunyai titik semak.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "Ruang kerja jauh belum dibenarkan menjalankan apa-apa pada pelayan.";

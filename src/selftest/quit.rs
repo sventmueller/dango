@@ -78,10 +78,7 @@ fn quit_while_running(root: PathBuf, title: String) {
         seen.cancelled && helpers::window_of(&root).is_some(),
         format!("cancelled {}", seen.cancelled),
     );
-    helpers::wait_until(
-        || MainThreadMarker::new().is_some_and(|mtm| NSApplication::sharedApplication(mtm).modalWindow().is_none()),
-        move |_| after_the_turn(root),
-    );
+    helpers::wait_until(helpers::no_alert, move |_| after_the_turn(root));
 }
 
 /// Ends the turn; then nothing runs, and quitting may go on without a question.

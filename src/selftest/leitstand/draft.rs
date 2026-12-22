@@ -248,7 +248,7 @@ fn second_launch() {
                 move || {
                     let listed = crate::leitstand::drafts(crate::context::app().leitstand(), &probe);
                     let tab = window_of(&probe).and_then(|c| seen(&c));
-                    listed.len() == 1 && tab.is_some()
+                    listed.len() == 1 && tab.is_some_and(|tab| tab.start)
                 },
                 move |found| came_back(&root, found),
             );

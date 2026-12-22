@@ -351,11 +351,30 @@ fn is_unknown(err: &str) -> bool {
     err.contains("unknown option '--json'") || err.contains("unknown command")
 }
 
-/// The JSON on the last line of `out` that holds any.
+/// The JSON `out` ends with: the last line that is one on its own, or an object or array laid out over several lines,
+/// as Claude Code prints it since 2.1.355.
 fn last_json(out: &str) -> Option<Value> {
-    out.lines()
-        .rev()
-        .find_map(|line| serde_json::from_str(line.trim()).ok())
+    let structured = |text: &str| {
+        serde_json::from_str::<Value>(text.trim())
+            .ok()
+            .filter(|json| json.is_object() || json.is_array())
+    };
+    if let Some(json) = structured(out) {
+        return Some(json);
+    }
+    if let Some(json) = out.lines().rev().find_map(structured) {
+        return Some(json);
+    }
+    let mut start = 0;
+    for line in out.split_inclusive('\n') {
+        if line.starts_with(['{', '['])
+            && let Some(json) = structured(&out[start..])
+        {
+            return Some(json);
+        }
+        start += line.len();
+    }
+    None
 }
 
 /// `env` without what marks a process as running inside a Claude Code session, where the writers refuse to work
@@ -414,6 +433,18 @@ mod tests {
             "{env}"
         );
         assert!(env.contains("CLAUDE_CONFIG_DIR=/tmp/cfg"), "{env}");
+    }
+
+    #[test]
+    fn an_answer_is_read_from_one_line_or_from_several() {
+        let one = "warning: old\n{\"loggedIn\":true}\n";
+        assert_eq!(last_json(one), Some(json!({"loggedIn": true})));
+        let laid_out = "{\n  \"loggedIn\": true,\n  \"scopes\": [\n    \"a\"\n  ]\n}\n";
+        let read = json!({"loggedIn": true, "scopes": ["a"]});
+        assert_eq!(last_json(laid_out), Some(read.clone()));
+        assert_eq!(last_json(&format!("Checking …\n{laid_out}")), Some(read));
+        assert_eq!(last_json("[\n  1,\n  2\n]"), Some(json!([1, 2])));
+        assert_eq!(last_json("Not signed in\n"), None);
     }
 
     #[test]

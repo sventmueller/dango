@@ -12,7 +12,7 @@ use crate::CliError;
 const ASK: Duration = Duration::from_secs(5);
 /// How long `pair` waits for a server it started.
 const STARTUP: Duration = Duration::from_secs(5);
-const NETWORK_USAGE: &str = "usage: ide-server network [on|off] [--port <port>]";
+const NETWORK_USAGE: &str = "usage: ide-server network [on|off] [--port <port>] [--local on|off]";
 
 /// Opens a pairing code and prints it with the addresses the device can reach the server at, starting the server
 /// first where none runs.
@@ -99,7 +99,8 @@ pub(crate) fn revoke(endpoint: &Endpoint, args: &[String]) -> Result<(), CliErro
     ask(&crate::connect(endpoint)?, Call::RevokeDevice { id: id.clone() }).map(drop)
 }
 
-/// Shows the listener, or turns it `on` (while a device is paired) or `off`, or moves it with `--port <port>`.
+/// Shows the listener, or turns it `on` (while a device is paired) or `off`, moves it with `--port <port>`, or
+/// has it listen in the local network as well with `--local on`.
 pub(crate) fn network(endpoint: &Endpoint, args: &[String]) -> Result<(), CliError> {
     print!("{}", network_at(&crate::connect(endpoint)?, args)?);
     Ok(())
@@ -121,6 +122,13 @@ fn network_at(client: &ide_server::Client, args: &[String]) -> Result<String, Cl
                 let port = args.next().and_then(|port| port.parse().ok());
                 settings.port = port.ok_or(CliError::Usage(NETWORK_USAGE))?;
             }
+            "--local" => {
+                settings.local_network = match args.next().map(String::as_str) {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err(CliError::Usage(NETWORK_USAGE)),
+                };
+            }
             _ => return Err(CliError::Usage(NETWORK_USAGE)),
         }
         changed = true;
@@ -137,13 +145,18 @@ fn state_text(state: &NetworkState) -> String {
         Listen::Off => "off",
         Listen::Unknown(_) => "as a newer version set it",
     };
+    let local = if state.settings.local_network {
+        ", also in the local network"
+    } else {
+        ""
+    };
     let listening = if state.listening.is_empty() {
         "nothing now".to_string()
     } else {
         state.listening.join(", ")
     };
     format!(
-        "Network: {listen}, port {}\nListening at: {listening}\nCertificate: {}\n",
+        "Network: {listen}, port {}{local}\nListening at: {listening}\nCertificate: {}\n",
         state.settings.port, state.fingerprint
     )
 }

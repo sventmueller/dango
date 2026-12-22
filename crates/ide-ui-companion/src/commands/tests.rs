@@ -428,6 +428,19 @@ mod carried {
             running: None,
         };
         assert_eq!(carried(&cx, line), terminal_gone);
+        let keys = Action::TypeKeys {
+            session: "mac-1-2".into(),
+            keys: vec![ide_companion::TypedKey::Up],
+            running: None,
+        };
+        assert_eq!(carried(&cx, keys), terminal_gone);
+        let text = Action::TypeText {
+            session: "mac-1-2".into(),
+            text: "a\nb".into(),
+            enter: true,
+            running: None,
+        };
+        assert_eq!(carried(&cx, text), terminal_gone);
         let terminal = Action::NewTerminal {
             workspace: workspace(),
             command: None,

@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "لا يحتوي المستودع على مستودع بعيد.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "لم تعد الوحدة الطرفية مفتوحة على Mac.";
 "Das kann diese App auf dem Mac nicht." = "لا يستطيع هذا التطبيق على الـ Mac القيام بذلك.";
+"Das sind zu viele Tasten auf einmal." = "عدد المفاتيح كبير جدًا دفعة واحدة.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "لا يُنشئ الـ iPhone ملفات للمفاتيح وبيانات الدخول.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "لم تمنح ثقتك للمجلد على Mac بعد.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "لم تعد نقطة الاستعادة موجودة على Mac.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "المجلد فارغ.";
 "Der Pfad liegt außerhalb des Projekts." = "المسار خارج المشروع.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "تغيّرت الحالة على Mac. أعد التحميل.";
+"Der Text darf keine Steuerzeichen enthalten." = "لا يجوز أن يحتوي النص على أحرف تحكم.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "النص طويل جدًا لملف من الـ iPhone.";
 "Der Thread hat noch keine Checkpoints." = "ليس للسلسلة نقاط استعادة بعد.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "لا يُسمح لمساحة العمل البعيدة بتنفيذ أي شيء على الخادم بعد.";

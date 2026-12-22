@@ -5,7 +5,7 @@
 //! user revoked stays revoked.
 //!
 //! What a server's machine says is taken only for the server this Mac is connected to itself: the Mac names it, pins the
-//! certificate, and hands on no address outside the tailnet (E465) and no prefix of another server's ids.
+//! certificate, and hands on no address outside the tailnet and private networks (E465, E500) and no prefix of another server's ids.
 
 mod ask;
 mod phones;
@@ -95,7 +95,7 @@ impl Way {
         }
     }
 
-    /// What the server makes of `wanted`, `None` where nobody in the tailnet reaches it; blocks.
+    /// What the server makes of `wanted`, `None` where no iPhone reaches it; blocks.
     fn make(&self, wanted: &Enroll) -> Result<Option<Reachable>, Explained> {
         match self {
             Way::Local(client, _) => {
@@ -296,8 +296,8 @@ fn hand_on(
     let plans: Vec<(&Way, Plan)> = (servers.iter())
         .map(|(own, way)| (*way, plan::plan(&after, &phones, own, now)))
         .collect();
-    let answers = side_by_side(&plans, |(way, plan)| match &plan.wanted {
-        Some(wanted) => make(way, wanted),
+    let answers = side_by_side(&plans, |(way, plan)| match plan.asked() {
+        Some(wanted) => make(way, &wanted),
         None => Ok(None),
     });
     for (((own, _), (_, plan)), made) in servers.iter().zip(&plans).zip(answers) {
@@ -349,8 +349,8 @@ fn carry_out(
     after: &mut Found,
     outcome: &mut Outcome,
 ) -> Result<(), Explained> {
-    if let Some(wanted) = plan.wanted.as_ref().filter(|_| made.is_some()) {
-        outcome.answered.push((own.fingerprint.clone(), wanted.clone()));
+    if let Some(wanted) = plan.asked().filter(|_| made.is_some()) {
+        outcome.answered.push((own.fingerprint.clone(), wanted));
     }
     let told = plan.answered(made.as_ref());
     if let Some(reachable) = &made {

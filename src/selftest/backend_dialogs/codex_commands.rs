@@ -96,6 +96,13 @@ fn apps(walk: Walk, then: Then) {
                 && walk.sent(&[r#""method":"app/list""#]).len() >= 2,
             walk.said(),
         );
+        let paged = walk.shows("Weitere anzeigen (") && !walk.shows("Directory app 2999");
+        let found = walk.search("directory APP 2999") && walk.shows("Directory app 2999") && !walk.shows("Slack");
+        check(
+            "a directory of thousands of apps shows a page at a time, and the search finds the ones beyond it",
+            paged && found,
+            walk.said(),
+        );
         walk.dismiss();
         features(walk, then);
     });
@@ -104,7 +111,7 @@ fn apps(walk: Walk, then: Then) {
 fn features(walk: Walk, then: Then) {
     walk.open("/experimental", "unified exec", move || {
         let listed = walk.shows("web search request")
-            && walk.shows("beta")
+            && walk.shows("Beta")
             && walk.shows(t("Gilt bis zum Ende dieser Sitzung."));
         let on: &'static [&'static str] = &[
             r#""method":"experimentalFeature/enablement/set""#,
@@ -197,12 +204,14 @@ fn noticed(text: &str) -> bool {
         .any(|window| crate::probe::notice(window).is_some_and(|notice| notice.contains(text)))
 }
 
-/// Sends `command` after arranging to decline the question it asks.
-fn declining(walk: Walk, command: &str) {
+/// Sends `command`, declines the `question` it asks and runs `then` with whether it asked, once its sheet is gone.
+fn declining(walk: Walk, command: &str, question: &'static str, then: impl FnOnce(bool) + 'static) {
     helpers::answer_when_shown(NSAlertSecondButtonReturn, None);
     if let Some(tab) = crate::selftest::agent::tab_of(walk.key) {
         ide_ui_agent::probe::tab(&tab).type_and_send(command);
     }
+    let asked = move || helpers::answered().iter().any(|m| m.contains(question)) && helpers::no_alert();
+    helpers::wait_within(WAIT, asked, then);
 }
 
 /// `/plan` says when this Codex cannot plan first; `/archive` and `/delete` ask first and end nothing declined.
@@ -216,19 +225,17 @@ fn asking(walk: Walk, then: Then) {
         WAIT,
         move || noticed(too_old),
         move |told| {
-            declining(walk, "/archive");
-            declining(walk, "/delete");
-            let asked = helpers::answered();
-            let was_asked = |question: &str| asked.iter().any(|message| message.contains(question));
-            check(
-                "/plan says this Codex cannot plan first, and /archive and /delete end nothing the user declined",
-                told && was_asked(t("Sitzung archivieren?"))
-                    && was_asked(t("Sitzung endgültig löschen?"))
-                    && walk.sent(&["thread/archive"]).is_empty()
-                    && walk.sent(&["thread/delete"]).is_empty(),
-                format!("{told} {asked:?}"),
-            );
-            then();
+            declining(walk, "/archive", t("Sitzung archivieren?"), move |archive| {
+                declining(walk, "/delete", t("Sitzung endgültig löschen?"), move |delete| {
+                    let ended = [walk.sent(&["thread/archive"]), walk.sent(&["thread/delete"])].concat();
+                    check(
+                        "/plan says this Codex cannot plan first, and /archive and /delete end nothing the user declined",
+                        told && archive && delete && ended.is_empty(),
+                        format!("{told} {:?} {ended:?}", helpers::answered()),
+                    );
+                    then();
+                });
+            });
         },
     );
 }

@@ -231,7 +231,7 @@ impl Routes {
     }
 
     /// The paired server with the ids `prefix`, whether it answers or not.
-    fn of_prefix(&self, prefix: &str) -> Option<&Server> {
+    pub(super) fn of_prefix(&self, prefix: &str) -> Option<&Server> {
         let lone = |server: &Server| self.is_direct_only(prefix, server);
         let paired = (self.paired.iter().map(|paired| &paired.server))
             .filter(|server| server.prefix.as_deref() == Some(prefix) || lone(server));

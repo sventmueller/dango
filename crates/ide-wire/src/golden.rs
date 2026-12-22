@@ -127,7 +127,7 @@ fn written(message: &Message) -> Option<Vec<u8>> {
 #[test]
 fn every_call_keeps_its_form_on_the_wire() {
     let mut goldens = Goldens::new("call");
-    for (name, call) in calls::samples() {
+    for (name, call) in calls::samples().into_iter().chain(calls::optional()) {
         let message = Message::Call {
             id: 7,
             call: call.clone(),

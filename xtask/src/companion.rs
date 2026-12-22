@@ -241,13 +241,15 @@ fn assemble(target: &Path, program: &Path) -> Result<PathBuf, String> {
         let microphone = translated(&table, MICROPHONE).unwrap_or(MICROPHONE.into());
         let camera = translated(&table, CAMERA).unwrap_or(CAMERA.into());
         let face_id = translated(&table, FACE_ID).unwrap_or(FACE_ID.into());
+        let network = translated(&table, LOCAL_NETWORK).unwrap_or(LOCAL_NETWORK.into());
         files::write(
             folder.join("InfoPlist.strings"),
             format!(
-                "\"NSMicrophoneUsageDescription\" = \"{}\";\n\"NSCameraUsageDescription\" = \"{}\";\n\"NSFaceIDUsageDescription\" = \"{}\";\n",
+                "\"NSMicrophoneUsageDescription\" = \"{}\";\n\"NSCameraUsageDescription\" = \"{}\";\n\"NSFaceIDUsageDescription\" = \"{}\";\n\"NSLocalNetworkUsageDescription\" = \"{}\";\n",
                 microphone.replace("{}", NAME),
                 camera.replace("{}", NAME),
-                face_id.replace("{}", NAME)
+                face_id.replace("{}", NAME),
+                network.replace("{}", NAME)
             ),
         )?;
         files::copy(strings, folder.join("Localizable.strings"))?;
@@ -336,6 +338,9 @@ const CAMERA: &str = t("{} nimmt Fotos auf, die du an eine Nachricht anhängst."
 const FACE_ID: &str =
     t("{} lässt dich mit Face ID bestätigen, dass ein Server den Code eines Projekts ausführen darf.");
 
+/// What iOS shows when it asks for the local network, read like [`MICROPHONE`].
+const LOCAL_NETWORK: &str = t("{} erreicht deinen Mac im eigenen Netz direkt, auch ohne Tailscale.");
+
 /// Marks `key` as a text of the app's tables, so tests/translations.rs counts it as used.
 const fn t(key: &str) -> &str {
     key
@@ -367,11 +372,24 @@ fn url_types() -> String {
     )
 }
 
+/// Why the app asks for what iOS guards, as entries of its Info.plist.
+fn purposes() -> String {
+    [
+        ("NSMicrophoneUsageDescription", MICROPHONE),
+        ("NSCameraUsageDescription", CAMERA),
+        ("NSFaceIDUsageDescription", FACE_ID),
+        ("NSLocalNetworkUsageDescription", LOCAL_NETWORK),
+    ]
+    .map(|(key, text)| {
+        let text = text.replace("{}", NAME);
+        format!("\t<key>{key}</key>\n\t<string>{text}</string>\n")
+    })
+    .concat()
+}
+
 fn info_plist(languages: &[String]) -> String {
     let url_types = url_types();
-    let microphone = MICROPHONE.replace("{}", NAME);
-    let camera = CAMERA.replace("{}", NAME);
-    let face_id = FACE_ID.replace("{}", NAME);
+    let purposes = purposes();
     let localizations: String = languages
         .iter()
         .map(|l| format!("\t\t<string>{l}</string>\n"))
@@ -439,13 +457,7 @@ fn info_plist(languages: &[String]) -> String {
 			</array>
 		</dict>
 	</dict>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>{microphone}</string>
-	<key>NSCameraUsageDescription</key>
-	<string>{camera}</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>{face_id}</string>
-	<key>UIBackgroundModes</key>
+{purposes}	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>remote-notification</string>

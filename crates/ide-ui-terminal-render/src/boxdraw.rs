@@ -215,6 +215,20 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> CGRect {
     CGRect::new(CGPoint::new(x, y), CGSize::new(width, height))
 }
 
+/// ⎿, which Claude Code sets before a tool's result. The system has it only in Japanese fonts, twice as wide as a cell.
+const BRACKET: u32 = 0x23bf;
+
+fn bracket(ctx: &CGContext, pen: &Pen) {
+    let r = pen.rect;
+    let (x, y) = (
+        pen.snap(r.origin.x + r.size.width / 2.0),
+        pen.snap(r.origin.y + r.size.height * 0.8),
+    );
+    CGContext::fill_rect(Some(ctx), rect(x, r.origin.y, pen.light, y - r.origin.y));
+    let right = pen.snap(r.origin.x + r.size.width);
+    CGContext::fill_rect(Some(ctx), rect(x, y, right - x, pen.light));
+}
+
 /// Draws `c` with the context's fill and stroke colour if it is a line or block character drawn by hand; whether it
 /// was.
 pub fn draw(ctx: &CGContext, c: char, pen: &Pen) -> bool {
@@ -224,6 +238,7 @@ pub fn draw(ctx: &CGContext, c: char, pen: &Pen) -> bool {
         return true;
     }
     match code {
+        BRACKET => bracket(ctx, pen),
         0x2500..=0x254b => match LINES[usize::try_from(code - 0x2500).unwrap_or(0)] {
             Some(arms) => lines(ctx, arms, pen),
             None => return false,
@@ -244,7 +259,7 @@ pub fn covers(c: char) -> bool {
     dashes(code).is_some()
         || match code {
             0x2500..=0x254b => LINES[usize::try_from(code - 0x2500).unwrap_or(0)].is_some(),
-            0x2550..=0x259f => true,
+            BRACKET | 0x2550..=0x259f => true,
             _ => false,
         }
 }
@@ -500,7 +515,7 @@ mod tests {
             scale: 1.0,
             light: 1.0,
         };
-        for c in ('\u{2400}'..='\u{25ff}').chain(['a', '漢', '─']) {
+        for c in ('\u{2300}'..='\u{25ff}').chain(['a', '漢', '─']) {
             assert_eq!(covers(c), draw(&ctx, c, &pen), "{c}");
         }
     }

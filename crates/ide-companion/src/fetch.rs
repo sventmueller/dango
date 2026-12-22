@@ -109,6 +109,8 @@ pub enum Want {
         /// The file's path in the project.
         path: String,
     },
+    /// Picture `index`, counted from 0, of those that tool call `entry` of agent thread `session` returned.
+    Picture { session: String, entry: u64, index: usize },
     /// Order `session` of the Software Factory.
     #[serde(alias = "Order")]
     Order { session: String },
@@ -136,6 +138,7 @@ impl Want {
             Want::Changes { session }
             | Want::CheckpointDiff { session, .. }
             | Want::Terminal { session }
+            | Want::Picture { session, .. }
             | Want::Order { session }
             | Want::OrderDiff { session, .. } => session,
             Want::Git { workspace }
@@ -155,6 +158,7 @@ impl Want {
             Want::Changes { session }
             | Want::CheckpointDiff { session, .. }
             | Want::Terminal { session }
+            | Want::Picture { session, .. }
             | Want::Order { session }
             | Want::OrderDiff { session, .. } => session,
             Want::Git { workspace }
@@ -206,6 +210,17 @@ pub enum Detail {
     /// sessions by name.
     #[serde(alias = "Busy")]
     Busy(Vec<String>),
+    /// For [`Want::Picture`].
+    Picture(Picture),
+}
+
+/// A picture an agent's tool returned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    /// Its type, such as `image/png`.
+    pub media_type: String,
+    /// Its bytes in standard base64.
+    pub data: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

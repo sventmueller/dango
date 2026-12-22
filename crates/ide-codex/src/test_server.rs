@@ -270,6 +270,9 @@ impl<W: Write> Server<W> {
             "remoteControl/disable" if self.shared => self.disable_remote(id),
             "test/foreign" if self.shared => self.foreign(id),
             "thread/start" => self.opened(id, params, false),
+            "thread/resume" if self.scenario == "unsaved" => {
+                self.error(id, -32600, &format!("no rollout found for thread id {THREAD}"));
+            }
             "thread/resume" => self.opened(id, params, true),
             "turn/start" => self.turn_start(id, params),
             "turn/steer" | "turn/interrupt" if self.scenario == "deaf" => {}

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use dispatch2::{DispatchQueue, DispatchTime};
-use ide_companion::{Taken, ThreadCopy, ThreadView};
+use ide_companion::{Role, Taken, ThreadCopy, ThreadView};
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_ui_kit::{
     UIApplication, UIApplicationState, UIContentUnavailableConfiguration, UIContentUnavailableView, UIImage,
@@ -99,7 +99,10 @@ impl ThreadController {
     }
 
     /// Shows `found`, or keeps what is shown when it is `None`, drawing only what changed.
-    pub(super) fn show(&self, found: Option<ThreadView>) {
+    pub(super) fn show(&self, mut found: Option<ThreadView>) {
+        if let Some(found) = &mut found {
+            self.prefer_own_photos(found);
+        }
         if let Some(control) = self.ivars().table.get().and_then(|t| t.refreshControl()) {
             control.endRefreshing();
         }
@@ -123,6 +126,27 @@ impl ThreadController {
         }
         self.poll();
         footer::keep_current(self);
+    }
+
+    /// Leaves the pictures of the messages this iPhone sent to the photos it kept of them, which need no fetch.
+    fn prefer_own_photos(&self, view: &mut ThreadView) {
+        let Some(folder) = crate::sent_images::folder() else {
+            return;
+        };
+        let feed = self.ivars().feed.borrow();
+        for line in view
+            .lines
+            .iter_mut()
+            .filter(|line| line.role == Role::User && line.pictures > 0)
+        {
+            let kept = line.command.as_deref().is_some_and(|command| {
+                feed.sent(command).is_some_and(|sent| !sent.images.is_empty())
+                    || crate::sent_images::file(&folder, command, 0).exists()
+            });
+            if kept {
+                line.pictures = 0;
+            }
+        }
     }
 
     /// What the table shows behind an empty thread: a spinner while the first read is under way or the thread may

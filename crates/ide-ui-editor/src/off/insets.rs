@@ -75,3 +75,11 @@ pub(crate) fn without_kern(
 ) -> Option<Retained<NSDictionary<NSString, AnyObject>>> {
     None
 }
+
+pub(crate) fn beside_gaps(
+    _view: &EditorTextView,
+    _range: objc2_foundation::NSRange,
+    rects: Retained<objc2_foundation::NSArray<objc2_foundation::NSValue>>,
+) -> Option<Retained<objc2_foundation::NSArray<objc2_foundation::NSValue>>> {
+    Some(rects)
+}

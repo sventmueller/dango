@@ -1,3 +1,9 @@
-- Der Dango-Server begrenzt, wie viele Verbindungen er gleichzeitig bedient, sodass ein fehlerhafter Client ihn nicht mehr überlasten kann.
-- Viele Änderungen kurz hintereinander werden auf dem Weg über iCloud zum iPhone gebündelt, statt sich im Server zu stauen.
-- Darüber hinaus besteht diese Version aus interner Arbeit am Code: Dango funktioniert wie bisher.
+- Terminals auf dem iPhone sind live: in Farbe, ohne spürbare Verzögerung, mit einer Tastenleiste für Pfeile, Enter und Esc und einem Feld für längere Texte. Sind dein Mac oder Server nicht direkt erreichbar, gehen Eingaben für einen Mac verzögert über iCloud.
+- Das iPhone kann sich im eigenen Netz direkt verbinden, auch ohne Tailscale. Das ist aus, bis du in den Einstellungen „Auch im lokalen Netzwerk“ einschaltest; hinein kommen nur gekoppelte Geräte.
+- Bilder, die Werkzeuge zurückgeben, etwa Screenshots und gelesene Bilddateien, stehen auf Mac und iPhone unter ihrer Karte und lassen sich groß öffnen. Das iPhone zeigt auch deine gesendeten Fotos und Bilder von Subagenten.
+- Die Dialoge der Agenten, etwa für Berechtigungen, MCP-Server, Hooks, Skills und Plugins, haben einen gemeinsamen, klareren Aufbau; Rückfragen erscheinen in dem Fenster, zu dem sie gehören.
+- Codex zeigt die Berechtigungen, mit denen es tatsächlich arbeitet, Beenden mit Sichern ungesicherter Texte hängt nicht mehr, und der Server schreibt die Umgebungsvariablen deiner Terminals, die Geheimnisse enthalten können, nicht mehr auf die Festplatte.
+- Tabs behalten ihre Reihenfolge über einen Neustart, wiederhergestellte Terminals erscheinen nicht mehr doppelt, und ein Arbeitsbereich, dessen Ordner fehlt, öffnet nicht mehr ein Fenster nach dem anderen. Viele Tabs in einem geteilten Bereich scrollen, statt das Fenster zu verbreitern.
+- ⌘Esc wechselt zuverlässig zwischen dem Editor und der Eingabe des Agenten, der vorne ist.
+- Arbeitsbereiche im Hintergrund brauchen weniger Arbeitsspeicher, und die installierte App belegt weniger Speicherplatz.
+- CI mit Forgejo, Gitea, GitHub und GitLab funktioniert auch, wenn deine Remotes einen SSH-Alias nennen: Gib den echten Namen in den Einstellungen unter „API-Host“ an.

@@ -8,7 +8,7 @@ Dango runs OpenCode through `opencode serve`, the server the OpenCode SDK talks 
 |---|---|
 | Choice | The OpenCode entry of the agents (preset `opencode`); there is no second OpenCode agent |
 | Program | The one the preset finds: `opencode` on the login shell's PATH, else the version the app installed |
-| Tested range | OpenCode `2.2.6` and newer (`ide_opencode::TESTED`); `opencode --version` is read through the supervisor before each start. Release notes are read up to `version::NEWEST_CHECKED` (2.6.6), whose schema (`packages/protocol/openapi.json` of the release) the crate's tests also pass, except the test server's answer to `session.generate`: it follows 2.2.6, which forbids the `tokens` and `cost` that newer releases require, and the crate reads only its `text`; a newer release runs and is reported to the diagnostics (E239) |
+| Tested range | OpenCode `2.2.6` and newer (`ide_opencode::TESTED`); `opencode --version` is read through the supervisor before each start. Release notes are read up to `version::NEWEST_CHECKED` (2.6.7), whose schema (`packages/protocol/openapi.json` of the release) the crate's tests also pass, except the test server's answer to `session.generate`: it follows 2.2.6, which forbids the `tokens` and `cost` that newer releases require, and the crate reads only its `text`; a newer release runs and is reported to the diagnostics (E239) |
 | Fallback | Too old, unreadable or missing: the tab starts `opencode acp` |
 | Thread | Its agent stays `opencode`, so a restored thread opens the same choice; the OpenCode session id (`ses_…`) is the thread's session id and is loaded again on resume |
 | Self-test | The app itself is the server with `IDE_OPENCODE_TEST_SERVER` (`ide_opencode::test_server`, only with the crate's feature `testing`, which the self-test build turns on; Tapa's self-test uses the same stand-in); `set_test_opencode` replaces the route, and without it no OpenCode on the Mac starts |
@@ -103,7 +103,7 @@ The stream is server-sent events, each `data` one `V2Event` (`{id, created, type
 | `session.tool.input.started` | a pending tool card named as Claude Code names the tool |
 | `session.tool.called` | the card's input, title and view, in progress; `todowrite` sets the to-do list instead, without a card, as Claude Code's `TodoWrite` shows |
 | `session.tool.progress` | a command's output so far (`metadata.output`) |
-| `session.tool.success` / `.failed` | completed with its output (terminal, diff from `metadata.files`, or text) / failed with the error |
+| `session.tool.success` / `.failed` | completed with its output (terminal, diff from `metadata.files`, or text), its image files as pictures (E507) / failed with the error |
 | `session.retry.scheduled` | a warning notice per assistant message |
 | `session.compaction.started` / `.ended` / `.failed` | activity "compacting" / a compaction notice / an error notice |
 | `session.usage.updated` | the session's tokens and cost in US dollars |

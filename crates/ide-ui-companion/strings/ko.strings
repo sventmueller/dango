@@ -6,6 +6,7 @@
 "Das Repository hat kein Remote." = "저장소에 원격이 없습니다.";
 "Das Terminal ist auf dem Mac nicht mehr offen." = "터미널이 더 이상 Mac에서 열려 있지 않습니다.";
 "Das kann diese App auf dem Mac nicht." = "Mac의 이 앱은 이 작업을 할 수 없습니다.";
+"Das sind zu viele Tasten auf einmal." = "한 번에 보내는 키가 너무 많습니다.";
 "Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an." = "iPhone은 키와 자격 증명용 파일을 생성하지 않습니다.";
 "Dem Ordner ist auf dem Mac noch nicht vertraut." = "폴더를 Mac에서 아직 신뢰하지 않습니다.";
 "Den Checkpoint gibt es auf dem Mac nicht mehr." = "체크포인트가 더 이상 Mac에 없습니다.";
@@ -21,6 +22,7 @@
 "Der Ordner ist leer." = "폴더가 비어 있습니다.";
 "Der Pfad liegt außerhalb des Projekts." = "경로가 프로젝트 밖에 있습니다.";
 "Der Stand hat sich auf dem Mac geändert. Bitte neu laden." = "Mac에서 상태가 변경되었습니다. 다시 불러오십시오.";
+"Der Text darf keine Steuerzeichen enthalten." = "텍스트에는 제어 문자를 포함할 수 없습니다.";
 "Der Text ist zu lang für eine Datei vom iPhone." = "iPhone에서 만드는 파일로는 텍스트가 너무 깁니다.";
 "Der Thread hat noch keine Checkpoints." = "스레드에 아직 체크포인트가 없습니다.";
 "Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen." = "원격 작업 공간은 아직 서버에서 아무것도 실행할 수 없습니다.";

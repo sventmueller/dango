@@ -24,6 +24,7 @@ mod report;
 mod servers;
 mod snapshot;
 mod tail;
+mod typing;
 mod widget;
 pub mod wire;
 
@@ -32,23 +33,24 @@ pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ANSWERS_CHOICE, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY,
     ASK_TOKEN, ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS,
     COMMAND_TYPE, Choice, Command, DECLINED_ANSWER, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES, HINT_KEEP, HINT_KEEP_MS,
-    IMAGES_MARK, Image, Line, MAX_IMAGES, ModeChoice, Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting,
-    Step, TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION,
-    WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS, WATCH_MOST, command_record, fit, from_json,
-    hint_json, hinted, image_field, jpegs, mac_prefix, request_token, thread_record, to_json, wait_record, with_images,
-    without_images,
+    IMAGES_MARK, Image, Line, MAX_IMAGES, ModeChoice, Notice, Offered, Pictured, Request, RequestKind, Role,
+    SEEN_FIELD, Setting, Step, TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState,
+    ThreadView, TypedKey, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS,
+    WATCH_MOST, command_record, fit, from_json, hint_json, hinted, image_field, jpegs, mac_prefix, request_token,
+    thread_record, to_json, wait_record, with_images, without_images,
 };
 pub use demo::Demo;
 pub use fetch::{
     Change, Changes, Checkpoint, CiJob, CiRun, CiView, DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES,
     DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, DiffKind, DiffLine, DraftEdit, Entry, FileChange, FileDiff, FileText,
     GitView, LIVE_WATCH_MS, Listing, MAX_FILE_BYTES, MAX_LINES, OrderAct, OrderAction, OrderCheck, OrderDraft,
-    OrderRequest, OrderView, Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want,
+    OrderRequest, OrderView, Outcome, Picture, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want,
     detail_record, is_secret_file, live_record, receipt_record, relative_path,
 };
 pub use grant::{
     GRANT_DEVICE, GRANT_FIELD, GRANT_TYPE, Grant, GrantKey, GrantedPhone, KeyGrant, PHONE_KEY_LIFE, PhoneKey,
-    RefusedPhone, grant_record, granted_fingerprint, is_tailnet, key_mark, phone_of_record, phone_record, tailnet_only,
+    RefusedPhone, grant_record, granted_fingerprint, handed_only, is_private, is_tailnet, is_tailnet_name, key_mark,
+    phone_of_record, phone_record,
 };
 pub use opened_by::Born;
 pub use overview::{Activity, Attention, activity, attention, working};
@@ -61,6 +63,7 @@ pub use servers::{
 };
 pub use snapshot::{Abilities, Device, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
 pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
+pub use typing::{MOST_KEYS, Typing, Unfit};
 pub use widget::{WIDGET_ROWS, WidgetRow, WidgetState};
 
 /// A workspace open on one of the user's Macs.

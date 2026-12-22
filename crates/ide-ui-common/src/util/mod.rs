@@ -5,6 +5,7 @@ mod flipped;
 mod guard;
 mod layout;
 pub mod live;
+mod modal;
 mod observe;
 mod own_symbol;
 pub mod stall;
@@ -23,6 +24,7 @@ pub use ide_core::main_thread::{after_frame, after_tracking, guarded, main_after
 pub use layout::{
     activate, auto_layout, center_in, center_y, fixed_size, framed_field, pin_edges, pin_inset, pin_sides,
 };
+pub use modal::{later_in_modal_too, main_in_modal_too};
 pub use observe::{Observation, observe, observe_window_visibility};
 pub use own_symbol::{FACTORY_SYMBOL, GIT_SYMBOL, is_own_symbol, own_symbol_in};
 pub use thread::{Joined, spawn, spawn_joined, spawn_with};

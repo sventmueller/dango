@@ -95,12 +95,13 @@ impl ThreadController {
     }
 
     /// With the demo launched with `-ask [empty|pick|type]`, fills the waiting question's panel once, and with `-rows`
-    /// adds the prompt rows, as `cargo xtask companion --demo` pictures them without taps.
+    /// adds the prompt rows and with `-pictures` shows the tools' pictures, as `cargo xtask companion --demo` pictures them without taps.
     pub(super) fn demo_fill(&self) {
         if !self.ivars().demo {
             return;
         }
         self.demo_rows();
+        self.demo_pictures();
         let arguments: Vec<String> = std::env::args().collect();
         let Some(at) = arguments.iter().position(|a| a == "-ask") else {
             return;

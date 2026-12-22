@@ -322,6 +322,12 @@ impl TimelineProbe<'_> {
         self.0.park_now();
     }
 
+    /// Builds the cards again where no window shows, as behind a locked screen, when the timeline is in front; whether
+    /// it had to.
+    pub fn show_unseen(&self) -> bool {
+        self.0.show_unseen()
+    }
+
     /// How many cards hold a version of their entry the thread replaced since, which counts twice (E327).
     pub fn stale_cards(&self) -> usize {
         self.0.stale_cards()

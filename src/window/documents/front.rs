@@ -6,12 +6,12 @@ use std::rc::Rc;
 
 use objc2::DefinedClass;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSWindow, NSWindowTabGroup};
+use objc2_app_kit::{NSTextView, NSView, NSWindow, NSWindowTabGroup};
 use objc2_foundation::NSNotification;
 
 use crate::window::tab_titles::{self, Named};
 use crate::window::tabs::{Document, TabWindow};
-use crate::window::{TabId, WindowController, layout};
+use crate::window::{TabId, WindowController, layout, tabs};
 
 /// Opens the palette over the content of `controller`'s window tab in front with `entries` and `placeholder` in its
 /// field, as the command palette opens; `chosen` gets the tag of the entry chosen.
@@ -23,6 +23,36 @@ pub(crate) fn open_palette(
 ) {
     if let Some(tab) = controller.current_tab() {
         ide_ui_terminal::palette::open_over_with(tab.content(), placeholder, entries, chosen);
+    }
+}
+
+/// Another document may have come to the front of its pane or its window: an AI conversation shows what it held back
+/// while out of view, and the rest catches up as [`WindowController::tabs_came_forward`] does.
+pub(in crate::window) fn documents_came_forward(controller: &WindowController) {
+    ide_ui_agent::show_pending(controller);
+    controller.tabs_came_forward();
+}
+
+/// Gives the keyboard focus to the document in front of `tab` as its window shows for the first time, to the text to
+/// write in if it has one: AppKit would pick the first view that takes it, such as a message or the commit message.
+fn focus_first_time(tab: &TabWindow) {
+    let window = tab.window();
+    let writes = |view: &NSView| view.downcast_ref::<NSTextView>().is_some_and(|text| text.isEditable());
+    let focus = window
+        .firstResponder()
+        .and_then(|responder| responder.downcast::<NSView>().ok());
+    let first = tab.shows_first_time();
+    let target = tab.focused().and_then(|doc| {
+        if first {
+            tabs::first_responder_in(&doc.view)
+        } else {
+            doc.focus_target()
+        }
+    });
+    if let Some(target) = target
+        && focus.is_none_or(|focus| first && writes(&target) && !writes(&focus))
+    {
+        window.makeFirstResponder(Some(&target));
     }
 }
 
@@ -208,6 +238,7 @@ impl WindowController {
             .is_some_and(|previous| self.sidebar().leaves(previous, tab));
         *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
         self.sidebar().joins(tab, collapsed);
+        focus_first_time(tab);
         self.restoring().load_restored_editors(tab);
         self.list_front_tabs();
     }

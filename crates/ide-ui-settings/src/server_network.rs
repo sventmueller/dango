@@ -1,5 +1,5 @@
-//! The network part of the Server page (E293): whether devices may reach the server over Tailscale or an ssh tunnel,
-//! the addresses it listens at, the code a new device pairs with, and the paired devices, each removable.
+//! The network part of the Server page (E293): whether devices may reach the server over Tailscale or an ssh tunnel
+//! and in the local network as well, the addresses it listens at, the code a new device pairs with, and the paired devices, each removable.
 
 use std::cell::{OnceCell, RefCell};
 
@@ -23,6 +23,7 @@ pub(crate) struct NetworkIvars {
 
 struct Views {
     allowed: Retained<NSSwitch>,
+    local: Retained<NSSwitch>,
     listening: Retained<NSTextField>,
     code: Retained<NSTextField>,
     pair: Retained<NSButton>,
@@ -43,6 +44,11 @@ define_class!(
         #[unsafe(method(ideServerAllowNetwork:))]
         fn toggle_allowed(&self, sender: Option<&AnyObject>) {
             guarded((), || crate::host::host().allow_network(form::is_on(sender)));
+        }
+
+        #[unsafe(method(ideServerAllowLocalNetwork:))]
+        fn toggle_local(&self, sender: Option<&AnyObject>) {
+            guarded((), || crate::host::host().allow_local_network(form::is_on(sender)));
         }
 
         #[unsafe(method(ideServerPair:))]
@@ -88,6 +94,7 @@ impl NetworkSection {
         let mtm = self.mtm();
         let views = Views {
             allowed: form::switch(mtm, self, sel!(ideServerAllowNetwork:), false),
+            local: form::switch(mtm, self, sel!(ideServerAllowLocalNetwork:), false),
             listening: form::value(mtm, ""),
             code: form::value(mtm, ""),
             pair: button(mtm, t("Gerät koppeln"), self, sel!(ideServerPair:)),
@@ -96,6 +103,9 @@ impl NetworkSection {
         let explanation = t(
             "Für das iPhone und andere Macs, über Tailscale oder einen ssh-Tunnel. Verschlüsselt und nur für gekoppelte Geräte; ohne sie bleibt der Port zu.",
         );
+        let local = t(
+            "Geräte im selben WLAN oder LAN verbinden sich dann für alles direkt, auch ohne Tailscale. Der Port ist auch in fremden Netzwerken offen; hinein kommen nur gekoppelte Geräte.",
+        );
         let code_line = form::line(mtm, &[&views.code, &views.pair]);
         let sections = vec![
             form::heading(mtm, t("Netzwerk")),
@@ -103,6 +113,7 @@ impl NetworkSection {
                 mtm,
                 &[
                     Row::new(mtm, t("Zugang über das Netzwerk"), &views.allowed).detail(mtm, explanation),
+                    Row::new(mtm, t("Auch im lokalen Netzwerk"), &views.local).detail(mtm, local),
                     Row::new(mtm, t("Erreichbar unter"), &views.listening),
                     Row::new(mtm, t("Kopplungscode"), &code_line)
                         .detail(mtm, t("Gib den Code auf dem Gerät ein, das sich koppeln soll.")),
@@ -124,6 +135,8 @@ impl NetworkSection {
         let network = network.unwrap_or_default();
         form::set_on(&views.allowed, network.allowed());
         views.allowed.setEnabled(network.offered());
+        form::set_on(&views.local, network.local());
+        views.local.setEnabled(network.can_be_local());
         views.pair.setEnabled(network.can_pair());
         let listening = match connected && !network.offered() {
             true => t("Diese Version des Servers bietet das nicht an.").to_owned(),

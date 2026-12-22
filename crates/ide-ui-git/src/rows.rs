@@ -644,19 +644,23 @@ pub(super) fn letter_label(mtm: MainThreadMarker, mark: Mark) -> Retained<objc2_
 
 /// A rounded label in `fill`, as a count or a branch beside a commit.
 pub(super) fn pill(mtm: MainThreadMarker, text: &str, fill: &NSColor, color: &NSColor) -> Retained<NSView> {
-    pill_with(mtm, None, text, fill, color)
+    pill_with(mtm, None, text, (fill, color), TEXT_RESISTANCE)
 }
 
 /// The height of a pill with a symbol, as tall as VS Code's ref badges.
 const BADGE_HEIGHT: f64 = 18.0;
 
-/// A pill with the symbol `symbol_name` before its text, or only the symbol when `text` is empty.
+/// How hard a view resists being narrower than its content unless told otherwise, as AppKit has it.
+const TEXT_RESISTANCE: f32 = 750.0;
+
+/// A pill with the symbol `symbol_name` before its text, or only the symbol when `text` is empty. Its text gives way
+/// in a narrow row before that of a pill with a higher `resistance`, the symbol last.
 pub(super) fn pill_with(
     mtm: MainThreadMarker,
     symbol_name: Option<&str>,
     text: &str,
-    fill: &NSColor,
-    color: &NSColor,
+    (fill, color): (&NSColor, &NSColor),
+    resistance: f32,
 ) -> Retained<NSView> {
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -678,6 +682,10 @@ pub(super) fn pill_with(
             ),
         ));
         icon.setContentTintColor(Some(color));
+        icon.setContentCompressionResistancePriority_forOrientation(
+            TEXT_RESISTANCE + 10.0,
+            objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
+        );
         ide_ui_common::util::hide_from_voiceover(&icon);
         row.addArrangedSubview(&icon);
     }
@@ -694,6 +702,10 @@ pub(super) fn pill_with(
         words.setFont(Some(&font));
         words.setTextColor(Some(color));
         words.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+        words.setContentCompressionResistancePriority_forOrientation(
+            resistance,
+            objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
+        );
         row.addArrangedSubview(&words);
     }
     let pill = objc2_app_kit::NSBox::new(mtm);

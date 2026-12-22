@@ -5,7 +5,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use ide_companion::prompts::{Arrived, Prompts, Sent};
-use ide_companion::{COMMAND_LIFETIME_MS, Line, ModeChoice, Request, Role, Setting, Status, Step, ThreadView};
+use ide_companion::{
+    COMMAND_LIFETIME_MS, Line, ModeChoice, Pictured, Request, Role, Setting, Status, Step, ThreadView, without_images,
+};
 
 pub(crate) use ide_companion::prompts::Sending;
 
@@ -22,6 +24,12 @@ pub(crate) enum Row {
         id: u64,
         count: usize,
         unfinished: usize,
+    },
+    /// The pictures the tool calls above it returned, or, `sent`, those of the user's message below it, each by its
+    /// entry and its place there.
+    Pictures {
+        all: Vec<(u64, usize)>,
+        sent: bool,
     },
     /// What the user sent as command `id`, with the files of the images attached.
     Prompt {
@@ -146,8 +154,21 @@ impl Feed {
         let mut at = 0;
         while let Some(first) = lines.get(at) {
             let run = lines[at..].iter().take_while(|l| l.role == Role::Tool).count();
+            if first.role == Role::User && first.pictures > 0 {
+                rows.extend(pictures(&lines[at..=at]));
+                let text = without_images(&first.text).to_owned();
+                if !text.is_empty() {
+                    rows.push(Row::Line(Line {
+                        text,
+                        ..(*first).clone()
+                    }));
+                }
+                at += 1;
+                continue;
+            }
             if run < 2 {
                 rows.push(Row::Line((*first).clone()));
+                rows.extend(pictures(&lines[at..=at]));
                 at += 1;
                 continue;
             }
@@ -167,6 +188,7 @@ impl Feed {
                     .filter(|l| expanded || l.tool == Some(Step::Failed))
                     .map(|l| Row::Line((*l).clone())),
             );
+            rows.extend(pictures(tools));
             at += run;
         }
         let prompts = self
@@ -375,6 +397,21 @@ impl Feed {
     pub(crate) fn expanded(&self, id: u64) -> bool {
         self.expanded.contains(&id)
     }
+}
+
+/// The row of the pictures of `lines`, tool calls with their subagents' or one message of the user; it stays in view
+/// while the calls' group is closed.
+fn pictures(lines: &[&Line]) -> Option<Row> {
+    let own = |line: &Line| Pictured {
+        entry: line.id,
+        pictures: line.pictures,
+    };
+    let all: Vec<(u64, usize)> = (lines.iter())
+        .flat_map(|line| std::iter::once(own(line)).chain(line.below.iter().copied()))
+        .flat_map(|from| (0..from.pictures).map(move |index| (from.entry, index)))
+        .collect();
+    let sent = lines.first().is_some_and(|line| line.role == Role::User);
+    (!all.is_empty()).then_some(Row::Pictures { all, sent })
 }
 
 fn checked(modes: &[ModeChoice]) -> Vec<String> {
