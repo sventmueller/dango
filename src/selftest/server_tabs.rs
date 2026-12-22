@@ -18,7 +18,7 @@ use super::helpers::{self, wait_until};
 use super::{check, give_up, snapshot};
 use crate::server_tabs::Local;
 use crate::terminal::TerminalView;
-use crate::window::WindowController;
+use crate::window::{TabId, WindowController};
 
 mod locked;
 
@@ -162,31 +162,72 @@ fn mac_opens(controller: Retained<WindowController>, phone: TabEntry) {
             let Some(view) = fresh() else {
                 return give_up(SCENARIO, "the Mac's terminal is open");
             };
-            reorder_keeps_front(&controller, &phone, &view);
-            phone_closes(controller, phone, view);
+            reorders(controller, phone, view);
         },
     );
 }
 
-/// The server ordering the window's tabs anew, one way and back, leaves the tab in front where it is (E439).
-fn reorder_keeps_front(controller: &WindowController, phone: &TabEntry, mine: &TerminalView) {
+/// The server ordering the window's tabs anew, one way and back, leaves the tab in front where it is and the tab bar
+/// showing the tabs as they are ordered, with no other of them on screen (E439).
+fn reorders(controller: Retained<WindowController>, phone: TabEntry, mine: Retained<TerminalView>) {
     let cx = crate::context::app();
-    let tabs = showing(controller, phone.terminal).and_then(|view| cx.terminals().tab_of(view.id()));
+    let tabs = showing(&controller, phone.terminal).and_then(|view| cx.terminals().tab_of(view.id()));
     let (Some(theirs), Some(ours)) = (tabs, cx.terminals().tab_of(mine.id())) else {
         return give_up(SCENARIO, "both terminals have a tab");
     };
-    let front = || {
+    let back = controller.clone();
+    reordered(controller, [ours, theirs], move || {
+        let window = back.clone();
+        reordered(back, [theirs, ours], move || phone_closes(window, phone, mine));
+    });
+}
+
+/// Orders the tabs `ids` of `controller`'s window as the server does and checks the window after it.
+fn reordered(controller: Retained<WindowController>, ids: [TabId; 2], then: impl FnOnce() + 'static) {
+    let front = |controller: &WindowController| {
         let group = controller.window().and_then(|window| window.tabGroup());
         group.and_then(|group| group.selectedWindow())
     };
-    let before = front();
-    crate::window::order_documents(controller, &[theirs, ours]);
-    crate::window::order_documents(controller, &[ours, theirs]);
-    let after = front();
+    let before = front(&controller);
+    let taken = crate::window::order_documents(&controller, &ids);
+    let ordered: Vec<TabId> = (controller.tab_ids().into_iter())
+        .filter(|id| ids.contains(id))
+        .collect();
     check(
-        "the server ordering the window's tabs anew keeps the tab in front",
-        before.is_some() && before.as_deref().map(std::ptr::from_ref) == after.as_deref().map(std::ptr::from_ref),
-        format!("{:?} → {:?}", before.map(|w| w.title()), after.map(|w| w.title())),
+        "the window takes the order the server gives its tabs",
+        taken && ordered == ids,
+        format!("{ordered:?}, wanted {ids:?}"),
+    );
+    let settled = |controller: &WindowController| {
+        let titles = crate::probe::tab_titles(controller);
+        let is_telling = titles.iter().collect::<std::collections::HashSet<_>>().len() == titles.len();
+        is_telling
+            && crate::probe::tab_bar_titles(controller) == titles
+            && crate::probe::windows_on_screen(controller) == 1
+    };
+    let probe = controller.clone();
+    wait_until(
+        move || settled(&probe),
+        move |ok| {
+            check(
+                "the tab bar shows the tabs in the server's order, one of them on screen",
+                ok,
+                format!(
+                    "{:?} for {:?}, {} on screen",
+                    crate::probe::tab_bar_titles(&controller),
+                    crate::probe::tab_titles(&controller),
+                    crate::probe::windows_on_screen(&controller)
+                ),
+            );
+            let after = front(&controller);
+            check(
+                "the server ordering the window's tabs anew keeps the tab in front",
+                before.is_some()
+                    && before.as_deref().map(std::ptr::from_ref) == after.as_deref().map(std::ptr::from_ref),
+                format!("{:?} → {:?}", before.map(|w| w.title()), after.map(|w| w.title())),
+            );
+            then();
+        },
     );
 }
 

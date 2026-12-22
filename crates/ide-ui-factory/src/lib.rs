@@ -113,12 +113,14 @@ pub fn changed(state: &State, root: &Path) {
         tab.take_outside_change();
         tab.show_state();
     }
+    // Without a server the host answers at once and calls back in here, so nothing may be borrowed meanwhile.
+    let shown = host::host().panel(root);
     let notices = state
         .notices
         .borrow_mut()
         .entry(root.to_path_buf())
         .or_default()
-        .update(&host::host().panel(root));
+        .update(&shown);
     for notice in notices {
         host::host().notify(
             root,

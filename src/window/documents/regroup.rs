@@ -8,8 +8,8 @@ use ide_ui_workspaces::swap::{hide, still};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
 
-use crate::window::WindowController;
 use crate::window::tabs::TabWindow;
+use crate::window::{TabId, WindowController};
 
 /// Groups `windows` anew out of sight as the tabs of `front`'s group, in their order, `front` staying in front.
 fn regroup_around(front: &NSWindow, windows: &[Retained<NSWindow>]) {
@@ -107,4 +107,46 @@ pub(in crate::window) fn merge_tabs(controller: &WindowController) {
     reshow_titles(controller);
     controller.list_front_tabs();
     crate::session::changed();
+}
+
+/// Puts the documents `ids`, each alone in a window tab of the same tab bar, into the places among them the tab
+/// bar gives in that order, as the server orders a workspace's tabs (docs/phase-30.md, E439); whether they are in that
+/// order now. Documents in panes, or a workspace off screen or in full screen, keep their places.
+pub(crate) fn order_documents(controller: &WindowController, ids: &[TabId]) -> bool {
+    let workspace = controller.workspace();
+    if workspace.is_away() || workspace.in_full_screen() {
+        return false;
+    }
+    let tabs: Option<Vec<Rc<TabWindow>>> = ids.iter().map(|id| controller.tab_of_document(*id)).collect();
+    let Some(tabs) = tabs.filter(|tabs| tabs.iter().all(|tab| tab.documents().len() == 1)) else {
+        return false;
+    };
+    let Some(front) = controller.current_tab() else {
+        return false;
+    };
+    let Some(tabbed) = front.window().tabbedWindows() else {
+        return tabs.len() < 2;
+    };
+    let mut windows: Vec<Retained<NSWindow>> = tabbed.iter().collect();
+    let place = |tab: &Rc<TabWindow>| windows.iter().position(|w| std::ptr::eq(&**w, &*tab.window()));
+    let Some(current) = tabs.iter().map(place).collect::<Option<Vec<usize>>>() else {
+        return false;
+    };
+    let mut places = current.clone();
+    places.sort_unstable();
+    if places == current {
+        return true;
+    }
+    for (tab, at) in tabs.iter().zip(places) {
+        if let Some(slot) = windows.get_mut(at) {
+            *slot = tab.window();
+        }
+    }
+    // `insertWindow:atIndex:` moves a window within its group but leaves its tab where it was in the bar, and can leave
+    // a second window of the group on screen.
+    regroup_around(&front.window(), &windows);
+    reshow_titles(controller);
+    controller.list_front_tabs();
+    crate::session::changed();
+    true
 }

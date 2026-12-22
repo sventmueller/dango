@@ -8,10 +8,11 @@ mod regroup;
 mod restored;
 mod split_mode;
 
-pub(crate) use front::{open_palette, order_documents};
+pub(crate) use front::open_palette;
 #[cfg(feature = "selftest")]
 pub(crate) use pane_commands::selftest_probe;
 pub(super) use pane_commands::side_with_option;
+pub(crate) use regroup::order_documents;
 pub(in crate::window) use regroup::{merge_tabs, regroup_tabs, reshow_titles, tabs_apart};
 pub(in crate::window) use restored::{load_restored_now, restored_pending};
 
