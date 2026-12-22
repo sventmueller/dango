@@ -53,7 +53,7 @@ fn repository(root: &Path) -> Result<(), String> {
 }
 
 /// Runs git in `dir` without the user's configuration.
-fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
     let output = Command::new("/usr/bin/git")
         .args(args)
         .current_dir(dir)

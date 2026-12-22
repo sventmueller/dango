@@ -84,6 +84,20 @@ pub enum Install {
         /// The program it brings, such as `vtsls`.
         program: &'static str,
     },
+    /// A package from npm in a folder of its own.
+    NpmAlone(&'static NpmAlone),
+}
+
+/// A package from npm in a folder of its own in the tools folder, which another package's `npm install` leaves alone,
+/// without its optional packages where the node found runs it without them.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NpmAlone {
+    pub package: &'static str,
+    pub program: &'static str,
+    /// The folder's name in the tools folder.
+    pub folder: &'static str,
+    /// The first major version of node that runs the package without its optional ones.
+    pub node_major: u32,
 }
 
 /// The tag of `microsoft/vscode-eslint` the ESLint server is built from; an update is a new tag with a new digest.

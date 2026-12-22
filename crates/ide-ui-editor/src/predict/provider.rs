@@ -358,6 +358,9 @@ fn start(cx: &State, root: &Path) {
             main_soon(move || set_slot(&crate::state(), &root, Slot::Missing));
             return;
         };
+        let tools = ide_lsp::default_tools();
+        let node = ide_net::node::Resolver::new(Supervisor::global(), tools.clone()).major_found(&environment);
+        copilot::remove_unused_packages(&tools, node);
         let account_root = root.clone();
         let started = Copilot::start(Supervisor::global(), &program, &root, environment, move |account| {
             let root = account_root.clone();

@@ -150,6 +150,22 @@ impl Panels {
         self.show(self.shown.get());
     }
 
+    /// Takes what `panel` shows off its page and its title row.
+    pub(super) fn clear(&self, panel: Panel) {
+        self.accessories.borrow_mut().retain(|(owner, view)| {
+            if *owner == panel {
+                view.removeFromSuperview();
+            }
+            *owner != panel
+        });
+        let pages = self.pages.borrow();
+        if let Some((_, page)) = pages.iter().find(|(candidate, _)| *candidate == panel) {
+            for view in page.subviews().iter() {
+                view.removeFromSuperview();
+            }
+        }
+    }
+
     /// Shows `view` on the page of `panel`, in place of what it showed.
     pub(crate) fn set_page(&self, panel: Panel, view: &NSView) {
         self.place(panel, view, 0.0);

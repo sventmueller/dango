@@ -18,11 +18,18 @@ fn the_sources_are_the_last_three_versions_before_the_release() {
     let published = versions(&[
         "1.0.8", "1.0.9", "1.0.10", "1.0.11", "1.0.12", "0.9.20", "1.0.x", "1.0.10",
     ]);
-    assert_eq!(latest_before(&published, "1.0.11"), ["1.0.10", "1.0.9", "1.0.8"]);
-    assert_eq!(latest_before(&published, "1.1.0"), ["1.0.12", "1.0.11", "1.0.10"]);
-    assert_eq!(latest_before(&published, "1.0.9"), ["1.0.8", "0.9.20"]);
-    assert!(latest_before(&published, "0.9.20").is_empty());
-    assert!(latest_before(&published, "not a version").is_empty());
+    assert_eq!(
+        latest_before(&published, "1.0.11", SOURCES),
+        ["1.0.10", "1.0.9", "1.0.8"]
+    );
+    assert_eq!(
+        latest_before(&published, "1.1.0", SOURCES),
+        ["1.0.12", "1.0.11", "1.0.10"]
+    );
+    assert_eq!(latest_before(&published, "1.0.9", SOURCES), ["1.0.8", "0.9.20"]);
+    assert_eq!(latest_before(&published, "1.0.11", 1), ["1.0.10"]);
+    assert!(latest_before(&published, "0.9.20", SOURCES).is_empty());
+    assert!(latest_before(&published, "not a version", SOURCES).is_empty());
 }
 
 #[test]
@@ -45,7 +52,7 @@ fn a_dry_run_takes_the_images_dist_keeps_and_asks_github_nothing() {
     }
     std::fs::write(dist.join(format!("{NAME}.dmg")), "latest").unwrap();
     let mut sh = Fake::new(|_: &Command, _: &str| (0, String::new()));
-    let chosen = sources(&mut sh, "1.0.11", true, &dist, &dist.join("work")).unwrap();
+    let chosen = sources(&mut sh, "1.0.11", SOURCES, true, &dist, &dist.join("work")).unwrap();
     let chosen: Vec<(&str, &Path)> = chosen.iter().map(|s| (s.version.as_str(), s.image.as_path())).collect();
     let image = |version: &str| dist.join(updates::image_name(version));
     assert_eq!(
@@ -59,7 +66,7 @@ fn a_dry_run_takes_the_images_dist_keeps_and_asks_github_nothing() {
     assert!(sh.commands.is_empty(), "{:?}", sh.commands);
     let mut none = Fake::new(|_: &Command, _: &str| (0, String::new()));
     assert!(
-        sources(&mut none, "1.0.0", true, &dist.join("missing"), &dist)
+        sources(&mut none, "1.0.0", SOURCES, true, &dist.join("missing"), &dist)
             .unwrap()
             .is_empty()
     );
@@ -102,7 +109,7 @@ fn a_notarized_run_takes_dists_image_only_where_it_is_the_published_one() {
     }
     let work = dist.join("work");
     let mut sh = Fake::new(github("published-{}"));
-    let chosen = sources(&mut sh, "1.0.12", false, &dist, &work).unwrap();
+    let chosen = sources(&mut sh, "1.0.12", SOURCES, false, &dist, &work).unwrap();
     let chosen: Vec<(&str, PathBuf)> = chosen.iter().map(|s| (s.version.as_str(), s.image.clone())).collect();
     let downloads = work.join("downloads");
     assert_eq!(
@@ -128,7 +135,7 @@ fn a_notarized_run_takes_dists_image_only_where_it_is_the_published_one() {
     }));
 
     let mut tampered = Fake::new(github("tampered"));
-    let refused = sources(&mut tampered, "1.0.12", false, &dist, &work)
+    let refused = sources(&mut tampered, "1.0.12", SOURCES, false, &dist, &work)
         .err()
         .expect("refused");
     assert!(refused.contains("downloaded with SHA-256 tampered"), "{refused}");

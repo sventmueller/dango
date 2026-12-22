@@ -50,6 +50,7 @@ pub const SETTINGS: &[ide_core::settings::Declared] =
     &[message::source::MODEL.declared(), message::source::CONSENT.declared()];
 
 use std::path::Path;
+use std::rc::Rc;
 
 use ide_git::panel as text;
 use ide_ui_common::workspace_host::AsWorkspace;
@@ -78,6 +79,19 @@ pub fn panel_view(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NS
 pub fn panel_accessory(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
     let ui = panel::of(workspace)?.ui()?;
     Some(Retained::into_super(ui.header.clone()))
+}
+
+/// Reads git for the workspace's Git panel without building its views, which [`panel_view`] does.
+pub fn attach(state: &Rc<State>, workspace: &(impl AsWorkspace + ?Sized)) {
+    panel::GitPanel::attach(state, &workspace.as_workspace());
+}
+
+/// Lets go of the views of the workspace's Git panel, which is out of view; what it read and the commit message stay,
+/// and [`panel_view`] builds them again.
+pub fn release_views(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = state.panels.of(workspace.as_workspace()) {
+        panel.drop_ui();
+    }
 }
 
 /// Lets go of the workspace's Git panel, as when the workspace closes or its panel stays shut; the next

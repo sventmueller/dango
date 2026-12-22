@@ -37,8 +37,8 @@ pub(super) struct State {
     files: RefCell<Option<FileTree>>,
     search: RefCell<Option<Retained<SearchPanel>>>,
     quick_open: RefCell<Option<Retained<QuickOpenPanel>>>,
-    /// The first of `lifecycle::PARTS` that waits to attach after the launch's first frame.
-    waiting_part: Cell<Option<usize>>,
+    /// The parts that wait to attach, as bits by their place in `lifecycle::PARTS`.
+    waiting_parts: Cell<u32>,
     /// Counts the folders the window took up, so a part waiting for an earlier one does not attach.
     attachments: Cell<u64>,
     /// Whether the question whether the user trusts the folder waits for the window to show (`ask_waiting_trust`).
@@ -57,7 +57,7 @@ impl State {
             files: RefCell::default(),
             search: RefCell::default(),
             quick_open: RefCell::default(),
-            waiting_part: Cell::default(),
+            waiting_parts: Cell::default(),
             attachments: Cell::default(),
             trust_waits: Cell::default(),
             trust_waits_for_key: Cell::default(),

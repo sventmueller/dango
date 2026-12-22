@@ -139,7 +139,7 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
         release::release(release::Options {
             notarize: true,
             layout: true,
-            deltas: false,
+            deltas: 1,
         })
         .map(drop)
     };

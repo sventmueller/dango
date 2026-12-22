@@ -589,7 +589,7 @@ impl GitPanel {
     }
 
     /// Lets go of the views, which stayed out of view; what the panel read stays, and the commit message with it.
-    fn drop_ui(&self) {
+    pub(crate) fn drop_ui(&self) {
         let Some(ui) = self.ivars().ui.borrow_mut().take() else {
             return;
         };

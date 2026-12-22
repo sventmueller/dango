@@ -115,7 +115,7 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    nothing sent to Apple or anywhere, the version unchanged; --layout has Finder lay out the
                                    image window, which opens it on screen. With --notarize: Developer ID, notarized and
                                    stapled, into dist/; the version unchanged. --deltas adds delta updates from the
-                                   last three versions, about 2.5 minutes each
+                                   last three versions, some minutes each
   universal                        target/universal/ide with dictation for Apple Silicon and Intel; needs rustup
   linux-server                     the static ide-server for Linux x86_64 and aarch64 that the app installs on remote
                                    hosts; a release carries it, a debug bundle the last one built; needs rustup, zig and
@@ -298,7 +298,7 @@ fn task(args: &[String]) -> Result<(), String> {
             let out = release::release(release::Options {
                 notarize,
                 layout: layout || notarize,
-                deltas,
+                deltas: if deltas { delta::SOURCES } else { 0 },
             })?;
             println!("{}", out.display());
             Ok(())

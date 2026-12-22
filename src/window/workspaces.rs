@@ -463,12 +463,17 @@ impl Workspace<'_> {
         ide_ui_companion::changed();
         let status = self.status();
         if self.state.status.replace(status) != status {
-            refresh(self.controller);
+            for member in members(self.controller) {
+                member.workspace().refresh_panel();
+            }
         }
     }
 
-    /// Lists the group anew in this window's workspaces panel.
+    /// Lists the group anew in this window's workspaces panel; off screen it waits until the window comes forward.
     pub(crate) fn refresh_panel(&self) {
+        if self.is_away() {
+            return;
+        }
         if let Some(panel) = self.panel() {
             panel.refresh();
         }

@@ -155,35 +155,34 @@ impl StatusLine {
                 let fraction = used as f64 / size as f64;
                 self.ring.set(fraction);
                 self.ring.setHidden(false);
-                self.context.setStringValue(&ns(&tf(
-                    "{} % Kontext",
-                    &[&format!("{:.0}", (fraction * 100.0).min(100.0))],
-                )));
-                self.context.setToolTip(Some(&ns(&tf(
-                    "{} von {} Tokens",
-                    &[&format::tokens(used), &format::tokens(size)],
-                ))));
+                set_text(
+                    &self.context,
+                    &tf("{} % Kontext", &[&format!("{:.0}", (fraction * 100.0).min(100.0))]),
+                );
+                set_tip(
+                    &self.context,
+                    Some(&tf("{} von {} Tokens", &[&format::tokens(used), &format::tokens(size)])),
+                );
             }
             (Some(used), None) => {
                 self.ring.setHidden(true);
-                self.context
-                    .setStringValue(&ns(&tf("{} Tokens Kontext", &[&format::tokens(used)])));
+                set_text(&self.context, &tf("{} Tokens Kontext", &[&format::tokens(used)]));
             }
             _ => {
                 self.ring.setHidden(true);
                 let reported = super::context_view::token_text(usage);
                 let (text, tip) = reported.map_or((String::new(), None), |(text, tip)| (text, Some(tip)));
-                self.context.setStringValue(&ns(&text));
-                self.context.setToolTip(tip.as_deref().map(ns).as_deref());
+                set_text(&self.context, &text);
+                set_tip(&self.context, tip.as_deref());
             }
         }
         let (cost, details) = super::context_view::spend_text(cx, thread, account);
-        self.cost.setStringValue(&ns(&cost));
-        self.cost.setToolTip(details.as_deref().map(ns).as_deref());
+        set_text(&self.cost, &cost);
+        set_tip(&self.cost, details.as_deref());
         super::context_view::follow(&cx.context_gauges, &self.gauge, usage);
         let (activity, problem) = turn_notes(thread);
-        self.activity.setStringValue(&ns(&activity));
-        self.problem.setStringValue(&ns(&problem));
+        set_text(&self.activity, &activity);
+        set_text(&self.problem, &problem);
         let summary = [
             self.context.stringValue().to_string(),
             self.cost.stringValue().to_string(),
@@ -197,6 +196,21 @@ impl StatusLine {
         let value = ns(&summary);
         // SAFETY: A string is a valid accessibility value of a group.
         unsafe { self.view.setAccessibilityValue(Some(&value)) };
+    }
+}
+
+/// Shows `text` on `label`, whose layout and drawing an unchanged text does not disturb.
+fn set_text(label: &NSTextField, text: &str) {
+    let text = ns(text);
+    if *label.stringValue() != *text {
+        label.setStringValue(&text);
+    }
+}
+
+fn set_tip(label: &NSTextField, tip: Option<&str>) {
+    let tip = tip.map(ns);
+    if label.toolTip() != tip {
+        label.setToolTip(tip.as_deref());
     }
 }
 

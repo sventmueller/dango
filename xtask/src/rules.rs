@@ -115,7 +115,7 @@ const TEST_WAITS: usize = 617;
 const PANIC_EXCEPTIONS: usize = 0;
 /// How many `unsafe` blocks production code may hold outside the app, its AppKit crates and the iPhone app, which bind
 /// Apple's UI frameworks; a ratchet like `APP_LOOKUPS`.
-const UNSAFE_BLOCKS: usize = 164;
+const UNSAFE_BLOCKS: usize = 165;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();

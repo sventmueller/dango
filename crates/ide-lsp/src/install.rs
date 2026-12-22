@@ -77,7 +77,16 @@ impl Installer {
         let path = match what {
             Install::Gopls => self.gopls(cancel, progress)?,
             Install::RustAnalyzer => self.rust_analyzer(&pinned_asset(&asset_name())?, cancel, progress)?,
-            Install::Npm { package, program } => self.npm(package, program, cancel, progress)?,
+            Install::Npm { package, program } => self.npm(&self.tools, &[package], program, cancel, progress)?,
+            Install::NpmAlone(own) => {
+                let alone = (self.node.major_found(&self.env)).is_none_or(|major| major >= own.node_major);
+                let packages: &[&str] = if alone {
+                    &["--omit=optional", own.package]
+                } else {
+                    &[own.package]
+                };
+                self.npm(&self.tools.join(own.folder), packages, own.program, cancel, progress)?
+            }
             Install::Eslint => self.eslint(cancel, progress)?,
             Install::RustSrc => self.rust_src(cancel, progress)?,
         };
@@ -102,20 +111,23 @@ impl Installer {
         installed(tools_bin(&self.tools, "gopls"), "go install")
     }
 
+    /// Runs `npm install` with `packages`, its last arguments, for the `node_modules` in `folder`.
     fn npm(
         &self,
-        package: &str,
+        folder: &Path,
+        packages: &[&str],
         program: &str,
         cancel: &Cancel,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<PathBuf, InstallError> {
         let (npm, env) = self.npm_with_node(cancel, progress)?;
-        fs::create_dir_all(&self.tools)?;
-        let prefix = self.tools.display().to_string();
+        fs::create_dir_all(folder)?;
+        let prefix = folder.display().to_string();
         progress(Progress::Step(Step::Running));
-        let args = ["install", "--prefix", &prefix, "--no-fund", "--no-audit", package];
+        let mut args = vec!["install", "--prefix", &prefix, "--no-fund", "--no-audit"];
+        args.extend(packages);
         self.command(&env, &npm, &args, cancel, progress)?;
-        installed(node_bin(&self.tools, program), "npm install")
+        installed(node_bin(folder, program), "npm install")
     }
 
     /// Downloads the archive of `ESLINT_TAG`, checks its digest, unpacks it and builds the server with npm.
@@ -641,6 +653,35 @@ mod tests {
             panic!("go install left nothing: {empty:?}");
         };
         assert!(why.starts_with("go install left no "), "{why}");
+    }
+
+    #[test]
+    fn a_package_of_its_own_folder_leaves_out_its_optional_ones_where_node_runs_it() {
+        let dir = tools("npmalone");
+        let npm = "mkdir -p \"$3/node_modules/.bin\"\necho \"$@\" > \"$3/args\"\n: > \"$3/node_modules/.bin/server\"\nchmod 755 \"$3/node_modules/.bin/server\"";
+        let what = Install::NpmAlone(&crate::NpmAlone {
+            package: "@github/server",
+            program: "server",
+            folder: "alone",
+            node_major: 23,
+        });
+        for (version, arguments) in [
+            ("v24.1.0", "--omit=optional @github/server"),
+            ("v22.0.0", "@github/server"),
+        ] {
+            let node = format!("echo {version}");
+            let path = scripts(&dir.join(version), &[("node", &node), ("npm", npm)]);
+            let installer = Installer::new(
+                &Supervisor::new(),
+                vec![("PATH".into(), path)],
+                dir.to_path_buf(),
+                Arc::new(Canned::default()),
+            );
+            let program = outputs(&installer, what).0.unwrap();
+            assert_eq!(program, dir.join("alone/node_modules/.bin/server"));
+            let asked = fs::read_to_string(dir.join("alone/args")).unwrap();
+            assert!(asked.trim().ends_with(&format!("--no-audit {arguments}")), "{asked}");
+        }
     }
 
     #[test]

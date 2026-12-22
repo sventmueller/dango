@@ -1,4 +1,4 @@
-//! Sparkle's delta updates from each of the last `SOURCES` published versions, which an installed copy downloads in
+//! Sparkle's delta updates from the last published versions, which an installed copy downloads in
 //! place of the whole image; Sparkle falls back to the image when none starts from the installed version.
 //!
 //! Not made with Sparkle's `generate_appcast`, which writes the whole feed itself, while the deploy checks the feed
@@ -12,7 +12,8 @@ use ide_product::NAME;
 use crate::deploy::{REPOSITORY, gh};
 use crate::*;
 
-/// How many of the published versions before a release get a delta to it.
+/// From how many published versions before it `cargo xtask release --deltas` makes deltas; a deploy makes one, which
+/// is done about when Apple is with the image.
 pub(crate) const SOURCES: usize = 3;
 
 /// A published version and its disk image on this Mac.
@@ -44,8 +45,8 @@ fn numbers(version: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some(numbers)
 }
 
-/// The `SOURCES` newest of `versions` before `version`, newest first.
-pub(crate) fn latest_before(versions: &[String], version: &str) -> Vec<String> {
+/// The `count` newest of `versions` before `version`, newest first.
+pub(crate) fn latest_before(versions: &[String], version: &str, count: usize) -> Vec<String> {
     let Some(release) = numbers(version) else {
         return Vec::new();
     };
@@ -58,23 +59,24 @@ pub(crate) fn latest_before(versions: &[String], version: &str) -> Vec<String> {
     earlier.dedup();
     earlier
         .into_iter()
-        .take(SOURCES)
+        .take(count)
         .map(|(major, minor, build)| format!("{major}.{minor}.{build}"))
         .collect()
 }
 
-/// The versions `version` gets deltas from, with their images. A notarized run takes the published releases and their
+/// The `count` versions `version` gets deltas from, with their images. A notarized run takes the published releases and their
 /// images from GitHub and runs before the long build, so a missing image stops it early; a dry run asks GitHub nothing
 /// and takes the images `dist` keeps.
 pub(crate) fn sources(
     sh: &mut dyn Shell,
     version: &str,
+    count: usize,
     dry_run: bool,
     dist: &Path,
     work: &Path,
 ) -> Result<Vec<Source>, String> {
     if !dry_run {
-        return latest_before(&published(sh)?, version)
+        return latest_before(&published(sh)?, version, count)
             .into_iter()
             .map(|from| {
                 let image = published_image(sh, &from, dist, work)?;
@@ -94,7 +96,7 @@ pub(crate) fn sources(
             is_version(version).then(|| version.to_string())
         })
         .collect();
-    let chosen = latest_before(&kept, version);
+    let chosen = latest_before(&kept, version, count);
     if chosen.is_empty() {
         println!(
             "dry run without deltas: {} holds no image of a version before {version}",

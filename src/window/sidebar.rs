@@ -336,9 +336,7 @@ impl Sidebar<'_> {
         } else {
             panel
         };
-        if !matches!(panel, Panel::Files | Panel::Search) {
-            self.controller.folder().attach_waiting_parts();
-        }
+        self.controller.folder().attach_panel(panel);
         let state = self.state;
         state.panel.set(Some(panel));
         if let Some(panels) = state.panels.borrow().as_ref() {
@@ -477,6 +475,13 @@ impl Sidebar<'_> {
     pub(crate) fn set_panel_page(&self, panel: Panel, view: &NSView) {
         if let Some(panels) = self.state.panels.borrow().as_ref() {
             panels.set_page(panel, view);
+        }
+    }
+
+    /// Empties the page and the title row of `panel`, which lets go of its views.
+    pub(super) fn clear_panel(&self, panel: Panel) {
+        if let Some(panels) = self.state.panels.borrow().as_ref() {
+            panels.clear(panel);
         }
     }
 

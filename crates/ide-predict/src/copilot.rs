@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_lsp::lsp_types::{ShowDocumentResult, Uri};
-use ide_lsp::{Event, Install, Server, ServerConfig, Status};
+use ide_lsp::{Event, Install, NpmAlone, Server, ServerConfig, Status};
 use ide_process::{Kind, Supervisor, tool};
 use serde_json::{Value, json};
 
@@ -31,11 +31,20 @@ use crate::{Cancel, Error, Request, on_own_thread, texts};
 /// The program the package brings.
 const PROGRAM: &str = "copilot-language-server";
 
-/// What the app installs on request, with `ide_lsp::Installer`, into its tools folder.
-pub const INSTALL: Install = Install::Npm {
+/// The server's own folder in the app's tools folder.
+const FOLDER: &str = "copilot";
+
+/// The first major version of node every release of which runs the server; its native program is for older ones.
+const NODE_MAJOR: u32 = 23;
+
+/// What the app installs on request, with `ide_lsp::Installer`, into its tools folder. The optional packages, five
+/// sixths of the size, are the server as a native program and GitHub's agent, which completions do not use.
+pub const INSTALL: Install = Install::NpmAlone(&NpmAlone {
     package: "@github/copilot-language-server",
     program: PROGRAM,
-};
+    folder: FOLDER,
+    node_major: NODE_MAJOR,
+});
 
 /// How many documents the server is kept told about; the one asked about longest ago is closed first.
 const OPEN_DOCUMENTS: usize = 10;
@@ -48,11 +57,49 @@ const FINISH_DEVICE_FLOW: &str = "github.copilot.finishDeviceFlow";
 
 /// The server's program: installed into `tools` (the app's tools folder), else on the login shell's PATH in `env`.
 pub fn find(tools: &Path, env: &[(String, String)]) -> Option<PathBuf> {
-    let installed = tools.join("node_modules/.bin").join(PROGRAM);
-    if tool::is_executable(&installed) {
-        return Some(installed);
+    prefixes(tools)
+        .map(|prefix| prefix.join("node_modules/.bin").join(PROGRAM))
+        .into_iter()
+        .find(|installed| tool::is_executable(installed))
+        .or_else(|| tool::which(PROGRAM, tool::var(env, "PATH")))
+}
+
+/// Where the app installs the server in `tools`, and where it installed it beside the other npm servers before.
+fn prefixes(tools: &Path) -> [PathBuf; 2] {
+    [tools.join(FOLDER), tools.to_path_buf()]
+}
+
+/// Removes the optional packages from the server's installation in `tools` that completions do not use, the native
+/// program only where the node found has the major version `node` to run the server without it. An installation from
+/// before [`INSTALL`] left them out has them, and one for an older node.
+pub fn remove_unused_packages(tools: &Path, node: Option<u32>) {
+    for prefix in prefixes(tools) {
+        let packages = std::fs::read_dir(prefix.join("node_modules/@github"));
+        for package in packages.into_iter().flatten().flatten() {
+            let name = package.file_name();
+            if is_unused(&name.to_string_lossy(), node)
+                && let Err(error) = std::fs::remove_dir_all(package.path())
+            {
+                ide_core::diag::report("removing an unused Copilot package", error);
+            }
+        }
     }
-    tool::which(PROGRAM, tool::var(env, "PATH"))
+}
+
+/// Whether the package `name` of `@github`, such as `copilot-sdk-darwin-arm64`, is one the server runs without.
+fn is_unused(name: &str, node: Option<u32>) -> bool {
+    let of_a_system = |rest: &str| {
+        ["darwin-", "linux-", "win32-"]
+            .iter()
+            .any(|system| rest.starts_with(system))
+    };
+    if let Some(native) = name.strip_prefix("copilot-language-server-") {
+        return of_a_system(native) && node.is_some_and(|major| major >= NODE_MAJOR);
+    }
+    let Some(agent) = name.strip_prefix("copilot-") else {
+        return false;
+    };
+    of_a_system(agent.strip_prefix("sdk-").unwrap_or(agent))
 }
 
 /// What the server's events and the provider's threads share.
@@ -400,6 +447,41 @@ mod tests {
         assert_eq!(find(&tools, &[]), None);
         program(&tools.join("node_modules/.bin").join(PROGRAM), 0o755);
         assert_eq!(find(&tools, &path), Some(tools.join("node_modules/.bin").join(PROGRAM)));
+        let own = tools.join(FOLDER).join("node_modules/.bin").join(PROGRAM);
+        program(&own, 0o755);
+        assert_eq!(find(&tools, &path), Some(own), "its own folder comes first");
+    }
+
+    #[test]
+    fn only_the_packages_completions_do_not_use_are_removed() {
+        let dir = ide_core::testing::scratch("predict-unused");
+        let packages = dir.join("node_modules/@github");
+        let names = [
+            "copilot-darwin-arm64",
+            "copilot-language-server",
+            "copilot-language-server-darwin-arm64",
+            "copilot-sdk-darwin-arm64",
+            "keytar",
+        ];
+        for name in names {
+            std::fs::create_dir_all(packages.join(name).join("inside")).unwrap();
+        }
+        let left = || {
+            let mut left: Vec<_> = std::fs::read_dir(&packages)
+                .unwrap()
+                .map(|package| package.unwrap().file_name().into_string().unwrap())
+                .collect();
+            left.sort();
+            left
+        };
+        remove_unused_packages(&dir, Some(NODE_MAJOR - 1));
+        assert_eq!(
+            left(),
+            [names[1], names[2], names[4]],
+            "an older node needs the native program"
+        );
+        remove_unused_packages(&dir, Some(NODE_MAJOR));
+        assert_eq!(left(), [names[1], names[4]]);
     }
 
     #[test]

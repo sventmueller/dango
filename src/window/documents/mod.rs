@@ -163,7 +163,9 @@ impl WindowController {
     }
 
     pub(crate) fn set_tab_title(&self, id: TabId, title: &str) {
-        if let Some((tab, document)) = self.find_document(id) {
+        if let Some((tab, document)) = self.find_document(id)
+            && document.title() != title
+        {
             document.set_title(title);
             tab.refresh();
         }
@@ -172,8 +174,10 @@ impl WindowController {
     /// Shows a dot of `color` on the tab of the document `id`, or none.
     pub(crate) fn set_tab_status(&self, id: TabId, color: Option<&NSColor>) {
         if let Some((tab, document)) = self.find_document(id) {
-            document.set_status(color);
-            tab.refresh();
+            if document.status_colour().as_deref() != color {
+                document.set_status(color);
+                tab.refresh();
+            }
             self.workspace().status_may_have_changed();
         }
     }

@@ -57,7 +57,7 @@ pub use language::{BUILT_IN, CustomServer, Language, companions, root};
 pub use lsp_types;
 pub use navigation::{Calls, HierarchyItem, Neighbour, ProjectSymbol, Types};
 pub use registry::{
-    InCopy, Install, Launch, NotFound, Registry, Source, VTSLS, default_tools, eslint_settings, runs_in_copy,
+    InCopy, Install, Launch, NotFound, NpmAlone, Registry, Source, VTSLS, default_tools, eslint_settings, runs_in_copy,
 };
 pub use semantic::{SemanticTokens, Token};
 pub use server::{Event, Refresh, Reply, RestartPolicy, Server, ServerConfig, Status, Ticket, wait};

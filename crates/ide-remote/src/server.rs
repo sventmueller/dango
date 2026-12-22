@@ -184,10 +184,12 @@ fn uninstall_script(id: &str) -> String {
     )
 }
 
-/// Uploads `program`, the app's server for the host's processor, as version `version` under the neutral `id`, and
-/// sets up its start; blocks for up to some minutes, so run it off the main thread.
+/// Uploads `program`, the app's server for the host's processor, unpacked where the bundle carries it packed, as
+/// version `version` under the neutral `id`, and sets up its start; blocks for up to some minutes, so run it off the
+/// main thread.
 pub fn install(connection: &Connection, program: &Path, id: &str, version: &str) -> Result<Setup, Failed> {
-    let bytes = std::fs::read(program).map_err(|error| Failed::Other(format!("{}: {error}", program.display())))?;
+    let bytes =
+        ide_core::packed::read(program).map_err(|error| Failed::Other(format!("{}: {error}", program.display())))?;
     let printed = run(connection, &install_script(id, version), bytes)?;
     serde_json::from_str(printed.trim()).map_err(|error| Failed::Other(format!("setup: {error}: {printed}")))
 }

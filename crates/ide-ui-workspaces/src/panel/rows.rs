@@ -87,6 +87,30 @@ pub(super) fn items(rows: Vec<Row>, sections: Vec<super::host::Section>) -> Vec<
     items
 }
 
+/// The lines whose cells differ between `old` and `new`; `None` where lines came, went or changed places. Which
+/// workspace shows is the list's selection, not part of its cell.
+pub(super) fn changed(old: &[Item], new: &[Item]) -> Option<Vec<usize>> {
+    let same_place = |(old, new): (&Item, &Item)| match (old, new) {
+        (Item::Row(old), Item::Row(new)) => old.id == new.id,
+        (Item::Heading { server: old, .. }, Item::Heading { server: new, .. }) => old == new,
+        _ => false,
+    };
+    if old.len() != new.len() || !old.iter().zip(new).all(same_place) {
+        return None;
+    }
+    let same_cell = |old: &Item, new: &Item| match (old, new) {
+        (Item::Row(old), Item::Row(new)) => {
+            *old == Row {
+                shown: old.shown,
+                ..new.clone()
+            }
+        }
+        _ => old == new,
+    };
+    let differs = |(at, (old, new)): (usize, (&Item, &Item))| (!same_cell(old, new)).then_some(at);
+    Some(old.iter().zip(new).enumerate().filter_map(differs).collect())
+}
+
 /// The cell of a heading: its title and, after it, how its connection stands, with `plus` at its end, which makes a
 /// workspace on its server.
 pub(super) fn heading_cell(
@@ -355,5 +379,30 @@ mod tests {
         assert_eq!(shown[1], Item::Row(row(None)));
         assert!(matches!(&shown[2], Item::Heading { server: Some(key), detail: Some(_), .. } if key == "me@box"));
         assert!(matches!(&shown[3], Item::Row(row) if row.id == WorkspaceId::new(7)));
+    }
+
+    #[test]
+    fn only_the_lines_whose_cells_differ_are_made_anew() {
+        let at = |id| Row {
+            id: WorkspaceId::new(id),
+            ..row(None)
+        };
+        let old = items(vec![at(1), at(2), at(3)], Vec::new());
+        assert_eq!(changed(&old, &old), Some(Vec::new()));
+        let shows = Row { shown: true, ..at(1) };
+        assert_eq!(
+            changed(&old, &items(vec![shows, at(2), at(3)], Vec::new())),
+            Some(Vec::new())
+        );
+        let waits = Row {
+            status: Status::Waiting,
+            ..at(2)
+        };
+        assert_eq!(
+            changed(&old, &items(vec![at(1), waits, at(3)], Vec::new())),
+            Some(vec![1])
+        );
+        assert_eq!(changed(&old, &items(vec![at(2), at(1), at(3)], Vec::new())), None);
+        assert_eq!(changed(&old, &items(vec![at(1), at(2)], Vec::new())), None);
     }
 }
